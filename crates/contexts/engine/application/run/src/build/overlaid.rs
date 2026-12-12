@@ -23,6 +23,10 @@ use super::link::{Linked, roots_found};
 use super::listed::{Listed, Said};
 use super::threads::Threads;
 
+/// How the head's files are read: by a parser, from a cache where one is
+/// given, on some threads.
+type Reading<'r, P, C> = (&'r P, Option<&'r C>, Threads);
+
 /// What a head is written from: its base's graph, what the base's codebase
 /// says beside it and what linking found of it, and the base's own ignore
 /// rules, as its tree reads them.
@@ -43,7 +47,8 @@ pub(crate) struct Base<'b> {
 pub(crate) enum Whole {
     /// The base keeps no layer of names, or its layer breaks its seal.
     NoLayer,
-    /// A file of either side stands at a path through a link.
+    /// The change adds, removes or changes a link, or a file that a path
+    /// through a link reads, on either side.
     Links,
     /// A project's file was added, removed or changed.
     Projects,
@@ -75,12 +80,13 @@ pub(crate) fn overlaid<T: Tree + Sync>(
 ) -> Result<(Snapshot, Said, Linked), Whole> {
     let graph: Graph<'_, Head> = Graph::of(base.snapshot);
     let bytes_of = listed.bytes_of();
-    let through = bytes_of
-        .iter()
-        .any(|(path, of)| path.as_bytes() != of.as_bytes());
-    if through || base.said.through_links() > 0 {
+    if links_moved(&bytes_of, base.said, changes) {
         return Err(Whole::Links);
     }
+    let of: BTreeMap<&str, &TreePath> = bytes_of
+        .iter()
+        .map(|(path, of)| (path.as_str(), of))
+        .collect();
     let base_paths: Vec<&str> = graph.files().filter_map(|file| graph.path(file)).collect();
     let (asks, extending) = base.linked.layer.read(&base_paths).ok_or(Whole::NoLayer)?;
     if projects_moved(listed, base.said, changes) {
@@ -121,7 +127,7 @@ pub(crate) fn overlaid<T: Tree + Sync>(
     linking.extend(taken.iter().map(String::as_str));
     let mut read: BTreeMap<String, Facts> = BTreeMap::new();
     let wanted: Vec<&str> = linking.iter().copied().collect();
-    read_facts(tree, (parser, cache, threads), &wanted, &mut read)?;
+    read_facts((tree, &of), (parser, cache, threads), &wanted, &mut read)?;
     let extending = extending_on_the_head(&extending, (&before, &after), &edited, &read);
     let files = head_paths.iter().map(|path| (*path, kind(path))).collect();
     let relinking = Relinking::of(files, &found, LAZY, &|path| extending.contains(path))
@@ -133,7 +139,8 @@ pub(crate) fn overlaid<T: Tree + Sync>(
     let rows = relinked(
         &relinking,
         &linking,
-        (tree, (parser, cache, threads)),
+        (tree, &of),
+        (parser, cache, threads),
         &mut read,
         &ignored,
     )?;
@@ -189,24 +196,59 @@ fn projects_moved(listed: &Listed<'_>, said: &Said, changes: &Changes) -> bool {
 ///
 /// [`Whole::Unread`], where the bytes of a file cannot be read.
 fn read_facts(
-    tree: &(impl Tree + Sync),
+    (tree, of): (&(impl Tree + Sync), &BTreeMap<&str, &TreePath>),
     (parser, cache, threads): (&(impl Parser + Sync), Option<&impl Cache>, Threads),
     paths: &[&str],
     read: &mut BTreeMap<String, Facts>,
 ) -> Result<(), Whole> {
-    let wanted: Vec<TreePath> = paths
+    let wanted: Vec<(&str, &TreePath)> = paths
         .iter()
         .filter(|path| !read.contains_key(**path))
-        .filter_map(|path| TreePath::new(path.as_bytes().to_vec()).ok())
+        .filter_map(|path| Some((*path, *of.get(path)?)))
         .collect();
-    let wanted: Vec<&TreePath> = wanted.iter().collect();
-    let facts = ahead(tree, parser, &wanted, threads, cache, &mut Read::new());
-    for (path, facts) in facts {
-        let facts = facts.map_err(|_| Whole::Unread)?;
-        let path = path.text().ok_or(Whole::Unread)?;
-        read.insert(path.to_owned(), facts);
+    let files: BTreeSet<&TreePath> = wanted.iter().map(|(_, of)| *of).collect();
+    let files: Vec<&TreePath> = files.into_iter().collect();
+    let facts = ahead(tree, parser, &files, threads, cache, &mut Read::new());
+    for (path, of) in wanted {
+        let facts = facts.get(of).ok_or(Whole::Unread)?;
+        let facts = facts.as_ref().map_err(|_| Whole::Unread)?;
+        read.insert(path.to_owned(), facts.clone());
     }
     Ok(())
+}
+
+/// Returns whether the change `changes` adds, removes or changes a link,
+/// or a file that a path through a link reads: a path of it that is the
+/// path of a file of the head, listed as `bytes_of`, or of the base, whose
+/// codebase says `said`, that stands through a link, or a folder above
+/// one, or the file that one reads, or a folder above that.
+fn links_moved(bytes_of: &[(String, TreePath)], said: &Said, changes: &Changes) -> bool {
+    let through = bytes_of.iter().chain(&said.bytes_of);
+    let through: Vec<(&[u8], &[u8])> = through
+        .filter(|(path, of)| path.as_bytes() != of.as_bytes())
+        .map(|(path, of)| (path.as_bytes(), of.as_bytes()))
+        .collect();
+    if through.is_empty() {
+        return false;
+    }
+    let under = |path: &[u8], at: &[u8]| {
+        path == at || (path.starts_with(at) && path.get(at.len()) == Some(&b'/'))
+    };
+    let moved = changes
+        .moved
+        .iter()
+        .flat_map(|moved| [&moved.from, &moved.to]);
+    let touched = changes
+        .added
+        .iter()
+        .chain(&changes.removed)
+        .chain(&changes.changed);
+    touched.chain(moved).any(|entry| {
+        let entry = entry.as_bytes();
+        through
+            .iter()
+            .any(|(path, of)| under(path, entry) || under(of, entry))
+    })
 }
 
 /// Returns the `__init__.py` files of the head that extend their path:
@@ -243,10 +285,8 @@ fn extending_on_the_head<'a>(
 fn relinked(
     relinking: &Relinking<'_>,
     linking: &BTreeSet<&str>,
-    (tree, reading): (
-        &(impl Tree + Sync),
-        (&(impl Parser + Sync), Option<&impl Cache>, Threads),
-    ),
+    (tree, of): (&(impl Tree + Sync), &BTreeMap<&str, &TreePath>),
+    reading: Reading<'_, impl Parser + Sync, impl Cache>,
     read: &mut BTreeMap<String, Facts>,
     ignored: &dyn Fn(&str) -> bool,
 ) -> Result<BTreeMap<String, Rows>, Whole> {
@@ -259,7 +299,7 @@ fn relinked(
             return Err(Whole::Refused);
         }
         let paths: Vec<&str> = wanted.iter().map(String::as_str).collect();
-        read_facts(tree, reading, &paths, read)?;
+        read_facts((tree, of), reading, &paths, read)?;
     }
 }
 
