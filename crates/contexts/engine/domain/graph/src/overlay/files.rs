@@ -9,7 +9,7 @@
 
 #[cfg(test)]
 use std::cell::Cell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::assumed::Overlay;
 use super::error::OverlayError;
@@ -139,7 +139,9 @@ impl<'given> Files<'given> {
     /// taken away; none where they are more than a snapshot counts.
     fn placed(sections: &Sections<'_>, overlay: &'given Overlay) -> Option<Self> {
         let paths = sections.texts(Section::PathOffsets, Section::PathText);
-        let added = overlay.adding().filter(|path| paths.find(path).is_none());
+        // The paths that the overlay names often repeat: each is looked for once.
+        let named: HashSet<&str> = overlay.adding().collect();
+        let added = named.into_iter().filter(|path| paths.find(path).is_none());
         let added: BTreeSet<&str> = added.collect();
         let added: Vec<&str> = added.into_iter().collect();
         let removed = overlay.removed.iter().filter_map(|path| paths.find(path));

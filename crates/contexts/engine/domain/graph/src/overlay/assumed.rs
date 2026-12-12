@@ -163,7 +163,8 @@ impl Overlay {
     /// overlay is then as it was.
     pub fn edges(&mut self, from: &str, edges: BTreeSet<Row>) -> Result<(), OverlayError> {
         let from = path(from)?;
-        for (to, ..) in &edges {
+        let targets: BTreeSet<&str> = edges.iter().map(|(to, ..)| to.as_str()).collect();
+        for to in targets {
             path(to)?;
         }
         self.edges.insert(from, edges);
