@@ -22,6 +22,9 @@ const FOUR: usize = 4;
 /// How many parts the inputs are held in.
 const PARTS: usize = 6;
 
+/// How many files each part relinks at least.
+const MOST: usize = 3_000;
+
 /// Returns the files of `input`, each its path, its kind and its facts.
 fn files_of(input: &Input) -> Vec<(&str, Kind, &Facts)> {
     input
@@ -51,10 +54,13 @@ fn whole(input: &Input) -> Option<(ordy_graph::Found, Snapshot)> {
     Some((found, snapshot))
 }
 
-/// Holds each file of each input of the part `part` of the pin's inputs,
-/// each sixth input from the one at `part`, relinked four at a time in the
-/// order of their paths, equal to what the input linked whole gives it.
-fn holds_part(part: usize) {
+/// Returns, of the part `part` of the pin's inputs, each sixth input from
+/// the one at `part`, each file relinked four at a time in the order of
+/// their paths: how many were relinked, and a line for each group that
+/// came to no end and for each file whose rows are not those that the
+/// input linked whole gives it.
+fn part(part: usize) -> (usize, Vec<String>) {
+    let (mut relinked_files, mut differing) = (0, Vec::new());
     for (at, input) in inputs().iter().enumerate().skip(part).step_by(PARTS) {
         let Some((found, snapshot)) = whole(input) else {
             continue;
@@ -65,21 +71,26 @@ fn holds_part(part: usize) {
         let paths: Vec<&str> = paths.into_iter().collect();
         for group in paths.chunks(FOUR) {
             let linked: BTreeSet<&str> = group.iter().copied().collect();
-            let gave = relinked(&files, &found, input.lazy, &linked);
-            assert_eq!(gave.as_ref().err(), None, "input {at}, {group:?}");
-            let Ok(gave) = gave else {
-                return;
+            let gave = match relinked(&files, &found, input.lazy, &linked) {
+                Ok(gave) => gave,
+                Err(why) => {
+                    differing.push(format!("input {at}, {group:?}: {why}"));
+                    continue;
+                }
             };
             for path in group {
                 let expected = rows(&whole, path);
-                assert_eq!(
-                    gave.rows.get(*path),
-                    Some(&expected),
-                    "input {at}: the edges of `{path}`"
-                );
+                if gave.rows.get(*path) != Some(&expected) {
+                    let got = gave.rows.get(*path);
+                    differing.push(format!(
+                        "input {at}, `{path}`: {got:?} against {expected:?}"
+                    ));
+                }
+                relinked_files += 1;
             }
         }
     }
+    (relinked_files, differing)
 }
 
 /// The files of the first part of the pin's inputs, relinked four at a time, have what linking each whole input gives them.
@@ -88,10 +99,14 @@ fn holds_part(part: usize) {
 ///
 /// Expected behavior:
 /// - each relinking comes to a round that wants no file, each round before it wanting a file not yet read;
-/// - each file has the module name, the edges, the edges into external packages and the missing imports, each with all that the graph keeps of it, that the input linked whole gives it.
+/// - each file has the module name, the edges, the edges into external packages and the missing imports, each with all that the graph keeps of it, that the input linked whole gives it;
+/// - the part relinks at least 3,000 files.
 #[test]
 fn the_first_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_gives_it() {
-    holds_part(0);
+    let (relinked, differing) = part(0);
+
+    assert_eq!(differing, Vec::<String>::new());
+    assert!(relinked >= MOST, "files relinked: {relinked}");
 }
 
 /// The files of the second part of the pin's inputs, relinked four at a time, have what linking each whole input gives them.
@@ -102,7 +117,10 @@ fn the_first_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_gives
 /// - as the first part's test says.
 #[test]
 fn the_second_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_gives_it() {
-    holds_part(1);
+    let (relinked, differing) = part(1);
+
+    assert_eq!(differing, Vec::<String>::new());
+    assert!(relinked >= MOST, "files relinked: {relinked}");
 }
 
 /// The files of the third part of the pin's inputs, relinked four at a time, have what linking each whole input gives them.
@@ -113,7 +131,10 @@ fn the_second_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_give
 /// - as the first part's test says.
 #[test]
 fn the_third_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_gives_it() {
-    holds_part(2);
+    let (relinked, differing) = part(2);
+
+    assert_eq!(differing, Vec::<String>::new());
+    assert!(relinked >= MOST, "files relinked: {relinked}");
 }
 
 /// The files of the fourth part of the pin's inputs, relinked four at a time, have what linking each whole input gives them.
@@ -124,7 +145,10 @@ fn the_third_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_gives
 /// - as the first part's test says.
 #[test]
 fn the_fourth_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_gives_it() {
-    holds_part(3);
+    let (relinked, differing) = part(3);
+
+    assert_eq!(differing, Vec::<String>::new());
+    assert!(relinked >= MOST, "files relinked: {relinked}");
 }
 
 /// The files of the fifth part of the pin's inputs, relinked four at a time, have what linking each whole input gives them.
@@ -135,7 +159,10 @@ fn the_fourth_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_give
 /// - as the first part's test says.
 #[test]
 fn the_fifth_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_gives_it() {
-    holds_part(4);
+    let (relinked, differing) = part(4);
+
+    assert_eq!(differing, Vec::<String>::new());
+    assert!(relinked >= MOST, "files relinked: {relinked}");
 }
 
 /// The files of the sixth part of the pin's inputs, relinked four at a time, have what linking each whole input gives them.
@@ -146,7 +173,10 @@ fn the_fifth_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_gives
 /// - as the first part's test says.
 #[test]
 fn the_sixth_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_gives_it() {
-    holds_part(5);
+    let (relinked, differing) = part(5);
+
+    assert_eq!(differing, Vec::<String>::new());
+    assert!(relinked >= MOST, "files relinked: {relinked}");
 }
 
 /// The pin's inputs that the parts relink reach every mechanism that relinking reads beside import statements.

@@ -5,7 +5,7 @@ use std::num::NonZeroU32;
 
 use graph::{Alignment, Base, Builder, Certainty, Fails, Graph, Head, Kind, Loads, Snapshot};
 use model::laws::{Case, Outcome, Random, change, check};
-use ordy_impact::{Change, Chains, Reason, Start, select};
+use ordy_impact::{Chains, Change, Reason, Start, select};
 
 use crate::drawn::given;
 
