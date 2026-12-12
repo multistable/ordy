@@ -186,9 +186,9 @@ pub use id::{Base, ExternalId, FileId, Head, MechanismId, Role, UnitId};
 pub use kind::{Kind, kind, test_module};
 pub use link::{
     Asks, BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Entering, IMPORT_STATEMENT, LINKER,
-    LINKER_READS, LazyMode, Missed, NameLayer, PARENT_PACKAGE, PathChange, Relinked, Relinking,
-    Row, Rows, STRING, TOP, Twice, Written, basedirs, candidates, extends_its_path, installing,
-    link, link_ignoring,
+    LINKER_READS, LazyMode, Missed, NameLayer, PARENT_PACKAGE, PROGRAM, PathChange, Relinked,
+    Relinking, Row, Rows, STRING, TOP, Twice, Written, basedirs, candidates, extends_its_path,
+    installing, link, link_ignoring,
 };
 pub use overlay::{Gives, Overlay, OverlayError};
 pub use roots::{

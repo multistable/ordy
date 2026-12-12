@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The edges of each file's strings, calls that name modules and declarations, given to a builder, with the names that its declarations list that name nothing and the calls whose names it does not work out (2.69 to 2.76, 2.82 and 2.83 to 2.86 of `docs/spec/graph.md`).
+//! The edges of each file's strings, calls that name modules, programs and declarations, given to a builder, with the names that its declarations list that name nothing and the calls whose names it does not work out (2.69 to 2.76, 2.82 and 2.83 to 2.88 of `docs/spec/graph.md`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
 use super::asked::{Ask, By, asks, dotted};
+use super::pytest::ran;
 use crate::build::{AskedBy, Builder};
 use crate::edge::{Certainty, Loads};
 use crate::line::{rank, word};
@@ -29,6 +30,11 @@ pub const DECLARED: &str = "declared";
 /// The label of an edge to a file under a package whose modules a call of
 /// its file lists (2.84).
 pub const DISCOVERY: &str = "discovery";
+
+/// The label of an edge to a file that a program its file runs loads: a
+/// module that its code imports or that it runs by `-m`, or a path that a
+/// child pytest is given (2.87, 2.88).
+pub const PROGRAM: &str = "child program";
 
 /// The files under each package that the start of an open folded string
 /// names, by the folders of the package, each list read once.
@@ -63,6 +69,21 @@ pub(crate) fn give(
         }
         for (line, called) in &asks.unresolved {
             builder.unresolved_call(written.path, *line, called);
+        }
+        for (paths, loads, line, called) in &asks.pytest {
+            let (files, every) = ran(linking, file, paths);
+            let to: Vec<&str> = files.iter().filter_map(|to| linking.path(*to)).collect();
+            builder.edges(
+                written.path,
+                &to,
+                Certainty::Possible,
+                *loads,
+                PROGRAM,
+                Some(*line),
+            );
+            if let (false, Some(called)) = (every, called) {
+                builder.unresolved_call(written.path, *line, called);
+            }
         }
         if asks.names.is_empty() {
             continue;
@@ -276,11 +297,14 @@ impl Read<'_, '_, '_> {
             By::String | By::Open | By::Exact => STRING,
             By::Declared => DECLARED,
             By::Discovery => DISCOVERY,
+            By::Program => PROGRAM,
         };
         for (target, _, certainty) in folded.edges {
             if !self.is_own(linking, target) {
                 let certainty = match ask.by {
-                    By::String | By::Open | By::Discovery | By::Exact => Certainty::Possible,
+                    By::String | By::Open | By::Discovery | By::Exact | By::Program => {
+                        Certainty::Possible
+                    }
                     By::Declared => certainty,
                 };
                 keep(edges, (target, ask.loads, label), (certainty, ask.line));

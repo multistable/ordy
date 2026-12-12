@@ -260,6 +260,7 @@ impl<'a> Walk<'a> {
                 }
                 self.folded(expression, call.range_start.to_usize());
                 self.keep_call(call);
+                self.keep_argv(expression);
                 self.requested_by(call);
                 self.look_arguments(&call.arguments);
                 self.wait(&call.func);
@@ -273,6 +274,7 @@ impl<'a> Walk<'a> {
             }
             Expr::BinOp(joined) => {
                 self.folded(expression, joined.range.start().to_usize());
+                self.keep_argv(expression);
                 self.look_each([&*joined.left, &*joined.right].into_iter());
             }
             Expr::UnaryOp(unary) => self.wait(&unary.operand),
@@ -302,8 +304,14 @@ impl<'a> Walk<'a> {
                 }
             }
             Expr::Set(set) => self.look_each(set.elts.iter()),
-            Expr::List(list) => self.look_each(list.elts.iter()),
-            Expr::Tuple(tuple) => self.look_each(tuple.elts.iter()),
+            Expr::List(list) => {
+                self.keep_argv(expression);
+                self.look_each(list.elts.iter());
+            }
+            Expr::Tuple(tuple) => {
+                self.keep_argv(expression);
+                self.look_each(tuple.elts.iter());
+            }
             Expr::ListComp(list) => {
                 self.look_comprehension(&list.generators, [Some(&list.elt), None]);
             }

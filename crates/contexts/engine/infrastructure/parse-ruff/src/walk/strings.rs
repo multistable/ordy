@@ -218,6 +218,42 @@ fn any_string() -> Values {
 }
 
 impl Walk<'_> {
+    /// Keeps `expression`, a list, a tuple, lists and tuples joined by `+`, or
+    /// a call that passes them one by one or as a list after the program's
+    /// path, where it is a program's arguments that run Python, once for each
+    /// value of what the program loads, with nothing called as written.
+    pub(super) fn keep_argv(&mut self, expression: &Expr) {
+        let Some((callee, values)) = self.folds.of_argv(expression) else {
+            return;
+        };
+        let values = values.to_vec();
+        let (start, end) = if let Expr::List(list) = expression {
+            (list.range.start(), list.range.end())
+        } else if let Expr::Tuple(tuple) = expression {
+            (tuple.range.start(), tuple.range.end())
+        } else if let Expr::BinOp(joined) = expression {
+            (joined.range.start(), joined.range.end())
+        } else if let Expr::Call(call) = expression {
+            (call.range_start, call.arguments.range.end())
+        } else {
+            return;
+        };
+        let last = self.lines.place(end.to_usize().saturating_sub(1)).line;
+        let place = self.lines.place(start.to_usize());
+        let within = self.stands();
+        for (start, value) in values {
+            self.found.calls.push(Call {
+                callee,
+                called: None,
+                start: start.map(anchored),
+                value,
+                place,
+                last,
+                within,
+            });
+        }
+    }
+
     /// Keeps `call` where it imports, lists or runs modules by their names,
     /// once for each value of its argument that names them.
     pub(super) fn keep_call(&mut self, call: &ExprCall) {
