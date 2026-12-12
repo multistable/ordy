@@ -73,21 +73,29 @@ fn a_plus_with_no_string_among_its_operands_is_any_string() {
     );
 }
 
-/// `sep.join` folds a tuple or a list written with no starred item, and any other argument is any string.
+/// `sep.join` folds a tuple or a list written in place, a starred item standing for any number of any strings, and any other argument is any string.
 ///
 /// Scenario: a module binds `B = "b"` and writes `".".join(("a", B))`, `".".join(["c", "d", B])`, `".".join(())`, `".".join(parts)`, `".".join(("e", *rest))`, `"f.".join((x, "g"))` and `".".join(("h", "i"), extra)`.
 ///
 /// Expected behavior:
 /// - the first two are the strings `a.b` and `c.d.b`;
-/// - the empty tuple gives the empty text, and the name, the starred item and the call of two arguments any string, none of which is kept;
+/// - the empty tuple gives the empty text, and the name that nothing binds and the call of two arguments any string, none of which is kept;
+/// - `".".join(("e", *rest))` is `e` alone, which is not kept, or any string after `e.`, which is;
 /// - `"f.".join((x, "g"))` is any string followed by `f.g`, which is not kept.
 #[test]
-fn a_join_folds_a_tuple_or_a_list_written_with_no_starred_item() {
+fn a_join_folds_a_tuple_or_a_list_written_in_place() {
     let source = "B = \"b\"\n\".\".join((\"a\", B))\n\".\".join([\"c\", \"d\", B])\n\".\".join(())\n\".\".join(parts)\n\".\".join((\"e\", *rest))\n\"f.\".join((x, \"g\"))\n\".\".join((\"h\", \"i\"), extra)\n";
 
     let found = values(source);
 
-    assert_eq!(found, [(None, known(&["a.b"])), (None, known(&["c.d.b"]))]);
+    assert_eq!(
+        found,
+        [
+            (None, known(&["a.b"])),
+            (None, known(&["c.d.b"])),
+            (None, open("e.", ""))
+        ]
+    );
 }
 
 /// `str` folds its argument only where it is the builtin, and `os.path.join` is never folded.

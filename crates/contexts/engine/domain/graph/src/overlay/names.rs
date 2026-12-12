@@ -141,10 +141,12 @@ impl<'text> Names<'text> {
         Ok(own)
     }
 
-    /// Returns, where the table is written again, the first missing import
-    /// of a file overlaid, in the order of the files and then of the
-    /// names, whose name is written from the top and whose first part has
-    /// no entry, as a freeze refuses it.
+    /// Returns, as a freeze refuses it, the first missing import whose
+    /// name is written from the top and whose first part has no entry in
+    /// the table overlaid: of those that `overlay` gives, in the order of
+    /// their files' paths and then of their names; and, where the table is
+    /// written again, of those that each other file of the graph keeps, in
+    /// the order of the files and then of the names.
     ///
     /// # Errors
     ///
@@ -153,22 +155,40 @@ impl<'text> Names<'text> {
         &self,
         sections: &Sections<'_>,
         files: &Files<'_>,
+        overlay: &Overlay,
     ) -> Result<(), OverlayError> {
+        let modules = sections.texts(Section::ModuleNameOffsets, Section::ModuleNameText);
+        let gives = |name: &str| {
+            self.holds(name)
+                .unwrap_or_else(|| modules.find(name).is_some())
+        };
+        let rooted = |name: &str| after_dots(name).1 || gives(first_part(name));
+        let unrooted = |path: &str, name: &str| OverlayError::MissingName {
+            path: path.to_owned(),
+            name: name.to_owned(),
+        };
+        for (path, missing) in &overlay.missing {
+            if let Some((name, ..)) = missing.iter().find(|(name, ..)| !rooted(name)) {
+                return Err(unrooted(path, name));
+            }
+        }
         if self.same() {
             return Ok(());
         }
         let offsets = sections.numbers(Section::MissingOffsets);
         let names = sections.texts(Section::MissingNameOffsets, Section::MissingNameText);
         let paths = sections.texts(Section::PathOffsets, Section::PathText);
-        for file in (0..files.held()).filter(|file| !files.is_removed(*file)) {
+        let given_whole = |file: u32| {
+            let path = paths.text(place(file)).unwrap_or_default();
+            overlay.missing.contains_key(path)
+        };
+        let kept = |file: &u32| !files.is_removed(*file) && !given_whole(*file);
+        for file in (0..files.held()).filter(kept) {
             for at in between(offsets, place(file)).unwrap_or_default() {
                 let name = names.text(at).unwrap_or_default();
-                let rooted = after_dots(name).1 || self.holds(first_part(name)) != Some(false);
-                if !rooted {
-                    return Err(OverlayError::MissingName {
-                        path: paths.text(place(file)).unwrap_or_default().to_owned(),
-                        name: name.to_owned(),
-                    });
+                if !rooted(name) {
+                    let path = paths.text(place(file)).unwrap_or_default();
+                    return Err(unrooted(path, name));
                 }
             }
         }

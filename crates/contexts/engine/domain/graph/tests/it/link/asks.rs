@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The names asked, kept as bytes: on codebases drawn from seeds, with strings, declarations, calls and test modules, the bytes kept give the files that asked each name, the names under it and each open start as the asks recorded do; and bytes that are not as written are no asks.
+//! The names asked, kept as bytes: on codebases drawn from seeds, with strings, declarations, calls and test modules, the bytes kept give the files that asked each name, the names under it and each open start as the asks recorded do; and bytes that are not as written are no asks, in each way that a reader checks.
 
 use std::collections::BTreeSet;
 
@@ -169,4 +169,26 @@ fn bytes_cut_short_with_an_offset_that_falls_back_or_a_place_past_the_paths_are_
         asked >= 1 && Asks::read(&past, &paths).is_none(),
         "a place past the paths is no asks"
     );
+}
+
+/// Bytes whose list of names' offsets does not start at 0, or that run past the names' text, are no asks.
+///
+/// Scenario: the names asked of the codebase drawn from the seed 1 are kept as bytes; then the first offset of the names is set to 1, and, apart, a byte is added after the names' text.
+///
+/// Expected behavior:
+/// - neither is read;
+/// - the bytes as written are read, as a control.
+#[test]
+fn bytes_whose_offsets_start_past_0_or_that_run_past_the_names_are_no_asks() {
+    let (asks, paths) = recorded(1);
+    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let bytes = kept(&asks, &paths).unwrap();
+    let mut late = bytes.clone();
+    late[4..8].copy_from_slice(&1_u32.to_le_bytes());
+    let mut longer = bytes.clone();
+    longer.push(b'x');
+
+    let read = [&late, &longer, &bytes].map(|bytes| Asks::read(bytes, &paths).is_some());
+
+    assert_eq!(read, [false, false, true]);
 }

@@ -165,7 +165,7 @@ fn kind(start: Option<Anchor>, values: &Values) -> &'static str {
 ///
 /// Expected behavior:
 /// - every line of the recording is read;
-/// - each string made at a place where the facts keep a folded string starts with the anchor's text, and the rest is admitted by the folded string: by an open value whatever it is, and by known strings where it may name a module, which alone they keep;
+/// - each string made at a place where the facts keep a folded string, or several, one for each way of its loops and of its joins' conditionals and starred items, starts with the anchor's text of one of them, and the rest is admitted by that folded string: by an open value whatever it is, and by known strings where it may name a module, which alone they keep;
 /// - the recording reaches each anchor and each kind of value, the marks kept and not kept, and the strings that the package's anchor made in an `__init__.py`, each over a least number.
 #[test]
 fn every_string_that_python_made_of_a_kept_expression_is_one_that_its_folded_string_admits() {
@@ -175,34 +175,43 @@ fn every_string_that_python_made_of_a_kept_expression_is_one_that_its_folded_str
 
     for (number, file) in files.iter().enumerate() {
         let facts = read(&file.text);
-        let kept: BTreeMap<Place, (Option<Anchor>, &Values)> = facts
-            .folded
-            .iter()
-            .map(|each| (each.place, (each.start, &each.value)))
-            .collect();
+        let mut kept: BTreeMap<Place, Vec<(Option<Anchor>, &Values)>> = BTreeMap::new();
+        for each in &facts.folded {
+            kept.entry(each.place)
+                .or_default()
+                .push((each.start, &each.value));
+        }
         for (place, strings) in &file.marks {
-            let Some((start, values)) = kept.get(place) else {
+            let Some(all) = kept.get(place) else {
                 *counted.entry("marks not kept").or_default() += 1;
                 continue;
             };
             *counted.entry("marks kept").or_default() += 1;
-            *counted.entry(kind(*start, values)).or_default() += 1;
+            if all.len() > 1 {
+                *counted.entry("marks kept as several values").or_default() += 1;
+            }
+            for (start, values) in all {
+                *counted.entry(kind(*start, values)).or_default() += 1;
+            }
             for (module, string) in strings {
                 *counted.entry("strings checked").or_default() += 1;
-                if *start == Some(Anchor::Package) && module.ends_with(".__init__") {
+                if all.iter().any(|(start, _)| *start == Some(Anchor::Package))
+                    && module.ends_with(".__init__")
+                {
                     *counted
                         .entry("package strings of an __init__.py")
                         .or_default() += 1;
                 }
-                let anchor = anchored(&facts, *start, module);
-                let admitted = anchor.as_deref().is_some_and(|anchor| {
-                    string
-                        .strip_prefix(anchor)
-                        .is_some_and(|rest| admits(values, rest, *start))
+                let admitted = all.iter().any(|(start, values)| {
+                    anchored(&facts, *start, module).is_some_and(|anchor| {
+                        string
+                            .strip_prefix(anchor.as_str())
+                            .is_some_and(|rest| admits(values, rest, *start))
+                    })
                 });
                 if !admitted {
                     refused.push(format!(
-                        "file {number} at {place:?} in {module}: {string:?} after {anchor:?} in {values:?}"
+                        "file {number} at {place:?} in {module}: {string:?} in {all:?}"
                     ));
                 }
             }
@@ -221,6 +230,7 @@ fn every_string_that_python_made_of_a_kept_expression_is_one_that_its_folded_str
         ("kept after the package", 75),
         ("kept after an import", 125),
         ("package strings of an __init__.py", 60),
+        ("marks kept as several values", 20),
     ];
     for (what, least) in least {
         let count = counted.get(what).copied().unwrap_or_default();

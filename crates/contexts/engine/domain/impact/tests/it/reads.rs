@@ -5,7 +5,7 @@ use std::num::NonZeroU32;
 
 use graph::{Alignment, Base, Builder, Certainty, Fails, Graph, Head, Kind, Loads, Snapshot};
 use model::laws::{Case, Outcome, Random, change, check};
-use ordy_impact::{Change, Reason, Start, select};
+use ordy_impact::{Chains, Change, Reason, Start, select};
 
 use crate::drawn::given;
 
@@ -48,7 +48,7 @@ fn answer(base: &Snapshot, head: &Snapshot, touched: &[String], any: &[String]) 
     let aligned = Alignment::of(old, new);
     let touched = touched.iter().map(String::as_str);
     let asked = Change::new(&aligned, touched, any.iter().map(String::as_str));
-    let selection = select(&new, std::slice::from_ref(&asked));
+    let selection = select(&new, std::slice::from_ref(&asked), Chains::Kept);
     let chains: Vec<_> = selection
         .tests
         .iter()
@@ -81,7 +81,7 @@ fn missing(random: &mut Random, graph: &model::Graph, builder: &mut Builder) -> 
 
 /// An answer is the same whatever missing imports either graph holds.
 ///
-/// Scenario: over the seeds 0 to 999, a change drawn by `laws::change`, its two graphs frozen as `drawn.rs` freezes them, with two packages with no file; and again with, for each file of either graph that a seed draws, a missing import, its name, its hop word, its line and how it fails each drawn.
+/// Scenario: over the seeds 0 to 999, a change drawn by `laws::change`, its two graphs frozen as `drawn.rs` freezes them, with two packages with no file; and again with, for each file of either graph that a seed draws, a missing import, its name, its hop word, its line and how it fails each drawn. Each answer keeps each test's chain, the widest that it reads.
 ///
 /// Expected behavior:
 /// - the selection and the chain of each test owed are the same, written out, for the two pairs of graphs;
@@ -160,7 +160,7 @@ fn an_answer_reads_the_module_name_of_a_file_that_an_edge_that_differs_goes_to()
         let (old, new): (Graph<'_, Base>, Graph<'_, Head>) = (Graph::of(&base), Graph::of(&head));
         let aligned = Alignment::of(old, new);
         let asked = Change::new(&aligned, touched.iter().map(String::as_str), []);
-        let selection = select(&new, std::slice::from_ref(&asked));
+        let selection = select(&new, std::slice::from_ref(&asked), Chains::Kept);
         let owed = selection.tests.iter().find(|owed| owed.path == "test_x.py");
         owed.map(|owed| owed.reason.clone())
     };

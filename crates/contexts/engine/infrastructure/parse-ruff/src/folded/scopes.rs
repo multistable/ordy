@@ -150,13 +150,40 @@ impl<'a> Scope<'a> {
 pub(super) enum How<'a> {
     /// `name = value` or `name: T = value`: the value's expression.
     Plain(&'a Expr),
-    /// An import, by where its name in the statement starts.
-    Import(u32),
-    /// Any other way: a parameter, a target of `for`, `with`, `except` or
-    /// a comprehension, an unpacking, `+=`, `:=`, `del`, `def`, `class`, a
-    /// pattern, a type parameter, or a binding through `global` or
-    /// `nonlocal`.
+    /// An import, by where its name in the statement starts, and what it
+    /// binds the name to.
+    Import(u32, Imports<'a>),
+    /// A target of a `for` or of a comprehension that is a name, or a name
+    /// among the names of a tuple or a list with no starred one: each item
+    /// of what it goes through, or the item's element at a place.
+    Each(Each<'a>),
+    /// Any other way: a parameter, another target of `for` or of a
+    /// comprehension, a target of `with` or `except`, an unpacking, `+=`,
+    /// `:=`, `del`, `def`, `class`, a pattern, a type parameter, or a
+    /// binding through `global` or `nonlocal`.
     Other,
+}
+
+/// What an import binds a name to, as far as the reading of a call needs
+/// it.
+#[derive(Clone, Copy)]
+pub(super) enum Imports<'a> {
+    /// `import a.b`, with no alias: the module, whose first part it binds.
+    Module(&'a str),
+    /// `import a.b as c`, or a `from` import.
+    Other,
+}
+
+/// What a target of a `for` or of a comprehension takes from each item.
+#[derive(Clone, Copy)]
+pub(super) struct Each<'a> {
+    /// What the loop goes through.
+    pub(super) over: &'a Expr,
+    /// The scope that it is read in.
+    pub(super) scope: usize,
+    /// The place of the element of each item that the name takes, where the
+    /// target is a tuple or a list of names; none where it takes the item.
+    pub(super) at: Option<usize>,
 }
 
 /// Which names a file may bind where its text does not say, the fewest
@@ -200,6 +227,12 @@ pub(super) struct Scopes<'a> {
     pub(super) bindings: HashMap<(usize, Name<'a>), Vec<How<'a>>>,
     /// Which names the file may bind where the text does not say.
     pub(super) unseen: Unseen,
+    /// The names, each with the scope that binds it, that the file reads
+    /// otherwise than by going through what they hold, reading an item of it
+    /// or asking whether it holds one, or whose items or attributes it sets
+    /// or deletes: a collection that such a name holds may change after it
+    /// is made.
+    pub(super) touched: HashSet<(usize, Name<'a>)>,
 }
 
 impl<'a> Scopes<'a> {
@@ -214,6 +247,24 @@ impl<'a> Scopes<'a> {
     /// a private name renamed for its class; none where it is not followed.
     pub(super) fn named(&self, scope: usize, name: &'a str) -> Option<Name<'a>> {
         self.each.get(scope)?.private.rename(name)
+    }
+
+    /// Returns each scope that may bind `name`, as written and read in the
+    /// scope at `scope`, with the name as it binds it.
+    pub(super) fn binders(&self, scope: usize, name: &'a str) -> Vec<(usize, Name<'a>)> {
+        let Some(named) = self.named(scope, name) else {
+            return Vec::new();
+        };
+        let binders = match self.lookup(scope, &named) {
+            Found::In(binder) => [Some(binder), None],
+            Found::Class(body, module) => [Some(body), module],
+            Found::Unbound | Found::Unknown => return Vec::new(),
+        };
+        binders
+            .into_iter()
+            .flatten()
+            .map(|binder| (binder, named.clone()))
+            .collect()
     }
 
     /// Returns whether the names of the scope at `scope` may be bound where

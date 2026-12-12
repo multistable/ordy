@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a builder was given of its files' edges and of their edges into external packages, read back as it was given, for what links some files alone and keeps no graph of them.
+//! What a builder was given of its files' edges, of their edges into external packages and of their missing imports, read back as it was given, for what links some files alone and keeps no graph of them.
 
 use std::num::NonZeroU32;
 
 use super::builder::Builder;
 use crate::edge::{Certainty, Loads};
+use crate::graph::Fails;
 
 /// One edge as it was given: the path it goes from and the path it goes
 /// to, its certainty, its hop word, its label and its line.
@@ -20,6 +21,16 @@ pub(crate) type GivenEdge<'builder> = (
 /// One edge into an external package as it was given: the path it goes
 /// from, the package's name, its hop word and its line.
 pub(crate) type GivenEntering<'builder> = (&'builder str, &'builder str, Loads, Option<NonZeroU32>);
+
+/// One missing import as it was given: the path of its file, its name,
+/// its hop word, its line and how it fails.
+pub(crate) type GivenMissing<'builder> = (
+    &'builder str,
+    &'builder str,
+    Loads,
+    Option<NonZeroU32>,
+    Fails,
+);
 
 impl Builder {
     /// Returns each edge given, one for each file that a group of edges
@@ -50,5 +61,15 @@ impl Builder {
             ));
         }
         given
+    }
+
+    /// Returns each missing import given, in the order given: the path of
+    /// its file, its name, its hop word, its line and how it fails.
+    pub(crate) fn given_missing(&self) -> Vec<GivenMissing<'_>> {
+        let given = self.missing.iter().map(|(missing, fails)| {
+            let path = self.paths.text(missing.path);
+            (path, &*missing.name, missing.loads, missing.line, *fails)
+        });
+        given.collect()
     }
 }

@@ -13,16 +13,16 @@
 //! its first computed part reads as the start of a dotted name.
 
 use ruff_python_ast::{
-    Comprehension, Expr, ExprAttribute, ExprCall, ExprContext, ExprLambda, FStringPartRef,
+    CmpOp, Expr, ExprAttribute, ExprCall, ExprCompare, ExprContext, ExprSubscript, FStringPartRef,
     InterpolatedStringElement, InterpolatedStringElements, Operator, Pattern,
 };
 
-use super::called::{callee, given};
-use super::candidate::{computed, head, start};
-use super::gather::Gather;
-use super::kept::begins;
-use super::scopes::{How, Kind};
-use super::unseen::Through;
+use super::Gather;
+use crate::folded::called::callee;
+use crate::folded::candidate::{computed, head, start};
+use crate::folded::kept::begins;
+use crate::folded::scopes::Each;
+use crate::folded::unseen::Through;
 
 /// Where an expression stands among the operands of computed strings.
 #[derive(Clone, Copy)]
@@ -34,7 +34,7 @@ pub(super) struct At {
 }
 
 /// An expression that is neither an operand nor a side.
-const FREE: At = At {
+pub(super) const FREE: At = At {
     operand: false,
     side: false,
 };
@@ -49,6 +49,10 @@ pub(super) enum Step<'a> {
     /// Bind the names of a target other than a plain assignment's, and go
     /// through what it reads.
     Target(&'a Expr, usize),
+    /// Bind the names of a target of a `for` or of a comprehension, in a
+    /// scope, to what each item of what it goes through gives them, and go
+    /// through what it reads.
+    Each(&'a Expr, Each<'a>, usize),
     /// Go through a pattern of a `case`.
     Pattern(&'a Pattern, usize),
 }
@@ -76,13 +80,19 @@ impl<'a> Gather<'a> {
                     }
                 }
                 Step::Target(target, scope) => self.bound(target, scope),
+                Step::Each(target, over, scope) => self.each_bound(target, over, scope),
                 Step::Pattern(pattern, scope) => self.pattern(pattern, scope),
             }
         }
     }
 
     /// Adds a step for each of `expressions`.
-    fn push(&mut self, expressions: impl IntoIterator<Item = &'a Expr>, scope: usize, at: At) {
+    pub(super) fn push(
+        &mut self,
+        expressions: impl IntoIterator<Item = &'a Expr>,
+        scope: usize,
+        at: At,
+    ) {
         self.steps.extend(
             expressions
                 .into_iter()
@@ -178,6 +188,7 @@ impl<'a> Gather<'a> {
             Expr::Name(name) => {
                 if matches!(name.ctx, ExprContext::Load) {
                     self.writes.name(name.id.as_str());
+                    self.reads.entry((scope, name.id.as_str())).or_default().0 += 1;
                 }
             }
             Expr::Dict(dict) => {
@@ -194,9 +205,9 @@ impl<'a> Gather<'a> {
             Expr::Await(awaited) => self.push([&*awaited.value], scope, FREE),
             Expr::Yield(yielded) => self.push(yielded.value.as_deref(), scope, FREE),
             Expr::YieldFrom(yielded) => self.push([&*yielded.value], scope, FREE),
-            Expr::Compare(compared) => self.push(&compared.operands, scope, FREE),
+            Expr::Compare(compared) => self.compare(compared, scope),
             Expr::Attribute(attribute) => self.attribute(attribute, scope),
-            Expr::Subscript(item) => self.push([&*item.value, &*item.slice], scope, FREE),
+            Expr::Subscript(item) => self.subscript(item, scope),
             Expr::Starred(starred) => self.push([&*starred.value], scope, FREE),
             Expr::Slice(slice) => {
                 let parts = [&slice.lower, &slice.upper, &slice.step];
@@ -225,12 +236,9 @@ impl<'a> Gather<'a> {
     /// call of `exec` or `eval` given a namespace of its own binds none of
     /// the module's names; any other reads the name, which may.
     fn call(&mut self, call: &'a ExprCall, scope: usize, through: At) {
-        if let Some((callee, _)) = callee(call) {
-            let argument = given(call, callee);
-            if argument.expression().is_some() {
-                self.arguments
-                    .push((call.range_start.to_u32(), argument, scope));
-            }
+        if let Some(called) = callee(call) {
+            self.arguments
+                .push((call.range_start.to_u32(), call, called, scope));
         }
         let arguments = &call.arguments;
         let values = arguments.keywords.iter().map(|keyword| &keyword.value);
@@ -238,6 +246,12 @@ impl<'a> Gather<'a> {
         if let Expr::Attribute(method) = function
             && matches!(method.attr.id.as_str(), "format" | "join")
         {
+            if method.attr.id.as_str() == "join" {
+                arguments
+                    .args
+                    .iter()
+                    .for_each(|argument| self.joins(argument, scope));
+            }
             let joins = through.operand && method.attr.id.as_str() == "join";
             let items = match &*arguments.args {
                 [Expr::Tuple(items)] if joins => Some(&items.elts),
@@ -277,6 +291,42 @@ impl<'a> Gather<'a> {
         }
     }
 
+    /// Adds the steps of a comparison, whose collections that `in` and
+    /// `not in` look in are read by going through them.
+    fn compare(&mut self, compared: &'a ExprCompare, scope: usize) {
+        compared
+            .ops
+            .iter()
+            .zip(compared.comparators())
+            .filter(|(operator, _)| matches!(operator, CmpOp::In | CmpOp::NotIn))
+            .for_each(|(_, held)| self.leaves(held, scope));
+        self.push(&compared.operands, scope, FREE);
+    }
+
+    /// Adds the steps of an item's subscript: a collection read so is read
+    /// by going through it, and one whose item is set or deleted changes.
+    fn subscript(&mut self, item: &'a ExprSubscript, scope: usize) {
+        if matches!(item.ctx, ExprContext::Load) {
+            self.leaves(&item.value, scope);
+        } else if let Expr::Name(name) = &*item.value {
+            self.changed.insert((scope, name.id.as_str()));
+        }
+        self.push([&*item.value, &*item.slice], scope, FREE);
+    }
+
+    /// Keeps that `argument`, given to `.join`, where it is a name or a
+    /// branch of a conditional that is one, is read by going through it.
+    fn joins(&mut self, argument: &'a Expr, scope: usize) {
+        let mut each = vec![argument];
+        while let Some(argument) = each.pop() {
+            if let Expr::If(either) = argument {
+                each.extend([&*either.body, &*either.orelse]);
+            } else {
+                self.leaves(argument, scope);
+            }
+        }
+    }
+
     /// Adds the step of an attribute, and keeps it where it may write a
     /// module's names: read on a frame or a function, or assigned, deleted
     /// or its `__dict__` read on a module that `sys.modules` gives.
@@ -288,137 +338,24 @@ impl<'a> Gather<'a> {
         };
         let attr = attribute.attr.id.as_str();
         self.writes.attribute(owner, attr);
+        if let Some(owner) = owner {
+            if !matches!(attribute.ctx, ExprContext::Load) {
+                self.changed.insert((scope, owner));
+            } else if LEAVES.contains(&attr) {
+                self.leaves(&attribute.value, scope);
+            }
+        }
         let writes = !matches!(attribute.ctx, ExprContext::Load) || attr == "__dict__";
         if writes && let Some((owner, through)) = given_module(&attribute.value) {
             self.writes.module(owner, through);
         }
         self.push([&*attribute.value], scope, FREE);
     }
-
-    /// Binds `name`, which `:=` binds in the scope at `scope`: in the
-    /// nearest scope around that is no comprehension's.
-    fn walrus(&mut self, name: &'a str, scope: usize) {
-        let mut binder = scope;
-        while let Some(here) = self.scopes.get(binder)
-            && here.kind == Kind::Comprehension
-        {
-            binder = here.parent.unwrap_or(0);
-        }
-        self.bind(binder, name, How::Other);
-    }
-
-    /// Adds the steps of a `lambda`: its defaults are read in the scope at
-    /// `scope`, and its body in a scope of its own, where each parameter
-    /// binds.
-    fn lambda(&mut self, lambda: &'a ExprLambda, scope: usize) {
-        let inner = self.open(Kind::Function, scope);
-        if let Some(parameters) = &lambda.parameters {
-            for parameter in &**parameters {
-                self.push(parameter.default(), scope, FREE);
-                self.bind(inner, parameter.name().id.as_str(), How::Other);
-            }
-        }
-        self.push([&*lambda.body], inner, FREE);
-    }
-
-    /// Adds the steps of a comprehension: its first iterable is read in the
-    /// scope at `scope`; its targets bind, and the rest is read, in a scope
-    /// of its own.
-    fn comprehension(
-        &mut self,
-        generators: &'a [Comprehension],
-        elements: [Option<&'a Expr>; 2],
-        scope: usize,
-    ) {
-        let inner = self.open(Kind::Comprehension, scope);
-        self.push(elements.into_iter().flatten(), inner, FREE);
-        for (at, generator) in generators.iter().enumerate() {
-            let reads = if at == 0 { scope } else { inner };
-            self.push([&generator.iter], reads, FREE);
-            self.steps.push(Step::Target(&generator.target, inner));
-            self.push(&generator.ifs, inner, FREE);
-        }
-    }
-
-    /// Binds each name of `target`, and adds a step for what it reads.
-    fn bound(&mut self, target: &'a Expr, scope: usize) {
-        if let Expr::Name(name) = target {
-            self.bind(scope, name.id.as_str(), How::Other);
-        } else if let Expr::Tuple(items) = target {
-            self.steps
-                .extend(items.elts.iter().map(|item| Step::Target(item, scope)));
-        } else if let Expr::List(items) = target {
-            self.steps
-                .extend(items.elts.iter().map(|item| Step::Target(item, scope)));
-        } else if let Expr::Starred(starred) = target {
-            self.steps.push(Step::Target(&starred.value, scope));
-        } else {
-            self.steps.push(Step::Look(target, scope, FREE));
-        }
-    }
-
-    /// Binds each name that `pattern` captures, and adds a step for each
-    /// expression that it compares with and each pattern inside it.
-    fn pattern(&mut self, pattern: &'a Pattern, scope: usize) {
-        let mut captures = None;
-        match pattern {
-            Pattern::MatchValue(value) => self.push([&*value.value], scope, FREE),
-            Pattern::MatchSingleton(_) => {}
-            Pattern::MatchSequence(sequence) => {
-                self.steps.extend(
-                    sequence
-                        .patterns
-                        .iter()
-                        .map(|inner| Step::Pattern(inner, scope)),
-                );
-            }
-            Pattern::MatchMapping(mapping) => {
-                self.push(&mapping.keys, scope, FREE);
-                self.steps.extend(
-                    mapping
-                        .patterns
-                        .iter()
-                        .map(|inner| Step::Pattern(inner, scope)),
-                );
-                captures = mapping.rest.as_ref();
-            }
-            Pattern::MatchClass(class) => {
-                self.push([&*class.cls], scope, FREE);
-                let arguments = &class.arguments;
-                self.steps.extend(
-                    arguments
-                        .patterns
-                        .iter()
-                        .map(|inner| Step::Pattern(inner, scope)),
-                );
-                self.steps.extend(
-                    arguments
-                        .keywords
-                        .iter()
-                        .map(|keyword| Step::Pattern(&keyword.pattern, scope)),
-                );
-            }
-            Pattern::MatchStar(star) => captures = star.name.as_ref(),
-            Pattern::MatchAs(named) => {
-                if let Some(inner) = &named.pattern {
-                    self.steps.push(Step::Pattern(inner, scope));
-                }
-                captures = named.name.as_ref();
-            }
-            Pattern::MatchOr(either) => {
-                self.steps.extend(
-                    either
-                        .patterns
-                        .iter()
-                        .map(|inner| Step::Pattern(inner, scope)),
-                );
-            }
-        }
-        if let Some(name) = captures {
-            self.bind(scope, name.id.as_str(), How::Other);
-        }
-    }
 }
+
+/// The methods that read a collection and leave it as it is: its keys, its
+/// values, its items, one item, a copy, a count and a place.
+const LEAVES: [&str; 7] = ["keys", "values", "items", "get", "copy", "count", "index"];
 
 /// Returns whether a call of `exec` or `eval` gives the code a namespace of
 /// its own: a dict built in place, a display or a comprehension, as its

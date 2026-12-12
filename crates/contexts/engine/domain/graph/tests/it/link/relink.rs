@@ -28,7 +28,8 @@ const BESIDE: [&str; 5] = [
 ];
 
 /// Returns the file at `path` as `graph` holds it: its module name, its
-/// edges and its edges into external packages, each with its line.
+/// edges and its edges into external packages, each with its line, and
+/// its missing imports, each with its line and how it fails.
 pub(super) fn rows(graph: &Graph<'_, Head>, path: &str) -> Rows {
     let Some(file) = graph.file(path) else {
         return Rows::default();
@@ -52,10 +53,16 @@ pub(super) fn rows(graph: &Graph<'_, Head>, path: &str) -> Rows {
             graph.external_line(external),
         )
     });
+    let missing = graph.missing_from(file).filter_map(|missing| {
+        let fails = graph.missing_fails(missing)?;
+        let line = graph.missing_line(missing);
+        Some((missing.name.to_owned(), missing.loads, line, fails))
+    });
     Rows {
         module: graph.module(file).map(str::to_owned),
         edges: edges.collect(),
         externals: externals.collect(),
+        missing: missing.collect(),
     }
 }
 
@@ -72,10 +79,10 @@ pub(super) struct Gave {
 
 /// Returns what relinking `linked` gives, of the codebase whose files are
 /// `files`, each its path, kind and facts, under the roots that `found`
-/// gives and the lazy mode `lazy`: linked first with their own facts
-/// alone, and again with the facts of each file wanted, no other file's
-/// facts given; or why it came to no end: a refusal, or a round that
-/// wants no file that it had not read.
+/// gives and the lazy mode `lazy`, no path ignored: linked first with
+/// their own facts alone, and again with the facts of each file wanted,
+/// no other file's facts given; or why it came to no end: a refusal, or a
+/// round that wants no file that it had not read.
 pub(super) fn relinked<'files>(
     files: &[(&'files str, Kind, &'files Facts)],
     found: &Found,
@@ -101,7 +108,7 @@ pub(super) fn relinked<'files>(
                 .then(|| by_path.get(path).copied())
                 .flatten()
         };
-        match relinking.relink(linked, &given) {
+        match relinking.relink(linked, &given, &|_| false) {
             Relinked::Linked(rows) => {
                 return Ok(Gave {
                     rows,
@@ -255,7 +262,7 @@ pub(super) fn fuller(drawn: &Written, rng: &mut Rng) -> Vec<(String, Facts)> {
 ///
 /// Expected behavior:
 /// - every relinking comes to a round that wants no file, each round before it wanting a file not yet read;
-/// - each file relinked has the edges, each with its target, certainty, hop word, label and line, the edges into external packages, each with its package's name, hop word and line, and the module name that the whole codebase linked gives it;
+/// - each file relinked has the edges, each with its target, certainty, hop word, label and line, the edges into external packages, each with its package's name, hop word and line, the missing imports, each with its line and how it fails, and the module name that the whole codebase linked gives it;
 /// - the draws relink at least 350 files with an edge to another file and at least 80 files in more than one round, and read the facts of fewer than a third of the files that the codebases hold;
 /// - the files relinked hold edges of a string, of a call that lists modules, of a declaration, of a conftest and through a basedir, each in at least 20 files.
 #[test]
@@ -356,7 +363,7 @@ fn a_file_relinked_whose_facts_are_not_read_is_wanted_and_nothing_is_linked() {
         .unwrap();
         let linked: BTreeSet<&str> = paths.iter().copied().collect();
 
-        let relinked = relinking.relink(&linked, &|_| None);
+        let relinked = relinking.relink(&linked, &|_| None, &|_| false);
 
         let wanted: BTreeSet<String> = drawn.paths.iter().cloned().collect();
         assert!(

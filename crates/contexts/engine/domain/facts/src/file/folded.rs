@@ -21,8 +21,11 @@ use super::place::Place;
 /// after an anchor, known strings or a prefix that are empty or start with a
 /// dot that a dotted name follows. Of the strings that the expression can
 /// be, every one that may name a module or a package so is one that the
-/// folded string admits, as the file's own text sets the names it reads; it
-/// may admit more. Not admitted so: a name that a metaclass's `__prepare__`
+/// folded strings kept for it admit, as the file's own text sets the names
+/// it reads; they may admit more. An expression that reads the name of a
+/// loop over constants, or a `.join` of a conditional or of a starred item,
+/// is kept as several folded strings, one for each way that it may take,
+/// where each way that is not kept names no module so. Not admitted so: a name that a metaclass's `__prepare__`
 /// gives a class's body, which no text of the file sets; and a write that
 /// reaches the module, `sys` or `builtins` otherwise than the forms that the
 /// extractor reads, such as `import_module(__name__).X = …`,
@@ -86,20 +89,27 @@ pub enum Anchor {
 }
 
 /// Holds one call whose called name, the last name of what is called as
-/// written, is one that [`Callee`] names, wherever it stands: what it is,
-/// what is called, and what the argument that names its modules may be, as
-/// the file's own text sets it, after a name that the file's place gives,
-/// where it starts with one.
+/// written, is one that [`Callee`] names: what it is, what is called, and
+/// what the argument that names its modules may be, as the file's own text
+/// sets it, after a name that the file's place gives, where it starts with
+/// one. A call by a chain of names is kept wherever it stands; one by its
+/// name alone where the file binds that name by an import, from its
+/// library or from a module that re-exports it, or binds it nowhere, as a
+/// built-in's: a name that the file defines itself alone, by a `def`, a
+/// class, an assignment or a parameter, is of another function.
 ///
 /// The value is read as a folded string is (`Folded`), with three
 /// differences: every value is kept, a text of one part and any string
 /// among them, so that a call whose argument the text does not work out is
 /// known as one; an argument that the call is not given is any string; and
 /// the path that a call that lists modules is given, `X.__path__` for a
-/// name `X` that one import binds, or `__path__` alone, is read as the
-/// prefix that its names would have, the anchor followed by a dot. A call
-/// is kept once for each place that it stands at, however many share a
-/// value.
+/// name `X` that one import binds, `a.b.__path__` for a module `a.b` that
+/// an import of it or of a module beneath it binds `a` for, or `__path__`
+/// alone, is read as the prefix that its names would have, the anchor
+/// followed by a dot. A call is kept once for each value at the place that
+/// it stands at: the known strings of its argument together, and each open
+/// value apart, as the items of the loops and the branches of the
+/// conditionals that it reads give them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Call {
     /// Which call it is, by its called name.
@@ -132,15 +142,25 @@ pub enum Callee {
     /// the folders of `path`, and imports each package that it finds there
     /// to list the modules beneath it in turn; each name that it gives
     /// starts with `prefix`. The value is `prefix`, where it is given and
-    /// is no empty text, and else the prefix that `path` gives.
+    /// is no empty text, and else any string: the packages that it imports
+    /// are then named from the top, whatever folders `path` holds.
     WalkPackages,
     /// `iter_modules(path, prefix)`, `pkgutil`'s: it lists each module in
     /// the folders of `path`, and imports none; each name starts with
-    /// `prefix`. The value is read as [`Callee::WalkPackages`]'s.
+    /// `prefix`. The value is `prefix`, where it is given and is no empty
+    /// text, and else the prefix that `path` gives.
     IterModules,
     /// `import_module(name, package)`, `importlib`'s: it imports the module
     /// that `name` names, and the packages on the way, `name` read from
-    /// `package` where it starts with a dot. The value is `name`.
+    /// `package` where it starts with a dot. The value is `name`. pytest's
+    /// `monkeypatch.setattr(target, value)`, given two arguments, imports
+    /// `target` but for its last part so too, by the import system part by
+    /// part, and raises unless `target` is a string; it is kept as this
+    /// callee, with what is called as written, of that module: each known
+    /// target cut at its last dot, none of one with no dot, which pytest
+    /// refuses, any string after an anchor where what follows the anchor
+    /// holds no dot, and an open value as it is, any string among them.
+    /// Given three arguments, it is not kept.
     ImportModule,
     /// `__import__(name, globals, locals, fromlist, level)`, the built-in:
     /// it imports `name`, read at `level` from the package that `globals`
@@ -160,12 +180,18 @@ pub enum Callee {
     FindSpec,
     /// `resolve_name(name)`, `pkgutil`'s: it imports the module that
     /// `name` names before a `:`, or else the longest start of `name` that
-    /// imports, and gives the object that the rest names. The value is
-    /// `name`.
+    /// imports, and gives the object that the rest names; it reads only
+    /// parts that are identifiers. The value is `name`. `unittest.mock`'s
+    /// `patch.dict(in_dict, …)` and `patch.multiple(target, …)` given a
+    /// string read it so too, and are kept as this callee, with what is
+    /// called as written, of the value `in_dict` or `target`; given what
+    /// may be no string, they are not kept.
     ResolveName,
     /// `patch(target, …)`, `unittest.mock`'s, or of `mock` or of pytest's
-    /// `mocker`: it imports `target` but for its last part, by
-    /// `resolve_name`, while the patch is applied. The value is `target`.
+    /// `mocker` or a fixture named `…_mocker`: it imports `target` but for
+    /// its last part, by `resolve_name`, while the patch is applied, the
+    /// module before a `:` where that part holds one. The value is
+    /// `target`.
     Patch,
     /// A child program: Python that a call of `subprocess`, `os` or
     /// `asyncio` runs on an argument list, by `-c` and its code or by `-m`

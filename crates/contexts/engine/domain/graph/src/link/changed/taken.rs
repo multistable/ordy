@@ -12,7 +12,7 @@ use crate::link::pytest::Folders;
 /// The paths of the files of a codebase on two sides of a change: before
 /// it and after it, and those that both hold with other bytes.
 #[derive(Clone, Copy, Debug)]
-pub struct Change<'change> {
+pub struct PathChange<'change> {
     /// The paths before the change.
     pub base: &'change BTreeSet<&'change str>,
     /// The paths after it.
@@ -25,7 +25,7 @@ pub struct Change<'change> {
 /// paths and never with its files' bytes: its roots, its basedirs and the
 /// names that each file's lookups asked.
 #[derive(Clone, Copy, Debug)]
-pub struct Before<'kept> {
+pub struct NameLayer<'kept> {
     /// The folders of its roots, from the top, [`TOP`] for the top itself.
     pub roots: &'kept [&'kept str],
     /// Its basedirs (2.77), as [`basedirs`] gives them.
@@ -123,7 +123,11 @@ fn loads_by_path(path: &str) -> bool {
 /// removes, give or hide beneath each of `folders`, with those of each
 /// folder that comes to hold its first file or loses its last (2.19 and
 /// 2.20 of `docs/spec/graph.md`).
-fn moved_names(change: &Change<'_>, moving: &[&str], folders: &BTreeSet<&str>) -> BTreeSet<String> {
+fn moved_names(
+    change: &PathChange<'_>,
+    moving: &[&str],
+    folders: &BTreeSet<&str>,
+) -> BTreeSet<String> {
     let mut moved: BTreeSet<String> = BTreeSet::new();
     for path in moving {
         if python(path) {
@@ -151,7 +155,7 @@ fn moved_names(change: &Change<'_>, moving: &[&str], folders: &BTreeSet<&str>) -
 /// adds, removes and edits and the names and files that they move, and
 /// never the codebase's.
 #[must_use]
-pub fn candidates(change: &Change<'_>, kept: &Before<'_>) -> BTreeSet<String> {
+pub fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTreeSet<String> {
     let (base, head, asks) = (change.base, change.head, kept.asks);
     let added: Vec<&str> = head.difference(base).copied().collect();
     let removed: Vec<&str> = base.difference(head).copied().collect();

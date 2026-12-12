@@ -43,7 +43,7 @@ certain = [
   ["vendors/pay/api.py", "vendors/post/api.py"],
 ]
 possible = [
-  ["contexts/billing/domain/rates.py", "clients/http.py", "later", "discovery call"],
+  ["contexts/billing/domain/rates.py", "clients/http.py", "later", "discovery"],
 ]
 
 [graphs.tree.units]

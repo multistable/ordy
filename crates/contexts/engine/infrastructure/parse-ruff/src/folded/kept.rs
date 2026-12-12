@@ -46,6 +46,19 @@ pub(super) fn kept(folding: &Folding) -> Option<(Option<Start>, Values)> {
     Some((folding.start, values))
 }
 
+/// Returns whether the facts may leave `folding` out of the values of an
+/// expression that may be it or another: it is known strings with no
+/// anchor, or none, of which those that `kept` does not keep name no module
+/// as a known string does. After an anchor, a string that is not kept, such
+/// as `b` after `__package__`, may still name one.
+pub(super) fn droppable(folding: &Folding) -> bool {
+    folding.start.is_none()
+        && matches!(
+            folding.rest.shape(),
+            Shape::Nothing | Shape::Exact(_) | Shape::Several(_)
+        )
+}
+
 /// Returns the known strings of `strings`, in order, that read as dotted
 /// names, or after an anchor, `start`, that are empty or go on with one;
 /// none where no string reads so.

@@ -17,15 +17,17 @@ use std::sync::LazyLock;
 use facts::{ContentId, Extractor, Facts, Header, ParseStatus};
 
 use super::super::codebase::{Codebase, LazyMode, Twice, Written, twice};
+use super::super::fold::Pending;
 use super::super::lookup::{Lookup, extends};
 use super::super::names::Named;
 use super::super::order::Orders;
 use super::super::pytest::{Basedirs, Folders};
 use super::super::walk::Lookups;
 use super::super::{pytest, strings};
-use super::Linking;
+use super::{Linking, missing};
 use crate::build::Builder;
 use crate::edge::{Certainty, Loads, Manner, rows_of};
+use crate::graph::Fails;
 use crate::kind::Kind;
 use crate::line;
 use crate::roots::Found;
@@ -38,9 +40,14 @@ pub type Row = (String, Certainty, Loads, String, Option<NonZeroU32>);
 /// name, its hop word and its line.
 pub type Entering = (String, Loads, Option<NonZeroU32>);
 
-/// What linking gives one file: its module name, its edges and its edges
-/// into external packages, each kept once, as a freeze keeps an edge
-/// given twice (2.3 and 2.32 of `docs/spec/graph.md`).
+/// One missing import of a file linked: its name, its hop word, its line
+/// and how it fails.
+pub type Missed = (String, Loads, Option<NonZeroU32>, Fails);
+
+/// What linking gives one file: its module name, its edges, its edges
+/// into external packages and its missing imports, each kept once, as a
+/// freeze keeps one given twice (2.3, 2.32 and 2.35 of
+/// `docs/spec/graph.md`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rows {
     /// The file's module name, where it has one.
@@ -49,6 +56,8 @@ pub struct Rows {
     pub edges: BTreeSet<Row>,
     /// Its edges into external packages.
     pub externals: BTreeSet<Entering>,
+    /// Its missing imports.
+    pub missing: BTreeSet<Missed>,
 }
 
 /// What a round of relinking gives.
@@ -170,12 +179,16 @@ impl<'paths> Relinking<'paths> {
     /// facts that `facts` gives of a path, or the files whose facts are
     /// wanted: the files linked whose facts are not given, before any is
     /// linked; or the files whose facts linking asked for and were not
-    /// given. Where every file whose facts linking asks for is given, each
-    /// file linked has what [`link`](super::link) gives it.
+    /// given, those whose edges at import a missing import's being
+    /// installed reads among them (2.62 of `docs/spec/graph.md`); `ignored`
+    /// says which paths the repository's own rules ignore (2.68). Where
+    /// every file whose facts linking asks for is given, each file linked
+    /// has what [`link_ignoring`](super::link_ignoring) gives it.
     pub fn relink<'facts>(
         &self,
         linked: &BTreeSet<&str>,
         facts: &dyn Fn(&str) -> Option<&'facts Facts>,
+        ignored: &dyn Fn(&str) -> bool,
     ) -> Relinked {
         let given: Vec<Option<&Facts>> = self.files.iter().map(|(path, _)| facts(path)).collect();
         let unread = self.files.iter().zip(&given);
@@ -215,14 +228,28 @@ impl<'paths> Relinking<'paths> {
         strings::give(&mut linking, &mut builder, &is_linked);
         let from = places.iter().filter_map(|place| linking.path(*place));
         pytest::give(&self.folders, &from.collect(), &mut builder);
+        let unread = on_the_way(&mut linking, &pending, &given, &is_linked, &mut at_import);
         let wanted = linking
             .wanted()
             .into_iter()
-            .filter_map(|place| linking.path(place));
-        let wanted: BTreeSet<String> = wanted.map(str::to_owned).collect();
+            .filter_map(|place| linking.path(place))
+            .map(str::to_owned)
+            .chain(unread);
+        let wanted: BTreeSet<String> = wanted.collect();
         if !wanted.is_empty() {
             return Relinked::Wants(wanted);
         }
+        let installs = given
+            .iter()
+            .map(|facts| facts.is_some_and(|facts| facts.installs));
+        let paths = |place: usize| linking.path(place);
+        missing::put(
+            &mut builder,
+            pending,
+            (installs.collect(), &at_import),
+            &paths,
+            ignored,
+        );
         let mut rows: BTreeMap<String, Rows> = BTreeMap::new();
         for place in &places {
             let (Some(path), Some(named)) = (linking.path(*place), linking.named.get(*place))
@@ -238,7 +265,7 @@ impl<'paths> Relinking<'paths> {
                 },
             );
         }
-        Relinked::Linked(kept(&builder, rows))
+        Relinked::Linked(missed(&builder, kept(&builder, rows)))
     }
 }
 
@@ -270,6 +297,77 @@ fn kept(builder: &Builder, mut rows: BTreeMap<String, Rows>) -> BTreeMap<String,
                 .into_iter()
                 .map(|(name, loads, at)| (name.to_owned(), loads, line::of(at)));
             rows.externals = held.collect();
+        }
+    }
+    rows
+}
+
+/// Reads the edges at import of each file on the way of a missing import
+/// of `pending`, and of each file that those reach, into `at_import`, for
+/// whether each is installed (2.62 of `docs/spec/graph.md`): those of a
+/// file that `linked` holds are there already, and those of every other
+/// file are read through `linking`, whose facts `given` gives by place.
+/// Returns the paths of the files on those ways whose facts are not given.
+fn on_the_way(
+    linking: &mut Linking<'_, '_>,
+    pending: &[Pending],
+    given: &[Option<&Facts>],
+    linked: &dyn Fn(usize) -> bool,
+    at_import: &mut Vec<(usize, usize)>,
+) -> BTreeSet<String> {
+    let ways = pending
+        .iter()
+        .flat_map(|missing| missing.on_the_way.iter().copied());
+    let mut waiting: Vec<usize> = ways.collect();
+    let mut seen: BTreeSet<usize> = BTreeSet::new();
+    let (mut aside, mut unread) = (Builder::default(), BTreeSet::new());
+    while let Some(place) = waiting.pop() {
+        if !seen.insert(place) {
+            continue;
+        }
+        if given.get(place).copied().flatten().is_none() {
+            unread.extend(linking.path(place).map(str::to_owned));
+            continue;
+        }
+        if linked(place) {
+            let reached = at_import.iter().filter(|(from, _)| *from == place);
+            waiting.extend(reached.map(|(_, target)| *target).collect::<Vec<_>>());
+            continue;
+        }
+        let before = at_import.len();
+        linking.imports(&mut aside, place, (&mut Vec::new(), at_import));
+        let reached = at_import.get(before..).unwrap_or_default().iter();
+        waiting.extend(reached.map(|(_, target)| *target));
+    }
+    unread
+}
+
+/// Returns `rows`, with the missing imports that `builder` was given of
+/// each file, each kept once, as a freeze keeps it: of one name and hop
+/// word given more than once, the giving not caught and then the least
+/// line, with how each giving fails joined (2.35 of `docs/spec/graph.md`).
+fn missed(builder: &Builder, mut rows: BTreeMap<String, Rows>) -> BTreeMap<String, Rows> {
+    let mut missing: BTreeMap<&str, Vec<(&str, Loads, u32, u8)>> = BTreeMap::new();
+    for (from, name, loads, at, fails) in builder.given_missing() {
+        let giving = (name, loads, line::word(at), fails.byte());
+        missing.entry(from).or_default().push(giving);
+    }
+    for (from, mut given) in missing {
+        given.sort_unstable_by_key(|(name, loads, at, fails)| {
+            (*name, *loads, fails & 1 == 0, line::rank(*at))
+        });
+        given.dedup_by(|later, kept| {
+            let same = (later.0, later.1) == (kept.0, kept.1);
+            if same {
+                kept.3 |= later.3;
+            }
+            same
+        });
+        if let Some(rows) = rows.get_mut(from) {
+            let held = given.into_iter().filter_map(|(name, loads, at, fails)| {
+                Some((name.to_owned(), loads, line::of(at), Fails::of(fails)?))
+            });
+            rows.missing = held.collect();
         }
     }
     rows

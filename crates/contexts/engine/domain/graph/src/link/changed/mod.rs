@@ -20,18 +20,25 @@
 //! - a conftest or an `__init__.py` added or removed: pytest's edges and the
 //!   parent package's (2.52 and 2.66), and the basedirs (2.77). The files
 //!   beneath its folder are taken;
-//! - a basedir on one side alone: the files standing beneath it are taken.
+//! - a basedir on one side alone: the files standing beneath it are taken;
+//! - a missing import on whose way stands a file that reaches at import a
+//!   file whose rows move (2.62): whether it is installed may move, so the
+//!   file that keeps it is taken, from the first side's graph, once the
+//!   files that move for the reasons above are known (`installing`).
 //!
 //! A file taken that does not move costs its relinking and never an
 //! answer; one that moves and is not taken would make an answer wrong,
 //! which `tests/it/link/changed.rs` holds against on drawn changes and
 //! on a case written by hand.
 //!
-//! `taken.rs` holds the rule, and `asks.rs` the names asked, kept as
-//! bytes in their order and read in place.
+//! `taken.rs` holds the rule, `installing.rs` its last clause, and
+//! `asks.rs` the names asked, kept as bytes in their order and read in
+//! place.
 
 mod asks;
+mod installing;
 mod taken;
 
 pub use asks::Asks;
-pub use taken::{Before, Change, basedirs, candidates};
+pub use installing::installing;
+pub use taken::{NameLayer, PathChange, basedirs, candidates};

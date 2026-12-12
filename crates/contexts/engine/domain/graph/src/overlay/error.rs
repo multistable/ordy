@@ -7,8 +7,9 @@ use std::fmt;
 ///
 /// A path that is no path of a file, and a name that is no dotted name,
 /// are refused as they are said. Where the overlay is written, the paths
-/// that it removes are judged first, in their order, then the paths that
-/// it adds, in theirs, then the cuts, in theirs, then the names of the
+/// that it removes are judged first: each that the graph holds no file at,
+/// in their order, and then each that the overlay names besides, in
+/// theirs; then the paths that it adds, in theirs, then the cuts, in theirs, then the names of the
 /// table overlaid, in theirs, then the missing imports kept, in theirs,
 /// then the packages that edges go into, in theirs, and the first fault is
 /// given; so the same overlay is refused in

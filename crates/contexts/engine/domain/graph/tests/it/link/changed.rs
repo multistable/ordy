@@ -6,15 +6,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use facts::{Callee, Facts, Values};
 use fastrand::Rng;
 use ordy_graph::{
-    AskedBy, Asks, Before, Builder, Change, Codebase, Found, Graph, Head, Kind, LazyMode, basedirs,
-    candidates, link,
+    AskedBy, Asks, Builder, Codebase, Found, Graph, Head, Kind, LazyMode, NameLayer, PathChange,
+    basedirs, candidates, installing, link,
 };
 
 use super::relink::{calling, relinked, rows};
 use crate::written::{Written, in_projects, written};
 
 /// A side of a change: each file's path with its facts.
-type Side = BTreeMap<String, Facts>;
+pub(super) type Side = BTreeMap<String, Facts>;
 
 /// The names of the files that a drawn change adds: some that the drawn
 /// codebases' statements name, a conftest and a test module.
@@ -33,7 +33,7 @@ const ADDED: [&str; 8] = [
 /// removed, a file added in a folder that holds one, with the facts of a
 /// file of the side, or a file's facts replaced by another's; and the
 /// paths that both sides hold with other facts.
-fn changed(rng: &mut Rng, side: &Side) -> (Side, BTreeSet<String>) {
+pub(super) fn changed(rng: &mut Rng, side: &Side) -> (Side, BTreeSet<String>) {
     let mut head = side.clone();
     for _ in 0..rng.usize(1..=3) {
         let paths: Vec<String> = head.keys().cloned().collect();
@@ -87,12 +87,38 @@ fn linked(side: &Side, found: &ordy_graph::Found, drawn: &Written) -> Option<Bui
     link(&codebase).ok()
 }
 
+/// Returns the files that `change` may move, of a first side that keeps
+/// `kept` and whose graph is `first`: its candidates, and the files of
+/// the second side whose missing imports' installing the files that move,
+/// those touched and those removed among them, may move.
+pub(super) fn may_move(
+    change: &PathChange<'_>,
+    kept: &NameLayer<'_>,
+    first: &Graph<'_, Head>,
+) -> BTreeSet<String> {
+    let mut taken = candidates(change, kept);
+    let mut moving: BTreeSet<&str> = taken.iter().map(String::as_str).collect();
+    moving.extend(
+        change
+            .base
+            .symmetric_difference(change.head)
+            .chain(change.edited),
+    );
+    let installed = installing(first, &moving);
+    taken.extend(
+        installed
+            .into_iter()
+            .filter(|path| change.head.contains(path.as_str())),
+    );
+    taken
+}
+
 /// Every file that a drawn change moves is a candidate, and the candidates relinked on the second side give what it gives them linked whole.
 ///
-/// Scenario: 500 codebases are drawn from the seeds 0 to 499, the even seeds by `written`, under given roots, and the odd ones by `in_projects`, under the roots of several projects; over each, one to three steps are drawn: a file removed, a file added beside another (a package's file, a module that statements name, a conftest or a test module) with the facts of a file of the codebase, or a file's facts replaced by another's. Both sides are linked whole, the first keeping the names that each file asked, and the candidates read from the paths of both sides, the paths edited, and the first side's roots, basedirs and those names, kept as bytes and read in place.
+/// Scenario: 500 codebases are drawn from the seeds 0 to 499, the even seeds by `written`, under given roots, and the odd ones by `in_projects`, under the roots of several projects; over each, one to three steps are drawn: a file removed, a file added beside another (a package's file, a module that statements name, a conftest or a test module) with the facts of a file of the codebase, or a file's facts replaced by another's. Both sides are linked whole, the first keeping the names that each file asked, and the candidates read from the paths of both sides, the paths edited, and the first side's roots, basedirs and those names, kept as bytes and read in place; with them, the files of the first side whose missing imports' installing the files that move, touched or removed may move.
 ///
 /// Expected behavior:
-/// - each file that both sides hold, unedited, whose module name, edges or edges into external packages differ between them, is a candidate;
+/// - each file that both sides hold, unedited, whose module name, edges, edges into external packages or missing imports differ between them, is a candidate;
 /// - the candidates, relinked on the second side from the facts of the files that each round wants, have what the second side linked whole gives them;
 /// - the draws move at least 400 files that the change does not touch, in at least 140 changes, and take fewer candidates in all than the second sides hold files.
 #[test]
@@ -123,20 +149,20 @@ fn every_file_that_a_drawn_change_moves_is_a_candidate_and_relinking_the_candida
         let edited_paths: BTreeSet<&str> = edited.iter().map(String::as_str).collect();
         let roots: Vec<String> = found.roots().into_iter().map(|root| root.folder).collect();
         let roots: Vec<&str> = roots.iter().map(String::as_str).collect();
-        let change = Change {
+        let change = PathChange {
             base: &before,
             head: &after,
             edited: &edited_paths,
         };
 
         let basedirs = basedirs(&before);
-        let kept = Before {
+        let kept = NameLayer {
             roots: &roots,
             basedirs: &basedirs,
             asks: &asks,
         };
 
-        let candidates = candidates(&change, &kept);
+        let candidates = may_move(&change, &kept, &first);
 
         let kept = before
             .intersection(&after)
@@ -181,7 +207,7 @@ fn every_file_that_a_drawn_change_moves_is_a_candidate_and_relinking_the_candida
 /// Returns the bytes that keep `asks`, each a file's path, a name that it
 /// asked and how, of a side whose paths are `paths`, in order, as a run
 /// keeps them with the side's graph.
-fn kept(asks: &[(String, String, AskedBy)], paths: &[&str]) -> Option<Vec<u8>> {
+pub(super) fn kept(asks: &[(String, String, AskedBy)], paths: &[&str]) -> Option<Vec<u8>> {
     let asked = asks
         .iter()
         .map(|(path, name, by)| (path.as_str(), name.as_str(), *by));
@@ -247,12 +273,12 @@ fn a_file_that_lists_the_modules_under_an_open_start_is_a_candidate_where_a_file
     let before: BTreeSet<&str> = base.keys().map(String::as_str).collect();
     let after: BTreeSet<&str> = head.keys().map(String::as_str).collect();
     let (edited, roots, basedirs) = (BTreeSet::new(), ["."], basedirs(&before));
-    let change = Change {
+    let change = PathChange {
         base: &before,
         head: &after,
         edited: &edited,
     };
-    let kept = Before {
+    let kept = NameLayer {
         roots: &roots,
         basedirs: &basedirs,
         asks: &asks,

@@ -25,7 +25,7 @@ mod imports;
 mod missing;
 mod relink;
 
-pub use relink::{Entering, Relinked, Relinking, Row, Rows, extends_its_path};
+pub use relink::{Entering, Missed, Relinked, Relinking, Row, Rows, extends_its_path};
 
 /// The number of what linking gives: raised with every change to what
 /// [`link`], [`roots`](crate::roots), [`kind`](crate::kind) and a freeze
@@ -33,7 +33,7 @@ pub use relink::{Entering, Relinked, Relinking, Row, Rows, extends_its_path};
 /// keeps under it is never read for what another linking gives. The pin
 /// of `tests/it/link/pinned.rs` fails where what they give over its inputs
 /// moves and this number does not.
-pub const LINKER: u32 = 10;
+pub const LINKER: u32 = 11;
 
 /// What linking reads that no codebase gives, each list whole and in its
 /// order, so that the pin beside [`LINKER`] holds them: the names of the
