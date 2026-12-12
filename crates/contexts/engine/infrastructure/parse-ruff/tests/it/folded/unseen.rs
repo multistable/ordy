@@ -98,9 +98,9 @@ fn a_frame_s_locals_make_every_scope_s_names_any_string() {
     );
 }
 
-/// `vars(x)` of a class or an instance binds no module's names, so the file's names stay as they are written; given nothing, or given what may be a module, it may bind them unseen, as before. `CPython` 3.15.2's `vars` of a class is its read-only mapping, and of an instance the instance's own.
+/// `vars(x)` of a class or an instance binds no module's names, so the file's names stay as they are written; given nothing, or given anything else, which may be the module itself, it may bind them unseen, as before. `x` is a class or an instance where it is a name bound once by a `class` statement, or plainly to a call of a class that the file defines, or the first parameter of a function defined directly in a class's body. `CPython` 3.15.2's `vars` of a class is its read-only mapping, of an instance the instance's own, and of the module given any other way the module's own names: `TARGET` is then what was stored.
 ///
-/// Scenario: the module `BASE` with one line before it: a class `Box` and `vars(Box)`, a function given `self` that calls `vars(self).update(z=1)`, `box = make()` and `vars(box)["y"] = 1`; and `vars()["A"] = x`, `import os` and `vars(os)["A"] = x`, `from pkg import thing` and `vars(thing)`, `vars(sys.modules[__name__])["A"] = x`, `vars(importlib.import_module(name))` and `vars(unknown)`.
+/// Scenario: the module `BASE` with one line before it: a class `Box` and `vars(Box)`, `box = Box()` and `vars(box)["y"] = 1`, and a class whose method given `self` calls `vars(self).update(z=1)`; and `vars()["A"] = x`, `import os` and `vars(os)["A"] = x`, `from pkg import thing` and `vars(thing)`, `vars(sys.modules[__name__])["A"] = x`, `vars(importlib.import_module(name))`, `vars(unknown)`, a function given `module` that calls `vars(module)["A"] = x`, `box = make()` and `vars(box)`, `vars(inspect.getmodule(f))["A"] = x`, a function that binds `me` under `global` and calls `vars(me)`, `vars(me := sys.modules[__name__])`, a `match` whose `case me:` calls `vars(me)`, `vars(sys.modules.setdefault(__name__, None))`, a loop over `mods` that calls `vars(m)`, and `m = sys.modules[__name__]` and `vars(m)`.
 ///
 /// Expected behavior:
 /// - with each of the first three, the three strings are kept: `a.b.c`, `k.c.d` and `l.m.n`;
@@ -109,8 +109,8 @@ fn a_frame_s_locals_make_every_scope_s_names_any_string() {
 fn vars_of_a_class_or_an_instance_binds_no_module_s_names() {
     let objects = [
         "class Box:\n    pass\nvars(Box)",
-        "def g(self):\n    vars(self).update(z=1)",
-        "box = make()\nvars(box)[\"y\"] = 1",
+        "class Box:\n    pass\nbox = Box()\nvars(box)[\"y\"] = 1",
+        "class Holder:\n    def keep(self):\n        vars(self).update(z=1)",
     ];
     let modules = [
         "vars()[\"A\"] = x",
@@ -119,6 +119,15 @@ fn vars_of_a_class_or_an_instance_binds_no_module_s_names() {
         "vars(sys.modules[__name__])[\"A\"] = x",
         "vars(importlib.import_module(name))",
         "vars(unknown)",
+        "def g(module):\n    vars(module)[\"A\"] = x",
+        "box = make()\nvars(box)",
+        "vars(inspect.getmodule(f))[\"A\"] = x",
+        "def g():\n    global me\n    me = sys.modules[__name__]\n    vars(me)",
+        "vars(me := sys.modules[__name__])",
+        "match thing:\n    case me:\n        vars(me)",
+        "vars(sys.modules.setdefault(__name__, None))",
+        "for m in mods:\n    vars(m)",
+        "m = sys.modules[__name__]\nvars(m)",
     ];
 
     let all = vec![

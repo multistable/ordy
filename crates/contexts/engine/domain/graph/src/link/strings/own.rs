@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The calls that name a codebase's own function, and so load nothing by
-//! their names: a call by a name alone that every import binding it in its
-//! file imports from a module of the codebase whose every file defines the
-//! name itself, by a `def` or a `class` at its top, and binds it no other
-//! way there (2.83 of `docs/spec/graph.md`). The extractor, which reads one
-//! file, takes such a name as its library's; linking knows the files.
+//! their names: a call by a name alone that its file binds by imports
+//! alone, every one from a module of the codebase whose every file defines
+//! the name itself, by a `def` or a `class` at its top, and binds it no
+//! other way, under any guard and in any scope, an import of it in a
+//! function among them (2.83 of `docs/spec/graph.md`). The extractor, which
+//! reads one file, takes such a name as its library's; linking knows the
+//! files.
 
 use std::collections::BTreeMap;
 
@@ -46,6 +48,9 @@ impl<'given> Owners<'given> {
         else {
             return false;
         };
+        if bound(facts, called) {
+            return false;
+        }
         let mut binding = facts
             .imports
             .iter()
@@ -72,36 +77,39 @@ impl<'given> Owners<'given> {
     }
 }
 
+/// Returns whether the file of `facts` binds `name` by a definition, a
+/// `def`, a `class` or an assignment, under any guard and in any scope.
+fn bound(facts: &Facts, name: &str) -> bool {
+    facts
+        .definitions
+        .iter()
+        .any(|definition| definition.name == name)
+}
+
 /// Returns whether the file of `facts` defines `name` itself at its top, by
-/// a `def` or a `class`, and binds it no other way there.
+/// a `def` or a `class`, and binds it no other way: by no other definition
+/// and no import, under any guard and in any scope.
 fn defines(facts: &Facts, name: &str) -> bool {
-    let at_the_top = |within: Option<u32>| within.is_none();
     let mut defined = false;
-    for definition in &facts.definitions {
-        if definition.name != name || !at_the_top(definition.within) {
-            continue;
-        }
-        match definition.defined {
-            Defined::Function | Defined::Class => defined = true,
-            Defined::Assignment => return false,
+    for definition in facts.definitions.iter().filter(|each| each.name == name) {
+        match (definition.defined, definition.within) {
+            (Defined::Function | Defined::Class, None) => defined = true,
+            (Defined::Function | Defined::Class | Defined::Assignment, _) => return false,
         }
     }
-    let imported = facts.imports.iter().any(|import| {
-        at_the_top(import.within)
-            && match &import.imported {
-                Imported::Name {
-                    name: imported,
-                    alias,
-                    ..
-                } => alias.as_deref().unwrap_or(imported) == name,
-                Imported::Module { module, alias } => {
-                    alias
-                        .as_deref()
-                        .unwrap_or_else(|| module.split('.').next().unwrap_or(module))
-                        == name
-                }
-                Imported::Star { .. } => true,
-            }
+    let imported = facts.imports.iter().any(|import| match &import.imported {
+        Imported::Name {
+            name: imported,
+            alias,
+            ..
+        } => alias.as_deref().unwrap_or(imported) == name,
+        Imported::Module { module, alias } => {
+            alias
+                .as_deref()
+                .unwrap_or_else(|| module.split('.').next().unwrap_or(module))
+                == name
+        }
+        Imported::Star { .. } => true,
     });
     defined && !imported
 }

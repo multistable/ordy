@@ -49,7 +49,7 @@ impl<'a> Folder<'a, '_> {
             | Given::Path(_)
             | Given::Target(_)
             | Given::Code(_)
-            | Given::Sealed
+            | Given::Sealed { .. }
             | Given::Absent => Folding::any_string(),
         }
     }
@@ -159,10 +159,12 @@ impl<'a> Folder<'a, '_> {
 
     /// Returns the value of `X.__module__`, the name of the module whose
     /// `class` statement defines `X`, read in the scope at `scope`, where
-    /// `X` is bound there by one `class` statement alone, the file sets no
-    /// attribute of `X` and no scope of the file binds `__module__`: the
-    /// module's own name, an anchor. Any string otherwise: a class that
-    /// another module defines among them.
+    /// `X` is bound there by one plain `class` statement alone, with no
+    /// decorator, no keyword and no base but `object`, which the file reads
+    /// nowhere but for its `__module__`, where `__name__` is Python's own
+    /// and no scope of the file binds `__module__`: the module's own name,
+    /// an anchor. Any string otherwise: a class that another module defines
+    /// among them.
     fn defined(&self, owner: &'a str, scope: usize) -> Folding {
         let Some(named) = self.scopes.named(scope, owner) else {
             return Folding::anything();
@@ -171,16 +173,20 @@ impl<'a> Folder<'a, '_> {
             return Folding::anything();
         };
         let key = (binder, named);
-        if self.scopes.unseen(binder) || self.scopes.changed.contains(&key) {
-            return Folding::anything();
-        }
         let rebound = self
             .scopes
             .bindings
             .keys()
             .any(|(_, name)| name == "__module__");
+        if self.scopes.unseen(binder)
+            || self.scopes.touched.contains(&key)
+            || !self.scopes.given(scope, "__name__")
+            || rebound
+        {
+            return Folding::anything();
+        }
         match self.scopes.ways(binder, &key.1) {
-            [How::Other] if self.scopes.classes.contains(&key) && !rebound => {
+            [How::Other] if self.scopes.classes.get(&key) == Some(&true) => {
                 Folding::anchored(Start::Module)
             }
             _ => Folding::anything(),

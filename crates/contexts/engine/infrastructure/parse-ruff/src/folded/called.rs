@@ -21,7 +21,7 @@
 //! `import_module` reads its name, but for its last part, whatever it is.
 
 use facts::Callee;
-use ruff_python_ast::{Expr, ExprCall, Number};
+use ruff_python_ast::{Expr, ExprCall, ExprDict, Number};
 
 use super::scopes::{Found, How, Imports, Scopes};
 
@@ -97,8 +97,15 @@ pub(crate) enum Given<'a> {
     Target(&'a Expr),
     /// The code that `exec` runs given globals whose `__builtins__` is an
     /// empty dict, built in place: with no `__import__` to call, its
-    /// import statements raise, and it loads nothing.
-    Sealed,
+    /// import statements raise, and it loads nothing, unless another key of
+    /// the globals may be `__builtins__` too, which gives them again; with
+    /// the code, as [`Given::Code`] holds it.
+    Sealed {
+        /// The globals.
+        globals: &'a ExprDict,
+        /// The code, where it is given.
+        code: Option<&'a Expr>,
+    },
     /// Not given: any string.
     Absent,
 }
@@ -114,7 +121,7 @@ impl<'a> Given<'a> {
             | Self::Path(expression)
             | Self::Code(expression)
             | Self::Target(expression) => Some(expression),
-            Self::Sealed | Self::Absent => None,
+            Self::Sealed { .. } | Self::Absent => None,
         }
     }
 }
@@ -392,7 +399,10 @@ pub(crate) fn given<'a>(call: &'a ExprCall, called: Called<'_>) -> Given<'a> {
         Callee::ImportModule | Callee::FindSpec | Callee::ResolveName => named(0, "name"),
         Callee::ImportOrSkip => named(0, "modname"),
         Callee::Patch => named(0, "target"),
-        Callee::Program if sealed(call) => Given::Sealed,
+        Callee::Program if let Some(globals) = sealed(call) => Given::Sealed {
+            globals,
+            code: at(0, "source").map(compiled),
+        },
         Callee::Program => {
             at(0, "source").map_or(Given::Absent, |source| Given::Code(compiled(source)))
         }
@@ -400,16 +410,15 @@ pub(crate) fn given<'a>(call: &'a ExprCall, called: Called<'_>) -> Given<'a> {
     }
 }
 
-/// Returns whether `call`, a call of `exec`, gives the code globals built
-/// in place whose `__builtins__` is an empty dict, as its second argument or
-/// as `globals=`, with no starred argument and no `**` in the dict that may
-/// give `__builtins__` again.
-fn sealed(call: &ExprCall) -> bool {
+/// Returns the globals that `call`, a call of `exec` or `eval`, gives the
+/// code: its second argument or `globals=`; none where an argument is
+/// starred, which may hold them.
+pub(crate) fn globals_given(call: &ExprCall) -> Option<&Expr> {
     let arguments = &call.arguments;
     if arguments.args.iter().any(Expr::is_starred_expr) {
-        return false;
+        return None;
     }
-    let globals = arguments.args.get(1).or_else(|| {
+    arguments.args.get(1).or_else(|| {
         arguments
             .keywords
             .iter()
@@ -420,21 +429,28 @@ fn sealed(call: &ExprCall) -> bool {
                     .is_some_and(|name| name.id.as_str() == "globals")
             })
             .map(|keyword| &keyword.value)
-    });
-    let Some(Expr::Dict(globals)) = globals else {
-        return false;
+    })
+}
+
+/// Returns the globals that `call`, a call of `exec`, gives the code, where
+/// they are a dict built in place with no `**`, whose last `__builtins__`
+/// written as a string is an empty dict: whether another key may be
+/// `__builtins__` too is for the folding (`folds.rs`).
+fn sealed(call: &ExprCall) -> Option<&ExprDict> {
+    let Some(Expr::Dict(globals)) = globals_given(call) else {
+        return None;
     };
     let mut builtins = None;
     for item in &globals.items {
         match &item.key {
-            None => return false,
+            None => return None,
             Some(Expr::StringLiteral(key)) if key.value.to_str() == "__builtins__" => {
                 builtins = Some(&item.value);
             }
             Some(_) => {}
         }
     }
-    matches!(builtins, Some(Expr::Dict(empty)) if empty.items.is_empty())
+    matches!(builtins, Some(Expr::Dict(empty)) if empty.items.is_empty()).then_some(globals)
 }
 
 /// Returns the level that `expression` gives `__import__`: a literal

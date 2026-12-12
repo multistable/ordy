@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU32;
 
-use facts::{Anchor, Call, Callee, Defined, Definition, Facts, Import, Imported, Origin, Values};
+use facts::{Anchor, Call, Callee, Import, Imported, Values};
 
 use super::{
     Owned, at, built, built_of, edge, edges_in, edges_of, known, nothing, open, pragma, read,
@@ -425,74 +425,6 @@ fn a_relative_name_of_import_is_read_from_the_file_s_package() {
         [
             unresolved("pkg/plugins/a.py", 4, "__import__"),
             unresolved("pkg/plugins/a.py", 5, "import_module"),
-        ]
-    );
-}
-
-/// A call by a name alone that every import binding it imports from a module of the codebase whose file defines the name itself, by a `def` or a `class` at its top, names the codebase's own function and loads nothing by its name: it is not unresolved and asks for nothing. The library's function stays the library's, and so does one that its module only re-exports or binds otherwise too. `CPython` 3.15.2 runs the function that the module defines.
-///
-/// Scenario: `pkg/models.py` defines `resolve_name` and `patch` by a `def` at its top, and `pkg/plugins/a.py` binds `patch` by an assignment. `app.py` imports `resolve_name` from `pkg.models` and calls it on line 3 given any string; imports `patch` from `pkg.plugins.a` and calls it on line 4; and imports `import_module` from `importlib` and calls it on line 5, each given any string. Its graph is linked beside the files of `FILES`.
-///
-/// Expected behavior:
-/// - the calls of lines 4 and 5 are unresolved;
-/// - the call of line 3 is not.
-#[test]
-fn a_call_of_the_codebase_s_own_function_named_as_the_library_s_loads_nothing() {
-    let import = |module: &str, name: &str, line: u32| Import {
-        imported: Imported::Name {
-            origin: Origin::Absolute {
-                module: module.to_owned(),
-            },
-            name: name.to_owned(),
-            alias: None,
-        },
-        place: at(line),
-        within: None,
-        lazy: false,
-        used_while_loading: None,
-    };
-    let definition = |name: &str, defined: Defined| Definition {
-        defined,
-        name: name.to_owned(),
-        place: at(1),
-        within: None,
-    };
-    let mut models = nothing();
-    models.definitions = vec![
-        definition("patch", Defined::Function),
-        definition("resolve_name", Defined::Function),
-    ];
-    let mut plugin: Facts = nothing();
-    plugin.definitions = vec![definition("patch", Defined::Assignment)];
-    let mut app = nothing();
-    app.imports = vec![
-        import("pkg.models", "resolve_name", 1),
-        import("pkg.plugins.a", "patch", 1),
-        import("importlib", "import_module", 2),
-    ];
-    app.calls = vec![
-        call(Callee::ResolveName, "resolve_name", None, open(""), (3, 3)),
-        call(Callee::Patch, "patch", None, open(""), (4, 4)),
-        call(
-            Callee::ImportModule,
-            "import_module",
-            None,
-            open(""),
-            (5, 5),
-        ),
-    ];
-
-    let found = built(
-        &app,
-        &[("pkg/models.py", &models), ("pkg/plugins/a.py", &plugin)],
-    )
-    .unresolved_calls();
-
-    assert_eq!(
-        found,
-        [
-            unresolved("app.py", 4, "patch"),
-            unresolved("app.py", 5, "import_module"),
         ]
     );
 }

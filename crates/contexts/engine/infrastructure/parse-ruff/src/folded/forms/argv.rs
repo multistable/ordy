@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use ruff_python_ast::{Expr, ExprAttribute};
 
 use super::{DEEPEST, Folder};
-use crate::folded::scopes::{Found, How, Name};
+use crate::folded::scopes::{Found, How, Name, Unseen};
 
 /// A text that a program's arguments give: an item to fold, or the text
 /// written after an option in the option itself.
@@ -208,10 +208,12 @@ impl<'a> Folder<'a, '_> {
     }
 
     /// Returns whether `item`, read in the scope at `scope`, is `__file__`
-    /// where the file binds that name nowhere: the path of the file itself,
+    /// where the file binds that name nowhere, and nothing may bind its
+    /// names unseen: the path of the file itself,
     /// which a program run so runs as a script, loading what the file loads.
     fn the_file_itself(&self, item: &Expr, scope: usize) -> bool {
         matches!(item, Expr::Name(name) if name.id.as_str() == "__file__")
+            && self.scopes.unseen == Unseen::Nothing
             && self
                 .scopes
                 .named(scope, "__file__")

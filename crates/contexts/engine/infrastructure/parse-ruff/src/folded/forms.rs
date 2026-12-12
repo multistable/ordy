@@ -55,6 +55,7 @@ mod joins;
 mod looked;
 mod modules;
 mod names;
+mod sealed;
 mod spent;
 
 pub(crate) use argv::opens_a_program;

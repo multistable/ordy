@@ -149,17 +149,17 @@ fn a_name_declared_nonlocal_is_bound_only_where_it_lands() {
     );
 }
 
-/// An item looked up in a mapping that the module binds once, at its top, to a dict written in place, and that the file changes nowhere, reads as each of its values, `.get`'s default too, and an element at a place of each value that is a tuple; a mapping that the file changes, or a value that is no string, is not worked out. `CPython` 3.15.2 loads the one value looked up.
+/// An item looked up in a mapping that the module binds once, at its top, to a dict written in place, and that the file changes nowhere, reads as each of its values, `.get`'s default too, and an element at a place of each value that is a tuple with no starred element up to it; a mapping that the file changes, a value that is no string, and a tuple with a starred element up to the place, are not worked out. `CPython` 3.15.2 loads the one value looked up: `pkg.row_d` for `SPREAD["a"][1]`, whose star holds nothing.
 ///
-/// Scenario: a file binds `HOMES = {"deal": "pkg.deal", "lead": "pkg.lead"}`, `ROWS` to two tuples whose first elements are `"pkg.row_a"` and `"pkg.row_b"`, `STORED` and then `STORED["y"] = "pkg.y"`, `GROWN` and then `GROWN.update(w="pkg.w")`, and `MIXED`, one of whose values is `2`; in a function given `kind` it calls `importlib.import_module` given `HOMES[kind]`, `HOMES.get(kind, "pkg.default")`, `HOMES.get(kind)`, `ROWS[kind][0]`, `ROWS.get(kind, ("pkg.none", "", False))[0]`, `STORED[kind]`, `GROWN[kind]`, `MIXED[kind]`, and `home` bound to `HOMES[kind]`.
+/// Scenario: a file binds `HOMES = {"deal": "pkg.deal", "lead": "pkg.lead"}`, `ROWS` to two tuples whose first elements are `"pkg.row_a"` and `"pkg.row_b"` and second `"pkg.alt_a"` and `"pkg.alt_b"`, `SPREAD` to one tuple `(*PREFIX, "pkg.row_c", "pkg.row_d")`, `STORED` and then `STORED["y"] = "pkg.y"`, `GROWN` and then `GROWN.update(w="pkg.w")`, and `MIXED`, one of whose values is `2`; in a function given `kind` it calls `importlib.import_module` given `HOMES[kind]`, `HOMES.get(kind, "pkg.default")`, `HOMES.get(kind)`, `ROWS[kind][0]`, `ROWS[kind][1]`, `ROWS.get(kind, ("pkg.none", "", False))[0]`, `SPREAD[kind][1]`, `STORED[kind]`, `GROWN[kind]`, `MIXED[kind]`, and `home` bound to `HOMES[kind]`.
 ///
 /// Expected behavior:
 /// - `HOMES[kind]`, `HOMES.get(kind)` and `home` are each `pkg.deal` and `pkg.lead`, the default `pkg.default` with them;
-/// - `ROWS[kind][0]` is `pkg.row_a` and `pkg.row_b`, the default's `pkg.none` with them;
-/// - `STORED`'s, `GROWN`'s and `MIXED`'s are any string.
+/// - `ROWS[kind][0]` is `pkg.row_a` and `pkg.row_b`, the default's `pkg.none` with them, and `ROWS[kind][1]` is `pkg.alt_a` and `pkg.alt_b`;
+/// - `SPREAD`'s, `STORED`'s, `GROWN`'s and `MIXED`'s are any string.
 #[test]
 fn an_item_of_a_mapping_that_the_file_changes_nowhere_is_each_of_its_values() {
-    let source = "import importlib\nfrom unittest.mock import patch\nHOMES = {\"deal\": \"pkg.deal\", \"lead\": \"pkg.lead\"}\nROWS = {\"a\": (\"pkg.row_a\", \"A\", False), \"b\": (\"pkg.row_b\", \"B\", True)}\nSTORED = {\"x\": \"pkg.x\"}\nSTORED[\"y\"] = \"pkg.y\"\nGROWN = {\"z\": \"pkg.z\"}\nGROWN.update(w=\"pkg.w\")\nMIXED = {\"m\": \"pkg.m\", \"n\": 2}\ndef load(kind):\n    importlib.import_module(HOMES[kind])\n    importlib.import_module(HOMES.get(kind, \"pkg.default\"))\n    importlib.import_module(HOMES.get(kind))\n    importlib.import_module(ROWS[kind][0])\n    importlib.import_module(ROWS.get(kind, (\"pkg.none\", \"\", False))[0])\n    importlib.import_module(STORED[kind])\n    importlib.import_module(GROWN[kind])\n    importlib.import_module(MIXED[kind])\n    home = HOMES[kind]\n    importlib.import_module(home)\n";
+    let source = "import importlib\nfrom unittest.mock import patch\nHOMES = {\"deal\": \"pkg.deal\", \"lead\": \"pkg.lead\"}\nROWS = {\"a\": (\"pkg.row_a\", \"pkg.alt_a\", False), \"b\": (\"pkg.row_b\", \"pkg.alt_b\", True)}\nPREFIX = ()\nSPREAD = {\"a\": (*PREFIX, \"pkg.row_c\", \"pkg.row_d\")}\nSTORED = {\"x\": \"pkg.x\"}\nSTORED[\"y\"] = \"pkg.y\"\nGROWN = {\"z\": \"pkg.z\"}\nGROWN.update(w=\"pkg.w\")\nMIXED = {\"m\": \"pkg.m\", \"n\": 2}\ndef load(kind):\n    importlib.import_module(HOMES[kind])\n    importlib.import_module(HOMES.get(kind, \"pkg.default\"))\n    importlib.import_module(HOMES.get(kind))\n    importlib.import_module(ROWS[kind][0])\n    importlib.import_module(ROWS[kind][1])\n    importlib.import_module(ROWS.get(kind, (\"pkg.none\", \"\", False))[0])\n    importlib.import_module(SPREAD[kind][1])\n    importlib.import_module(STORED[kind])\n    importlib.import_module(GROWN[kind])\n    importlib.import_module(MIXED[kind])\n    home = HOMES[kind]\n    importlib.import_module(home)\n";
 
     let facts = read(source);
 
@@ -174,7 +174,9 @@ fn an_item_of_a_mapping_that_the_file_changes_nowhere_is_each_of_its_values() {
             &known(&["pkg.deal", "pkg.default", "pkg.lead"]),
             &known(&["pkg.deal", "pkg.lead"]),
             &known(&["pkg.row_a", "pkg.row_b"]),
+            &known(&["pkg.alt_a", "pkg.alt_b"]),
             &known(&["pkg.none", "pkg.row_a", "pkg.row_b"]),
+            &any(),
             &any(),
             &any(),
             &any(),

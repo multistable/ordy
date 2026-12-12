@@ -235,16 +235,20 @@ pub(super) struct Scopes<'a> {
     pub(super) unseen: Unseen,
     /// The names, each with the scope that binds it, that the file reads
     /// otherwise than by going through what they hold, reading an item of it
-    /// or asking whether it holds one, or whose items or attributes it sets
-    /// or deletes: a collection that such a name holds may change after it
-    /// is made.
+    /// or its `__module__`, or asking whether it holds one, or whose items
+    /// or attributes it sets or deletes: a collection that such a name holds
+    /// may change after it is made, and a class may be changed.
     pub(super) touched: HashSet<(usize, Name<'a>)>,
-    /// The names, each with the scope that binds it, whose items or
-    /// attributes the file sets or deletes.
-    pub(super) changed: HashSet<(usize, Name<'a>)>,
     /// The names, each with the scope that binds it, that a `class`
-    /// statement binds.
-    pub(super) classes: HashSet<(usize, Name<'a>)>,
+    /// statement binds, each with whether the class is plain: no
+    /// decorator, no keyword and no base but `object`.
+    pub(super) classes: HashMap<(usize, Name<'a>), bool>,
+    /// The names, each with the scope that binds it, with how many `+=`
+    /// statements bind it there.
+    pub(super) grown: HashMap<(usize, Name<'a>), usize>,
+    /// The first parameter of each function defined directly in a class's
+    /// body, `self` or `cls`, each with the function's scope.
+    pub(super) firsts: HashSet<(usize, Name<'a>)>,
 }
 
 impl<'a> Scopes<'a> {

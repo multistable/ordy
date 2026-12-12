@@ -155,28 +155,42 @@ fn code_that_declares_an_encoding_is_read_as_its_text() {
     );
 }
 
-/// `exec` given globals built in place whose `__builtins__` is an empty dict loads nothing: its import statements find no `__import__`, as `CPython` 3.15.2 raises `ImportError: __import__ not found`. Globals with `**`, or whose `__builtins__` holds anything, are read as before.
+/// `exec` given globals built in place whose `__builtins__` is an empty dict loads nothing: its import statements find no `__import__`, as `CPython` 3.15.2 raises `ImportError: __import__ not found`. Globals with `**`, a starred argument, whose `__builtins__` holds anything, or with another key whose folding may be `__builtins__`, which gives them again, are read as before; a key that `+=` grows from `"_fn"` never is.
 ///
-/// Scenario: a file calls on lines 2 to 5 `exec("import pkg.a", {"__builtins__": {}})`, `exec("import pkg.b", {"__builtins__": {}, "x": 1}, {})`, `exec("import pkg.c", {"__builtins__": {}, **extra})` and `exec("import pkg.d", globals={"__builtins__": {"__import__": __import__}})`.
+/// Scenario: a file calls on lines 2 to 5 `exec("import pkg.a", {"__builtins__": {}})`, `exec("import pkg.b", {"__builtins__": {}, "x": 1}, {})`, `exec("import pkg.c", {"__builtins__": {}, **extra})` and `exec("import pkg.d", globals={"__builtins__": {"__import__": __import__}})`; binds `KEY = "__builtins__"` and calls `exec("import pkg.e", {"__builtins__": {}, KEY: __builtins__})` on line 7 and `exec("import pkg.f", {"__builtins__": {}, f"__builtins__": __builtins__})` on line 8; calls `exec(*SOURCE, {"__builtins__": {}})` on line 10, `SOURCE` holding the code and globals of its own; and in a function binds `fn_name = "_fn"`, grows it by `fn_name += "_"` in a loop, and calls `exec("import pkg.h", {"__builtins__": {}, fn_name: fn})` on line 15.
 ///
 /// Expected behavior:
-/// - lines 2 and 3 are kept as `exec` of no module;
-/// - lines 4 and 5 as `exec` of `pkg.c` and `pkg.d`.
+/// - lines 2, 3 and 15 are kept as `exec` of no module;
+/// - lines 4, 5, 7 and 8 as `exec` of `pkg.c`, `pkg.d`, `pkg.e` and `pkg.f`;
+/// - line 10 as `exec` of any string.
 #[test]
 fn exec_given_no_builtins_loads_nothing() {
-    let source = "extra = {}\nexec(\"import pkg.a\", {\"__builtins__\": {}})\nexec(\"import pkg.b\", {\"__builtins__\": {}, \"x\": 1}, {})\nexec(\"import pkg.c\", {\"__builtins__\": {}, **extra})\nexec(\"import pkg.d\", globals={\"__builtins__\": {\"__import__\": __import__}})\n";
+    let source = "extra = {}\nexec(\"import pkg.a\", {\"__builtins__\": {}})\nexec(\"import pkg.b\", {\"__builtins__\": {}, \"x\": 1}, {})\nexec(\"import pkg.c\", {\"__builtins__\": {}, **extra})\nexec(\"import pkg.d\", globals={\"__builtins__\": {\"__import__\": __import__}})\nKEY = \"__builtins__\"\nexec(\"import pkg.e\", {\"__builtins__\": {}, KEY: __builtins__})\nexec(\"import pkg.f\", {\"__builtins__\": {}, f\"__builtins__\": __builtins__})\nSOURCE = (\"import pkg.g\", {})\nexec(*SOURCE, {\"__builtins__\": {}})\ndef wrap(fn, parameters):\n    fn_name = \"_fn\"\n    while fn_name in parameters:\n        fn_name += \"_\"\n    exec(\"import pkg.h\", {\"__builtins__\": {}, fn_name: fn})\n";
 
     let facts = read(source);
 
     let exec =
         |line, names: &[&str]| (Callee::Program, Some("exec".to_owned()), line, known(names));
+    let any = (
+        Callee::Program,
+        Some("exec".to_owned()),
+        10,
+        Values::Open {
+            prefix: String::new(),
+            suffix: String::new(),
+        },
+    );
     assert_eq!(
         programs(&facts),
         [
             exec(2, &[]),
             exec(3, &[]),
             exec(4, &["pkg.c"]),
-            exec(5, &["pkg.d"])
+            exec(5, &["pkg.d"]),
+            exec(7, &["pkg.e"]),
+            exec(8, &["pkg.f"]),
+            any,
+            exec(15, &[]),
         ]
     );
 }

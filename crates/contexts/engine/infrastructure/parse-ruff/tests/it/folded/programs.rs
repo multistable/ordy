@@ -275,18 +275,25 @@ fn a_call_that_passes_a_program_s_arguments_as_a_list_turns_the_folding_on() {
     assert_eq!(programs(&facts), [(Callee::Program, 3, any())]);
 }
 
-/// A program run as `__file__`, where the file binds that name nowhere, runs the file itself as a script, which loads what the file loads: it is not kept, and is no unresolved call. A parameter named `__file__` is any value.
+/// A program run as `__file__`, where the file binds that name nowhere and nothing may bind its names unseen, runs the file itself as a script, which loads what the file loads: it is not kept, and is no unresolved call. A parameter named `__file__`, a class's body that binds it, and a file whose names `globals()` may bind, read it as any other value. `CPython` 3.15.2's child runs `pkg.b` and, after `globals()["__file__"] = "-c"`, `pkg.a`.
 ///
-/// Scenario: a file writes `[sys.executable, __file__]` on line 2 and `[sys.executable, __file__, "-c", "import pkg.a"]` on line 3, calls `os.execv(sys.executable, [sys.executable, __file__])` on line 4 and `os.execl(sys.executable, sys.executable, __file__, "--serve")` on line 5, and in a function given `__file__` returns `[sys.executable, __file__]` on line 7.
+/// Scenario: a file writes `[sys.executable, __file__]` on line 2 and `[sys.executable, __file__, "-c", "import pkg.a"]` on line 3, calls `os.execv(sys.executable, [sys.executable, __file__])` on line 4 and `os.execl(sys.executable, sys.executable, __file__, "--serve")` on line 5, in a function given `__file__` returns `[sys.executable, __file__]` on line 7, and in a class's body that binds `__file__ = "-c"` writes `[sys.executable, __file__, "import pkg.b"]` on line 10; another file writes `globals()["__file__"] = "-c"` and then calls `subprocess.run([sys.executable, __file__, "import pkg.a"])` on line 3.
 ///
 /// Expected behavior:
-/// - lines 2 to 5 are not kept, the script coming before `-c` on line 3 as `CPython` 3.15.2 reads it;
-/// - line 7, whose `__file__` is a parameter, is kept as a program of any string.
+/// - lines 2 to 5 of the first are not kept, the script coming before `-c` on line 3 as `CPython` 3.15.2 reads it;
+/// - lines 7 and 10, whose `__file__` a parameter or the class's body binds, are kept as programs of any string;
+/// - the second file's line 3 is kept as a program of any string.
 #[test]
 fn a_program_run_as_the_file_itself_loads_nothing_more() {
-    let source = "import os, sys\n[sys.executable, __file__]\n[sys.executable, __file__, \"-c\", \"import pkg.a\"]\nos.execv(sys.executable, [sys.executable, __file__])\nos.execl(sys.executable, sys.executable, __file__, \"--serve\")\ndef again(__file__):\n    return [sys.executable, __file__]\n";
+    let source = "import os, sys\n[sys.executable, __file__]\n[sys.executable, __file__, \"-c\", \"import pkg.a\"]\nos.execv(sys.executable, [sys.executable, __file__])\nos.execl(sys.executable, sys.executable, __file__, \"--serve\")\ndef again(__file__):\n    return [sys.executable, __file__]\nclass Runner:\n    __file__ = \"-c\"\n    [sys.executable, __file__, \"import pkg.b\"]\n";
+    let unseen = "import subprocess, sys\nglobals()[\"__file__\"] = \"-c\"\nsubprocess.run([sys.executable, __file__, \"import pkg.a\"])\n";
 
     let kept = programs(&read(source));
+    let rebound = programs(&read(unseen));
 
-    assert_eq!(kept, [(Callee::Program, 7, any())]);
+    assert_eq!(
+        kept,
+        [(Callee::Program, 7, any()), (Callee::Program, 10, any())]
+    );
+    assert_eq!(rebound, [(Callee::Program, 3, any())]);
 }

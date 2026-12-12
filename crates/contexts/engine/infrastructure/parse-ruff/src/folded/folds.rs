@@ -261,9 +261,18 @@ fn argued<'a>(
     called: Called<'_>,
 ) -> Option<Vec<Kept>> {
     let of_a_string = called.of_a_string();
-    if let Given::Sealed = argument {
-        return Some(vec![(None, Values::Known(Vec::new()))]);
-    }
+    let argument = match argument {
+        Given::Sealed { globals, .. } if !folder.may_give_builtins(globals, scope) => {
+            return Some(vec![(None, Values::Known(Vec::new()))]);
+        }
+        Given::Sealed { code, .. } => code.map_or(Given::Absent, Given::Code),
+        Given::Name(_)
+        | Given::Imported { .. }
+        | Given::Path(_)
+        | Given::Code(_)
+        | Given::Target(_)
+        | Given::Absent => argument,
+    };
     let Some(expression) = argument.expression() else {
         return (!of_a_string).then(|| vec![(None, any())]);
     };
@@ -279,7 +288,7 @@ fn argued<'a>(
             | Given::Imported { .. }
             | Given::Target(_)
             | Given::Code(_)
-            | Given::Sealed
+            | Given::Sealed { .. }
             | Given::Absent => Values::Known(Vec::new()),
         };
         return Some(vec![(None, values)]);

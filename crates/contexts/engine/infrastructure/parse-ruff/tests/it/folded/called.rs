@@ -463,38 +463,3 @@ fn past_the_fuel_an_argument_that_its_form_makes_a_string_is_any_string() {
     let none: [(Callee, Option<&str>, Option<Anchor>, &Values); 0] = [];
     assert_eq!(calls(&environ), none);
 }
-
-/// `X.__module__` of a class that the file defines itself is the module's own name, as `__name__` is; of a class whose attribute the file sets, of a file that binds `__module__`, and of a class that another module defines, it is not worked out. `CPython` 3.15.2 gives the defining module's name.
-///
-/// Scenario: three files each call `patch` given `f"{Box.__module__}.helper"`: the first defines `class Box`; the second defines it and sets `Box.__module__ = "elsewhere"`; the third imports `Box` from `pkg.boxes`.
-///
-/// Expected behavior:
-/// - the first is kept anchored at the module's own name, with `.helper` after it;
-/// - the second and the third are kept with any string before `.helper`.
-#[test]
-fn a_class_s_module_is_the_file_s_own_where_the_file_defines_the_class() {
-    let defined = read(
-        "from unittest.mock import patch\nclass Box:\n    pass\npatch(f\"{Box.__module__}.helper\")\n",
-    );
-    let moved = read(
-        "from unittest.mock import patch\nclass Box:\n    pass\nBox.__module__ = \"elsewhere\"\npatch(f\"{Box.__module__}.helper\")\n",
-    );
-    let imported = read(
-        "from unittest.mock import patch\nfrom pkg.boxes import Box\npatch(f\"{Box.__module__}.helper\")\n",
-    );
-    let (prefix, suffix) = (String::new(), ".helper".to_owned());
-    let after = Values::Open { prefix, suffix };
-
-    assert_eq!(
-        calls(&defined),
-        [(
-            Callee::Patch,
-            Some("patch"),
-            Some(Anchor::Module),
-            &known(&[".helper"])
-        )]
-    );
-    for facts in [&moved, &imported] {
-        assert_eq!(calls(facts), [(Callee::Patch, Some("patch"), None, &after)]);
-    }
-}

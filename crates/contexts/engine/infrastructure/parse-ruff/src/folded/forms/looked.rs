@@ -4,12 +4,13 @@
 //! its values may be the one looked up, so `M[key]` and `M.get(key,
 //! default)` read as each value, the default too, and `M[key][place]` as
 //! each value's element at that place, where every value is a string, or a
-//! tuple whose element there is one. A store from another module is not
-//! seen.
+//! tuple whose element there is one, with no starred element up to it. A
+//! store from another module is not seen.
 
-use ruff_python_ast::{Expr, ExprCall, ExprSubscript, Number};
+use ruff_python_ast::{Expr, ExprCall, ExprSubscript};
 
 use super::Folder;
+use super::joins::integer;
 use crate::folded::anchor::Folding;
 
 impl<'a> Folder<'a, '_> {
@@ -25,7 +26,7 @@ impl<'a> Folder<'a, '_> {
         if let Some(values) = self.values(&item.value, scope) {
             return self.each_of(&values, depth);
         }
-        let place = place(&item.slice)?;
+        let place = integer(&item.slice).and_then(|place| usize::try_from(place).ok())?;
         let rows = if let Expr::Subscript(inner) = &*item.value {
             self.values(&inner.value, scope)?
         } else if let Expr::Call(call) = &*item.value {
@@ -36,7 +37,9 @@ impl<'a> Folder<'a, '_> {
         let elements: Option<Vec<&'a Expr>> = rows
             .into_iter()
             .map(|row| {
-                if let Expr::Tuple(tuple) = row {
+                if let Expr::Tuple(tuple) = row
+                    && !tuple.elts.iter().take(place + 1).any(Expr::is_starred_expr)
+                {
                     tuple.elts.get(place)
                 } else {
                     None
@@ -119,16 +122,4 @@ impl<'a> Folder<'a, '_> {
         }
         made
     }
-}
-
-/// Returns the place that `slice` names, where it is a whole number
-/// written in place.
-fn place(slice: &Expr) -> Option<usize> {
-    let Expr::NumberLiteral(number) = slice else {
-        return None;
-    };
-    let Number::Int(place) = &number.value else {
-        return None;
-    };
-    place.as_usize()
 }
