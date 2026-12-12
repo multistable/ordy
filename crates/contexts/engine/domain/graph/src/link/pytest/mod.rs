@@ -18,6 +18,7 @@ pub use basedirs::BASEDIR;
 pub(super) use basedirs::Basedirs;
 pub use edges::CONFTEST;
 pub(crate) use edges::give;
+pub(super) use folders::Folders;
 
 #[cfg(test)]
 mod tests;

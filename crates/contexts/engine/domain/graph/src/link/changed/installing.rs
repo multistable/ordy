@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The files whose missing imports a change may install or leave uninstalled: those that keep a missing import on whose way stands a file that reaches at import a file whose rows the change moves (2.62 of `docs/spec/graph.md`).
+
+use std::collections::BTreeSet;
+
+use crate::edge::Loads;
+use crate::graph::Graph;
+use crate::id::{FileId, Role};
+
+/// Returns the path of each file of `base`, the first side's graph, that
+/// keeps a missing import on whose way a file stands that reaches at
+/// import, by edges of any mechanism, a file at a path of `moving`: the
+/// files whose rows a change moves, those that it touches and those that
+/// it removes among them. Whether such a missing import is installed reads
+/// the edges at import of the files on its way and of those that they
+/// reach, so it may differ between the two sides where the file's own
+/// edges do not; a file taken whose missing imports do not move costs its
+/// relinking alone, and a file taken that the change removes is the
+/// caller's to leave out.
+#[must_use]
+pub fn installing<R: Role>(base: &Graph<'_, R>, moving: &BTreeSet<&str>) -> BTreeSet<String> {
+    let mut reaching: BTreeSet<FileId<R>> = BTreeSet::new();
+    let mut waiting: Vec<FileId<R>> = moving.iter().filter_map(|path| base.file(path)).collect();
+    while let Some(file) = waiting.pop() {
+        if !reaching.insert(file) {
+            continue;
+        }
+        let at_import = base
+            .edges_to(file)
+            .filter(|edge| edge.loads == Loads::AtImport);
+        waiting.extend(at_import.map(|edge| edge.from));
+    }
+    let mut taken = BTreeSet::new();
+    for file in base.files() {
+        let module = base.module(file);
+        let reached = |name: &str| {
+            let given = base.files_of(base.gives(name));
+            given
+                .into_iter()
+                .any(|on_the_way| reaching.contains(&on_the_way))
+        };
+        let moves = base
+            .missing_from(file)
+            .any(|missing| way(missing.name, module).iter().any(|name| reached(name)));
+        if moves {
+            taken.extend(base.path(file).map(str::to_owned));
+        }
+    }
+    taken
+}
+
+/// Returns the names on the way to the missing part of `name`, a missing
+/// import's name written in a file whose module name is `module`: each
+/// name of which it is a part from the top, the first part alone and up;
+/// and for a name written relative to the file, each of the module name's
+/// too, as wide as any package that it may be read from.
+fn way(name: &str, module: Option<&str>) -> Vec<String> {
+    let rest = name.trim_start_matches('.');
+    let mut names = Vec::new();
+    let mut prefixes = |dotted: &str| {
+        let parts: Vec<&str> = dotted.split('.').filter(|part| !part.is_empty()).collect();
+        for count in 1..=parts.len() {
+            names.push(parts.get(..count).unwrap_or_default().join("."));
+        }
+    };
+    if rest.len() == name.len() {
+        prefixes(rest);
+    } else if let Some(module) = module {
+        prefixes(module);
+        let parts: Vec<&str> = module.split('.').collect();
+        for count in 1..=parts.len() {
+            let package = parts.get(..count).unwrap_or_default().join(".");
+            prefixes(&format!("{package}.{rest}"));
+        }
+    }
+    names
+}

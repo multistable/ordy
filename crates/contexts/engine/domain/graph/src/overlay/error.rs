@@ -5,10 +5,15 @@ use std::fmt;
 
 /// Why an overlay writes no snapshot of the graph that it assumes.
 ///
-/// A path that is no path of a file is refused as it is said. Where the
-/// overlay is written, the paths that it adds are judged first, in their
-/// order, and then the cuts, in theirs, and the first fault is given; so the same overlay is refused in the same way whatever
-/// order it was said in.
+/// A path that is no path of a file, and a name that is no dotted name,
+/// are refused as they are said. Where the overlay is written, the paths
+/// that it removes are judged first: each that the graph holds no file at,
+/// in their order, and then each that the overlay names besides, in
+/// theirs; then the paths that it adds, in theirs, then the cuts, in theirs, then the names of the
+/// table overlaid, in theirs, then the missing imports kept, in theirs,
+/// then the packages that edges go into, in theirs, and the first fault is
+/// given; so the same overlay is refused in
+/// the same way whatever order it was said in.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum OverlayError {
     /// A path said is no path of a file of a codebase.
@@ -24,10 +29,45 @@ pub enum OverlayError {
         /// The file that holds it, or that it holds, the first in order.
         other: String,
     },
-    /// A cut names a path at which the graph holds no file.
+    /// A cut or a removal names a path at which the graph holds no file.
     NoFile {
         /// The path.
         path: String,
+    },
+    /// A path that the overlay removes is named by another thing that it
+    /// assumes.
+    Removed {
+        /// The path.
+        path: String,
+    },
+    /// A name said is no dotted name: one or more parts joined by dots,
+    /// none of them empty.
+    NoName {
+        /// The name, as it was said.
+        name: String,
+    },
+    /// A name of the table of names overlaid whose parent, the name less
+    /// its last part, has no entry in it, as a freeze refuses it.
+    Unparented {
+        /// The name.
+        name: String,
+    },
+    /// A missing import of a file kept is written from the top, and the
+    /// first part of its name has no entry in the table of names
+    /// overlaid, as a freeze refuses it.
+    MissingName {
+        /// The path of its file.
+        path: String,
+        /// Its name.
+        name: String,
+    },
+    /// An edge given, or one of the graph's, goes into an external package
+    /// whose name names none once the names are overlaid, as a freeze
+    /// refuses it: one that gives something, or of several parts whose
+    /// first gives nothing.
+    ImportRoot {
+        /// The package's name, as it was given.
+        package: String,
     },
     /// The graph that the overlay assumes holds more than a snapshot
     /// counts.
@@ -50,7 +90,34 @@ impl fmt::Display for OverlayError {
             ),
             Self::NoFile { path } => write!(
                 formatter,
-                "A cut names `{path}`, where the graph holds no file. Cut an import between two files of the graph."
+                "A cut or a removal names `{}`, where the graph holds no file. Cut an import between two files of the graph, and remove a file that it holds.",
+                path.escape_debug()
+            ),
+            Self::Removed { path } => write!(
+                formatter,
+                "The overlay removes `{}` and names it besides. Remove a file that nothing else that the overlay assumes names.",
+                path.escape_debug()
+            ),
+            Self::NoName { name } => write!(
+                formatter,
+                "`{}` is no dotted name: a dotted name is one or more parts joined by dots, none of them empty. Give a module name or a name's giving by such a name.",
+                name.escape_debug()
+            ),
+            Self::Unparented { name } => write!(
+                formatter,
+                "The table of names overlaid holds `{}` and no entry of its parent, the name less its last part. Give the parent what it gives, a package with no file where it has no file.",
+                name.escape_debug()
+            ),
+            Self::MissingName { path, name } => write!(
+                formatter,
+                "`{}` keeps the missing import `{}`, whose first part has no entry in the table of names overlaid. Give the first part what it gives, or remove the file.",
+                path.escape_debug(),
+                name.escape_debug()
+            ),
+            Self::ImportRoot { package } => write!(
+                formatter,
+                "An edge goes into the external package `{}`, which names none once the names are overlaid: it gives something, or it has several parts and its first part gives nothing. Name an external package by the first part of a name, where that part gives nothing.",
+                package.escape_debug()
             ),
             Self::TooLarge => write!(
                 formatter,

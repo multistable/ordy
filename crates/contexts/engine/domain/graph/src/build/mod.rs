@@ -8,10 +8,13 @@
 //! declarations write that gives no edge, `ignored.rs` the missing
 //! imports whose file would stand at an ignored path, and `unresolved.rs`
 //! the calls that load a module whose name their file does not work out;
-//! `error.rs` says what makes no graph.
+//! `drawn.rs` reads back the edges given, for what links some files
+//! alone, and `asks.rs` keeps the names that each file's lookups asked; `error.rs` says what makes no graph.
 
+mod asks;
 mod builder;
 mod declared;
+mod drawn;
 mod error;
 mod freeze;
 mod ignored;
@@ -25,6 +28,7 @@ mod unresolved;
 #[cfg(test)]
 mod tests;
 
+pub use asks::AskedBy;
 pub use builder::{Borne, Builder, Statements, Way};
 pub use declared::{Declarations, DeclaredLoad};
 pub use error::BuildError;

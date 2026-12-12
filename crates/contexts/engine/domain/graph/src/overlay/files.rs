@@ -2,9 +2,10 @@
 //! The files of a graph overlaid: the graph's own and those that an overlay adds, in the order of their paths.
 //!
 //! A file added stands among the graph's by its path, so each of the
-//! graph's files moves past the files added before it, and keeps its place
-//! among the graph's own: every list that a snapshot keeps in the order of
-//! the files keeps its order.
+//! graph's files moves past the files added before it, and back over the
+//! files removed before it, and keeps its place among the graph's own:
+//! every list that a snapshot keeps in the order of the files keeps its
+//! order.
 
 #[cfg(test)]
 use std::cell::Cell;
@@ -22,26 +23,52 @@ pub(super) struct Files<'given> {
     pub(super) added: Vec<&'given str>,
     /// For each path added, how many of the graph's files stand before it.
     pub(super) before: Vec<u32>,
-    /// For each of the graph's files, its place among the files overlaid;
-    /// empty where no file is added, as each keeps its place.
+    /// The places among the graph's files of the files removed, rising.
+    pub(super) removed: Vec<u32>,
+    /// For each of the graph's files, its place among the files overlaid,
+    /// and for one removed the place of the file after it; empty where no
+    /// file is added or removed, as each keeps its place.
     places: Vec<u32>,
 }
 
 impl<'given> Files<'given> {
     /// Returns the files of the graph whose sections are `sections`
-    /// overlaid by `overlay`: the files that it adds, and the ends of each
-    /// import that it adds, where the graph holds no file at their paths.
+    /// overlaid by `overlay`: the files that it adds, the ends of each
+    /// import that it adds, and each file whose edges or edges into
+    /// external packages it gives, and their targets, where the graph holds
+    /// no file at their paths.
     ///
     /// # Errors
     ///
-    /// Returns [`OverlayError::Nested`] for the first path added that a
-    /// file of the graph overlaid stands under, or that stands under one;
-    /// and [`OverlayError::TooLarge`] where the files are more than a
-    /// snapshot counts.
+    /// Returns [`OverlayError::NoFile`] for the first path removed at which
+    /// the graph holds no file, and [`OverlayError::Removed`] for the first
+    /// that the overlay names besides; [`OverlayError::Nested`] for the
+    /// first path added that a file of the graph overlaid stands under, or
+    /// that stands under one; and [`OverlayError::TooLarge`] where the files
+    /// are more than a snapshot counts.
     pub(super) fn of(
         sections: &Sections<'_>,
         overlay: &'given Overlay,
     ) -> Result<Self, OverlayError> {
+        let paths = sections.texts(Section::PathOffsets, Section::PathText);
+        if let Some(path) = overlay
+            .removed
+            .iter()
+            .find(|path| paths.find(path).is_none())
+        {
+            return Err(OverlayError::NoFile {
+                path: path.to_string(),
+            });
+        }
+        if !overlay.removed.is_empty() {
+            let named: BTreeSet<&str> = overlay.named().collect();
+            let twice = overlay.removed.iter().find(|path| named.contains(&***path));
+            if let Some(path) = twice {
+                return Err(OverlayError::Removed {
+                    path: path.to_string(),
+                });
+            }
+        }
         let files = Self::placed(sections, overlay).ok_or(OverlayError::TooLarge)?;
         if let Some((path, other)) = files.nested(sections) {
             return Err(OverlayError::Nested {
@@ -66,7 +93,10 @@ impl<'given> Files<'given> {
             return None;
         }
         let paths = sections.texts(Section::PathOffsets, Section::PathText);
-        let held = (0..paths.len()).filter_map(|file| paths.text(file));
+        let kept = |file: &usize| u32::try_from(*file).is_ok_and(|file| !self.is_removed(file));
+        let held = (0..paths.len())
+            .filter(kept)
+            .filter_map(|file| paths.text(file));
         let folders = Folders::of(held.chain(self.added.iter().copied()));
         for path in &self.added {
             let folder = format!("{path}/");
@@ -82,6 +112,9 @@ impl<'given> Files<'given> {
                 } else {
                     high = middle;
                 }
+            }
+            while u32::try_from(first).is_ok_and(|file| self.is_removed(file)) {
+                first += 1;
             }
             let under_held = paths.text(first).filter(|text| text.starts_with(&folder));
             let under = self.added.partition_point(|other| {
@@ -102,17 +135,15 @@ impl<'given> Files<'given> {
         None
     }
 
-    /// Returns the files overlaid, each added at its place; none where they
-    /// are more than a snapshot counts.
+    /// Returns the files overlaid, each added at its place and each removed
+    /// taken away; none where they are more than a snapshot counts.
     fn placed(sections: &Sections<'_>, overlay: &'given Overlay) -> Option<Self> {
         let paths = sections.texts(Section::PathOffsets, Section::PathText);
-        let named = overlay.files.iter().map(|path| &**path);
-        let ends = overlay.adds.iter().flat_map(|(from, to)| [&**from, &**to]);
-        let added: BTreeSet<&str> = named
-            .chain(ends)
-            .filter(|path| paths.find(path).is_none())
-            .collect();
+        let added = overlay.adding().filter(|path| paths.find(path).is_none());
+        let added: BTreeSet<&str> = added.collect();
         let added: Vec<&str> = added.into_iter().collect();
+        let removed = overlay.removed.iter().filter_map(|path| paths.find(path));
+        let removed: Vec<u32> = removed.map(u32::try_from).collect::<Result<_, _>>().ok()?;
         let held = u32::try_from(paths.len()).ok()?;
         let count = u32::try_from(added.len()).ok()?;
         held.checked_add(count).filter(|files| *files < ONE_FILE)?;
@@ -125,28 +156,30 @@ impl<'given> Files<'given> {
             before.push(u32::try_from(at).ok()?);
         }
         let mut places = Vec::new();
-        if !added.is_empty() {
-            let mut moved = 0;
+        if !added.is_empty() || !removed.is_empty() {
+            let (mut moved, mut gone) = (0_u32, 0_u32);
             places.reserve(paths.len());
             for file in 0..held {
-                while before.get(moved).is_some_and(|first| *first <= file) {
+                while before.get(place(moved)).is_some_and(|first| *first <= file) {
                     moved += 1;
                 }
-                places.push(file + u32::try_from(moved).ok()?);
+                places.push((file + moved).checked_sub(gone)?);
+                gone += u32::from(removed.binary_search(&file).is_ok());
             }
         }
         Some(Self {
             held,
             added,
             before,
+            removed,
             places,
         })
     }
 
     /// Returns whether every file of the graph keeps its place: none is
-    /// added.
+    /// added and none removed.
     pub(super) fn same(&self) -> bool {
-        self.added.is_empty()
+        self.added.is_empty() && self.removed.is_empty()
     }
 
     /// Returns how many files the graph holds.
@@ -154,8 +187,20 @@ impl<'given> Files<'given> {
         self.held
     }
 
+    /// Returns how many files the graph overlaid holds.
+    pub(super) fn count(&self) -> u32 {
+        let added = u32::try_from(self.added.len()).unwrap_or(u32::MAX);
+        let removed = u32::try_from(self.removed.len()).unwrap_or(0);
+        self.held.saturating_add(added).saturating_sub(removed)
+    }
+
+    /// Returns whether the graph's file at `file` is removed.
+    pub(super) fn is_removed(&self, file: u32) -> bool {
+        self.removed.binary_search(&file).is_ok()
+    }
+
     /// Returns the place among the files overlaid of the graph's file at
-    /// `file`.
+    /// `file`; for one removed, that of the file after it.
     pub(super) fn place(&self, file: u32) -> u32 {
         if self.same() {
             return file;
@@ -167,28 +212,37 @@ impl<'given> Files<'given> {
     /// `added` of the paths added.
     pub(super) fn added_place(&self, added: usize) -> Option<u32> {
         let before = *self.before.get(added)?;
-        before.checked_add(u32::try_from(added).ok()?)
+        let gone = self.removed.partition_point(|file| *file < before);
+        let kept = before.checked_sub(u32::try_from(gone).ok()?)?;
+        kept.checked_add(u32::try_from(added).ok()?)
     }
 
     /// Returns the place among the files overlaid of the file at `path`,
-    /// the graph's or one added; none where neither is at it.
+    /// the graph's or one added; none where neither is at it, or the file
+    /// is removed.
     pub(super) fn find(&self, sections: &Sections<'_>, path: &str) -> Option<u32> {
         let paths = sections.texts(Section::PathOffsets, Section::PathText);
         if let Some(file) = paths.find(path) {
-            return Some(self.place(u32::try_from(file).ok()?));
+            let file = u32::try_from(file).ok()?;
+            return (!self.is_removed(file)).then(|| self.place(file));
         }
         let added = self.added.binary_search(&path).ok()?;
         self.added_place(added)
     }
 
-    /// Returns how many of the graph's files stand before `place` among
-    /// the files overlaid.
+    /// Returns how many of the graph's files, those removed among them,
+    /// stand before the file added at `place` among the files overlaid.
     pub(super) fn held_before(&self, place: u32) -> u32 {
-        if self.same() {
-            return place;
+        let (mut low, mut high) = (0, self.added.len());
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if self.added_place(middle).is_some_and(|at| at < place) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
         }
-        let before = self.places.partition_point(|held| *held < place);
-        u32::try_from(before).unwrap_or(self.held)
+        self.before.get(low).copied().unwrap_or(self.held)
     }
 
     /// Returns the graph's file at `place` among the files overlaid; none
@@ -197,8 +251,12 @@ impl<'given> Files<'given> {
         if self.same() {
             return Some(place);
         }
-        let file = self.places.binary_search(&place).ok()?;
-        u32::try_from(file).ok()
+        let mut at = self.places.partition_point(|held| *held < place);
+        while u32::try_from(at).is_ok_and(|file| self.is_removed(file)) {
+            at += 1;
+        }
+        let file = u32::try_from(at).ok()?;
+        (self.places.get(at) == Some(&place)).then_some(file)
     }
 }
 

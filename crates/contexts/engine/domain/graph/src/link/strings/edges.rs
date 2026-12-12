@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use super::asked::{Ask, By, asks, dotted};
 use super::pytest::ran;
-use crate::build::Builder;
+use crate::build::{AskedBy, Builder};
 use crate::edge::{Certainty, Loads};
 use crate::line::{rank, word};
 use crate::link::codebase::TOP;
@@ -316,6 +316,12 @@ impl Read<'_, '_, '_> {
         if !matches!(ask.by, By::Open | By::Discovery) {
             return;
         }
+        let by = if ask.by == By::Open {
+            AskedBy::Open
+        } else {
+            AskedBy::Discovery
+        };
+        linking.asks.push((self.file, ask.name.clone(), by));
         let deciding = linking.deciding(self.file, &asked);
         let mut readings = vec![linking.outcomes(self.file, &asked, deciding)];
         if deciding.is_some() {

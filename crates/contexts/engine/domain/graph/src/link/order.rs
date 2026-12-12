@@ -65,6 +65,7 @@ pub(super) const NOTHING: Group = 0;
 
 /// What is known of the order of a codebase's roots (2.36), and what the
 /// lookups of the codebase assume of it.
+#[derive(Clone)]
 pub(super) struct Orders {
     /// Who gives each root.
     givers: Givers,

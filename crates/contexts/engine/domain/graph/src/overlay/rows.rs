@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The edge rows of each file that an overlay touches, written again as a freeze writes them; and the labels and the target sets that the graph overlaid then holds.
 //!
-//! A file is touched where a cut goes from it or an import added does. Its
-//! edges are the graph's, less those cut, with those added; of an edge
+//! A file is touched where a cut goes from it, an import added does, its
+//! edges are given whole, or an edge of it goes into a file removed, which
+//! is cut. A file removed keeps no edge row. Its edges are the graph's, less those cut,
+//! with those added; or, given whole, those given with those added; of an edge
 //! held and added, the certain one is kept, and of two certain the one with
 //! a line, as a freeze keeps an edge given twice (2.3 and 2.32 of
 //! `docs/spec/graph.md`). Its edge rows are then its edges of one manner and
@@ -10,6 +12,7 @@
 //! its edge rows.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
 use std::ops::Range;
 
 use super::Overlay;
@@ -17,6 +20,7 @@ use super::error::OverlayError;
 use super::files::Files;
 use super::tables::{Labels, Sets, labels_held, sets_held};
 use crate::edge::{Certainty, Loads, Manner, Placed, rows_of};
+use crate::line;
 use crate::link::IMPORT_STATEMENT;
 use crate::snapshot::{ONE_FILE, Section, Sections, Target, between, place, target, target_set};
 
@@ -50,9 +54,15 @@ pub(super) struct Rewritten<'text> {
     pub(super) sets: Sets,
 }
 
+/// An edge given of a file whose edges are given whole: its target's place
+/// among the files overlaid, its certainty, its hop word, its label and its
+/// line.
+type Given<'text> = (u32, Certainty, Loads, &'text str, Option<NonZeroU32>);
+
 /// A file touched as it is first read: its edges held, by the graph's
-/// places, those of its targets that are cut, and those added.
-struct Read {
+/// places, those of its targets that are cut, those added, and those given
+/// where its edges are given whole.
+struct Read<'text> {
     /// Its place among the files overlaid.
     place: u32,
     /// Its place among the graph's files; none for a file added.
@@ -61,6 +71,8 @@ struct Read {
     cut: BTreeSet<u32>,
     /// The places among the files overlaid of the files that it imports.
     added: BTreeSet<u32>,
+    /// Its edges where they are given whole, in place of the graph's.
+    given: Option<Vec<Given<'text>>>,
 }
 
 /// The edges that the files touched keep of the graph's, and what the
@@ -89,10 +101,10 @@ struct Kept {
 pub(super) fn rewritten<'text>(
     sections: &Sections<'text>,
     files: &Files<'_>,
-    overlay: &Overlay,
+    overlay: &'text Overlay,
 ) -> Result<Rewritten<'text>, OverlayError> {
     let read = touched(sections, files, overlay)?;
-    let untouched = untouched(sections, &read);
+    let untouched = untouched(sections, &read, &files.removed);
     let kept = kept(sections, files, &read)?;
     let labels = labels(sections, &read, &kept, &untouched)?;
     let importing = import_manner(&labels);
@@ -105,6 +117,15 @@ pub(super) fn rewritten<'text>(
             placed.push((to, manner, line));
         }
         placed.extend(file.added.iter().map(|to| (*to, importing, 0)));
+        for (to, certainty, loads, label, at) in file.given.iter().flatten() {
+            let mechanism = labels.find(label).ok_or(OverlayError::TooLarge)?;
+            let manner = Manner {
+                certainty: *certainty,
+                loads: *loads,
+                mechanism,
+            };
+            placed.push((*to, manner.word(), line::word(*at)));
+        }
         let grouped = grouped(placed);
         for (_, _, set) in grouped.iter().filter(|(_, _, set)| set.len() > 1) {
             if !found.contains_key(set) {
@@ -157,7 +178,11 @@ pub(super) fn rewritten<'text>(
 ///
 /// Returns [`OverlayError::TooLarge`] for a manner whose mechanism is more
 /// than two bytes count, which no snapshot that opened holds.
-fn kept(sections: &Sections<'_>, files: &Files<'_>, read: &[Read]) -> Result<Kept, OverlayError> {
+fn kept(
+    sections: &Sections<'_>,
+    files: &Files<'_>,
+    read: &[Read<'_>],
+) -> Result<Kept, OverlayError> {
     let offsets = sections.numbers(Section::RowOffsets);
     let mut kept = Kept {
         edges: Vec::with_capacity(read.len()),
@@ -174,7 +199,7 @@ fn kept(sections: &Sections<'_>, files: &Files<'_>, read: &[Read]) -> Result<Kep
             let label = u16::try_from(manner >> 16).map_err(|_| OverlayError::TooLarge)?;
             let to = number(sections, Section::RowTargets, row);
             for to in row_files(sections, to, &mut kept.sets) {
-                if file.cut.contains(&to) {
+                if file.given.is_some() || file.cut.contains(&to) {
                     kept.cut.insert(label);
                 } else {
                     kept.labels.insert(label);
@@ -184,12 +209,22 @@ fn kept(sections: &Sections<'_>, files: &Files<'_>, read: &[Read]) -> Result<Kep
         }
         kept.edges.push(edges);
     }
+    for file in &files.removed {
+        for row in between(offsets, place(*file)).unwrap_or_default() {
+            let manner = number(sections, Section::RowManners, row);
+            let label = u16::try_from(manner >> 16).map_err(|_| OverlayError::TooLarge)?;
+            kept.cut.insert(label);
+            let to = number(sections, Section::RowTargets, row);
+            row_files(sections, to, &mut kept.sets);
+        }
+    }
     Ok(kept)
 }
 
 /// Returns the labels of the graph overlaid: the graph's, less each label
 /// of an edge cut that no edge kept is known by, with the label of an
-/// import statement where an import is added.
+/// import statement where an import is added and the label of each edge
+/// given.
 ///
 /// # Errors
 ///
@@ -197,24 +232,26 @@ fn kept(sections: &Sections<'_>, files: &Files<'_>, read: &[Read]) -> Result<Kep
 /// counts.
 fn labels<'text>(
     sections: &Sections<'text>,
-    read: &[Read],
+    read: &[Read<'text>],
     kept: &Kept,
     untouched: &[Range<usize>],
 ) -> Result<Labels<'text>, OverlayError> {
     let texts = sections.texts(Section::LabelOffsets, Section::LabelText);
     let held: Vec<&str> = (0..texts.len()).filter_map(|at| texts.text(at)).collect();
     let adding = read.iter().any(|file| !file.added.is_empty());
-    let import = held.binary_search(&IMPORT_STATEMENT).ok();
-    let import = import.and_then(|at| u16::try_from(at).ok());
+    let given = read.iter().flat_map(|file| file.given.iter().flatten());
+    let mut brought: BTreeSet<&str> = given.map(|(_, _, _, label, _)| *label).collect();
+    brought.extend(adding.then_some(IMPORT_STATEMENT));
+    let named = |label: &u16| held.get(usize::from(*label)).copied();
     let asked: BTreeSet<u16> = kept
         .cut
         .difference(&kept.labels)
         .copied()
-        .filter(|label| !(adding && Some(*label) == import))
+        .filter(|label| named(label).is_none_or(|text| !brought.contains(text)))
         .collect();
     let still = labels_held(sections, untouched, &asked);
     let gone: BTreeSet<u16> = asked.difference(&still).copied().collect();
-    Labels::of(held, &gone, adding.then_some(IMPORT_STATEMENT)).ok_or(OverlayError::TooLarge)
+    Labels::of(held, &gone, &brought).ok_or(OverlayError::TooLarge)
 }
 
 /// Returns the number at `at` of `section`; 0 where it holds none, which
@@ -276,11 +313,11 @@ fn held_of(files: &Files<'_>, set: &[u32]) -> Option<Vec<u32>> {
 }
 
 /// Returns the files that `overlay` touches, in their order, each read.
-fn touched(
+fn touched<'text>(
     sections: &Sections<'_>,
     files: &Files<'_>,
-    overlay: &Overlay,
-) -> Result<Vec<Read>, OverlayError> {
+    overlay: &'text Overlay,
+) -> Result<Vec<Read<'text>>, OverlayError> {
     let paths = sections.texts(Section::PathOffsets, Section::PathText);
     let held = |path: &str| {
         paths
@@ -290,7 +327,7 @@ fn touched(
                 path: path.to_owned(),
             })
     };
-    let mut read: BTreeMap<u32, Read> = BTreeMap::new();
+    let mut read: BTreeMap<u32, Read<'text>> = BTreeMap::new();
     for (from, to) in &overlay.cuts {
         let (from, to) = (held(from)?, held(to)?);
         entry(&mut read, files, files.place(from)).cut.insert(to);
@@ -300,32 +337,67 @@ fn touched(
         let to = files.find(sections, to).ok_or(OverlayError::TooLarge)?;
         entry(&mut read, files, from).added.insert(to);
     }
+    for (from, to) in into_removed(sections, files) {
+        entry(&mut read, files, files.place(from)).cut.insert(to);
+    }
+    for (from, edges) in &overlay.edges {
+        let from = files.find(sections, from).ok_or(OverlayError::TooLarge)?;
+        let mut given = Vec::with_capacity(edges.len());
+        for (to, certainty, loads, label, at) in edges {
+            let to = files.find(sections, to).ok_or(OverlayError::TooLarge)?;
+            given.push((to, *certainty, *loads, label.as_str(), *at));
+        }
+        entry(&mut read, files, from).given = Some(given);
+    }
     Ok(read.into_values().collect())
 }
 
 /// Returns the file touched at `at` among the files overlaid, read first
 /// with nothing cut and nothing added.
-fn entry<'read>(
-    read: &'read mut BTreeMap<u32, Read>,
+fn entry<'read, 'text>(
+    read: &'read mut BTreeMap<u32, Read<'text>>,
     files: &Files<'_>,
     at: u32,
-) -> &'read mut Read {
+) -> &'read mut Read<'text> {
     read.entry(at).or_insert_with(|| Read {
         place: at,
         held: files.held_at(at),
         cut: BTreeSet::new(),
         added: BTreeSet::new(),
+        given: None,
     })
 }
 
+/// Returns each pair of a file of the graph, not removed, and a file
+/// removed that an edge of it goes into: the first by its place among the
+/// graph's files, the second too.
+fn into_removed(sections: &Sections<'_>, files: &Files<'_>) -> Vec<(u32, u32)> {
+    let mut pairs = Vec::new();
+    if files.removed.is_empty() {
+        return pairs;
+    }
+    let offsets = sections.numbers(Section::RowOffsets);
+    let mut sets = BTreeSet::new();
+    for from in (0..files.held()).filter(|from| !files.is_removed(*from)) {
+        for row in between(offsets, place(from)).unwrap_or_default() {
+            let to = number(sections, Section::RowTargets, row);
+            let gone = row_files(sections, to, &mut sets).into_iter();
+            pairs.extend(gone.filter(|to| files.is_removed(*to)).map(|to| (from, to)));
+        }
+    }
+    pairs
+}
+
 /// Returns the ranges of the graph's edge rows of the files that `read`
-/// does not touch, in their order.
-fn untouched(sections: &Sections<'_>, read: &[Read]) -> Vec<Range<usize>> {
+/// does not touch and that are not `removed`, in their order.
+fn untouched(sections: &Sections<'_>, read: &[Read<'_>], removed: &[u32]) -> Vec<Range<usize>> {
     let offsets = sections.numbers(Section::RowOffsets);
     let at = |file: usize| offsets.get(file).map_or(0, |offset| place(offset.get()));
     let mut ranges = Vec::new();
     let mut start = 0;
-    for file in read.iter().filter_map(|file| file.held) {
+    let held = read.iter().filter_map(|file| file.held);
+    let skipped: BTreeSet<u32> = held.chain(removed.iter().copied()).collect();
+    for file in skipped {
         ranges.push(start..at(place(file)));
         start = at(place(file) + 1);
     }

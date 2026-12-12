@@ -2,7 +2,9 @@
 //! The pin of what linking gives: a digest of what `link`, `roots`, `kind`
 //! and a freeze give over fixed inputs, held beside [`LINKER`], so that a
 //! change to what they give that does not raise [`LINKER`] fails, before a
-//! cache keyed by linking's number keeps a wrong graph.
+//! cache keyed by linking's number keeps a wrong graph; and
+//! `pinned/relinked.rs` holds each file of the inputs relinked alone equal
+//! to the input linked whole.
 //!
 //! The inputs are codebases drawn from a fixed seed by `written.rs`, under
 //! given roots, under the roots of several projects and as the small ones
@@ -54,8 +56,8 @@ use facts::{
 use fastrand::Rng;
 use model::recorded::families;
 use ordy_graph::{
-    Codebase, Graph, Head, LINKER, LINKER_READS, LazyMode, Project, StatedRoot, States,
-    Written as File, kind, link_ignoring, roots,
+    Codebase, Found, Graph, Head, LINKER, LINKER_READS, LazyMode, Project, StatedRoot, States,
+    Unfound, Written as File, kind, link_ignoring, roots,
 };
 
 use crate::recorded::facts_of;
@@ -64,6 +66,7 @@ use crate::written::{Layout, Written, in_projects, small, written};
 mod cases;
 mod census;
 mod lazy;
+mod relinked;
 
 use census::{CENSUS, census};
 use lazy::lazy_lists;
@@ -110,6 +113,24 @@ struct Input {
     projects: Vec<(String, States)>,
     /// The lazy mode of the run.
     lazy: LazyMode,
+}
+
+impl Input {
+    /// Returns the roots found of the input, as `roots` finds them from its
+    /// paths, its roots given and what its projects state.
+    fn found(&self) -> Result<Found, Unfound> {
+        let paths: Vec<&str> = self.paths.iter().map(String::as_str).collect();
+        let given: Vec<&str> = self.given.iter().map(String::as_str).collect();
+        let projects: Vec<Project<'_>> = self
+            .projects
+            .iter()
+            .map(|(folder, states)| Project {
+                folder,
+                states: states.clone(),
+            })
+            .collect();
+        roots(&paths, &given, &projects)
+    }
 }
 
 /// Returns what the file of a project that gives `roots` states, drawn
@@ -330,17 +351,7 @@ fn given(input: &Input) -> (Vec<Vec<u8>>, Vec<&'static str>) {
         });
         hash.is_multiple_of(2)
     };
-    let paths: Vec<&str> = input.paths.iter().map(String::as_str).collect();
-    let given: Vec<&str> = input.given.iter().map(String::as_str).collect();
-    let projects: Vec<Project<'_>> = input
-        .projects
-        .iter()
-        .map(|(folder, states)| Project {
-            folder,
-            states: states.clone(),
-        })
-        .collect();
-    let found = match roots(&paths, &given, &projects) {
+    let found = match input.found() {
         Ok(found) => found,
         Err(unfound) => return (vec![format!("{unfound:?}").into_bytes()], Vec::new()),
     };

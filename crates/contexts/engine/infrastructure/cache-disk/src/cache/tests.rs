@@ -2,7 +2,8 @@
 //! The pack's codec: what is written is read back, and is what the layout
 //! spells; a pack that an earlier build sealed whole, and bytes that are no
 //! pack, are read as none, whatever is wrong with them; facts that do not
-//! hold their own seal are none, and the rest of the pack is read; and a
+//! hold their own seal are none, however often they are asked, and the
+//! rest of the pack is read; and a
 //! file of the cache read with care: a pipe or a device gives no bytes,
 //! however many it holds.
 
@@ -225,6 +226,47 @@ fn a_pack_with_a_byte_of_its_head_changed_or_cut_short_is_no_pack_and_one_of_its
         cut,
         Vec::<usize>::new(),
         "every pack cut short is read as none"
+    );
+}
+
+/// Facts that do not hold their own seal are none however often they are asked, and the other facts are given each time.
+///
+/// Scenario: in a pack of two facts, each byte of `one` is changed in turn, and the facts are asked `two!`, `one`, `one`, `two!`; then each byte of `two!` is changed in turn, and they are asked `one`, `two!`, `two!`, `one`.
+///
+/// Expected behavior:
+/// - every pack with a byte of `one` changed gives `two!`, none, none and `two!`;
+/// - every pack with a byte of `two!` changed gives `one`, none, none and `one`.
+#[test]
+fn facts_that_do_not_hold_their_seal_are_none_however_often_they_are_asked() {
+    let bytes = two();
+    let asked = |at: usize, order: [Content; 4]| {
+        let mut damaged = bytes.clone();
+        damaged
+            .get_mut(at)
+            .into_iter()
+            .for_each(|byte| *byte ^= 0x40);
+        Pack::read(damaged)
+            .map(|pack| order.map(|content| pack.facts(&content).map(<[u8]>::to_vec)))
+    };
+    let (one, two) = ([1; 32], [2; 32]);
+
+    let first: Vec<_> = (FACTS..FACTS + 3)
+        .map(|at| asked(at, [two, one, one, two]))
+        .collect();
+    let other: Vec<_> = (FACTS + 3..bytes.len())
+        .map(|at| asked(at, [one, two, two, one]))
+        .collect();
+
+    let given = |facts: &[u8]| Some(facts.to_vec());
+    assert_eq!(
+        first,
+        vec![Some([given(b"two!"), None, None, given(b"two!")]); 3],
+        "every pack with a byte of `one` changed gives no facts for it, each time"
+    );
+    assert_eq!(
+        other,
+        vec![Some([given(b"one"), None, None, given(b"one")]); 4],
+        "every pack with a byte of `two!` changed gives no facts for it, each time"
     );
 }
 
