@@ -61,7 +61,7 @@ pub(super) fn written(
     sections: &Sections<'_>,
     files: &Files<'_>,
     rewritten: &Rewritten<'_>,
-    (outside, names): (&Outside<'_>, &Names<'_>),
+    (outside, names, missing): (&Outside<'_>, &Names<'_>, Option<&Missing<'_>>),
 ) -> Option<Snapshot> {
     let paths = sections.texts(Section::PathOffsets, Section::PathText);
     let merged: Vec<&str> = if files.same() {
@@ -89,8 +89,7 @@ pub(super) fn written(
     }
     named(&mut writer, sections, files, names)?;
     let entering = entering(&mut writer, sections, files, outside)?;
-    let missing = (!files.removed.is_empty()).then(|| Missing::of(sections, files));
-    if let Some(missing) = &missing {
+    if let Some(missing) = missing {
         missing.offsets(&mut writer)?;
         missing.name_offsets(&mut writer, sections)?;
         missing.lines(&mut writer, sections);
@@ -110,9 +109,9 @@ pub(super) fn written(
         Outward::Written(entering) => entering.loads(&mut writer),
         Outward::Copied => writer.copied(sections.bytes(Section::ExternalLoads)),
     }
-    if let Some(missing) = &missing {
-        missing.bytes(&mut writer, sections, Section::MissingLoads);
-        missing.bytes(&mut writer, sections, Section::MissingFails);
+    if let Some(missing) = missing {
+        missing.loads(&mut writer, sections);
+        missing.fails(&mut writer, sections);
     } else {
         writer.copied(sections.bytes(Section::MissingLoads));
         writer.copied(sections.bytes(Section::MissingFails));
@@ -121,7 +120,7 @@ pub(super) fn written(
         &mut writer,
         sections,
         (rewritten, outside, names),
-        ((!files.same()).then_some(&merged), missing.as_ref()),
+        ((!files.same()).then_some(&merged), missing),
     );
     writer.sealed()
 }
@@ -193,7 +192,7 @@ fn texts(
     writer: &mut Writer,
     sections: &Sections<'_>,
     (rewritten, outside, names): (&Rewritten<'_>, &Outside<'_>, &Names<'_>),
-    (merged, missing): (Option<&Vec<&str>>, Option<&Missing>),
+    (merged, missing): (Option<&Vec<&str>>, Option<&Missing<'_>>),
 ) {
     match merged {
         None => writer.copied(sections.bytes(Section::PathText)),

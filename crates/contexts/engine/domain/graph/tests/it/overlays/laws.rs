@@ -119,16 +119,16 @@ fn an_overlay_that_gives_files_edges_whole_writes_what_a_freeze_writes() {
 
 /// An overlay that removes files and gives module names and names' giving writes what a freeze of the graph that it assumes writes, and refuses what the freeze refuses.
 ///
-/// Scenario: 300 graphs are drawn from the seeds 0 to 299 by `content`, with lines drawn, and frozen; over each, 4 overlays are drawn by `renamed`: those of `given_whole`, with up to two of the graph's files that they name nothing of removed; up to two files, the graph's or added, given a module name (one of the graph's names, one that sorts before or after them, one under a name that gives nothing, or an external package's) or none; and up to two such names, each given up to two files, the graph's or added, a package with no file, or nothing. Each overlay is written, and the graph that it assumes is given again to a builder, less each file removed with its edges, every edge into it, its place in its unit and every name's giving of it, with the module names and the names' giving given, and frozen.
+/// Scenario: 300 graphs are drawn from the seeds 0 to 299 by `content`, with lines drawn, and frozen; over each, 4 overlays are drawn by `renamed`: those of `given_whole`, with up to two of the graph's files that they name nothing of removed; up to two files, the graph's or added, given a module name (one of the graph's names, one that sorts before or after them, one under a name that gives nothing, or an external package's) or none; and up to two such names, each given up to two files, the graph's or added, a package with no file, or nothing; and at most one file given up to three missing imports whole, of the graph's names or of dots, dots before a name and a name under a first part that gives nothing, each with a hop word, a line and how it fails drawn. Each overlay is written, and the graph that it assumes is given again to a builder, less each file removed with its edges, every edge into it, its place in its unit and every name's giving of it, with the module names, the names' giving and the missing imports given, and frozen.
 ///
 /// Expected behavior:
 /// - where the freeze writes a snapshot, the overlay writes its bytes, and they open as the same bytes;
 /// - where the freeze refuses the graph, the overlay refuses it;
-/// - the draws write at least 600 snapshots, remove at least 300 files and give at least 300 module names and 300 names' giving in them, and refuse at least 30 overlays.
+/// - the draws write at least 600 snapshots, remove at least 300 files and give at least 300 module names, 300 names' giving and 200 files' missing imports in them, and refuse at least 30 overlays.
 #[test]
 fn an_overlay_that_removes_files_and_gives_names_writes_what_a_freeze_writes() {
     let (mut written, mut removed, mut refused) = (0_usize, 0_usize, 0_usize);
-    let (mut modules, mut names) = (0_usize, 0_usize);
+    let (mut modules, mut names, mut missing) = (0_usize, 0_usize, 0_usize);
     for seed in 0..SEEDS {
         let mut rng = Rng::with_seed(seed);
         let snapshot = lined(&content(&mut rng), &mut rng).unwrap();
@@ -149,6 +149,7 @@ fn an_overlay_that_removes_files_and_gives_names_writes_what_a_freeze_writes() {
                     removed += assumed.removed.len();
                     modules += assumed.modules.len();
                     names += assumed.names.len();
+                    missing += assumed.missing.len();
                 }
                 (Err(_), Err(_)) => refused += 1,
                 (overlaid, frozen) => {
@@ -162,6 +163,10 @@ fn an_overlay_that_removes_files_and_gives_names_writes_what_a_freeze_writes() {
     assert!(refused >= 30, "overlays refused: {refused}");
     assert!(modules >= 300, "module names given in them: {modules}");
     assert!(names >= 300, "names' giving given in them: {names}");
+    assert!(
+        missing >= 200,
+        "files given missing imports whole in them: {missing}"
+    );
 }
 
 /// A graph overlaid holds the reference model's graph less the edges cut, with the imports and the files added.

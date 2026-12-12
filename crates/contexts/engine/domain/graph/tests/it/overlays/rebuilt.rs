@@ -69,8 +69,9 @@ pub(crate) fn lined(content: &Content, rng: &mut Rng) -> Result<Snapshot, BuildE
 /// edges, every edge into it, its place in its unit and every name's
 /// giving of it; each edge between the two files of a pair of `cuts`; each
 /// edge into an external package of a file whose edges into them are
-/// given; the module name of each file whose module name is given; and
-/// what each name whose giving is given gives. None where the graph gives
+/// given; each missing import of a file whose missing imports are given;
+/// the module name of each file whose module name is given; and what each
+/// name whose giving is given gives. None where the graph gives
 /// an id that it does not read back.
 pub(crate) fn rebuilt(
     graph: &Graph<'_, Head>,
@@ -113,7 +114,10 @@ pub(crate) fn rebuilt(
             let name = graph.external_name(external.package)?;
             builder.external(path, name, external.loads, graph.external_line(external));
         }
-        for missing in graph.missing_from(file) {
+        let kept = graph
+            .missing_from(file)
+            .filter(|_| !assumed.missing.contains_key(path));
+        for missing in kept {
             let line = graph.missing_line(missing);
             builder.missing(path, missing.name, missing.loads, line, Fails::default());
         }
@@ -156,7 +160,7 @@ pub(crate) fn kind_of(path: &str) -> Kind {
 /// Returns the graph that `assumed` assumes over `graph`, given again to a
 /// builder, less what [`rebuilt`] takes, every edge of a file whose edges
 /// are given whole and the edges cut, with the edges, edges into external
-/// packages and module names given, what each name given gives, each
+/// packages, missing imports and module names given, what each name given gives, each
 /// import added and each file added where the graph holds none at its
 /// path, of the kind that the model reads from its path; and frozen, or
 /// the freeze's refusal. None where the graph gives an id that it does not
@@ -198,6 +202,11 @@ pub(crate) fn recomputed(
     for (path, module) in &assumed.modules {
         if let Some(module) = module {
             builder.module(path, module);
+        }
+    }
+    for (from, missing) in &assumed.missing {
+        for (name, loads, line, fails) in missing {
+            builder.missing(from, name, *loads, *line, *fails);
         }
     }
     for (name, gives) in &assumed.names {

@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use fastrand::Rng;
-use ordy_graph::{Certainty, Edge, Entering, Gives, Graph, Head, Kind, Loads, Overlay, Role, Row};
+use ordy_graph::{
+    Certainty, Edge, Entering, Fails, Gives, Graph, Head, Kind, Loads, Missed, Overlay, Role, Row,
+};
 
 use super::rebuilt::kind_of;
 use crate::drawn::{Content, hop_word};
@@ -39,6 +41,11 @@ const PACKAGES: [&str; 2] = ["aaa_drawn", "zzz_drawn"];
 /// external package that a graph's edge goes into.
 const NAMES: [&str; 4] = ["aaa", "zzz", "nowhere.x", "requests"];
 
+/// The names that a missing import given whole is drawn with, beside the
+/// graph's: dots alone, dots before a name, and a name from the top under
+/// a first part that no graph gives.
+const MISSED: [&str; 3] = [".", "..rel", "nowhere.gone"];
+
 /// An overlay as it is drawn: the pairs cut, the imports added, the files
 /// added, each by its paths, the files whose edges or edges into external
 /// packages are given whole, the files removed, the module names given and
@@ -62,6 +69,8 @@ pub(crate) struct Assumed {
     pub(crate) modules: BTreeMap<String, Option<String>>,
     /// The names whose giving is given, each with what it gives.
     pub(crate) names: BTreeMap<String, Gives>,
+    /// The files whose missing imports are given whole, each with them.
+    pub(crate) missing: BTreeMap<String, BTreeSet<Missed>>,
 }
 
 impl Assumed {
@@ -94,6 +103,9 @@ impl Assumed {
         for (name, gives) in &self.names {
             overlay.gives(name, gives.clone()).ok()?;
         }
+        for (path, missing) in &self.missing {
+            overlay.missing(path, missing.clone()).ok()?;
+        }
         Some(overlay)
     }
 
@@ -114,6 +126,7 @@ impl Assumed {
         });
         let paths = self.files.iter().chain(ends).chain(given).chain(named);
         let paths = paths.chain(self.entering.keys()).chain(self.modules.keys());
+        let paths = paths.chain(self.missing.keys());
         paths
             .filter(|path| graph.file(path).is_none())
             .cloned()
@@ -223,7 +236,10 @@ pub(crate) fn given_whole(graph: &Graph<'_, Head>, rng: &mut Rng) -> Assumed {
 /// removed; up to two files, the graph's or added, given a module name,
 /// one of the graph's names or of [`NAMES`], or none; and up to two names,
 /// the graph's or of [`NAMES`], each given what it gives: up to two files,
-/// the graph's or added, a package with no file, or nothing.
+/// the graph's or added, a package with no file, or nothing; and at most
+/// one file, the graph's or added, given up to three missing imports
+/// whole, each of a name of the graph's or of [`MISSED`], with a hop word,
+/// a line and how it fails drawn.
 pub(crate) fn renamed(graph: &Graph<'_, Head>, rng: &mut Rng) -> Assumed {
     let mut assumed = given_whole(graph, rng);
     let paths: Vec<&str> = graph.files().filter_map(|file| graph.path(file)).collect();
@@ -275,6 +291,27 @@ pub(crate) fn renamed(graph: &Graph<'_, Head>, rng: &mut Rng) -> Assumed {
             }
         };
         assumed.names.insert(name.to_owned(), giving);
+    }
+    let mut missed: Vec<&str> = graph
+        .files()
+        .flat_map(|file| graph.missing_from(file))
+        .map(|missing| missing.name)
+        .collect();
+    missed.extend(MISSED);
+    for _ in 0..rng.usize(0..=1) {
+        let path = rng.choice(&left).copied().unwrap_or("0.py");
+        let mut missing = BTreeSet::new();
+        for _ in 0..rng.usize(0..=3) {
+            let name = rng.choice(&missed).copied().unwrap_or(".");
+            let fails = Fails::of(rng.u8(0..32)).unwrap_or_default();
+            missing.insert((
+                name.to_owned(),
+                hop_word(rng.usize(0..3)),
+                drawn_line(rng),
+                fails,
+            ));
+        }
+        assumed.missing.insert(path.to_owned(), missing);
     }
     assumed
 }

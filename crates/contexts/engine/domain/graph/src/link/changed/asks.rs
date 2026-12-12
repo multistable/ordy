@@ -6,9 +6,13 @@
 //! each name's askers start among the askers, and where the last name's
 //! end; each asker, its file's place times four and how it asked, 0 to 3
 //! in the order of [`AskedBy`]'s ways; and then the names, one after the
-//! other in their order, in UTF-8. A reader checks that each list ends
-//! where the next starts and that each place is a path's; the order of
-//! the names is the writer's, which the record that keeps them seals.
+//! other in their order, in UTF-8. A reader checks that each list starts
+//! at 0, never falls back and ends where the next starts, that the names
+//! end where the bytes do, and that each place is a path's. It trusts the
+//! rest: that the names stand in their order, and every byte within those
+//! bounds, which only the seal of what keeps the bytes can hold; names out
+//! of order are found by no search, and lose their askers. A caller reads
+//! bytes that it keeps only once their seal holds.
 
 use std::collections::BTreeMap;
 use std::ops::Range;

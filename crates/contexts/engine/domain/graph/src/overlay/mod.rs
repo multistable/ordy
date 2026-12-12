@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! An overlay: what a caller assumes of a frozen graph, imports cut, imports and files added, files removed, a file's edges, edges into external packages and module name given whole, what a dotted name gives, and the snapshot of the graph that it assumes.
+//! An overlay: what a caller assumes of a frozen graph, imports cut, imports and files added, files removed, a file's edges, edges into external packages, missing imports and module name given whole, what a dotted name gives, and the snapshot of the graph that it assumes.
 //!
 //! `assumed.rs` holds what is assumed, and `overlaid.rs` the snapshot of
 //! the graph assumed, written from the graph's own sections and not through
@@ -8,8 +8,8 @@
 //! that the overlay touches, and `tables.rs` the labels and the target sets
 //! that the graph then holds; `names.rs` the table of names and each file's
 //! module name; `outside.rs` the edges into external packages and the
-//! packages' names; `dropped.rs` the units' files and the missing imports
-//! less those of files removed; `written.rs` writes each section, copied
+//! packages' names; `dropped.rs` the units' files and the missing imports,
+//! less those of files removed and with those given; `written.rs` writes each section, copied
 //! from the graph's where the overlay leaves it as it is; `error.rs` says
 //! why an overlay writes none.
 //!

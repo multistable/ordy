@@ -2,6 +2,7 @@
 //! The snapshot of the graph that an overlay assumes over a frozen graph.
 
 use super::assumed::Overlay;
+use super::dropped::Missing;
 use super::error::OverlayError;
 use super::names::Names;
 use super::outside::Outside;
@@ -32,8 +33,9 @@ impl<R: Role> Graph<'_, R> {
     /// cut that names a path at which this graph holds no file, the first
     /// in the order of the cuts; [`OverlayError::Unparented`] for a name of
     /// the table overlaid whose parent has no entry, the first in order;
-    /// [`OverlayError::MissingName`] for a missing import kept, from the
-    /// top, whose first part has no entry there, the first in order;
+    /// [`OverlayError::MissingName`] for a missing import given or kept,
+    /// from the top, whose first part has no entry there, the first in
+    /// order;
     /// [`OverlayError::ImportRoot`] for an edge into an external package
     /// that names none; and [`OverlayError::TooLarge`] where the graph
     /// assumed holds more than a snapshot counts.
@@ -42,9 +44,10 @@ impl<R: Role> Graph<'_, R> {
         let files = files::Files::of(&sections, overlay)?;
         let rewritten = rows::rewritten(&sections, &files, overlay)?;
         let names = Names::of(&sections, &files, overlay)?;
-        names.judge_missing(&sections, &files)?;
+        names.judge_missing(&sections, &files, overlay)?;
         let outside = Outside::of(&sections, &files, overlay, &names)?;
-        written::written(&sections, &files, &rewritten, (&outside, &names))
-            .ok_or(OverlayError::TooLarge)
+        let missing = Missing::of(&sections, &files, overlay);
+        let tables = (&outside, &names, missing.as_ref());
+        written::written(&sections, &files, &rewritten, tables).ok_or(OverlayError::TooLarge)
     }
 }

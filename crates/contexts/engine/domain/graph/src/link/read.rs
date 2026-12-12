@@ -25,7 +25,7 @@ mod imports;
 mod missing;
 mod relink;
 
-pub use relink::{Entering, Relinked, Relinking, Row, Rows, extends_its_path};
+pub use relink::{Entering, Missed, Relinked, Relinking, Row, Rows, extends_its_path};
 
 /// The number of what linking gives: raised with every change to what
 /// [`link`], [`roots`](crate::roots), [`kind`](crate::kind) and a freeze

@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::error::OverlayError;
-use crate::link::{Entering, Row};
-use crate::name::is_dotted;
+use crate::link::{Entering, Missed, Row};
+use crate::name::{is_dotted, is_missing_name};
 
 /// What a dotted name gives in a graph overlaid, in place of what the
 /// graph's table of names says of it.
@@ -100,6 +100,8 @@ pub struct Overlay {
     pub(super) modules: BTreeMap<Box<str>, Option<Box<str>>>,
     /// The dotted names whose giving is given, each with what it gives.
     pub(super) names: BTreeMap<Box<str>, Gives>,
+    /// The files whose missing imports are given whole, each with them.
+    pub(super) missing: BTreeMap<Box<str>, BTreeSet<Missed>>,
 }
 
 impl Overlay {
@@ -151,7 +153,8 @@ impl Overlay {
     /// from it are added to them, and a cut from it cuts nothing. A path of
     /// them where the graph holds no file is a file added. Its edges into
     /// external packages, its missing imports and its module name stay the
-    /// graph's. Given twice, the edges given last are kept.
+    /// graph's, but where the overlay gives them too. Given twice, the edges
+    /// given last are kept.
     ///
     /// # Errors
     ///
@@ -191,7 +194,9 @@ impl Overlay {
     /// missing imports, its place in its unit and every name's giving of it
     /// go, and a name that gave it alone gives nothing, but where the
     /// overlay gives what the name gives. Nothing else that the overlay
-    /// assumes may name the path.
+    /// assumes may name the path, so that a file that a change edits is
+    /// given its rows, its missing imports and its module name, and never
+    /// removed and added back.
     ///
     /// # Errors
     ///
@@ -248,12 +253,37 @@ impl Overlay {
         Ok(())
     }
 
+    /// Assumes that the file at `from` has the missing imports `missing`,
+    /// each its name, its hop word, its line and how it fails, in place of
+    /// every one that the graph gives it, as a freeze keeps them: of one
+    /// name and hop word given more than once, the giving not caught and
+    /// then the least line, with how each fails joined (2.35 of
+    /// `docs/spec/graph.md`). Where the graph holds no file at `from`, it is
+    /// a file added. Given twice, those given last are kept.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OverlayError::NoPath`] where `from` is no path of a file of
+    /// a codebase, and [`OverlayError::NoName`] for the first name that is
+    /// no missing import's: a dotted name, or dots alone or before one; the
+    /// overlay is then as it was. A name from the top whose first part has
+    /// no entry in the table overlaid is refused where the overlay is
+    /// written.
+    pub fn missing(&mut self, from: &str, missing: BTreeSet<Missed>) -> Result<(), OverlayError> {
+        let from = path(from)?;
+        if let Some((name, ..)) = missing.iter().find(|(name, ..)| !is_missing_name(name)) {
+            return Err(OverlayError::NoName { name: name.clone() });
+        }
+        self.missing.insert(from, missing);
+        Ok(())
+    }
+
     /// Returns whether the overlay assumes nothing: no cut, no import, no
-    /// file added or removed, no file's edges, edges into external packages
-    /// or module name, and no name's giving.
+    /// file added or removed, no file's edges, edges into external
+    /// packages, missing imports or module name, and no name's giving.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        let given = self.edges.is_empty() && self.entering.is_empty();
+        let given = self.edges.is_empty() && self.entering.is_empty() && self.missing.is_empty();
         let named = self.removed.is_empty() && self.modules.is_empty() && self.names.is_empty();
         self.cuts.is_empty() && self.adds.is_empty() && self.files.is_empty() && given && named
     }
@@ -268,8 +298,8 @@ impl Overlay {
     /// Returns each path that the overlay adds a file at where the graph
     /// holds none: the ends of its imports, its files added, the files
     /// whose edges are given and their targets, the files whose edges into
-    /// external packages or module names are given, and the files of its
-    /// names.
+    /// external packages, missing imports or module names are given, and
+    /// the files of its names.
     pub(super) fn adding(&self) -> impl Iterator<Item = &str> {
         let ends = self.adds.iter().flat_map(|(from, to)| [&**from, &**to]);
         let given = self.edges.iter().flat_map(|(from, edges)| {
@@ -283,11 +313,13 @@ impl Overlay {
         let files = self.files.iter().map(|path| &**path);
         let entering = self.entering.keys().map(|path| &**path);
         let modules = self.modules.keys().map(|path| &**path);
+        let missing = self.missing.keys().map(|path| &**path);
         ends.chain(given)
             .chain(named)
             .chain(files)
             .chain(entering)
             .chain(modules)
+            .chain(missing)
     }
 }
 
