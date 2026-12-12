@@ -3,12 +3,14 @@
 //!
 //! `port.rs` holds the trait, `asked.rs` what a question is asked of and
 //! why one has no answer, `building.rs` the engine that builds the graph
-//! asked from the outside, `contracts.rs` the file of import-linter's contracts that it reads, `judging.rs` and `impacting.rs` what it answers of a change, and `memory.rs` the engine in memory, which
+//! asked from the outside, `frozen.rs` the codebase as read linked and
+//! frozen, `contracts.rs` the file of import-linter's contracts that it reads, `judging.rs` and `impacting.rs` what it answers of a change, and `memory.rs` the engine in memory, which
 //! stands for the engine in tests.
 
 mod asked;
 mod building;
 mod contracts;
+mod frozen;
 mod impacting;
 mod judging;
 mod memory;

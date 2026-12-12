@@ -10,10 +10,9 @@ use crate::id::{FileId, Role};
 
 /// Returns the paths of the files of the head that `change` may move,
 /// read from what its base keeps, `layer`, and from `base`, the base's
-/// graph: its [candidates](candidates), the files that it adds or edits
-/// among them, and each file of the head whose missing imports' installing
-/// the files that move, those touched and those removed among them, may
-/// move ([`installing`]). A file of the head whose module name, edges,
+/// graph: its candidates, the files that it adds or edits among them, and
+/// each file of the head whose missing imports' installing the files that
+/// move, those touched and those removed among them, may move. A file of the head whose module name, edges,
 /// edges into external packages or missing imports differ from the
 /// base's is one of them; one that does not move costs its relinking
 /// alone.
