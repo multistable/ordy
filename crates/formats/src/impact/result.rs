@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The result of `impact`: the change, why its decision is everything, the tests that it can reach, what pulls them, and the files that no test reaches (section 3 of `docs/spec/impact.md`).
+//! The result of `impact`: the change, the recording read, why its decision is everything where it is, the tests that it owes, what pulls them, and the files that no test reaches (section 3 of `docs/spec/impact.md`).
 
 use serde_json::{Map, Value, json};
 
@@ -14,6 +14,13 @@ pub const IMPACT_VERSION: u32 = 0;
 /// The word of a decision that owes every test.
 pub(super) const EVERYTHING: &str = "everything";
 
+/// The word of a decision that owes the tests that it lists.
+pub(super) const NARROWED: &str = "narrowed";
+
+/// The label of the mechanism of a hop that a recording shows (2.7 of
+/// `docs/spec/graph.md`).
+pub(crate) const RECORDED: &str = "recorded";
+
 /// What `impact` returns: what wrote it, the head and the base, why every test is owed, the suite, the tests that the change can reach, what pulls them, and the changed files that no test reaches.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Impact {
@@ -25,7 +32,10 @@ pub struct Impact {
     pub working: bool,
     /// The base.
     pub base: Base,
-    /// Each ground on which the decision is everything, one at least.
+    /// The recording read, where one was given and reads, fresh or not.
+    pub recording: Option<RecordingRead>,
+    /// Each ground on which the decision is everything: none where it is
+    /// narrowed.
     pub grounds: Vec<Ground>,
     /// The suite, counted.
     pub suite: Suite,
@@ -35,6 +45,21 @@ pub struct Impact {
     pub causes: Shown<Pull>,
     /// The files that the change touches, tests apart, and no test reaches, in the order of their paths.
     pub untested: Shown<String>,
+}
+
+/// A recording that reads: its name, its commit, and, where it explains the
+/// change, how many of its loads no static edge explains.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordingRead {
+    /// The name that its maker gives it.
+    pub name: String,
+    /// The commit at which the suite ran, as it names it.
+    pub commit: String,
+    /// How many loads that it shows, of a file of the graph by a test or a
+    /// folder, no static edge from that actor explains: a gap in the model,
+    /// counted, which widens nothing; none where it explains nothing, being
+    /// of part of the suite or not fresh.
+    pub unmodelled: Option<u64>,
 }
 
 /// A ground on which a decision is everything.
@@ -51,10 +76,34 @@ pub struct Ground {
 /// Which ground keeps a decision from being narrowed, each a word of a decision's record.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GroundBy {
-    /// No recording of a run was read.
-    Unrecorded,
+    /// The change touches these paths, which every test may depend on.
+    Input(Shown<String>),
     /// The change touches these files, which are not read whole.
     Unparsed(Shown<String>),
+    /// The change touches these paths, which nothing explains.
+    Unread(Shown<String>),
+    /// The run as a whole used these paths, which the change touches.
+    Recorded(Shown<String>),
+    /// The tests owed pass the ceiling.
+    Ceiling,
+    /// No fresh recording of a whole run was read.
+    Unrecorded,
+}
+
+impl GroundBy {
+    /// Returns the ground's word, and the paths that it is about, where it
+    /// is about paths.
+    #[must_use]
+    pub const fn parts(&self) -> (UnnarrowedBy, Option<&Shown<String>>) {
+        match self {
+            Self::Input(paths) => (UnnarrowedBy::Input, Some(paths)),
+            Self::Unparsed(paths) => (UnnarrowedBy::Unparsed, Some(paths)),
+            Self::Unread(paths) => (UnnarrowedBy::Unread, Some(paths)),
+            Self::Recorded(paths) => (UnnarrowedBy::Recorded, Some(paths)),
+            Self::Ceiling => (UnnarrowedBy::Ceiling, None),
+            Self::Unrecorded => (UnnarrowedBy::Unrecorded, None),
+        }
+    }
 }
 
 /// A suite, counted.
@@ -91,8 +140,57 @@ pub enum ReachableBy {
         /// How many hops the chain has.
         hops: u64,
         /// The chain, where the test was asked about.
-        chain: Option<Vec<Hop>>,
+        chain: Option<Vec<Link>>,
     },
+    /// A chain joins the test to a path that the change touches only by a
+    /// use that a recording shows.
+    Recorded {
+        /// `Certain` where each hop of the chain is.
+        certainty: Edge,
+        /// The path that the chain ends at.
+        start: String,
+        /// How many hops the chain has.
+        hops: u64,
+        /// The chain, where the test was asked about.
+        chain: Option<Vec<Link>>,
+    },
+    /// The recording read does not name the test, so what it uses is not
+    /// known.
+    Unrecorded,
+}
+
+/// A hop of a test's chain: an edge of a graph, or a use that a recording
+/// shows, which is certain and keeps no line and no hop word.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Link {
+    /// An edge of a graph.
+    Edge(Hop),
+    /// A use that a recording shows.
+    Recorded {
+        /// The path of the file that made the use, or the test beneath a
+        /// folder that made it.
+        file: String,
+        /// The path that it used.
+        imports: String,
+    },
+}
+
+impl Link {
+    /// Returns the hop as a JSON value: a hop of a record, save that a use
+    /// that a recording shows holds no `line` and no `when`, and its
+    /// mechanism is `recorded`.
+    #[must_use]
+    pub fn value(&self) -> Value {
+        match self {
+            Self::Edge(hop) => hop.value(),
+            Self::Recorded { file, imports } => json!({
+                "file": file,
+                "imports": imports,
+                "edge": Edge::Certain.name(),
+                "mechanism": RECORDED,
+            }),
+        }
+    }
 }
 
 /// A file that the chains of some tests end at.
@@ -107,10 +205,7 @@ pub struct Pull {
 impl Ground {
     /// Returns the ground as a JSON value.
     fn value(&self) -> Value {
-        let (by, paths) = match &self.by {
-            GroundBy::Unrecorded => (UnnarrowedBy::Unrecorded, None),
-            GroundBy::Unparsed(paths) => (UnnarrowedBy::Unparsed, Some(paths)),
-        };
+        let (by, paths) = self.by.parts();
         let mut fields = Map::new();
         fields.insert("by".to_owned(), json!(by.name()));
         fields.insert("says".to_owned(), json!(self.says));
@@ -132,18 +227,33 @@ impl Reachable {
             ReachableBy::Changed => {
                 fields.insert("by".to_owned(), json!(TestedBy::Changed.name()));
             }
+            ReachableBy::Unrecorded => {
+                fields.insert("by".to_owned(), json!(TestedBy::Unrecorded.name()));
+            }
             ReachableBy::Reached {
                 certainty,
                 start,
                 hops,
                 chain,
+            }
+            | ReachableBy::Recorded {
+                certainty,
+                start,
+                hops,
+                chain,
             } => {
-                fields.insert("by".to_owned(), json!(TestedBy::Reached.name()));
+                let by = match &self.by {
+                    ReachableBy::Recorded { .. } => TestedBy::Recorded,
+                    ReachableBy::Changed
+                    | ReachableBy::Reached { .. }
+                    | ReachableBy::Unrecorded => TestedBy::Reached,
+                };
+                fields.insert("by".to_owned(), json!(by.name()));
                 fields.insert("certainty".to_owned(), json!(certainty.name()));
                 fields.insert("start".to_owned(), json!(start));
                 fields.insert("hops".to_owned(), json!(hops));
                 if let Some(chain) = chain {
-                    let chain = chain.iter().map(Hop::value).collect();
+                    let chain = chain.iter().map(Link::value).collect();
                     fields.insert("chain".to_owned(), Value::Array(chain));
                 }
             }
@@ -173,6 +283,7 @@ impl Impact {
     ///         commits: vec!["c1".to_owned()],
     ///         shallow: false,
     ///     },
+    ///     recording: None,
     ///     grounds: vec![Ground {
     ///         by: GroundBy::Unrecorded,
     ///         says: "No recording was read.".to_owned(),
@@ -196,13 +307,18 @@ impl Impact {
     #[must_use]
     pub fn value(&self) -> Value {
         let grounds: Vec<Value> = self.grounds.iter().map(Ground::value).collect();
-        json!({
+        let decision = if self.grounds.is_empty() {
+            NARROWED
+        } else {
+            EVERYTHING
+        };
+        let mut value = json!({
             "format_version": IMPACT_VERSION,
             "producer": self.producer,
             "commit": self.commit,
             "working": self.working,
             "base": base_value(&self.base),
-            "decision": EVERYTHING,
+            "decision": decision,
             "grounds": grounds,
             "suite": { "total": self.suite.total, "owed": self.suite.owed },
             "tests": shown_value(&self.tests, "tests", Reachable::value),
@@ -210,6 +326,16 @@ impl Impact {
                 json!({ "start": pull.start, "tests": pull.tests })
             }),
             "untested": shown_value(&self.untested, "files", |file| json!(file)),
-        })
+        });
+        if let (Some(recording), Some(fields)) = (&self.recording, value.as_object_mut()) {
+            let mut read = Map::new();
+            read.insert("name".to_owned(), json!(recording.name));
+            read.insert("commit".to_owned(), json!(recording.commit));
+            if let Some(unmodelled) = recording.unmodelled {
+                read.insert("unmodelled".to_owned(), json!(unmodelled));
+            }
+            fields.insert("recording".to_owned(), Value::Object(read));
+        }
+        value
     }
 }

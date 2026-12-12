@@ -1,25 +1,64 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The tests that a change can reach, joined: what the domain's selection says of the head and each base, with the grounds on which every test is owed (`docs/spec/impact.md`).
+//! The tests that a change owes, joined: what the domain's selection says of the head and each base, with what a fresh recording shows, and the grounds on which every test is owed (`docs/spec/impact.md`).
 
 use std::collections::BTreeSet;
 
 use graph::{Alignment, Graph, Head, Selector};
-use impact::{Change, Reason, Selection, Start, select};
+use impact::{Chains, Change, Reason, Recording, Selection, Start, Step, Touches, passes, select};
 
 use crate::build::Said;
-use crate::question::sure;
+use crate::question::{hop, sure};
 use crate::resolve::Resolved;
 
-use super::answer::{Cause, End, Ground, Impacted, Owed, Owing, Unimpacted};
+use super::answer::{
+    Cause, End, Ground, Impacted, Link, Owed, Owing, RecordingRead, Unimpacted, Unrecorded,
+};
 use super::asked;
 
-/// One base of a change: its graph aligned with the head's, and the files
-/// that the change touches against it.
-pub(crate) type Against<'base, 'head> = (Alignment<'base, 'head>, BTreeSet<String>);
+/// One base of a change: its graph aligned with the head's, the Python files
+/// of a codebase that the change touches against it, and every path that it
+/// touches.
+pub(crate) type Against<'base, 'head> = (Alignment<'base, 'head>, BTreeSet<String>, Touches);
+
+/// A recording as it was given: the one read, where the file given reads,
+/// and why it explains nothing, where it does not (6.6 of
+/// `docs/spec/impact.md`).
+#[derive(Clone, Debug)]
+pub(crate) struct Given {
+    /// The recording, where one was given and reads.
+    pub(crate) read: Option<Recording>,
+    /// Why no recording explains the change, where none does.
+    pub(crate) unrecorded: Option<Unrecorded>,
+}
+
+impl Given {
+    /// Returns whether a recording explains the change: it reads, is of the
+    /// whole suite and is fresh.
+    pub(crate) const fn explains(&self) -> bool {
+        self.read.is_some() && self.unrecorded.is_none()
+    }
+}
 
 /// Returns why a test is owed, in the engine's own words, where `said`
 /// names the calls whose names their files do not work out.
 fn owing(reason: &Reason, said: &Said) -> Owing {
+    let end = |start: &Start| match start {
+        Start::Touched(path) => End::Touched(path.clone()),
+        Start::Differing(path) => End::Moved(path.clone()),
+        Start::LoadsAny(path) => said
+            .unresolved
+            .iter()
+            .find(|each| &each.file == path)
+            .map_or_else(
+                || End::LoadsAny(path.clone()),
+                |each| End::UnresolvedCall {
+                    path: path.clone(),
+                    called: each.called.clone(),
+                    line: each.line,
+                },
+            ),
+        Start::Listed(path) => End::Listed(path.clone()),
+    };
     match reason {
         Reason::Changed => Owing::Changed,
         Reason::Reached {
@@ -28,52 +67,124 @@ fn owing(reason: &Reason, said: &Said) -> Owing {
             hops,
         } => Owing::Reached {
             sure: sure(*certainty),
-            end: match start {
-                Start::Touched(path) => End::Touched(path.clone()),
-                Start::Differing(path) => End::Moved(path.clone()),
-                Start::LoadsAny(path) => said
-                    .unresolved
-                    .iter()
-                    .find(|each| &each.file == path)
-                    .map_or_else(
-                        || End::LoadsAny(path.clone()),
-                        |each| End::UnresolvedCall {
-                            path: path.clone(),
-                            called: each.called.clone(),
-                            line: each.line,
-                        },
-                    ),
-            },
+            end: end(start),
             hops: *hops,
+        },
+        Reason::Recorded {
+            certainty,
+            start,
+            hops,
+        } => Owing::Recorded {
+            sure: sure(*certainty),
+            end: end(start),
+            hops: *hops,
+        },
+        Reason::Unrecorded => Owing::Unrecorded,
+    }
+}
+
+/// Returns a step of a chain as a link, in the words of the graph that
+/// holds it: the base's of `change`, or `head`'s for an edge that the change
+/// brought; or the use that a recording shows.
+pub(super) fn link(head: &Graph<'_, Head>, change: &Change<'_, '_, '_>, step: &Step) -> Link {
+    match step {
+        Step::Base(edge) => Link::Edge(hop(&change.base(), &graph::Hop::File(*edge))),
+        Step::Head(edge) => Link::Edge(hop(head, &graph::Hop::File(*edge))),
+        Step::Recorded { from, to } => Link::Recorded {
+            file: from.clone(),
+            uses: to.clone(),
         },
     }
 }
 
-/// Returns the grounds on which every test is owed: no recording is read;
-/// and the change touches, against one of `bases`, a file of `unread`, those
-/// that the head does not read whole.
-fn grounds(unread: &BTreeSet<&str>, bases: &[Against<'_, '_>]) -> Vec<Ground> {
-    let touched = |path: &&str| bases.iter().any(|(_, touched)| touched.contains(*path));
+/// Returns the grounds on which every test is owed, in the order of the
+/// page: the default inputs that the change touches against any of
+/// `bases`; the files of `unread` that it touches, those that the head does
+/// not read whole; the paths that `selection` finds nothing explains, the
+/// default inputs apart; those that the run as a whole used; the ceiling,
+/// where the tests owed pass it; and why no recording is read, where none
+/// is.
+fn grounds(
+    unread: &BTreeSet<&str>,
+    bases: &[Against<'_, '_>],
+    selection: &Selection,
+    recorded: Option<&Unrecorded>,
+) -> Vec<Ground> {
+    let touched = |path: &&str| bases.iter().any(|(_, touched, _)| touched.contains(*path));
     let files: Vec<String> = unread
         .iter()
         .copied()
         .filter(touched)
         .map(str::to_owned)
         .collect();
-    let unparsed = (!files.is_empty()).then_some(Ground::Unparsed { files });
-    std::iter::once(Ground::Unrecorded)
-        .chain(unparsed)
+    let changed: BTreeSet<&str> = bases
+        .iter()
+        .flat_map(|(_, _, touches)| {
+            touches
+                .paths()
+                .map(|(path, _)| path)
+                .chain(touches.escaped())
+        })
+        .collect();
+    let inputs: Vec<(String, &'static str)> = changed
+        .iter()
+        .filter_map(|path| Some(((*path).to_owned(), impact::group(path)?.name())))
+        .collect();
+    let paths: Vec<String> = selection
+        .unexplained
+        .iter()
+        .filter(|path| impact::group(path).is_none())
+        .cloned()
+        .collect();
+    let mut grounds = Vec::new();
+    grounds.extend((!inputs.is_empty()).then_some(Ground::Input { paths: inputs }));
+    grounds.extend((!files.is_empty()).then_some(Ground::Unparsed { files }));
+    grounds.extend((!paths.is_empty()).then_some(Ground::Unread { paths }));
+    let ran = selection.ran.clone();
+    grounds.extend((!ran.is_empty()).then_some(Ground::Recorded { paths: ran }));
+    grounds.extend(passes(selection.tests.len(), selection.suite).then_some(Ground::Ceiling));
+    grounds.extend(recorded.cloned().map(Ground::Unrecorded));
+    grounds
+}
+
+/// Returns each test of a selection in the engine's own words, with its
+/// chain as links, against the change of `changes` that owes it, where it
+/// holds one; `said` names the calls whose names their files do not work
+/// out.
+fn owed(
+    tests: Vec<impact::Owed>,
+    (head, said): (&Graph<'_, Head>, &Said),
+    changes: &[Change<'_, '_, '_>],
+) -> Vec<Owed> {
+    tests
+        .into_iter()
+        .map(|test| {
+            let chain = test.chain.as_ref().zip(changes.get(test.against));
+            let chain = chain.map(|(chain, change)| {
+                chain
+                    .steps
+                    .iter()
+                    .map(|step| link(head, change, step))
+                    .collect()
+            });
+            Owed {
+                why: owing(&test.reason, said),
+                path: test.path,
+                chain,
+            }
+        })
         .collect()
 }
 
-/// Returns the tests that the change of `head` against each of `bases` can
-/// reach, with what `said` says of the head's codebase: each file of it not
+/// Returns the tests that the change of `head` against each of `bases`
+/// owes, with what `said` says of the head's codebase: each file of it not
 /// read whole that the change leaves alone is one that may load any file,
 /// and so is each file with a call that loads a module whose name it does
 /// not work out (2.86 of `docs/spec/graph.md`), which no change of it owes
-/// every test for.
-/// `resolved` holds the commits, `working` whether the head is the working
-/// tree, and `test` the test asked about, where one is.
+/// every test for; and with what `recording` shows, where it explains the
+/// change, or why it does not, naming it wherever it reads. `resolved` holds the commits, `working`
+/// whether the head is the working tree, `test` the test asked about, where
+/// one is, and `chained` whether each test owed is given with its chain.
 ///
 /// # Errors
 ///
@@ -83,7 +194,8 @@ pub(crate) fn impacted(
     (head, said): (&Graph<'_, Head>, &Said),
     bases: &[Against<'_, '_>],
     (resolved, working): (Resolved, bool),
-    test: Option<&Selector>,
+    (test, chained): (Option<&Selector>, bool),
+    recording: Given,
 ) -> Result<Impacted, Unimpacted> {
     let unread: BTreeSet<&str> = said
         .not_admitted
@@ -91,6 +203,9 @@ pub(crate) fn impacted(
         .chain(&said.capped)
         .map(String::as_str)
         .collect();
+    let explains = recording.explains();
+    let Given { read, unrecorded } = recording;
+    let explaining = read.as_ref().filter(|_| explains);
     let loads_any: BTreeSet<&str> = unread
         .iter()
         .copied()
@@ -98,39 +213,54 @@ pub(crate) fn impacted(
         .collect();
     let changes: Vec<Change<'_, '_, '_>> = bases
         .iter()
-        .map(|(aligned, touched)| {
+        .map(|(aligned, touched, touches)| {
             let touched = touched.iter().map(String::as_str);
-            Change::new(aligned, touched, loads_any.iter().copied())
+            let change = Change::new(aligned, touched, loads_any.iter().copied());
+            change.recorded(touches.clone(), explaining)
         })
         .collect();
-    let selection = select(head, &changes);
+    let chains = if chained { Chains::Kept } else { Chains::Left };
+    let selection = select(head, &changes, chains);
     let asked = test
         .map(|test| asked::sought(test, head, &changes, &selection))
         .transpose()?;
+    let grounds = grounds(&unread, bases, &selection, unrecorded.as_ref());
+    let every: BTreeSet<String> = bases
+        .iter()
+        .flat_map(|(_, _, touches)| {
+            touches
+                .paths()
+                .map(|(path, _)| path)
+                .chain(touches.escaped())
+        })
+        .map(str::to_owned)
+        .collect();
     let Selection {
-        suite,
         tests,
         causes,
         untested,
+        unmodelled,
+        ..
     } = selection;
     let standing = causes
         .iter()
         .map(|cause| cause.start.as_str())
         .find(|start| head.file(start).is_some() && !graph::test_module(start))
         .map(str::to_owned);
+    let tests = owed(tests, (head, said), &changes);
     Ok(Impacted {
         commit: resolved.head,
         working,
         base: resolved.base,
-        grounds: grounds(&unread, bases),
-        suite,
-        tests: tests
-            .into_iter()
-            .map(|test| Owed {
-                why: owing(&test.reason, said),
-                path: test.path,
-            })
-            .collect(),
+        changed: every.into_iter().collect(),
+        recording: read.map(|recording| RecordingRead {
+            name: recording.recorded().name.clone(),
+            commit: recording.recorded().revision.clone(),
+            unmodelled: explains.then_some(unmodelled),
+        }),
+        grounds,
+        suite: impact::suite(head),
+        tests,
         causes: causes
             .into_iter()
             .map(|cause| Cause {

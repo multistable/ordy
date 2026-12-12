@@ -74,11 +74,20 @@ pub enum Reason {
     UnknownKey,
     /// A file that the change added or changed is not read whole.
     UnreadChange,
+    /// The files that an option asked for cannot be written where it says.
+    UnwritableOutput,
 }
+
+/// The fix of `shallow_history`: how to fetch the history that a check needs.
+const FETCH_THE_HISTORY: &str = "Fetch the whole history: `git fetch --unshallow`, or in GitHub Actions `actions/checkout` with `fetch-depth: 0`. On a pull request's test merge, check against its first parent instead: `--base HEAD^1` needs only `fetch-depth: 2`. Or check the name.";
+
+/// The fix of `unwritable_output`: a folder that `--out` can write in.
+const WRITABLE_FOLDER: &str =
+    "Give `--out` a folder that the program may make and write in, and ask again.";
 
 impl Reason {
     /// Every member of the registry, in the order of the sum.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::UnknownCommand,
         Self::UnknownOption,
         Self::UnknownName,
@@ -108,6 +117,7 @@ impl Reason {
         Self::InvalidConfiguration,
         Self::UnknownKey,
         Self::UnreadChange,
+        Self::UnwritableOutput,
     ];
 
     /// Returns the reason's name, which is how the line spells it.
@@ -143,6 +153,7 @@ impl Reason {
             Self::InvalidConfiguration => "invalid_configuration",
             Self::UnknownKey => "unknown_key",
             Self::UnreadChange => "unread_change",
+            Self::UnwritableOutput => "unwritable_output",
         }
     }
 
@@ -181,9 +192,11 @@ impl Reason {
             | Self::InvalidConfiguration
             | Self::UnknownKey
             | Self::UnreadChange => Code::InvalidInput,
-            Self::UnreadableFolder | Self::NotATree | Self::UnbuiltGraph | Self::MissingObjects => {
-                Code::Generic
-            }
+            Self::UnreadableFolder
+            | Self::NotATree
+            | Self::UnbuiltGraph
+            | Self::MissingObjects
+            | Self::UnwritableOutput => Code::Generic,
         }
     }
 
@@ -233,6 +246,9 @@ impl Reason {
             Self::UnknownKey => "The configuration holds a key that this version does not know.",
             Self::UnreadChange => {
                 "A file that the change added or changed was not read whole, so the graph may lack its imports."
+            }
+            Self::UnwritableOutput => {
+                "The files that `--out` asks for cannot be written in its folder: an earlier list of tests there is taken away, or emptied where it cannot be, and stays only where the system lets it be neither."
             }
             Self::NoDefaultBase => {
                 "No base was named, and the history records no default branch for its remote."
@@ -307,9 +323,7 @@ impl Reason {
             Self::NoSuchRevision => {
                 "Name a revision that the history holds, as git names it: a branch, a tag, an id or one of their ancestors; on a repository with no commit, commit first."
             }
-            Self::ShallowHistory => {
-                "Fetch the whole history: `git fetch --unshallow`, or in GitHub Actions `actions/checkout` with `fetch-depth: 0`. On a pull request's test merge, check against its first parent instead: `--base HEAD^1` needs only `fetch-depth: 2`. Or check the name."
-            }
+            Self::ShallowHistory => FETCH_THE_HISTORY,
             Self::MissingObjects => {
                 "Fetch every object of the repository, with `git fetch --refetch --no-filter` in a clone made with a filter, and ask again."
             }
@@ -333,6 +347,7 @@ impl Reason {
             Self::UnreadChange => {
                 "Mend each file that `files` names so that it is read whole: UTF-8 text that Python's grammar reads, within the caps; and check again."
             }
+            Self::UnwritableOutput => WRITABLE_FOLDER,
         }
     }
 
@@ -403,7 +418,8 @@ impl Reason {
             | Self::TwoConfigurations
             | Self::InvalidConfiguration
             | Self::UnknownKey
-            | Self::UnreadChange => self.asked_details(),
+            | Self::UnreadChange
+            | Self::UnwritableOutput => self.asked_details(),
         }
     }
 }

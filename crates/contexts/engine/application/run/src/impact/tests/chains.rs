@@ -6,7 +6,7 @@ use ports::{MemoryProjects, Reading, StatedRoot};
 use super::{SHOP, asked, hops, owed, these, with, without};
 use crate::check::tests::{FOLDER, engine, history};
 use crate::engine::{Asked, Engine};
-use crate::impact::Sought;
+use crate::impact::{Asking, Sought};
 
 /// A conftest that the change adds above a test owes the test by a chain that ends at the conftest, though no file of the base loaded it.
 ///
@@ -133,7 +133,9 @@ fn a_chain_ends_at_the_file_whose_edges_moved_where_no_touched_file_explains_it(
     );
     let engine = engine(&rooted, history(&base, &rooted), projects);
 
-    let impacted = engine.impact(&Asked::at(FOLDER), None, None).unwrap();
+    let impacted = engine
+        .impact(&Asked::at(FOLDER), &Asking::of(None, None))
+        .unwrap();
 
     assert_eq!(
         owed(&impacted),
@@ -297,7 +299,10 @@ fn a_helper_package_s_file_that_now_makes_a_name_is_where_a_chain_goes_on() {
     let engine = engine(&edited, history(&base, &edited), projects);
 
     let impacted = engine
-        .impact(&Asked::at(FOLDER), None, Some("tests/test_one.py"))
+        .impact(
+            &Asked::at(FOLDER),
+            &Asking::of(None, Some("tests/test_one.py")),
+        )
         .unwrap();
 
     assert_eq!(
@@ -344,7 +349,10 @@ fn a_nested_project_s_package_file_that_now_makes_a_name_is_where_a_chain_goes_o
     let engine = engine(&edited, history(&base, &edited), projects);
 
     let impacted = engine
-        .impact(&Asked::at(FOLDER), None, Some("tests/test_use.py"))
+        .impact(
+            &Asked::at(FOLDER),
+            &Asking::of(None, Some("tests/test_use.py")),
+        )
         .unwrap();
 
     assert_eq!(
@@ -395,7 +403,10 @@ fn a_folder_s_package_file_that_another_statement_loads_is_no_end() {
     let engine = engine(&edited, history(&base, &edited), projects);
 
     let impacted = engine
-        .impact(&Asked::at(FOLDER), None, Some("tests/test_use.py"))
+        .impact(
+            &Asked::at(FOLDER),
+            &Asking::of(None, Some("tests/test_use.py")),
+        )
         .unwrap();
 
     assert_eq!(
@@ -440,7 +451,9 @@ fn a_test_module_s_own_package_file_is_no_end_of_a_lookup_that_does_not_read_it(
     );
     let engine = engine(&edited, history(&base, &edited), projects);
 
-    let impacted = engine.impact(&Asked::at(FOLDER), None, None).unwrap();
+    let impacted = engine
+        .impact(&Asked::at(FOLDER), &Asking::of(None, None))
+        .unwrap();
 
     assert_eq!(
         owed(&impacted),

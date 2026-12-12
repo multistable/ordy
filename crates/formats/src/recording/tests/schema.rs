@@ -175,11 +175,11 @@ fn a_line_refused_for_its_version_or_a_field_fails_the_schema_but_0_0_meets_it()
 
 /// A path that 6.3 does not write fails the schema and is refused by the reader; `.` for the top meets the schema and is read.
 ///
-/// Scenario: the example's second line is given the paths `/etc/passwd`, `a//b`, `./a`, `a/..` and `a/`; its folder, the second actor, is given the path `**`; then the second line is given the path `.`, and the folder actor the path `.`.
+/// Scenario: the example's second line is given the paths `/etc/passwd`, `a//b`, `./a`, `a/..` and `a/`; its folder, the second actor, is given the path `**`, and its test, the first, the paths `.` and `a//b`, then its file, the fourth, the path `.`; then the second line is given the path `.`, and the folder actor the path `.`.
 ///
 /// Expected behavior:
 /// - each of the five paths fails the schema, and the reader refuses it at `path` of line 2;
-/// - the folder of path `**` fails the schema, and the reader refuses it at `actors` of line 1;
+/// - the folder of path `**`, the test of `.` and of `a//b`, and the file of `.` each fail the schema, and the reader refuses each at `actors` of line 1;
 /// - the path `.` and the folder `.` each meet the schema and are read.
 #[test]
 fn a_path_that_6_3_does_not_write_fails_the_schema_and_is_refused_by_the_reader() {
@@ -190,7 +190,13 @@ fn a_path_that_6_3_does_not_write_fails_the_schema_and_is_refused_by_the_reader(
     let line = |given: &str, at: usize| given.lines().nth(at).unwrap_or_default().to_owned();
     let paths = ["/etc/passwd", "a//b", "./a", "a/..", "a/"]
         .map(|path| planted(2, |value| value["path"] = json!(path)));
-    let star = planted(1, |value| value["actors"][1] = json!({ "folder": "**" }));
+    let actors = [
+        (1, json!({ "folder": "**" })),
+        (0, json!({ "test": "." })),
+        (0, json!({ "test": "a//b" })),
+        (3, json!({ "file": "." })),
+    ]
+    .map(|(at, actor)| planted(1, |value| value["actors"][at] = actor));
     let top = planted(2, |value| value["path"] = json!("."));
     let folder = planted(1, |value| value["actors"][1] = json!({ "folder": "." }));
 
@@ -201,10 +207,36 @@ fn a_path_that_6_3_does_not_write_fails_the_schema_and_is_refused_by_the_reader(
             "{given}"
         );
     }
-    assert_eq!(
-        (meets(&line(&star, 0)), refused(&star)),
-        (false, Some((1, "actors")))
-    );
+    for given in &actors {
+        assert_eq!(
+            (meets(&line(given, 0)), refused(given)),
+            (false, Some((1, "actors"))),
+            "{given}"
+        );
+    }
     assert!(meets(&line(&top, 1)) && Recording::read(top.as_bytes()).is_ok());
     assert!(meets(&line(&folder, 0)) && Recording::read(folder.as_bytes()).is_ok());
+}
+
+/// A line too deep for the reader meets the schema, which leaves a line's depth to the reader.
+///
+/// Scenario: the example's line of `**` gains a field `seen` that nests lists 64 levels deep, so that the line holds 65.
+///
+/// Expected behavior:
+/// - the line meets the schema;
+/// - the reader refuses it for its depth, at line 5.
+#[test]
+fn a_line_too_deep_for_the_reader_meets_the_schema() {
+    let nested = format!("{}{}", "[".repeat(64), "]".repeat(64));
+    let deep = EXAMPLE.replacen(
+        "{\"path\":\"**\"",
+        &format!("{{\"seen\":{nested},\"path\":\"**\""),
+        1,
+    );
+
+    assert!(meets(deep.lines().nth(4).unwrap_or_default()));
+    assert_eq!(
+        Recording::read(deep.as_bytes()).err(),
+        Some(RecordingError::TooDeep { line: 5 })
+    );
 }

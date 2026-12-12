@@ -11,5 +11,9 @@ mod schema;
 #[cfg(test)]
 mod tests;
 
-pub use result::{Ground, GroundBy, IMPACT_VERSION, Impact, Pull, Reachable, ReachableBy, Suite};
+pub(crate) use result::RECORDED;
+pub use result::{
+    Ground, GroundBy, IMPACT_VERSION, Impact, Link, Pull, Reachable, ReachableBy, RecordingRead,
+    Suite,
+};
 pub use schema::{IMPACT_SCHEMA, impact_schema};

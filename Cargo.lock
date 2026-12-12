@@ -1688,6 +1688,7 @@ dependencies = [
  "ordy-formats",
  "ordy-parse-ruff",
  "ordy-project-files",
+ "ordy-recordings-files",
  "ordy-run",
  "ordy-tree-git",
  "toml",

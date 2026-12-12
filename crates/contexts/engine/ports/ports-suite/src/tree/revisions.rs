@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The checks of the trees that a history gives: which revision each says
-//! that it is, and what a name that the history does not hold answers.
+//! that it is, what a name that the history does not hold answers, and when
+//! each commit was made.
 
 use ports::{Entry, Revision, Revisions, Tree, TreeError};
 
@@ -143,4 +144,31 @@ pub fn assert_is_cut<R: Revisions>(revisions: &R, held: &str, absent: &str) {
         revision: absent.to_owned(),
     });
     assert_eq!(named(revisions, absent), expected, "the tree at {absent}");
+}
+
+/// Asserts that `revisions`, a whole history, says when each commit was
+/// made: `dated` names commits, each with the time that its committer
+/// recorded, and `absent` names none. It checks that:
+///
+/// - the time of each name of `dated` is the one given, asked by the name
+///   and by the id that the history gives it;
+/// - asking when `absent` was made is refused as no such revision, with
+///   the name that was asked.
+///
+/// # Panics
+///
+/// Where the history fails one of these.
+pub fn assert_dates<R: Revisions>(revisions: &R, dated: &[(&str, i64)], absent: &str) {
+    for (name, seconds) in dated {
+        let by_id = revisions.commit(name).and_then(|id| revisions.made(&id));
+        assert_eq!(
+            (revisions.made(name), by_id),
+            (Ok(*seconds), Ok(*seconds)),
+            "when {name} was made"
+        );
+    }
+    let expected = Err(TreeError::NoSuchRevision {
+        revision: absent.to_owned(),
+    });
+    assert_eq!(revisions.made(absent), expected, "when {absent} was made");
 }

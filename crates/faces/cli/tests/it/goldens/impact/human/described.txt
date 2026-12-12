@@ -6,8 +6,8 @@ args:
 result:
   leaf:
     path: impact
-    description: Say which tests a change can reach, each with the chain that says why, which files pull the most tests, and which changed files no test reaches; every test is still to run, since no recording of a run is read to show what a test uses besides the modules that it loads.
-    template: ordy impact [<folder>] [--base <revision>] [--at <revision>] [--test <path>]
+    description: Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks.
+    template: ordy impact [<folder>] [--base <revision>] [--at <revision>] [--recording <file>] [--test <path>] [--out <folder>]
     parameters:
       type: object
       properties:
@@ -25,7 +25,15 @@ result:
           type: string
           maxLength: 129
         test:
-          description: The path of one test, from the top: the answer then names that test alone, with the chain that says why the change reaches it.
+          description: The path of one test, from the top: the answer then names that test alone, with the chain that says why the change owes it.
+          type: string
+          maxLength: 129
+        recording:
+          description: The file of a recording of a run of the suite, `recording.v0`: where it is whole and fresh, what it shows that a test uses joins the walk, and the decision may be narrowed; where it is not, that is a ground, and nothing is refused.
+          type: string
+          maxLength: 129
+        out:
+          description: A folder to write `decision.json`, the whole decision with each test's chain, and `tests.txt`, the tests to run, in; made where none stands.
           type: string
           maxLength: 129
       additionalProperties: false
@@ -33,7 +41,7 @@ result:
       $schema: https://json-schema.org/draft/2020-12/schema
       $id: impact.v0
       title: Impact
-      description: What `impact` returns: what wrote it, the head and the base of the change, why every test is to run, how many tests the head holds and how many the change can reach, those tests with why, the files that pull them, and the changed files that no test reaches. Version 0.
+      description: What `impact` returns: what wrote it, the head and the base of the change, the recording read, whether the decision is narrowed or everything and why every test is to run where it is everything, how many tests the head holds and how many the change owes, those tests with why, the files that pull them, and the changed files that no test reaches. Version 0.
       type: object
       properties:
         format_version:
@@ -70,11 +78,28 @@ result:
             - from
             - commits
             - shallow
+        recording:
+          description: The recording given, where it reads, fresh or not: the name that its maker gives it, the commit at which the suite ran, as it names it, and, where it explains the change, how many loads that it shows, of a file of the graph by a test or a folder, no static edge from that actor explains, which widens nothing.
+          type: object
+          properties:
+            name:
+              type: string
+              minLength: 1
+            commit:
+              type: string
+              minLength: 1
+            unmodelled:
+              type: integer
+              minimum: 0
+          required:
+            - name
+            - commit
         decision:
           enum:
+            - narrowed
             - everything
         grounds:
-          description: Each ground on which the decision is `everything`, one at least where it is.
+          description: Each ground on which the decision is `everything`, one at least where it is, and none where it is `narrowed`.
           type: array
           items:
             $ref: #/$defs/Ground
@@ -184,6 +209,10 @@ result:
         properties:
           grounds:
             minItems: 1
+      else:
+        properties:
+          grounds:
+            maxItems: 0
       $defs:
         Ground:
           description: A ground on which the decision is everything: its word, a sentence for a person, what would remove it, and the files that it is about, where it is about files.
@@ -191,7 +220,11 @@ result:
           properties:
             by:
               enum:
+                - input
                 - unparsed
+                - unread
+                - recorded
+                - ceiling
                 - unrecorded
             says:
               type: string
@@ -225,7 +258,7 @@ result:
             - says
             - fix
         Test:
-          description: A test that the change owes: its path, whether the change touches it or it reaches a file by a chain, and the same in a sentence. A test that is reached holds whether each hop of its chain is certain, the file that the chain ends at and how many hops it has, and, where it was asked about, the chain.
+          description: A test that the change owes: its path, whether the change touches it, it reaches a path by a chain, of a graph's edges or with a use that a recording shows, or the recording read does not name it, and the same in a sentence. A test that is reached or recorded holds whether each hop of its chain is certain, the path that the chain ends at and how many hops it has, and, where it was asked about, the chain.
           type: object
           properties:
             path:
@@ -235,6 +268,8 @@ result:
               enum:
                 - changed
                 - reached
+                - recorded
+                - unrecorded
             certainty:
               enum:
                 - certain
@@ -257,7 +292,7 @@ result:
             - by
             - says
         Hop:
-          description: One edge of a chain: the file it leaves and its line, the file or package it reaches, its certainty, its hop word where its edge has one, as every edge of a graph does, and its mechanism.
+          description: One hop of a chain: the file it leaves and its line, the file, package or path it reaches, its certainty, its hop word where its edge has one, as every edge of a graph does and a use that a recording shows does not, and its mechanism, `recorded` for such a use.
           type: object
           properties:
             file:
@@ -289,7 +324,8 @@ result:
     examples:
       - ordy impact --base HEAD~1
       - ordy impact --base HEAD~1 --test test_app.py
-    effect: read
+      - ordy impact --base HEAD~1 --recording run.jsonl
+    effect: write
     errors:
       -
         reason: invalid_selector
@@ -386,6 +422,11 @@ result:
         code: usage
         exit_class: 2
         fix: Give each word of the command line as text, in UTF-8: the word at `place` is not.
+      -
+        reason: unwritable_output
+        code: generic
+        exit_class: 1
+        fix: Give `--out` a folder that the program may make and write in, and ask again.
 next_actions:
   -
     command: ordy describe

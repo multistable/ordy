@@ -94,6 +94,7 @@ fn each_word_of_by_that_the_page_lists_is_read_of_a_test_and_of_a_ground() {
             path: "tests/test_rates.py".to_owned(),
             by,
             says: "`tests/test_rates.py` may reach `shop/rates.py`.".to_owned(),
+            chain: None,
         }]);
         assert_eq!(Decision::read(&line), Ok(expected), "{word}");
     }
@@ -102,10 +103,14 @@ fn each_word_of_by_that_the_page_lists_is_read_of_a_test_and_of_a_ground() {
             value["grounds"] = json!([{ "by": word, "says": "A ground." }]);
         });
         let mut expected = everything();
-        expected.decided = Decided::Everything(vec![Unnarrowed {
-            by,
-            says: "A ground.".to_owned(),
-        }]);
+        expected.decided = Decided::Everything {
+            grounds: vec![Unnarrowed {
+                by,
+                says: "A ground.".to_owned(),
+                paths: Vec::new(),
+            }],
+            at_least: None,
+        };
         assert_eq!(Decision::read(&line), Ok(expected), "{word}");
     }
 }
@@ -257,7 +262,7 @@ fn a_line_that_is_not_json_or_not_an_object_is_refused_as_such() {
 fn a_field_missing_or_outside_its_values_is_refused_at_that_field() {
     let texts = "a list of texts that are not empty";
     let objects = "a list of objects";
-    let words = "`changed`, `reached`, `recorded` or `stage`";
+    let words = "`changed`, `reached`, `recorded`, `unrecorded` or `stage`";
     let grounds =
         "`input`, `unparsed`, `unread`, `recorded`, `stage`, `ceiling`, `unrecorded` or `asked`";
     let narrowed: [(&str, Option<Value>, DecisionError); 15] = [
@@ -347,7 +352,7 @@ fn a_value_outside_its_set_is_refused_before_what_does_not_hold_together() {
         read,
         Err(field(
             "tests.by",
-            "`changed`, `reached`, `recorded` or `stage`"
+            "`changed`, `reached`, `recorded`, `unrecorded` or `stage`"
         ))
     );
 }
@@ -377,11 +382,13 @@ fn a_reader_does_not_rely_on_the_order_of_changed_tests_or_grounds() {
             path: "tests/test_a.py".to_owned(),
             by: TestedBy::Stage,
             says: "Always run.".to_owned(),
+            chain: None,
         },
         Tested {
             path: "tests/test_rates.py".to_owned(),
             by: TestedBy::Reached,
             says: "`tests/test_rates.py` may reach `shop/rates.py`.".to_owned(),
+            chain: None,
         },
     ]);
 

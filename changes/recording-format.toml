@@ -2,4 +2,4 @@
 kind = "added"
 breaks = false
 surfaces = ["recording.v0"]
-text = "A recording of what one run of a suite was seen to use is published at version 0 of its format, `recording.v0`, in preview: one JSON object a line, the first naming the recording, its commit, whether the whole suite ran and its actors, each later one a path with the actors that opened, loaded, listed or checked it. The published reader reads it; no command reads one yet."
+text = "A recording of what one run of a suite was seen to use is published at version 0 of its format, `recording.v0`, in preview: one JSON object a line, the first naming the recording, its commit, whether the whole suite ran and its actors, each later one a path with the actors that opened, loaded, listed or checked it. The published reader reads it."

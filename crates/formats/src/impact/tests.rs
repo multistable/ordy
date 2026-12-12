@@ -3,7 +3,10 @@
 
 use serde_json::{Value, json};
 
-use super::{Ground, GroundBy, IMPACT_SCHEMA, Impact, Pull, Reachable, ReachableBy, Suite};
+use super::{
+    Ground, GroundBy, IMPACT_SCHEMA, Impact, Link, Pull, Reachable, ReachableBy, RecordingRead,
+    Suite,
+};
 use crate::{Base, BaseFrom, Edge, Hop, HopWord, SHOWN, Shown};
 
 /// Returns whether `value` meets the committed schema of the result.
@@ -20,7 +23,7 @@ fn reached(path: &str, chain: Option<Vec<Hop>>) -> Reachable {
             certainty: Edge::Possible,
             start: "shop/rates.py".to_owned(),
             hops: 1,
-            chain,
+            chain: chain.map(|hops| hops.into_iter().map(Link::Edge).collect()),
         },
         says: "It may reach it.".to_owned(),
     }
@@ -39,6 +42,7 @@ fn result(grounds: Vec<Ground>, tests: Vec<Reachable>) -> Impact {
             commits: vec!["c1".to_owned()],
             shallow: false,
         },
+        recording: None,
         grounds,
         suite: Suite { total: 40, owed },
         tests: Shown::of(tests),
@@ -167,12 +171,12 @@ fn a_list_names_its_first_twenty_and_the_suite_counts_every_test() {
     assert!(valid(&value), "{value}");
 }
 
-/// The committed schema refuses a result with no ground, with a decision or a word that this version never gives, and with a list that does not say whether it is cut.
+/// The committed schema refuses a result with no ground, with a decision or a word that this version never gives, with a list that does not say whether it is cut, and with a recording named alone.
 ///
-/// Scenario: a valid result, and four made of it: one whose grounds are none, one whose decision is `narrowed`, one whose test is owed by `stage`, and one whose list of tests holds no `truncated`.
+/// Scenario: a valid result, and five made of it: one whose grounds are none, one whose decision is `narrowed`, one whose test is owed by `stage`, one whose list of tests holds no `truncated`, and one whose `recording` is the text `r7`.
 ///
 /// Expected behavior:
-/// - the first meets the schema, and none of the four does.
+/// - the first meets the schema, and none of the five does.
 #[test]
 fn the_schema_refuses_a_result_that_this_version_never_gives() {
     let whole = result(vec![unrecorded()], vec![reached("tests/test_b.py", None)]).value();
@@ -190,9 +194,10 @@ fn the_schema_refuses_a_result_that_this_version_never_gives() {
             tests.remove("truncated");
         }
     });
+    let named = planted(&|value| value["recording"] = json!("r7"));
 
     assert!(valid(&whole), "{whole}");
-    for value in [groundless, narrowed, staged, uncut] {
+    for value in [groundless, narrowed, staged, uncut, named] {
         assert!(!valid(&value), "{value}");
     }
 }
@@ -282,4 +287,130 @@ fn a_ground_is_owed_where_the_decision_is_everything_and_a_cause_need_be_no_file
     assert!(!later.is_valid(&groundless), "{groundless}");
     assert!(later.is_valid(&narrowed), "{narrowed}");
     assert!(valid(&fileless), "{fileless}");
+}
+
+/// A narrowed result holds no ground and names its recording, its commit and its unmodelled loads, and a test that a recording owes shows its use as a hop with no line and no hop word; a result that is everything holds each ground's word, those about paths with their paths.
+///
+/// Scenario: a result with no ground, its recording `r7` of `c7` with three unmodelled loads, and one test by `recorded` whose chain is an edge of the graph and then a use that the recording shows; and one with a ground of each of the six words, the four about paths each with one path, and a test owed at least.
+///
+/// Expected behavior:
+/// - the first says `narrowed`, holds `recording` as an object of the three and an empty `grounds`, and its last hop is `recorded`, certain, with no `line` and no `when`; it meets the schema;
+/// - the second says `everything`, its grounds in their order, each about paths with its path; it meets the schema, and does not once its decision is `narrowed`.
+#[test]
+fn a_narrowed_result_names_its_recording_and_a_recorded_hop_holds_no_line_or_hop_word() {
+    let edge = Hop {
+        file: "tests/test_rates.py".to_owned(),
+        line: Some(3),
+        imports: "shop/files.py".to_owned(),
+        edge: Edge::Certain,
+        when: HopWord::AtImport,
+        mechanism: "import statement".to_owned(),
+    };
+    let used = Link::Recorded {
+        file: "shop/files.py".to_owned(),
+        imports: "shop/rates.yaml".to_owned(),
+    };
+    let test = Reachable {
+        path: "tests/test_rates.py".to_owned(),
+        by: ReachableBy::Recorded {
+            certainty: Edge::Certain,
+            start: "shop/rates.yaml".to_owned(),
+            hops: 2,
+            chain: Some(vec![Link::Edge(edge), used]),
+        },
+        says: "It opens it.".to_owned(),
+    };
+    let (name, commit) = ("r7".to_owned(), "c7".to_owned());
+    let recording = Some(RecordingRead {
+        name,
+        commit,
+        unmodelled: Some(3),
+    });
+    let narrowed = Impact {
+        recording,
+        ..result(Vec::new(), vec![test])
+    };
+    let one = || Shown::of(vec!["a.txt".to_owned()]);
+    let words = [
+        GroundBy::Input(one()),
+        GroundBy::Unparsed(one()),
+        GroundBy::Unread(one()),
+        GroundBy::Recorded(one()),
+        GroundBy::Ceiling,
+        GroundBy::Unrecorded,
+    ];
+    let grounds = words.map(|by| Ground {
+        by,
+        says: "A ground.".to_owned(),
+        fix: "Mend it.".to_owned(),
+    });
+    let everything = result(grounds.to_vec(), vec![reached("tests/test_a.py", None)]).value();
+
+    let value = narrowed.value();
+    let hop = &value["tests"]["tests"][0]["chain"][1];
+    let read = json!({"name": "r7", "commit": "c7", "unmodelled": 3});
+    assert_eq!(
+        (&value["decision"], &value["recording"], &value["grounds"]),
+        (&json!("narrowed"), &read, &json!([]))
+    );
+    assert_eq!(
+        hop,
+        &json!({"file": "shop/files.py", "imports": "shop/rates.yaml", "edge": "certain", "mechanism": "recorded"})
+    );
+    assert_eq!(value["tests"]["tests"][0]["by"], "recorded");
+    assert!(valid(&value));
+    let grounds = everything["grounds"].as_array().unwrap();
+    let said: Vec<&Value> = grounds.iter().map(|ground| &ground["by"]).collect();
+    assert_eq!(
+        said,
+        [
+            "input",
+            "unparsed",
+            "unread",
+            "recorded",
+            "ceiling",
+            "unrecorded"
+        ]
+    );
+    assert_eq!(everything["grounds"][2]["paths"]["paths"], json!(["a.txt"]));
+    assert_eq!(everything["decision"], "everything");
+    assert!(valid(&everything));
+    let mut wrong = everything;
+    wrong["decision"] = json!("narrowed");
+    assert!(!valid(&wrong));
+}
+
+/// A recording that explains nothing is named with no count, and a test that the recording does not name is owed by `unrecorded`, with no chain.
+///
+/// Scenario: a result of everything by no recording, which names the stale recording `r7` of `c7`, and owes `tests/test_new.py` because `r7` does not name it.
+///
+/// Expected behavior:
+/// - `recording` holds the name and the commit alone;
+/// - the test holds `path`, `by`, `unrecorded`, and `says` alone;
+/// - the result meets the committed schema.
+#[test]
+fn a_recording_that_explains_nothing_has_no_count_and_an_unnamed_test_is_unrecorded() {
+    let test = Reachable {
+        path: "tests/test_new.py".to_owned(),
+        by: ReachableBy::Unrecorded,
+        says: "The recording read does not name it.".to_owned(),
+    };
+    let recording = Some(RecordingRead {
+        name: "r7".to_owned(),
+        commit: "c7".to_owned(),
+        unmodelled: None,
+    });
+    let stale = Impact {
+        recording,
+        ..result(vec![unrecorded()], vec![test])
+    };
+
+    let value = stale.value();
+
+    assert_eq!(value["recording"], json!({"name": "r7", "commit": "c7"}));
+    assert_eq!(
+        value["tests"]["tests"][0],
+        json!({"path": "tests/test_new.py", "by": "unrecorded", "says": "The recording read does not name it."})
+    );
+    assert!(valid(&value));
 }

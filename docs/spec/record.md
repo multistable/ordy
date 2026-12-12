@@ -1,6 +1,6 @@
 # The record
 
-What a run leaves for a program to read: the run's record, with the record of each rule that it judged and of each finding, and the record of a decision, section 9. This page states version 0 of each format, in the words of [`rules.md`](rules.md) and [`graph.md`](graph.md). `check` writes a run's record as its result ([`check.md`](check.md)); no command of this version writes a decision's record. Section 12 names what holds each statement.
+What a run leaves for a program to read: the run's record, with the record of each rule that it judged and of each finding, and the record of a decision, section 9. This page states version 0 of each format, in the words of [`rules.md`](rules.md) and [`graph.md`](graph.md). `check` writes a run's record as its result ([`check.md`](check.md)), and `impact` a decision's record where `--out` asks (1.6 of [`impact.md`](impact.md)). Section 12 names what holds each statement.
 
 ## 1. A record
 
@@ -171,21 +171,24 @@ A decision's record:
 |---|---|---|---|
 | `format_version` | whole number | always | The version of this format: `0`. 9.1. |
 | `producer` | text | always | What wrote the record, as a run's record's `producer`. |
-| `base` | text | always | The revision that the change is measured from: its graph is the base. |
+| `base` | text | always | The revision that the change is measured from: its graph is the base. Where the change has several merge bases, `impact` names the first, and the others stand in its result's `base.commits` (3.1 of [`impact.md`](impact.md)). |
 | `commit` | text | always | The revision that the change ends at: its graph is the head. |
-| `changed` | list of text | always | Each path that differs between the base and the commit, deleted files among them. The list may be empty. |
-| `recording` | text | when the run was given one | The recording of what tests read that the run was given, by the name that its maker gives it. |
+| `working` | boolean | when the head is the working tree | `true` where the head is the working tree's files over `commit`, which so names no head that another run can read again; absent, or `false`, where the head is the commit itself. |
+| `changed` | list of text | always | Each path that differs between the base and the head, deleted files among them. The list may be empty. |
+| `recording` | text | when the run was given one that reads | The recording of what tests read that the run was given, by the name that its maker gives it, whether it was fresh or not. |
 | `decision` | text | always | `narrowed` or `everything`. |
 | `tests` | list | when the decision is `narrowed` | A **test's record** for each test file that the change owes. The list may be empty: the change owes no test. |
 | `grounds` | list | when the decision is `everything` | A **ground** for each thing that kept the decision from being narrowed. |
+| `at_least` | list | when the decision is `everything`, and its producer knows them | A test's record for each test file that the change owes at the least, to run first: the decision still holds every test. A reader ignores it on a decision `narrowed`. |
 
-A test's record holds `path`, the test file's path (1.1 of [`graph.md`](graph.md)), `by` and `says`; a ground holds `by` and `says`. `by` is one of the words below, and `says` is the producer's own sentence. A text is never empty.
+A test's record holds `path`, the test file's path (1.1 of [`graph.md`](graph.md)), `by` and `says`, and may hold `chain`, the hops that say why the test is owed, each as a hop of a chain of [`impact.md`](impact.md) holds it (4.2 there): `file`, `imports`, `edge` and `mechanism`; a use that a recording shows, whose mechanism is `recorded`, holds neither `line` nor `when`, and every other hop holds `when`, and `line` where its edge keeps one (2.33 of [`graph.md`](graph.md)). A reader refuses a hop that is `recorded` and holds `line` or `when`, and one that is not `recorded` and holds no `when`. A ground holds `by` and `says`, and may hold `paths`, the paths that it is about, each written as a line of a recording writes its path (6.3 of [`impact.md`](impact.md)): from the repository's top, `.` for the top folder and `**` for the whole tree, as the ground `recorded` may name them, and a path that is no text in the tree's form for a path (5.8 of [`profile.md`](profile.md)). `by` is one of the words below, and `says` is the producer's own sentence. A text is never empty.
 
 | `by` of a test's record | The change owes the test file because |
 |---|---|
 | `changed` | the change touches the test file itself |
 | `reached` | the test file may reach a changed file |
 | `recorded` | a recording says that the test read a changed path |
+| `unrecorded` | the recording given does not name the test file, so what it reads is not known |
 | `stage` | a stage of policy added it, which only widens a decision |
 
 | `by` of a ground | The decision could not be narrowed because |
@@ -202,7 +205,7 @@ A test's record holds `path`, the test file's path (1.1 of [`graph.md`](graph.md
 1. A decision's record carries its own format version, `format_version`, a whole number: `0`. Its committed schema is `crates/formats/schemas/decision.v0.json`, the format that it states as its `$id`, `decision.v0`. 5.1 to 5.6 hold of it as of a run's record, each read for a decision's record, its fields and its schema: a reader reads the version in its plain spelling alone, ignores a field that it does not know, refuses a version that it does not know before any other field, refuses a value outside those that this section lists, and refuses a record deeper than 64 levels first of all.
 2. The tests of a decision are test files (1.21 of [`graph.md`](graph.md)) that hold tests that a run collects: a `conftest.py` is a test file and never a test of a decision.
 3. **Everything** holds every test of the change, whatever the tests are, so that it holds each narrowed decision of the same change. A narrowed decision holds the tests that it lists, and no other.
-4. A reader refuses a decision's record that does not hold each of these: a decision `narrowed` has `tests` and no `grounds`; a decision `everything` has `grounds`, one at least, and no `tests`; each path of `changed` and of a test's record names a file, refused as 4.6 refuses a path where a part is empty, `.` or `..`; no path stands twice in `changed`; no test's path is a `conftest.py`; and no two tests have one path.
+4. A reader refuses a decision's record that does not hold each of these: a decision `narrowed` has `tests` and no `grounds`; a decision `everything` has `grounds`, one at least, and no `tests`; each path of `changed` and of a test's record names a file, refused as 4.6 refuses a path where a part is empty, `.` or `..`; no path stands twice in `changed`; no test's path is a `conftest.py`; and no two tests have one path. Each test's record of `at_least` is held so too, as the tests of a decision of everything.
 5. A reader does not rely on the order of `changed`, `tests` or `grounds`: two records that list the same members in two orders say the same.
 
 ## 10. Comparing decisions with recorded ones
@@ -211,7 +214,7 @@ Decisions are held against decisions recorded elsewhere, an oracle's, as records
 
 1. A comparison of decisions is over the oracle's decisions, each named by its `base` and its `commit`, and each must be answered by a decision's record of the same two, the records standing one on each line of a file, as 1.2 says of a run's records. A decision that a record alone answers changes no outcome. A side that answers one base and commit twice gives no outcome.
 2. The oracle's answers are decisions' records after a first line that says how many lines follow it; a decision that the oracle could not make stands as a line that names its base and commit and says why, and such a line is a decision not made whatever else it holds. Answers that hold another number of lines, and answers that hold a decision not made, give no outcome, as 8.8 and 8.20 say of an oracle's verdicts.
-3. Two decisions of one base and commit answer one question only where the same `recording` was given to both, or none to either. Where it was not, the comparison gives no outcome, whatever else the sides say.
+3. Two decisions of one base and commit answer one question only where the same `recording` was given to both, or none to either, and where neither is `working`: a decision of a working tree is never compared as the commit's, since its files are no commit's. Where either fails, the comparison gives no outcome, whatever else the sides say.
 4. A decision is **equal** where both sides read the same `changed`, and both decide everything or both narrow to the same paths; an **explained superset** where the records decide everything where the oracle narrows, or narrow to more paths, and an explanation covers each extra; and **unexplained** where a difference is left. A comparison is unexplained where a decision is or a difference of the explanations stands, an explained superset where a decision is and none is unexplained, and equal otherwise.
 5. A superset is the records selecting more, never less. Where the records say less, a decision of the oracle's that no record answers, a narrowed decision where the oracle's is everything, a test of the oracle's narrowed decision that the records' narrowed decision lacks, or another `changed`, the difference is unexplained whatever the explanations say, and an explanation that names it is a difference too.
 6. An explanation covers an extra of the records alone: a test that the records select and the oracle's narrowed decision does not, named by its path at that decision or at every decision; or everything where the oracle narrows, named by the decision alone. An explanation of a decision alone covers no test, and an explanation that covers nothing is a difference.
@@ -234,7 +237,7 @@ Decisions are held against decisions recorded elsewhere, an oracle's, as records
 - The form of an explanation, of an oracle's answers beyond what section 8 states, and the wording of a comparison's report.
 - Which rule of a record answers a rule of import-linter's, beyond its id; and a pair's two names for a type that 8.9 does not list.
 - More of a chain's length than 8.16 holds: this version compares the shortest proof under each pair, and a later one may compare more.
-- What a run is asked of a change, and how: no command of this version writes a decision's record.
+- Which merge base `base` names where a change has several: `impact` names the first that it finds (2.8 of [`impact.md`](impact.md)).
 - Which test files hold tests that a run collects (9.2), as [`selector.md`](selector.md) does not promise it either; the wording of `says` after its `by`; and how a recording is named.
 - The form of an explanation of a decision, of the oracle's first line and of a decision that it could not make, and the wording of a comparison of decisions' report.
 
@@ -279,13 +282,14 @@ Decisions are held against decisions recorded elsewhere, an oracle's, as records
 | 8.23 | `tools/replay/src/records/tests.rs`, for each of the two parts, and for `owed` and `paid`, which are read |
 | the example and the tables of section 9 | `crates/formats/src/decision/tests/schema.rs`, which reads the example from this page, with the reader and against the committed schema, and holds the schema to each table's fields and words; `crates/formats/src/decision/tests/read.rs`, for a decision with every field, one of everything, an empty `changed` and `tests`, and each word of each `by` |
 | 9.1 | `crates/formats/src/decision/tests/schema.rs`, for the number in the file's name, the format that the schema states, a field added, and the version `0.0`, which meets the schema and which the reader refuses; `crates/formats/src/decision/tests/read.rs`, for the plain spelling, a field that the reader does not know, a value outside its set, and the depth |
+| 9, for `at_least`, `chain`, `paths` and `working` | `crates/formats/src/decision/tests/written.rs`, for a record that holds each, read back and held to the schema, one that leaves `at_least` out, a hop that is not `recorded` and holds no `when`, and one that is `recorded` and holds `line` or `when`, each refused by the reader and the schema, a decision of the working tree, which holds `working`, and one of a commit, which does not, and a `working` that is no boolean, which the reader refuses; `crates/formats/src/decision/tests/schema.rs`, for the table |
 | 9.2 | `crates/formats/src/decision/tests/held.rs`, for a test that is a `conftest.py`; which test files hold tests that a run collects, no test: it is not promised |
 | 9.3 | no test: a definition, which a comparison holds by 10.4 and 10.5 |
-| 9.4 | `crates/formats/src/decision/tests/held.rs`, a record planted for each statement, and the order in which they are refused; `tools/replay/src/decisions/tests/read.rs`, for each refused at its line of a file of records |
+| 9.4 | `crates/formats/src/decision/tests/held.rs`, a record planted for each statement, each test owed at least held as a test is, and the order in which they are refused; `tools/replay/src/decisions/tests/read.rs`, for each refused at its line of a file of records |
 | 9.5 | `crates/formats/src/decision/tests/read.rs`; `tools/replay/src/decisions/tests/compared.rs`, for records that list their paths and tests in another order |
 | 10.1 | `tools/replay/src/decisions/tests/less.rs`, for a decision that no record answers; `tools/replay/src/decisions/tests/compared.rs`, for a decision that a record alone answers; `tools/replay/src/decisions/tests/read.rs`, for a side that answers one base and commit twice |
 | 10.2 | `tools/replay/src/decisions/tests/nothing.rs`, for answers cut at a decision's end and in a line, answers that hold more lines than the first line counts, and a decision that the oracle could not make, also on a line that holds a whole decision; `tools/replay/src/decisions/tests/read.rs`, for a first line that is absent or of another version |
-| 10.3 | `tools/replay/src/decisions/tests/nothing.rs`, for another recording and for a recording on one side alone |
+| 10.3 | `tools/replay/src/decisions/tests/nothing.rs`, for another recording, for a recording on one side alone, and for a decision of a working tree on either side |
 | 10.4 | `tools/replay/src/decisions/tests/compared.rs`, `tools/replay/src/decisions/tests/less.rs` and `tools/replay/src/decisions/tests/more.rs`, for each outcome of a decision and of a comparison |
 | 10.5 | `tools/replay/src/decisions/tests/less.rs`, which plants each place where the records say less, each beside an explanation that names it, and an explanation of a test at every decision that covers an extra and names a lack |
 | 10.6 | `tools/replay/src/decisions/tests/more.rs`, for a test explained at its decision and at every decision, everything explained by its decision, a test explained at another decision and by its decision alone, and an explanation that covers nothing; `tools/replay/src/decisions/tests/explained.rs`, for each line that the explanations' reader refuses |

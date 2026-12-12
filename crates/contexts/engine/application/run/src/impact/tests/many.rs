@@ -5,6 +5,7 @@ use ports::MemoryProjects;
 
 use crate::check::tests::{FOLDER, engine, history};
 use crate::engine::Asked;
+use crate::impact::Asking;
 
 /// How many tests the suite holds.
 const TESTS: usize = 2000;
@@ -49,7 +50,15 @@ fn a_change_that_thousands_of_tests_reach_is_one_short_line() {
     head[DEEP + 1].1 = "x = 2\n".to_owned();
     let (base, head) = (lent(&base), lent(&head));
     let engine = engine(&head, history(&base, &head), MemoryProjects::new());
-    let asked = |test| crate::impact(&engine, &Asked::at(FOLDER), None, test, "1.2.3").unwrap();
+    let asked = |test| {
+        crate::impact(
+            &engine,
+            &Asked::at(FOLDER),
+            &Asking::of(None, test),
+            "1.2.3",
+        )
+        .unwrap()
+    };
 
     let whole = asked(None).impact;
     let one = asked(Some("tests/test_1999.py")).impact;

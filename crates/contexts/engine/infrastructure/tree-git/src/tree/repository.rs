@@ -242,6 +242,10 @@ impl Revisions for Repository {
         crate::revision::commit(&self.inner, name)
     }
 
+    fn made(&self, name: &str) -> Result<i64, TreeError> {
+        crate::revision::made(&self.inner, name)
+    }
+
     fn merge_bases(&self, one: &str, other: &str) -> Result<Vec<String>, TreeError> {
         crate::revision::merge_bases(&self.inner, one, other)
     }

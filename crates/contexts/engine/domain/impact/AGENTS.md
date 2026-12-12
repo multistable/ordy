@@ -1,5 +1,5 @@
 Which tests a change owes: a selection, why each test is in it, and the policy that may only widen it.
-A crate of the engine's `domain`. Of what its line names it holds the tests that a change owes by the graph, each with why and its chain, what pulls them, and the touched files that no test reaches; and a recording, asked by path, which no stage asks yet; no policy. It depends on `graph` alone, and its tests on the reference model.
+A crate of the engine's `domain`. Of what its line names it holds the tests that a change owes by the graph, each with why and its chain, what pulls them, and the touched files that no test reaches; a recording, asked by path, whose uses the stage `recorded` joins to the walk; and the grounds as data, the default inputs, the ceiling and how long a recording stays fresh. No policy of a repository's own. It depends on `graph` alone, and its tests on the reference model.
 
 ## Rules
 
@@ -7,6 +7,8 @@ A crate of the engine's `domain`. Of what its line names it holds the tests that
 - **A test's chain is the model's witness to the starts, then one hop more to a touched file where an edge that differs goes to one,** so that a chain is the same on every run and ends at what the change touches (2.5, 2.6). Held by `tests/it/drawn.rs` and by `tests/it/ends.rs`, a case for each end.
 - **A file that may load any file is asked apart from the starts, after them,** so that a certain chain is never hidden by a file that only may load the change (2.7). Held by `tests/it/ends.rs`.
 - **A recording is asked by path in one search, its paths in one text and its places in one list, its parts, and parts that do not hold together are no recording,** so that a recording of a whole suite is a few runs of bytes that a cache keeps as they are. Held by `tests/it/recording.rs`, and by `ordy-cache-disk`'s tests of a recording laid out.
+- **Every recorded load of a file, and each other recorded use that the change touches, joins the walk as an edge, after the graph's, a chain mixing the two: a test owes itself, a folder the tests beneath it, a file those that reach it, the run no test, and a test that the recording does not name is owed,** so that a recording adds tests and never takes one away (2.9). Held by `tests/it/recorded.rs` and `tests/it/joined.rs`.
+- **The default inputs, the ceiling and the bound of freshness are tables and constants of `src/grounds.rs`,** so that one place states each (3.2, 3.6, 6.6). Held by `tests/it/grounds.rs`.
 - **A selection says only what the graphs give: which run is owed, and what a file's bytes are, stay with whoever asks,** so that the crate reads no file and the decision is made in one place. Held by nothing yet.
 
 ## Language
@@ -15,17 +17,20 @@ Owns:
 
 - **change**: two graphs aligned, the files touched and those that may load any file, `Change`.
 - **differing**: a file that the change leaves alone and whose edges differ, a start as a touched one is.
-- **owing**: why one test is owed, `Reason`: changed, or reached with how surely, in how many hops and from which start.
+- **owing**: why one test is owed, `Reason`: changed; reached, or recorded, with how surely, in how many hops and from which start; or unrecorded.
 - **step**: a hop of a chain with the graph that holds it, `Step`.
-- **selected**: the tests that a head owes against its bases, with the causes and the untested files, `Selection`.
+- **selected**: the tests that a head owes against its bases, with the causes and the untested files, `Selection`, each chain kept or left as `Chains` says.
 - **recording**: what one recorded run of the suite was seen to use, at one revision, asked by path, `Recording`, with what was recorded, `Recorded`.
 - **actor**: who made a use that a recording holds: a test, a folder whose tests were being collected, the run as a whole, or a file of the codebase, `Actor`.
 - **use**: what an actor did with a path: opened, loaded, listed or checked, `Use`; a path's uses, `Used`.
+- **touches**: each path that a change touches, with how, the folders whose entries it touches or that it adds or removes, and the paths that are no text, `Touches`, `Touch`.
+- **seen**: what a recording shows of one change against one base, `Seen`: the edges it joins, the paths beyond the base and what the run touched.
+- **group**: the group of a default input, `Group`.
 - **parts**: the text of a recording's paths and its ends, marks and places, which a cache lays out, `Parts`.
 
 Reads from below: graph, base, head, alignment, difference, edge, certain, possible, point, hop word, mechanism, route, witness and test module, as [`graph`](../graph/AGENTS.md) defines them.
 
-Reads from the specification: touches, start, owed, chain, cause, untested and may load any file, as [`docs/spec/impact.md`](../../../../../docs/spec/impact.md) defines them.
+Reads from the specification: start, owed, chain, cause, untested, may load any file, ground, default input, ceiling and fresh, as [`docs/spec/impact.md`](../../../../../docs/spec/impact.md) defines them.
 
 Never says: rule, breach, verdict; reads, of a use, which is opened, loaded, listed or checked; a test runner's name.
 

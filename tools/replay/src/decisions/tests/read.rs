@@ -114,7 +114,10 @@ fn a_record_that_the_reader_refuses_is_a_failed_comparer() {
             }),
             line(
                 2,
-                &field("tests.by", "`changed`, `reached`, `recorded` or `stage`"),
+                &field(
+                    "tests.by",
+                    "`changed`, `reached`, `recorded`, `unrecorded` or `stage`",
+                ),
             ),
         ),
         (

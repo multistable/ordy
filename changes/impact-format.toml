@@ -2,4 +2,4 @@
 kind = "added"
 breaks = false
 surfaces = ["impact.v0"]
-text = "The result of `ordy impact` is published at version 0 of its format, `impact.v0`, in preview: the head and the base, the decision, which in this version is always every test, with each ground for it, the tests that the change can reach, each with why, how many tests each file pulls, the changed files that no test reaches, and, for one test asked about, the chain from it to the change."
+text = "The result of `ordy impact` is published at version 0 of its format, `impact.v0`, in preview: the head and the base, the decision, with each ground for it, the tests that the change can reach, each with why, how many tests each file pulls, the changed files that no test reaches, and, for one test asked about, the chain from it to the change."

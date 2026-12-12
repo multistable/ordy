@@ -1,13 +1,56 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a change can reach, and why none is answered, in the engine's own words (`docs/spec/impact.md`).
 
+use std::path::Path;
+
 use crate::question::{Hop, Sure};
 use crate::resolve::{BaseAsked, Unresolved};
 
-/// The tests that a change can reach: the head's commit and whether its
-/// working tree was read, the base, why the decision is everything, the
-/// suite's size, the tests owed, what pulls them, and the files that no
-/// test reaches.
+/// What a change is asked beyond its folder and its head: the base, the
+/// one test asked about, the file of a recording of a run, and whether each
+/// test owed is given with its chain.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Asking<'a> {
+    /// The revision that names the base, where one is given.
+    pub base: Option<&'a str>,
+    /// The path of the one test asked about, as it was written.
+    pub test: Option<&'a str>,
+    /// The file of the recording given.
+    pub recording: Option<&'a Path>,
+    /// Whether each test owed is given with its chain.
+    pub chained: bool,
+}
+
+impl<'a> Asking<'a> {
+    /// Returns the change asked against the base that `base` names, about
+    /// the test that `test` writes, with no recording and no chain asked.
+    #[must_use]
+    pub const fn of(base: Option<&'a str>, test: Option<&'a str>) -> Self {
+        Self {
+            base,
+            test,
+            recording: None,
+            chained: false,
+        }
+    }
+}
+
+/// A recording that reads, fresh or not, as the answer names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordingRead {
+    /// The name that its maker gives it.
+    pub name: String,
+    /// The commit at which the suite ran, as it names it.
+    pub commit: String,
+    /// How many loads that it shows, of a file of the graph by a test or a
+    /// folder, no static edge explains, where it explains the change.
+    pub unmodelled: Option<usize>,
+}
+
+/// The tests that a change owes: the head's commit and whether its working
+/// tree was read, the base, every path that the change touches, the
+/// recording read, why the decision is everything where it is, the suite,
+/// the tests owed, what pulls them, and the files that no test reaches.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Impacted {
     /// The head's commit.
@@ -16,11 +59,19 @@ pub struct Impacted {
     pub working: bool,
     /// The base.
     pub base: BaseAsked,
-    /// Each ground on which every test is owed, one at least.
+    /// Every path that the change touches against any base, of every kind
+    /// of file, in the order of the paths.
+    pub changed: Vec<String>,
+    /// The recording given, where it reads, fresh or not.
+    pub recording: Option<RecordingRead>,
+    /// Each ground on which every test is owed: none where the decision is
+    /// narrowed.
     pub grounds: Vec<Ground>,
-    /// How many test modules the head holds.
-    pub suite: usize,
-    /// The tests owed at least, in the order of their paths.
+    /// Each test of the suite, the head's test modules, in the order of
+    /// their paths.
+    pub suite: Vec<String>,
+    /// The tests owed, or owed at least where a ground is given, in the
+    /// order of their paths.
     pub tests: Vec<Owed>,
     /// The files that the tests' chains end at, the one that the most end
     /// at first, then by path.
@@ -39,12 +90,61 @@ pub struct Impacted {
 /// `docs/spec/impact.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ground {
-    /// No recording of a run is read.
-    Unrecorded,
+    /// The change touches default inputs, which every test may depend on.
+    Input {
+        /// Each such path, with its group's word, in the order of the paths.
+        paths: Vec<(String, &'static str)>,
+    },
     /// The change touches files that the head does not read whole.
     Unparsed {
         /// Each such file, by its path, in the order of the paths.
         files: Vec<String>,
+    },
+    /// The change touches paths that no graph holds a file at and that no
+    /// recorded use explains.
+    Unread {
+        /// Each such path, in the order of the paths.
+        paths: Vec<String>,
+    },
+    /// The run as a whole used paths that the change touches.
+    Recorded {
+        /// Each such path, in the order of the paths.
+        paths: Vec<String>,
+    },
+    /// The tests owed pass the ceiling's share of the suite.
+    Ceiling,
+    /// No fresh recording of a whole run is read, as this says why.
+    Unrecorded(Unrecorded),
+}
+
+/// Why no recording is read (6.6 of `docs/spec/impact.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unrecorded {
+    /// None was given.
+    NotGiven,
+    /// The one given does not read, as the reader says.
+    NotRead(String),
+    /// It is of part of the suite.
+    Part,
+    /// Its commit names one that the history holds, and is not its full id,
+    /// as a branch's name or a short id is: the commit as the recording
+    /// names it.
+    NoCommit(String),
+    /// Its commit is not a base or an ancestor of one: the commit, and the
+    /// base, by their ids, the commit as the recording names it.
+    NoAncestor {
+        /// The recording's commit.
+        commit: String,
+        /// The base.
+        base: String,
+    },
+    /// A base was made more than the hours that it may be after the
+    /// recording's commit.
+    Stale {
+        /// The base, by its id.
+        base: String,
+        /// How many whole hours after the recording's commit it was made.
+        hours: i64,
     },
 }
 
@@ -55,6 +155,25 @@ pub struct Owed {
     pub path: String,
     /// Why the change owes it.
     pub why: Owing,
+    /// Its chain, from the test, where chains were asked for; none for a
+    /// test that the change touches.
+    pub chain: Option<Vec<Link>>,
+}
+
+/// A hop of a test's chain: an edge of a graph, or a use that a recording
+/// shows, which is certain and keeps no line and no hop word.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Link {
+    /// An edge of the base's graph, or of the head's.
+    Edge(Hop),
+    /// A use that a recording shows.
+    Recorded {
+        /// The path of the file that made the use, or that a folder's test
+        /// is, from the top.
+        file: String,
+        /// The path that it used.
+        uses: String,
+    },
 }
 
 /// Why a change owes a test.
@@ -71,6 +190,19 @@ pub enum Owing {
         /// How many edges the chain has.
         hops: usize,
     },
+    /// A chain joins the test to a file that can move what it does only by
+    /// a use that a recording shows.
+    Recorded {
+        /// Whether every edge of the chain is certain.
+        sure: Sure,
+        /// The file that the chain ends at.
+        end: End,
+        /// How many edges the chain has.
+        hops: usize,
+    },
+    /// The recording read does not name the test, so what it uses is not
+    /// known.
+    Unrecorded,
 }
 
 /// The file that a test's chain ends at, with why it ends there.
@@ -94,6 +226,8 @@ pub enum End {
         /// The line that the call starts on.
         line: std::num::NonZeroU32,
     },
+    /// A folder whose entries the change touches, or `**`, every path.
+    Listed(String),
 }
 
 impl End {
@@ -104,6 +238,7 @@ impl End {
             Self::Touched(path)
             | Self::Moved(path)
             | Self::LoadsAny(path)
+            | Self::Listed(path)
             | Self::UnresolvedCall { path, .. } => path,
         }
     }
@@ -126,7 +261,7 @@ pub struct Sought {
     pub path: String,
     /// The hops of its chain, from the test; none where the change does not
     /// owe it, or touches the test itself.
-    pub chain: Option<Vec<Hop>>,
+    pub chain: Option<Vec<Link>>,
 }
 
 /// Why a change has no answer.

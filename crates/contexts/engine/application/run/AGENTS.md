@@ -31,7 +31,7 @@ Owns:
 - **unanswered**: why the folder asked of gives no graph, `Unanswered`.
 - **question**: what `why`, `reach` and `dependents` ask, in the engine's own words, `Question`, each of its sets named by `Part`.
 - **checked**: `Checked` and `Judged`, a check's answer in each reading; `Unchecked` and `Unjudged`, why none.
-- **impacted**: `Impacted`, what `impact` answers, or `Unimpacted`; `Reaching`, what a face is handed of it.
+- **impacted**: `Impacted`, what `impact` answers, or `Unimpacted`; `Reaching` and `Written`, what a face is handed.
 - **unresolved**: why a change has no head or no base, `Unresolved`.
 - **unasked**: why a question has no answer, `Unasked`: its folder's `Unanswered`, a word that reads as nothing, or a set that names nothing.
 - **witness**: the chain that `why` answers, `Witness`, of `Hop`s, and how surely, `Sure`.

@@ -61,7 +61,7 @@ pub use build::Threads;
 /// The compatible reading's own words, which a check's report is given in.
 pub use compat;
 pub use compatible::{Checked, Unchecked};
-pub use engine::{Asked, Building, Engine, InMemory, Outside, Unanswered};
+pub use engine::{Asked, Building, Engine, InMemory, NoRecordings, Outside, Unanswered};
 pub use profile::{
     Cycle, Dropped, Files, Imports, LeftOut, NotThrough, Package, Passed, Profile, Project, Root,
     Roots, Source, Unread, Why,
@@ -71,5 +71,6 @@ pub use question::{
     Witness,
 };
 pub use spell::{
-    Answered, Native, Reaching, Refused, check, dependents, impact, native, profile, reach, why,
+    Answered, Native, Reaching, Refused, Written, check, dependents, impact, native, profile,
+    reach, why,
 };

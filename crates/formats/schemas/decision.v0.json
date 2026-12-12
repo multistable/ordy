@@ -20,6 +20,10 @@
       "type": "string",
       "minLength": 1
     },
+    "working": {
+      "description": "`true` where the head is the working tree's files over `commit`, which then names no head that the history holds; absent, or `false`, where the head is the commit itself.",
+      "type": "boolean"
+    },
     "changed": {
       "type": "array",
       "items": {
@@ -48,6 +52,13 @@
       "items": {
         "$ref": "#/$defs/Ground"
       }
+    },
+    "at_least": {
+      "description": "On a decision `everything`, the test files that the change owes at least, each as `tests` holds one.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Test"
+      }
     }
   },
   "required": [
@@ -60,7 +71,7 @@
   ],
   "$defs": {
     "Test": {
-      "description": "A test file that the change owes, with why.",
+      "description": "A test file that the change owes, with why, and its chain where the record gives it.",
       "type": "object",
       "properties": {
         "path": {
@@ -72,12 +83,19 @@
             "changed",
             "reached",
             "recorded",
+            "unrecorded",
             "stage"
           ]
         },
         "says": {
           "type": "string",
           "minLength": 1
+        },
+        "chain": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Hop"
+          }
         }
       },
       "required": [
@@ -87,7 +105,7 @@
       ]
     },
     "Ground": {
-      "description": "Why the decision could not be narrowed.",
+      "description": "Why the decision could not be narrowed, and the paths that it is about where it is about paths.",
       "type": "object",
       "properties": {
         "by": {
@@ -105,12 +123,88 @@
         "says": {
           "type": "string",
           "minLength": 1
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       },
       "required": [
         "by",
         "says"
       ]
+    },
+    "Hop": {
+      "description": "One edge of a chain: the file it leaves and its line, the file or package it reaches, its certainty, its hop word and its mechanism.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "imports": {
+          "type": "string",
+          "minLength": 1
+        },
+        "edge": {
+          "enum": [
+            "certain",
+            "possible"
+          ]
+        },
+        "when": {
+          "enum": [
+            "at import",
+            "later",
+            "for types only"
+          ]
+        },
+        "mechanism": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "file",
+        "imports",
+        "edge",
+        "mechanism"
+      ],
+      "if": {
+        "properties": {
+          "mechanism": {
+            "const": "recorded"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "line"
+              ]
+            },
+            {
+              "required": [
+                "when"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "when"
+        ]
+      }
     }
   }
 }

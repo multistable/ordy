@@ -15,7 +15,7 @@ pub enum Ran {
 pub enum Actor {
     /// A test, by its path.
     Test(String),
-    /// A folder whose tests were being collected, by its path.
+    /// A folder whose tests were being collected, by its path, or `.` for the top.
     Folder(String),
     /// The run as a whole, for what no test did.
     Run,
@@ -67,7 +67,7 @@ pub struct Recorded {
 /// What a recording says of one path: for each use, the places of the actors that made it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Used<'r> {
-    /// The path, or `**` for the whole tree.
+    /// The path, `.` for the top folder, or `**` for the whole tree.
     pub path: &'r str,
     /// The places of the actors that made each use, in the order of [`Use::ALL`], each in their order and once each.
     pub(super) by: [&'r [u32]; 4],

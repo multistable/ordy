@@ -7,7 +7,7 @@ use super::asked::Asked;
 use super::port::Engine;
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
-use crate::impact::{Impacted, Unimpacted};
+use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::profile::Profile;
 use crate::question::{Chain, Members, Question, Unanswered, Unasked};
 use crate::resolve::{Side, Unresolved};
@@ -243,15 +243,10 @@ impl Engine for InMemory {
             .unwrap_or_else(|| Err(Unresolved::of(self.unanswered(asked), Side::Head).into()))
     }
 
-    fn impact(
-        &self,
-        asked: &Asked,
-        base: Option<&str>,
-        test: Option<&str>,
-    ) -> Result<Impacted, Unimpacted> {
+    fn impact(&self, asked: &Asked, asking: &Asking<'_>) -> Result<Impacted, Unimpacted> {
         let key = (
-            judging(asked.folder(), asked.revision(), base),
-            test.map(str::to_owned),
+            judging(asked.folder(), asked.revision(), asking.base),
+            asking.test.map(str::to_owned),
         );
         self.impacted
             .get(&key)

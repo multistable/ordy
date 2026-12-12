@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use super::result::{EVERYTHING, IMPACT_VERSION};
+use super::result::{EVERYTHING, IMPACT_VERSION, NARROWED};
 use crate::record::{base_schema, hop_schema, shown_schema};
 use crate::{Edge, PROGRAM, TestedBy, UnnarrowedBy};
 
@@ -26,13 +26,23 @@ fn whole() -> Value {
     json!({ "type": "integer", "minimum": 0 })
 }
 
+/// The words of the grounds that a result gives, in the order of the page.
+const GROUNDS: [UnnarrowedBy; 6] = [
+    UnnarrowedBy::Input,
+    UnnarrowedBy::Unparsed,
+    UnnarrowedBy::Unread,
+    UnnarrowedBy::Recorded,
+    UnnarrowedBy::Ceiling,
+    UnnarrowedBy::Unrecorded,
+];
+
 /// Returns the schema of a ground.
 fn ground() -> Value {
     json!({
         "description": "A ground on which the decision is everything: its word, a sentence for a person, what would remove it, and the files that it is about, where it is about files.",
         "type": "object",
         "properties": {
-            "by": { "enum": [UnnarrowedBy::Unparsed.name(), UnnarrowedBy::Unrecorded.name()] },
+            "by": { "enum": GROUNDS.map(UnnarrowedBy::name) },
             "says": text(),
             "fix": text(),
             "paths": shown_schema("paths", &text())
@@ -45,11 +55,11 @@ fn ground() -> Value {
 fn test() -> Value {
     let edges: Vec<&str> = Edge::ALL.iter().map(|edge| edge.name()).collect();
     json!({
-        "description": "A test that the change owes: its path, whether the change touches it or it reaches a file by a chain, and the same in a sentence. A test that is reached holds whether each hop of its chain is certain, the file that the chain ends at and how many hops it has, and, where it was asked about, the chain.",
+        "description": "A test that the change owes: its path, whether the change touches it, it reaches a path by a chain, of a graph's edges or with a use that a recording shows, or the recording read does not name it, and the same in a sentence. A test that is reached or recorded holds whether each hop of its chain is certain, the path that the chain ends at and how many hops it has, and, where it was asked about, the chain.",
         "type": "object",
         "properties": {
             "path": text(),
-            "by": { "enum": [TestedBy::Changed.name(), TestedBy::Reached.name()] },
+            "by": { "enum": [TestedBy::Changed.name(), TestedBy::Reached.name(), TestedBy::Recorded.name(), TestedBy::Unrecorded.name()] },
             "certainty": { "enum": edges },
             "start": text(),
             "hops": whole(),
@@ -68,7 +78,7 @@ fn hop() -> Value {
     if let Some(fields) = hop.as_object_mut() {
         fields.insert(
             "description".to_owned(),
-            json!("One edge of a chain: the file it leaves and its line, the file or package it reaches, its certainty, its hop word where its edge has one, as every edge of a graph does, and its mechanism."),
+            json!("One hop of a chain: the file it leaves and its line, the file, package or path it reaches, its certainty, its hop word where its edge has one, as every edge of a graph does and a use that a recording shows does not, and its mechanism, `recorded` for such a use."),
         );
         fields.insert(
             "required".to_owned(),
@@ -91,7 +101,7 @@ pub fn impact_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("impact.v{IMPACT_VERSION}"),
         "title": "Impact",
-        "description": "What `impact` returns: what wrote it, the head and the base of the change, why every test is to run, how many tests the head holds and how many the change can reach, those tests with why, the files that pull them, and the changed files that no test reaches. Version 0.",
+        "description": "What `impact` returns: what wrote it, the head and the base of the change, the recording read, whether the decision is narrowed or everything and why every test is to run where it is everything, how many tests the head holds and how many the change owes, those tests with why, the files that pull them, and the changed files that no test reaches. Version 0.",
         "type": "object",
         "properties": {
             "format_version": { "const": IMPACT_VERSION },
@@ -99,9 +109,15 @@ pub fn impact_schema() -> Value {
             "commit": text(),
             "working": { "type": "boolean" },
             "base": base_schema(),
-            "decision": { "enum": [EVERYTHING] },
+            "recording": {
+                "description": "The recording given, where it reads, fresh or not: the name that its maker gives it, the commit at which the suite ran, as it names it, and, where it explains the change, how many loads that it shows, of a file of the graph by a test or a folder, no static edge from that actor explains, which widens nothing.",
+                "type": "object",
+                "properties": { "name": text(), "commit": text(), "unmodelled": whole() },
+                "required": ["name", "commit"]
+            },
+            "decision": { "enum": [NARROWED, EVERYTHING] },
             "grounds": {
-                "description": "Each ground on which the decision is `everything`, one at least where it is.",
+                "description": "Each ground on which the decision is `everything`, one at least where it is, and none where it is `narrowed`.",
                 "type": "array",
                 "items": { "$ref": "#/$defs/Ground" }
             },
@@ -121,6 +137,7 @@ pub fn impact_schema() -> Value {
         ],
         "if": { "properties": { "decision": { "const": EVERYTHING } }, "required": ["decision"] },
         "then": { "properties": { "grounds": { "minItems": 1 } } },
+        "else": { "properties": { "grounds": { "maxItems": 0 } } },
         "$defs": {
             "Ground": ground(),
             "Test": test(),
