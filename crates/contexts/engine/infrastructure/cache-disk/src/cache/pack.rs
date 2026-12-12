@@ -2,7 +2,9 @@
 //! A pack: what one run kept of a tree, in one file. The facts by the
 //! content id of a file's bytes, and each path with that content id and
 //! its stamp; its head sealed whole, and each file's facts sealed alone,
-//! so that the facts of a few files are read without hashing the rest.
+//! so that the facts of a few files are read without hashing the rest,
+//! and each file's facts are checked once, the first time that they are
+//! asked, and read unchecked after.
 //!
 //! A pack is its major, four bytes; the seal of its head, the first eight
 //! bytes of the SHA-256 of the major and the head; the head's length,
@@ -20,6 +22,7 @@
 
 use std::collections::BTreeMap;
 use std::ops::Range;
+use std::sync::OnceLock;
 
 use encoded::{Cursor, Writer};
 use ports::Stamp;
@@ -56,6 +59,10 @@ pub(super) struct Pack {
     /// Each content id kept, with where its facts stand and their own
     /// seal, in the order of the ids.
     facts: Vec<(Content, Range<usize>, [u8; SEAL])>,
+    /// Whether each content id's facts hold their own seal, in the order
+    /// of `facts`: checked the first time that they are asked, and read
+    /// from here after.
+    checked: Vec<OnceLock<bool>>,
     /// Each path kept, by where its bytes stand, with its content id and
     /// its stamp, in the order of the paths.
     paths: Vec<(Range<usize>, Content, Option<Stamp>)>,
@@ -112,16 +119,19 @@ impl Pack {
         let paths_ordered = paths.windows(2).all(|pair| {
             matches!(pair, [one, two] if bytes.get(one.0.clone()) < bytes.get(two.0.clone()))
         });
+        let checked = facts.iter().map(|_| OnceLock::new()).collect();
         (ordered && paths_ordered && start == bytes.len()).then_some(Self {
             bytes,
             begun,
             facts,
+            checked,
             paths,
         })
     }
 
     /// Returns the facts kept for `content`: none where none were kept, or
-    /// where their bytes do not hold their own seal.
+    /// where their bytes do not hold their own seal, which is checked the
+    /// first time that they are asked.
     pub(super) fn facts(&self, content: &Content) -> Option<&[u8]> {
         let found = self
             .facts
@@ -129,7 +139,10 @@ impl Pack {
             .ok()?;
         let (_, range, seal) = self.facts.get(found)?;
         let facts = self.bytes.get(range.clone())?;
-        (*seal == sealed(&[content, facts])).then_some(facts)
+        let checked = self.checked.get(found)?;
+        checked
+            .get_or_init(|| *seal == sealed(&[content, facts]))
+            .then_some(facts)
     }
 
     /// Returns the content id and the stamp kept for `path`.

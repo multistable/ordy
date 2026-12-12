@@ -106,8 +106,9 @@
 //! other.
 //!
 //! An [`Overlay`] is what a caller assumes of a graph: imports cut,
-//! imports and files added. [`Graph::overlaid`] writes the snapshot of the
-//! graph that it assumes, byte for byte what a freeze of that graph's
+//! imports and files added, files removed, a file's edges, missing imports
+//! and module name given, and what a name [`Gives`]. [`Graph::overlaid`]
+//! writes the snapshot of the graph that it assumes, byte for byte what a freeze of that graph's
 //! content writes, or gives an [`OverlayError`]. An [`Alignment`] pairs
 //! the files of a base and a head by their paths, and across the moves
 //! that [`Alignment::moved`] gives it, the one bridge between their ids;
@@ -173,8 +174,8 @@ mod view;
 pub use algo::{Direction, Hop, Node, Reached, Witness};
 pub use aligned::{Alignment, Difference, Packages};
 pub use build::{
-    Borne, BuildError, Builder, Declarations, DeclaredLoad, Ignored, Statements, UnresolvedCall,
-    Way,
+    AskedBy, Borne, BuildError, Builder, Declarations, DeclaredLoad, Ignored, Statements,
+    UnresolvedCall, Way,
 };
 pub use edge::{Certainty, Edge, Loads};
 /// The class that Python raises for an import's failure, which [`Fails`]
@@ -184,11 +185,12 @@ pub use graph::{Edges, External, Fails, Given, Graph, Missing, MissingAt, Resolv
 pub use id::{Base, ExternalId, FileId, Head, MechanismId, Role, UnitId};
 pub use kind::{Kind, kind, test_module};
 pub use link::{
-    BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, IMPORT_STATEMENT, LINKER, LINKER_READS,
-    LazyMode, PARENT_PACKAGE, Reading, Relinked, STRING, TOP, Twice, Written, extends_its_path,
-    link, link_ignoring, relink,
+    Asks, BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Entering, IMPORT_STATEMENT, LINKER,
+    LINKER_READS, LazyMode, Missed, NameLayer, PARENT_PACKAGE, PathChange, Relinked, Relinking,
+    Row, Rows, STRING, TOP, Twice, Written, basedirs, candidates, extends_its_path, installing,
+    link, link_ignoring,
 };
-pub use overlay::{Overlay, OverlayError};
+pub use overlay::{Gives, Overlay, OverlayError};
 pub use roots::{
     Dropped, Found, Passed, Project, Root, Rooted, Source, StatedRoot, States, Unfound, Why, roots,
 };

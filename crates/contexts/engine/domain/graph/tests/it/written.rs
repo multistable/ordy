@@ -215,7 +215,7 @@ fn path(rng: &mut Rng, folder: &str) -> String {
 /// folders from a root that holds it, one after the other, and then its
 /// file's name less its ending `.py`, an `__init__.py` adding none; and
 /// of those names, the ones that an import statement can write.
-fn spelled(paths: &[String], roots: &[String]) -> Vec<String> {
+pub(crate) fn spelled(paths: &[String], roots: &[String]) -> Vec<String> {
     let mut names = BTreeSet::new();
     for path in paths {
         for root in roots {

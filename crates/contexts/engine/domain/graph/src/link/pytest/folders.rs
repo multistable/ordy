@@ -12,7 +12,7 @@ const INIT: &str = "__init__.py";
 /// path from the top, the top itself the empty path: those that hold a
 /// conftest, and those that hold an `__init__.py`, each with that file's
 /// path.
-pub(super) struct Folders<'given> {
+pub(in crate::link) struct Folders<'given> {
     /// Each folder that holds a conftest, with the conftest's path.
     conftests: BTreeMap<&'given str, &'given str>,
     /// Each folder that holds an `__init__.py`, with that file's path.
@@ -36,7 +36,7 @@ fn upward(folder: &str) -> impl Iterator<Item = &str> {
 impl<'given> Folders<'given> {
     /// Returns the folders of the files at `paths` that hold a conftest
     /// or an `__init__.py`.
-    pub(super) fn of(paths: &BTreeSet<&'given str>) -> Self {
+    pub(in crate::link) fn of(paths: &BTreeSet<&'given str>) -> Self {
         let mut conftests = BTreeMap::new();
         let mut packages = BTreeMap::new();
         for path in paths {
@@ -80,7 +80,7 @@ impl<'given> Folders<'given> {
     /// its path, a test module, a conftest, and the `__init__.py` of each
     /// package above a test module, which pytest imports as it sets up
     /// the tests beneath it.
-    pub(super) fn basedirs(&self, paths: &BTreeSet<&'given str>) -> BTreeSet<&'given str> {
+    pub(in crate::link) fn basedirs(&self, paths: &BTreeSet<&'given str>) -> BTreeSet<&'given str> {
         let mut imported = BTreeSet::new();
         for path in paths {
             let name = split(path).1;

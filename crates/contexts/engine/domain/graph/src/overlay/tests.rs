@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The tests of an overlay on graphs made by hand: what a cut takes, what an import and a file added bring, an edge held and added, the labels and target sets that a cut empties, and a cut that names no file.
+//! The tests of an overlay on graphs made by hand: what a cut takes, what an import and a file added bring, an edge held and added, the labels and target sets that a cut empties, a cut that names no file, and a removal or a name refused.
 
 use super::files::bytes_read;
 use crate::line::numbered as line;
@@ -288,6 +288,61 @@ fn a_cut_that_names_no_file_of_the_graph_is_refused_with_its_path() {
         ),
         no_file("gone.py")
     );
+}
+
+/// A file removed that the graph does not hold, or that the overlay names besides, is refused where the overlay is written, and a name that is no dotted name as it is said.
+///
+/// Scenario: the graph of four files is overlaid three ways: removing `gone.py`, which it does not hold; removing `b.py` and cutting from `a.py` to it; and removing `c.py` and giving the name `a` the file `c.py`. Then a module name and a name's giving are said with each of four texts that are no dotted names: the empty text, `.a`, `a.` and `a..b`.
+///
+/// Expected behavior:
+/// - the first is refused as a removal that names no file, `gone.py`;
+/// - the second and the third as a path removed and named besides, `b.py` and `c.py`;
+/// - each of the eight texts is refused as no name as it is said, and the overlay assumes nothing after them.
+#[test]
+fn a_file_removed_that_the_graph_lacks_or_that_the_overlay_names_besides_is_refused() {
+    let snapshot = graph();
+    let base: Graph<'_, Head> = Graph::of(&snapshot);
+    let mut lacking = Overlay::default();
+    lacking.remove("gone.py").unwrap();
+    let mut cut = Overlay::default();
+    cut.remove("b.py").unwrap();
+    cut.cut("a.py", "b.py").unwrap();
+    let mut given = Overlay::default();
+    given.remove("c.py").unwrap();
+    let files = std::collections::BTreeSet::from(["c.py".to_owned()]);
+    given.gives("a", crate::Gives::Files(files)).unwrap();
+    let mut said = Overlay::default();
+
+    let refusals = [&lacking, &cut, &given].map(|overlay| base.overlaid(overlay).unwrap_err());
+    let no_names: Vec<_> = ["", ".a", "a.", "a..b"]
+        .into_iter()
+        .flat_map(|text| {
+            [
+                said.module("a.py", Some(text)),
+                said.gives(text, crate::Gives::Package),
+            ]
+        })
+        .collect();
+
+    let removed = |path: &str| OverlayError::Removed {
+        path: path.to_owned(),
+    };
+    let expected = [
+        OverlayError::NoFile {
+            path: "gone.py".to_owned(),
+        },
+        removed("b.py"),
+        removed("c.py"),
+    ];
+    assert_eq!(refusals, expected);
+    let no_name = |name: &str| {
+        Err(OverlayError::NoName {
+            name: name.to_owned(),
+        })
+    };
+    let names = ["", "", ".a", ".a", "a.", "a.", "a..b", "a..b"];
+    assert_eq!(no_names, names.map(no_name).to_vec());
+    assert!(said.is_empty());
 }
 
 /// A path that is no path of a file of a codebase is refused as it is said, with the path, and the overlay is left as it was.

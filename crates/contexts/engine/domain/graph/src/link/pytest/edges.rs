@@ -13,11 +13,11 @@ use crate::link::PARENT_PACKAGE;
 pub const CONFTEST: &str = "conftest";
 
 /// Gives `builder` the edges of pytest's loading of each file at `from`,
-/// among `paths`, every path of a codebase once: each certain, at import
-/// and with no line, an edge to a conftest by [`CONFTEST`] and one to a
-/// package's file by [`PARENT_PACKAGE`] (2.66).
-pub(crate) fn give(paths: &BTreeSet<&str>, from: &BTreeSet<&str>, builder: &mut Builder) {
-    let folders = Folders::of(paths);
+/// among the paths whose folders `folders` holds, every path of a codebase
+/// once: each certain, at import and with no line, an edge to a conftest
+/// by [`CONFTEST`] and one to a package's file by [`PARENT_PACKAGE`]
+/// (2.66).
+pub(crate) fn give(folders: &Folders<'_>, from: &BTreeSet<&str>, builder: &mut Builder) {
     for path in from {
         let conftests = folders.conftests(path);
         let packages = folders.packages(path);

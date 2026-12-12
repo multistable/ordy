@@ -10,14 +10,19 @@ use model::laws::{Case, Outcome, change, check};
 use model::{Hop, Node};
 use ordy_impact::{Chain, Chains, Change, Reason, Start, Step, select};
 
-/// Returns `graph`, a model's, given to a builder and frozen, then opened:
-/// its files, its edges and its edges into external packages, the first part
-/// of a dotted name a package with no file.
+/// Returns `graph`, a model's, given to a builder and frozen, then opened.
 #[expect(
     clippy::unwrap_used,
     reason = "a graph that the model draws freezes, as the graph crate's laws hold; a refusal is a crash that the harness reports with its seed"
 )]
 fn frozen(graph: &model::Graph) -> Snapshot {
+    Snapshot::open(given(graph).freeze().unwrap().into_bytes()).unwrap()
+}
+
+/// Returns a builder given `graph`, a model's: its files, its edges and its
+/// edges into external packages, the first part of a dotted name a package
+/// with no file.
+pub(crate) fn given(graph: &model::Graph) -> Builder {
     let mut builder = Builder::default();
     for file in graph.files() {
         builder.file(file, Kind::Source);
@@ -43,7 +48,7 @@ fn frozen(graph: &model::Graph) -> Snapshot {
     for edge in graph.externals() {
         builder.external(&edge.file, &edge.package, loads(edge.loads), None);
     }
-    Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap()
+    builder
 }
 
 /// Returns `certainty` in the engine's words.

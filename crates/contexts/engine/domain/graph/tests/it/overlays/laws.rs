@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 use fastrand::Rng;
 use ordy_graph::{Graph, Head, Kind, Overlay, Snapshot};
 
-use super::assumed::{assumed, lined, model_edges, modelled, once, rebuilt, recomputed};
+use super::assumed::{Assumed, assumed, given_whole, model_edges, modelled, once, renamed};
+use super::rebuilt::{lined, rebuilt, recomputed};
 use crate::drawn::content;
 
 /// How many graphs each test draws, from the seeds 0 up to this.
@@ -28,7 +29,10 @@ fn a_frozen_graph_given_back_to_a_builder_freezes_to_its_own_bytes() {
         let snapshot = lined(&content(&mut rng), &mut rng).unwrap();
         let graph: Graph<'_, Head> = Graph::of(&snapshot);
 
-        let again = rebuilt(&graph, &BTreeSet::new()).unwrap().freeze().unwrap();
+        let again = rebuilt(&graph, &Assumed::default(), &BTreeSet::new())
+            .unwrap()
+            .freeze()
+            .unwrap();
 
         assert_eq!(again.as_bytes(), snapshot.as_bytes(), "seed {seed}");
     }
@@ -73,7 +77,7 @@ fn an_overlay_writes_what_a_freeze_of_the_graph_that_it_assumes_writes() {
             let assumed = assumed(&graph, &mut rng);
 
             let overlaid = graph.overlaid(&assumed.overlay().unwrap()).unwrap();
-            let frozen = recomputed(&graph, &assumed).unwrap();
+            let frozen = recomputed(&graph, &assumed).unwrap().unwrap();
             let opened = Snapshot::open(overlaid.as_bytes().to_vec()).unwrap();
 
             assert_eq!(
@@ -84,6 +88,85 @@ fn an_overlay_writes_what_a_freeze_of_the_graph_that_it_assumes_writes() {
             assert_eq!(opened, overlaid, "seed {seed}, overlay {drawn}");
         }
     }
+}
+
+/// An overlay that gives files' edges and edges into external packages whole writes, byte for byte, what a freeze of the graph that it assumes writes.
+///
+/// Scenario: 300 graphs are drawn from the seeds 0 to 299 by `content`, with lines drawn, and frozen; over each, 4 overlays are drawn by `given_whole`: those of `assumed`, with one or two files, the graph's or added, each given up to four edges whole, to the graph's files or to paths added, each with a certainty, a hop word, a label (one of the graph's, or one that sorts before or after them) and a line drawn; and at most one file given up to three edges into external packages whole, each into one of the graph's packages or one that sorts before or after them, with a hop word and a line drawn. Each overlay is written, and the graph that it assumes is given again to a builder, less the edges cut and every edge, or edge into an external package, of a file whose edges, or edges into them, are given whole, with those given, the imports and the files added, and frozen.
+///
+/// Expected behavior:
+/// - the snapshot that the overlay writes is the bytes of the freeze;
+/// - the bytes open, as the same bytes.
+#[test]
+fn an_overlay_that_gives_files_edges_whole_writes_what_a_freeze_writes() {
+    for seed in 0..SEEDS {
+        let mut rng = Rng::with_seed(seed);
+        let snapshot = lined(&content(&mut rng), &mut rng).unwrap();
+        let graph: Graph<'_, Head> = Graph::of(&snapshot);
+        for drawn in 0..OVERLAYS {
+            let assumed = given_whole(&graph, &mut rng);
+
+            let overlaid = graph.overlaid(&assumed.overlay().unwrap()).unwrap();
+            let frozen = recomputed(&graph, &assumed).unwrap().unwrap();
+            let opened = Snapshot::open(overlaid.as_bytes().to_vec()).unwrap();
+
+            let at = format!("seed {seed}, overlay {drawn}: {assumed:?}");
+            assert_eq!(overlaid.as_bytes(), frozen.as_bytes(), "{at}");
+            assert_eq!(opened, overlaid, "{at}");
+        }
+    }
+}
+
+/// An overlay that removes files and gives module names and names' giving writes what a freeze of the graph that it assumes writes, and refuses what the freeze refuses.
+///
+/// Scenario: 300 graphs are drawn from the seeds 0 to 299 by `content`, with lines drawn, and frozen; over each, 4 overlays are drawn by `renamed`: those of `given_whole`, with up to two of the graph's files that they name nothing of removed; up to two files, the graph's or added, given a module name (one of the graph's names, one that sorts before or after them, one under a name that gives nothing, or an external package's) or none; and up to two such names, each given up to two files, the graph's or added, a package with no file, or nothing; and at most one file given up to three missing imports whole, of the graph's names or of dots, dots before a name and a name under a first part that gives nothing, each with a hop word, a line and how it fails drawn. Each overlay is written, and the graph that it assumes is given again to a builder, less each file removed with its edges, every edge into it, its place in its unit and every name's giving of it, with the module names, the names' giving and the missing imports given, and frozen.
+///
+/// Expected behavior:
+/// - where the freeze writes a snapshot, the overlay writes its bytes, and they open as the same bytes;
+/// - where the freeze refuses the graph, the overlay refuses it;
+/// - the draws write at least 600 snapshots, remove at least 300 files and give at least 300 module names, 300 names' giving and 200 files' missing imports in them, and refuse at least 30 overlays.
+#[test]
+fn an_overlay_that_removes_files_and_gives_names_writes_what_a_freeze_writes() {
+    let (mut written, mut removed, mut refused) = (0_usize, 0_usize, 0_usize);
+    let (mut modules, mut names, mut missing) = (0_usize, 0_usize, 0_usize);
+    for seed in 0..SEEDS {
+        let mut rng = Rng::with_seed(seed);
+        let snapshot = lined(&content(&mut rng), &mut rng).unwrap();
+        let graph: Graph<'_, Head> = Graph::of(&snapshot);
+        for drawn in 0..OVERLAYS {
+            let assumed = renamed(&graph, &mut rng);
+
+            let overlaid = graph.overlaid(&assumed.overlay().unwrap());
+            let frozen = recomputed(&graph, &assumed).unwrap();
+
+            let at = format!("seed {seed}, overlay {drawn}: {assumed:?}");
+            match (overlaid, frozen) {
+                (Ok(overlaid), Ok(frozen)) => {
+                    let opened = Snapshot::open(overlaid.as_bytes().to_vec()).unwrap();
+                    assert_eq!(overlaid.as_bytes(), frozen.as_bytes(), "{at}");
+                    assert_eq!(opened, overlaid, "{at}");
+                    written += 1;
+                    removed += assumed.removed.len();
+                    modules += assumed.modules.len();
+                    names += assumed.names.len();
+                    missing += assumed.missing.len();
+                }
+                (Err(_), Err(_)) => refused += 1,
+                (overlaid, frozen) => {
+                    panic!("{at}: the overlay gave {overlaid:?}, and the freeze {frozen:?}")
+                }
+            }
+        }
+    }
+    assert!(written >= 600, "snapshots written: {written}");
+    assert!(removed >= 300, "files removed in them: {removed}");
+    assert!(refused >= 30, "overlays refused: {refused}");
+    assert!(modules >= 300, "module names given in them: {modules}");
+    assert!(names >= 300, "names' giving given in them: {names}");
+    assert!(
+        missing >= 200,
+        "files given missing imports whole in them: {missing}"
+    );
 }
 
 /// A graph overlaid holds the reference model's graph less the edges cut, with the imports and the files added.

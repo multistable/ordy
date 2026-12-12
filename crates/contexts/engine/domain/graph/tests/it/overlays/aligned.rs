@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 use fastrand::Rng;
 use ordy_graph::{Alignment, Base, Graph, Head, Loads, Snapshot};
 
-use super::assumed::{as_model, assumed, lined, modelled, once};
+use super::assumed::{as_model, assumed, modelled, once};
+use super::rebuilt::lined;
 use crate::drawn::{Content, content, hop_word};
 
 /// How many seeds each test draws its pairs of graphs from, 0 up to this.
