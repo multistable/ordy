@@ -194,3 +194,35 @@ fn exec_given_no_builtins_loads_nothing() {
         ]
     );
 }
+
+/// A key of `exec`'s globals that may be `__builtins__` gives the code its builtins again, so the code is read as before: a name that `+=` grows from a start that `__builtins__` begins with, one that an import or a loop binds, and one bound plainly and also by a walrus or a `with`, each read by every way that binds it. `CPython` 3.15.2 loads `pkg.a` for the grown key and `pkg.d` for the walrus, which make `__builtins__`.
+///
+/// Scenario: a file binds `KEY = "__built"` and grows it by `KEY += "ins__"`, then calls `exec("import pkg.a", {"__builtins__": {}, KEY: __builtins__})` on line 5; imports `KEY2` from `names` and calls the same of `pkg.b` given it on line 6; in a loop over `("__builtins__",)` as `K`, of `pkg.c` given `K` on line 8; binds `V = "_v"` and then `(V := "__builtins__")`, and calls the same of `pkg.d` given `V` on line 11; and binds `W = "_w"` and then `with names.key() as W:`, in whose body it calls the same of `pkg.e` given `W` on line 14.
+///
+/// Expected behavior:
+/// - lines 5, 6, 8, 11 and 14 are kept as `exec` of `pkg.a`, `pkg.b`, `pkg.c`, `pkg.d` and `pkg.e`.
+#[test]
+fn a_key_that_may_be_builtins_gives_the_code_its_builtins_again() {
+    let source = "import names\nfrom names import KEY2\nKEY = \"__built\"\nKEY += \"ins__\"\nexec(\"import pkg.a\", {\"__builtins__\": {}, KEY: __builtins__})\nexec(\"import pkg.b\", {\"__builtins__\": {}, KEY2: __builtins__})\nfor K in (\"__builtins__\",):\n    exec(\"import pkg.c\", {\"__builtins__\": {}, K: __builtins__})\nV = \"_v\"\n(V := \"__builtins__\")\nexec(\"import pkg.d\", {\"__builtins__\": {}, V: __builtins__})\nW = \"_w\"\nwith names.key() as W:\n    exec(\"import pkg.e\", {\"__builtins__\": {}, W: __builtins__})\n";
+
+    let facts = read(source);
+
+    let exec = |line, name: &str| {
+        (
+            Callee::Program,
+            Some("exec".to_owned()),
+            line,
+            known(&[name]),
+        )
+    };
+    assert_eq!(
+        programs(&facts),
+        [
+            exec(5, "pkg.a"),
+            exec(6, "pkg.b"),
+            exec(8, "pkg.c"),
+            exec(11, "pkg.d"),
+            exec(14, "pkg.e"),
+        ]
+    );
+}

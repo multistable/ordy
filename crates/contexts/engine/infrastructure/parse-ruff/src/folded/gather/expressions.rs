@@ -305,8 +305,7 @@ impl<'a> Gather<'a> {
         {
             self.writes.module(module, through);
         }
-        let namespaced = matches!(called, "exec" | "eval") && namespaced(call)
-            || owner.is_none() && called == "vars" && self.objected(call, scope);
+        let namespaced = matches!(called, "exec" | "eval") && namespaced(call);
         if !folds && !namespaced {
             self.push([function], scope, FREE);
         } else if let Some(owner) = owner {
@@ -352,9 +351,7 @@ impl<'a> Gather<'a> {
 
     /// Adds the step of an attribute, and keeps it where it may write a
     /// module's names: read on a frame or a function, or assigned, deleted
-    /// or its `__dict__` read on a module that `sys.modules` gives. A
-    /// method that changes nothing, and `__module__`, leave the name that
-    /// they are read on as it is.
+    /// or its `__dict__` read on a module that `sys.modules` gives.
     fn attribute(&mut self, attribute: &'a ExprAttribute, scope: usize) {
         let owner = if let Expr::Name(owner) = &*attribute.value {
             Some(owner.id.as_str())
@@ -366,7 +363,7 @@ impl<'a> Gather<'a> {
         if let Some(owner) = owner {
             if !matches!(attribute.ctx, ExprContext::Load) {
                 self.changed.insert((scope, owner));
-            } else if LEAVES.contains(&attr) || attr == "__module__" {
+            } else if LEAVES.contains(&attr) {
                 self.leaves(&attribute.value, scope);
             }
         }
@@ -393,7 +390,7 @@ fn namespaced(call: &ExprCall) -> bool {
 /// Returns the name on which `sys.modules` is read where `expression` is a
 /// module that the mapping gives, by a subscript or `.get(…)`, with what the
 /// name may be: `sys`, whose `modules` it reads, or the mapping itself.
-pub(super) fn given_module(expression: &Expr) -> Option<(&str, Through)> {
+fn given_module(expression: &Expr) -> Option<(&str, Through)> {
     let mapping = if let Expr::Subscript(item) = expression {
         &*item.value
     } else if let Expr::Call(call) = expression

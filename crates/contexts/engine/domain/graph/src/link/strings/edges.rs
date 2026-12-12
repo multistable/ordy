@@ -5,10 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
-use facts::Call;
-
 use super::asked::{Ask, By, asks, dotted};
-use super::own::Owners;
 use super::pytest::{asked, ran};
 use crate::build::{AskedBy, Builder};
 use crate::edge::{Certainty, Loads};
@@ -60,15 +57,13 @@ pub(crate) fn give(
     linked: &dyn Fn(usize) -> bool,
 ) {
     let codebase = linking.codebase;
-    let owners = Owners::of(linking);
     let mut under = Under::new();
     for (file, written) in codebase.files.iter().enumerate() {
         if linking.lookups.index().first(written.path) != Some(file) || !linked(file) {
             continue;
         }
         let named = linking.named.get(file).cloned().flatten();
-        let own = |call: &Call| owners.own(call, written.facts, named.as_ref());
-        let asks = asks(written.facts, named.as_ref(), &own);
+        let asks = asks(written.facts, named.as_ref());
         for (verb, line) in &asks.other {
             builder.declared_other(written.path, *line, verb);
         }

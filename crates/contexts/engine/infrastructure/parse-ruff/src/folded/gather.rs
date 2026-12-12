@@ -27,9 +27,7 @@ use crate::walk::written_as;
 
 mod binders;
 mod expressions;
-mod objects;
-
-use objects::Noted;
+mod grown;
 
 use expressions::Step;
 
@@ -82,8 +80,9 @@ pub(super) struct Gather<'a> {
     pub(super) changed: HashSet<(usize, &'a str)>,
     /// What lets the file bind names where the text does not say.
     pub(super) writes: Writes<'a>,
-    /// What the readings of `gather/objects.rs` note on the way.
-    noted: Noted<'a>,
+    /// Each name that `+=` binds, in the scope at its index, once for each
+    /// (`gather/grown.rs`).
+    grown: Vec<(usize, &'a str)>,
     /// The steps that wait, of the expressions being gone through.
     steps: Vec<Step<'a>>,
 }
@@ -101,7 +100,7 @@ impl<'a> Gather<'a> {
             reads: HashMap::new(),
             changed: HashSet::new(),
             writes: Writes::default(),
-            noted: Noted::default(),
+            grown: Vec::new(),
             steps: Vec::new(),
         };
         gather.body(statements, 0);
@@ -120,9 +119,7 @@ impl<'a> Gather<'a> {
             bindings,
             unseen,
             touched: HashSet::new(),
-            classes: HashMap::new(),
             grown: HashMap::new(),
-            firsts: HashSet::new(),
         };
         // A name declared `nonlocal` lands in the nearest function around
         // that binds it itself, as Python finds it once every binding is
@@ -137,7 +134,11 @@ impl<'a> Gather<'a> {
                     .push(how);
             }
         }
-        self.noted.settle(&mut scopes);
+        for (scope, name) in self.grown {
+            for key in scopes.binders(scope, name) {
+                *scopes.grown.entry(key).or_default() += 1;
+            }
+        }
         let otherwise = self
             .reads
             .into_iter()
@@ -245,7 +246,7 @@ impl<'a> Gather<'a> {
             }
             Stmt::Assign(assign) => self.assigned(assign, scope),
             Stmt::AugAssign(assign) => {
-                self.noted.grown(assign, scope);
+                self.grows(assign, scope);
                 self.target(&assign.target, scope);
                 self.expression(&assign.value, scope);
             }
@@ -461,8 +462,6 @@ impl<'a> Gather<'a> {
         self.maybe(function.returns.as_deref(), around);
         self.bind(scope, function.name.id.as_str(), How::Other);
         let inner = self.open(Kind::Function, around);
-        self.noted
-            .first(&function.parameters, self.scopes.get(scope), inner);
         self.parameters(&function.parameters, inner);
         self.body(&function.body, inner);
     }
@@ -484,7 +483,6 @@ impl<'a> Gather<'a> {
             );
         }
         self.bind(scope, class.name.id.as_str(), How::Other);
-        self.noted.class(class, scope);
         let inner = self.open(Kind::Class, around);
         if let Some(body) = self.scopes.get_mut(inner) {
             body.private = private;

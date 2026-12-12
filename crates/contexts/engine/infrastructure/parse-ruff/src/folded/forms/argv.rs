@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use ruff_python_ast::{Expr, ExprAttribute};
 
 use super::{DEEPEST, Folder};
-use crate::folded::scopes::{Found, How, Name, Unseen};
+use crate::folded::scopes::{How, Name};
 
 /// A text that a program's arguments give: an item to fold, or the text
 /// written after an option in the option itself.
@@ -128,9 +128,8 @@ impl<'a> Folder<'a, '_> {
     /// read, a group of letters as each letter, `-X` and `-W` with their
     /// values, to `-c` and its code or `-m` and its module, pytest where
     /// that is `pytest`. None where no item may be Python, or where a
-    /// script, the file itself by `__file__` among them, the standard input,
-    /// `--help` or `--version` comes before either; unread where an option
-    /// is not worked out.
+    /// script, the standard input, `--help` or `--version` comes before
+    /// either; unread where an option is not worked out.
     pub(crate) fn runs(&mut self, items: &[&'a Expr], scope: usize) -> Option<Runs<'a>> {
         let mut known = Kinds::default();
         let kinds: Vec<Program> = items
@@ -156,9 +155,6 @@ impl<'a> Folder<'a, '_> {
         }
         while let Some(item) = items.get(at) {
             at += 1;
-            if self.the_file_itself(item, scope) {
-                return None;
-            }
             let Some(option) = self.one_text(item, scope) else {
                 return Some(Runs::Unread);
             };
@@ -205,19 +201,6 @@ impl<'a> Folder<'a, '_> {
             }
         }
         None
-    }
-
-    /// Returns whether `item`, read in the scope at `scope`, is `__file__`
-    /// where the file binds that name nowhere, and nothing may bind its
-    /// names unseen: the path of the file itself,
-    /// which a program run so runs as a script, loading what the file loads.
-    fn the_file_itself(&self, item: &Expr, scope: usize) -> bool {
-        matches!(item, Expr::Name(name) if name.id.as_str() == "__file__")
-            && self.scopes.unseen == Unseen::Nothing
-            && self
-                .scopes
-                .named(scope, "__file__")
-                .is_some_and(|named| matches!(self.scopes.lookup(scope, &named), Found::Unbound))
     }
 
     /// Returns the one text that `item`, read in the scope at `scope`, is
