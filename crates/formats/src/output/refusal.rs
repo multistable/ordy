@@ -248,6 +248,13 @@ impl Refusal {
         Self::of(Reason::UnreadChange, &[folder, files, count])
     }
 
+    /// Returns the refusal of the files that `--out` asks for, which cannot
+    /// be written in `folder`, as the system says `why`.
+    #[must_use]
+    pub fn unwritable_output(folder: &str, why: &str) -> Self {
+        Self::of(Reason::UnwritableOutput, &[folder, why])
+    }
+
     /// Returns the refusal of a graph that could not be built from the files of `folder`, for the reason `why`.
     #[must_use]
     pub fn unbuilt_graph(folder: &str, why: &str) -> Self {

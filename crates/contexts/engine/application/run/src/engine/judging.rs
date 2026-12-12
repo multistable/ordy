@@ -30,7 +30,7 @@ fn moves<H: Tree, B: Tree>(head: &H, base: &B) -> Result<check::Moves, TreeError
     Ok(texts.collect())
 }
 
-impl<W, P, J, C> Building<W, P, J, C>
+impl<W, P, J, C, R> Building<W, P, J, C, R>
 where
     W: WorkingTrees,
     W::Tree: Sync,

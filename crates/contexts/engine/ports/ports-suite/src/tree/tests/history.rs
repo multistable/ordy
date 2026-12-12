@@ -37,7 +37,17 @@ pub(super) enum Lie {
     /// Under `v1` it gives the entries of `v1`'s own revision, with other
     /// bytes in `README.md`.
     OneNameGivesOtherBytes,
+    /// It says that each commit that it holds was made at the start of
+    /// 1970, as the default of a history once did.
+    MadeAtZero,
 }
+
+/// When the planted history's commits under `main` and `v1` were made, in
+/// seconds from the start of 1970.
+pub(super) const MAIN_MADE: i64 = 1_700_000_000;
+
+/// When the planted history's commit under `next` was made.
+pub(super) const NEXT_MADE: i64 = 1_700_003_600;
 
 /// A history in memory that lies in one way.
 pub(super) struct Planted {
@@ -69,7 +79,10 @@ pub(super) fn planted(kept: Kept, lie: Lie) -> Planted {
     let honest = MemoryRevisions::new()
         .with("main", base.clone())
         .with("v1", base)
-        .with("next", tree(Prepared::head(), "r2"));
+        .with("next", tree(Prepared::head(), "r2"))
+        .with_time("main", MAIN_MADE)
+        .with_time("v1", MAIN_MADE)
+        .with_time("next", NEXT_MADE);
     Planted {
         honest: match kept {
             Kept::Whole => honest,
@@ -106,5 +119,16 @@ impl Revisions for Planted {
             }
             (answer, _) => answer,
         }
+    }
+
+    fn commit(&self, name: &str) -> Result<String, TreeError> {
+        self.honest.commit(name)
+    }
+
+    fn made(&self, name: &str) -> Result<i64, TreeError> {
+        if self.lie == Lie::MadeAtZero {
+            return self.honest.commit(name).map(|_| 0);
+        }
+        self.honest.made(name)
     }
 }

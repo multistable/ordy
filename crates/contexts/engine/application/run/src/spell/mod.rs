@@ -12,7 +12,7 @@ mod refused;
 mod tests;
 
 pub use compatible::check;
-pub use impact::{Reaching, impact};
+pub use impact::{Reaching, Written, impact};
 pub use native::{Native, native};
 pub use profile::profile;
 pub use question::{Answered, dependents, reach, why};

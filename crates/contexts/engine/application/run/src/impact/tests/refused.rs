@@ -6,7 +6,7 @@ use ports::{MemoryProjects, MemoryRevisions};
 use super::{SHOP, with};
 use crate::check::tests::{FOLDER, commit, engine, history};
 use crate::engine::{Asked, Engine, Unanswered};
-use crate::impact::Unimpacted;
+use crate::impact::{Asking, Unimpacted};
 use crate::resolve::{Side, Unresolved};
 use crate::spell::impact;
 
@@ -26,7 +26,7 @@ fn a_change_is_refused_as_a_check_is_for_its_folder_and_its_revisions() {
     let engine = |history: &MemoryRevisions| engine(&SHOP, history.clone(), MemoryProjects::new());
     let here = || Asked::at(FOLDER);
     let ask = |asked: Asked, base: Option<&str>| {
-        let refused = engine(&whole).impact(&asked, base, None);
+        let refused = engine(&whole).impact(&asked, &Asking::of(base, None));
         refused.unwrap_err()
     };
 
@@ -34,7 +34,7 @@ fn a_change_is_refused_as_a_check_is_for_its_folder_and_its_revisions() {
     let no_head = ask(here().at_revision("nope"), None);
     let no_base = ask(here(), Some("nope"));
     let orphan = ask(here(), Some("c9"));
-    let none = engine(&undefaulted).impact(&here(), None, None);
+    let none = engine(&undefaulted).impact(&here(), &Asking::of(None, None));
 
     let revision = |side| {
         let unanswered = Unanswered::NoSuchRevision {
@@ -78,7 +78,12 @@ fn a_test_that_is_no_path_or_no_test_is_refused() {
     let removed = super::without(&SHOP, "tests/test_alone.py");
     let engine = engine(&removed, history(&SHOP, &removed), MemoryProjects::new());
     let ask = |test: &str| {
-        let refused = impact(&engine, &Asked::at(FOLDER), None, Some(test), "0.0.1");
+        let refused = impact(
+            &engine,
+            &Asked::at(FOLDER),
+            &Asking::of(None, Some(test)),
+            "0.0.1",
+        );
         let refused = *refused.unwrap_err();
         let details = refused.refusal.details();
         let detail = |key: &str| {
@@ -130,7 +135,7 @@ fn a_test_s_words_are_refused_first_and_a_test_not_there_last() {
     let head = with(&SHOP, "shop/rates.py", "RATE = 2\n");
     let engine = engine(&head, history(&SHOP, &head), MemoryProjects::new());
     let ask = |folder: &str, base: Option<&str>, test: &str| {
-        let refused = engine.impact(&Asked::at(folder), base, Some(test));
+        let refused = engine.impact(&Asked::at(folder), &Asking::of(base, Some(test)));
         refused.unwrap_err()
     };
     let nope = "tests/test_nope.py";

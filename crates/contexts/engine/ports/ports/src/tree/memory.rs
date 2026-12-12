@@ -250,6 +250,9 @@ pub struct MemoryRevisions {
     trees: BTreeMap<String, MemoryTree>,
     /// The parents of each commit, by its id.
     parents: BTreeMap<String, Vec<String>>,
+    /// When each commit was made, by its id, in seconds; `0` where none is
+    /// given.
+    times: BTreeMap<String, i64>,
     /// The commit that each other name stands for.
     names: BTreeMap<String, String>,
     /// Whether the history is cut, as a shallow clone's is.
@@ -281,6 +284,13 @@ impl MemoryRevisions {
         self.trees.insert(name.to_owned(), tree);
         let parents = parents.iter().map(|parent| (*parent).to_owned()).collect();
         self.parents.insert(name.to_owned(), parents);
+        self
+    }
+
+    /// Returns the history with the commit `commit` made at `seconds`.
+    #[must_use]
+    pub fn with_time(mut self, commit: &str, seconds: i64) -> Self {
+        self.times.insert(commit.to_owned(), seconds);
         self
     }
 
@@ -357,6 +367,11 @@ impl Revisions for MemoryRevisions {
         } else {
             Err(self.unnamed(name))
         }
+    }
+
+    fn made(&self, name: &str) -> Result<i64, TreeError> {
+        let commit = self.commit(name)?;
+        Ok(self.times.get(&commit).copied().unwrap_or(0))
     }
 
     fn merge_bases(&self, one: &str, other: &str) -> Result<Vec<String>, TreeError> {

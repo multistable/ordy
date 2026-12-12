@@ -7,8 +7,8 @@ use std::path::Path;
 
 use graph::{BuildError, Builder, Direction, Graph, Head, Snapshot};
 use ports::{
-    Cache, Caches, Entry, Ignoring, NotATree, Parser, Projects, ReadThrough, Revisions, Tree,
-    TreeError, TreePath, WorkingTrees, read_through,
+    Cache, Caches, Entry, Ignoring, NotATree, Parser, Projects, ReadThrough, Recordings,
+    RecordingsError, Revisions, Stamp, Tree, TreeError, TreePath, WorkingTrees, read_through,
 };
 
 use super::asked::Asked;
@@ -17,7 +17,7 @@ use super::port::Engine;
 use crate::build::{self, AsRead, Here, IgnoredAt, Linked, NotRead, Said, Threads};
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
-use crate::impact::{Impacted, Unimpacted};
+use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::profile::Profile;
 use crate::question::{
     self as questions, Chain, Members, Question, Read, Unanswered, Unasked, unanswered,
@@ -43,20 +43,63 @@ pub struct Outside<W, P, J, C> {
 /// The host composes it from the adapters it chooses; a face holds it as
 /// an [`Engine`] and never names it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Building<W, P, J, C> {
+pub struct Building<W, P, J, C, R = NoRecordings> {
     outside: Outside<W, P, J, C>,
+    recordings: R,
+}
+
+/// Reads no recording: what an engine reads recordings through until the
+/// host gives it a reader, each file given as one that no file stands at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoRecordings;
+
+impl Recordings for NoRecordings {
+    fn stamp(&self, _: &Path) -> Option<Stamp> {
+        None
+    }
+
+    fn read(&self, file: &Path) -> Result<impact::Recording, RecordingsError> {
+        Err(RecordingsError::Absent {
+            file: file.to_path_buf(),
+        })
+    }
+
+    fn reader(&self) -> u32 {
+        0
+    }
 }
 
 impl<W, P, J, C> Building<W, P, J, C> {
-    /// Returns the engine that reads the outside through `outside`.
+    /// Returns the engine that reads the outside through `outside`, and no
+    /// recording.
     #[must_use]
     pub const fn new(outside: Outside<W, P, J, C>) -> Self {
-        Self { outside }
+        Self {
+            outside,
+            recordings: NoRecordings,
+        }
+    }
+}
+
+impl<W, P, J, C, R> Building<W, P, J, C, R> {
+    /// Returns the engine that reads a recording of a run through
+    /// `recordings`, and the rest of the outside as this one does.
+    #[must_use]
+    pub fn recorded_by<S>(self, recordings: S) -> Building<W, P, J, C, S> {
+        Building {
+            outside: self.outside,
+            recordings,
+        }
     }
 
     /// Returns what the engine reads the outside through.
     pub(super) const fn outside(&self) -> &Outside<W, P, J, C> {
         &self.outside
+    }
+
+    /// Returns what the engine reads a recording through.
+    pub(super) const fn recordings(&self) -> &R {
+        &self.recordings
     }
 }
 
@@ -185,7 +228,7 @@ fn opened(builder: Builder) -> Result<Snapshot, BuildError> {
     builder.freeze()
 }
 
-impl<W, P, J, C> Building<W, P, J, C>
+impl<W, P, J, C, R> Building<W, P, J, C, R>
 where
     W: WorkingTrees,
     W::Tree: Sync,
@@ -368,7 +411,7 @@ where
     }
 }
 
-impl<W, P, J, C> Engine for Building<W, P, J, C>
+impl<W, P, J, C, R> Engine for Building<W, P, J, C, R>
 where
     W: WorkingTrees + Send + Sync,
     W::Tree: Sync,
@@ -376,6 +419,7 @@ where
     P: Parser + Send + Sync,
     J: Projects + Send + Sync,
     C: Caches + Send + Sync,
+    R: Recordings + Send + Sync,
 {
     fn profile(&self, asked: &Asked) -> Result<Profile, Unanswered> {
         let folder = asked.folder();
@@ -435,12 +479,7 @@ where
         self.judged(asked, base)
     }
 
-    fn impact(
-        &self,
-        asked: &Asked,
-        base: Option<&str>,
-        test: Option<&str>,
-    ) -> Result<Impacted, Unimpacted> {
-        self.impacted(asked, base, test)
+    fn impact(&self, asked: &Asked, asking: &Asking<'_>) -> Result<Impacted, Unimpacted> {
+        self.impacted(asked, asking)
     }
 }

@@ -115,6 +115,15 @@ const OF_A_KEY: &[(&str, &str)] = &[
     ),
 ];
 
+/// The keys of the details of `unwritable_output`.
+const OF_AN_OUTPUT: &[(&str, &str)] = &[
+    (
+        "folder",
+        "The folder that `--out` names, as it was given, cut as a caller's text is.",
+    ),
+    ("why", "What the system said, cut as a caller's text is."),
+];
+
 /// The keys of the details of `unread_change`.
 const OF_A_CHANGE: &[(&str, &str)] = &[
     FOLDER,
@@ -162,6 +171,7 @@ impl Reason {
             Self::InvalidConfiguration => OF_A_CONFIGURATION,
             Self::UnknownKey => OF_A_KEY,
             Self::UnreadChange => OF_A_CHANGE,
+            Self::UnwritableOutput => OF_AN_OUTPUT,
             Self::UnknownCommand
             | Self::UnknownOption
             | Self::UnknownName

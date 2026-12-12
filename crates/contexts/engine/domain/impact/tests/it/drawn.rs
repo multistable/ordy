@@ -8,7 +8,7 @@ use model::graph::{Certainty as Sure, Loads as When};
 use model::impact::{self, Chain as Drawn, End};
 use model::laws::{Case, Outcome, change, check};
 use model::{Hop, Node};
-use ordy_impact::{Chain, Change, Reason, Start, Step, select};
+use ordy_impact::{Chain, Chains, Change, Reason, Start, Step, select};
 
 /// Returns `graph`, a model's, given to a builder and frozen, then opened:
 /// its files, its edges and its edges into external packages, the first part
@@ -126,7 +126,7 @@ fn one_walk_owes_what_two_whole_walks_owe() {
             touched.iter().map(String::as_str),
             any.iter().map(String::as_str),
         );
-        let selection = select(&head, std::slice::from_ref(&asked));
+        let selection = select(&head, std::slice::from_ref(&asked), Chains::Left);
         let expected = impact::owed(&drawn);
 
         let given: Vec<(String, Reason)> = selection
@@ -147,12 +147,13 @@ fn one_walk_owes_what_two_whole_walks_owe() {
         let mut telling = false;
         for (path, why) in &expected {
             let chain = asked.chain(path);
-            let steps = |chain: &Chain| -> Vec<Told> {
+            let steps = |chain: &Chain| -> Option<Vec<Told>> {
                 let steps = chain.steps.iter();
                 steps
                     .map(|step| match step {
-                        Step::Base(edge) => told(&base, *edge),
-                        Step::Head(edge) => told(&head, *edge),
+                        Step::Base(edge) => Some(told(&base, *edge)),
+                        Step::Head(edge) => Some(told(&head, *edge)),
+                        Step::Recorded { .. } => None,
                     })
                     .collect()
             };
@@ -166,7 +167,7 @@ fn one_walk_owes_what_two_whole_walks_owe() {
                         hops: chain.steps.len(),
                         start: chain.start.clone(),
                     };
-                    steps(chain) == hops && said == reason(model)
+                    steps(chain) == Some(hops) && said == reason(model)
                 }
                 (impact::Reason::Changed, Some(_)) | (impact::Reason::Reached(_), None) => false,
             };

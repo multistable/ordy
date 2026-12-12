@@ -13,7 +13,9 @@ mod touched;
 #[cfg(test)]
 mod tests;
 
-pub use answer::{Cause, End, Ground, Impacted, Owed, Owing, Sought, Unimpacted};
+pub use answer::{
+    Asking, Cause, End, Ground, Impacted, Link, Owed, Owing, Sought, Unimpacted, Unrecorded,
+};
 pub(crate) use asked::path;
-pub(crate) use joined::{Against, impacted};
-pub(crate) use touched::touched;
+pub(crate) use joined::{Against, Given, impacted};
+pub(crate) use touched::{touched, touches};

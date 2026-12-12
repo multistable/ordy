@@ -9,14 +9,14 @@ use serde_json::json;
 
 use crate::Command;
 use crate::check::args::{self, AT, BASE};
-use crate::impact::run::TEST;
+use crate::impact::run::{OUT, RECORDING, TEST};
 use crate::line::ECHO;
 
 /// The path of the leaf in the tree.
 pub(crate) const PATH: &str = "impact";
 
-/// The command lines that the leaf states will be refused, each with its reason: of the folders and the histories that `check`'s lines name; `tag:core`, a prefix that this version keeps for a later one; `nope.py`, at which no test stands; `--test` with no path; `--nope`, an option that the leaf does not take; `ORDY_OUTPUT=loud`, a value that the variable does not take; and the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, which is no text.
-const REFUSING: [(Reason, &str); 19] = [
+/// The command lines that the leaf states will be refused, each with its reason: of the folders and the histories that `check`'s lines name; `tag:core`, a prefix that this version keeps for a later one; `nope.py`, at which no test stands; `--test` with no path; `--nope`, an option that the leaf does not take; `ORDY_OUTPUT=loud`, a value that the variable does not take; the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, which is no text; and `/dev/null`, which is no folder and cannot be made one.
+const REFUSING: [(Reason, &str); 20] = [
     (Reason::InvalidSelector, "ordy impact --test tag:core"),
     (Reason::UnknownFolder, "ordy impact nope"),
     (Reason::NoRepository, "ordy impact /tmp"),
@@ -45,6 +45,10 @@ const REFUSING: [(Reason, &str); 19] = [
     (Reason::UnknownOption, "ordy impact --nope"),
     (Reason::InvalidSetting, "ORDY_OUTPUT=loud ordy impact"),
     (Reason::InvalidWord, "ordy impact $'a\\xff'"),
+    (
+        Reason::UnwritableOutput,
+        "ordy impact --base HEAD~1 --out /dev/null",
+    ),
 ];
 
 /// Returns the leaf `impact` as a command of a tree, which asks `engine`.
@@ -70,7 +74,17 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
                 "maxLength": ECHO + 1
             },
             "test": {
-                "description": "The path of one test, from the top: the answer then names that test alone, with the chain that says why the change reaches it.",
+                "description": "The path of one test, from the top: the answer then names that test alone, with the chain that says why the change owes it.",
+                "type": "string",
+                "maxLength": ECHO + 1
+            },
+            "recording": {
+                "description": "The file of a recording of a run of the suite, `recording.v0`: where it is whole and fresh, what it shows that a test uses joins the walk, and the decision may be narrowed; where it is not, that is a ground, and nothing is refused.",
+                "type": "string",
+                "maxLength": ECHO + 1
+            },
+            "out": {
+                "description": "A folder to write `decision.json`, the whole decision with each test's chain, and `tests.txt`, the tests to run, in; made where none stands.",
                 "type": "string",
                 "maxLength": ECHO + 1
             }
@@ -79,22 +93,23 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
     });
     let leaf = Leaf {
         path: PATH.to_owned(),
-        description: "Say which tests a change can reach, each with the chain that says why, which files pull the most tests, and which changed files no test reaches; every test is still to run, since no recording of a run is read to show what a test uses besides the modules that it loads.".to_owned(),
-        template: "ordy impact [<folder>] [--base <revision>] [--at <revision>] [--test <path>]".to_owned(),
+        description: "Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks.".to_owned(),
+        template: "ordy impact [<folder>] [--base <revision>] [--at <revision>] [--recording <file>] [--test <path>] [--out <folder>]".to_owned(),
         parameters: serde_json::from_value(parameters).unwrap_or_default(),
         result: serde_json::from_value(impact_schema()).unwrap_or_default(),
         examples: vec![
             "ordy impact --base HEAD~1".to_owned(),
             "ordy impact --base HEAD~1 --test test_app.py".to_owned(),
+            "ordy impact --base HEAD~1 --recording run.jsonl".to_owned(),
         ],
-        effect: Effect::Read,
+        effect: Effect::Write,
         errors: REFUSING.iter().map(|(reason, _)| *reason).collect(),
     };
     REFUSING.iter().fold(
         Command::asking(leaf, args::resolve, move |asking, args| {
             super::run::run(engine.as_ref(), asking, args)
         })
-        .taking(&[BASE, AT, TEST]),
+        .taking(&[BASE, AT, RECORDING, TEST, OUT]),
         |command, (reason, line)| command.refusing(*reason, line),
     )
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The planted faults that compare nothing or the wrong thing: an empty side, no decision in common, a file cut or missing, a decision the oracle could not make, the sides swapped, and other recordings; each a failed comparer, exit `2`.
+//! The planted faults that compare nothing or the wrong thing: an empty side, no decision in common, a file cut or missing, a decision the oracle could not make, the sides swapped, other recordings, and a decision of a working tree; each a failed comparer, exit `2`.
 
 use serde_json::json;
 
@@ -224,6 +224,41 @@ fn sides_given_other_recordings_give_no_outcome() {
         assert_eq!(
             (ran.out.len(), ran.err, ran.exit),
             (0, vec![line.to_owned()], 2),
+            "{line}"
+        );
+    }
+}
+
+/// A decision that a side made of the working tree over its commit is never compared as the commit's, and gives no outcome.
+///
+/// Scenario: the members are two runs: the records' `b2 c2` says `working`, `true`; and the oracle's `b4 c4` does.
+///
+/// Expected behavior:
+/// - each prints nothing on standard output, and exits `2`;
+/// - standard error names the decision, and that a decision of a working tree is never compared as a commit's.
+#[test]
+fn a_decision_of_a_working_tree_gives_no_outcome() {
+    let working = |index: usize| changed(index, |decision| decision["working"] = json!(true));
+    let line = |change: &str| {
+        format!(
+            "error: {change}: a side decided the working tree over the commit, and a decision of a working tree is never compared as a commit's."
+        )
+    };
+    let runs = [
+        (
+            compared(&oracle(&store()), &records(&working(1)), None),
+            line("b2 c2"),
+        ),
+        (
+            compared(&oracle(&working(3)), &records(&store()), None),
+            line("b4 c4"),
+        ),
+    ];
+
+    for (ran, line) in runs {
+        assert_eq!(
+            (ran.out.len(), ran.err, ran.exit),
+            (0, vec![line.clone()], 2),
             "{line}"
         );
     }

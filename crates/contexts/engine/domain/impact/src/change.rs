@@ -7,6 +7,8 @@ use std::num::NonZeroU32;
 use graph::{Alignment, Base, Certainty, FileId, Graph, Head, Loads, Role};
 
 use crate::owed::Step;
+use crate::recording::Recording;
+use crate::seen::{Seen, Touches};
 
 /// One change against one base: the base's graph aligned with the head's,
 /// and what the change does to the files of the two.
@@ -26,6 +28,10 @@ pub struct Change<'a, 'base, 'head> {
     /// that keeps the same line as the edge that differs (2.32 of
     /// `docs/spec/graph.md`).
     pub(crate) differing: BTreeMap<FileId<Base>, Option<Step>>,
+    /// Every path that the change touches, of every kind of file.
+    pub(crate) touches: Touches,
+    /// What a recording shows of the change, where one is given.
+    pub(crate) seen: Option<Seen>,
 }
 
 /// The graph that alone holds an edge that differs.
@@ -78,7 +84,23 @@ impl<'a, 'base, 'head> Change<'a, 'base, 'head> {
             touched,
             loads_any,
             differing,
+            touches: Touches::default(),
+            seen: None,
         }
+    }
+
+    /// Returns the change with every path that it touches, `touches`, of
+    /// every kind of file, and what `recording` shows of it, where one is
+    /// given: the uses that the change touches, joined to the walk as edges
+    /// of the mechanism `recorded` (section 6 of `docs/spec/impact.md`).
+    #[must_use]
+    pub fn recorded(mut self, touches: Touches, recording: Option<&Recording>) -> Self {
+        if let Some(recording) = recording {
+            let (base, head) = (self.aligned.base(), self.aligned.head());
+            self.seen = Some(Seen::of(recording, &touches, (&base, &head)));
+        }
+        self.touches = touches;
+        self
     }
 
     /// Returns the base's graph, whose edges a chain's steps are, save one
@@ -257,6 +279,13 @@ fn read<'g, R: Role>(
         .map(|(path, line)| (path, Some(line)))
         .into_iter()
         .collect()
+}
+
+/// Returns the suite of `head`: the path of each of its test modules, in
+/// the order of the paths (2.63 of `docs/spec/graph.md`).
+#[must_use]
+pub fn suite(head: &Graph<'_, Head>) -> Vec<String> {
+    tests(head).map(|(_, path)| path.to_owned()).collect()
 }
 
 /// Returns the test modules of `head`, each with its path, in the order of

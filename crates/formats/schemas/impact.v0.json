@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "impact.v0",
   "title": "Impact",
-  "description": "What `impact` returns: what wrote it, the head and the base of the change, why every test is to run, how many tests the head holds and how many the change can reach, those tests with why, the files that pull them, and the changed files that no test reaches. Version 0.",
+  "description": "What `impact` returns: what wrote it, the head and the base of the change, the recording read, whether the decision is narrowed or everything and why every test is to run where it is everything, how many tests the head holds and how many the change owes, those tests with why, the files that pull them, and the changed files that no test reaches. Version 0.",
   "type": "object",
   "properties": {
     "format_version": {
@@ -52,13 +52,36 @@
         "shallow"
       ]
     },
+    "recording": {
+      "description": "The recording given, where it reads, fresh or not: the name that its maker gives it, the commit at which the suite ran, as it names it, and, where it explains the change, how many loads that it shows, of a file of the graph by a test or a folder, no static edge from that actor explains, which widens nothing.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unmodelled": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "commit"
+      ]
+    },
     "decision": {
       "enum": [
+        "narrowed",
         "everything"
       ]
     },
     "grounds": {
-      "description": "Each ground on which the decision is `everything`, one at least where it is.",
+      "description": "Each ground on which the decision is `everything`, one at least where it is, and none where it is `narrowed`.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/Ground"
@@ -212,6 +235,13 @@
       }
     }
   },
+  "else": {
+    "properties": {
+      "grounds": {
+        "maxItems": 0
+      }
+    }
+  },
   "$defs": {
     "Ground": {
       "description": "A ground on which the decision is everything: its word, a sentence for a person, what would remove it, and the files that it is about, where it is about files.",
@@ -219,7 +249,11 @@
       "properties": {
         "by": {
           "enum": [
+            "input",
             "unparsed",
+            "unread",
+            "recorded",
+            "ceiling",
             "unrecorded"
           ]
         },
@@ -268,7 +302,7 @@
       ]
     },
     "Test": {
-      "description": "A test that the change owes: its path, whether the change touches it or it reaches a file by a chain, and the same in a sentence. A test that is reached holds whether each hop of its chain is certain, the file that the chain ends at and how many hops it has, and, where it was asked about, the chain.",
+      "description": "A test that the change owes: its path, whether the change touches it, it reaches a path by a chain, of a graph's edges or with a use that a recording shows, or the recording read does not name it, and the same in a sentence. A test that is reached or recorded holds whether each hop of its chain is certain, the path that the chain ends at and how many hops it has, and, where it was asked about, the chain.",
       "type": "object",
       "properties": {
         "path": {
@@ -278,7 +312,9 @@
         "by": {
           "enum": [
             "changed",
-            "reached"
+            "reached",
+            "recorded",
+            "unrecorded"
           ]
         },
         "certainty": {
@@ -313,7 +349,7 @@
       ]
     },
     "Hop": {
-      "description": "One edge of a chain: the file it leaves and its line, the file or package it reaches, its certainty, its hop word where its edge has one, as every edge of a graph does, and its mechanism.",
+      "description": "One hop of a chain: the file it leaves and its line, the file, package or path it reaches, its certainty, its hop word where its edge has one, as every edge of a graph does and a use that a recording shows does not, and its mechanism, `recorded` for such a use.",
       "type": "object",
       "properties": {
         "file": {

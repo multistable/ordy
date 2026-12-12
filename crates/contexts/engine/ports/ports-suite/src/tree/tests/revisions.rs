@@ -3,9 +3,9 @@
 //! holds the suite's base as the revision `r1` under the names `main` and
 //! `v1`, and its head as `r2` under `next`.
 
-use super::history::{Kept, Lie, planted};
+use super::history::{Kept, Lie, MAIN_MADE, NEXT_MADE, planted};
 use crate::tree::{
-    Prepared, assert_gives, assert_is_cut, assert_knows_no, assert_names_one_revision,
+    Prepared, assert_dates, assert_gives, assert_is_cut, assert_knows_no, assert_names_one_revision,
 };
 
 /// A history that gives a tree for a name that it does not hold fails the check of a name that is not there.
@@ -197,4 +197,29 @@ fn a_history_whose_names_of_one_revision_give_other_bytes_fails_the_check_of_the
         &["main", "v1"],
         "next",
     );
+}
+
+/// An honest history says when each commit was made, by a name and by its id, and refuses a name that it does not hold.
+///
+/// Scenario: a whole history with no lie, whose commits under `main` and `next` were made an hour apart, is held to those times and to `nope`, which it does not hold.
+///
+/// Expected behavior:
+/// - the check passes.
+#[test]
+fn an_honest_history_says_when_each_commit_was_made() {
+    let dated = [("main", MAIN_MADE), ("next", NEXT_MADE)];
+    assert_dates(&planted(Kept::Whole, Lie::None), &dated, "nope");
+}
+
+/// A history that says that every commit was made at the start of 1970 fails the check of when each was made.
+///
+/// Scenario: a history that answers when any commit that it holds was made with 0 is held to the times of `main` and `next`.
+///
+/// Expected behavior:
+/// - the check panics at when `main` was made.
+#[test]
+#[should_panic(expected = "when main was made")]
+fn a_history_that_dates_every_commit_at_zero_fails_the_check() {
+    let dated = [("main", MAIN_MADE), ("next", NEXT_MADE)];
+    assert_dates(&planted(Kept::Whole, Lie::MadeAtZero), &dated, "nope");
 }

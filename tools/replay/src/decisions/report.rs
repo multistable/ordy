@@ -112,6 +112,14 @@ pub fn failed(failure: &Failure) -> Vec<String> {
                 )
             })
             .collect(),
+        Failure::Working(each) => each
+            .iter()
+            .map(|change| {
+                format!(
+                    "error: {change}: a side decided the working tree over the commit, and a decision of a working tree is never compared as a commit's."
+                )
+            })
+            .collect(),
         Failure::NothingCompared => vec![
             "error: no decision of the oracle's is answered by a record, so nothing is compared."
                 .to_owned(),

@@ -15,12 +15,14 @@ pub(super) fn example() -> Decision {
         producer: "ordy 0.1.0".to_owned(),
         base: "c1".to_owned(),
         commit: "c2".to_owned(),
+        working: false,
         changed: vec!["shop/rates.py".to_owned(), "uv.lock".to_owned()],
         recording: Some("r7".to_owned()),
         decided: Decided::Narrowed(vec![Tested {
             path: "tests/test_rates.py".to_owned(),
             by: TestedBy::Reached,
             says: "`tests/test_rates.py` may reach `shop/rates.py`.".to_owned(),
+            chain: None,
         }]),
     }
 }
@@ -31,18 +33,24 @@ pub(super) fn everything() -> Decision {
         producer: "ordy 0.1.0".to_owned(),
         base: "c1".to_owned(),
         commit: "c3".to_owned(),
+        working: false,
         changed: vec!["uv.lock".to_owned()],
         recording: None,
-        decided: Decided::Everything(vec![
-            Unnarrowed {
-                by: UnnarrowedBy::Input,
-                says: "`uv.lock` is an input of every test.".to_owned(),
-            },
-            Unnarrowed {
-                by: UnnarrowedBy::Unrecorded,
-                says: "No recording was given.".to_owned(),
-            },
-        ]),
+        decided: Decided::Everything {
+            at_least: None,
+            grounds: vec![
+                Unnarrowed {
+                    by: UnnarrowedBy::Input,
+                    says: "`uv.lock` is an input of every test.".to_owned(),
+                    paths: Vec::new(),
+                },
+                Unnarrowed {
+                    by: UnnarrowedBy::Unrecorded,
+                    says: "No recording was given.".to_owned(),
+                    paths: Vec::new(),
+                },
+            ],
+        },
     }
 }
 

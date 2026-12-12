@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a change owes, through the crate's public surface: `drawn.rs` holds it equal to the reference model's two whole walks on changes drawn from seeds; `ends.rs` each end of a chain and what of two bases is said, on graphs written by hand; `recording.rs` a recording asked by path.
+//! What a change owes, through the crate's public surface: `drawn.rs` holds it equal to the reference model's two whole walks on changes drawn from seeds; `ends.rs` each end of a chain and what of two bases is said, on graphs written by hand; `recorded.rs` the tests that a recording owes, and `joined.rs` what it joins past a touched file's uses, with `asked.rs` what both ask; `grounds.rs` the default inputs, the ceiling and freshness; `recording.rs` a recording asked by path.
 
+mod asked;
 mod drawn;
 mod ends;
+mod grounds;
+mod joined;
+mod recorded;
 mod recording;

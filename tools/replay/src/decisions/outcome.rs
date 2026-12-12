@@ -125,6 +125,8 @@ pub enum Failure {
     Unmade(Vec<(Change, String)>),
     /// The two sides were given other recordings at these decisions, in the order of their changes: they answer other questions.
     Recordings(Vec<Recordings>),
+    /// A side decided the working tree over the commit at these decisions, in the order of their changes: the commit names no head that the other side read.
+    Working(Vec<Change>),
     /// No decision of the oracle's is answered by a record, so nothing is compared.
     NothingCompared,
 }

@@ -23,6 +23,7 @@ cache-disk.workspace = true
 cli.workspace = true
 parse-ruff.workspace = true
 project-files.workspace = true
+recordings-files.workspace = true
 run.workspace = true
 tree-git.workspace = true
 

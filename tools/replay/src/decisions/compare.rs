@@ -212,7 +212,8 @@ fn by_path<'p>(tests: impl Iterator<Item = &'p usize>, paths: &'p Paths) -> Vec<
 ///
 /// A [`Failure`], whose exit is `2`, where the oracle could not make a
 /// decision; else where the sides were given other recordings at a
-/// decision that both answer; else where no decision of the oracle's is
+/// decision that both answer; else where a side decided a working tree at
+/// such a decision; else where no decision of the oracle's is
 /// answered by a record.
 pub fn compare(
     oracle: &Oracle,
@@ -239,6 +240,14 @@ pub fn compare(
         .collect();
     if !recordings.is_empty() {
         return Err(Failure::Recordings(recordings));
+    }
+    let working: Vec<Change> = both
+        .iter()
+        .filter(|(_, (oracle, records))| oracle.working || records.working)
+        .map(|(change, _)| (*change).clone())
+        .collect();
+    if !working.is_empty() {
+        return Err(Failure::Working(working));
     }
     if both.is_empty() {
         return Err(Failure::NothingCompared);
