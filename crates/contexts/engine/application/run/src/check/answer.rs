@@ -203,8 +203,11 @@ pub enum Unjudged {
     UnknownKey {
         /// The file, by its path from the top.
         file: String,
-        /// The first key, in the file's order.
+        /// The first such key, in the file's order, by its path under the
+        /// configuration's table.
         key: String,
+        /// The key that this version knows nearest to it, by the same path.
+        nearest: String,
     },
     /// A file that the change adds or changes, and that a held rule could
     /// judge, is not read whole.

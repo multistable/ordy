@@ -326,6 +326,7 @@ pub(crate) fn unreadable() -> Vec<(Asked, Unjudged)> {
             Unjudged::UnknownKey {
                 file: "ordy.toml".to_owned(),
                 key: "rules".to_owned(),
+                nearest: "impact".to_owned(),
             },
         ),
         (

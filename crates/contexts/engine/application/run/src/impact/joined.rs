@@ -114,6 +114,28 @@ pub(crate) struct Policed<'a> {
     pub(crate) moved: Option<&'a str>,
 }
 
+/// Returns the tests chosen among, every test of `head` where the change
+/// moves the policy, `moved` naming its file, else those of the policy's
+/// suite; and what `policy` adds to the change against `bases`, read
+/// against each changed path that is text, since no policy names a path
+/// that is none.
+fn stage(
+    head: &Graph<'_, Head>,
+    bases: &[Against<'_, '_>],
+    (policy, moved): (&Policy, Option<&str>),
+) -> (BTreeSet<String>, Staged) {
+    let suite = match moved {
+        Some(_) => impact::suite(head).into_iter().collect(),
+        None => policy.suite_of(head),
+    };
+    let spelt: BTreeSet<String> = bases
+        .iter()
+        .flat_map(|(_, _, touches)| touches.paths().map(|(path, _)| path.to_owned()))
+        .collect();
+    let staged = policy.staged(head, &spelt, &suite);
+    (suite, staged)
+}
+
 /// Returns every path that the change touches against any of `bases`, of
 /// every kind of file, a path that is no text as the tree writes it.
 fn changed(bases: &[Against<'_, '_>]) -> BTreeSet<String> {
@@ -157,7 +179,9 @@ fn inputs(changed: &BTreeSet<&str>, policed: Policed<'_>) -> Vec<(String, Input)
 /// page: the inputs that the change touches against any of `bases`, as
 /// [`inputs`] reads them; the files of `unread` that it touches, those that
 /// the head does not read whole; the paths that `selection` finds nothing
-/// explains, the inputs apart; those that the run as a whole used; the
+/// explains, and those of a group that the policy declines and that no
+/// entry of it holds, Python files among them, the inputs apart; those
+/// that the run as a whole used; the
 /// ceiling, the policy's share or one half, where the tests owed pass it;
 /// and why no recording is read, where none is.
 fn grounds(
@@ -177,12 +201,19 @@ fn grounds(
     let changed: BTreeSet<&str> = changed.iter().map(String::as_str).collect();
     let inputs = inputs(&changed, policed);
     let held: BTreeSet<&str> = inputs.iter().map(|(path, _)| path.as_str()).collect();
-    let paths: Vec<String> = selection
+    let declined = changed.iter().filter(|path| {
+        let group = impact::group(path).filter(|group| policed.policy.declines(*group));
+        group.is_some() && !policed.staged.explained.contains(**path)
+    });
+    let paths: BTreeSet<String> = selection
         .unexplained
         .iter()
-        .filter(|path| !held.contains(path.as_str()))
-        .cloned()
+        .map(String::as_str)
+        .chain(declined.copied())
+        .filter(|path| !held.contains(path))
+        .map(str::to_owned)
         .collect();
+    let paths: Vec<String> = paths.into_iter().collect();
     let mut grounds = Vec::new();
     grounds.extend((!inputs.is_empty()).then_some(Ground::Input { paths: inputs }));
     grounds.extend((!files.is_empty()).then_some(Ground::Unparsed { files }));
@@ -191,7 +222,7 @@ fn grounds(
     grounds.extend((!ran.is_empty()).then_some(Ground::Recorded { paths: ran }));
     let ceiling = policed.policy.ceiling.unwrap_or(impact::CEILING);
     let passed = passes(selection.tests.len(), selection.suite, ceiling);
-    grounds.extend(passed.then_some(Ground::Ceiling));
+    grounds.extend(passed.then_some(Ground::Ceiling { share: ceiling }));
     grounds.extend(recorded.cloned().map(Ground::Unrecorded));
     grounds
 }
@@ -270,8 +301,7 @@ pub(crate) fn impacted(
         .collect();
     let chains = if chained { Chains::Kept } else { Chains::Left };
     let every = changed(bases);
-    let staged = policy.staged(head, &every);
-    let suite = policy.suite_of(head);
+    let (suite, staged) = stage(head, bases, (policy, moved));
     let selection = select(head, &changes, chains)
         .staged(&staged)
         .chosen(&suite);

@@ -122,7 +122,7 @@ pub fn impact_schema() -> Value {
                 "items": { "$ref": "#/$defs/Ground" }
             },
             "suite": {
-                "description": "How many tests the suite holds, which in this version are the head's test modules, and how many of them the change owes, for any reason.",
+                "description": "How many tests the suite holds, the head's test modules or those of them that the repository's policy chooses among, and how many of them the change owes, for any reason.",
                 "type": "object",
                 "properties": { "total": whole(), "owed": whole() },
                 "required": ["total", "owed"]

@@ -113,7 +113,10 @@ pub enum Ground {
         paths: Vec<String>,
     },
     /// The tests owed pass the ceiling's share of the suite.
-    Ceiling,
+    Ceiling {
+        /// The share, as a fraction: one half, or the policy's.
+        share: (usize, usize),
+    },
     /// No fresh recording of a whole run is read, as this says why.
     Unrecorded(Unrecorded),
 }
@@ -159,6 +162,8 @@ pub enum Unrecorded {
         base: String,
         /// How many whole hours after the recording's commit it was made.
         hours: i64,
+        /// How many hours a recording stays fresh: 72, or the policy's.
+        bound: i64,
     },
 }
 

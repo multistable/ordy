@@ -186,6 +186,7 @@ fn a_fresh_whole_recording_narrows_and_each_reason_that_one_is_not_read_is_a_gro
         Unrecorded::Stale {
             base: "c1".to_owned(),
             hours: 73,
+            bound: 72,
         },
         Unrecorded::Part,
         Unrecorded::NoAncestor {
@@ -379,6 +380,7 @@ fn a_recording_that_reads_is_named_whatever_its_freshness_and_its_commit_is_a_fu
     let stale_why = Unrecorded::Stale {
         base: "c1".to_owned(),
         hours: 73,
+        bound: 72,
     };
     assert_eq!(named(stale), (read("c0"), Some(stale_why)));
     assert_eq!(named(part), (read("c0"), Some(Unrecorded::Part)));

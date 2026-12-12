@@ -106,6 +106,7 @@ fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
     let unknown = |file: &str, key: &str| Unjudged::UnknownKey {
         file: file.to_owned(),
         key: key.to_owned(),
+        nearest: "impact".to_owned(),
     };
     assert_eq!(
         read(judged(&both)),
@@ -127,22 +128,16 @@ fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
     );
 }
 
-/// A configuration that holds the table `impact`, the policy of selection, is read by the check, which judges nothing by it; a key beside it is still refused.
+/// A configuration that holds the table `impact`, the policy of selection, is read by the check; a key beside it is still refused, the nearest known key named.
 ///
-/// Scenario: an `ordy.toml` whose one key is `impact`; then one whose keys are `impact` and `rules`, in that order.
+/// Scenario: an `ordy.toml` whose one key is `impact`; then one whose keys are `rules` and `impact`, in that order.
 ///
 /// Expected behavior:
 /// - the first is read as `ordy.toml`, and the two default rules are judged;
-/// - the second is refused as an unknown key `rules`.
+/// - the second is refused as an unknown key `rules`, the nearest known key `impact`.
 #[test]
 fn the_policy_s_table_is_read_and_a_key_beside_it_is_still_refused() {
-    let (own, beside) = (
-        "[impact]
-",
-        "[impact]
-rules = 1
-",
-    );
+    let (own, beside) = ("[impact]\n", "rules = 1\n[impact]\n");
     let read_by = |bytes: &str, keys: &[&str]| {
         let keys = keys.iter().map(|key| (*key).to_owned()).collect();
         projects(bytes, Ok(Some(keys))).with_keys(
@@ -154,7 +149,7 @@ rules = 1
     let policed = with(&[("ordy.toml", own)], read_by(own, &["impact"]));
     let keyed = with(
         &[("ordy.toml", beside)],
-        read_by(beside, &["impact", "rules"]),
+        read_by(beside, &["rules", "impact"]),
     );
 
     let judged_policed = judged(&policed);
@@ -176,8 +171,51 @@ rules = 1
         Err(Unjudged::UnknownKey {
             file: "ordy.toml".to_owned(),
             key: "rules".to_owned(),
+            nearest: "impact".to_owned(),
         })
     );
+}
+
+/// The check reads the policy as `impact` does: a suite or an `owes` whose `tests` names no test of the head is a finding of the declarations, which refuses it.
+///
+/// Scenario: an `ordy.toml` whose policy's `owes` names `//tests/nope.py`; then one whose suite does.
+///
+/// Expected behavior:
+/// - each is refused as an invalid configuration of `ordy.toml`, saying which key names no test.
+#[test]
+fn a_policy_that_names_no_test_refuses_the_check() {
+    let own = "[impact]\n";
+    let policed = |table: ports::Tool| {
+        let keys = table.keys().cloned().collect();
+        let given = projects(own, Ok(Some(vec!["impact".to_owned()])))
+            .with_keys(own.as_bytes(), &["impact"], Ok(Some(keys)))
+            .with_table(own.as_bytes(), &["impact"], table);
+        read(judged(&with(&[("ordy.toml", own)], given)))
+    };
+    let text = |text: &str| ports::Value::Text(text.to_owned());
+    let entry = std::collections::BTreeMap::from([
+        ("tests".to_owned(), text("//tests/nope.py")),
+        ("why".to_owned(), text("It was removed.")),
+    ]);
+    let owes = std::collections::BTreeMap::from([(
+        "owes".to_owned(),
+        ports::Value::List(vec![ports::Value::Table(entry)]),
+    )]);
+    let suite = std::collections::BTreeMap::from([("suite".to_owned(), text("//tests/nope.py"))]);
+
+    let (owing, chosen) = (policed(owes), policed(suite));
+
+    let invalid = |why: &str| {
+        Err(Unjudged::InvalidConfiguration {
+            file: "ordy.toml".to_owned(),
+            why: why.to_owned(),
+        })
+    };
+    assert_eq!(
+        owing,
+        invalid("`impact.owes[1].tests` names no test of the head")
+    );
+    assert_eq!(chosen, invalid("`impact.suite` names no test of the head"));
 }
 
 /// The settings that the links of the top's tests lead to.

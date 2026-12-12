@@ -7,6 +7,8 @@ use graph::{Graph, Head, Selector};
 use impact::{Declared, Group, Owes, Paths, Policy, Stand, StandsFor};
 use ports::{Tool, Value};
 
+use spelling::distance;
+
 use crate::check::Unjudged;
 use crate::question::strict;
 
@@ -23,14 +25,80 @@ const KEYS: [&str; 9] = [
     "inert",
 ];
 
-/// What reads a policy: the configuration's file, the empty graph that a
-/// selector naming the member in hand is refused on, and the key that
-/// holds what is read.
+/// The keys of an entry of each list of the table `impact`.
+const ENTRIES: [(&str, &[&str]); 4] = [
+    ("everything", &["change", "why"]),
+    ("owes", &["change", "tests", "why"]),
+    ("stands_for", &["change", "as", "up", "why"]),
+    ("inert", &["change", "why"]),
+];
+
+/// The longest that `fresh_for` may state, in seconds: 72 hours, which a
+/// policy may shorten and never lengthen.
+const LONGEST: i64 = impact::FRESH_FOR;
+
+/// What reads a policy: the configuration's file, and the empty graph that
+/// a selector naming the member in hand is refused on.
 struct Reading<'a> {
     /// The configuration's file, by its path from the top.
     file: &'a str,
     /// A graph of nothing.
     empty: &'a Graph<'a, Head>,
+}
+
+/// Returns the keys that the key at `path`, a path beneath the table
+/// `impact` as [`ports::Projects::paths`] writes one, may be, where they
+/// are known: the table's own for a key of it, and an entry's for a key of
+/// an entry of a list; none for a key deeper, whose value is refused as
+/// its key's.
+fn known(path: &str) -> Option<&'static [&'static str]> {
+    let Some((above, _)) = path.rsplit_once('.') else {
+        return Some(&KEYS);
+    };
+    let (list, place) = above.split_once('[')?;
+    let counted = place
+        .strip_suffix(']')?
+        .bytes()
+        .all(|byte| byte.is_ascii_digit());
+    let keys = ENTRIES.iter().find(|(name, _)| *name == list)?.1;
+    counted.then_some(keys)
+}
+
+/// Returns the refusal of the first key of `paths`, the keys beneath the
+/// table `impact` in the order that they come in, that this version does
+/// not know, with the known key nearest to it, where one is.
+///
+/// # Errors
+///
+/// [`Unjudged::UnknownKey`], at that key.
+fn closed(file: &str, paths: &[String]) -> Result<(), Unjudged> {
+    for path in paths {
+        let Some(keys) = known(path) else {
+            continue;
+        };
+        let name = path
+            .rsplit_once('.')
+            .map_or(path.as_str(), |(_, name)| name);
+        if keys.contains(&name) {
+            continue;
+        }
+        let nearest = keys
+            .iter()
+            .min_by_key(|key| distance(name, key))
+            .map_or_else(String::new, |key| {
+                let above = path.rsplit_once('.').map(|(above, _)| above);
+                above.map_or_else(
+                    || format!("impact.{key}"),
+                    |above| format!("impact.{above}.{key}"),
+                )
+            });
+        return Err(Unjudged::UnknownKey {
+            file: file.to_owned(),
+            key: format!("impact.{path}"),
+            nearest,
+        });
+    }
+    Ok(())
 }
 
 impl Reading<'_> {
@@ -39,18 +107,6 @@ impl Reading<'_> {
         Unjudged::InvalidConfiguration {
             file: self.file.to_owned(),
             why: format!("`{key}` {why}"),
-        }
-    }
-
-    /// Returns the refusal of the first of `table`'s keys, in the order of
-    /// their names, that `known` does not hold, named under `at`.
-    fn closed(&self, at: &str, table: &Tool, known: &[&str]) -> Result<(), Unjudged> {
-        match table.keys().find(|key| !known.contains(&key.as_str())) {
-            Some(key) => Err(Unjudged::UnknownKey {
-                file: self.file.to_owned(),
-                key: format!("{at}.{key}"),
-            }),
-            None => Ok(()),
         }
     }
 
@@ -145,13 +201,13 @@ impl Reading<'_> {
     /// Returns the `why` of the entry `table`, which every entry holds.
     fn why(&self, table: &Tool, at: &str) -> Result<String, Unjudged> {
         self.text(table, at, "why")?
+            .filter(|why| !why.trim().is_empty())
             .map(str::to_owned)
             .ok_or_else(|| self.invalid(at, "holds no `why`, which every entry gives"))
     }
 
     /// Returns an entry that holds some changed paths, with why.
     fn declared(&self, table: &Tool, at: &str) -> Result<Declared, Unjudged> {
-        self.closed(at, table, &["change", "why"])?;
         let change = self
             .paths(table, at)?
             .ok_or_else(|| self.invalid(at, "holds no `change`"))?;
@@ -163,7 +219,6 @@ impl Reading<'_> {
 
     /// Returns an entry of `owes`.
     fn owes(&self, table: &Tool, at: &str) -> Result<Owes, Unjudged> {
-        self.closed(at, table, &["change", "tests", "why"])?;
         let tests = self
             .selector(table, at, "tests")?
             .ok_or_else(|| self.invalid(at, "holds no `tests`"))?;
@@ -176,7 +231,6 @@ impl Reading<'_> {
 
     /// Returns an entry of `stands_for`.
     fn stands_for(&self, table: &Tool, at: &str) -> Result<StandsFor, Unjudged> {
-        self.closed(at, table, &["change", "as", "up", "why"])?;
         let change = self
             .paths(table, at)?
             .ok_or_else(|| self.invalid(at, "holds no `change`"))?;
@@ -209,66 +263,97 @@ impl Reading<'_> {
     }
 }
 
-/// Returns the share that `written`, a number as TOML writes it, states:
-/// from 0 to 1, as a fraction.
+/// The finest share that a ceiling is read to: a billionth.
+const FINEST: u64 = 1_000_000_000;
+
+/// Returns the share that `written`, a number as TOML writes it, a whole
+/// one or one with a fraction or an exponent, states: from 0 to one half,
+/// as a fraction in its lowest terms, read to the nearest billionth.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the share is from 0 to one half, so a billion times it, rounded, is a whole number from 0 to half a billion"
+)]
 fn share(written: &str) -> Option<(usize, usize)> {
-    let (whole, part) = written.split_once('.').unwrap_or((written, ""));
-    let digits = |text: &str| text.bytes().all(|byte| byte.is_ascii_digit());
-    if whole.is_empty() || !digits(whole) || !digits(part) || part.len() > 9 {
+    let number: f64 = written.replace('_', "").parse().ok()?;
+    if !(0.0..=0.5).contains(&number) {
         return None;
     }
-    let below = 10_usize.checked_pow(u32::try_from(part.len()).ok()?)?;
-    let above = format!("{whole}{part}").parse::<usize>().ok()?;
-    (above <= below).then_some((above, below))
+    let above = (number * 1e9).round() as u64;
+    let common = gcd(above, FINEST).max(1);
+    let lowest = (above / common, FINEST / common);
+    Some((
+        usize::try_from(lowest.0).ok()?,
+        usize::try_from(lowest.1).ok()?,
+    ))
+}
+
+/// Returns the greatest common divisor of `one` and `other`.
+const fn gcd(mut one: u64, mut other: u64) -> u64 {
+    while other != 0 {
+        let rest = one % other;
+        one = other;
+        other = rest;
+    }
+    one
 }
 
 /// Returns the seconds that `written`, a whole number of hours followed by
-/// `h` or of days followed by `d`, states.
+/// `h` or of days followed by `d`, its digits alone, states.
 fn span(written: &str) -> Option<i64> {
     let (number, each) = match written.strip_suffix('h') {
         Some(hours) => (hours, 60 * 60),
         None => (written.strip_suffix('d')?, 24 * 60 * 60),
     };
-    let number: i64 = number.parse().ok().filter(|number| *number >= 0)?;
+    if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let number: i64 = number.parse().ok()?;
     number.checked_mul(each)
 }
 
 /// Returns the policy that `table`, the table `impact` of the configuration
-/// at `file`, states, each selector refused where it names the member in
-/// hand, as `empty`, a graph of nothing, shows.
+/// at `file`, states, its keys `paths` in the order that the file writes
+/// them, each selector refused where it names the member in hand, as
+/// `empty`, a graph of nothing, shows. Every key is closed before any value
+/// is read.
 ///
 /// # Errors
 ///
 /// [`Unjudged::UnknownKey`], with the first key that this version does not
-/// know, of the table or of an entry, in the order of the keys' names;
-/// [`Unjudged::InvalidConfiguration`], where a value is not what its key
-/// takes, a selector writes none, a path is no path, an entry holds no
-/// `why`, or one of `everything`, `stands_for` and `inert` holds no
-/// `change`.
+/// know, of the table or of an entry, in the order of `paths`, and the
+/// known key nearest to it; [`Unjudged::InvalidConfiguration`], where a
+/// value is not what its key takes, a `ceiling` is above one half or a
+/// `fresh_for` above 72 hours, a selector writes none, a path is no path,
+/// an entry holds no `why` or a blank one, or one of `everything`,
+/// `stands_for` and `inert` holds no `change`.
 pub(crate) fn policy(
     file: &str,
-    table: &Tool,
+    (table, paths): (&Tool, &[String]),
     empty: &Graph<'_, Head>,
 ) -> Result<Policy, Unjudged> {
+    closed(file, paths)?;
     let reading = Reading { file, empty };
-    reading.closed("impact", table, &KEYS)?;
     let ceiling = match table.get("ceiling") {
         None => None,
-        Some(Value::Written(number)) => Some(
-            share(number)
-                .ok_or_else(|| reading.invalid("impact.ceiling", "is no share from 0 to 1"))?,
-        ),
-        Some(_) => return Err(reading.invalid("impact.ceiling", "is no share from 0 to 1")),
+        Some(Value::Written(number)) => Some(share(number).ok_or_else(|| {
+            reading.invalid("impact.ceiling", "is no share from 0 to one half, 0.5")
+        })?),
+        Some(_) => {
+            return Err(reading.invalid("impact.ceiling", "is no share from 0 to one half, 0.5"));
+        }
     };
     let fresh_for = reading
         .text(table, "impact", "fresh_for")?
         .map(|written| {
-            span(written).ok_or_else(|| {
-                reading.invalid(
-                    "impact.fresh_for",
-                    "is no whole number of hours or days, as `72h` or `3d`",
-                )
-            })
+            span(written)
+                .filter(|seconds| *seconds <= LONGEST)
+                .ok_or_else(|| {
+                    reading.invalid(
+                        "impact.fresh_for",
+                        "is no whole number of hours or days up to 72 hours, as `24h` or `3d`",
+                    )
+                })
         })
         .transpose()?;
     let decline = match table.get("decline") {
@@ -301,5 +386,29 @@ pub(crate) fn policy(
         owes: reading.entries(table, "owes", Reading::owes)?,
         stands_for: reading.entries(table, "stands_for", Reading::stands_for)?,
         inert: reading.entries(table, "inert", Reading::declared)?,
+    })
+}
+
+/// Returns what of `policy` refuses `impact` on `head`, a sentence for a
+/// refusal of its configuration: a `suite` that names no test of the head,
+/// among which nothing could be chosen.
+pub(crate) fn unmatched(policy: &Policy, head: &Graph<'_, Head>) -> Option<String> {
+    let none = policy.suite.is_some() && policy.suite_of(head).is_empty();
+    none.then(|| "`impact.suite` names no test of the head".to_owned())
+}
+
+/// Returns what of `policy` refuses `check` on `head`: what [`unmatched`]
+/// gives, then each `tests` of an entry of `owes` that names no test of the
+/// head, a finding of the declarations (7.6 of `docs/spec/impact.md`).
+pub(crate) fn unmatched_declarations(policy: &Policy, head: &Graph<'_, Head>) -> Option<String> {
+    unmatched(policy, head).or_else(|| {
+        let place = policy
+            .owes
+            .iter()
+            .position(|entry| !entry.names_a_test(head))?;
+        Some(format!(
+            "`impact.owes[{}].tests` names no test of the head",
+            place + 1
+        ))
     })
 }

@@ -23,9 +23,6 @@ pub struct MemoryProjects {
     given: BTreeMap<ContentId, Reading>,
     /// The number that it states as its reader's.
     reader: u32,
-    /// The tables given for each file, by the content id of its bytes,
-    /// each by its tool's name.
-    tools: BTreeMap<ContentId, BTreeMap<String, Tool>>,
     /// The keys given for each file, by the content id of its bytes, each
     /// by the keys of its table: none where no table stands there, or why
     /// the file is invalid.
@@ -47,7 +44,6 @@ impl MemoryProjects {
         Self {
             given: BTreeMap::new(),
             reader: 0,
-            tools: BTreeMap::new(),
             keys: BTreeMap::new(),
             tables: BTreeMap::new(),
         }
@@ -72,12 +68,8 @@ impl MemoryProjects {
     /// Returns the form with `tool` as the table that the file of `bytes`
     /// holds for the tool `name`.
     #[must_use]
-    pub fn with_tool(mut self, bytes: &[u8], name: &str, tool: Tool) -> Self {
-        self.tools
-            .entry(ContentId::of(bytes))
-            .or_default()
-            .insert(name.to_owned(), tool);
-        self
+    pub fn with_tool(self, bytes: &[u8], name: &str, tool: Tool) -> Self {
+        self.with_table(bytes, &["tool", name], tool)
     }
 }
 
@@ -128,20 +120,6 @@ impl Projects for MemoryProjects {
             .get(&ContentId::of(file))
             .cloned()
             .unwrap_or(Reading::Nothing)
-    }
-
-    fn tool(&self, file: &[u8], name: &str) -> Result<Option<Tool>, String> {
-        if let Err(refused) = std::str::from_utf8(file) {
-            return Err(format!(
-                "the file is not UTF-8 from its byte at offset {}",
-                refused.valid_up_to()
-            ));
-        }
-        Ok(self
-            .tools
-            .get(&ContentId::of(file))
-            .and_then(|tools| tools.get(name))
-            .cloned())
     }
 
     fn keys(&self, file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, String> {

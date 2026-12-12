@@ -14,15 +14,15 @@ use crate::engine::{Asked, Engine};
 use crate::impact::{Asking, Ground, Impacted, Input, Unimpacted, Unrecorded};
 
 /// The bytes of the head's `ordy.toml`.
-const OWN: &str = "[impact]\n";
+pub(super) const OWN: &str = "[impact]\n";
 
 /// Returns a text.
-fn text(text: &str) -> Value {
+pub(super) fn text(text: &str) -> Value {
     Value::Text(text.to_owned())
 }
 
 /// Returns the table of `pairs`.
-fn table(pairs: &[(&str, Value)]) -> Tool {
+pub(super) fn table(pairs: &[(&str, Value)]) -> Tool {
     pairs
         .iter()
         .map(|(key, value)| ((*key).to_owned(), value.clone()))
@@ -30,7 +30,7 @@ fn table(pairs: &[(&str, Value)]) -> Tool {
 }
 
 /// Returns a list of the tables of `entries`.
-fn entries(entries: &[&[(&str, Value)]]) -> Value {
+pub(super) fn entries(entries: &[&[(&str, Value)]]) -> Value {
     Value::List(
         entries
             .iter()
@@ -39,8 +39,8 @@ fn entries(entries: &[&[(&str, Value)]]) -> Value {
     )
 }
 
-/// Returns the reader of projects for which `ordy.toml` of the bytes `own` holds the table `impact` as `policy` states it, and each `(bytes, policy)` of `others` too.
-fn projects(policies: &[(&str, &Tool)]) -> MemoryProjects {
+/// Returns the reader of projects for which each `ordy.toml` of the bytes of `policies` holds the table `impact` that it gives.
+pub(super) fn projects(policies: &[(&str, &Tool)]) -> MemoryProjects {
     policies
         .iter()
         .fold(MemoryProjects::new(), |projects, (own, policy)| {
@@ -53,7 +53,7 @@ fn projects(policies: &[(&str, &Tool)]) -> MemoryProjects {
 }
 
 /// Returns what the working tree `head` owes against `base`, each with `ordy.toml` of the bytes that `projects` reads.
-fn asked(
+pub(super) fn asked(
     base: &[(&str, &str)],
     head: &[(&str, &str)],
     projects: MemoryProjects,
@@ -143,7 +143,7 @@ fn each_entry_widens_and_says_why() {
         impacted.grounds,
         [
             input,
-            Ground::Ceiling,
+            Ground::Ceiling { share: (1, 2) },
             Ground::Unrecorded(Unrecorded::NotGiven)
         ]
     );
@@ -217,13 +217,13 @@ fn a_path_stands_for_tests_only_where_the_policy_says_so() {
     );
 }
 
-/// The suite, the ceiling and the groups declined are the policy's: a test outside the suite is neither counted nor owed, a share of one passes no ceiling, and a declined group's path is unread unless something explains it.
+/// The suite bounds the tests chosen among, the ceiling may be lowered, and a declined group's path is unread until an entry holds it.
 ///
-/// Scenario: the shop beside `uv.lock` and `ordy.toml`; the change edits `shop/rates.py` and `uv.lock`; the policy's suite is `tests/test_orders.py` alone, its ceiling `1.0`, and it declines the group `lock`.
+/// Scenario: the shop beside `uv.lock` and `ordy.toml`; the change edits `shop/rates.py` and `uv.lock`; the policy's suite is `tests/test_orders.py` alone, its ceiling `0.4`, and it declines the group `lock`.
 ///
 /// Expected behavior:
 /// - the suite is one test, and `tests/test_orders.py` is owed by its chain;
-/// - the grounds are `uv.lock` unread and no recording: no input and no ceiling.
+/// - the grounds are `uv.lock` unread, the ceiling at the policy's share, and no recording: no input.
 #[test]
 fn the_suite_the_ceiling_and_the_groups_declined_are_the_policy_s() {
     let base = with(&with(&SHOP, "ordy.toml", OWN), "uv.lock", "version = 1\n");
@@ -234,7 +234,7 @@ fn the_suite_the_ceiling_and_the_groups_declined_are_the_policy_s() {
     );
     let policy = table(&[
         ("suite", text("//tests/test_orders.py")),
-        ("ceiling", Value::Written("1.0".to_owned())),
+        ("ceiling", Value::Written("0.4".to_owned())),
         ("decline", Value::List(vec![text("lock")])),
     ]);
 
@@ -248,15 +248,16 @@ fn the_suite_the_ceiling_and_the_groups_declined_are_the_policy_s() {
     let unread = Ground::Unread {
         paths: vec!["uv.lock".to_owned()],
     };
+    let ceiling = Ground::Ceiling { share: (2, 5) };
     assert_eq!(
         impacted.grounds,
-        [unread, Ground::Unrecorded(Unrecorded::NotGiven)]
+        [unread, ceiling, Ground::Unrecorded(Unrecorded::NotGiven)]
     );
 }
 
 /// A change to the policy itself is an input, so that no change narrows its own run; a change that leaves the policy as it reads is none.
 ///
-/// Scenario: the shop and `ordy.toml`; one change rewrites the file's bytes and moves the ceiling from `0.5` to `0.9`; another rewrites its bytes and keeps the same table.
+/// Scenario: the shop and `ordy.toml`; one change rewrites the file's bytes and moves the ceiling from `0.5` to `0.4`; another writes the same ceiling as `0.50`, a number that reads as the same value.
 ///
 /// Expected behavior:
 /// - the first's grounds begin with the input `ordy.toml`, as the policy;
@@ -265,13 +266,14 @@ fn the_suite_the_ceiling_and_the_groups_declined_are_the_policy_s() {
 fn a_change_to_the_policy_is_an_input() {
     let (was, now, same) = (
         "[impact]\nceiling = 0.5\n",
-        "[impact]\nceiling = 0.9\n",
+        "[impact]\nceiling = 0.4\n",
         "[impact]\nceiling = 0.50\n",
     );
     let half = table(&[("ceiling", Value::Written("0.5".to_owned()))]);
-    let most = table(&[("ceiling", Value::Written("0.9".to_owned()))]);
+    let less = table(&[("ceiling", Value::Written("0.4".to_owned()))]);
+    let written = table(&[("ceiling", Value::Written("0.50".to_owned()))]);
     let base = with(&SHOP, "ordy.toml", was);
-    let read = projects(&[(was, &half), (now, &most), (same, &half)]);
+    let read = projects(&[(was, &half), (now, &less), (same, &written)]);
 
     let moved = asked(&base, &with(&SHOP, "ordy.toml", now), read.clone()).unwrap();
     let kept = asked(&base, &with(&SHOP, "ordy.toml", same), read).unwrap();
@@ -293,7 +295,7 @@ fn a_change_to_the_policy_is_an_input() {
 /// Scenario: four policies: one with the key `celing`; one whose `inert` entry holds no `why`; one whose ceiling is `1.5`; one whose `everything` entry's `change` is `kind:test`.
 ///
 /// Expected behavior:
-/// - the first is refused `unknown_key` at `impact.celing`;
+/// - the first is refused `unknown_key` at `impact.celing`, the nearest known key `impact.ceiling`;
 /// - each other is refused as an invalid configuration of `ordy.toml`, saying which key and why.
 #[test]
 fn the_policy_s_keys_are_closed_and_each_entry_says_why() {
@@ -320,13 +322,17 @@ fn the_policy_s_keys_are_closed_and_each_entry_says_why() {
     let unknown = Unimpacted::Configuration(Unjudged::UnknownKey {
         file: "ordy.toml".to_owned(),
         key: "impact.celing".to_owned(),
+        nearest: "impact.ceiling".to_owned(),
     });
     assert_eq!(keyed, unknown);
     assert_eq!(
         unsaid,
         invalid("`impact.inert[1]` holds no `why`, which every entry gives")
     );
-    assert_eq!(past, invalid("`impact.ceiling` is no share from 0 to 1"));
+    assert_eq!(
+        past,
+        invalid("`impact.ceiling` is no share from 0 to one half, 0.5")
+    );
     assert_eq!(
         kind,
         invalid(
@@ -335,13 +341,13 @@ fn the_policy_s_keys_are_closed_and_each_entry_says_why() {
     );
 }
 
-/// The policy names the recording's file where no option does, and how long a recording stays fresh.
+/// The policy names the recording's file where no option does, and may shorten how long a recording stays fresh.
 ///
-/// Scenario: the shop beside `shop/rates.yaml`, which the change edits, and `ordy.toml`; a recording of a whole run at `c0`, whose test `tests/test_alone.py` opened the data file, of a base `c1` made 100 hours after `c0`; asked with no `--recording`, under a policy whose `recording` is `run.jsonl` and whose `fresh_for` is `100h`, then under one that names the file alone.
+/// Scenario: the shop beside `shop/rates.yaml`, which the change edits, and `ordy.toml`; a recording of a whole run at `c0`, whose test `tests/test_alone.py` opened the data file, of a base `c1` made 30 hours after `c0`; asked with no `--recording`, under a policy that names the file `run.jsonl` alone, then under one whose `fresh_for` is also `24h`.
 ///
 /// Expected behavior:
 /// - the first is narrowed, owing `tests/test_alone.py` by the recording, which it names;
-/// - the second is everything, its recording stale at 100 hours.
+/// - the second is everything, its recording stale at 30 hours, past the 24 that the policy states.
 #[test]
 fn the_policy_names_the_recording_and_how_long_it_stays_fresh() {
     let base = with(
@@ -357,7 +363,7 @@ fn the_policy_names_the_recording_and_how_long_it_stays_fresh() {
         .named("origin/main", "c1")
         .with_default("origin/main")
         .with_time("c0", 1_000)
-        .with_time("c1", 1_000 + 100 * HOUR);
+        .with_time("c1", 1_000 + 30 * HOUR);
     let opened = recording(
         "c0",
         Ran::Whole,
@@ -370,13 +376,10 @@ fn the_policy_names_the_recording_and_how_long_it_stays_fresh() {
             .unwrap()
     };
     let named = table(&[("recording", text("run.jsonl"))]);
-    let fresh = table(&[
-        ("recording", text("run.jsonl")),
-        ("fresh_for", text("100h")),
-    ]);
+    let shorter = table(&[("recording", text("run.jsonl")), ("fresh_for", text("24h"))]);
 
-    let narrowed = answer(&fresh);
-    let stale = answer(&named);
+    let narrowed = answer(&named);
+    let stale = answer(&shorter);
 
     assert_eq!(narrowed.grounds, []);
     assert_eq!(
@@ -389,7 +392,8 @@ fn the_policy_names_the_recording_and_how_long_it_stays_fresh() {
     );
     let hours = Unrecorded::Stale {
         base: "c1".to_owned(),
-        hours: 100,
+        hours: 30,
+        bound: 24,
     };
     assert_eq!(stale.grounds.last(), Some(&Ground::Unrecorded(hours)));
 }

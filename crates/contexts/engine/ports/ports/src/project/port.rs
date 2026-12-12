@@ -3,7 +3,7 @@
 
 use super::beside::Beside;
 use super::reading::Reading;
-use super::tool::Tool;
+use super::tool::{Tool, Value};
 
 /// Reads a project's `pyproject.toml` into what it states of its roots.
 ///
@@ -34,8 +34,7 @@ pub trait Projects {
     /// Why the file is invalid, as a text: its bytes are not UTF-8, or they
     /// are no TOML.
     fn tool(&self, file: &[u8], name: &str) -> Result<Option<Tool>, String> {
-        let _ = (file, name);
-        Ok(None)
+        self.table(file, &["tool", name])
     }
 
     /// Returns the keys of the table that `file`, the bytes of a TOML
@@ -69,8 +68,49 @@ pub trait Projects {
         Ok(None)
     }
 
+    /// Returns every key beneath the table that `file`, the bytes of a TOML
+    /// file, holds at the keys `at`, each by its path from that table: a
+    /// key of a table under it after the table's path and a dot, and one of
+    /// a table of a list after the list's path and the table's place,
+    /// counted from 1, as `owes[2].tests`; in the order in which the file
+    /// writes them, or, by default, in the order of the paths as
+    /// [`Projects::table`] gives the table; none where no table stands
+    /// there.
+    ///
+    /// # Errors
+    ///
+    /// Why the file is invalid, as [`Projects::tool`] says.
+    fn paths(&self, file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, String> {
+        let table = self.table(file, at)?;
+        Ok(table.map(|table| {
+            let mut paths = Vec::new();
+            beneath(&table, "", &mut paths);
+            paths
+        }))
+    }
+
     /// Returns the number of what this reader gives, which moves with every
     /// change to the reading of some file: a graph kept from its readings
     /// is not this reader's where the number differs.
     fn reader(&self) -> u32;
+}
+
+/// Holds in `paths` each key beneath `table`, under `above`, as
+/// [`Projects::paths`] writes one, in the order of the names.
+fn beneath(table: &Tool, above: &str, paths: &mut Vec<String>) {
+    for (key, value) in table {
+        let path = format!("{above}{key}");
+        paths.push(path.clone());
+        match value {
+            Value::Table(inner) => beneath(inner, &format!("{path}."), paths),
+            Value::List(items) => {
+                for (place, item) in items.iter().enumerate() {
+                    if let Value::Table(inner) = item {
+                        beneath(inner, &format!("{path}[{}].", place + 1), paths);
+                    }
+                }
+            }
+            Value::Text(_) | Value::Boolean(_) | Value::Written(_) => {}
+        }
+    }
 }

@@ -124,27 +124,17 @@ fn keys(
 /// repository's policy of selection (section 7 of `docs/spec/impact.md`).
 const KNOWN: [&str; 1] = ["impact"];
 
+/// The table `impact` of a configuration: its values as TOML gives them,
+/// and each key beneath it, by its path, in the order that the file writes
+/// them.
+pub(crate) type Table = (Tool, Vec<String>);
+
 /// Returns the configuration that the top of `tree` holds, which `through`
 /// reads through its links, read by `projects`, where it holds one:
 /// `ordy.toml`, or the table `[tool.ordy]` of `pyproject.toml`; none where
 /// it holds neither. Each is read as the tree reads a file: a link that
-/// leads to a file is read as that file.
-///
-/// # Errors
-///
-/// Those of [`configuration`].
-pub(crate) fn configured(
-    tree: (&impl Tree, &ReadThrough<'_>),
-    projects: &impl Projects,
-    folder: &str,
-    refused: impl Fn(TreeError) -> Unjudged,
-) -> Result<Option<Configured>, Unjudged> {
-    configuration(tree, projects, folder, refused)
-        .map(|read| read.map(|(configured, _)| configured))
-}
-
-/// Returns the configuration that [`configured`] finds, with its table
-/// `impact`, where it holds one, its values as TOML gives them.
+/// leads to a file is read as that file. With it, its table `impact`, where
+/// it holds one.
 ///
 /// # Errors
 ///
@@ -161,7 +151,7 @@ pub(crate) fn configuration(
     projects: &impl Projects,
     folder: &str,
     refused: impl Fn(TreeError) -> Unjudged,
-) -> Result<Option<(Configured, Option<Tool>)>, Unjudged> {
+) -> Result<Option<(Configured, Option<Table>)>, Unjudged> {
     let own = own_at_top(tree, &refused)?;
     let project = at_top(tree, PROJECT, &refused)?;
     let own = own
@@ -187,8 +177,12 @@ pub(crate) fn configuration(
         .into_iter()
         .find(|key| !KNOWN.contains(&key.as_str()))
     {
+        let nearest = KNOWN
+            .iter()
+            .min_by_key(|known| spelling::distance(&key, known));
         return Err(Unjudged::UnknownKey {
             file: file.to_owned(),
+            nearest: nearest.map_or_else(String::new, |known| (*known).to_owned()),
             key,
         });
     }
@@ -203,7 +197,11 @@ pub(crate) fn configuration(
         why,
     };
     let impact = match keys(projects, (file, &bytes), &at)? {
-        Some(_) => projects.table(&bytes, &at).map_err(invalid)?,
+        Some(_) => {
+            let table = projects.table(&bytes, &at).map_err(&invalid)?;
+            let paths = projects.paths(&bytes, &at).map_err(&invalid)?;
+            table.map(|table| (table, paths.unwrap_or_default()))
+        }
         None => None,
     };
     let configured = Configured {
