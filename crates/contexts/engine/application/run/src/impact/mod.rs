@@ -3,19 +3,22 @@
 //!
 //! [`answer`] holds the answer and its refusals in the engine's own words;
 //! [`touched`] the files that the change touches; [`asked`] the one test
-//! that a question names; and [`joined`] the tests owed, joined.
+//! that a question names; [`policy`] the repository's policy of selection,
+//! read from its configuration; and [`joined`] the tests owed, joined.
 
 mod answer;
 mod asked;
 mod joined;
+mod policy;
 mod touched;
 
 #[cfg(test)]
 mod tests;
 
 pub use answer::{
-    Asking, Cause, End, Ground, Impacted, Link, Owed, Owing, Sought, Unimpacted, Unrecorded,
+    Asking, Cause, End, Ground, Impacted, Input, Link, Owed, Owing, Sought, Unimpacted, Unrecorded,
 };
 pub(crate) use asked::path;
 pub(crate) use joined::{Against, Given, impacted};
+pub(crate) use policy::{policy, unmatched, unmatched_declarations};
 pub(crate) use touched::{touched, touches};

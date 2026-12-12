@@ -54,7 +54,9 @@ mod tree;
 
 pub use cache::{Cache, Caches, GraphKey, Kept, MemoryCache, MemoryCaches, REVISIONS_KEPT, Stored};
 pub use parser::{MemoryParser, Parser, declared_encoding};
-pub use project::{Beside, MemoryProjects, Projects, Reading, StatedRoot, Tool, Value};
+pub use project::{
+    Beside, MemoryProjects, Projects, Reading, StatedRoot, Tool, Value, key_written,
+};
 pub use recording::{MemoryRecordings, Recordings, RecordingsError};
 
 pub use tree::{

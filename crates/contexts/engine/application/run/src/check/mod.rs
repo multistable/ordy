@@ -18,6 +18,6 @@ pub use answer::{
     Configured, Finding, IgnoredPath, Judged, Judgement, Paid, Split, Totals, Undecided, Unjudged,
     Verdict,
 };
-pub(crate) use configured::configured;
+pub(crate) use configured::{Table, configuration};
 pub(crate) use judging::{Moves, ruled};
 pub(crate) use unread::{changed, refused as unread_refused};

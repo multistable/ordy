@@ -236,12 +236,12 @@ The command then gathers the waiting files into the version's release entry, `re
 
 Parts of this page describe what the tools do not do yet:
 
-- ordy holds two rules with no configuration, the default rules of 3.1 of [`spec/check.md`](spec/check.md), and `ordy check` reports their findings in its record; it holds no rule that an adopter declares, and narrows no run of a suite: `ordy impact` lists the tests that a change can reach, and its decision is every test. Of the documents that an adopter writes, it reads import-linter's contracts with `--compat`, and a configuration, whose every key it refuses (3.5 there): what this page says of declared rules, of an adopter's documents and keys and of the default selection binds from the release that brings each;
+- ordy holds two rules with no configuration, the default rules of 3.1 of [`spec/check.md`](spec/check.md), and `ordy check` reports their findings in its record; it holds no rule that an adopter declares, and narrows a run of a suite only with a fresh recording: `ordy impact` lists the tests that a change can reach. Of the documents that an adopter writes, it reads import-linter's contracts with `--compat`, and a configuration, whose one key it reads is `impact`, the repository's policy of selection, and whose every other key it refuses (3.5 there): what this page says of declared rules, of an adopter's documents and keys and of the default selection binds from the release that brings each;
 - no committed file states the class that a command exits with: the registry's data states the seven classes, and the tests and review hold which one a command gives;
 - the Python package states its version and nothing else, and has no plugin: what this page says of its hooks binds from the release that brings them;
 - the program takes no `--preview`: no behaviour is in preview, and each of the fifteen surfaces that are, `record.v0`, `import ordy`, `profile.v0`, `ordy profile`, `chain.v0`, `set.v0`, `ordy why`, `ordy reach`, `ordy dependents`, `impact.v0`, `ordy impact`, `decision.v0`, `recording.v0`, `compatible.v0` and `ordy check`, is so as a whole;
 - nothing is deprecated, and no command writes a warning of removal;
-- ordy knows no key of a configuration, and so no `required-version`;
+- ordy knows one key of a configuration, `impact`, and so no `required-version`;
 - each format has one version, and no option offers another;
 - nothing yet holds that today's output still reads under the last release's schema, so a field removed with `breaks = false` passes; that check is planned, to fail a field that is removed or renamed, and this page promises nothing of it;
 - the Python package's tests run on one version of CPython, not on each that is supported;

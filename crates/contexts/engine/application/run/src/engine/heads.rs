@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! How the engine has the head of a range: written from its base where the base's layer of names answers the change, unless the engine links every head whole; and how many heads it had each way.
+//! How the engine has the head of a range: its bases built first, the head's refusal before a base's; written from its base where the base's layer of names answers the change, unless the engine links every head whole; and how many heads it had each way.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use graph::Snapshot;
-use ports::{Caches, Changes, Parser, Projects, ReadThrough, Tree, WorkingTrees};
+use ports::{Caches, Changes, Entry, Parser, Projects, ReadThrough, Revisions, Tree, WorkingTrees};
 
+use super::asked::Asked;
 use super::building::Building;
 use crate::build::{self, Linked, Said};
+use crate::impact::Unimpacted;
+use crate::question::Unanswered;
+use crate::resolve::{Side, Unresolved, refused, unbuilt};
 
 #[cfg(test)]
 thread_local! {
@@ -47,6 +51,10 @@ fn saw_written(bytes: &[u8]) {
 pub(super) fn saw_linked(bytes: &[u8]) {
     SEEN.with(|seen| seen.borrow_mut()[1] = bytes.to_vec());
 }
+
+/// A base of a change, its tree with its graph, what its codebase says
+/// beside its facts and what linking found of it.
+type BaseBuilt<T> = (T, (Snapshot, Said, Linked));
 
 /// How the engine has the head of a range, and how many heads it had each
 /// way: written from the base's graph where its layer of names answers the
@@ -141,5 +149,95 @@ where
                 None
             }
         }
+    }
+}
+
+impl<W, P, J, C, R> Building<W, P, J, C, R>
+where
+    W: WorkingTrees,
+    W::Tree: Sync,
+    <W::History as Revisions>::Tree: Sync,
+    P: Parser + Sync,
+    J: Projects,
+    C: Caches,
+{
+    /// Returns each base of `commits`, its tree in `history` with its graph
+    /// built; where one is refused, the head `tree`, whose entries are
+    /// `entries` read through their links as `through`, is linked whole
+    /// first, and its refusal, where it has one, comes before the base's (1.4
+    /// of `docs/spec/impact.md`).
+    ///
+    /// # Errors
+    ///
+    /// The head's refusal, or the base's.
+    pub(super) fn bases_of<T: Tree + Sync>(
+        &self,
+        folder: &str,
+        (tree, history): (&T, &W::History),
+        (entries, through): (&[Entry], &ReadThrough<'_>),
+        asked: &Asked,
+        commits: &[String],
+    ) -> Result<Vec<BaseBuilt<<W::History as Revisions>::Tree>>, Unimpacted> {
+        let bases = commits
+            .iter()
+            .map(|commit| {
+                let at_base = history.tree(commit).map_err(refused(folder, Side::Base))?;
+                let built = self
+                    .built(folder, &at_base, asked.roots())
+                    .map_err(unbuilt(Side::Base))?;
+                Ok((at_base, built))
+            })
+            .collect::<Result<Vec<_>, Unresolved>>();
+        bases.or_else(|base| {
+            self.built_through(folder, tree, (entries, through), asked.roots())
+                .map_err(unbuilt(Side::Head))?;
+            Err(base.into())
+        })
+    }
+
+    /// Returns the graph of the head `tree`, whose entries are `entries`,
+    /// read through their links as `through`: the one kept, where the last
+    /// run kept it; else written from its one base of `bases`, where the
+    /// head is a revision that `asked` names and has one merge base, the
+    /// base's layer of names answers the change and the engine does not
+    /// link every head whole; else linked whole. Each head is counted as it
+    /// was had.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Building::built`], save those of its listing.
+    pub(super) fn head_of<T: Tree + Sync>(
+        &self,
+        folder: &str,
+        tree: &T,
+        (entries, through): (&[Entry], &ReadThrough<'_>),
+        asked: &Asked,
+        bases: &[BaseBuilt<<W::History as Revisions>::Tree>],
+    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
+        let roots = asked.roots();
+        if self.heads_whole() {
+            self.had("linked whole");
+            return self.built_through(folder, tree, (entries, through), roots);
+        }
+        let ([(at_base, (snapshot, said, linked))], Some(_)) = (bases, asked.revision()) else {
+            self.had("not one base");
+            return self.built_through(folder, tree, (entries, through), roots);
+        };
+        let Ok(changes) = tree.changed_since(at_base) else {
+            self.had("change unread");
+            return self.built_through(folder, tree, (entries, through), roots);
+        };
+        let base = build::Base {
+            snapshot,
+            said,
+            linked,
+        };
+        self.built_or_written(
+            folder,
+            tree,
+            (entries, through),
+            roots,
+            Some((&base, &changes)),
+        )
     }
 }

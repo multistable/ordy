@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The tests that a change owes, joined: what the domain's selection says of the head and each base, with what a fresh recording shows, and the grounds on which every test is owed (`docs/spec/impact.md`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Alignment, Graph, Head, Selector};
-use impact::{Chains, Change, Reason, Recording, Selection, Start, Step, Touches, passes, select};
+use impact::{
+    Chains, Change, Policy, Reason, Recording, Selection, Staged, Start, Step, Touches, passes,
+    select,
+};
 
 use crate::build::Said;
 use crate::question::{hop, sure};
 use crate::resolve::Resolved;
 
 use super::answer::{
-    Cause, End, Ground, Impacted, Link, Owed, Owing, RecordingRead, Unimpacted, Unrecorded,
+    Cause, End, Ground, Impacted, Input, Link, Owed, Owing, RecordingRead, Unimpacted, Unrecorded,
 };
 use super::asked;
 
@@ -80,6 +83,7 @@ fn owing(reason: &Reason, said: &Said) -> Owing {
             hops: *hops,
         },
         Reason::Unrecorded => Owing::Unrecorded,
+        Reason::Stage { why } => Owing::Stage { why: why.clone() },
     }
 }
 
@@ -97,18 +101,94 @@ pub(super) fn link(head: &Graph<'_, Head>, change: &Change<'_, '_, '_>, step: &S
     }
 }
 
-/// Returns the grounds on which every test is owed, in the order of the
-/// page: the default inputs that the change touches against any of
-/// `bases`; the files of `unread` that it touches, those that the head does
-/// not read whole; the paths that `selection` finds nothing explains, the
-/// default inputs apart; those that the run as a whole used; the ceiling,
-/// where the tests owed pass it; and why no recording is read, where none
-/// is.
-fn grounds(
-    unread: &BTreeSet<&str>,
+/// The repository's policy of selection as one change meets it: the
+/// policy, what it adds to the change, and the file of the configuration
+/// whose policy the change changes, where it does.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Policed<'a> {
+    /// The policy.
+    pub(crate) policy: &'a Policy,
+    /// What it adds to the change.
+    pub(crate) staged: &'a Staged,
+    /// The file whose policy the change changes, where it does.
+    pub(crate) moved: Option<&'a str>,
+}
+
+/// Returns the tests chosen among, every test of `head` where the change
+/// moves the policy, `moved` naming its file, else those of the policy's
+/// suite; and what `policy` adds to the change against `bases`, read
+/// against each changed path that is text, since no policy names a path
+/// that is none.
+fn stage(
+    head: &Graph<'_, Head>,
     bases: &[Against<'_, '_>],
+    (policy, moved): (&Policy, Option<&str>),
+) -> (BTreeSet<String>, Staged) {
+    let suite = match moved {
+        Some(_) => impact::suite(head).into_iter().collect(),
+        None => policy.suite_of(head),
+    };
+    let spelt: BTreeSet<String> = bases
+        .iter()
+        .flat_map(|(_, _, touches)| touches.paths().map(|(path, _)| path.to_owned()))
+        .collect();
+    let staged = policy.staged(head, &spelt, &suite);
+    (suite, staged)
+}
+
+/// Returns every path that the change touches against any of `bases`, of
+/// every kind of file, a path that is no text as the tree writes it.
+fn changed(bases: &[Against<'_, '_>]) -> BTreeSet<String> {
+    bases
+        .iter()
+        .flat_map(|(_, _, touches)| {
+            touches
+                .paths()
+                .map(|(path, _)| path)
+                .chain(touches.escaped())
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Returns each path of `changed` that is an input, with why, in the order
+/// of the paths, as `policed` reads them: a default input of a group that
+/// the policy does not decline; a path that an entry of `everything`
+/// holds; and the configuration's file, where the change changes its
+/// policy, so that no change narrows its own run.
+fn inputs(changed: &BTreeSet<&str>, policed: Policed<'_>) -> Vec<(String, Input)> {
+    let mut inputs: BTreeMap<String, Input> = BTreeMap::new();
+    for path in changed {
+        let group = impact::group(path).filter(|group| !policed.policy.declines(*group));
+        if let Some(group) = group {
+            inputs.insert((*path).to_owned(), Input::Default(group.name()));
+        }
+    }
+    for (path, why) in &policed.staged.everything {
+        inputs
+            .entry(path.clone())
+            .or_insert_with(|| Input::Declared(why.clone()));
+    }
+    if let Some(file) = policed.moved {
+        inputs.entry(file.to_owned()).or_insert(Input::Policy);
+    }
+    inputs.into_iter().collect()
+}
+
+/// Returns the grounds on which every test is owed, in the order of the
+/// page: the inputs that the change touches against any of `bases`, as
+/// [`inputs`] reads them; the files of `unread` that it touches, those that
+/// the head does not read whole; the paths that `selection` finds nothing
+/// explains, and those of a group that the policy declines and that no
+/// entry of it holds, Python files among them, the inputs apart; those
+/// that the run as a whole used; the
+/// ceiling, the policy's share or one half, where the tests owed pass it;
+/// and why no recording is read, where none is.
+fn grounds(
+    (unread, bases): (&BTreeSet<&str>, &[Against<'_, '_>]),
     selection: &Selection,
     recorded: Option<&Unrecorded>,
+    policed: Policed<'_>,
 ) -> Vec<Ground> {
     let touched = |path: &&str| bases.iter().any(|(_, touched, _)| touched.contains(*path));
     let files: Vec<String> = unread
@@ -117,32 +197,32 @@ fn grounds(
         .filter(touched)
         .map(str::to_owned)
         .collect();
-    let changed: BTreeSet<&str> = bases
-        .iter()
-        .flat_map(|(_, _, touches)| {
-            touches
-                .paths()
-                .map(|(path, _)| path)
-                .chain(touches.escaped())
-        })
-        .collect();
-    let inputs: Vec<(String, &'static str)> = changed
-        .iter()
-        .filter_map(|path| Some(((*path).to_owned(), impact::group(path)?.name())))
-        .collect();
-    let paths: Vec<String> = selection
+    let changed = changed(bases);
+    let changed: BTreeSet<&str> = changed.iter().map(String::as_str).collect();
+    let inputs = inputs(&changed, policed);
+    let held: BTreeSet<&str> = inputs.iter().map(|(path, _)| path.as_str()).collect();
+    let declined = changed.iter().filter(|path| {
+        let group = impact::group(path).filter(|group| policed.policy.declines(*group));
+        group.is_some() && !policed.staged.explained.contains(**path)
+    });
+    let paths: BTreeSet<String> = selection
         .unexplained
         .iter()
-        .filter(|path| impact::group(path).is_none())
-        .cloned()
+        .map(String::as_str)
+        .chain(declined.copied())
+        .filter(|path| !held.contains(path))
+        .map(str::to_owned)
         .collect();
+    let paths: Vec<String> = paths.into_iter().collect();
     let mut grounds = Vec::new();
     grounds.extend((!inputs.is_empty()).then_some(Ground::Input { paths: inputs }));
     grounds.extend((!files.is_empty()).then_some(Ground::Unparsed { files }));
     grounds.extend((!paths.is_empty()).then_some(Ground::Unread { paths }));
     let ran = selection.ran.clone();
     grounds.extend((!ran.is_empty()).then_some(Ground::Recorded { paths: ran }));
-    grounds.extend(passes(selection.tests.len(), selection.suite).then_some(Ground::Ceiling));
+    let ceiling = policed.policy.ceiling.unwrap_or(impact::CEILING);
+    let passed = passes(selection.tests.len(), selection.suite, ceiling);
+    grounds.extend(passed.then_some(Ground::Ceiling { share: ceiling }));
     grounds.extend(recorded.cloned().map(Ground::Unrecorded));
     grounds
 }
@@ -195,7 +275,7 @@ pub(crate) fn impacted(
     bases: &[Against<'_, '_>],
     (resolved, working): (Resolved, bool),
     (test, chained): (Option<&Selector>, bool),
-    recording: Given,
+    (recording, (policy, moved)): (Given, (&Policy, Option<&str>)),
 ) -> Result<Impacted, Unimpacted> {
     let unread: BTreeSet<&str> = said
         .not_admitted
@@ -220,21 +300,20 @@ pub(crate) fn impacted(
         })
         .collect();
     let chains = if chained { Chains::Kept } else { Chains::Left };
-    let selection = select(head, &changes, chains);
+    let every = changed(bases);
+    let (suite, staged) = stage(head, bases, (policy, moved));
+    let selection = select(head, &changes, chains)
+        .staged(&staged)
+        .chosen(&suite);
     let asked = test
         .map(|test| asked::sought(test, head, &changes, &selection))
         .transpose()?;
-    let grounds = grounds(&unread, bases, &selection, unrecorded.as_ref());
-    let every: BTreeSet<String> = bases
-        .iter()
-        .flat_map(|(_, _, touches)| {
-            touches
-                .paths()
-                .map(|(path, _)| path)
-                .chain(touches.escaped())
-        })
-        .map(str::to_owned)
-        .collect();
+    let policed = Policed {
+        policy,
+        staged: &staged,
+        moved,
+    };
+    let grounds = grounds((&unread, bases), &selection, unrecorded.as_ref(), policed);
     let Selection {
         tests,
         causes,
@@ -259,7 +338,7 @@ pub(crate) fn impacted(
             unmodelled: explains.then_some(unmodelled),
         }),
         grounds,
-        suite: impact::suite(head),
+        suite: suite.into_iter().collect(),
         tests,
         causes: causes
             .into_iter()

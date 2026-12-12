@@ -10,14 +10,14 @@ use super::native::base;
 use super::question::{edge, hop};
 use super::refused::Refused;
 use crate::engine::{Asked, Engine};
-use crate::impact::{self, Asking, End, Impacted, Owed, Owing, Unimpacted, Unrecorded};
+use crate::impact::{self, Asking, End, Impacted, Input, Owed, Owing, Unimpacted, Unrecorded};
 use crate::question::Sure;
 
 /// The option that names the one test asked about.
 const TEST: &str = "--test";
 
 /// What to do of a ground of no recording.
-const RUN_ALL: &str = "Give `--recording` a fresh recording of a whole run of the suite, as the workflow that makes one writes it; until then run every test, `tests` and `causes` saying which the change owes at least, to run first.";
+const RUN_ALL: &str = "Give `--recording`, or the policy's `recording`, a fresh recording of a whole run of the suite, as the workflow that makes one writes it; until then run every test, `tests` and `causes` saying which the change owes at least, to run first.";
 
 /// What to do of a ground of changed files that are not read whole.
 const MEND: &str = "Mend each file of `paths` so that the whole of it reads as Python: `ordy profile` lists it under `unread`, as not admitted or capped.";
@@ -94,14 +94,73 @@ fn unrecorded(unrecorded: &Unrecorded) -> String {
             "The recording given is of `{}`, which is neither the base `{base}` nor an ancestor of it",
             echo(commit)
         ),
-        Unrecorded::Stale { base, hours } => format!(
-            "The base `{base}` was made {hours} hours after the recording's commit, more than the {} that a recording stays fresh",
-            ::impact::FRESH_FOR / 3600
+        Unrecorded::Stale { base, hours, bound } => format!(
+            "The base `{base}` was made {hours} hours after the recording's commit, more than the {bound} that a recording stays fresh"
         ),
     };
     format!(
         "{why}, so what a test uses besides the modules that it loads, such as a data file that it opens, is not known."
     )
+}
+
+/// Returns what a ground of inputs says, `touches` the sentence's start,
+/// as many paths as `paths` holds: the groups of the default inputs among
+/// them, each entry of the policy's `everything` by its `why`, and the
+/// policy itself where the change changes it.
+fn inputs(touches: &str, paths: &[(String, Input)]) -> String {
+    let mut groups: Vec<&str> = Vec::new();
+    let mut parts: Vec<String> = Vec::new();
+    for (_, input) in paths {
+        match input {
+            Input::Default(group) if !groups.contains(group) => groups.push(group),
+            Input::Default(_) => {}
+            Input::Declared(why) => {
+                parts.push(format!(
+                    "an entry of `[[impact.everything]]` holds it: {}",
+                    echo(why.trim_end_matches('.'))
+                ));
+            }
+            Input::Policy => parts.push(
+                "it holds the repository's policy of selection, which the change changes, and no change narrows its own run".to_owned(),
+            ),
+        }
+    }
+    groups.sort_unstable();
+    if parts.is_empty() {
+        return format!(
+            "{touches} of the default inputs, `{}`, which every test may depend on.",
+            groups.join("`, `")
+        );
+    }
+    if !groups.is_empty() {
+        parts.insert(
+            0,
+            format!("of the default inputs, `{}`", groups.join("`, `")),
+        );
+    }
+    parts.dedup();
+    let touches = touches.trim_end_matches(", one");
+    format!(
+        "{touches}, which every test may depend on: {}.",
+        parts.join("; ")
+    )
+}
+
+/// Returns the share `share`, a fraction whose denominator divides a
+/// billion, as a ground says it: `half` for one half, and else as a
+/// decimal, as `0.4`, or `0`.
+fn shared((above, below): (usize, usize)) -> String {
+    if (above, below) == (1, 2) {
+        return "half".to_owned();
+    }
+    let scale = 1_000_000_000_usize.checked_div(below).unwrap_or(0);
+    let digits = format!("{:09}", above.saturating_mul(scale));
+    let digits = digits.trim_end_matches('0');
+    if digits.is_empty() {
+        "0".to_owned()
+    } else {
+        format!("0.{digits}")
+    }
 }
 
 /// Returns `ground` in the published language.
@@ -113,14 +172,9 @@ fn ground(ground: &impact::Ground) -> Ground {
     match ground {
         impact::Ground::Input { paths } => {
             let files: Vec<String> = paths.iter().map(|(path, _)| path.clone()).collect();
-            let groups: std::collections::BTreeSet<&str> = paths.iter().map(|(_, group)| *group).collect();
-            let groups: Vec<&str> = groups.into_iter().collect();
+            let touches = some(&files, "The change touches `{}`, one", "The change touches {} paths");
             Ground {
-                says: format!(
-                    "{} of the default inputs, `{}`, which every test may depend on.",
-                    some(&files, "The change touches `{}`, one", "The change touches {} paths"),
-                    groups.join("`, `")
-                ),
+                says: inputs(&touches, paths),
                 by: GroundBy::Input(Shown::of(files)),
                 fix: NOTHING.to_owned(),
             }
@@ -136,16 +190,16 @@ fn ground(ground: &impact::Ground) -> Ground {
         impact::Ground::Unread { paths } => Ground {
             by: GroundBy::Unread(Shown::of(paths.clone())),
             says: some(paths, "Nothing says which tests use `{}`, which the change touches.", "Nothing says which tests use {} paths that the change touches."),
-            fix: "Record the suite again, so that the recording shows who uses each path of `paths`.".to_owned(),
+            fix: "Record the suite again, so that the recording shows who uses each path of `paths`; or state in the policy's `[[impact.owes]]` which tests use it, or in `[[impact.inert]]` that none does.".to_owned(),
         },
         impact::Ground::Recorded { paths } => Ground {
             by: GroundBy::Recorded(Shown::of(paths.clone())),
             says: some(paths, "The run as a whole used `{}`, which the change touches, so every test may.", "The run as a whole used {} paths that the change touches, so every test may."),
             fix: NOTHING.to_owned(),
         },
-        impact::Ground::Ceiling => Ground {
+        impact::Ground::Ceiling { share } => Ground {
             by: GroundBy::Ceiling,
-            says: "The change owes more than half of the suite.".to_owned(),
+            says: format!("The change owes more than {} of the suite.", shared(*share)),
             fix: "Read `causes`: the file that pulls the most tests is where the change reaches widest.".to_owned(),
         },
         impact::Ground::Unrecorded(why) => Ground {
@@ -239,6 +293,14 @@ fn test(test: &Owed, chain: Option<&[impact::Link]>) -> Reachable {
                 reaches(&test.path, *sure, end, *hops)
             ),
         ),
+        Owing::Stage { why } => (
+            ReachableBy::Stage,
+            format!(
+                "An entry of the repository's policy owes `{}`: {}",
+                test.path,
+                echo(why)
+            ),
+        ),
         Owing::Unrecorded => (
             ReachableBy::Unrecorded,
             format!(
@@ -316,6 +378,7 @@ fn decision(impacted: &Impacted, version: &str) -> Decision {
             ReachableBy::Reached { chain, .. } => (TestedBy::Reached, chain),
             ReachableBy::Recorded { chain, .. } => (TestedBy::Recorded, chain),
             ReachableBy::Unrecorded => (TestedBy::Unrecorded, None),
+            ReachableBy::Stage => (TestedBy::Stage, None),
         };
         Tested {
             path,
@@ -337,7 +400,7 @@ fn decision(impacted: &Impacted, version: &str) -> Decision {
                 impact::Ground::Unparsed { files: paths }
                 | impact::Ground::Unread { paths }
                 | impact::Ground::Recorded { paths } => paths.clone(),
-                impact::Ground::Ceiling | impact::Ground::Unrecorded(_) => Vec::new(),
+                impact::Ground::Ceiling { .. } | impact::Ground::Unrecorded(_) => Vec::new(),
             };
             Unnarrowed {
                 by: by.parts().0,
@@ -367,6 +430,7 @@ fn decision(impacted: &Impacted, version: &str) -> Decision {
 fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
     match unimpacted {
         Unimpacted::Unresolved(unresolved) => Refused::unresolved(folder, unresolved),
+        Unimpacted::Configuration(unjudged) => Refused::unjudged(folder, unjudged),
         Unimpacted::NoPath { at, why } => Refused::alone(Refusal::invalid_selector(
             TEST,
             &at.to_string(),

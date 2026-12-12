@@ -55,11 +55,11 @@ fn ground() -> Value {
 fn test() -> Value {
     let edges: Vec<&str> = Edge::ALL.iter().map(|edge| edge.name()).collect();
     json!({
-        "description": "A test that the change owes: its path, whether the change touches it, it reaches a path by a chain, of a graph's edges or with a use that a recording shows, or the recording read does not name it, and the same in a sentence. A test that is reached or recorded holds whether each hop of its chain is certain, the path that the chain ends at and how many hops it has, and, where it was asked about, the chain.",
+        "description": "A test that the change owes: its path, whether the change touches it, it reaches a path by a chain, of a graph's edges or with a use that a recording shows, the recording read does not name it, or an entry of the repository's policy owes it, and the same in a sentence. A test that is reached or recorded holds whether each hop of its chain is certain, the path that the chain ends at and how many hops it has, and, where it was asked about, the chain.",
         "type": "object",
         "properties": {
             "path": text(),
-            "by": { "enum": [TestedBy::Changed.name(), TestedBy::Reached.name(), TestedBy::Recorded.name(), TestedBy::Unrecorded.name()] },
+            "by": { "enum": [TestedBy::Changed.name(), TestedBy::Reached.name(), TestedBy::Recorded.name(), TestedBy::Unrecorded.name(), TestedBy::Stage.name()] },
             "certainty": { "enum": edges },
             "start": text(),
             "hops": whole(),
@@ -122,7 +122,7 @@ pub fn impact_schema() -> Value {
                 "items": { "$ref": "#/$defs/Ground" }
             },
             "suite": {
-                "description": "How many tests the suite holds, which in this version are the head's test modules, and how many of them the change owes, for any reason.",
+                "description": "How many tests the suite holds, the head's test modules or those of them that the repository's policy chooses among, and how many of them the change owes, for any reason.",
                 "type": "object",
                 "properties": { "total": whole(), "owed": whole() },
                 "required": ["total", "owed"]

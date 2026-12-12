@@ -87,6 +87,7 @@ fn the_page_s_example_is_the_tests_and_each_line_meets_the_schema() {
 fn the_schema_gives_each_line_the_fields_of_the_page() {
     let schema = recording_schema();
     let section = PAGE.split("## 6. A recording").nth(1).unwrap_or_default();
+    let section = section.split("\n## ").next().unwrap_or_default();
     let fields: Vec<String> = section
         .lines()
         .filter_map(|line| line.trim_start().strip_prefix("| `"))

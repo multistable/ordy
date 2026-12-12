@@ -63,29 +63,6 @@ fn tool_value(value: &DeValue<'_>) -> ports::Value {
     }
 }
 
-/// Returns the table that `file`, the bytes of a `pyproject.toml`, holds at
-/// `[tool.<name>]`, or none where it holds none.
-///
-/// # Errors
-///
-/// Why the file is invalid, as [`read`] says.
-pub(crate) fn tool(file: &[u8], name: &str) -> Result<Option<ports::Tool>, String> {
-    let text = utf8(file)?;
-    let parsed = DeTable::parse(text)
-        .map_err(|refused| format!("the file is no TOML: {}", refused.message().trim_end()))?;
-    let tool = under(parsed.get_ref(), "tool")
-        .and_then(DeValue::as_table)
-        .and_then(|tools| under(tools, name))
-        .and_then(DeValue::as_table)
-        .map(|table| {
-            table
-                .iter()
-                .map(|(key, value)| (key.get_ref().to_string(), tool_value(value.get_ref())))
-                .collect()
-        });
-    Ok(tool)
-}
-
 /// Returns the keys of the table that `file`, the bytes of a TOML file,
 /// holds at the keys `at`, each table under the one before, the file's top
 /// where `at` is empty: each key's name, in the order in which the file
@@ -125,6 +102,83 @@ pub(crate) fn keys(file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, Stri
         .collect();
     written.sort_unstable();
     Ok(Some(written.into_iter().map(|(_, key)| key).collect()))
+}
+
+/// Returns the table that `file`, the bytes of a TOML file, holds at the
+/// keys `at`, each table under the one before, the file's top where `at` is
+/// empty, its values as a tool's table holds them; or none where it holds
+/// nothing there, or a value that is no table. A tool's table is the one at
+/// `tool` and its name.
+///
+/// # Errors
+///
+/// Why the file is invalid, as [`read`] says.
+pub(crate) fn table_at(file: &[u8], at: &[&str]) -> Result<Option<ports::Tool>, String> {
+    let text = utf8(file)?;
+    let parsed = DeTable::parse(text)
+        .map_err(|refused| format!("the file is no TOML: {}", refused.message().trim_end()))?;
+    let Some(table) = within(parsed.get_ref(), at) else {
+        return Ok(None);
+    };
+    let values = table
+        .iter()
+        .map(|(key, value)| (key.get_ref().to_string(), tool_value(value.get_ref())));
+    Ok(Some(values.collect()))
+}
+
+/// Returns every key beneath the table that `file`, the bytes of a TOML
+/// file, holds at the keys `at`, as [`ports::Projects::paths`] writes one,
+/// in the order in which the file writes them; or none where it holds no
+/// table there.
+///
+/// # Errors
+///
+/// Why the file is invalid, as [`read`] says.
+pub(crate) fn paths_at(file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, String> {
+    let text = utf8(file)?;
+    let parsed = DeTable::parse(text)
+        .map_err(|refused| format!("the file is no TOML: {}", refused.message().trim_end()))?;
+    let Some(table) = within(parsed.get_ref(), at) else {
+        return Ok(None);
+    };
+    let mut written: Vec<(usize, String)> = Vec::new();
+    beneath(table, "", &mut written);
+    written.sort();
+    Ok(Some(written.into_iter().map(|(_, path)| path).collect()))
+}
+
+/// Holds in `written` each key beneath `table`, with where the file writes
+/// it, under `above`: a table's keys by its own path and a dot, and those of
+/// each table of a list by the list's path and the table's place, counted
+/// from 1, as `owes[2].tests`.
+fn beneath(table: &DeTable<'_>, above: &str, written: &mut Vec<(usize, String)>) {
+    for (key, value) in table {
+        let path = format!("{above}{}", ports::key_written(key.get_ref()));
+        written.push((key.span().start, path.clone()));
+        match value.get_ref() {
+            DeValue::Table(inner) => beneath(inner, &format!("{path}."), written),
+            DeValue::Array(items) => {
+                for (place, item) in items.iter().enumerate() {
+                    if let Some(inner) = item.get_ref().as_table() {
+                        beneath(inner, &format!("{path}[{}].", place + 1), written);
+                    }
+                }
+            }
+            DeValue::String(_)
+            | DeValue::Integer(_)
+            | DeValue::Float(_)
+            | DeValue::Boolean(_)
+            | DeValue::Datetime(_) => {}
+        }
+    }
+}
+
+/// Returns the table that `table` holds at the keys `at`, each table under
+/// the one before; none where a value there is no table.
+fn within<'t, 'i>(table: &'t DeTable<'i>, at: &[&str]) -> Option<&'t DeTable<'i>> {
+    at.iter().try_fold(table, |table, key| {
+        under(table, key).and_then(DeValue::as_table)
+    })
 }
 
 /// Returns the value at `key` of `table`, none where it holds none.
