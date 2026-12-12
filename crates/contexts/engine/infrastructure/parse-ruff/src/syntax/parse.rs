@@ -9,6 +9,7 @@ use ruff_python_ast::token::{Token, TokenKind};
 use ruff_python_ast::{Mod, PythonVersion, Stmt};
 use ruff_python_parser::{Mode, ParseOptions, Parsed};
 
+use crate::folded::opens_a_program;
 use crate::text::Lines;
 
 /// The grammar that every file is read under: Python 3.15's, the latest
@@ -89,16 +90,23 @@ impl Tree {
 
     /// Returns whether `text`, the text parsed, names a function that
     /// imports, lists or runs modules by their names (`folded/called.rs`):
-    /// a name token that is one of theirs, or `monkeypatch`, whose
-    /// `setattr` is one. A text that names none calls none, and folds no
-    /// argument of one.
+    /// a name token that is one of theirs, `monkeypatch`, whose `setattr`
+    /// is one, `exec`, `executable` or a function that runs a program given
+    /// its arguments one by one; or holds a string literal that is an
+    /// option of Python's that runs code or a module, which a program's
+    /// arguments hold (`folded/forms/argv.rs`). A text that names none
+    /// calls none, and runs no program.
     pub(crate) fn names_a_loader(&self, text: &str) -> bool {
         let tokens: &[Token] = self.0.tokens();
         tokens.iter().any(|token| {
             let (kind, range) = token.as_tuple();
+            let written = text.get(range.start().to_usize()..range.end().to_usize());
+            if kind == TokenKind::String {
+                return written.is_some_and(runs_an_option);
+            }
             kind == TokenKind::Identifier
                 && matches!(
-                    text.get(range.start().to_usize()..range.end().to_usize()),
+                    written,
                     Some(
                         "walk_packages"
                             | "iter_modules"
@@ -109,6 +117,25 @@ impl Tree {
                             | "find_spec"
                             | "patch"
                             | "monkeypatch"
+                            | "exec"
+                            | "executable"
+                            | "create_subprocess_exec"
+                            | "spawnl"
+                            | "spawnle"
+                            | "spawnlp"
+                            | "spawnlpe"
+                            | "execl"
+                            | "execle"
+                            | "execlp"
+                            | "execlpe"
+                            | "execv"
+                            | "execve"
+                            | "execvp"
+                            | "execvpe"
+                            | "spawnv"
+                            | "spawnve"
+                            | "spawnvp"
+                            | "spawnvpe"
                     )
                 )
         })
@@ -170,4 +197,11 @@ pub(crate) fn stopped(said: String) -> ParseStatus {
 pub(crate) fn parse(text: &str) -> Tree {
     let options = ParseOptions::from(Mode::Module).with_target_version(GRAMMAR);
     Tree(ruff_python_parser::parse_unchecked(text, options))
+}
+
+/// Returns whether `written`, a string literal's token as written, holds
+/// an option of Python's that runs code or a module (`opens_a_program`).
+fn runs_an_option(written: &str) -> bool {
+    let quoted = written.trim_start_matches(['r', 'R', 'u', 'U']);
+    opens_a_program(quoted.trim_matches(['"', '\'']))
 }

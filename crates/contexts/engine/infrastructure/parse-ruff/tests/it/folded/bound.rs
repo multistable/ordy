@@ -124,3 +124,26 @@ fn a_function_imported_under_global_or_nonlocal_is_the_library_s() {
         [(Callee::FindSpec, Some("find_spec"), &known(&["helpers"]))]
     );
 }
+
+/// A name declared `nonlocal` lands in the nearest function around that binds it itself, as Python finds it, and is bound there alone: a function beyond it, that defines the name itself, keeps its own.
+///
+/// Scenario: a file defines `outer()`, which defines its own `import_module` and holds `middle()`, which binds `import_module = None` and holds `inner()`, which declares `nonlocal import_module` and writes `from importlib import import_module`; `middle()` calls `inner()` and then `import_module("a_mod")`, and `outer()` calls `middle()` and then `import_module("helpers")`. `CPython` 3.15.2 ran it with both modules beside it and loaded `a_mod` alone.
+///
+/// Expected behavior:
+/// - `middle()`'s call is kept, as `import_module` of `a_mod`;
+/// - `outer()`'s own function's call is not kept.
+#[test]
+fn a_name_declared_nonlocal_is_bound_only_where_it_lands() {
+    let source = "def outer():\n    def import_module(name):\n        return name\n    def middle():\n        import_module = None\n        def inner():\n            nonlocal import_module\n            from importlib import import_module\n        inner()\n        import_module(\"a_mod\")\n    middle()\n    import_module(\"helpers\")\nouter()\n";
+
+    let facts = read(source);
+
+    assert_eq!(
+        calls(&facts),
+        [(
+            Callee::ImportModule,
+            Some("import_module"),
+            &known(&["a_mod"])
+        )]
+    );
+}

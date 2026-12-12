@@ -287,6 +287,17 @@ impl<'given> Lookup<'given> {
         self.files.get(path).copied()
     }
 
+    /// Returns each file beneath the folder at `folder`, a path from the
+    /// top, with its place, in the order of their paths.
+    pub(super) fn beneath(&self, folder: &str) -> Vec<(&'given str, usize)> {
+        let within = format!("{folder}/");
+        self.files
+            .range::<str, _>((Bound::Included(within.as_str()), Bound::Unbounded))
+            .take_while(|(path, _)| path.starts_with(&within))
+            .map(|(path, place)| (*path, *place))
+            .collect()
+    }
+
     /// Returns the codebase's roots, in their order.
     pub(super) fn roots(&self) -> &[String] {
         &self.roots

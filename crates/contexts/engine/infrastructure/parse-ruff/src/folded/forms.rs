@@ -25,9 +25,9 @@
 //! anchors (`anchor.rs`), `a.b.__name__` too where `import a.b` binds `a`.
 //! A name met again while its own value is folded, a step more than
 //! [`DEEPEST`] below the expression read, and every value once the fuel is
-//! out (`fuel.rs`) are any string, a `str` where its form makes it one
-//! (`stringly`), so that a call that names modules only by a string reads
-//! it still.
+//! out (`fuel.rs`) are any string, a `str` where its form or its name's
+//! bindings make it one (`forms/spent.rs`), so that a call that names
+//! modules only by a string reads it still.
 //!
 //! The ways that an expression may take, each item of a loop, each branch
 //! of a conditional that `.join` reads and each count of a starred item,
@@ -49,9 +49,15 @@ use super::anchor::{Folding, Start};
 use super::fuel::{Fuel, WIDTH};
 use super::scopes::{Name, Scopes};
 
+mod argv;
+mod dedent;
 mod joins;
 mod modules;
 mod names;
+mod spent;
+
+pub(crate) use argv::opens_a_program;
+pub(super) use argv::{Item, Runs, may_run};
 
 /// The deepest step of folding, counted from the expression read: each
 /// operand and each name followed is a step.
@@ -172,7 +178,7 @@ impl<'a, 's> Folder<'a, 's> {
     /// `depth` steps below the expression read.
     pub(super) fn fold(&mut self, expression: &'a Expr, scope: usize, depth: usize) -> Folding {
         if depth > DEEPEST || self.fuel.out() {
-            return if self.stringly(expression, scope, 0) {
+            return if self.stringly(expression, scope) {
                 Folding::any_string()
             } else {
                 Folding::anything()
@@ -228,51 +234,6 @@ impl<'a, 's> Folder<'a, 's> {
             | Expr::Slice(_)
             | Expr::IpyEscapeCommand(_) => Folding::anything(),
         }
-    }
-
-    /// Returns whether `expression`, read in the scope at `scope`, is a
-    /// `str` by its form alone, as the folding finds it with no fuel: a
-    /// literal, an f-string, `+` with such an operand, `%`, `.format` or
-    /// `.join` on such a template or separator, `str(…)` where the scope
-    /// reads the builtin, or a conditional of two such branches; `depth`
-    /// steps below the expression first asked, to [`DEEPEST`].
-    fn stringly(&self, expression: &Expr, scope: usize, depth: usize) -> bool {
-        if depth > DEEPEST {
-            return false;
-        }
-        let depth = depth + 1;
-        if let Expr::BinOp(operation) = expression {
-            let left = self.stringly(&operation.left, scope, depth);
-            return match operation.op {
-                Operator::Mod => left,
-                Operator::Add => left || self.stringly(&operation.right, scope, depth),
-                Operator::Sub
-                | Operator::Mult
-                | Operator::MatMult
-                | Operator::Div
-                | Operator::Pow
-                | Operator::LShift
-                | Operator::RShift
-                | Operator::BitOr
-                | Operator::BitXor
-                | Operator::BitAnd
-                | Operator::FloorDiv => false,
-            };
-        }
-        if let Expr::Call(call) = expression {
-            if let Expr::Attribute(method) = &*call.func
-                && matches!(method.attr.id.as_str(), "format" | "join")
-            {
-                return self.stringly(&method.value, scope, depth);
-            }
-            return matches!(&*call.func, Expr::Name(called) if called.id.as_str() == "str")
-                && self.scopes.given(scope, "str");
-        }
-        if let Expr::If(either) = expression {
-            return self.stringly(&either.body, scope, depth)
-                && self.stringly(&either.orelse, scope, depth);
-        }
-        matches!(expression, Expr::StringLiteral(_) | Expr::FString(_))
     }
 
     /// Returns the value of an empty string, the start of a template.
@@ -385,6 +346,9 @@ impl<'a, 's> Folder<'a, 's> {
                 }
                 return self.joined(separator, arguments, scope, depth);
             }
+        }
+        if let Some(dedented) = self.dedented(call, scope, depth) {
+            return dedented;
         }
         if let Expr::Name(called) = &*call.func
             && called.id.as_str() == "str"

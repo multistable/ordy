@@ -6,15 +6,16 @@
 
 use std::collections::BTreeSet;
 
-use facts::Values;
+use facts::{Callee, Values};
 use ruff_python_ast::{Expr, ExprCall, Stmt};
 
 use super::anchor::{Folding, Start};
 use super::called::{Called, Given, given, the_library_s, value};
-use super::forms::Folder;
+use super::forms::{Folder, Item, Runs};
 use super::fuel::weight;
 use super::gather::Gather;
 use super::kept;
+use super::programs::{self, Ran, any};
 use super::scopes::Unseen;
 
 /// A start and a value that the facts keep.
@@ -32,6 +33,9 @@ pub(crate) struct Folds {
     /// all, its function's name being bound otherwise, or its argument no
     /// string where it names modules only by one.
     calls: Vec<(usize, Option<Vec<Kept>>)>,
+    /// Each list or tuple that runs a program, sorted by its address: what
+    /// the program is and what it loads.
+    programs: Vec<(usize, Callee, Vec<Kept>)>,
 }
 
 /// What was read of the argument that names a call's modules.
@@ -65,6 +69,18 @@ impl Folds {
         }
     }
 
+    /// Returns what the program that `expression`, a list or a tuple of a
+    /// program's arguments, runs is and loads, where it runs one.
+    pub(crate) fn of_argv(&self, expression: &Expr) -> Option<(Callee, &[Kept])> {
+        let address = std::ptr::from_ref(expression).addr();
+        let at = self
+            .programs
+            .binary_search_by_key(&address, |(kept, ..)| *kept)
+            .ok()?;
+        let (_, callee, values) = self.programs.get(at)?;
+        Some((*callee, values))
+    }
+
     /// Returns the starts and the values kept of `expression`, each once.
     pub(crate) fn of(&self, expression: &Expr) -> &[(usize, Kept)] {
         let address = std::ptr::from_ref(expression).addr();
@@ -86,7 +102,8 @@ pub(crate) fn folds(statements: &[Stmt], bytes: usize, left_out: &[usize]) -> Fo
     }
     let mut candidates = std::mem::take(&mut gather.candidates);
     let mut arguments = std::mem::take(&mut gather.arguments);
-    if candidates.is_empty() && arguments.is_empty() {
+    let mut argvs = std::mem::take(&mut gather.argvs);
+    if candidates.is_empty() && arguments.is_empty() && argvs.is_empty() {
         return Folds::default();
     }
     candidates.sort_by_key(|(start, _, _)| *start);
@@ -126,15 +143,112 @@ pub(crate) fn folds(statements: &[Stmt], bytes: usize, left_out: &[usize]) -> Fo
     }
     calls.sort_by_key(|(address, _)| *address);
     calls.dedup_by_key(|(address, _)| *address);
-    Folds { kept, calls }
+    // The programs' arguments are folded last, for the same reason.
+    argvs.sort_by_key(|(start, ..)| *start);
+    let mut programs = Vec::new();
+    for (_, expression, items, scope) in argvs {
+        let runs = match items {
+            Some(items) => folder.runs(&items, scope),
+            None => Some(Runs::Unread),
+        };
+        if let Some(runs) = runs {
+            let address = std::ptr::from_ref(expression).addr();
+            let (callee, values) = ran(&mut folder, runs, scope);
+            programs.push((address, callee, values));
+        }
+    }
+    programs.sort_by_key(|(address, ..)| *address);
+    programs.dedup_by_key(|(address, ..)| *address);
+    Folds {
+        kept,
+        calls,
+        programs,
+    }
 }
 
-/// Returns any string, the value of an argument not worked out.
-fn any() -> Values {
-    Values::Open {
-        prefix: String::new(),
-        suffix: String::new(),
+/// Returns each way that `expression`, read in the scope at `scope`, may
+/// be, each with its start and its values and whether it is a `str`; none
+/// where the fuel does not pay for keeping them.
+fn ways<'a>(
+    folder: &mut Folder<'a, '_>,
+    expression: &'a Expr,
+    scope: usize,
+) -> Option<Vec<(Option<Start>, Values, bool)>> {
+    let alternatives = folder.alternatives(expression, scope);
+    let mut paid = true;
+    for folding in &alternatives {
+        paid = paid && folder.fuel.burns(weight(&folding.rest));
     }
+    paid.then(|| {
+        alternatives
+            .iter()
+            .map(|folding| {
+                let (start, values) = value(folding, Given::Name(expression));
+                (start, values, folding.text)
+            })
+            .collect()
+    })
+}
+
+/// Returns the texts of `item`, read in the scope at `scope`, in every way
+/// that it may be: an item's known strings, with no anchor; none where it
+/// is not worked out or the fuel does not pay for it.
+fn texts<'a>(folder: &mut Folder<'a, '_>, item: &Item<'a>, scope: usize) -> Option<Vec<String>> {
+    let expression = match item {
+        Item::Text(text) => return Some(vec![text.clone()]),
+        Item::Written(expression) if expression.is_starred_expr() => return None,
+        Item::Written(expression) => *expression,
+    };
+    let mut each = Vec::new();
+    for (start, values, _) in ways(folder, expression, scope)? {
+        let Values::Known(strings) = values else {
+            return None;
+        };
+        if start.is_some() {
+            return None;
+        }
+        each.extend(strings);
+    }
+    Some(each)
+}
+
+/// Returns what the program that `runs`, read in the scope at `scope`, is
+/// and what it loads (`programs.rs`): any string where a way of its code,
+/// its module or an item of pytest's is not worked out, or where an option
+/// is not.
+fn ran<'a>(folder: &mut Folder<'a, '_>, runs: Runs<'a>, scope: usize) -> (Callee, Vec<Kept>) {
+    let read = match runs {
+        Runs::Unread => None,
+        Runs::Code(Item::Text(code)) => {
+            let code = Values::Known(vec![code]);
+            Some(vec![(None, programs::code(Some(code), Ran::Apart))])
+        }
+        Runs::Code(Item::Written(code)) => ways(folder, code, scope).map(|ways| {
+            ways.into_iter()
+                .map(|(start, values, text)| {
+                    let code = (text && start.is_none()).then_some(values);
+                    (None, programs::code(code, Ran::Apart))
+                })
+                .collect()
+        }),
+        Runs::Module(Item::Text(module)) => {
+            Some(vec![(None, programs::module(Values::Known(vec![module])))])
+        }
+        Runs::Module(Item::Written(module)) => ways(folder, module, scope).map(|ways| {
+            ways.into_iter()
+                .map(|(start, values, _)| (start, programs::module(values)))
+                .collect()
+        }),
+        Runs::Pytest(items) => {
+            let texts: Vec<Option<Vec<String>>> = items
+                .into_iter()
+                .map(|item| texts(folder, &Item::Written(item), scope))
+                .collect();
+            return (Callee::Pytest, vec![(None, programs::items(&texts))]);
+        }
+    };
+    let values = read.map_or_else(|| vec![(None, any())], merged);
+    (Callee::Program, values)
 }
 
 /// Returns the values of `argument`, the argument that names the modules
@@ -158,9 +272,11 @@ fn argued<'a>(
         let values = match argument {
             _ if of_a_string => return None,
             Given::Path(_) => any(),
-            Given::Name(_) | Given::Imported { .. } | Given::Target(_) | Given::Absent => {
-                Values::Known(Vec::new())
-            }
+            Given::Name(_)
+            | Given::Imported { .. }
+            | Given::Target(_)
+            | Given::Code(_)
+            | Given::Absent => Values::Known(Vec::new()),
         };
         return Some(vec![(None, values)]);
     }
