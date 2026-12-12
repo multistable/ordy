@@ -111,7 +111,11 @@ const OF_A_KEY: &[(&str, &str)] = &[
     ),
     (
         "key",
-        "The first key of the configuration in the order of keys, as the file writes it.",
+        "The first key that this version does not know, by its path under the configuration's table, as `rules` or `impact.owes[2].test`, in the order in which the file writes the keys.",
+    ),
+    (
+        "nearest",
+        "The key that this version knows nearest to it, by the same path.",
     ),
 ];
 

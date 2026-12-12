@@ -109,6 +109,12 @@ pub enum Reason {
     /// The recording read does not name the test, so what it uses is not
     /// known, and no chain joins it to a start.
     Unrecorded,
+    /// An entry of the repository's policy owes the test, as its `why`
+    /// says.
+    Stage {
+        /// The entry's `why`.
+        why: String,
+    },
 }
 
 /// What two reasons of one test are compared by, as [`Reason::rank`] gives
@@ -124,12 +130,13 @@ impl Reason {
     /// certain chain, the shorter; then one that ends at a file that the
     /// change touches before one that ends at a file that it leaves alone,
     /// as [`Start`]'s order has them; then the one whose end comes first by
-    /// path (2.8 of `docs/spec/impact.md`); and last that the recording
-    /// does not name it.
+    /// path (2.8 of `docs/spec/impact.md`); then that the recording does
+    /// not name it; and last that the repository's policy owes it.
     pub(crate) fn rank(&self) -> Rank<'_> {
         let (recorded, certainty, hops, start) = match self {
             Self::Changed => return (0, None),
             Self::Unrecorded => return (2, None),
+            Self::Stage { .. } => return (3, None),
             Self::Reached {
                 certainty,
                 hops,

@@ -337,3 +337,71 @@ fn a_tool_s_table_is_read_with_each_value_as_it_is_written() {
     assert_eq!(other, None);
     assert!(refused.unwrap_err().starts_with("the file is no TOML: "));
 }
+
+/// A table at some keys of a TOML file is read with each value as it is written, at the file's top or under a tool's table, and a key that holds no table gives none.
+///
+/// Scenario: an `ordy.toml` whose `[impact]` holds a number and an array of one table; a `pyproject.toml` whose `[tool.ordy.impact]` holds a text; each asked for its table, and the first for `impact.ceiling`, which is no table, and for `nope`.
+///
+/// Expected behavior:
+/// - the first gives its number as written and its array as a list of one table, and the second its text;
+/// - `impact.ceiling` and `nope` give none.
+#[test]
+fn a_table_at_some_keys_is_read_with_each_value_as_it_is_written() {
+    let own = b"[impact]\nceiling = 0.5\n[[impact.inert]]\nwhy = \"Prose.\"\n";
+    let project = b"[tool.ordy.impact]\nfresh_for = \"72h\"\n";
+
+    let read = ProjectFiles.table(own, &["impact"]).unwrap();
+    let tabled = ProjectFiles
+        .table(project, &["tool", "ordy", "impact"])
+        .unwrap();
+    let number = ProjectFiles.table(own, &["impact", "ceiling"]).unwrap();
+    let nope = ProjectFiles.table(own, &["nope"]).unwrap();
+
+    let inert = Value::Table(BTreeMap::from([(
+        "why".to_owned(),
+        Value::Text("Prose.".to_owned()),
+    )]));
+    let expected = BTreeMap::from([
+        ("ceiling".to_owned(), Value::Written("0.5".to_owned())),
+        ("inert".to_owned(), Value::List(vec![inert])),
+    ]);
+    assert_eq!(read, Some(expected));
+    let fresh = BTreeMap::from([("fresh_for".to_owned(), Value::Text("72h".to_owned()))]);
+    assert_eq!(tabled, Some(fresh));
+    assert_eq!((number, nope), (None, None));
+}
+
+/// The keys beneath a table come in the order in which the file writes them, an entry of a list of tables by its place, and a name that is no bare key of TOML quoted, so that no name reads as two parts of a path.
+///
+/// Scenario: an `ordy.toml` whose `[[impact.owes]]` entry, holding `tests`, `tset` and `why`, comes before its `[[impact.inert]]` entry, holding `change`, `xx` and `why`; one whose `[impact]` holds `suite` and then `"cei.ling"`, and whose `[[impact.inert]]` entry holds `change` and then `"why.not"`; a `pyproject.toml` whose `[tool.ordy.impact]` holds `"fresh.for"` and then `ceiling`; each asked for the keys beneath its table.
+///
+/// Expected behavior:
+/// - the first gives `owes` and its entry's keys before `inert` and its entry's, in the order of the file and not of the names;
+/// - the second gives `suite`, `"cei.ling"`, `inert`, `inert[1].change` and `inert[1]."why.not"`;
+/// - the third gives `"fresh.for"` and then `ceiling`.
+#[test]
+fn the_keys_beneath_a_table_come_in_the_file_s_order_each_name_apart_from_its_path() {
+    let two = b"[[impact.owes]]\ntests = \"//tests\"\ntset = \"x\"\nwhy = \"All.\"\n\n[[impact.inert]]\nchange = \"//docs\"\nxx = \"x\"\nwhy = \"Prose.\"\n";
+    let dotted = b"[impact]\nsuite = \"//tests\"\n\"cei.ling\" = 0.1\n[[impact.inert]]\nchange = \"//data\"\n\"why.not\" = \"x\"\n";
+    let project = b"[tool.ordy.impact]\n\"fresh.for\" = \"1h\"\nceiling = 0.5\n";
+    let paths = |file: &[u8], at: &[&str]| ProjectFiles.paths(file, at).unwrap().unwrap();
+
+    let ordered = paths(two, &["impact"]);
+    let quoted = paths(dotted, &["impact"]);
+    let tabled = paths(project, &["tool", "ordy", "impact"]);
+
+    let owes = ["owes", "owes[1].tests", "owes[1].tset", "owes[1].why"];
+    let inert = ["inert", "inert[1].change", "inert[1].xx", "inert[1].why"];
+    assert_eq!(ordered, [owes, inert].concat());
+    assert_eq!(
+        quoted,
+        [
+            "suite",
+            "\"cei.ling\"",
+            "inert",
+            "inert[1].change",
+            "inert[1].\"why.not\""
+        ]
+    );
+    assert_eq!(tabled, ["\"fresh.for\"", "ceiling"]);
+}

@@ -4,7 +4,7 @@ everything: every test is to run
     shop/rates.py
     fix: Mend each file of `paths` so that the whole of it reads as Python: `ordy profile` lists it under `unread`, as not admitted or capped.
   unrecorded: No recording of a run of the suite is given, so what a test uses besides the modules that it loads, such as a data file that it opens, is not known.
-    fix: Give `--recording` a fresh recording of a whole run of the suite, as the workflow that makes one writes it; until then run every test, `tests` and `causes` saying which the change owes at least, to run first.
+    fix: Give `--recording`, or the policy's `recording`, a fresh recording of a whole run of the suite, as the workflow that makes one writes it; until then run every test, `tests` and `causes` saying which the change owes at least, to run first.
 3 of 214 tests can be reached by the change
 pulled by
   shop/rates.py: 2 tests

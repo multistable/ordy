@@ -150,7 +150,7 @@ fn long() -> Impacted {
     impacted.causes = tests
         .iter()
         .filter_map(|test| match &test.why {
-            Owing::Changed | Owing::Unrecorded => None,
+            Owing::Changed | Owing::Unrecorded | Owing::Stage { .. } => None,
             Owing::Reached { end, .. } | Owing::Recorded { end, .. } => Some(Cause {
                 start: end.path().to_owned(),
                 tests: 1,
@@ -162,7 +162,7 @@ fn long() -> Impacted {
     impacted
 }
 
-/// Returns `engine`, answering too what the leaf's examples and refusing lines ask: the current folder's change against `HEAD~1`, which reaches no test of a suite of one, as it is and asked about that test; each refusal of a revision; `tag:core`, which names no path; and `nope.py`, at which no test stands.
+/// Returns `engine`, answering too what the leaf's examples and refusing lines ask: the current folder's change against `HEAD~1`, which reaches no test of a suite of one, as it is and asked about that test; each refusal of a revision; `tag:core`, which names no path; `nope.py`, at which no test stands; and the three configurations that are refused, as `check`'s are.
 pub(crate) fn planted(engine: InMemory) -> InMemory {
     let before = Some("HEAD~1");
     let quiet = || idle("HEAD~1", 1);
@@ -186,12 +186,20 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
         .with_impact(".", (None, before, Some("test_app.py")), Ok(asked))
         .with_impact(".", (None, None, Some("tag:core")), Err(no_path))
         .with_impact(".", (None, before, Some("nope.py")), Err(no_test));
-    crate::check::unanswering().into_iter().fold(
+    let engine = crate::check::unanswering().into_iter().fold(
         engine,
         |engine, ((folder, (at, base)), refusal)| {
             engine.with_impact(folder, (at, base, None), Err(refusal.into()))
         },
-    )
+    );
+    let configurations = crate::check::unreadable().into_iter().take(3);
+    configurations.fold(engine, |engine, ((folder, (at, base)), refusal)| {
+        engine.with_impact(
+            folder,
+            (at, base, None),
+            Err(Unimpacted::Configuration(refusal)),
+        )
+    })
 }
 
 /// Returns the tree over a stand-in that answers the current folder's change, against the default branch, as `answer` says, with the test at `test` asked about where one is.

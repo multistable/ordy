@@ -236,10 +236,10 @@ impl Refusal {
         Self::of(Reason::InvalidConfiguration, &[file, why])
     }
 
-    /// Returns the refusal of a configuration, `file`, that holds the key `key`, which this version does not know.
+    /// Returns the refusal of a configuration, `file`, that holds the key `key`, which this version does not know, `nearest` the known key nearest to it.
     #[must_use]
-    pub fn unknown_key(file: &str, key: &str) -> Self {
-        Self::of(Reason::UnknownKey, &[file, key])
+    pub fn unknown_key(file: &str, key: &str, nearest: &str) -> Self {
+        Self::of(Reason::UnknownKey, &[file, key, nearest])
     }
 
     /// Returns the refusal of a check of the repository at `folder`, a file of whose change was not read whole: `files` names the first ten such files, and `count` how many there are.

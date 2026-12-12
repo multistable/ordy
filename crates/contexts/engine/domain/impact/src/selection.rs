@@ -8,6 +8,9 @@ use graph::{Graph, Head};
 
 use crate::change::{Change, tests};
 use crate::owed::{Chain, Owed, Reason};
+#[cfg(doc)]
+use crate::policy::Policy;
+use crate::policy::Staged;
 use crate::untested::untested;
 
 /// What a change owes: its tests, each with why, what pulls them, and what
@@ -111,12 +114,52 @@ pub fn select(head: &Graph<'_, Head>, changes: &[Change<'_, '_, '_>], chains: Ch
     }
 }
 
+impl Selection {
+    /// Returns the selection with what a stage of policy adds, `staged`:
+    /// each test that it owes and that no other reason owes, by
+    /// [`Reason::Stage`] with its entry's `why`, and the causes counted
+    /// again; and each path that it explains taken from the paths that
+    /// nothing explains. It takes no test away, so that the stage returns
+    /// at least what it was given.
+    #[must_use]
+    pub fn staged(mut self, staged: &Staged) -> Self {
+        let owed: BTreeSet<String> = self.tests.iter().map(|test| test.path.clone()).collect();
+        let added = staged
+            .tests
+            .iter()
+            .filter(|(path, _)| !owed.contains(*path))
+            .map(|(path, why)| Owed {
+                path: path.clone(),
+                reason: Reason::Stage { why: why.clone() },
+                against: 0,
+                chain: None,
+            });
+        self.tests.extend(added.collect::<Vec<_>>());
+        self.tests.sort_by(|one, other| one.path.cmp(&other.path));
+        self.causes = causes(&self.tests);
+        self.unexplained
+            .retain(|path| !staged.explained.contains(path));
+        self
+    }
+
+    /// Returns the selection kept to `suite`, the paths of the tests that a
+    /// policy chooses among, as [`Policy::suite_of`] gives them: its tests
+    /// and its count.
+    #[must_use]
+    pub fn chosen(mut self, suite: &BTreeSet<String>) -> Self {
+        self.suite = suite.len();
+        self.tests.retain(|test| suite.contains(&test.path));
+        self.causes = causes(&self.tests);
+        self
+    }
+}
+
 /// Returns the files that the chains of `owed` end at, each with how many.
 fn causes(owed: &[Owed]) -> Vec<Cause> {
     let mut pulled: BTreeMap<&str, usize> = BTreeMap::new();
     for test in owed {
         let start = match &test.reason {
-            Reason::Changed | Reason::Unrecorded => test.path.as_str(),
+            Reason::Changed | Reason::Unrecorded | Reason::Stage { .. } => test.path.as_str(),
             Reason::Reached { start, .. } | Reason::Recorded { start, .. } => start.path(),
         };
         *pulled.entry(start).or_default() += 1;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What runs every test whatever the graph says, as data: the default inputs in their four groups, the ceiling, and how long a recording stays fresh (section 7 of `docs/spec/impact.md`).
+//! What runs every test whatever the graph says, as data: the default inputs in their four groups, the ceiling, and how long a recording stays fresh (3.2, 3.6 and 6.6 of `docs/spec/impact.md`).
 
 /// The share of the suite that a narrowed selection may owe, as a fraction:
 /// one half. A selection that owes more is everything.
@@ -23,6 +23,15 @@ pub enum Group {
 }
 
 impl Group {
+    /// Every group, in the order of the page.
+    pub const ALL: [Self; 4] = [Self::Lock, Self::Toolchain, Self::Tests, Self::Ci];
+
+    /// Returns the group whose word is `name`, or none where no group's is.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|group| group.name() == name)
+    }
+
     /// Returns the group's word.
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -119,16 +128,18 @@ fn named(name: &str, entry: &str) -> bool {
 }
 
 /// Returns whether a selection that owes `owed` tests of a suite of `suite`
-/// passes the ceiling's share of it.
+/// passes the ceiling's share of it, `ceiling` as a fraction: [`CEILING`]
+/// where the repository states none.
 #[must_use]
-pub const fn passes(owed: usize, suite: usize) -> bool {
-    owed.saturating_mul(CEILING.1) > suite.saturating_mul(CEILING.0)
+pub const fn passes(owed: usize, suite: usize, ceiling: (usize, usize)) -> bool {
+    owed.saturating_mul(ceiling.1) > suite.saturating_mul(ceiling.0)
 }
 
 /// Returns whether a recording whose commit was made at `recorded` is fresh
 /// for a base whose commit was made at `base`, both in seconds as the
-/// history records them: the base was made at most [`FRESH_FOR`] after it.
+/// history records them: the base was made at most `bound` seconds after
+/// it, [`FRESH_FOR`] where the repository states none.
 #[must_use]
-pub const fn fresh(recorded: i64, base: i64) -> bool {
-    base.saturating_sub(recorded) <= FRESH_FOR
+pub const fn fresh(recorded: i64, base: i64, bound: i64) -> bool {
+    base.saturating_sub(recorded) <= bound
 }

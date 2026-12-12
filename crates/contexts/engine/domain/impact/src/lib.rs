@@ -5,9 +5,10 @@
 //! touches, and those that reach a start, each with why, as
 //! `docs/spec/impact.md` states them; a [`Recording`], what one recorded run
 //! of the suite was seen to use, asked by path, whose uses
-//! [`Change::recorded`] joins to the walk; and the grounds as data, the
-//! default inputs, the ceiling and how long a recording stays fresh. It
-//! holds no policy of a repository's own.
+//! [`Change::recorded`] joins to the walk; the grounds as data, the
+//! default inputs, the ceiling and how long a recording stays fresh; and a
+//! repository's own [`Policy`] of selection as data, whose stage
+//! [`Selection::staged`] folds in and which takes no test away.
 //!
 //! A [`Change`] is the graph of one base aligned with the head's, the files
 //! that the change touches, and those that may load any file. Its starts
@@ -52,6 +53,7 @@
 mod change;
 mod grounds;
 mod owed;
+mod policy;
 mod recording;
 mod seen;
 mod selection;
@@ -61,6 +63,7 @@ mod walk;
 pub use change::{Change, suite};
 pub use grounds::{CEILING, FRESH_FOR, Group, fresh, group, passes};
 pub use owed::{Chain, Owed, Reason, Start, Step};
+pub use policy::{Declared, Owes, Paths, Policy, Staged, Stand, StandsFor};
 pub use recording::{Actor, Parts, Ran, Recorded, Recording, Use, Used};
 pub use seen::{Touch, Touches};
 pub use selection::{Cause, Chains, Selection, select};
