@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A function that loads modules, called by its name alone: the library's
+//! where the file imports the name, from whatever module, through `global`
+//! and `nonlocal` too, or binds it nowhere, and another function where the
+//! file defines it itself (2.83).
+
+use facts::{Callee, Facts, Values};
+
+use crate::given::read;
+
+/// Returns any string, the value of an argument that is not worked out.
+fn any() -> Values {
+    Values::Open {
+        prefix: String::new(),
+        suffix: String::new(),
+    }
+}
+
+/// Returns the known strings `strings`.
+fn known(strings: &[&str]) -> Values {
+    Values::Known(strings.iter().map(|text| (*text).to_owned()).collect())
+}
+
+/// Returns each call of `facts` as its callee, what is called and its
+/// value, in the order of where they start.
+fn calls(facts: &Facts) -> Vec<(Callee, Option<&str>, &Values)> {
+    facts
+        .calls
+        .iter()
+        .map(|call| (call.callee, call.called.as_deref(), &call.value))
+        .collect()
+}
+
+/// A function called by its name alone is the library's where the file binds the name by an import, from whatever module, as from one that re-exports it, or where nothing binds it, as a builtin's name is.
+///
+/// Scenario: a file writes `from pkgutil import resolve_name`, `from mylib import import_module`, `from .helpers import find_spec`, and a `try` of `from unittest.mock import patch` whose `except ImportError:` defines `patch` itself, then calls `resolve_name("pkg.a:b")`, `import_module("pkg.c")`, `find_spec("pkg.f")`, `patch("pkg.d.e")`, `__import__("pkg.g")` and `importorskip("numpy")`; and in a function that binds `from helpers.listing import iter_modules`, calls `iter_modules(path, "pkg.i.")`.
+///
+/// Expected behavior:
+/// - each of the seven calls is kept, with its one known string: the module that the name is imported from is not read.
+#[test]
+fn a_function_that_the_file_imports_from_any_module_is_the_library_s() {
+    let source = "from pkgutil import resolve_name\nfrom mylib import import_module\nfrom .helpers import find_spec\ntry:\n    from unittest.mock import patch\nexcept ImportError:\n    def patch(target):\n        pass\nresolve_name(\"pkg.a:b\")\nimport_module(\"pkg.c\")\nfind_spec(\"pkg.f\")\npatch(\"pkg.d.e\")\n__import__(\"pkg.g\")\nimportorskip(\"numpy\")\ndef listed(path):\n    from helpers.listing import iter_modules\n    iter_modules(path, \"pkg.i.\")\n";
+
+    let facts = read(source);
+
+    assert_eq!(
+        calls(&facts),
+        [
+            (
+                Callee::ResolveName,
+                Some("resolve_name"),
+                &known(&["pkg.a:b"])
+            ),
+            (
+                Callee::ImportModule,
+                Some("import_module"),
+                &known(&["pkg.c"])
+            ),
+            (Callee::FindSpec, Some("find_spec"), &known(&["pkg.f"])),
+            (Callee::Patch, Some("patch"), &known(&["pkg.d.e"])),
+            (Callee::Import, Some("__import__"), &known(&["pkg.g"])),
+            (
+                Callee::ImportOrSkip,
+                Some("importorskip"),
+                &known(&["numpy"])
+            ),
+            (
+                Callee::IterModules,
+                Some("iter_modules"),
+                &known(&["pkg.i."])
+            ),
+        ]
+    );
+}
+
+/// A function called by its name alone that the file defines itself, by a `def`, a class, an assignment, a parameter or a loop, and binds by no import, is another function: it is not kept.
+///
+/// Scenario: a file writes `def patch(target): ...`, `class find_spec: ...` and `import_module = make()`, then calls `patch("pkg.d.e")`, `find_spec("pkg.f")`, `import_module("pkg.c")` and `__import__("pkg.g")`; in a function whose parameter is `walk_packages`, calls `walk_packages(path, "pkg.h.")`; in a loop over `loaders` as `resolve_name`, calls `resolve_name("pkg.a:b")`; and in a function that defines its own `importorskip`, beside the module's `from pytest import importorskip`, calls `importorskip("numpy")`.
+///
+/// Expected behavior:
+/// - `__import__`, which nothing binds, is kept;
+/// - the other five calls are not.
+#[test]
+fn a_function_that_the_file_defines_itself_is_another_function() {
+    let source = "from pytest import importorskip\ndef patch(target):\n    pass\nclass find_spec:\n    pass\nimport_module = make()\npatch(\"pkg.d.e\")\nfind_spec(\"pkg.f\")\nimport_module(\"pkg.c\")\n__import__(\"pkg.g\")\ndef walk(walk_packages, path):\n    walk_packages(path, \"pkg.h.\")\nfor resolve_name in loaders:\n    resolve_name(\"pkg.a:b\")\ndef skipped():\n    def importorskip(name):\n        pass\n    importorskip(\"numpy\")\n";
+
+    let facts = read(source);
+
+    assert_eq!(
+        calls(&facts),
+        [(Callee::Import, Some("__import__"), &known(&["pkg.g"]))]
+    );
+}
+
+/// A function that the file imports in a function under `global` or `nonlocal` is bound so in the module's scope or the enclosing function's, as an import still: it is the library's.
+///
+/// Scenario: a file defines `_setup()`, which declares `global import_module` and writes `from importlib import import_module`, calls it, and then calls `import_module("helpers")` and, in a function given `name`, `import_module(name)`; another defines `outer()`, which binds `find_spec = None` and holds `inner()`, which declares `nonlocal find_spec` and writes `from importlib.util import find_spec`, and then calls `inner()` and `find_spec("helpers")`.
+///
+/// Expected behavior:
+/// - the first file keeps `import_module` of `helpers` and of any string, which linking reads as unresolved;
+/// - the second keeps `find_spec` of `helpers`.
+#[test]
+fn a_function_imported_under_global_or_nonlocal_is_the_library_s() {
+    let global = read(
+        "def _setup():\n    global import_module\n    from importlib import import_module\n_setup()\nimport_module(\"helpers\")\ndef load(name):\n    return import_module(name)\n",
+    );
+    let nonlocal = read(
+        "def outer():\n    find_spec = None\n    def inner():\n        nonlocal find_spec\n        from importlib.util import find_spec\n    inner()\n    find_spec(\"helpers\")\nouter()\n",
+    );
+
+    assert_eq!(
+        calls(&global),
+        [
+            (
+                Callee::ImportModule,
+                Some("import_module"),
+                &known(&["helpers"])
+            ),
+            (Callee::ImportModule, Some("import_module"), &any()),
+        ]
+    );
+    assert_eq!(
+        calls(&nonlocal),
+        [(Callee::FindSpec, Some("find_spec"), &known(&["helpers"]))]
+    );
+}

@@ -34,9 +34,12 @@ fn calling(mut facts: Facts, calls: Vec<(Callee, Option<Anchor>, Values)>) -> Fa
 /// (2.83 to 2.86): `app` lists the modules of `pkg.plugins` by
 /// `walk_packages` on the path of the package that it imports and by
 /// `iter_modules` on an open prefix, and imports `pkg.models` by
-/// `import_module`, `patch` and `resolve_name`, and a plugin by an open
-/// name; `pkg.plugins.a` imports `pkg.models` by `__import__` of a relative
-/// name, and by another a name above the top of its package, unresolved.
+/// `import_module`, `patch`, `patch` of a target with a `:` and
+/// `resolve_name`, and a plugin by an open name, and imports the module of
+/// a name that is no identifier, `pkg.0001-x`, which a file bears, and
+/// `pkg.no-file`, which none does, unresolved; `pkg.plugins.a` imports
+/// `pkg.models` by `__import__` of a relative name, and by another a name
+/// above the top of its package, unresolved.
 pub(super) fn of_calls() -> Input {
     let none = || holding(&[], &[]);
     let known = |text: &str| Values::Known(vec![text.to_owned()]);
@@ -52,7 +55,10 @@ pub(super) fn of_calls() -> Input {
             (Callee::ImportModule, None, known("pkg.models")),
             (Callee::ImportModule, None, open()),
             (Callee::Patch, None, known("pkg.models.Thing")),
+            (Callee::Patch, None, known("pkg.models:Thing.attribute")),
             (Callee::ResolveName, None, known("pkg.models:Thing")),
+            (Callee::ImportModule, None, known("pkg.0001-x")),
+            (Callee::ImportModule, None, known("pkg.no-file")),
         ],
     );
     let plugin = calling(
@@ -66,6 +72,7 @@ pub(super) fn of_calls() -> Input {
         vec![
             ("pkg/__init__.py", none()),
             ("pkg/models.py", none()),
+            ("pkg/0001-x.py", none()),
             ("pkg/plugins/__init__.py", none()),
             ("pkg/plugins/a.py", plugin),
             ("app.py", app),

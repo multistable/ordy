@@ -89,8 +89,9 @@ impl Tree {
 
     /// Returns whether `text`, the text parsed, names a function that
     /// imports, lists or runs modules by their names (`folded/called.rs`):
-    /// a name token that is one of theirs. A text that names none calls
-    /// none, and folds no argument of one.
+    /// a name token that is one of theirs, or `monkeypatch`, whose
+    /// `setattr` is one. A text that names none calls none, and folds no
+    /// argument of one.
     pub(crate) fn names_a_loader(&self, text: &str) -> bool {
         let tokens: &[Token] = self.0.tokens();
         tokens.iter().any(|token| {
@@ -107,6 +108,7 @@ impl Tree {
                             | "importorskip"
                             | "find_spec"
                             | "patch"
+                            | "monkeypatch"
                     )
                 )
         })

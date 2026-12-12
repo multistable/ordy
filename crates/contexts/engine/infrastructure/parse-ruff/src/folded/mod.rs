@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A file's computed strings folded, with `ordy-fold`, under the names that
 //! the file binds plainly, before the walk reads the file: `gather.rs` goes
-//! through its statements, and `expressions.rs` through every expression,
+//! through its statements, and `gather/expressions.rs` through each expression,
 //! for its scopes (`scopes.rs`), its bindings, its computed strings
 //! (`candidate.rs`) and what lets it bind names unseen (`unseen.rs`);
 //! `forms.rs` folds each, with `template.rs` for `%` and `.format` and
@@ -22,7 +22,6 @@ mod anchor;
 mod builtins;
 mod called;
 mod candidate;
-mod expressions;
 mod folds;
 mod forms;
 mod fuel;
@@ -36,5 +35,5 @@ mod unseen;
 mod tests;
 
 pub(crate) use anchor::Start;
-pub(crate) use called::{callee, given};
-pub(crate) use folds::{Folds, folds};
+pub(crate) use called::{callee, written};
+pub(crate) use folds::{Argued, Folds, folds};

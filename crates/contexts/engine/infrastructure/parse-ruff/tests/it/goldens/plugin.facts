@@ -1,7 +1,7 @@
 Facts {
     header: Header {
         extractor: Extractor(
-            12,
+            13,
         ),
         content: ContentId(bac29103b8c7a8c045638673eb66d02bc8d13cfb61ef0c10ec30efd52b1ad7fd),
         parse: Valid,

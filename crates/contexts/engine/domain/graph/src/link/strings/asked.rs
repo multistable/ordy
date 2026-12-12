@@ -30,6 +30,10 @@ pub(super) enum By {
     /// The start of the names that a call listing modules gives: the
     /// package, and every file under it (2.84).
     Discovery,
+    /// A name that a call imports by the import system, one of whose parts
+    /// is no identifier, as `0143_initial` or `my-module` is: each part the
+    /// file or the folder of exactly that name (2.85).
+    Exact,
 }
 
 /// One dotted name that a file asks for: how, at which hop word, and on
@@ -47,9 +51,10 @@ pub(super) struct Ask {
 }
 
 /// What a file asks for: the names, each declaration of ordy's own of
-/// another verb, by that verb and its line (2.75), and each call that loads
-/// a module whose name the file does not work out, by its line and what is
-/// called (2.86).
+/// another verb, by that verb and its line (2.75), each call that loads a
+/// module whose name the file does not work out, by its line and what is
+/// called (2.86), and each call that is so unless a file bears each name
+/// that it asks for exactly (2.85).
 #[derive(Debug, Default)]
 pub(super) struct Asks {
     /// The names.
@@ -58,6 +63,9 @@ pub(super) struct Asks {
     pub(super) other: Vec<(String, Option<NonZeroU32>)>,
     /// The calls whose names the file does not work out.
     pub(super) unresolved: Vec<(NonZeroU32, String)>,
+    /// The calls whose names are worked out only where a file bears each
+    /// name exactly: the names, the line and what is called.
+    pub(super) exact: Vec<(Vec<String>, NonZeroU32, String)>,
 }
 
 /// Returns whether `name` is a dotted name that an import statement can
@@ -65,6 +73,13 @@ pub(super) struct Asks {
 /// keyword (1.9).
 pub(super) fn dotted(name: &str) -> bool {
     name.split('.').all(writable)
+}
+
+/// Returns whether `name` is one that the import system looks up part by
+/// part, though no import statement can write it: its parts, joined by
+/// dots, are none empty, and some part is no identifier or a keyword.
+fn exact(name: &str) -> bool {
+    !dotted(name) && name.split('.').all(|part| !part.is_empty())
 }
 
 /// Returns the name that `anchor` gives a string of the file of `facts`,
@@ -124,7 +139,9 @@ fn from_the_package(text: &str, named: Option<&Named<'_>>) -> Option<String> {
 /// does; a relative name of `__import__` is read from the file's package
 /// first. A name that gives no dotted name to read, as a relative one of
 /// another callee does or an open start with no dot, leaves the call
-/// asking for less than it may load.
+/// asking for less than it may load; a known name of a callee that imports
+/// by the import system, one of whose parts is no identifier, is asked for
+/// as the file that bears it exactly.
 fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, By)>, bool) {
     let lists = matches!(call.callee, Callee::WalkPackages | Callee::IterModules);
     let package = |name: &str| name.rsplit_once('.').map(|(parts, _)| parts.to_owned());
@@ -137,13 +154,21 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
             Some(text)
         }
     };
+    // `pkgutil.resolve_name`, which `patch` calls on its target less its
+    // last part, reads the module before a `:` and checks that each part is
+    // an identifier; the import system reads any part.
+    let by_the_system = matches!(
+        call.callee,
+        Callee::ImportModule | Callee::Import | Callee::ImportOrSkip | Callee::FindSpec
+    );
     let module = |name: String| -> Option<String> {
+        let before = |name: String| {
+            name.split_once(':')
+                .map_or(name.clone(), |(module, _)| module.to_owned())
+        };
         match call.callee {
-            Callee::Patch => package(&name),
-            Callee::ResolveName => Some(
-                name.split_once(':')
-                    .map_or(name.clone(), |(module, _)| module.to_owned()),
-            ),
+            Callee::Patch => package(&name).map(before),
+            Callee::ResolveName => Some(before(name)),
             Callee::WalkPackages
             | Callee::IterModules
             | Callee::ImportModule
@@ -161,7 +186,11 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
             .collect(),
         Values::Known(strings) => strings
             .iter()
-            .map(|string| (whole(string).and_then(module), By::String))
+            .map(|string| {
+                let name = whole(string).and_then(module);
+                let exactly = by_the_system && name.as_deref().is_some_and(exact);
+                (name, if exactly { By::Exact } else { By::String })
+            })
             .collect(),
         Values::Open { prefix, .. } => {
             let by = if lists { By::Discovery } else { By::Open };
@@ -181,7 +210,7 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
     };
     let every = read
         .iter()
-        .all(|(name, _)| name.as_deref().is_some_and(dotted));
+        .all(|(name, by)| *by == By::Exact || name.as_deref().is_some_and(dotted));
     let found = read
         .into_iter()
         .filter_map(|(name, by)| name.map(|name| (name, by)))
@@ -212,7 +241,8 @@ const fn function(callee: Callee) -> &'static str {
 /// it may load, or whose anchor gives no name, as unresolved (2.86),
 /// unless it is `iter_modules`'s, which imports nothing, or a declaration
 /// of loads stands on a line that it is written on, which says what it
-/// loads.
+/// loads; one that asks for a name as the file that bears it exactly is
+/// unresolved where no file does (2.85), which its edges decide.
 fn calls(
     facts: &Facts,
     named: Option<&Named<'_>>,
@@ -231,6 +261,11 @@ fn calls(
             Some(anchor) => anchored(anchor, facts, named),
         };
         let (found, every) = start.map_or((Vec::new(), false), |start| called(call, &start, named));
+        let exactly: Vec<String> = found
+            .iter()
+            .filter(|(_, by)| *by == By::Exact)
+            .map(|(name, _)| name.clone())
+            .collect();
         let (loads, line) = (loads(call.within), Some(call.place.line));
         asks.names.extend(found.into_iter().map(|(name, by)| Ask {
             name,
@@ -239,12 +274,15 @@ fn calls(
             line,
         }));
         let lines = call.place.line..=call.last;
-        if !every
-            && call.callee != Callee::IterModules
-            && !declared.iter().any(|line| lines.contains(line))
-        {
-            let written = call.called.as_deref().unwrap_or(function(call.callee));
+        if call.callee == Callee::IterModules || declared.iter().any(|line| lines.contains(line)) {
+            continue;
+        }
+        let written = call.called.as_deref().unwrap_or(function(call.callee));
+        if !every {
             asks.unresolved.push((call.place.line, written.to_owned()));
+        } else if !exactly.is_empty() {
+            asks.exact
+                .push((exactly, call.place.line, written.to_owned()));
         }
     }
 }

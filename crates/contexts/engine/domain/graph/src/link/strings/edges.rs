@@ -11,7 +11,8 @@ use crate::edge::{Certainty, Loads};
 use crate::line::{rank, word};
 use crate::link::codebase::TOP;
 use crate::link::fold::{Edges, keep, put_edges};
-use crate::link::names::Named;
+use crate::link::lookup::Taken;
+use crate::link::names::{Named, writable};
 use crate::link::read::Linking;
 use crate::link::statement::Asked;
 use crate::link::walk::Outcomes;
@@ -72,13 +73,77 @@ pub(crate) fn give(
             named: named.as_ref(),
             own: None,
             under: &mut under,
+            borne: BTreeMap::new(),
         };
         let mut edges = Edges::new();
         for ask in &once(asks.names) {
             read.one(linking, builder, ask, &mut edges);
         }
+        for (names, line, called) in &asks.exact {
+            if !names.iter().all(|name| read.borne.get(name) == Some(&true)) {
+                builder.unresolved_call(written.path, *line, called);
+            }
+        }
         put_edges(builder, written.path, edges, &|target| linking.path(target));
     }
+}
+
+/// Returns the files that `name`, which the file at `file` asks for
+/// exactly, gives on the way and at its end, and whether a file or a
+/// folder bears each of its parts on every way (2.85): the parts before
+/// the first that no import statement can write are looked up as an
+/// import's are, and each part from it on as the import system looks it
+/// up, by the name of its file or folder alone, in the folders of the
+/// package before it, or in the roots for the first part.
+fn exactly(linking: &mut Linking<'_, '_>, file: usize, name: &str) -> (BTreeSet<usize>, bool) {
+    let parts: Vec<&str> = name.split('.').collect();
+    let written = parts.iter().take_while(|part| writable(part)).count();
+    let mut files = BTreeSet::new();
+    let mut paths = Vec::new();
+    if written == 0 {
+        paths.push(linking.lookups.index().at_the_roots());
+    } else {
+        let asked = Asked {
+            name: parts.get(..written).unwrap_or_default().join("."),
+            from: None,
+        };
+        let folded = linking.read_through(file, &asked);
+        if !folded.missing.is_empty() {
+            return (files, false);
+        }
+        files.extend(folded.edges.iter().map(|(target, ..)| *target));
+        let deciding = linking.deciding(file, &asked);
+        let mut readings = vec![linking.outcomes(file, &asked, deciding)];
+        if deciding.is_some() {
+            readings.push(linking.outcomes(file, &asked, None));
+        }
+        for (_, way) in readings.iter().flat_map(Outcomes::ways) {
+            if way.lacks.is_some() {
+                return (files, false);
+            }
+            paths.push(way.path.clone());
+        }
+    }
+    let index = linking.lookups.index();
+    for part in parts.get(written..).unwrap_or_default() {
+        let mut next = Vec::new();
+        for path in &paths {
+            let held = match index.named_in(path, part) {
+                Taken::Nothing => return (files, false),
+                Taken::One(stands, below) => vec![(stands, below)],
+                Taken::Choices(choices) => choices
+                    .into_iter()
+                    .map(|(_, stands, below)| (stands, below))
+                    .collect(),
+            };
+            for (stands, below) in held {
+                files.extend(stands.file());
+                next.push(below);
+            }
+        }
+        paths = next;
+    }
+    (files, true)
 }
 
 /// Returns `asks` with each ask but a declaration's once for its name, its
@@ -158,6 +223,8 @@ struct Read<'file, 'given, 'under> {
     own: Option<BTreeSet<usize>>,
     /// The files under each package read so far.
     under: &'under mut Under,
+    /// Whether a file bears each name asked for exactly, read so far.
+    borne: BTreeMap<String, bool>,
 }
 
 impl Read<'_, '_, '_> {
@@ -183,6 +250,17 @@ impl Read<'_, '_, '_> {
         edges: &mut Edges,
     ) {
         let path = self.path;
+        if ask.by == By::Exact {
+            let (files, borne) = exactly(linking, self.file, &ask.name);
+            self.borne.insert(ask.name.clone(), borne);
+            for target in files {
+                if !self.is_own(linking, target) {
+                    let edge = (target, ask.loads, STRING);
+                    keep(edges, edge, (Certainty::Possible, ask.line));
+                }
+            }
+            return;
+        }
         if !dotted(&ask.name) {
             if ask.by == By::Declared {
                 builder.declared_missing(path, ask.line, &ask.name);
@@ -195,14 +273,14 @@ impl Read<'_, '_, '_> {
         };
         let folded = linking.read_through(self.file, &asked);
         let label = match ask.by {
-            By::String | By::Open => STRING,
+            By::String | By::Open | By::Exact => STRING,
             By::Declared => DECLARED,
             By::Discovery => DISCOVERY,
         };
         for (target, _, certainty) in folded.edges {
             if !self.is_own(linking, target) {
                 let certainty = match ask.by {
-                    By::String | By::Open | By::Discovery => Certainty::Possible,
+                    By::String | By::Open | By::Discovery | By::Exact => Certainty::Possible,
                     By::Declared => certainty,
                 };
                 keep(edges, (target, ask.loads, label), (certainty, ask.line));

@@ -8,30 +8,69 @@
 //! An f-string fills its fields, each with its expression's value where it
 //! has no conversion other than `!s`, no format and no `=`. `t % args` and
 //! `t.format(…)`, with `t` one known string, fill the template as
-//! `template.rs` reads it; `sep.join((…))` and `sep.join([…])`, with no
-//! starred item, join the items; `str(x)`, where `str` is the builtin, is
-//! the value of `x`; `a if c else b` the join of the two. A name is the
-//! join of the values of its bindings where every binding in the scope
-//! that it is looked up in is a plain assignment, each folded in its own
-//! scope; and `__name__`, `__package__`, `__spec__.parent` and `X.__name__`
-//! are anchors (`anchor.rs`). A name met again while its own value is
-//! folded, a step more than [`DEEPEST`] below the expression read, and
-//! every value once the fuel is out (`fuel.rs`) are any string.
+//! `template.rs` reads it; `sep.join(…)` joins the items of a tuple or a
+//! list written in place, or that a name binds plainly and the file
+//! changes nowhere, or of a slice of one by literal integers, or either of
+//! two such in a conditional, a starred item standing for any number of any
+//! strings; `str(x)`, where `str` is the builtin, is the value of `x`;
+//! `a if c else b` the join of the two. A name is the join of the values of its
+//! bindings where every binding in the scope that it is looked up in is a
+//! plain assignment or a loop's, each folded in its own scope: a loop's
+//! name is each item of a tuple, a list, a set or a mapping's keys, values
+//! or items written in the loop, or that a name of the module binds plainly
+//! and the file changes nowhere, of at most a width's items; or the name of
+//! each module that a call listing modules gives, its prefix and any string
+//! after it, as `info.name` of each `info` that it gives is. And
+//! `__name__`, `__package__`, `__spec__.parent` and `X.__name__` are
+//! anchors (`anchor.rs`), `a.b.__name__` too where `import a.b` binds `a`.
+//! A name met again while its own value is folded, a step more than
+//! [`DEEPEST`] below the expression read, and every value once the fuel is
+//! out (`fuel.rs`) are any string, a `str` where its form makes it one
+//! (`stringly`), so that a call that names modules only by a string reads
+//! it still.
+//!
+//! The ways that an expression may take, each item of a loop, each branch
+//! of a conditional that `.join` reads and each count of a starred item,
+//! are cases (`alternatives`): the expression read is folded once for each
+//! way that the cases that it reads may take together, where they take at
+//! most a width's, so that one prefix of each, and not the start that they
+//! all share, is read. A conditional elsewhere is the join of its two
+//! branches, folded once, as a name's value that many expressions share
+//! is.
 
 use std::collections::HashMap;
 
 use ruff_python_ast::{
-    ConversionFlag, Expr, ExprAttribute, ExprBinOp, ExprCall, ExprFString, FStringPartRef,
-    InterpolatedElement, InterpolatedStringElement, Number, Operator,
+    ConversionFlag, Expr, ExprBinOp, ExprCall, ExprFString, FStringPartRef, InterpolatedElement,
+    InterpolatedStringElement, Number, Operator,
 };
 
 use super::anchor::{Folding, Start};
-use super::fuel::Fuel;
-use super::scopes::{Found, How, Name, Scopes};
+use super::fuel::{Fuel, WIDTH};
+use super::scopes::{Name, Scopes};
+
+mod joins;
+mod modules;
+mod names;
 
 /// The deepest step of folding, counted from the expression read: each
 /// operand and each name followed is a step.
 pub(super) const DEEPEST: usize = 64;
+
+/// What an expression may be in one of several ways, which are folded
+/// apart.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(super) enum Case<'a> {
+    /// The name that a loop binds in the scope at the index: one way for
+    /// each item.
+    Each(usize, Name<'a>),
+    /// A conditional, by its address: its body, or what follows its `else`.
+    Either(usize),
+    /// How many items a starred item holds, by its address, in as many ways
+    /// as the second says: each count below the last, and the last for so
+    /// many or more.
+    Run(usize, usize),
+}
 
 /// The folding of one file's expressions.
 pub(super) struct Folder<'a, 's> {
@@ -40,8 +79,24 @@ pub(super) struct Folder<'a, 's> {
     /// The characters that the folding may still make.
     pub(super) fuel: Fuel,
     /// The value of each name in each scope that binds it, once folded,
-    /// shared with each expression that reads it and never copied.
+    /// where it reads no case, shared with each expression that reads it and
+    /// never copied.
     memo: HashMap<(usize, Name<'a>), Folding>,
+    /// The value of each name that reads a case, for the reading under way
+    /// alone.
+    cased: HashMap<(usize, Name<'a>), Folding>,
+    /// The way that each case takes on the reading under way, where one is
+    /// fixed.
+    fixed: HashMap<Case<'a>, usize>,
+    /// The cases met while the expression read is folded, each once, with
+    /// how many ways it may take.
+    met: Vec<(Case<'a>, usize)>,
+    /// How many times a case was read: a name whose folding reads one reads
+    /// a case itself.
+    reads: usize,
+    /// The items that each loop's name takes, once folded, where they read
+    /// no case.
+    looped: HashMap<(usize, Name<'a>), Vec<Folding>>,
     /// The names whose values are being folded.
     open: Vec<(usize, Name<'a>)>,
 }
@@ -54,15 +109,74 @@ impl<'a, 's> Folder<'a, 's> {
             scopes,
             fuel: Fuel::of(bytes),
             memo: HashMap::new(),
+            cased: HashMap::new(),
+            fixed: HashMap::new(),
+            met: Vec::new(),
+            reads: 0,
+            looped: HashMap::new(),
             open: Vec::new(),
         }
+    }
+
+    /// Returns what `expression`, read in the scope at `scope`, may be, in
+    /// each way that the cases that it reads may take together: one folding
+    /// for each, where they take at most a width's ways, and else the one
+    /// folding of every way at once. A case is told apart on a reading only
+    /// where the ways fixed so far leave it to be read, as the branch of a
+    /// conditional that is not taken is not.
+    pub(super) fn alternatives(&mut self, expression: &'a Expr, scope: usize) -> Vec<Folding> {
+        let mut each = Vec::new();
+        let mut whole = None;
+        let mut waiting = vec![HashMap::new()];
+        while let Some(fixed) = waiting.pop() {
+            self.fixed = fixed;
+            self.cased.clear();
+            self.met.clear();
+            let made = self.fold(expression, scope, 0);
+            let Some((case, ways)) = self.met.first().cloned() else {
+                each.push(made);
+                continue;
+            };
+            let whole = whole.get_or_insert(made);
+            if each.len() + waiting.len() + ways > WIDTH.strings() {
+                each = vec![whole.clone()];
+                break;
+            }
+            for way in (0..ways).rev() {
+                let mut next = self.fixed.clone();
+                next.insert(case.clone(), way);
+                waiting.push(next);
+            }
+        }
+        self.fixed.clear();
+        self.cased.clear();
+        self.met.clear();
+        each
+    }
+
+    /// Returns the way that `case`, of `ways` ways, takes on the reading
+    /// under way, where one is fixed, and keeps it among those met where
+    /// none is.
+    fn case(&mut self, case: Case<'a>, ways: usize) -> Option<usize> {
+        self.reads += 1;
+        if let Some(way) = self.fixed.get(&case) {
+            return Some(*way);
+        }
+        if !self.met.iter().any(|(met, _)| *met == case) {
+            self.met.push((case, ways));
+        }
+        None
     }
 
     /// Returns what `expression`, read in the scope at `scope`, may be,
     /// `depth` steps below the expression read.
     pub(super) fn fold(&mut self, expression: &'a Expr, scope: usize, depth: usize) -> Folding {
         if depth > DEEPEST || self.fuel.out() {
-            return Folding::anything();
+            return if self.stringly(expression, scope, 0) {
+                Folding::any_string()
+            } else {
+                Folding::anything()
+            };
         }
         let depth = depth + 1;
         match expression {
@@ -89,7 +203,7 @@ impl<'a, 's> Folder<'a, 's> {
                 body.or(orelse, &mut self.fuel)
             }
             Expr::Name(name) => self.name(name.id.as_str(), scope, depth),
-            Expr::Attribute(attribute) => self.attribute(attribute, scope),
+            Expr::Attribute(attribute) => self.attribute(attribute, scope, depth),
             Expr::BoolOp(_)
             | Expr::Named(_)
             | Expr::UnaryOp(_)
@@ -114,6 +228,51 @@ impl<'a, 's> Folder<'a, 's> {
             | Expr::Slice(_)
             | Expr::IpyEscapeCommand(_) => Folding::anything(),
         }
+    }
+
+    /// Returns whether `expression`, read in the scope at `scope`, is a
+    /// `str` by its form alone, as the folding finds it with no fuel: a
+    /// literal, an f-string, `+` with such an operand, `%`, `.format` or
+    /// `.join` on such a template or separator, `str(…)` where the scope
+    /// reads the builtin, or a conditional of two such branches; `depth`
+    /// steps below the expression first asked, to [`DEEPEST`].
+    fn stringly(&self, expression: &Expr, scope: usize, depth: usize) -> bool {
+        if depth > DEEPEST {
+            return false;
+        }
+        let depth = depth + 1;
+        if let Expr::BinOp(operation) = expression {
+            let left = self.stringly(&operation.left, scope, depth);
+            return match operation.op {
+                Operator::Mod => left,
+                Operator::Add => left || self.stringly(&operation.right, scope, depth),
+                Operator::Sub
+                | Operator::Mult
+                | Operator::MatMult
+                | Operator::Div
+                | Operator::Pow
+                | Operator::LShift
+                | Operator::RShift
+                | Operator::BitOr
+                | Operator::BitXor
+                | Operator::BitAnd
+                | Operator::FloorDiv => false,
+            };
+        }
+        if let Expr::Call(call) = expression {
+            if let Expr::Attribute(method) = &*call.func
+                && matches!(method.attr.id.as_str(), "format" | "join")
+            {
+                return self.stringly(&method.value, scope, depth);
+            }
+            return matches!(&*call.func, Expr::Name(called) if called.id.as_str() == "str")
+                && self.scopes.given(scope, "str");
+        }
+        if let Expr::If(either) = expression {
+            return self.stringly(&either.body, scope, depth)
+                && self.stringly(&either.orelse, scope, depth);
+        }
+        matches!(expression, Expr::StringLiteral(_) | Expr::FString(_))
     }
 
     /// Returns the value of an empty string, the start of a template.
@@ -247,73 +406,6 @@ impl<'a, 's> Folder<'a, 's> {
         Folding::anything()
     }
 
-    /// Returns the value of `sep.join(…)`, the separator's value being
-    /// `separator`: the items in a row, each two apart by the separator,
-    /// where the one argument is a tuple or a list written with no starred
-    /// item; any string otherwise.
-    fn joined(
-        &mut self,
-        separator: Folding,
-        arguments: &'a ruff_python_ast::Arguments,
-        scope: usize,
-        depth: usize,
-    ) -> Folding {
-        let items = match (&*arguments.args, arguments.keywords.is_empty()) {
-            ([Expr::Tuple(items)], true) => &items.elts,
-            ([Expr::List(items)], true) => &items.elts,
-            _ => return Folding::any_string(),
-        };
-        if items.iter().any(Expr::is_starred_expr) {
-            return Folding::any_string();
-        }
-        let separator = Folding::string(separator.plain(&mut self.fuel));
-        let mut made = self.empty();
-        for (at, item) in items.iter().enumerate() {
-            if at > 0 {
-                made = made.then(separator.clone(), &mut self.fuel);
-            }
-            let value = self.fold(item, scope, depth);
-            made = made.then(value, &mut self.fuel);
-        }
-        made
-    }
-
-    /// Returns the value of an attribute: an anchor where it is
-    /// `__spec__.parent` or `X.__name__` of an imported `X`.
-    fn attribute(&self, attribute: &'a ExprAttribute, scope: usize) -> Folding {
-        let Expr::Name(owner) = &*attribute.value else {
-            return Folding::anything();
-        };
-        let owner = owner.id.as_str();
-        match attribute.attr.id.as_str() {
-            "parent" if owner == "__spec__" && self.scopes.given(scope, owner) => {
-                Folding::anchored(Start::Package)
-            }
-            "__name__" => self.imported(owner, scope),
-            _ => Folding::anything(),
-        }
-    }
-
-    /// Returns the anchor of the module that the one import binding `owner`
-    /// in the scope at `scope` binds; any value where no one import binds
-    /// it there.
-    fn imported(&self, owner: &'a str, scope: usize) -> Folding {
-        let Some(named) = self.scopes.named(scope, owner) else {
-            return Folding::anything();
-        };
-        match self.scopes.lookup(scope, &named) {
-            Found::In(binder) if !self.scopes.unseen(binder) => {
-                match self.scopes.ways(binder, &named) {
-                    [How::Import(at)] => Folding::anchored(Start::Imported(*at)),
-                    _ => Folding::anything(),
-                }
-            }
-            Found::In(_) | Found::Unbound | Found::Class(..) | Found::Unknown => {
-                Folding::anything()
-            }
-        }
-    }
-
     /// Returns the prefix of the names that a call listing the modules of
     /// `path`, read in the scope at `scope`, gives where it is given no
     /// prefix: where `path` is `X.__path__` of an imported `X`, or
@@ -326,9 +418,12 @@ impl<'a, 's> Folder<'a, 's> {
             Folding::anchored(Start::Module)
         } else if let Expr::Attribute(attribute) = path
             && attribute.attr.id.as_str() == "__path__"
-            && let Expr::Name(owner) = &*attribute.value
         {
-            self.imported(owner.id.as_str(), scope)
+            if let Expr::Name(owner) = &*attribute.value {
+                self.imported(owner.id.as_str(), scope)
+            } else {
+                self.submodule(&attribute.value, scope)
+            }
         } else {
             return Folding::any_string();
         };
@@ -336,84 +431,6 @@ impl<'a, 's> Folder<'a, 's> {
             return Folding::any_string();
         }
         self.text(anchored, ".")
-    }
-
-    /// Returns the value of the name `name`, read in the scope at `scope`.
-    fn name(&mut self, name: &'a str, scope: usize, depth: usize) -> Folding {
-        match name {
-            "__name__" | "__package__" => {
-                if !self.scopes.given(scope, name) {
-                    return Folding::anything();
-                }
-                return if name == "__name__" {
-                    Folding::anchored(Start::Module)
-                } else {
-                    // `__package__` is `None` where the file runs as a
-                    // script: no `str`.
-                    Folding {
-                        text: false,
-                        ..Folding::anchored(Start::Package)
-                    }
-                };
-            }
-            _ => {}
-        }
-        let Some(name) = self.scopes.named(scope, name) else {
-            return Folding::anything();
-        };
-        match self.scopes.lookup(scope, &name) {
-            Found::In(binder) => self.bound(binder, &name, depth),
-            Found::Class(body, module) => {
-                let read = self.bound(body, &name, depth);
-                let before = match module {
-                    Some(module) => self.bound(module, &name, depth),
-                    None if before_the_file(&name) => Folding::anything(),
-                    None => return read,
-                };
-                read.or(before, &mut self.fuel)
-            }
-            Found::Unbound | Found::Unknown => Folding::anything(),
-        }
-    }
-
-    /// Returns the value of the name `name` as the scope at `binder` binds
-    /// it: the join of its plain assignments' values, where it binds it in
-    /// no other way.
-    fn bound(&mut self, binder: usize, name: &Name<'a>, depth: usize) -> Folding {
-        if self.scopes.unseen(binder) {
-            return Folding::anything();
-        }
-        if binder == 0 && before_the_file(name) {
-            return Folding::anything();
-        }
-        let key = (binder, name.clone());
-        if let Some(known) = self.memo.get(&key) {
-            return known.clone();
-        }
-        if self.open.contains(&key) {
-            return Folding::anything();
-        }
-        let ways = self.scopes.ways(binder, name);
-        let mut values = Vec::with_capacity(ways.len());
-        for way in ways {
-            match way {
-                How::Plain(value) => values.push(*value),
-                How::Import(_) | How::Other => return Folding::anything(),
-            }
-        }
-        self.open.push(key.clone());
-        let mut made: Option<Folding> = None;
-        for value in values {
-            let folded = self.fold(value, binder, depth);
-            made = Some(match made {
-                Some(made) => made.or(folded, &mut self.fuel),
-                None => folded,
-            });
-        }
-        self.open.pop();
-        let made = made.unwrap_or_else(Folding::anything);
-        self.memo.insert(key, made.clone());
-        made
     }
 
     /// Returns how many strings the values of the names folded so far hold,
@@ -441,6 +458,12 @@ impl<'a, 's> Folder<'a, 's> {
         }
         (strings, bytes)
     }
+}
+
+/// Returns the address of `expression`, which names it while its file is
+/// folded.
+fn address(expression: &Expr) -> usize {
+    std::ptr::from_ref(expression).addr()
 }
 
 /// Returns whether the module holds `name` before its first statement: a
