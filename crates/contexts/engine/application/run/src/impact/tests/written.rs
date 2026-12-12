@@ -7,7 +7,7 @@ use ports::{MemoryProjects, MemoryRevisions, MemoryTree, Revision, TreePath};
 
 use super::{Files, SHOP, owed, with, without};
 use crate::check::tests::{Checking, FOLDER, commit, engine, engine_of, history, tree};
-use crate::engine::{Asked, Engine, written_heads};
+use crate::engine::{Asked, Engine, seen_heads, written_heads};
 use crate::impact::Asking;
 
 /// Returns the tests that `engine`'s change owes, each with why, asked of
@@ -228,4 +228,68 @@ fn a_range_with_several_merge_bases_is_answered_with_the_head_linked_whole() {
 
     assert_eq!(written_heads(), 0);
     assert_eq!(engine.heads_had(), BTreeMap::from([("not one base", 1)]));
+}
+
+/// A range: the files of its base, those of its head, and the roots asked.
+type Range<'a> = (
+    Vec<(&'a str, &'a str)>,
+    Vec<(&'a str, &'a str)>,
+    &'a [&'a str],
+);
+
+/// Returns the bytes of the head of `head`'s commit, `c2`, against its merge base, the base `base`, written from its base by an engine that writes heads, and linked whole by one alike that links every head whole, the head's roots asked `roots`.
+fn snapshots(base: &Files<'_>, head: &Files<'_>, roots: &[&str]) -> [Vec<u8>; 2] {
+    let asked = Asked::at(FOLDER)
+        .at_revision("c2")
+        .with_roots(roots.iter().map(|root| (*root).to_owned()));
+    let writing = engine(head, history(base, head), MemoryProjects::new());
+    let linking = engine(head, history(base, head), MemoryProjects::new()).linking_heads_whole();
+    let _ = seen_heads();
+    writing.impact(&asked, &Asking::of(None, None)).unwrap();
+    let [written, _] = seen_heads();
+    linking.impact(&asked, &Asking::of(None, None)).unwrap();
+    let [_, linked] = seen_heads();
+    [written, linked]
+}
+
+/// The head of a range written from its base is, byte for byte, the head linked whole, files removed, moved and an `__init__.py` that comes to extend its path among them.
+///
+/// Scenario: over `shop`, `shop/rates.py` removed; `tests/test_alone.py` removed; `tests/test_orders.py` moved to `tests/unit/test_orders.py`; `shop/discounts.py` added; and, apart, under the roots `a` and `b`, `a/pkg/__init__.py` edited to assign `__path__` beside `b/pkg/sub.py`, which `a/tests/test_sub.py` imports. Each head is asked of its commit against its merge base, by an engine that writes heads and by one that links every head whole.
+///
+/// Expected behavior:
+/// - each head is written from its base, and its bytes are those of the head linked whole.
+#[test]
+fn a_head_written_from_its_base_is_the_head_linked_whole_byte_for_byte() {
+    let moved = with(
+        &without(&SHOP, "tests/test_orders.py"),
+        "tests/unit/test_orders.py",
+        "import shop.orders\n",
+    );
+    let extending = "__path__ = __import__(\"pkgutil\").extend_path(__path__, __name__)\n";
+    let rooted: Vec<(&str, &str)> = vec![
+        ("a/pkg/__init__.py", ""),
+        ("a/tests/test_sub.py", "import pkg.sub\n"),
+        ("b/pkg/sub.py", "X = 1\n"),
+    ];
+    let ranges: Vec<Range<'_>> = vec![
+        (SHOP.to_vec(), without(&SHOP, "shop/rates.py"), &[]),
+        (SHOP.to_vec(), without(&SHOP, "tests/test_alone.py"), &[]),
+        (SHOP.to_vec(), moved, &[]),
+        (
+            SHOP.to_vec(),
+            with(&SHOP, "shop/discounts.py", "CUT = 1\n"),
+            &[],
+        ),
+        (
+            rooted.clone(),
+            with(&rooted, "a/pkg/__init__.py", extending),
+            &["a", "b"],
+        ),
+    ];
+    for (at, (base, head, roots)) in ranges.iter().enumerate() {
+        let [written, linked] = snapshots(base, head, roots);
+
+        assert!(!written.is_empty(), "range {at}: no head was written");
+        assert!(written == linked, "range {at}: the bytes differ");
+    }
 }

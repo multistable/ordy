@@ -174,7 +174,9 @@ impl Refused {
             Unjudged::InvalidConfiguration { file, why } => {
                 Refusal::invalid_configuration(&echo(&file), &echo(&why))
             }
-            Unjudged::UnknownKey { file, key } => Refusal::unknown_key(&echo(&file), &echo(&key)),
+            Unjudged::UnknownKey { file, key, nearest } => {
+                Refusal::unknown_key(&echo(&file), &echo(&key), &echo(&nearest))
+            }
             Unjudged::UnreadChange { files, .. } => {
                 let shown: Vec<&str> = files.iter().take(SHOWN_FILES).map(String::as_str).collect();
                 let count = files.len().to_string();

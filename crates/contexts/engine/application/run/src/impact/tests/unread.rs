@@ -71,6 +71,7 @@ fn an_untouched_file_not_read_whole_owes_the_tests_that_reach_it_whatever_the_ch
         ])
     );
     let unrecorded = Ground::Unrecorded(Unrecorded::NotGiven);
-    assert_eq!(edited.grounds, [Ground::Ceiling, unrecorded.clone()]);
+    let ceiling = Ground::Ceiling { share: (1, 2) };
+    assert_eq!(edited.grounds, [ceiling, unrecorded.clone()]);
     assert_eq!(added.grounds, [unrecorded]);
 }

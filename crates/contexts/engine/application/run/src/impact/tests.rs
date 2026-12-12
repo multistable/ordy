@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Which tests a change can reach, asked of the engine that builds each graph over the in-memory forms of the ports and Ruff's parser: `kinds.rs`, a change of each kind; `chains.rs`, the file that a chain ends at and the chain of one test; `many.rs`, a change that thousands of tests reach by long chains; `bases.rs`, the head, the base, several merge bases and graphs that an earlier run kept; `refused.rs`, each refusal and which comes first; `unread.rs`, the files that the head does not read whole; `recorded.rs`, a recording given, fresh or not, and the grounds of a default input and of the run; `written.rs`, the head of a range written from its base.
+//! Which tests a change can reach, asked of the engine that builds each graph over the in-memory forms of the ports and Ruff's parser: `kinds.rs`, a change of each kind; `chains.rs`, the file that a chain ends at and the chain of one test; `many.rs`, a change that thousands of tests reach by long chains; `bases.rs`, the head, the base, several merge bases and graphs that an earlier run kept; `refused.rs`, each refusal and which comes first; `unread.rs`, the files that the head does not read whole; `recorded.rs`, a recording given, fresh or not, and the grounds of a default input and of the run; `policy.rs`, the repository's policy of selection, with `policed.rs` what its reading refuses and the bar it keeps, and `moved.rs` a change to it and the recording's file that it names; `written.rs`, the head of a range written from its base, and `whole.rs`, linked whole where its base does not answer the change.
 
 use ports::MemoryProjects;
 
@@ -12,9 +12,13 @@ mod bases;
 mod chains;
 mod kinds;
 mod many;
+mod moved;
+mod policed;
+mod policy;
 mod recorded;
 mod refused;
 mod unread;
+mod whole;
 mod written;
 
 /// The files of a tree, each its path and its text.
@@ -61,6 +65,7 @@ fn owed(impacted: &Impacted) -> Vec<(&str, String)> {
             let why = match &test.why {
                 Owing::Changed => "changed".to_owned(),
                 Owing::Unrecorded => "unrecorded".to_owned(),
+                Owing::Stage { why } => format!("stage {why}"),
                 Owing::Reached { sure, end, hops } | Owing::Recorded { sure, end, hops } => {
                     let sure = match sure {
                         Sure::Certain => "",
@@ -77,7 +82,10 @@ fn owed(impacted: &Impacted) -> Vec<(&str, String)> {
                     };
                     let by = match &test.why {
                         Owing::Recorded { .. } => "recorded ",
-                        Owing::Changed | Owing::Reached { .. } | Owing::Unrecorded => "",
+                        Owing::Changed
+                        | Owing::Reached { .. }
+                        | Owing::Unrecorded
+                        | Owing::Stage { .. } => "",
                     };
                     format!("{by}{sure}{hops} {end}")
                 }
