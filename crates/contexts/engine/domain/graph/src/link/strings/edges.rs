@@ -34,6 +34,10 @@ pub const DISCOVERY: &str = "discovery";
 /// names, by the folders of the package, each list read once.
 type Under = BTreeMap<Vec<u32>, Rc<[usize]>>;
 
+/// Whether an edge of an open start, or of a call listing modules, from
+/// the file at one place to the file at another is given.
+pub(crate) type Beneath<'b> = dyn Fn(usize, usize) -> bool + 'b;
+
 /// Gives `builder` the edges of each file's strings and declarations, what
 /// its declarations write that gives no edge (2.69 to 2.76), and each call
 /// whose names it does not work out (2.86); the edges go to each
@@ -44,11 +48,12 @@ type Under = BTreeMap<Vec<u32>, Rc<[usize]>>;
 /// start of an open folded string names. An edge of a string is possible,
 /// and one of a declaration as sure as its import would be. A path given
 /// twice is read once. Only the files that `linked` says, by their places,
-/// are read.
+/// are read, and of the edges of an open start only those that `beneath`
+/// keeps, by the places of their two files.
 pub(crate) fn give(
     linking: &mut Linking<'_, '_>,
     builder: &mut Builder,
-    linked: &dyn Fn(usize) -> bool,
+    (linked, beneath): (&dyn Fn(usize) -> bool, &Beneath<'_>),
 ) {
     let codebase = linking.codebase;
     let mut under = Under::new();
@@ -74,6 +79,7 @@ pub(crate) fn give(
             own: None,
             under: &mut under,
             borne: BTreeMap::new(),
+            beneath,
         };
         let mut edges = Edges::new();
         for ask in &once(asks.names) {
@@ -225,6 +231,9 @@ struct Read<'file, 'given, 'under> {
     under: &'under mut Under,
     /// Whether a file bears each name asked for exactly, read so far.
     borne: BTreeMap<String, bool>,
+    /// Whether an edge of an open start, or of a call listing modules,
+    /// from the file at a place to the file at another is given.
+    beneath: &'under Beneath<'under>,
 }
 
 impl Read<'_, '_, '_> {
@@ -324,6 +333,7 @@ impl Read<'_, '_, '_> {
         }
         let to: Vec<&str> = beneath
             .iter()
+            .filter(|target| (self.beneath)(self.file, **target))
             .filter_map(|file| linking.path(*file))
             .collect();
         builder.edges(path, &to, Certainty::Possible, ask.loads, label, ask.line);

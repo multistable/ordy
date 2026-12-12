@@ -271,7 +271,11 @@ impl<'paths> Relinking<'paths> {
             linking.imports(&mut builder, *place, (&mut pending, &mut at_import));
         }
         let is_linked = |place: usize| places.binary_search(&place).is_ok();
-        strings::give(&mut linking, &mut builder, &is_linked);
+        let place_of = |path: &&str| self.index.first(path);
+        let opened: BTreeSet<usize> = beside.iter().filter_map(place_of).collect();
+        let gained: BTreeSet<usize> = added.iter().filter_map(place_of).collect();
+        let beneath = |file: usize, to: usize| !opened.contains(&file) || gained.contains(&to);
+        strings::give(&mut linking, &mut builder, (&is_linked, &beneath));
         let from = places.iter().filter_map(|place| linking.path(*place));
         pytest::give(&self.folders, &from.collect(), &mut builder);
         let unread = on_the_way(&mut linking, &pending, &given, &is_linked, &mut at_import);
@@ -389,6 +393,11 @@ fn on_the_way(
     let mut waiting: Vec<usize> = ways.collect();
     let mut seen: BTreeSet<usize> = BTreeSet::new();
     let (mut aside, mut unread) = (Builder::default(), BTreeSet::new());
+    // The edges at import of the files linked, by the file that they go from, read once.
+    let mut reaching: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (from, target) in at_import.iter().filter(|(from, _)| linked(*from)) {
+        reaching.entry(*from).or_default().push(*target);
+    }
     while let Some(place) = waiting.pop() {
         if !seen.insert(place) {
             continue;
@@ -398,8 +407,7 @@ fn on_the_way(
             continue;
         }
         if linked(place) {
-            let reached = at_import.iter().filter(|(from, _)| *from == place);
-            waiting.extend(reached.map(|(_, target)| *target).collect::<Vec<_>>());
+            waiting.extend(reaching.get(&place).into_iter().flatten().copied());
             continue;
         }
         let before = at_import.len();

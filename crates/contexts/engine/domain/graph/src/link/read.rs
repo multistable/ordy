@@ -174,7 +174,7 @@ pub fn link_ignoring(
     linking.names(&mut builder, &|_| true, Within::Every);
     linking.bear(&mut builder);
     linking.edges(&mut builder, ignored);
-    strings::give(&mut linking, &mut builder, &|_| true);
+    strings::give(&mut linking, &mut builder, (&|_| true, &|_, _| true));
     for (file, name, by) in &linking.asks {
         if let Some(path) = linking.path(*file) {
             builder.asked(path, name, *by);
