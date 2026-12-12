@@ -38,10 +38,15 @@ pub(super) fn any() -> Values {
 /// read for its depth, where it calls a function that loads modules by
 /// their names or runs a program of its own, or, for code that runs in its
 /// caller's module, where it imports by a relative name. Code that does
-/// not parse runs nothing, and imports none.
+/// not parse runs nothing, and imports none. Code is a `str`, whose
+/// declaration of an encoding Python does not read, so neither is it read
+/// here: the code is read as it is, its first two lines moved down by two.
 fn imported(code: &str, ran: Ran) -> Option<BTreeSet<String>> {
-    let facts = extract(code.as_bytes());
-    if facts.header.parse != ParseStatus::Valid {
+    let mut facts = extract(code.as_bytes());
+    if let ParseStatus::Encoded { .. } = facts.header.parse {
+        facts = extract(format!("\n\n{code}").as_bytes());
+    }
+    if let ParseStatus::Invalid(_) = facts.header.parse {
         return Some(BTreeSet::new());
     }
     if !facts.whole(EXTRACTOR) || !facts.calls.is_empty() {

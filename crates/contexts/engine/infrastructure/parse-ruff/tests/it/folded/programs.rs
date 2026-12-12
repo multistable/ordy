@@ -70,15 +70,16 @@ fn a_list_that_runs_python_by_c_keeps_the_modules_that_its_code_imports() {
 
 /// Python's options are read as Python reads them: a group of letters as each letter, `-m` or `-c` with its module or its code written after it in the option, an item that is a name folded to its text, and the standard input or `--version` running no program that is read; an option that is not worked out leaves the program any string.
 ///
-/// Scenario: a file binds `ISO = "-s"` and `FLAG = "-c"` and writes, one to a line from line 4, `[sys.executable, "-sm", "pkg.c"]`, `[sys.executable, "-mpkg.d"]`, `[sys.executable, "-scimport pkg.e"]`, `[sys.executable, ISO, "-c", "import pkg.f"]`, `[sys.executable, FLAG, "import pkg.g"]`, `[sys.executable, "-Wd", "-Xdev", "-c", "import pkg.h"]`, `[sys.executable, "-", "-c", "import pkg.i"]` and `[sys.executable, "--version", "-c", "import pkg.j"]`; and in a function given `option`, `[sys.executable, option, "import pkg.k"]` on line 13.
+/// Scenario: a file binds `ISO = "-s"` and `FLAG = "-c"` and writes, one to a line from line 4, `[sys.executable, "-sm", "pkg.c"]`, `[sys.executable, "-mpkg.d"]`, `[sys.executable, "-scimport pkg.e"]`, `[sys.executable, ISO, "-c", "import pkg.f"]`, `[sys.executable, FLAG, "import pkg.g"]`, `[sys.executable, "-Wd", "-Xdev", "-c", "import pkg.h"]`, `[sys.executable, "-", "-c", "import pkg.i"]` and `[sys.executable, "--version", "-c", "import pkg.j"]`; in a function given `option`, `[sys.executable, option, "import pkg.k"]` on line 13; and `[sys.executable, "--check-hash-based-pycs", "always", "-c", "import pkg.l"]` on line 14.
 ///
 /// Expected behavior:
 /// - lines 4 to 9 are kept as programs, of `pkg.c.__main__`, `pkg.d.__main__`, `pkg.e`, `pkg.f`, `pkg.g` and `pkg.h`;
 /// - lines 10 and 11 are not kept;
-/// - line 13 is kept as a program of any string.
+/// - line 13 is kept as a program of any string;
+/// - line 14, `--check-hash-based-pycs` taking its value, as a program of `pkg.l`.
 #[test]
 fn python_s_options_are_read_as_python_reads_them() {
-    let source = "import sys\nISO = \"-s\"\nFLAG = \"-c\"\n[sys.executable, \"-sm\", \"pkg.c\"]\n[sys.executable, \"-mpkg.d\"]\n[sys.executable, \"-scimport pkg.e\"]\n[sys.executable, ISO, \"-c\", \"import pkg.f\"]\n[sys.executable, FLAG, \"import pkg.g\"]\n[sys.executable, \"-Wd\", \"-Xdev\", \"-c\", \"import pkg.h\"]\n[sys.executable, \"-\", \"-c\", \"import pkg.i\"]\n[sys.executable, \"--version\", \"-c\", \"import pkg.j\"]\ndef run(option):\n    return [sys.executable, option, \"import pkg.k\"]\n";
+    let source = "import sys\nISO = \"-s\"\nFLAG = \"-c\"\n[sys.executable, \"-sm\", \"pkg.c\"]\n[sys.executable, \"-mpkg.d\"]\n[sys.executable, \"-scimport pkg.e\"]\n[sys.executable, ISO, \"-c\", \"import pkg.f\"]\n[sys.executable, FLAG, \"import pkg.g\"]\n[sys.executable, \"-Wd\", \"-Xdev\", \"-c\", \"import pkg.h\"]\n[sys.executable, \"-\", \"-c\", \"import pkg.i\"]\n[sys.executable, \"--version\", \"-c\", \"import pkg.j\"]\ndef run(option):\n    return [sys.executable, option, \"import pkg.k\"]\n[sys.executable, \"--check-hash-based-pycs\", \"always\", \"-c\", \"import pkg.l\"]\n";
 
     let facts = read(source);
 
@@ -92,22 +93,25 @@ fn python_s_options_are_read_as_python_reads_them() {
             program(8, &["pkg.g"]),
             program(9, &["pkg.h"]),
             (Callee::Program, 13, any()),
+            program(14, &["pkg.l"]),
         ]
     );
 }
 
-/// A call that passes a program's arguments one by one, `asyncio.create_subprocess_exec`, `os.spawnl` or `os.execl` and their kin, or `pytester.run`, has its positional arguments read as a list of them is, a program's name after its path passed over; one that is not worked out leaves the program any string, and one named as another program is not read.
+/// A call that passes a program's arguments one by one, `asyncio.create_subprocess_exec`, `os.spawnl` or `os.execl` and their kin, or `pytester.run`, or as a list after the program's path, `os.execv` or `os.spawnv` and their kin, has them read as a list of them is, the program's own name after its path passed over whatever it is; one that is not worked out leaves the program any string, and one named as another program is not read.
 ///
-/// Scenario: in a function given `pytester` and `command`, a file calls on lines 3 to 8 `asyncio.create_subprocess_exec(sys.executable, "-c", "import pkg.a")`, `os.spawnl(os.P_WAIT, sys.executable, sys.executable, "-c", "import pkg.b")`, `os.execl(sys.executable, sys.executable, "-m", "pkg.c")`, `pytester.run(sys.executable, "-m", "pytest", "tests/test_x.py")`, `asyncio.create_subprocess_exec(*command)` and `asyncio.create_subprocess_exec("git", "status")`.
+/// Scenario: in a function given `pytester`, `command` and `argv`, a file calls on lines 3 to 13 `asyncio.create_subprocess_exec(sys.executable, "-c", "import pkg.a")`, `os.spawnl(os.P_WAIT, sys.executable, sys.executable, "-c", "import pkg.b")`, `os.execl(sys.executable, sys.executable, "-m", "pkg.c")`, `pytester.run(sys.executable, "-m", "pytest", "tests/test_x.py")`, `asyncio.create_subprocess_exec(*command)`, `asyncio.create_subprocess_exec("git", "status")`, `os.spawnl(os.P_WAIT, sys.executable, "child", "-c", "import pkg.d")`, `os.execv(sys.executable, ["worker", "-c", "import pkg.e"])`, `os.execl(sys.executable, "worker", "-m", "pkg.f")`, `os.spawnv(os.P_WAIT, sys.executable, ["worker"] + ["-c", "import pkg.g"])` and `os.execv(sys.executable, argv)`.
 ///
 /// Expected behavior:
 /// - lines 3 to 5 are kept as programs of `pkg.a`, `pkg.b` and `pkg.c.__main__`;
 /// - line 6 as pytest of `tests/test_x.py`;
 /// - line 7 as a program of any string;
-/// - line 8 is not kept.
+/// - line 8 is not kept;
+/// - lines 9 to 12 are kept as programs of `pkg.d`, `pkg.e`, `pkg.f.__main__` and `pkg.g`, whatever the program's own name;
+/// - line 13, whose list is not written in place, as a program of any string.
 #[test]
 fn a_call_that_passes_a_program_s_arguments_one_by_one_is_read_as_a_list_of_them() {
-    let source = "import asyncio, os, sys\nasync def run(pytester, command):\n    await asyncio.create_subprocess_exec(sys.executable, \"-c\", \"import pkg.a\")\n    os.spawnl(os.P_WAIT, sys.executable, sys.executable, \"-c\", \"import pkg.b\")\n    os.execl(sys.executable, sys.executable, \"-m\", \"pkg.c\")\n    pytester.run(sys.executable, \"-m\", \"pytest\", \"tests/test_x.py\")\n    await asyncio.create_subprocess_exec(*command)\n    await asyncio.create_subprocess_exec(\"git\", \"status\")\n";
+    let source = "import asyncio, os, sys\nasync def run(pytester, command, argv):\n    await asyncio.create_subprocess_exec(sys.executable, \"-c\", \"import pkg.a\")\n    os.spawnl(os.P_WAIT, sys.executable, sys.executable, \"-c\", \"import pkg.b\")\n    os.execl(sys.executable, sys.executable, \"-m\", \"pkg.c\")\n    pytester.run(sys.executable, \"-m\", \"pytest\", \"tests/test_x.py\")\n    await asyncio.create_subprocess_exec(*command)\n    await asyncio.create_subprocess_exec(\"git\", \"status\")\n    os.spawnl(os.P_WAIT, sys.executable, \"child\", \"-c\", \"import pkg.d\")\n    os.execv(sys.executable, [\"worker\", \"-c\", \"import pkg.e\"])\n    os.execl(sys.executable, \"worker\", \"-m\", \"pkg.f\")\n    os.spawnv(os.P_WAIT, sys.executable, [\"worker\"] + [\"-c\", \"import pkg.g\"])\n    os.execv(sys.executable, argv)\n";
 
     let facts = read(source);
 
@@ -119,6 +123,11 @@ fn a_call_that_passes_a_program_s_arguments_one_by_one_is_read_as_a_list_of_them
             program(5, &["pkg.c.__main__"]),
             (Callee::Pytest, 6, known(&["tests/test_x.py"])),
             (Callee::Program, 7, any()),
+            program(9, &["pkg.d"]),
+            program(10, &["pkg.e"]),
+            program(11, &["pkg.f.__main__"]),
+            program(12, &["pkg.g"]),
+            (Callee::Program, 13, any()),
         ]
     );
 }
@@ -157,4 +166,25 @@ fn python_m_keeps_the_module_s_main_and_a_child_pytest_its_items() {
             (Callee::Pytest, 9, any()),
         ]
     );
+}
+
+/// What an item is as the program to run is read once for each name, and a name met again while its own bindings are read is not worked out: names bound to each other end at once.
+///
+/// Scenario: a file binds `A = B` and `B = A`, each twice, and `V = W` and `W = V`, then calls `subprocess.run([A, "-c", "import pkg.a"])` on line 8 and `subprocess.run(["git", "-c", V, "status"])` on line 9; the file is read on a thread of its own, given ten seconds.
+///
+/// Expected behavior:
+/// - the reading ends within the ten seconds;
+/// - line 8 is kept as a program of `pkg.a`, its program `A` not worked out and so read as Python;
+/// - line 9, whose program is `git`, is not kept.
+#[test]
+fn names_bound_to_each_other_are_read_once_as_a_program_and_the_reading_ends_at_once() {
+    let source = "import subprocess, sys\nA = B\nA = B\nB = A\nB = A\nV = W\nW = V\nsubprocess.run([A, \"-c\", \"import pkg.a\"])\nsubprocess.run([\"git\", \"-c\", V, \"status\"])\n";
+    let (sender, receiver) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        let _ = sender.send(programs(&read(source)));
+    });
+
+    let kept = receiver.recv_timeout(std::time::Duration::from_secs(10));
+    assert_eq!(kept, Ok(vec![program(8, &["pkg.a"])]));
 }

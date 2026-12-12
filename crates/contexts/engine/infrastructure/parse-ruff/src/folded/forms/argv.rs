@@ -10,10 +10,12 @@
 //! is read, and an option that is not worked out leaves what the arguments
 //! run unread.
 
+use std::collections::HashMap;
+
 use ruff_python_ast::{Expr, ExprAttribute};
 
 use super::{DEEPEST, Folder};
-use crate::folded::scopes::How;
+use crate::folded::scopes::{How, Name};
 
 /// A text that a program's arguments give: an item to fold, or the text
 /// written after an option in the option itself.
@@ -46,6 +48,19 @@ enum Program {
     Other,
     /// Not worked out: read as Python.
     Unknown,
+}
+
+/// The names that a reading of programs is following, each by the scope
+/// that binds it, and what each name read is. A name met again while its
+/// own bindings are read is not worked out, which every name that reads it
+/// then is too, so that each answer, once read, is the same whatever the
+/// order of the reading.
+#[derive(Default)]
+struct Kinds<'a> {
+    /// The names whose bindings are being read.
+    open: Vec<(usize, Name<'a>)>,
+    /// What each name read is.
+    read: HashMap<(usize, Name<'a>), Program>,
 }
 
 /// Returns the text of `expression`, where it is a string literal.
@@ -114,9 +129,10 @@ impl<'a> Folder<'a, '_> {
     /// script, the standard input, `--help` or `--version` comes before
     /// either; unread where an option is not worked out.
     pub(crate) fn runs(&mut self, items: &[&'a Expr], scope: usize) -> Option<Runs<'a>> {
+        let mut known = Kinds::default();
         let kinds: Vec<Program> = items
             .iter()
-            .map(|item| self.program(item, scope, 0))
+            .map(|item| self.program(item, scope, 0, &mut known))
             .collect();
         let first = (kinds.first() == Some(&Program::Unknown)).then_some(0);
         let interpreter = kinds
@@ -206,9 +222,17 @@ impl<'a> Folder<'a, '_> {
     /// Python in every way that it may be, or a name that the file binds
     /// plainly to such alone; another program where it is a string, or a
     /// name bound plainly to strings, known in every way and none naming
-    /// Python; and not worked out otherwise. `depth` steps below the item
-    /// first asked.
-    fn program(&mut self, item: &'a Expr, scope: usize, depth: usize) -> Program {
+    /// Python; and not worked out otherwise, a name met again while its own
+    /// bindings are read among them. Each name is read once (`known`), and
+    /// the reading stops at its first binding not worked out. `depth` steps
+    /// below the item first asked.
+    fn program(
+        &mut self,
+        item: &'a Expr,
+        scope: usize,
+        depth: usize,
+        known: &mut Kinds<'a>,
+    ) -> Program {
         if depth > DEEPEST {
             return Program::Unknown;
         }
@@ -220,34 +244,18 @@ impl<'a> Folder<'a, '_> {
         }
         if let Expr::Name(name) = item {
             let binders = self.scopes.binders(scope, name.id.as_str());
-            let scopes = self.scopes;
-            let unseen = binders.iter().any(|(binder, _)| scopes.unseen(*binder));
-            let plain: Option<Vec<(usize, &'a Expr)>> = binders
-                .iter()
-                .flat_map(|(binder, named)| {
-                    scopes
-                        .ways(*binder, named)
-                        .iter()
-                        .map(move |way| match way {
-                            How::Plain(value) => Some((*binder, *value)),
-                            How::Import(..) | How::Each(_) | How::Other => None,
-                        })
-                })
-                .collect();
-            let Some(plain) = plain.filter(|plain| !plain.is_empty() && !unseen) else {
+            if binders.is_empty() {
                 return Program::Unknown;
-            };
-            let kinds: Vec<Program> = plain
-                .into_iter()
-                .map(|(binder, value)| self.program(value, binder, depth + 1))
-                .collect();
-            return if kinds.iter().all(|kind| *kind == Program::Python) {
-                Program::Python
-            } else if kinds.iter().all(|kind| *kind == Program::Other) {
-                Program::Other
-            } else {
-                Program::Unknown
-            };
+            }
+            let mut kind = None;
+            for (binder, named) in binders {
+                let found = self.program_bound(binder, named, depth, known);
+                if found == Program::Unknown || kind.is_some_and(|kind| kind != found) {
+                    return Program::Unknown;
+                }
+                kind = Some(found);
+            }
+            return kind.unwrap_or(Program::Unknown);
         }
         if !matches!(
             item,
@@ -256,8 +264,8 @@ impl<'a> Folder<'a, '_> {
             return Program::Unknown;
         }
         let ways = self.alternatives(item, scope);
-        let known: Option<Vec<&str>> = ways.iter().map(|way| way.known()).collect();
-        let Some(texts) = known.filter(|texts| !texts.is_empty()) else {
+        let texts: Option<Vec<&str>> = ways.iter().map(|way| way.known()).collect();
+        let Some(texts) = texts.filter(|texts| !texts.is_empty()) else {
             return Program::Unknown;
         };
         if texts.iter().all(|text| names_python(text)) {
@@ -267,5 +275,46 @@ impl<'a> Folder<'a, '_> {
         } else {
             Program::Other
         }
+    }
+
+    /// Returns what the name `named`, as the scope at `binder` binds it, is
+    /// as the program to run (`program`): what each of its plain bindings
+    /// is where they are all one, read once; not worked out where it may be
+    /// bound unseen, otherwise than plainly, or while its own bindings are
+    /// read.
+    fn program_bound(
+        &mut self,
+        binder: usize,
+        named: Name<'a>,
+        depth: usize,
+        known: &mut Kinds<'a>,
+    ) -> Program {
+        let key = (binder, named);
+        if let Some(kind) = known.read.get(&key) {
+            return *kind;
+        }
+        if known.open.contains(&key) || self.scopes.unseen(binder) {
+            return Program::Unknown;
+        }
+        let scopes = self.scopes;
+        let ways = scopes.ways(binder, &key.1);
+        known.open.push(key.clone());
+        let mut kind = None;
+        for way in ways {
+            let How::Plain(value) = way else {
+                kind = Some(Program::Unknown);
+                break;
+            };
+            let found = self.program(value, binder, depth + 1, known);
+            if found == Program::Unknown || kind.is_some_and(|kind| kind != found) {
+                kind = Some(Program::Unknown);
+                break;
+            }
+            kind = Some(found);
+        }
+        known.open.pop();
+        let kind = kind.unwrap_or(Program::Unknown);
+        known.read.insert(key, kind);
+        kind
     }
 }

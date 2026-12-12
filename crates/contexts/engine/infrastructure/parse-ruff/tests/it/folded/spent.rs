@@ -124,3 +124,54 @@ fn past_the_fuel_a_name_met_again_is_no_string_and_the_reading_ends_at_once() {
     let kept = receiver.recv_timeout(std::time::Duration::from_secs(10));
     assert_eq!(kept, Ok(Vec::new()));
 }
+
+/// Past the fuel, which names are a `str` is solved for the names together, so that the answer does not depend on the order in which they are met: a name bound to another that is bound to it joined to a string is one, read first or second.
+///
+/// Scenario: four files whose loops spend their fuel each bind `mod = "app"`, `name = mod` and `mod = name + ".x"`, and in a function call `mock.patch.dict` given `mod if M else name`, `name if M else mod`, and in a loop over `(mod, name)` and over `(name, mod)` as `t`, given `t`.
+///
+/// Expected behavior:
+/// - each of the four calls is kept as `resolve_name` of any string.
+#[test]
+fn past_the_fuel_names_bound_to_each_other_are_strings_whatever_the_order_of_reading() {
+    let bound = "mod = \"app\"\nname = mod\nmod = name + \".x\"\n";
+    let looped = |items: &str| {
+        read(&format!(
+            "{SPENT}{bound}def run():\n    for t in ({items}):\n        mock.patch.dict(t, {{}})\n"
+        ))
+    };
+    let any = Values::Open {
+        prefix: String::new(),
+        suffix: String::new(),
+    };
+
+    let read_first = past_the_fuel(bound, "mod if M else name");
+    let read_second = past_the_fuel(bound, "name if M else mod");
+    let looped_first = looped("mod, name");
+    let looped_second = looped("name, mod");
+
+    for facts in [&read_first, &read_second, &looped_first, &looped_second] {
+        assert_eq!(calls(facts), [(Callee::ResolveName, &any)]);
+    }
+}
+
+/// Past the fuel, a name is read as each scope that may bind it binds it: a class's body that binds `CONF` to what is no `str` makes its own read of `CONF` none, though the module binds it to one.
+///
+/// Scenario: a file whose loops spend its fuel binds `CONF = "app.settings"`, calls `mock.patch.dict(CONF, {})` in a function, and in a class's body binds `CONF = make()` and calls `mock.patch.dict(CONF, {})`.
+///
+/// Expected behavior:
+/// - the function's call is kept as `resolve_name` of any string;
+/// - the class's call, whose `CONF` is the body's or the module's, is not kept.
+#[test]
+fn past_the_fuel_a_name_is_read_as_each_scope_that_binds_it_binds_it() {
+    let text = format!(
+        "{SPENT}CONF = \"app.settings\"\ndef run():\n    mock.patch.dict(CONF, {{}})\nclass K:\n    CONF = make()\n    mock.patch.dict(CONF, {{}})\n"
+    );
+    let any = Values::Open {
+        prefix: String::new(),
+        suffix: String::new(),
+    };
+
+    let facts = read(&text);
+
+    assert_eq!(calls(&facts), [(Callee::ResolveName, &any)]);
+}

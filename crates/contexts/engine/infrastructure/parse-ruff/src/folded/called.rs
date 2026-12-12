@@ -252,31 +252,38 @@ fn compiled(source: &Expr) -> &Expr {
     source
 }
 
-/// Returns whether `call` passes a program's arguments one by one, each a
-/// positional argument: `asyncio`'s `create_subprocess_exec`, `os`'s
-/// `spawnl`, `spawnle`, `spawnlp`, `spawnlpe`, `execl`, `execle`, `execlp`
-/// and `execlpe`, and pytest's `pytester.run` and `testdir.run`.
-pub(crate) fn runs_one_by_one(call: &ExprCall) -> bool {
-    let Some(names) = chain(call) else {
-        return false;
-    };
-    matches!(
-        names.as_slice(),
-        ["create_subprocess_exec", ..]
-            | [
-                "spawnl"
-                    | "spawnle"
-                    | "spawnlp"
-                    | "spawnlpe"
-                    | "execl"
-                    | "execle"
-                    | "execlp"
-                    | "execlpe",
-                "os",
-                ..,
-            ]
-            | ["run", "pytester" | "testdir", ..]
-    )
+/// How a call that runs a program passes the program's arguments.
+#[derive(Clone, Copy)]
+pub(crate) enum Passes {
+    /// One by one, the program first: `asyncio`'s
+    /// `create_subprocess_exec`, and pytest's `pytester.run` and
+    /// `testdir.run`.
+    Each,
+    /// One by one, after the program's path, at the place given, and its
+    /// own name, which Python never reads as an option: `os`'s `execl`,
+    /// `execle`, `execlp` and `execlpe` (0), and `spawnl`, `spawnle`,
+    /// `spawnlp` and `spawnlpe` (1).
+    Named(usize),
+    /// As a list after the program's path, at the place given, the list's
+    /// first item the program's own name: `os`'s `execv`, `execve`,
+    /// `execvp` and `execvpe` (0), and `spawnv`, `spawnve`, `spawnvp` and
+    /// `spawnvpe` (1).
+    Listed(usize),
+}
+
+/// Returns how `call` passes a program's arguments, where it is a call
+/// that runs a program given them as positional arguments or a list of
+/// them.
+pub(crate) fn passes(call: &ExprCall) -> Option<Passes> {
+    let names = chain(call)?;
+    match names.as_slice() {
+        ["create_subprocess_exec", ..] | ["run", "pytester" | "testdir", ..] => Some(Passes::Each),
+        ["execl" | "execle" | "execlp" | "execlpe", "os", ..] => Some(Passes::Named(0)),
+        ["spawnl" | "spawnle" | "spawnlp" | "spawnlpe", "os", ..] => Some(Passes::Named(1)),
+        ["execv" | "execve" | "execvp" | "execvpe", "os", ..] => Some(Passes::Listed(0)),
+        ["spawnv" | "spawnve" | "spawnvp" | "spawnvpe", "os", ..] => Some(Passes::Listed(1)),
+        _ => None,
+    }
 }
 
 /// Returns whether `call` is given two arguments by their places, neither

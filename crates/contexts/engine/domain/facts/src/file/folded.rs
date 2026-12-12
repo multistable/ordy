@@ -196,8 +196,9 @@ pub enum Callee {
     Patch,
     /// A program that the file runs: a program's arguments whose
     /// interpreter is Python, or is not worked out, written as a list or a
-    /// tuple, lists and tuples joined by `+`, or passed one by one to a call
-    /// that runs a program, by `-c` and its code or by `-m` and a module,
+    /// tuple, lists and tuples joined by `+`, or passed one by one or as a
+    /// list to a call that runs a program, by `-c` and its code or by `-m`
+    /// and a module,
     /// kept where they are written; or code that the builtin `exec` is
     /// given, kept as its call, the code that `compile` is given where
     /// `exec` runs what it compiles. The value is the name of each module

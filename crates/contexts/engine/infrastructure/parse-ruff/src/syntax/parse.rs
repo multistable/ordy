@@ -128,6 +128,14 @@ impl Tree {
                             | "execle"
                             | "execlp"
                             | "execlpe"
+                            | "execv"
+                            | "execve"
+                            | "execvp"
+                            | "execvpe"
+                            | "spawnv"
+                            | "spawnve"
+                            | "spawnvp"
+                            | "spawnvpe"
                     )
                 )
         })

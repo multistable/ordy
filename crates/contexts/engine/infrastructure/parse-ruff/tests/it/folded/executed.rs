@@ -128,3 +128,29 @@ fn dedent_of_a_known_string_is_read_without_the_margin_that_its_lines_share() {
         ]
     );
 }
+
+/// Code is a `str`, whose declaration of an encoding Python does not read: code that declares one is read as its text, by `exec` and by `-c`.
+///
+/// Scenario: a file calls `exec("# -*- coding: latin-1 -*-\nimport pkg.a")` on line 2, and writes `[sys.executable, "-c", "# coding: nonesuch\nimport pkg.b"]` on line 3.
+///
+/// Expected behavior:
+/// - line 2 is kept as `exec` of `pkg.a`, line 3 as a program of `pkg.b`.
+#[test]
+fn code_that_declares_an_encoding_is_read_as_its_text() {
+    let source = "import sys\nexec(\"# -*- coding: latin-1 -*-\\nimport pkg.a\")\n[sys.executable, \"-c\", \"# coding: nonesuch\\nimport pkg.b\"]\n";
+
+    let facts = read(source);
+
+    assert_eq!(
+        programs(&facts),
+        [
+            (
+                Callee::Program,
+                Some("exec".to_owned()),
+                2,
+                known(&["pkg.a"])
+            ),
+            (Callee::Program, None, 3, known(&["pkg.b"])),
+        ]
+    );
+}

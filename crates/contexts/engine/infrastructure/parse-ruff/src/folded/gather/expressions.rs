@@ -19,7 +19,7 @@ use ruff_python_ast::{
 };
 
 use super::Gather;
-use crate::folded::called::{callee, runs_one_by_one};
+use crate::folded::called::{Passes, callee, passes};
 use crate::folded::candidate::{computed, head, start};
 use crate::folded::forms::may_run;
 use crate::folded::kept::begins;
@@ -145,8 +145,8 @@ impl<'a> Gather<'a> {
             }
             self.push([&*operation.left], scope, side);
         } else if let Expr::Call(call) = expression {
-            if runs_one_by_one(call) {
-                let items = call.arguments.args.iter().collect();
+            if let Some(passes) = passes(call) {
+                let items = passed(&call.arguments.args, passes);
                 self.argvs
                     .push((call.range_start.to_u32(), expression, items, scope));
             }
@@ -444,4 +444,37 @@ fn listed(expression: &Expr) -> Option<Vec<&Expr>> {
     let mut items = listed(&operation.left)?;
     items.extend(listed(&operation.right)?);
     Some(items)
+}
+
+/// Returns the program's arguments that `arguments`, a call's positional
+/// arguments, pass as `passes` says, but the program's own name, which
+/// Python never reads as an option, unless it is starred and may hold the
+/// rest; a list not written in place is kept as one item, which is not
+/// worked out.
+fn passed(arguments: &[Expr], passes: Passes) -> Vec<&Expr> {
+    fn named(name: Option<&Expr>) -> Option<&Expr> {
+        name.filter(|name| name.is_starred_expr())
+    }
+    match passes {
+        Passes::Each => arguments.iter().collect(),
+        Passes::Named(path) => arguments
+            .get(path)
+            .into_iter()
+            .chain(named(arguments.get(path + 1)))
+            .chain(arguments.iter().skip(path + 2))
+            .collect(),
+        Passes::Listed(path) => {
+            let mut items: Vec<&Expr> = arguments.get(path).into_iter().collect();
+            let list = arguments.get(path + 1);
+            match list.and_then(listed) {
+                Some(listed) => {
+                    let mut listed = listed.into_iter();
+                    items.extend(named(listed.next()));
+                    items.extend(listed);
+                }
+                None => items.extend(list),
+            }
+            items
+        }
+    }
 }
