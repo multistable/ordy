@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What the tests of overlays and of two graphs aligned draw: a graph frozen with the lines of its statements, an overlay over it, and the graph that the overlay assumes, given again to a builder and to the reference model.
+//! What the tests of overlays and of two graphs aligned draw: an overlay over a graph frozen with the lines of its statements, and the graph that the overlay assumes given to the reference model; `rebuilt.rs` gives it again to a builder.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use fastrand::Rng;
 use ordy_graph::{
-    BuildError, Builder, Certainty, Edge, Given, Graph, Head, Kind, Loads, Overlay, Role, Snapshot,
+    Certainty, Edge, Entering, Fails, Gives, Graph, Head, Kind, Loads, Missed, Overlay, Role, Row,
 };
 
+use super::rebuilt::kind_of;
 use crate::drawn::{Content, hop_word};
-use ordy_graph::Fails;
 
 /// The label of an import statement, which an import added is known by.
 pub(crate) const STATEMENT: &str = "import statement";
@@ -27,8 +27,29 @@ const NEW: [&str; 6] = [
     "𝔸.py",
 ];
 
-/// An overlay as it is drawn: the pairs cut, the imports added and the
-/// files added, each by its paths.
+/// The labels that an edge given whole is drawn with, beside the graph's:
+/// one before the label of an import statement and one after every label.
+const LABELS: [&str; 3] = ["a call", STATEMENT, "zz drawn"];
+
+/// The external packages that an edge given whole into one is drawn into,
+/// beside the graph's: one before them all and one after.
+const PACKAGES: [&str; 2] = ["aaa_drawn", "zzz_drawn"];
+
+/// The names that a name's giving or a module name is drawn with, beside
+/// the graph's: one of one part that sorts before them all, one that sorts
+/// after them all, one under a name that no graph gives, and the name of an
+/// external package that a graph's edge goes into.
+const NAMES: [&str; 4] = ["aaa", "zzz", "nowhere.x", "requests"];
+
+/// The names that a missing import given whole is drawn with, beside the
+/// graph's: dots alone, dots before a name, and a name from the top under
+/// a first part that no graph gives.
+const MISSED: [&str; 3] = [".", "..rel", "nowhere.gone"];
+
+/// An overlay as it is drawn: the pairs cut, the imports added, the files
+/// added, each by its paths, the files whose edges or edges into external
+/// packages are given whole, the files removed, the module names given and
+/// what each name given gives.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Assumed {
     /// The pairs cut.
@@ -37,6 +58,19 @@ pub(crate) struct Assumed {
     pub(crate) adds: BTreeSet<(String, String)>,
     /// The files added.
     pub(crate) files: BTreeSet<String>,
+    /// The files whose edges are given whole, each with its edges.
+    pub(crate) edges: BTreeMap<String, BTreeSet<Row>>,
+    /// The files whose edges into external packages are given whole, each
+    /// with them.
+    pub(crate) entering: BTreeMap<String, BTreeSet<Entering>>,
+    /// The files removed.
+    pub(crate) removed: BTreeSet<String>,
+    /// The files whose module name is given, each with it or none.
+    pub(crate) modules: BTreeMap<String, Option<String>>,
+    /// The names whose giving is given, each with what it gives.
+    pub(crate) names: BTreeMap<String, Gives>,
+    /// The files whose missing imports are given whole, each with them.
+    pub(crate) missing: BTreeMap<String, BTreeSet<Missed>>,
 }
 
 impl Assumed {
@@ -54,14 +88,45 @@ impl Assumed {
         for (from, to) in self.cuts.iter().rev() {
             overlay.cut(from, to).ok()?;
         }
+        for (from, edges) in &self.edges {
+            overlay.edges(from, edges.clone()).ok()?;
+        }
+        for (from, edges) in &self.entering {
+            overlay.externals(from, edges.clone()).ok()?;
+        }
+        for path in self.removed.iter().rev() {
+            overlay.remove(path).ok()?;
+        }
+        for (path, module) in &self.modules {
+            overlay.module(path, module.as_deref()).ok()?;
+        }
+        for (name, gives) in &self.names {
+            overlay.gives(name, gives.clone()).ok()?;
+        }
+        for (path, missing) in &self.missing {
+            overlay.missing(path, missing.clone()).ok()?;
+        }
         Some(overlay)
     }
 
-    /// Returns the paths that the overlay adds to `graph`: each file added
-    /// and each end of an import added where the graph holds no file.
+    /// Returns the paths that the overlay adds to `graph`: each file added,
+    /// each end of an import added, each file whose edges are given whole
+    /// and each of their targets, each file whose edges into external
+    /// packages or module name are given, and each file that a name given
+    /// gives, where the graph holds no file.
     pub(crate) fn added(&self, graph: &Graph<'_, Head>) -> BTreeSet<String> {
         let ends = self.adds.iter().flat_map(|(from, to)| [from, to]);
-        let paths = self.files.iter().chain(ends);
+        let given = self
+            .edges
+            .iter()
+            .flat_map(|(from, edges)| std::iter::once(from).chain(edges.iter().map(|(to, ..)| to)));
+        let named = self.names.values().flat_map(|gives| match gives {
+            Gives::Files(paths) => paths.iter().collect(),
+            Gives::Package | Gives::Nothing => Vec::new(),
+        });
+        let paths = self.files.iter().chain(ends).chain(given).chain(named);
+        let paths = paths.chain(self.entering.keys()).chain(self.modules.keys());
+        let paths = paths.chain(self.missing.keys());
         paths
             .filter(|path| graph.file(path).is_none())
             .cloned()
@@ -109,151 +174,151 @@ pub(crate) fn assumed(graph: &Graph<'_, Head>, rng: &mut Rng) -> Assumed {
     assumed
 }
 
-/// Returns a line drawn from `rng`: none, or one of the first six.
-fn drawn_line(rng: &mut Rng) -> Option<NonZeroU32> {
-    NonZeroU32::new(rng.u32(0..=6))
-}
-
-/// Returns `content` given to a builder in its order, each edge, edge into
-/// an external package and missing import with a line drawn from `rng` or
-/// none, and frozen; the freeze's refusal where it makes no graph.
-pub(crate) fn lined(content: &Content, rng: &mut Rng) -> Result<Snapshot, BuildError> {
-    let mut builder = Builder::default();
-    for (path, test) in &content.files {
-        builder.file(path, if *test { Kind::Test } else { Kind::Source });
-    }
-    for edge in &content.edges {
-        let certainty = if edge.certain {
-            Certainty::Certain
+/// Returns an overlay drawn from `rng` over `graph` as [`assumed`] draws
+/// one, with one or two files, the graph's or added, each given up to four
+/// edges whole: to the graph's files or to paths added, each with a
+/// certainty, a hop word, a label, one of the graph's or of [`LABELS`], and
+/// a line drawn; and at most one file given up to three edges into
+/// external packages whole, each into one of the graph's or of
+/// [`PACKAGES`], with a hop word and a line drawn.
+pub(crate) fn given_whole(graph: &Graph<'_, Head>, rng: &mut Rng) -> Assumed {
+    let mut assumed = assumed(graph, rng);
+    let paths: Vec<&str> = graph.files().filter_map(|file| graph.path(file)).collect();
+    let held = graph.files().flat_map(|file| graph.edges_from(file));
+    let mut labels: Vec<&str> = held
+        .filter_map(|edge| graph.label(edge.mechanism))
+        .collect();
+    labels.extend(LABELS);
+    let any = |rng: &mut Rng| -> String {
+        let path = if rng.usize(0..3) == 0 {
+            rng.choice(NEW)
         } else {
-            Certainty::Possible
+            rng.choice(&paths).copied()
         };
-        let line = drawn_line(rng);
-        builder.edge(
-            &edge.from,
-            &edge.to,
-            certainty,
-            hop_word(edge.loads),
-            edge.label,
-            line,
-        );
-    }
-    for (name, files) in &content.units {
-        let files: Vec<&str> = files.iter().map(String::as_str).collect();
-        builder.unit(name, &files);
-    }
-    for (path, module) in &content.modules {
-        builder.module(path, module);
-    }
-    for (name, path) in &content.given {
-        match path {
-            Some(path) => builder.gives(name, path),
-            None => builder.package(name),
+        path.unwrap_or("0.py").to_owned()
+    };
+    for _ in 0..rng.usize(1..=2) {
+        let from = any(rng);
+        let mut edges = BTreeSet::new();
+        for _ in 0..rng.usize(0..=4) {
+            let to = any(rng);
+            let certainty = if rng.bool() {
+                Certainty::Certain
+            } else {
+                Certainty::Possible
+            };
+            let loads = hop_word(rng.usize(0..3));
+            let label = rng.choice(&labels).copied().unwrap_or(STATEMENT);
+            edges.insert((to, certainty, loads, label.to_owned(), drawn_line(rng)));
         }
+        assumed.edges.insert(from, edges);
     }
-    for (path, root, loads) in &content.externals {
-        builder.external(path, root, hop_word(*loads), drawn_line(rng));
+    let held = graph.files().flat_map(|file| graph.externals_from(file));
+    let mut packages: Vec<&str> = held
+        .filter_map(|edge| graph.external_name(edge.package))
+        .collect();
+    packages.extend(PACKAGES);
+    for _ in 0..rng.usize(0..=1) {
+        let from = any(rng);
+        let mut edges = BTreeSet::new();
+        for _ in 0..rng.usize(0..=3) {
+            let name = rng.choice(&packages).copied().unwrap_or("aaa_drawn");
+            let loads = hop_word(rng.usize(0..3));
+            edges.insert((name.to_owned(), loads, drawn_line(rng)));
+        }
+        assumed.entering.insert(from, edges);
     }
-    for (path, name, loads) in &content.missing {
-        builder.missing(
-            path,
-            name,
-            hop_word(*loads),
-            drawn_line(rng),
-            Fails::default(),
-        );
-    }
-    builder.freeze()
+    assumed
 }
 
-/// Returns the content of `graph` given to a builder as the graph reads it,
-/// each edge, edge into an external package and missing import with its
-/// line, less each edge between the two files of a pair of `cuts`; none
-/// where the graph gives an id that it does not read back.
-pub(crate) fn rebuilt(
-    graph: &Graph<'_, Head>,
-    cuts: &BTreeSet<(String, String)>,
-) -> Option<Builder> {
-    let mut builder = Builder::default();
-    for file in graph.files() {
-        let path = graph.path(file)?;
-        builder.file(path, graph.kind(file)?);
-        for edge in graph.edges_from(file) {
-            let pair = (path.to_owned(), graph.path(edge.to)?.to_owned());
-            if cuts.contains(&pair) {
-                continue;
-            }
-            let label = graph.label(edge.mechanism)?;
-            builder.edge(
-                path,
-                &pair.1,
-                edge.certainty,
-                edge.loads,
-                label,
-                graph.line(edge),
-            );
-        }
-        if let Some(module) = graph.module(file) {
-            builder.module(path, module);
-        }
-        for external in graph.externals_from(file) {
-            let name = graph.external_name(external.package)?;
-            builder.external(path, name, external.loads, graph.external_line(external));
-        }
-        for missing in graph.missing_from(file) {
-            let line = graph.missing_line(missing);
-            builder.missing(path, missing.name, missing.loads, line, Fails::default());
-        }
+/// Returns an overlay drawn from `rng` over `graph` as [`given_whole`]
+/// draws one, with up to two of the graph's files that it names nothing of
+/// removed; up to two files, the graph's or added, given a module name,
+/// one of the graph's names or of [`NAMES`], or none; and up to two names,
+/// the graph's or of [`NAMES`], each given what it gives: up to two files,
+/// the graph's or added, a package with no file, or nothing; and at most
+/// one file, the graph's or added, given up to three missing imports
+/// whole, each of a name of the graph's or of [`MISSED`], with a hop word,
+/// a line and how it fails drawn.
+pub(crate) fn renamed(graph: &Graph<'_, Head>, rng: &mut Rng) -> Assumed {
+    let mut assumed = given_whole(graph, rng);
+    let paths: Vec<&str> = graph.files().filter_map(|file| graph.path(file)).collect();
+    let ends = assumed.cuts.iter().chain(&assumed.adds);
+    let whole = assumed.edges.iter().flat_map(|(from, edges)| {
+        std::iter::once(from.clone()).chain(edges.iter().map(|(to, ..)| to.clone()))
+    });
+    let mentioned: BTreeSet<String> = ends
+        .flat_map(|(from, to)| [from.clone(), to.clone()])
+        .chain(whole)
+        .chain(assumed.files.iter().cloned())
+        .chain(assumed.entering.keys().cloned())
+        .collect();
+    let free: Vec<&str> = paths
+        .iter()
+        .copied()
+        .filter(|path| !mentioned.contains(*path))
+        .collect();
+    for _ in 0..rng.usize(0..=2) {
+        assumed
+            .removed
+            .extend(rng.choice(&free).map(|path| (*path).to_owned()));
     }
-    for unit in graph.units() {
-        let files: Vec<&str> = graph
-            .unit_files(unit)
-            .map(|file| graph.path(file))
-            .collect::<Option<_>>()?;
-        builder.unit(graph.unit_name(unit)?, &files);
+    let left: Vec<&str> = paths
+        .iter()
+        .copied()
+        .filter(|path| !assumed.removed.contains(*path))
+        .chain(NEW)
+        .collect();
+    let mut names: Vec<&str> = graph.given().map(|(name, _)| name).collect();
+    names.extend(NAMES);
+    for _ in 0..rng.usize(0..=2) {
+        let path = rng.choice(&left).copied().unwrap_or("0.py");
+        let module = rng.choice(&names).filter(|_| rng.usize(0..4) != 0);
+        let module = module.map(|name| (*name).to_owned());
+        assumed.modules.insert(path.to_owned(), module);
     }
-    for (name, given) in graph.given() {
-        match given {
-            Given::Package => builder.package(name),
-            Given::File(_) | Given::Several(_) | Given::Nothing => {
-                for file in graph.files_of(given) {
-                    builder.gives(name, graph.path(file)?);
+    for _ in 0..rng.usize(0..=2) {
+        let name = rng.choice(&names).copied().unwrap_or("aaa");
+        let giving = match rng.usize(0..4) {
+            0 => Gives::Package,
+            1 => Gives::Nothing,
+            _ => {
+                let mut files = BTreeSet::new();
+                for _ in 0..rng.usize(1..=2) {
+                    files.extend(rng.choice(&left).map(|path| (*path).to_owned()));
                 }
+                Gives::Files(files)
             }
+        };
+        assumed.names.insert(name.to_owned(), giving);
+    }
+    let mut missed: Vec<&str> = graph
+        .files()
+        .flat_map(|file| graph.missing_from(file))
+        .map(|missing| missing.name)
+        .collect();
+    missed.extend(MISSED);
+    for _ in 0..rng.usize(0..=1) {
+        let path = rng.choice(&left).copied().unwrap_or("0.py");
+        let mut missing = BTreeSet::new();
+        for _ in 0..rng.usize(0..=3) {
+            let name = rng.choice(&missed).copied().unwrap_or(".");
+            let fails = Fails::of(rng.u8(0..32)).unwrap_or_default();
+            missing.insert((
+                name.to_owned(),
+                hop_word(rng.usize(0..3)),
+                drawn_line(rng),
+                fails,
+            ));
         }
+        assumed.missing.insert(path.to_owned(), missing);
     }
-    Some(builder)
+    assumed
 }
 
-/// Returns the kind that the reference model reads from `path`.
-pub(crate) fn kind_of(path: &str) -> Kind {
-    match model::written::kind(path) {
-        model::Kind::Source => Kind::Source,
-        model::Kind::Test => Kind::Test,
-    }
-}
-
-/// Returns the graph that `assumed` assumes over `graph`, given again to a
-/// builder, less the edges cut, with each import added and each file added
-/// where the graph holds none at its path, of the kind that the model reads
-/// from its path; and frozen. None where the graph gives an id that it does
-/// not read back, or the freeze refuses the content.
-pub(crate) fn recomputed(graph: &Graph<'_, Head>, assumed: &Assumed) -> Option<Snapshot> {
-    let mut builder = rebuilt(graph, &assumed.cuts)?;
-    for (from, to) in &assumed.adds {
-        builder.edge(
-            from,
-            to,
-            Certainty::Certain,
-            Loads::AtImport,
-            STATEMENT,
-            None,
-        );
-    }
-    for path in assumed.added(graph) {
-        builder.file(&path, kind_of(&path));
-    }
-    builder.freeze().ok()
+/// Returns a line drawn from `rng`: none, or one of the first six.
+pub(super) fn drawn_line(rng: &mut Rng) -> Option<NonZeroU32> {
+    NonZeroU32::new(rng.u32(0..=6))
 }
 
 /// Returns what the page's statement on an edge given twice makes of

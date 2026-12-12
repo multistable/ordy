@@ -17,7 +17,7 @@ use super::strings;
 use super::sure::{Asking, Known, Sure, may_make};
 use super::table::{Asker, given as given_names};
 use super::walk::{Lookups, Outcomes};
-use crate::build::Builder;
+use crate::build::{AskedBy, Builder};
 use crate::kind::TEST_NAMES;
 use crate::stdlib::{NAMES, READ};
 
@@ -25,7 +25,7 @@ mod imports;
 mod missing;
 mod relink;
 
-pub use relink::{Reading, Relinked, extends_its_path, relink};
+pub use relink::{Entering, Missed, Relinked, Relinking, Row, Rows, extends_its_path};
 
 /// The number of what linking gives: raised with every change to what
 /// [`link`], [`roots`](crate::roots), [`kind`](crate::kind) and a freeze
@@ -163,14 +163,24 @@ pub fn link_ignoring(
     let (index, orders) = Lookup::of(codebase);
     twice(codebase, |path| index.first(path))?;
     let mut builder = Builder::default();
+    for file in &codebase.files {
+        builder.file(file.path, file.kind);
+    }
+    let basedirs = pytest::Basedirs::of(codebase, &index);
     let read = vec![true; codebase.files.len()];
-    let mut linking = Linking::of(codebase, Lookups::new(&index, orders), &mut builder, read);
+    let lookups = Lookups::new(&index, orders);
+    let mut linking = Linking::of(codebase, lookups, &basedirs, read);
     linking.names(&mut builder, &|_| true);
     linking.bear(&mut builder);
     linking.edges(&mut builder, ignored);
     strings::give(&mut linking, &mut builder, &|_| true);
+    for (file, name, by) in &linking.asks {
+        if let Some(path) = linking.path(*file) {
+            builder.asked(path, name, *by);
+        }
+    }
     let paths: BTreeSet<&str> = codebase.files.iter().map(|file| file.path).collect();
-    pytest::give(&paths, &paths, &mut builder);
+    pytest::give(&pytest::Folders::of(&paths), &paths, &mut builder);
     Ok(builder)
 }
 
@@ -197,7 +207,7 @@ pub(super) struct Linking<'index, 'given> {
     /// What each file makes at its top level whatever the order (2.24).
     makes: Vec<Makes<'given>>,
     /// The basedirs that each file's statements are read through (2.79).
-    pub(super) basedirs: pytest::Basedirs<'given>,
+    pub(super) basedirs: &'index pytest::Basedirs<'given>,
     /// Which file loads which, as asked so far (2.24).
     sure: Sure,
     /// Whether each file's facts are read, by the file's place: a file
@@ -206,18 +216,22 @@ pub(super) struct Linking<'index, 'given> {
     read: Vec<bool>,
     /// The files whose facts were not read and were asked for so far.
     wanted: Cell<BTreeSet<usize>>,
+    /// Each dotted name that a file's lookups asked, by the file's place,
+    /// with how.
+    pub(super) asks: Vec<(usize, String, AskedBy)>,
 }
 
 impl<'index, 'given> Linking<'index, 'given> {
-    /// Returns `codebase` with each file's kind given to `builder`, and,
-    /// for each file whose facts `read` says are read, the orders that
-    /// count for it found and its imports read as they are written: none
-    /// for a path given before, which says what its first file says and
-    /// is read once.
+    /// Returns `codebase`, whose statements are read through `basedirs`,
+    /// with, for each file whose facts `read` says are read, the orders
+    /// that count for it found and its imports read as they are written:
+    /// none for a path given before, which says what its first file says
+    /// and is read once. A file whose facts are not read costs nothing
+    /// more than its place.
     pub(super) fn of(
         codebase: &'index Codebase<'given>,
         mut lookups: Lookups<'index, 'given>,
-        builder: &mut Builder,
+        basedirs: &'index pytest::Basedirs<'given>,
         read: Vec<bool>,
     ) -> Self {
         let files = codebase.files.len();
@@ -225,7 +239,6 @@ impl<'index, 'given> Linking<'index, 'given> {
         let mut own = Vec::with_capacity(files);
         let mut statements: Vec<Vec<Statement<'given>>> = Vec::with_capacity(files);
         for (place, file) in codebase.files.iter().enumerate() {
-            builder.file(file.path, file.kind);
             if !read.get(place).copied().unwrap_or(false) {
                 named.push(None);
                 own.push(NOTHING);
@@ -253,7 +266,6 @@ impl<'index, 'given> Linking<'index, 'given> {
         let makes = made
             .map(|((file, own), read)| read.then(|| Makes::of(file.facts, own)).unwrap_or_default())
             .collect();
-        let basedirs = pytest::Basedirs::of(codebase, lookups.index());
         Self {
             codebase,
             lookups,
@@ -266,6 +278,7 @@ impl<'index, 'given> Linking<'index, 'given> {
             sure: Sure::default(),
             read,
             wanted: Cell::default(),
+            asks: Vec::new(),
         }
     }
 
@@ -337,6 +350,8 @@ impl<'index, 'given> Linking<'index, 'given> {
         asked: &Asked<'_>,
         basedir: Option<u32>,
     ) -> Outcomes {
+        let by = basedir.map_or(AskedBy::Roots, |_| AskedBy::Basedir);
+        self.asks.push((file, asked.name.clone(), by));
         let own = self.own.get(file).copied().unwrap_or_default();
         let (name, from) = (asked.name.as_str(), asked.from);
         let Some(first) = self.lookups.index().stands_first(file) else {

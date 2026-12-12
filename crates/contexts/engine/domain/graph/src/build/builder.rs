@@ -180,6 +180,10 @@ pub struct Builder {
     /// Each call that loads a module whose name its file does not work
     /// out. It is kept beside the content, and not frozen.
     pub(super) unresolved: BTreeSet<UnresolvedCall>,
+    /// Each dotted name that a file's lookups asked, by the file's path,
+    /// with how it was asked. It is kept beside the content, and not
+    /// frozen.
+    pub(super) asks: BTreeSet<(Box<str>, Box<str>, super::asks::AskedBy)>,
     /// Whether more texts were given than a number of 4 bytes counts.
     pub(super) full: bool,
 }

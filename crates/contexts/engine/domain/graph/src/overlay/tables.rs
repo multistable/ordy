@@ -26,27 +26,29 @@ pub(super) struct Labels<'text> {
 
 impl<'text> Labels<'text> {
     /// Returns the labels of the graph whose labels are `held`, where the
-    /// labels at `gone` lose every edge and the label `brought`, where
-    /// given, gains some. None where they are more than a manner counts.
+    /// labels at `gone` lose every edge and the labels `brought` gain some.
+    /// None where they are more than a manner counts.
     pub(super) fn of(
         held: Vec<&'text str>,
         gone: &BTreeSet<u16>,
-        brought: Option<&'text str>,
+        brought: &BTreeSet<&'text str>,
     ) -> Option<Self> {
-        let brought = brought.filter(|label| held.binary_search(label).is_err());
-        if gone.is_empty() && brought.is_none() {
+        let brought = brought
+            .iter()
+            .filter(|label| held.binary_search(label).is_err());
+        let brought: Vec<&str> = brought.copied().collect();
+        if gone.is_empty() && brought.is_empty() {
             return Some(Self {
                 texts: held,
                 places: None,
             });
         }
-        let mut texts: Vec<&str> = Vec::with_capacity(held.len() + 1);
+        let mut texts: Vec<&str> = Vec::with_capacity(held.len() + brought.len());
         let mut places = Vec::with_capacity(held.len());
-        let mut left = brought;
+        let mut left = brought.into_iter().peekable();
         for (at, label) in held.iter().enumerate() {
-            if let Some(first) = left.filter(|first| first < label) {
+            while let Some(first) = left.next_if(|first| first < label) {
                 texts.push(first);
-                left = None;
             }
             if gone.contains(&u16::try_from(at).ok()?) {
                 places.push(None);
