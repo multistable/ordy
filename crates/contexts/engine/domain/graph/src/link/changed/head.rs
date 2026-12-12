@@ -13,13 +13,18 @@ use super::Within;
 /// Returns the overlay that writes the head of a change from `base`, the
 /// base's graph: each file of `relinked`, linked on the head, given its
 /// rows whole, its edges, its edges into external packages, its missing
-/// imports and its module name; each path of `removed`, a file that the
+/// imports and its module name, but each that `beside` holds, given its
+/// edges beside its own, as [`Moves::beside`](super::Moves::beside) takes
+/// them and [`Relinking::relink_beside`](crate::link::Relinking::relink_beside)
+/// gives them; each path of `removed`, a file that the
 /// head lacks, removed; and each dotted name that `within` holds and that
 /// `table`, the head's table of those names, gives otherwise than the
 /// base's, given what it gives there, or nothing where the head's has no
 /// entry of it. Where `relinked`
 /// holds each file that the change touches and each that it may move, as
-/// [`may_move`](super::may_move) takes them, the overlay writes the head
+/// [`moves`](super::moves) takes them, `beside` those of them that it
+/// takes beside, and `within` the names that
+/// [`names_moved`](super::names_moved) gives, the overlay writes the head
 /// linked whole, byte for byte.
 ///
 /// # Errors
@@ -29,7 +34,7 @@ use super::Within;
 /// import's.
 pub fn head_overlay<R: Role>(
     base: &Graph<'_, R>,
-    (relinked, removed): (&BTreeMap<String, Rows>, &BTreeSet<&str>),
+    (relinked, beside, removed): (&BTreeMap<String, Rows>, &BTreeSet<String>, &BTreeSet<&str>),
     (table, within): (&BTreeMap<String, Gives>, Within<'_>),
 ) -> Result<Overlay, OverlayError> {
     let mut overlay = Overlay::default();
@@ -37,6 +42,10 @@ pub fn head_overlay<R: Role>(
         overlay.remove(path)?;
     }
     for (path, rows) in relinked {
+        if beside.contains(path) {
+            overlay.beside(path, rows.edges.clone())?;
+            continue;
+        }
         overlay.edges(path, rows.edges.clone())?;
         overlay.externals(path, rows.externals.clone())?;
         overlay.module(path, rows.module.as_deref())?;

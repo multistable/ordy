@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use facts::Facts;
 use graph::{
-    Graph, Head, NameLayer, PathChange, Relinked, Relinking, Rows, Snapshot, UnresolvedCall,
-    Within, basedirs, extends_its_path, head_overlay, kind, may_move, names_moved,
+    Graph, Head, Moves, NameLayer, PathChange, Relinked, Relinking, Rows, Snapshot, UnresolvedCall,
+    Within, basedirs, extends_its_path, head_overlay, kind, moves, names_moved,
 };
 use ports::{Cache, Changes, Parser, Tree, TreePath};
 
@@ -26,6 +26,13 @@ use super::threads::Threads;
 /// How the head's files are read: by a parser, from a cache where one is
 /// given, on some threads.
 type Reading<'r, P, C> = (&'r P, Option<&'r C>, Threads);
+
+/// The files relinked on the head, with those of them given their edges
+/// beside their own and the files added, whose edges into them they gain.
+type Beside<'b> = (
+    &'b BTreeSet<&'b str>,
+    (&'b BTreeSet<&'b str>, &'b BTreeSet<&'b str>),
+);
 
 /// What a head is written from: its base's graph, what the base's codebase
 /// says beside it and what linking found of it, and the base's own ignore
@@ -137,10 +144,11 @@ pub(crate) fn overlaid<T: Tree + Sync>(
         head: &after,
         edited: &edited,
     };
-    let taken = may_move(&change, &layer, &graph);
-    let mut linking: BTreeSet<&str> = after.difference(&before).copied().collect();
-    linking.extend(&edited);
-    linking.extend(taken.iter().map(String::as_str));
+    let Moves { whole, beside } = moves(&change, &layer, &graph);
+    let added: BTreeSet<&str> = after.difference(&before).copied().collect();
+    let mut linking: BTreeSet<&str> = added.iter().chain(&edited).copied().collect();
+    linking.extend(whole.iter().chain(&beside).map(String::as_str));
+    let opened: BTreeSet<&str> = beside.iter().map(String::as_str).collect();
     let mut read: BTreeMap<String, Facts> = BTreeMap::new();
     let wanted: Vec<&str> = linking.iter().copied().collect();
     read_facts((tree, &of), (parser, cache, threads), &wanted, &mut read)?;
@@ -148,23 +156,17 @@ pub(crate) fn overlaid<T: Tree + Sync>(
     let files = head_paths.iter().map(|path| (*path, kind(path))).collect();
     let relinking = Relinking::of(files, &found, LAZY, &|path| extending.contains(path))
         .map_err(|_| Whole::Refused)?;
-    let ignored = |path: &str| {
-        TreePath::new(path.as_bytes().to_vec())
-            .is_ok_and(|path| matches!(tree.ignored(&path), Ok(Some(_))))
-    };
-    let rows = relinked(
-        &relinking,
-        &linking,
-        (tree, &of),
-        (parser, cache, threads),
-        &mut read,
-        &ignored,
-    )?;
+    let relinking = (&relinking, (&linking, (&opened, &added)));
+    let rows = relinked(relinking, (tree, &of), (parser, cache, threads), &mut read)?;
     let moved = names_moved(&change, &layer);
-    let table = relinking.table(Within::Moved(&moved));
+    let table = relinking.0.table(Within::Moved(&moved));
     let removed: BTreeSet<&str> = before.difference(&after).copied().collect();
-    let overlay = head_overlay(&graph, (&rows, &removed), (&table, Within::Moved(&moved)))
-        .map_err(|_| Whole::Refused)?;
+    let overlay = head_overlay(
+        &graph,
+        (&rows, &beside, &removed),
+        (&table, Within::Moved(&moved)),
+    )
+    .map_err(|_| Whole::Refused)?;
     let snapshot = graph.overlaid(&overlay).map_err(|_| Whole::Refused)?;
     let said = said_of(listed, base.said, (&removed, &edited), (&read, &rows));
     let linked = Linked {
@@ -293,23 +295,26 @@ fn extending_on_the_head<'a>(
 }
 
 /// Returns what `relinking` gives each file of `linking`, round by round,
+/// each of `opened` given its edges into the files at `added` alone,
 /// reading into `read` the facts of each file that a round wants from the
-/// head `tree`, each path that `ignored` holds ignored.
+/// head `tree`, each path that the tree's own rules ignore ignored.
 ///
 /// # Errors
 ///
 /// [`Whole::Unread`] where a file's bytes cannot be read, and
 /// [`Whole::Refused`] where a round wants only files already read.
 fn relinked(
-    relinking: &Relinking<'_>,
-    linking: &BTreeSet<&str>,
+    (relinking, linking): (&Relinking<'_>, Beside<'_>),
     (tree, of): (&(impl Tree + Sync), &BTreeMap<&str, &TreePath>),
     reading: Reading<'_, impl Parser + Sync, impl Cache>,
     read: &mut BTreeMap<String, Facts>,
-    ignored: &dyn Fn(&str) -> bool,
 ) -> Result<BTreeMap<String, Rows>, Whole> {
+    let ignored = |path: &str| {
+        TreePath::new(path.as_bytes().to_vec())
+            .is_ok_and(|path| matches!(tree.ignored(&path), Ok(Some(_))))
+    };
     loop {
-        let wanted = match relinking.relink(linking, &|path| read.get(path), ignored) {
+        let wanted = match relinking.relink_beside(linking, &|path| read.get(path), &ignored) {
             Relinked::Linked(rows) => return Ok(rows),
             Relinked::Wants(wanted) => wanted,
         };

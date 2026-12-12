@@ -238,7 +238,11 @@ fn packages_of_inits(
 }
 
 /// Returns the paths of the files whose rows `change` may move, those
-/// that it adds or edits among them, every one a path of its second side:
+/// that it adds or edits among them, every one a path of its second side,
+/// in two: those taken for a reason other than an open start, and those
+/// taken as the files that asked an open start, or the start of a call
+/// listing modules, of a name above a path that it adds or removes, which
+/// may be taken for another reason too:
 /// names taken beneath each root at `roots` and each basedir of either
 /// side, as `kept` holds them with the names that each file asked there.
 /// The basedirs of the second side are read from its paths only where the
@@ -247,7 +251,10 @@ fn packages_of_inits(
 /// adds, removes and edits and the names and files that they move, and
 /// never the codebase's.
 #[must_use]
-pub(crate) fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTreeSet<String> {
+pub(crate) fn candidates(
+    change: &PathChange<'_>,
+    kept: &NameLayer<'_>,
+) -> (BTreeSet<String>, BTreeSet<String>) {
     let (head, asks) = (change.head, kept.asks);
     let Moving {
         paths: moving,
@@ -281,11 +288,12 @@ pub(crate) fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTree
             taken.extend(head.get(format!("{at}.py").as_str()).copied());
         }
     }
+    let mut opened: BTreeSet<&str> = BTreeSet::new();
     for path in moving.iter().filter(|path| python(path)) {
         for name in folders.iter().filter_map(|folder| named(path, folder)) {
             let mut prefix = name.as_str();
             loop {
-                taken.extend(asks.open_at(prefix));
+                opened.extend(asks.open_at(prefix));
                 let Some((shorter, _)) = prefix.rsplit_once('.') else {
                     break;
                 };
@@ -299,9 +307,9 @@ pub(crate) fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTree
     for path in loaders {
         taken.extend(under(head, parent(path)));
     }
-    taken
-        .into_iter()
-        .filter(|path| head.contains(path))
-        .map(str::to_owned)
-        .collect()
+    let on_the_head = |paths: BTreeSet<&str>| -> BTreeSet<String> {
+        let standing = paths.into_iter().filter(|path| head.contains(path));
+        standing.map(str::to_owned).collect()
+    };
+    (on_the_head(taken), on_the_head(opened))
 }

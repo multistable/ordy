@@ -17,7 +17,10 @@
 //!   package's name moved: the files that asked it or a name under it are
 //!   taken, and the files whose own name is it or under it;
 //! - an open start or a call listing modules whose package gains or loses
-//!   a file beneath it (2.71 and 2.84): the files that asked it are taken;
+//!   a file beneath it (2.71 and 2.84): the files that asked it are taken.
+//!   One that moves for no other reason moves only by its edges into the
+//!   files beneath, and `moves` gives it apart, to be given its edges into
+//!   the files added beside its own;
 //! - a conftest or an `__init__.py` added or removed: pytest's edges and the
 //!   parent package's (2.52 and 2.66), and the basedirs (2.77). The files
 //!   beneath its folder are taken;
@@ -46,6 +49,6 @@ mod within;
 
 pub use asks::Asks;
 pub use head::head_overlay;
-pub use installing::may_move;
+pub use installing::{Moves, may_move, moves};
 pub use taken::{NameLayer, PathChange, basedirs, names_moved};
 pub use within::Within;

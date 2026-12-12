@@ -35,16 +35,21 @@ pub(crate) type GivenMissing<'builder> = (
 );
 
 impl Builder {
-    /// Returns each edge given, one for each file that a group of edges
+    /// Returns each edge given whose two paths `keeps` holds, one for each file that a group of edges
     /// goes to, in the order given, each as many times as it was given.
-    pub(crate) fn given_edges(&self) -> Vec<GivenEdge<'_>> {
+    pub(crate) fn given_edges_where(
+        &self,
+        keeps: &dyn Fn(&str, &str) -> bool,
+    ) -> Vec<GivenEdge<'_>> {
         let mut given = Vec::new();
         for drawn in &self.edges {
             let from = self.paths.text(drawn.from);
             let label = self.labels.text(drawn.label);
             for to in self.sets.paths(drawn.to) {
                 let to = self.paths.text(*to);
-                given.push((from, to, drawn.certainty, drawn.loads, label, drawn.line));
+                if keeps(from, to) {
+                    given.push((from, to, drawn.certainty, drawn.loads, label, drawn.line));
+                }
             }
         }
         given

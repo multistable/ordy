@@ -2,9 +2,10 @@
 //! The edge rows of each file that an overlay touches, written again as a freeze writes them; and the labels and the target sets that the graph overlaid then holds.
 //!
 //! A file is touched where a cut goes from it, an import added does, its
-//! edges are given whole, or an edge of it goes into a file removed, which
-//! is cut. A file removed keeps no edge row. Its edges are the graph's, less those cut,
-//! with those added; or, given whole, those given with those added; of an edge
+//! edges are given whole or beside its own, or an edge of it goes into a
+//! file removed, which is cut. A file removed keeps no edge row. Its edges are the graph's, less those cut,
+//! with those added; or, given whole, those given with those added; and
+//! with those given beside; of an edge
 //! held and added, the certain one is kept, and of two certain the one with
 //! a line, as a freeze keeps an edge given twice (2.3 and 2.32 of
 //! `docs/spec/graph.md`). Its edge rows are then its edges of one manner and
@@ -73,6 +74,8 @@ struct Read<'text> {
     added: BTreeSet<u32>,
     /// Its edges where they are given whole, in place of the graph's.
     given: Option<Vec<Given<'text>>>,
+    /// The edges given beside those that it has.
+    beside: Vec<Given<'text>>,
 }
 
 /// The edges that the files touched keep of the graph's, and what the
@@ -117,7 +120,7 @@ pub(super) fn rewritten<'text>(
             placed.push((to, manner, line));
         }
         placed.extend(file.added.iter().map(|to| (*to, importing, 0)));
-        for (to, certainty, loads, label, at) in file.given.iter().flatten() {
+        for (to, certainty, loads, label, at) in file.given.iter().flatten().chain(&file.beside) {
             let mechanism = labels.find(label).ok_or(OverlayError::TooLarge)?;
             let manner = Manner {
                 certainty: *certainty,
@@ -239,7 +242,9 @@ fn labels<'text>(
     let texts = sections.texts(Section::LabelOffsets, Section::LabelText);
     let held: Vec<&str> = (0..texts.len()).filter_map(|at| texts.text(at)).collect();
     let adding = read.iter().any(|file| !file.added.is_empty());
-    let given = read.iter().flat_map(|file| file.given.iter().flatten());
+    let given = read
+        .iter()
+        .flat_map(|file| file.given.iter().flatten().chain(&file.beside));
     let mut brought: BTreeSet<&str> = given.map(|(_, _, _, label, _)| *label).collect();
     brought.extend(adding.then_some(IMPORT_STATEMENT));
     let named = |label: &u16| held.get(usize::from(*label)).copied();
@@ -342,20 +347,27 @@ fn touched<'text>(
     }
     // Files given whole often share their targets: each is found once.
     let mut found: HashMap<&str, u32> = HashMap::new();
-    for (from, edges) in &overlay.edges {
-        let from = files.find(sections, from).ok_or(OverlayError::TooLarge)?;
-        let mut given = Vec::with_capacity(edges.len());
-        for (to, certainty, loads, label, at) in edges {
-            let to = if let Some(place) = found.get(to.as_str()) {
-                *place
+    for (whole, given) in [(true, &overlay.edges), (false, &overlay.beside)] {
+        for (from, edges) in given {
+            let from = files.find(sections, from).ok_or(OverlayError::TooLarge)?;
+            let mut placed = Vec::with_capacity(edges.len());
+            for (to, certainty, loads, label, at) in edges {
+                let to = if let Some(place) = found.get(to.as_str()) {
+                    *place
+                } else {
+                    let place = files.find(sections, to).ok_or(OverlayError::TooLarge)?;
+                    found.insert(to, place);
+                    place
+                };
+                placed.push((to, *certainty, *loads, label.as_str(), *at));
+            }
+            let file = entry(&mut read, files, from);
+            if whole {
+                file.given = Some(placed);
             } else {
-                let place = files.find(sections, to).ok_or(OverlayError::TooLarge)?;
-                found.insert(to, place);
-                place
-            };
-            given.push((to, *certainty, *loads, label.as_str(), *at));
+                file.beside = placed;
+            }
         }
-        entry(&mut read, files, from).given = Some(given);
     }
     Ok(read.into_values().collect())
 }
@@ -373,6 +385,7 @@ fn entry<'read, 'text>(
         cut: BTreeSet::new(),
         added: BTreeSet::new(),
         given: None,
+        beside: Vec::new(),
     })
 }
 

@@ -50,7 +50,8 @@ mod walk;
 mod tests;
 
 pub use changed::{
-    Asks, NameLayer, PathChange, Within, basedirs, head_overlay, may_move, names_moved,
+    Asks, Moves, NameLayer, PathChange, Within, basedirs, head_overlay, may_move, moves,
+    names_moved,
 };
 pub use codebase::{Codebase, LazyMode, TOP, Twice, Written};
 pub use pytest::{BASEDIR, CONFTEST};
