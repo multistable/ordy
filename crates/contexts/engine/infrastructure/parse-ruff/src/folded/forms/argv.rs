@@ -3,9 +3,10 @@
 //! tuples joined by `+`, or passed one by one to a call that runs a
 //! program, where their interpreter is Python: the code of `-c`, the module
 //! of `-m`, or pytest's arguments after `-m pytest`, each option read as
-//! Python 3.15 reads its own. An interpreter that the text names as another
-//! program runs nothing that is read; one that it does not work out is read
-//! as Python. A script or the standard input run instead runs nothing that
+//! Python 3.15 reads its own. A program that the text names as another
+//! than Python runs nothing that is read, unless Python is named after it,
+//! as a wrapper names it; a program that it does not work out is read as
+//! Python. A script or the standard input run instead runs nothing that
 //! is read, and an option that is not worked out leaves what the arguments
 //! run unread.
 
@@ -103,8 +104,9 @@ fn names_python(text: &str) -> bool {
 
 impl<'a> Folder<'a, '_> {
     /// Returns what `items`, a program's arguments read in the scope at
-    /// `scope`, run: from the first item that names Python, or else the
-    /// first that is not worked out, and past the items after it that name
+    /// `scope`, run: from the first item that names Python, as a wrapper
+    /// such as `uv run python` names it too, or else the first item, the
+    /// program, where it is not worked out, and past the items after it that name
     /// Python too, as a program's own name repeats it, Python's options are
     /// read, a group of letters as each letter, `-X` and `-W` with their
     /// values, to `-c` and its code or `-m` and its module, pytest where
@@ -116,10 +118,11 @@ impl<'a> Folder<'a, '_> {
             .iter()
             .map(|item| self.program(item, scope, 0))
             .collect();
+        let first = (kinds.first() == Some(&Program::Unknown)).then_some(0);
         let interpreter = kinds
             .iter()
             .position(|kind| *kind == Program::Python)
-            .or_else(|| kinds.iter().position(|kind| *kind == Program::Unknown))?;
+            .or(first)?;
         // A starred item that ends the arguments may hold every one of them.
         if interpreter + 1 == items.len()
             && items
