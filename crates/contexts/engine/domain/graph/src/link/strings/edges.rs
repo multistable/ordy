@@ -326,14 +326,13 @@ impl Read<'_, '_, '_> {
                 .entry(folders)
                 .or_insert_with(|| index.under(&way.path).into());
             for file in Rc::clone(files).iter() {
-                if !self.is_own(linking, *file) {
+                if (self.beneath)(self.file, *file) && !self.is_own(linking, *file) {
                     beneath.insert(*file);
                 }
             }
         }
         let to: Vec<&str> = beneath
             .iter()
-            .filter(|target| (self.beneath)(self.file, **target))
             .filter_map(|file| linking.path(*file))
             .collect();
         builder.edges(path, &to, Certainty::Possible, ask.loads, label, ask.line);
