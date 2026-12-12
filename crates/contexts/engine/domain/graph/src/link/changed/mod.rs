@@ -12,6 +12,10 @@
 //!   a namespace portion gained or lost (2.20); every name beneath a basedir that one
 //!   side alone has (2.77 to 2.82). The files that asked the name or a
 //!   longer one are taken, and the files whose own name is it or under it;
+//!   and the files that asked another name of a file that it gives on
+//!   either side, since whether an edge into that file is certain, and
+//!   which of its lines is kept, reads whether several files bear the name
+//!   (2.3, 2.32, 2.59);
 //! - an `__init__.py` added, removed or edited: what it makes, whether it
 //!   extends its path (2.37) and the names under its package. Its
 //!   package's name moved: the files that asked it or a name under it are
@@ -39,7 +43,8 @@
 //! on a case written by hand.
 //!
 //! `taken.rs` holds the rule, and the names whose entries in the table of
-//! names may move (`names_moved`), `installing.rs` its last clause, `asks.rs`
+//! names may move (`names_moved`), none where a project gains its first
+//! file standing first or loses its last, the table then read whole, `installing.rs` its last clause, `asks.rs`
 //! the names asked, kept as bytes in their order and read in place,
 //! `within.rs` which names a table reads, and `head.rs` the overlay that
 //! writes the head from the base once the files taken are relinked on it.

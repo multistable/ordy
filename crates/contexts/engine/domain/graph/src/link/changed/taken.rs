@@ -159,10 +159,12 @@ struct Moving<'a> {
     /// The roots and the basedirs of either side.
     folders: BTreeSet<&'a str>,
     /// The names that a path added or removed gives or hides beneath one
-    /// of `folders`, those of each folder that comes to hold its first file
-    /// or loses its last, and each name beneath a basedir that one side
-    /// alone has.
+    /// of `folders`, and those of each folder that comes to hold its first
+    /// file or loses its last.
     moved: BTreeSet<String>,
+    /// Each name beneath a basedir that one side alone has, which a lookup
+    /// through a basedir reads and the table of names does not.
+    beneath: BTreeSet<String>,
 }
 
 impl<'a> Moving<'a> {
@@ -181,10 +183,11 @@ impl<'a> Moving<'a> {
         };
         let mut folders: BTreeSet<&str> = kept.roots.iter().copied().collect();
         folders.extend(before.iter().chain(&after));
-        let mut moved = moved_names(change, &moving, &folders);
+        let moved = moved_names(change, &moving, &folders);
+        let mut beneath = BTreeSet::new();
         for basedir in before.symmetric_difference(&after) {
             for path in under(base, basedir).into_iter().chain(under(head, basedir)) {
-                moved.extend(folders.iter().filter_map(|folder| named(path, folder)));
+                beneath.extend(folders.iter().filter_map(|folder| named(path, folder)));
             }
         }
         Self {
@@ -193,30 +196,92 @@ impl<'a> Moving<'a> {
             after,
             folders,
             moved,
+            beneath,
         }
     }
 }
 
 /// Returns the dotted names whose entries in the table of names `change`
-/// may move, as `kept` holds the first side's names: each name that a path
-/// added or removed gives or hides beneath a root or a basedir of either
-/// side, each of a folder that comes to hold its first file or loses its
-/// last, each beneath a basedir that one side alone has, and the package's
-/// name of each `__init__.py` that the change adds, removes or edits,
-/// which may extend its path (2.37 of `docs/spec/graph.md`). An entry of
-/// a name that is none of these, none above one and none beneath one is
-/// the same on both sides, which `tests/it/link/head.rs` holds on drawn
-/// changes.
+/// may move, as `kept` holds the first side's names, under the projects
+/// whose folders are `projects`: each name that a path added or removed
+/// gives or hides beneath a root, each of a folder that comes to hold its
+/// first file or loses its last, and the package's name of each
+/// `__init__.py` that the change adds, removes or edits, which may extend
+/// its path (2.37 of `docs/spec/graph.md`). An entry of a name that is
+/// none of these, none above one and none beneath one is the same on both
+/// sides, which `tests/it/link/head.rs` holds on drawn changes. None where
+/// the change adds a project's first file standing first, or removes its
+/// last: the files for which a project stands first ask the table's names
+/// on orders of their own, so that every name may move (2.56), and the
+/// table is read whole.
 #[must_use]
-pub fn names_moved(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTreeSet<String> {
+pub fn names_moved(
+    change: &PathChange<'_>,
+    kept: &NameLayer<'_>,
+    projects: &[&str],
+) -> Option<BTreeSet<String>> {
     let Moving {
         paths: moving,
         folders,
         mut moved,
         ..
     } = Moving::of(change, kept);
+    let asking_moves = |path: &&str| {
+        let other = if change.head.contains(path) {
+            change.base
+        } else {
+            change.head
+        };
+        standing_first(path, projects).is_some_and(|project| {
+            let held = under(other, project).into_iter();
+            !held
+                .filter(|held| held != path)
+                .any(|held| standing_first(held, projects) == Some(project))
+        })
+    };
+    if moving.iter().any(asking_moves) {
+        return None;
+    }
     moved.extend(packages_of_inits(change, &moving, &folders));
-    moved
+    Some(moved)
+}
+
+/// Returns the files that asked a name of a file that a moved name gives
+/// at `at`, beneath one of `folders`, on either side of `change`: the
+/// file's other names, under the other roots and basedirs, give it as
+/// well, and whether an edge into it is certain, and which of its lines is
+/// kept, reads whether several files bear the moved name (2.3, 2.32 and
+/// 2.59 of `docs/spec/graph.md`).
+fn bearing<'k>(
+    change: &PathChange<'_>,
+    (at, folders): (&str, &BTreeSet<&str>),
+    asks: &Asks<'k>,
+) -> Vec<&'k str> {
+    let files = [format!("{at}.py"), format!("{at}/{INIT}")];
+    let given = files
+        .iter()
+        .filter(|file| change.base.contains(file.as_str()) || change.head.contains(file.as_str()));
+    given
+        .flat_map(|file| folders.iter().filter_map(move |folder| named(file, folder)))
+        .flat_map(|name| asks.at_or_under(&name).collect::<Vec<_>>())
+        .collect()
+}
+
+/// Returns the folder of the project that stands first for the file at
+/// `path`, the deepest of `projects` that it stands under (2.56); none
+/// where no project is read.
+fn standing_first<'p>(path: &str, projects: &[&'p str]) -> Option<&'p str> {
+    let holds = |project: &&&str| {
+        **project == TOP
+            || path
+                .strip_prefix(**project)
+                .is_some_and(|rest| rest.starts_with('/'))
+    };
+    projects
+        .iter()
+        .filter(holds)
+        .max_by_key(|project| if **project == TOP { 0 } else { project.len() })
+        .copied()
 }
 
 /// Returns the package's name, beneath each of `folders`, of each
@@ -262,8 +327,10 @@ pub(crate) fn candidates(
         after,
         folders,
         mut moved,
+        beneath,
     } = Moving::of(change, kept);
     moved.extend(packages_of_inits(change, &moving, &folders));
+    moved.extend(beneath);
     let mut taken: BTreeSet<&str> = head.difference(change.base).copied().collect();
     taken.extend(
         change
@@ -286,6 +353,7 @@ pub(crate) fn candidates(
             };
             taken.extend(under(head, &at));
             taken.extend(head.get(format!("{at}.py").as_str()).copied());
+            taken.extend(bearing(change, (&at, &folders), asks));
         }
     }
     let mut opened: BTreeSet<&str> = BTreeSet::new();

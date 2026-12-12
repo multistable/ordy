@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Linking held equal to the reference model's reading of a codebase as written, on codebases drawn from seeds; `link/pinned.rs` holds the pin beside `LINKER`, `link/relink.rs` some files relinked equal to the whole codebase linked, `link/changed.rs` a change's candidates, `link/head.rs` the head written from its base, `link/opened.rs` that head under an open start, and `link/asks.rs` the names asked kept as bytes.
+//! Linking held equal to the reference model's reading of a codebase as written, on codebases drawn from seeds; `link/pinned.rs` holds the pin beside `LINKER`, `link/relink.rs` some files relinked equal to the whole codebase linked, `link/changed.rs` a change's candidates, `link/head.rs` the head written from its base, `link/opened.rs` that head under an open start, `link/projects.rs` over several projects, and `link/asks.rs` the names asked kept as bytes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,6 +17,7 @@ mod changed;
 mod head;
 mod opened;
 mod pinned;
+mod projects;
 mod relink;
 
 /// Returns the builder that `link` gives for `drawn`, its files given in

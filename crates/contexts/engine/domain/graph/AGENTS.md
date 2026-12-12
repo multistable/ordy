@@ -26,7 +26,7 @@ Owns:
 - **snapshot**: a frozen graph as one run of bytes, `Snapshot`.
 - **frozen graph**: a snapshot's bytes read in place, `Graph`.
 - **role**: which of two compared graphs a graph and its ids are of, `Role`: `Base` or `Head`.
-- **linking**: reading a codebase, `Codebase`, of `Written` files into a graph by `link`, numbered `LINKER`, reading `LINKER_READS`; **relinking** some files alone into their **rows**, `Relinking`, `Rows`; a **path change**, `PathChange`, its base's **name layer**, `NameLayer`, the files it **may move**, `may_move`, whole or **beside**, `moves`, the **names moved**, `names_moved`, its **head** written from the base, `head_overlay`.
+- **linking**: reading a codebase, `Codebase`, of `Written` files into a graph by `link`, numbered `LINKER`, reading `LINKER_READS`; **relinking** some files alone into their **rows**, `Relinking`, `Rows`; a **path change**, `PathChange`, its base's **name layer**, `NameLayer`, the files it **may move**, `may_move`, whole or **beside**, `moves`, the **names moved**, `names_moved`, `Within`, its **head** written from the base, `head_overlay`.
 - **names asked**: what each file's lookups asked, how, `AskedBy`, as bytes, `Asks`.
 - **id**: a file's, mechanism's, unit's or external package's place in its graph's order, `FileId`, `MechanismId`, `UnitId`, `ExternalId`.
 - **edge into an external package**: a file's statement naming one, with its hop word, `External`.
@@ -51,7 +51,7 @@ Owns:
 - **layout**: what each part of a snapshot holds and where, as `src/snapshot/layout.rs` states, at `VERSION`.
 - **section**: one list of a snapshot, `Section`.
 - **fault**: what a section holds that the layout does not admit, `Fault`; with its section, a reason bytes do not open, `OpenError`.
-- **overlay**: imports cut, imports, files, a file's rows given or edges beside, files removed, what a name gives, assumed of a graph, `Overlay`.
+- **overlay**: imports cut, imports, files, a file's rows given or edges beside, files removed, what a name gives, assumed, `Overlay`.
 - **alignment**: two graphs' files paired by path or move, the one bridge between their ids, `Alignment`; packages paired by name, `Packages`.
 - **difference**: the edges one of two graphs holds and the other lacks, `Difference`; not selector 2.3's, of two sets.
 

@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use facts::Facts;
 use graph::{
-    Graph, Head, Moves, NameLayer, PathChange, Relinked, Relinking, Rows, Snapshot, UnresolvedCall,
-    Within, basedirs, extends_its_path, head_overlay, kind, moves, names_moved,
+    Found, Graph, Head, Moves, NameLayer, PathChange, Relinked, Relinking, Rows, Snapshot,
+    UnresolvedCall, Within, basedirs, extends_its_path, head_overlay, kind, moves, names_moved,
 };
 use ports::{Cache, Changes, Parser, Projects, ReadThrough, Tree, TreePath};
 
@@ -155,14 +155,11 @@ pub(crate) fn overlaid<T: Tree + Sync>(
         .map_err(|_| Whole::Refused)?;
     let relinking = (&relinking, (&linking, (&opened, &added)));
     let rows = relinked(relinking, (tree, &of), (parser, cache, threads), &mut read)?;
-    let moved = names_moved(&change, &layer);
-    let table = relinking.0.table(Within::Moved(&moved));
+    let moved = names_moved(&change, &layer, &projects_of(&found));
+    let within = moved.as_ref().map_or(Within::Every, Within::Moved);
+    let table = relinking.0.table(within);
     let removed: BTreeSet<&str> = before.difference(&after).copied().collect();
-    let snapshot = written(
-        &graph,
-        (&rows, &beside, &removed),
-        (&table, Within::Moved(&moved)),
-    )?;
+    let snapshot = written(&graph, (&rows, &beside, &removed), (&table, within))?;
     let said = said_of(listed, base.said, (&removed, &edited), (&read, &rows));
     let linked = Linked {
         found,
@@ -210,6 +207,15 @@ fn written(
     let overlay = head_overlay(graph, (rows, beside, removed), (table, within))
         .map_err(|_| Whole::Refused)?;
     graph.overlaid(&overlay).map_err(|_| Whole::Refused)
+}
+
+/// Returns the folder of each project that `found` reads, none where the
+/// roots were given.
+fn projects_of(found: &Found) -> Vec<&str> {
+    match found {
+        Found::Projects(projects) => projects.iter().map(|(folder, _)| folder.as_str()).collect(),
+        Found::Given(_) => Vec::new(),
+    }
 }
 
 /// Returns what each project's file of the head `tree`, listed as `listed`

@@ -83,7 +83,7 @@ pub(super) struct Heads {
 /// Returns the head of the change drawn from `seed`, as `changed.rs` draws
 /// it, written from its base and linked whole; none where a step that
 /// the test holds elsewhere gives nothing.
-fn written_from_base(seed: u64) -> Option<Heads> {
+pub(super) fn written_from_base(seed: u64) -> Option<Heads> {
     let mut rng = Rng::with_seed(seed);
     let drawn = if seed.is_multiple_of(2) {
         written(&mut rng)
@@ -153,8 +153,8 @@ pub(super) fn heads(
         (&linking, (&beside_paths, &added)),
     )
     .ok()?;
-    let names_moved = names_moved(&change, &kept);
-    let within = Within::Moved(&names_moved);
+    let names_moved = names_moved(&change, &kept, &projects_of(found));
+    let within = names_moved.as_ref().map_or(Within::Every, Within::Moved);
     let names = read_table(&second_side, found, lazy, within)?;
     let overlay = head_overlay(
         &base_graph,
@@ -191,6 +191,15 @@ pub(super) fn heads(
         ],
         beside,
     })
+}
+
+/// Returns the folder of each project that `found` reads, none where the
+/// roots were given.
+fn projects_of(found: &Found) -> Vec<&str> {
+    match found {
+        Found::Projects(projects) => projects.iter().map(|(folder, _)| folder.as_str()).collect(),
+        Found::Given(_) => Vec::new(),
+    }
 }
 
 /// Returns the table of names of the codebase whose files are `files`,
