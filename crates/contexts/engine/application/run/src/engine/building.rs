@@ -2,12 +2,12 @@
 //! The engine that builds the graph asked: from the working tree at a folder, read by a parser, to the profile of its graph and the answers of the questions.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use graph::{BuildError, Builder, Direction, Graph, Head, Snapshot};
+use graph::{BuildError, Builder, Direction, Graph, Head, Snapshot, extends_its_path};
 use ports::{
-    Cache, Caches, Entry, Ignoring, NotATree, Parser, Projects, ReadThrough, Recordings,
+    Cache, Caches, Changes, Entry, Ignoring, NotATree, Parser, Projects, ReadThrough, Recordings,
     RecordingsError, Revisions, Stamp, Tree, TreeError, TreePath, WorkingTrees, read_through,
 };
 
@@ -22,6 +22,19 @@ use crate::profile::Profile;
 use crate::question::{
     self as questions, Chain, Members, Question, Read, Unanswered, Unasked, unanswered,
 };
+
+#[cfg(test)]
+thread_local! {
+    /// How many heads this thread's runs wrote from their base.
+    static WRITTEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Returns how many heads this thread's runs wrote from their base, and
+/// starts the count again.
+#[cfg(test)]
+pub(crate) fn written_heads() -> usize {
+    WRITTEN.with(std::cell::Cell::take)
+}
 
 /// Holds what the engine reads the outside through: `trees`, which give the working tree at a folder, `parser`, which reads a file's bytes into its facts, `projects`, which reads a project's file into what it states of its roots, and `caches`, which give what an earlier run kept of a tree; and on how many `threads` a codebase's files are read, which the host gives, one where none is given.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -196,7 +209,15 @@ fn frozen(
     paths.sort_unstable();
     paths.dedup();
     // A codebase whose names asked the bytes do not count keeps none, and a change against it is linked whole.
-    let layer = builder.asks_written(&paths).map_or_default(Layer::of);
+    let extending: BTreeSet<String> = read
+        .files
+        .iter()
+        .filter(|(path, facts)| path.ends_with("__init__.py") && extends_its_path(facts))
+        .map(|(path, _)| path.clone())
+        .collect();
+    let layer = builder
+        .asks_written(&paths)
+        .map_or_default(|asks| Layer::of(&asks, &extending));
     let snapshot = opened(builder).map_err(|refused| unbuilt(folder, &refused))?;
     let linked = Linked {
         found,
@@ -321,6 +342,26 @@ where
         (entries, through): (&[Entry], &ReadThrough<'_>),
         given: &[String],
     ) -> Result<(Snapshot, Said, Linked), Unanswered> {
+        self.built_or_written(folder, tree, (entries, through), given, None)
+    }
+
+    /// Returns the graph of [`Building::built_through`], where no graph is
+    /// taken of the tree: written from `from_base`, a base and the change
+    /// from it, where it is given and the base's layer of names answers the
+    /// change, as [`build::overlaid`] writes it, and not kept; else linked
+    /// whole, as [`Building::built_through`] links it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Building::built`], save those of its listing.
+    pub(super) fn built_or_written<T: Tree + Sync>(
+        &self,
+        folder: &str,
+        tree: &T,
+        (entries, through): (&[Entry], &ReadThrough<'_>),
+        given: &[String],
+        from_base: Option<(&build::Base<'_>, &Changes)>,
+    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
         let outside = &self.outside;
         let refused = |refused: NotRead| not_read(folder, refused);
         let (place, files) = (tree.place(), tree.files_id());
@@ -367,6 +408,16 @@ where
         };
         let cache = place.as_ref().and_then(|place| self.cache_of(tree, place));
         let (parser, projects) = (&outside.parser, &outside.projects);
+        if let Some((base, changes)) = from_base {
+            let reading = (parser, cache.as_ref(), outside.threads);
+            if let Ok(head) = build::overlaid((tree, &listed), base, changes, reading, given) {
+                // What the write did changes no answer; a head written so is never kept.
+                let _ = cache.map(Cache::write);
+                #[cfg(test)]
+                WRITTEN.with(|written| written.set(written.get() + 1));
+                return Ok(head);
+            }
+        }
         let read = build::read_listed(
             &listed,
             through,

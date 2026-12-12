@@ -93,7 +93,7 @@ fn linked(side: &Side, found: &ordy_graph::Found, drawn: &Written) -> Option<Bui
 /// Scenario: 500 codebases are drawn from the seeds 0 to 499, the even seeds by `written`, under given roots, and the odd ones by `in_projects`, under the roots of several projects; over each, one to three steps are drawn: a file removed, a file added beside another (a package's file, a module that statements name, a conftest or a test module) with the facts of a file of the codebase, or a file's facts replaced by another's. Both sides are linked whole, the first keeping the names that each file asked, and the candidates read from the paths of both sides, the paths edited, and the first side's roots, basedirs and those names, kept as bytes and read in place; with them, the files of the first side whose missing imports' installing the files that move, touched or removed may move.
 ///
 /// Expected behavior:
-/// - each file that both sides hold, unedited, whose module name, edges, edges into external packages or missing imports differ between them, is a candidate;
+/// - each file that both sides hold, unedited, whose module name, edges, edges into external packages, missing imports or unresolved calls differ between them, is a candidate;
 /// - the candidates, relinked on the second side from the facts of the files that each round wants, have what the second side linked whole gives them;
 /// - the draws move at least 400 files that the change does not touch, in at least 140 changes, and take fewer candidates in all than the second sides hold files.
 #[test]
@@ -115,8 +115,9 @@ fn every_file_that_a_drawn_change_moves_is_a_candidate_and_relinking_the_candida
         let paths: Vec<&str> = base.keys().map(String::as_str).collect();
         let bytes = kept(&raw, &paths).unwrap();
         let asks = Asks::read(&bytes, &paths).unwrap();
-        let second = linked(&head, &found, &drawn).unwrap().freeze().unwrap();
-        let first = first.freeze().unwrap();
+        let second = linked(&head, &found, &drawn).unwrap();
+        let calls = (first.unresolved_calls(), second.unresolved_calls());
+        let (first, second) = (first.freeze().unwrap(), second.freeze().unwrap());
         let (first, second): (Graph<'_, Head>, Graph<'_, Head>) =
             (Graph::of(&first), Graph::of(&second));
         let before: BTreeSet<&str> = base.keys().map(String::as_str).collect();
@@ -143,15 +144,15 @@ fn every_file_that_a_drawn_change_moves_is_a_candidate_and_relinking_the_candida
             .intersection(&after)
             .filter(|path| !edited_paths.contains(*path));
         let differing: Vec<&str> = kept
-            .filter(|path| rows(&first, path) != rows(&second, path))
+            .filter(|path| rows(&first, &calls.0, path) != rows(&second, &calls.1, path))
             .copied()
             .collect();
         for path in &differing {
             assert!(
                 candidates.contains(*path),
                 "seed {seed}: `{path}` moved and is no candidate: {:?} against {:?}, base {before:?}, head {after:?}, edited {edited:?} roots {roots:?} asks {:?} cands {candidates:?}",
-                rows(&first, path),
-                rows(&second, path),
+                rows(&first, &calls.0, path),
+                rows(&second, &calls.1, path),
                 raw.iter().filter(|ask| ask.0 == *path).collect::<Vec<_>>()
             );
         }
@@ -165,7 +166,7 @@ fn every_file_that_a_drawn_change_moves_is_a_candidate_and_relinking_the_candida
         for path in &linked {
             assert_eq!(
                 relinked.rows.get(*path),
-                Some(&rows(&second, path)),
+                Some(&rows(&second, &calls.1, path)),
                 "seed {seed}: `{path}` relinked"
             );
         }
@@ -273,7 +274,7 @@ fn a_file_that_lists_the_modules_under_an_open_start_is_a_candidate_where_a_file
         mine.clone().all(|(_, name, _)| !name.starts_with("pkg.b")),
         "{asked:?}"
     );
-    assert_ne!(rows(&first, "app.py"), rows(&second, "app.py"));
+    assert_ne!(rows(&first, &[], "app.py"), rows(&second, &[], "app.py"));
     let expected: BTreeSet<String> = ["app.py", "pkg/b.py"].map(str::to_owned).into();
     assert_eq!(candidates, expected);
 }

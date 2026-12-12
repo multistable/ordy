@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A head's graph written from its base's, where the change between them is one that the base's layer of names answers: the files that the change may move relinked on the head from their facts, read alone, the files removed taken away and the names that moved given, over the base's graph; or why the head is linked whole instead.
+//!
+//! The head written so is the head linked whole, byte for byte, as the
+//! graph's tests hold; what the codebase says beside it is the base's,
+//! with each file that the change touches or relinks read again. Its
+//! statement counts and its missing imports at ignored paths are the
+//! base's, which no answer of a change reads, so a head written so is
+//! never kept.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use facts::Facts;
+use graph::{
+    Graph, Head, NameLayer, PathChange, Relinked, Relinking, Rows, Snapshot, UnresolvedCall,
+    basedirs, extends_its_path, head_overlay, kind, may_move,
+};
+use ports::{Cache, Changes, Parser, Tree, TreePath};
+
+use super::facts::{Read, ahead};
+use super::kept::{LAZY, Layer};
+use super::link::{Linked, roots_found};
+use super::listed::{Listed, Said};
+use super::threads::Threads;
+
+/// What a head is written from: its base's graph, what the base's codebase
+/// says beside it and what linking found of it, and the base's own ignore
+/// rules, as its tree reads them.
+pub(crate) struct Base<'b> {
+    /// The base's graph.
+    pub(crate) snapshot: &'b Snapshot,
+    /// What the base's codebase says beside its facts.
+    pub(crate) said: &'b Said,
+    /// What linking found of the base, its layer of names among it.
+    pub(crate) linked: &'b Linked,
+    /// The base's ignore rules, as its tree reads them.
+    pub(crate) rules: Vec<u8>,
+}
+
+/// Why a head is linked whole rather than written from its base: each a
+/// case that the base's layer of names does not answer, or a refusal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Whole {
+    /// The base keeps no layer of names, or its layer breaks its seal.
+    NoLayer,
+    /// A file of either side stands at a path through a link.
+    Links,
+    /// A project's file was added, removed or changed.
+    Projects,
+    /// The roots found of the head are not the base's.
+    Roots,
+    /// The repository's own ignore rules are not the base's.
+    Rules,
+    /// The bytes of a file that the head is written from could not be read.
+    Unread,
+    /// Relinking or the overlay refused, or the rounds came to no end.
+    Refused,
+}
+
+/// Returns the head's graph written from `base`: the head the tree `tree`,
+/// listed as `listed`, the change from the base `changes`, its files read
+/// by `parser`, from `cache` where it keeps them, on `threads`, under the
+/// roots `given`; with what its codebase says beside its facts and what
+/// linking found of it.
+///
+/// # Errors
+///
+/// [`Whole`], why the head is linked whole instead.
+pub(crate) fn overlaid<T: Tree + Sync>(
+    (tree, listed): (&T, &Listed<'_>),
+    base: &Base<'_>,
+    changes: &Changes,
+    (parser, cache, threads): (&(impl Parser + Sync), Option<&impl Cache>, Threads),
+    given: &[String],
+) -> Result<(Snapshot, Said, Linked), Whole> {
+    let graph: Graph<'_, Head> = Graph::of(base.snapshot);
+    let bytes_of = listed.bytes_of();
+    let through = bytes_of
+        .iter()
+        .any(|(path, of)| path.as_bytes() != of.as_bytes());
+    if through || base.said.through_links() > 0 {
+        return Err(Whole::Links);
+    }
+    let base_paths: Vec<&str> = graph.files().filter_map(|file| graph.path(file)).collect();
+    let (asks, extending) = base.linked.layer.read(&base_paths).ok_or(Whole::NoLayer)?;
+    if projects_moved(listed, base.said, changes) {
+        return Err(Whole::Projects);
+    }
+    if tree.rules_read() != base.rules {
+        return Err(Whole::Rules);
+    }
+    let head_paths: Vec<&str> = bytes_of.iter().map(|(path, _)| path.as_str()).collect();
+    let found = roots_found(&head_paths, &base.said.projects, given).map_err(|_| Whole::Roots)?;
+    if found != base.linked.found {
+        return Err(Whole::Roots);
+    }
+    let before: BTreeSet<&str> = base_paths.iter().copied().collect();
+    let after: BTreeSet<&str> = head_paths.iter().copied().collect();
+    let other_bytes: BTreeSet<&str> = changes.changed.iter().filter_map(TreePath::text).collect();
+    let edited: BTreeSet<&str> = before
+        .intersection(&after)
+        .copied()
+        .filter(|path| other_bytes.contains(path))
+        .collect();
+    let roots: Vec<String> = found.roots().into_iter().map(|root| root.folder).collect();
+    let roots: Vec<&str> = roots.iter().map(String::as_str).collect();
+    let basedirs = basedirs(&before);
+    let layer = NameLayer {
+        roots: &roots,
+        basedirs: &basedirs,
+        asks: &asks,
+    };
+    let change = PathChange {
+        base: &before,
+        head: &after,
+        edited: &edited,
+    };
+    let taken = may_move(&change, &layer, &graph);
+    let mut linking: BTreeSet<&str> = after.difference(&before).copied().collect();
+    linking.extend(&edited);
+    linking.extend(taken.iter().map(String::as_str));
+    let mut read: BTreeMap<String, Facts> = BTreeMap::new();
+    let wanted: Vec<&str> = linking.iter().copied().collect();
+    read_facts(tree, (parser, cache, threads), &wanted, &mut read)?;
+    let extending = extending_on_the_head(&extending, (&before, &after), &edited, &read);
+    let files = head_paths.iter().map(|path| (*path, kind(path))).collect();
+    let relinking = Relinking::of(files, &found, LAZY, &|path| extending.contains(path))
+        .map_err(|_| Whole::Refused)?;
+    let ignored = |path: &str| {
+        TreePath::new(path.as_bytes().to_vec())
+            .is_ok_and(|path| matches!(tree.ignored(&path), Ok(Some(_))))
+    };
+    let rows = relinked(
+        &relinking,
+        &linking,
+        (tree, (parser, cache, threads)),
+        &mut read,
+        &ignored,
+    )?;
+    let table = relinking.table();
+    let removed: BTreeSet<&str> = before.difference(&after).copied().collect();
+    let overlay = head_overlay(&graph, (&rows, &removed), &table).map_err(|_| Whole::Refused)?;
+    let snapshot = graph.overlaid(&overlay).map_err(|_| Whole::Refused)?;
+    let said = said_of(listed, base.said, (&removed, &edited), (&read, &rows));
+    let linked = Linked {
+        found,
+        statements: base.linked.statements.clone(),
+        ignored: base.linked.ignored.clone(),
+        layer: Layer::default(),
+    };
+    Ok((snapshot, said, linked))
+}
+
+/// Returns whether a project's file moved between the base, whose
+/// codebase says `said`, and the head, listed as `listed`: added, removed
+/// or changed by `changes`, or listed on one side alone.
+fn projects_moved(listed: &Listed<'_>, said: &Said, changes: &Changes) -> bool {
+    let project = |path: &TreePath| path.as_bytes().ends_with(b"pyproject.toml");
+    let moved = changes
+        .moved
+        .iter()
+        .flat_map(|moved| [&moved.from, &moved.to]);
+    let touched = changes
+        .added
+        .iter()
+        .chain(&changes.removed)
+        .chain(&changes.changed);
+    if touched.chain(moved).any(project) {
+        return true;
+    }
+    let head: BTreeSet<&[u8]> = listed
+        .projects()
+        .into_iter()
+        .map(TreePath::as_bytes)
+        .collect();
+    let base: BTreeSet<&[u8]> = said
+        .projects
+        .iter()
+        .map(|project| project.file.as_bytes())
+        .collect();
+    head != base
+}
+
+/// Reads into `read` the facts of each file at `paths` that it does not
+/// hold, from the head `tree`, by `parser`, from `cache` where it keeps
+/// them, on `threads`.
+///
+/// # Errors
+///
+/// [`Whole::Unread`], where the bytes of a file cannot be read.
+fn read_facts(
+    tree: &(impl Tree + Sync),
+    (parser, cache, threads): (&(impl Parser + Sync), Option<&impl Cache>, Threads),
+    paths: &[&str],
+    read: &mut BTreeMap<String, Facts>,
+) -> Result<(), Whole> {
+    let wanted: Vec<TreePath> = paths
+        .iter()
+        .filter(|path| !read.contains_key(**path))
+        .filter_map(|path| TreePath::new(path.as_bytes().to_vec()).ok())
+        .collect();
+    let wanted: Vec<&TreePath> = wanted.iter().collect();
+    let facts = ahead(tree, parser, &wanted, threads, cache, &mut Read::new());
+    for (path, facts) in facts {
+        let facts = facts.map_err(|_| Whole::Unread)?;
+        let path = path.text().ok_or(Whole::Unread)?;
+        read.insert(path.to_owned(), facts);
+    }
+    Ok(())
+}
+
+/// Returns the `__init__.py` files of the head that extend their path:
+/// those of the base, `extending`, that the head holds unedited, and each
+/// that the head adds or edits whose facts, in `read`, say so.
+fn extending_on_the_head<'a>(
+    extending: &BTreeSet<&'a str>,
+    (before, after): (&BTreeSet<&'a str>, &BTreeSet<&'a str>),
+    edited: &BTreeSet<&str>,
+    read: &BTreeMap<String, Facts>,
+) -> BTreeSet<&'a str> {
+    let kept = extending
+        .iter()
+        .copied()
+        .filter(|path| after.contains(path) && !edited.contains(path));
+    let mut on_the_head: BTreeSet<&str> = kept.collect();
+    let fresh = after
+        .iter()
+        .copied()
+        .filter(|path| !before.contains(path) || edited.contains(path));
+    let fresh = fresh.filter(|path| path.ends_with("__init__.py"));
+    on_the_head.extend(fresh.filter(|path| read.get(*path).is_some_and(extends_its_path)));
+    on_the_head
+}
+
+/// Returns what `relinking` gives each file of `linking`, round by round,
+/// reading into `read` the facts of each file that a round wants from the
+/// head `tree`, each path that `ignored` holds ignored.
+///
+/// # Errors
+///
+/// [`Whole::Unread`] where a file's bytes cannot be read, and
+/// [`Whole::Refused`] where a round wants only files already read.
+fn relinked(
+    relinking: &Relinking<'_>,
+    linking: &BTreeSet<&str>,
+    (tree, reading): (
+        &(impl Tree + Sync),
+        (&(impl Parser + Sync), Option<&impl Cache>, Threads),
+    ),
+    read: &mut BTreeMap<String, Facts>,
+    ignored: &dyn Fn(&str) -> bool,
+) -> Result<BTreeMap<String, Rows>, Whole> {
+    loop {
+        let wanted = match relinking.relink(linking, &|path| read.get(path), ignored) {
+            Relinked::Linked(rows) => return Ok(rows),
+            Relinked::Wants(wanted) => wanted,
+        };
+        if wanted.iter().all(|path| read.contains_key(path)) {
+            return Err(Whole::Refused);
+        }
+        let paths: Vec<&str> = wanted.iter().map(String::as_str).collect();
+        read_facts(tree, reading, &paths, read)?;
+    }
+}
+
+/// Returns what the head's codebase, listed as `listed`, says beside its
+/// facts: the base's, whose codebase says `said`, less each file that the
+/// head removes or edits, with what each file that it adds or edits says
+/// by its facts in `read`; and with the calls of each file relinked, by
+/// `rows`, in place of the base's.
+fn said_of(
+    listed: &Listed<'_>,
+    said: &Said,
+    (removed, edited): (&BTreeSet<&str>, &BTreeSet<&str>),
+    (read, rows): (&BTreeMap<String, Facts>, &BTreeMap<String, Rows>),
+) -> Said {
+    let gone = |path: &str| removed.contains(path) || edited.contains(path);
+    let head: BTreeSet<String> = listed
+        .bytes_of()
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect();
+    let base: BTreeSet<&str> = said
+        .bytes_of
+        .iter()
+        .map(|(path, _)| path.as_str())
+        .collect();
+    let fresh = |path: &&String| !base.contains(path.as_str()) || edited.contains(path.as_str());
+    let fresh: Vec<(&String, &Facts)> = head
+        .iter()
+        .filter(fresh)
+        .filter_map(|path| Some((path, read.get(path)?)))
+        .collect();
+    let patched = |held: &[String], holds: &dyn Fn(&Facts) -> bool| {
+        let kept = held.iter().filter(|path| !gone(path)).cloned();
+        let more = fresh.iter().filter(|(_, facts)| holds(facts));
+        let mut all: Vec<String> = kept.chain(more.map(|(path, _)| (*path).clone())).collect();
+        all.sort_unstable();
+        all
+    };
+    let not_admitted = patched(&said.not_admitted, &|facts| {
+        !matches!(facts.header.parse, facts::ParseStatus::Valid)
+    });
+    let capped = patched(&said.capped, &|facts| !facts.header.caps.is_empty());
+    let installers = patched(&said.installers, &|facts| facts.installs);
+    let mut unresolved: Vec<UnresolvedCall> = said
+        .unresolved
+        .iter()
+        .filter(|call| !removed.contains(call.file.as_str()) && !rows.contains_key(&call.file))
+        .cloned()
+        .collect();
+    for (file, rows) in rows {
+        let calls = rows.unresolved.iter().map(|(line, called)| UnresolvedCall {
+            file: file.clone(),
+            line: *line,
+            called: called.clone(),
+        });
+        unresolved.extend(calls);
+    }
+    unresolved.sort_unstable_by(|one, two| (&one.file, one.line).cmp(&(&two.file, two.line)));
+    let mut contents = said.contents.clone();
+    contents.retain(|path, _| path.text().is_none_or(|path| !removed.contains(path)));
+    for (path, facts) in &fresh {
+        if let Ok(path) = TreePath::new(path.as_bytes().to_vec()) {
+            contents.insert(path, *facts.header.content.bytes());
+        }
+    }
+    let projects = said.projects.clone();
+    listed.said(
+        projects,
+        (not_admitted, capped),
+        (installers, unresolved),
+        contents,
+    )
+}

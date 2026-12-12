@@ -19,6 +19,8 @@ mod tests;
 
 pub use crate::question::Unanswered;
 pub use asked::Asked;
+#[cfg(test)]
+pub(crate) use building::written_heads;
 pub use building::{Building, NoRecordings, Outside};
 pub use memory::InMemory;
 pub use port::Engine;

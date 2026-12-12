@@ -5,13 +5,21 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use ::impact::{Ran, Recording, fresh};
-use graph::{Alignment, Graph, Head, Selector};
-use ports::{Caches, Entry, Parser, Projects, Recordings, Revisions, Stamp, Tree, WorkingTrees};
+use graph::{Alignment, Graph, Head, Selector, Snapshot};
+use ports::{
+    Caches, Entry, Parser, Projects, ReadThrough, Recordings, Revisions, Stamp, Tree, WorkingTrees,
+};
 
 use super::asked::Asked;
 use super::building::{Building, through};
+use crate::build::{self, Linked, Said};
 use crate::impact::{self, Asking, Given, Impacted, Unimpacted, Unrecorded};
+use crate::question::Unanswered;
 use crate::resolve::{self, Side, Unresolved, refused, unbuilt};
+
+/// A base of a change, its tree with its graph, what its codebase says
+/// beside its facts and what linking found of it.
+type BaseBuilt<T> = (T, (Snapshot, Said, Linked));
 
 /// How many seconds an hour holds.
 const HOUR: i64 = 60 * 60;
@@ -67,23 +75,29 @@ where
         let entries = self.entries_of(folder, tree).map_err(unbuilt(Side::Head))?;
         let listed = through(folder, &entries).map_err(unbuilt(Side::Head))?;
         let resolved = resolve::resolved(history, folder, asked.revision(), asking.base)?;
-        let (snapshot, said, _) = self
-            .built_through(folder, tree, (&entries, &listed), asked.roots())
-            .map_err(unbuilt(Side::Head))?;
         let commits = &resolved.base.commits;
-        let recording = self.recording_of(tree, history, asking.recording, commits);
-        // The folders of each side matter only to a use that a recording shows.
-        let here = recording.explains().then(|| folders(&entries));
-        let (snapshots, touched) = commits
+        let bases = commits
             .iter()
             .map(|commit| {
                 let at_base = history.tree(commit).map_err(refused(folder, Side::Base))?;
-                let (snapshot, was, _) = self
+                let built = self
                     .built(folder, &at_base, asked.roots())
                     .map_err(unbuilt(Side::Base))?;
-                let touched = impact::touched((tree, &said), (&at_base, &was));
+                Ok((at_base, built))
+            })
+            .collect::<Result<Vec<_>, Unresolved>>()?;
+        let (snapshot, said, _) = self
+            .head_of(folder, tree, (&entries, &listed), asked, &bases)
+            .map_err(unbuilt(Side::Head))?;
+        let recording = self.recording_of(tree, history, asking.recording, commits);
+        // The folders of each side matter only to a use that a recording shows.
+        let here = recording.explains().then(|| folders(&entries));
+        let (snapshots, touched) = bases
+            .iter()
+            .map(|(at_base, (snapshot, was, _))| {
+                let touched = impact::touched((tree, &said), (at_base, was));
                 let changes = tree
-                    .changed_since(&at_base)
+                    .changed_since(at_base)
                     .map_err(refused(folder, Side::Base))?;
                 let there = match &here {
                     Some(_) => Some(folders(
@@ -92,7 +106,7 @@ where
                     None => None,
                 };
                 let held = (here.as_ref(), there.as_ref());
-                let paths = impact::touches(&changes, (&touched, &said, &was), held);
+                let paths = impact::touches(&changes, (&touched, &said, was), held);
                 Ok((snapshot, (touched, paths)))
             })
             .collect::<Result<(Vec<_>, Vec<_>), Unresolved>>()?;
@@ -111,6 +125,45 @@ where
             (resolved, working),
             asked,
             recording,
+        )
+    }
+
+    /// Returns the graph of the head `tree`, whose entries are `entries`,
+    /// read through their links as `through`: the one kept, where the last
+    /// run kept it; else written from its one base of `bases`, where the
+    /// head is a revision that `asked` names and has one merge base, and
+    /// the base's layer of names answers the change; else linked whole.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Building::built`], save those of its listing.
+    fn head_of<T: Tree + Sync>(
+        &self,
+        folder: &str,
+        tree: &T,
+        (entries, through): (&[Entry], &ReadThrough<'_>),
+        asked: &Asked,
+        bases: &[BaseBuilt<<W::History as Revisions>::Tree>],
+    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
+        let roots = asked.roots();
+        let ([(at_base, (snapshot, said, linked))], Some(_)) = (bases, asked.revision()) else {
+            return self.built_through(folder, tree, (entries, through), roots);
+        };
+        let Ok(changes) = tree.changed_since(at_base) else {
+            return self.built_through(folder, tree, (entries, through), roots);
+        };
+        let base = build::Base {
+            snapshot,
+            said,
+            linked,
+            rules: at_base.rules_read(),
+        };
+        self.built_or_written(
+            folder,
+            tree,
+            (entries, through),
+            roots,
+            Some((&base, &changes)),
         )
     }
 

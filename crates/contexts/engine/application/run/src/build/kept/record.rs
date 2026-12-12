@@ -21,11 +21,12 @@
 //! another major, whose head does not hold its seal, or that end before
 //! or after their head does, are no record.
 
-use encoded::{Cursor, Writer};
-use facts::seal;
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use graph::{Loads, Statements, UnresolvedCall};
+use encoded::{Cursor, Writer};
+use facts::seal;
+use graph::{Asks, Loads, Statements, UnresolvedCall};
 use ports::{Ignoring, Reading, Stamp, StatedRoot};
 
 use crate::build::link::IgnoredAt;
@@ -50,9 +51,10 @@ pub(crate) struct Row {
     pub(crate) stamp: Option<Stamp>,
 }
 
-/// The names that each file's lookups asked, kept beside a graph as the
-/// graph writes them as bytes, with their seal: what a change's candidates
-/// are read from. A layer that holds no bytes keeps no names.
+/// What a graph's codebase keeps of its names beside it, with its seal:
+/// the names that each file's lookups asked, as the graph writes them as
+/// bytes, and the `__init__.py` files that extend their path, from which
+/// a change's head is relinked. A layer that holds no bytes keeps none.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Layer {
     /// The seal of the bytes as they were kept.
@@ -62,8 +64,19 @@ pub(crate) struct Layer {
 }
 
 impl Layer {
-    /// Returns the layer of `bytes`, sealed.
-    pub(crate) fn of(bytes: Vec<u8>) -> Self {
+    /// Returns the layer of the names asked, kept as `asks`, and of the
+    /// `__init__.py` files at `extending`, which extend their path (2.37 of
+    /// `docs/spec/graph.md`), sealed: the asks' length and bytes, then how
+    /// many paths and each path's length and bytes.
+    pub(crate) fn of(asks: &[u8], extending: &BTreeSet<String>) -> Self {
+        let mut writer = Writer::default();
+        writer.count(asks.len());
+        writer.extend(asks);
+        writer.count(extending.len());
+        for path in extending {
+            writer.run(path.as_bytes());
+        }
+        let bytes = writer.into_bytes();
         Self {
             sealed: seal(&[&bytes]),
             bytes,
@@ -73,7 +86,7 @@ impl Layer {
     /// Returns the layer that `bytes` hold from `start`, its seal, its
     /// length and its bytes, unchecked, with where it ends; none where they
     /// end before it does.
-    fn read(bytes: &[u8], start: usize) -> Option<(Self, usize)> {
+    fn framed(bytes: &[u8], start: usize) -> Option<(Self, usize)> {
         let mut at = Cursor::new(bytes.get(start..)?);
         let (sealed, length) = (at.array::<8>()?, at.count()?);
         let from = start.checked_add(16)?;
@@ -82,19 +95,25 @@ impl Layer {
         Some((Self { sealed, bytes }, end))
     }
 
-    /// Returns the names asked that the layer keeps, of a codebase whose
-    /// paths are `paths`, in order: none where its bytes do not hold their
-    /// seal, or are no names asked. Read by the tests alone until a change
-    /// is answered from a base's layer.
-    #[cfg(test)]
-    pub(crate) fn asks<'kept>(
+    /// Returns what the layer keeps, of a codebase whose paths are `paths`,
+    /// in order: the names asked, and the paths of the `__init__.py` files
+    /// that extend their path; none where its bytes do not hold their seal,
+    /// or hold no names asked or no paths after them.
+    pub(crate) fn read<'kept>(
         &'kept self,
         paths: &'kept [&'kept str],
-    ) -> Option<graph::Asks<'kept>> {
+    ) -> Option<(Asks<'kept>, BTreeSet<&'kept str>)> {
         if seal(&[&self.bytes]) != self.sealed {
             return None;
         }
-        graph::Asks::read(&self.bytes, paths)
+        let mut at = Cursor::new(&self.bytes);
+        let length = at.count()?;
+        let asks = Asks::read(at.take(length)?, paths)?;
+        let mut extending = BTreeSet::new();
+        for _ in 0..at.count()? {
+            extending.insert(std::str::from_utf8(at.run()?).ok()?);
+        }
+        at.ended().then_some((asks, extending))
     }
 }
 
@@ -357,7 +376,7 @@ impl Record {
         if !cursor.ended() {
             return None;
         }
-        let (layer, layer_end) = Layer::read(&bytes, end)?;
+        let (layer, layer_end) = Layer::framed(&bytes, end)?;
         let snapshot = bytes.split_off(layer_end);
         Some(Self {
             key,

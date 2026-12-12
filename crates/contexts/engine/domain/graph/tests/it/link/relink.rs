@@ -11,7 +11,7 @@ use facts::{
 use fastrand::Rng;
 use ordy_graph::{
     BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Found, Graph, Head, Kind, LazyMode, Relinked,
-    Relinking, Rows, STRING, extends_its_path, link,
+    Relinking, Rows, STRING, UnresolvedCall, extends_its_path, link,
 };
 
 use crate::written::{Written, in_projects, spelled, written};
@@ -29,8 +29,10 @@ const BESIDE: [&str; 5] = [
 
 /// Returns the file at `path` as `graph` holds it: its module name, its
 /// edges and its edges into external packages, each with its line, and
-/// its missing imports, each with its line and how it fails.
-pub(super) fn rows(graph: &Graph<'_, Head>, path: &str) -> Rows {
+/// its missing imports, each with its line and how it fails; with its
+/// calls among `unresolved`, which no graph keeps, as the builder that
+/// made it gave them.
+pub(super) fn rows(graph: &Graph<'_, Head>, unresolved: &[UnresolvedCall], path: &str) -> Rows {
     let Some(file) = graph.file(path) else {
         return Rows::default();
     };
@@ -63,6 +65,11 @@ pub(super) fn rows(graph: &Graph<'_, Head>, path: &str) -> Rows {
         edges: edges.collect(),
         externals: externals.collect(),
         missing: missing.collect(),
+        unresolved: unresolved
+            .iter()
+            .filter(|call| call.file == path)
+            .map(|call| (call.line, call.called.clone()))
+            .collect(),
     }
 }
 
@@ -292,7 +299,9 @@ fn relinking_some_files_gives_each_what_linking_the_whole_codebase_gives_it() {
             found: &found,
             lazy: drawn.lazy,
         };
-        let snapshot = link(&codebase).unwrap().freeze().unwrap();
+        let built = link(&codebase).unwrap();
+        let calls = built.unresolved_calls();
+        let snapshot = built.freeze().unwrap();
         let whole: Graph<'_, Head> = Graph::of(&snapshot);
         let count = rng.usize(1..=3);
         let mut linked = BTreeSet::new();
@@ -304,7 +313,7 @@ fn relinking_some_files_gives_each_what_linking_the_whole_codebase_gives_it() {
 
         let relinking = relinking.unwrap_or_else(|why| panic!("seed {seed}: {why}"));
         for path in &linked {
-            let expected = rows(&whole, path);
+            let expected = rows(&whole, &calls, path);
             assert_eq!(
                 relinking.rows.get(*path),
                 Some(&expected),

@@ -46,8 +46,8 @@ pub type Entering = (String, Loads, Option<NonZeroU32>);
 pub type Missed = (String, Loads, Option<NonZeroU32>, Fails);
 
 /// What linking gives one file: its module name, its edges, its edges
-/// into external packages and its missing imports, each kept once, as a
-/// freeze keeps one given twice (2.3, 2.32 and 2.35 of
+/// into external packages, its missing imports and its calls whose names
+/// it does not work out, each kept once, as a freeze keeps one given twice (2.3, 2.32 and 2.35 of
 /// `docs/spec/graph.md`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rows {
@@ -59,6 +59,9 @@ pub struct Rows {
     pub externals: BTreeSet<Entering>,
     /// Its missing imports.
     pub missing: BTreeSet<Missed>,
+    /// Each call of it that loads a module whose name it does not work out
+    /// (2.86 of `docs/spec/graph.md`), by its line and what is called.
+    pub unresolved: BTreeSet<(NonZeroU32, String)>,
 }
 
 /// What a round of relinking gives.
@@ -278,23 +281,38 @@ impl<'paths> Relinking<'paths> {
             &paths,
             ignored,
         );
-        let mut rows: BTreeMap<String, Rows> = BTreeMap::new();
-        for place in &places {
-            let (Some(path), Some(named)) = (linking.path(*place), linking.named.get(*place))
-            else {
-                continue;
-            };
-            let module = named.as_ref().map(Named::module);
-            rows.insert(
-                path.to_owned(),
-                Rows {
-                    module,
-                    ..Rows::default()
-                },
-            );
-        }
-        Relinked::Linked(missed(&builder, kept(&builder, rows)))
+        Relinked::Linked(rows_of_linked(&linking, &places, &builder))
     }
+}
+
+/// Returns what `builder` was given of each file at `places` that
+/// `linking` linked, by its path: its module name, its edges and its edges
+/// into external packages, its missing imports and its calls whose names
+/// it does not work out, each kept as a freeze keeps it.
+fn rows_of_linked(
+    linking: &Linking<'_, '_>,
+    places: &[usize],
+    builder: &Builder,
+) -> BTreeMap<String, Rows> {
+    let mut rows: BTreeMap<String, Rows> = BTreeMap::new();
+    for place in places {
+        let (Some(path), Some(named)) = (linking.path(*place), linking.named.get(*place)) else {
+            continue;
+        };
+        let module = named.as_ref().map(Named::module);
+        let file = Rows {
+            module,
+            ..Rows::default()
+        };
+        rows.insert(path.to_owned(), file);
+    }
+    let mut rows = missed(builder, kept(builder, rows));
+    for call in builder.unresolved_calls() {
+        if let Some(rows) = rows.get_mut(&call.file) {
+            rows.unresolved.insert((call.line, call.called));
+        }
+    }
+    rows
 }
 
 /// Returns `rows`, each file's module name, with the edges and the edges
