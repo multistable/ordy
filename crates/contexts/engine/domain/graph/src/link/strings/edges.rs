@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use std::rc::Rc;
 
 use super::asked::{Ask, By, asks, dotted};
-use super::pytest::ran;
+use super::pytest::{asked, ran};
 use crate::build::{AskedBy, Builder};
 use crate::edge::{Certainty, Loads};
 use crate::line::{rank, word};
@@ -71,6 +71,9 @@ pub(crate) fn give(
             builder.unresolved_call(written.path, *line, called);
         }
         for (paths, loads, line, called) in &asks.pytest {
+            for at in asked(linking, paths) {
+                linking.asks.push((file, at, AskedBy::Open));
+            }
             let (files, every) = ran(linking, file, paths);
             let to: Vec<&str> = files.iter().filter_map(|to| linking.path(*to)).collect();
             builder.edges(

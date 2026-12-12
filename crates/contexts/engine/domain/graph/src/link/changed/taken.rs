@@ -216,6 +216,17 @@ pub(crate) fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTree
             }
         }
     }
+    // A child pytest's paths, asked from the top after a `/`: a file added or removed at one, or beneath one, moves the file that runs it (2.88).
+    for path in &moving {
+        let mut at = *path;
+        loop {
+            taken.extend(asks.open_at(&format!("/{at}")));
+            let Some((folder, _)) = at.rsplit_once('/') else {
+                break;
+            };
+            at = folder;
+        }
+    }
     let loaders = moving
         .iter()
         .filter(|path| path.ends_with(CONFTEST) || path.ends_with(INIT));

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use facts::{Defined, Definition, Facts, Place};
+use facts::{Callee, Defined, Definition, Facts, Place, Values};
 use fastrand::Rng;
 use ordy_graph::{
     Asks, Builder, Codebase, Found, Given, Gives, Graph, Head, Kind, NameLayer, PathChange,
@@ -284,5 +284,67 @@ fn an_init_edited_to_extend_its_path_moves_the_names_beneath_its_package() {
             written.taken
         );
         assert!(written.overlaid == written.whole, "{how}: the bytes differ");
+    }
+}
+
+/// A file added where a child pytest's path names it, or beneath a folder that one names, moves the file that runs the program, and the head written from its base is the head linked whole.
+///
+/// Scenario: from the top, `run.py` runs pytest, given `tests/`, beside `tests/test_a.py`, and the change adds `tests/test_b.py`; apart, `run.py` runs pytest given `tests/test_b.py`, which names nothing until the change adds it; and, apart, a file is removed from beneath `tests/`. Each change touches nothing else.
+///
+/// Expected behavior:
+/// - `run.py` is among the files that each change may move;
+/// - each head written from its base is the head linked whole, byte for byte.
+#[test]
+fn a_file_added_at_or_beneath_a_child_pytest_s_path_moves_the_file_that_runs_it() {
+    let running = |items: &[&str]| {
+        let items = items.iter().map(|item| (*item).to_owned()).collect();
+        calling(vec![(Callee::Pytest, Values::Known(items))])
+    };
+    let cases: [(&[&str], &[&str], &str, bool); 3] = [
+        (&["tests/"], &["tests/test_a.py"], "tests/test_b.py", true),
+        (
+            &["tests/test_b.py"],
+            &["tests/test_a.py"],
+            "tests/test_b.py",
+            true,
+        ),
+        (
+            &["tests/"],
+            &["tests/test_a.py", "tests/test_b.py"],
+            "tests/test_b.py",
+            false,
+        ),
+    ];
+    for (items, files, moved, added) in cases {
+        let mut base: Side = [("run.py".to_owned(), running(items))]
+            .into_iter()
+            .collect();
+        for file in files {
+            base.insert((*file).to_owned(), calling(Vec::new()));
+        }
+        let mut head = base.clone();
+        if added {
+            head.insert(moved.to_owned(), calling(Vec::new()));
+        } else {
+            head.remove(moved);
+        }
+        let found = Found::Given(vec![".".to_owned()]);
+
+        let written = heads(
+            (&base, &head),
+            &BTreeSet::new(),
+            (&found, ordy_graph::LazyMode::Normal),
+        )
+        .unwrap();
+
+        assert!(
+            written.taken.contains("run.py"),
+            "{items:?}: {:?}",
+            written.taken
+        );
+        assert!(
+            written.overlaid == written.whole,
+            "{items:?}: the bytes differ"
+        );
     }
 }
