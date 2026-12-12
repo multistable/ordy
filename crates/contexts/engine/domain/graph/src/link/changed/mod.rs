@@ -43,5 +43,5 @@ mod taken;
 
 pub use asks::Asks;
 pub use head::head_overlay;
-pub use installing::installing;
-pub use taken::{NameLayer, PathChange, basedirs, candidates};
+pub use installing::may_move;
+pub use taken::{NameLayer, PathChange, basedirs};

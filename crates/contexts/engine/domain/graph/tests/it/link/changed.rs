@@ -7,9 +7,10 @@ use facts::{Callee, Facts, Values};
 use fastrand::Rng;
 use ordy_graph::{
     AskedBy, Asks, Builder, Codebase, Found, Graph, Head, Kind, LazyMode, NameLayer, PathChange,
-    basedirs, candidates, installing, link,
+    basedirs, link, may_move,
 };
 
+use super::head::heads;
 use super::relink::{calling, relinked, rows};
 use crate::written::{Written, in_projects, written};
 
@@ -85,32 +86,6 @@ fn linked(side: &Side, found: &ordy_graph::Found, drawn: &Written) -> Option<Bui
         lazy: drawn.lazy,
     };
     link(&codebase).ok()
-}
-
-/// Returns the files that `change` may move, of a first side that keeps
-/// `kept` and whose graph is `first`: its candidates, and the files of
-/// the second side whose missing imports' installing the files that move,
-/// those touched and those removed among them, may move.
-pub(super) fn may_move(
-    change: &PathChange<'_>,
-    kept: &NameLayer<'_>,
-    first: &Graph<'_, Head>,
-) -> BTreeSet<String> {
-    let mut taken = candidates(change, kept);
-    let mut moving: BTreeSet<&str> = taken.iter().map(String::as_str).collect();
-    moving.extend(
-        change
-            .base
-            .symmetric_difference(change.head)
-            .chain(change.edited),
-    );
-    let installed = installing(first, &moving);
-    taken.extend(
-        installed
-            .into_iter()
-            .filter(|path| change.head.contains(path.as_str())),
-    );
-    taken
 }
 
 /// Every file that a drawn change moves is a candidate, and the candidates relinked on the second side give what it gives them linked whole.
@@ -284,14 +259,15 @@ fn a_file_that_lists_the_modules_under_an_open_start_is_a_candidate_where_a_file
         asks: &asks,
     };
 
-    let candidates = candidates(&change, &kept);
-
     let (first, second) = (
         frozen_from_the_top(&base).unwrap(),
         frozen_from_the_top(&head).unwrap(),
     );
     let (first, second): (Graph<'_, Head>, Graph<'_, Head>) =
         (Graph::of(&first), Graph::of(&second));
+
+    let candidates = may_move(&change, &kept, &first);
+
     let mine = asked.iter().filter(|(path, ..)| path == "app.py");
     assert!(
         mine.clone().all(|(_, name, _)| !name.starts_with("pkg.b")),
@@ -300,4 +276,48 @@ fn a_file_that_lists_the_modules_under_an_open_start_is_a_candidate_where_a_file
     assert_ne!(rows(&first, "app.py"), rows(&second, "app.py"));
     let expected: BTreeSet<String> = ["app.py", "pkg/b.py"].map(str::to_owned).into();
     assert_eq!(candidates, expected);
+}
+
+/// A file added at a name that a known string asks exactly, of a part that no import can write, moves its asker, and the head written from the base is the head linked whole.
+///
+/// Scenario: from the top, `app.py` calls `import_module` with `pkg.migrations.0001_initial`, beside `pkg/__init__.py` and `pkg/migrations/__init__.py`, and the change adds `pkg/migrations/0001_initial.py`; and, apart, `app.py` calls it with `pkg.my-mod`, beside `pkg/__init__.py`, and the change adds `pkg/my-mod.py`. Each change touches nothing else; each head is written from its base as `head.rs` writes it.
+///
+/// Expected behavior:
+/// - `app.py` may move on each change;
+/// - each head written from its base is the head linked whole, byte for byte.
+#[test]
+fn a_file_added_at_a_name_that_a_known_string_asks_exactly_moves_its_asker() {
+    let known = |name: &str| Values::Known(vec![name.to_owned()]);
+    for name in ["pkg.migrations.0001_initial", "pkg.my-mod"] {
+        let mut base: Side = [
+            (
+                "app.py".to_owned(),
+                calling(vec![(Callee::ImportModule, known(name))]),
+            ),
+            ("pkg/__init__.py".to_owned(), calling(Vec::new())),
+        ]
+        .into_iter()
+        .collect();
+        if name.contains("migrations") {
+            base.insert("pkg/migrations/__init__.py".to_owned(), calling(Vec::new()));
+        }
+        let mut head = base.clone();
+        head.insert(
+            format!("{}.py", name.replace('.', "/")),
+            calling(Vec::new()),
+        );
+        let found = Found::Given(vec![".".to_owned()]);
+
+        let written = heads((&base, &head), &BTreeSet::new(), (&found, LazyMode::Normal)).unwrap();
+
+        assert!(
+            written.taken.contains("app.py"),
+            "{name}: {:?}",
+            written.taken
+        );
+        assert!(
+            written.overlaid == written.whole,
+            "{name}: the bytes differ"
+        );
+    }
 }

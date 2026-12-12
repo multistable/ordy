@@ -7,10 +7,10 @@ use facts::Facts;
 use fastrand::Rng;
 use ordy_graph::{
     Asks, Builder, Codebase, Found, Given, Gives, Graph, Head, Kind, NameLayer, PathChange,
-    Relinking, basedirs, extends_its_path, head_overlay, kind, link,
+    Relinking, basedirs, extends_its_path, head_overlay, kind, link, may_move,
 };
 
-use super::changed::{Side, changed, kept, may_move};
+use super::changed::{Side, changed, kept};
 use super::relink::relinked;
 use crate::written::{in_projects, written};
 
@@ -56,11 +56,13 @@ fn table(graph: &Graph<'_, Head>) -> BTreeMap<String, Gives> {
 /// the overlay wrote and those of the head linked whole, with how many
 /// files the change added and removed, how many names moved and how many
 /// files relinked keep a missing import.
-struct Heads {
+pub(super) struct Heads {
     /// The bytes that the overlay wrote.
-    overlaid: Vec<u8>,
+    pub(super) overlaid: Vec<u8>,
     /// The bytes of the head linked whole.
-    whole: Vec<u8>,
+    pub(super) whole: Vec<u8>,
+    /// The files that the change may move.
+    pub(super) taken: BTreeSet<String>,
     /// How many files the change added, removed, the names that moved, and
     /// the files relinked that keep a missing import.
     counts: [usize; 4],
@@ -78,13 +80,32 @@ fn written_from_base(seed: u64) -> Option<Heads> {
     };
     let base: Side = drawn.paths.iter().cloned().zip(drawn.facts()).collect();
     let (head, edited) = changed(&mut rng, &base);
-    let found = drawn.found_to_link();
-    let first = linked(&base, &found, drawn.lazy)?;
+    heads(
+        (&base, &head),
+        &edited,
+        (&drawn.found_to_link(), drawn.lazy),
+    )
+}
+
+/// Returns the head of the change from `base` to `head`, which edits the
+/// files at `edited`, under the roots `found` and the lazy mode `lazy`,
+/// written from its base and linked whole, each file of the kind that its
+/// path gives: the base linked whole keeping the names that each file
+/// asked, what may move relinked on the head with each file added or
+/// edited, the head's names read from its paths, and the base's graph
+/// overlaid by `head_overlay`. None where a step that the tests hold
+/// elsewhere gives nothing.
+pub(super) fn heads(
+    (base, head): (&Side, &Side),
+    edited: &BTreeSet<String>,
+    (found, lazy): (&Found, ordy_graph::LazyMode),
+) -> Option<Heads> {
+    let first = linked(base, found, lazy)?;
     let paths: Vec<&str> = base.keys().map(String::as_str).collect();
     let bytes = kept(&first.asks(), &paths)?;
     let asks = Asks::read(&bytes, &paths)?;
     let first = first.freeze().ok()?;
-    let second = linked(&head, &found, drawn.lazy)?.freeze().ok()?;
+    let second = linked(head, found, lazy)?.freeze().ok()?;
     let base_graph: Graph<'_, Head> = Graph::of(&first);
     let before: BTreeSet<&str> = base.keys().map(String::as_str).collect();
     let after: BTreeSet<&str> = head.keys().map(String::as_str).collect();
@@ -111,29 +132,25 @@ fn written_from_base(seed: u64) -> Option<Heads> {
         .iter()
         .map(|(path, facts)| (path.as_str(), kind(path), facts))
         .collect();
-    let gave = relinked(&second_side, &found, drawn.lazy, &linking).ok()?;
-    let names = read_table(&second_side, &found, drawn.lazy)?;
+    let gave = relinked(&second_side, found, lazy, &linking).ok()?;
+    let names = read_table(&second_side, found, lazy)?;
     let overlay = head_overlay(&base_graph, (&gave.rows, &removed), &names).ok()?;
     let was = table(&base_graph);
     let moved = names
         .iter()
-        .filter(|(name, gives)| was.get(*name) != Some(gives))
-        .count();
-    let moved = moved + was.keys().filter(|name| !names.contains_key(*name)).count();
+        .filter(|(name, gives)| was.get(*name) != Some(gives));
+    let moved = moved.count() + was.keys().filter(|name| !names.contains_key(*name)).count();
     let overlaid = base_graph.overlaid(&overlay).ok()?;
-    let missing = gave
-        .rows
-        .values()
-        .filter(|rows| !rows.missing.is_empty())
-        .count();
+    let missing = gave.rows.values().filter(|rows| !rows.missing.is_empty());
     Some(Heads {
         overlaid: overlaid.as_bytes().to_vec(),
         whole: second.as_bytes().to_vec(),
+        taken,
         counts: [
             after.difference(&before).count(),
             removed.len(),
             moved,
-            missing,
+            missing.count(),
         ],
     })
 }

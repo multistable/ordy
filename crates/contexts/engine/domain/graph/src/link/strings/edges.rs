@@ -251,6 +251,10 @@ impl Read<'_, '_, '_> {
     ) {
         let path = self.path;
         if ask.by == By::Exact {
+            // The name is asked whole, so that a file added at it moves its asker (`changed/`).
+            linking
+                .asks
+                .push((self.file, ask.name.clone(), AskedBy::Roots));
             let (files, borne) = exactly(linking, self.file, &ask.name);
             self.borne.insert(ask.name.clone(), borne);
             for target in files {

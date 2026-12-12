@@ -16,8 +16,8 @@ use crate::overlay::{Gives, Overlay, OverlayError};
 /// table of names, gives otherwise than the base's, given what it gives
 /// there, or nothing where the head's has no entry of it. Where `relinked`
 /// holds each file that the change touches and each that it may move, as
-/// [`candidates`](super::candidates) and [`installing`](super::installing)
-/// take them, the overlay writes the head linked whole, byte for byte.
+/// [`may_move`](super::may_move) takes them, the overlay writes the head
+/// linked whole, byte for byte.
 ///
 /// # Errors
 ///

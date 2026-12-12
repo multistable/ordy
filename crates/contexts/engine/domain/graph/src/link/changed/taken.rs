@@ -155,7 +155,7 @@ fn moved_names(
 /// adds, removes and edits and the names and files that they move, and
 /// never the codebase's.
 #[must_use]
-pub fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTreeSet<String> {
+pub(crate) fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTreeSet<String> {
     let (base, head, asks) = (change.base, change.head, kept.asks);
     let added: Vec<&str> = head.difference(base).copied().collect();
     let removed: Vec<&str> = base.difference(head).copied().collect();
