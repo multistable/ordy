@@ -114,9 +114,10 @@ impl<'kept> Asks<'kept> {
     }
 
     /// Returns the asks that `bytes` keep, as [`Asks::written`] writes them,
-    /// of a codebase whose paths are `paths`, in order; none where a list
-    /// does not end where the next starts, an offset falls back, or a place
-    /// is no path's.
+    /// of a codebase whose paths are `paths`, in order; none where the
+    /// bytes end before a list does, the names' or the askers' offsets do
+    /// not start at 0 or fall back, the names do not end where the bytes
+    /// do, or a place is no path's. What else it trusts, the module says.
     #[must_use]
     pub fn read(bytes: &'kept [u8], paths: &'kept [&'kept str]) -> Option<Self> {
         let (count, rest) = <[U32]>::ref_from_prefix_with_elems(bytes, 1).ok()?;

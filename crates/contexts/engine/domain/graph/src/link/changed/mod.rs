@@ -13,14 +13,18 @@
 //!   side alone has (2.77 to 2.82). The files that asked the name or a
 //!   longer one are taken, and the files whose own name is it or under it;
 //! - an `__init__.py` added, removed or edited: what it makes, whether it
-//!   extends its path (2.37) and the names under its package. The files
-//!   that asked its package's name or a name under it are taken;
+//!   extends its path (2.37) and the names under its package. Its
+//!   package's name moved: the files that asked it or a name under it are
+//!   taken, and the files whose own name is it or under it;
 //! - an open start or a call listing modules whose package gains or loses
 //!   a file beneath it (2.71 and 2.84): the files that asked it are taken;
 //! - a conftest or an `__init__.py` added or removed: pytest's edges and the
 //!   parent package's (2.52 and 2.66), and the basedirs (2.77). The files
 //!   beneath its folder are taken;
 //! - a basedir on one side alone: the files standing beneath it are taken;
+//! - a path that a child pytest is given, kept among the names asked from
+//!   the top after a `/` (2.88): a file added or removed at it, or beneath
+//!   it, takes the file that runs the program;
 //! - a missing import on whose way stands a file that reaches at import a
 //!   file whose rows move (2.62): whether it is installed may move, so the
 //!   file that keeps it is taken, from the first side's graph, once the
@@ -31,14 +35,17 @@
 //! which `tests/it/link/changed.rs` holds against on drawn changes and
 //! on a case written by hand.
 //!
-//! `taken.rs` holds the rule, `installing.rs` its last clause, and
-//! `asks.rs` the names asked, kept as bytes in their order and read in
-//! place.
+//! `taken.rs` holds the rule, `installing.rs` its last clause, `asks.rs`
+//! the names asked, kept as bytes in their order and read in place, and
+//! `head.rs` the overlay that writes the head from the base once the files
+//! taken are relinked on it.
 
 mod asks;
+mod head;
 mod installing;
 mod taken;
 
 pub use asks::Asks;
-pub use installing::installing;
-pub use taken::{NameLayer, PathChange, basedirs, candidates};
+pub use head::head_overlay;
+pub use installing::may_move;
+pub use taken::{NameLayer, PathChange, basedirs};

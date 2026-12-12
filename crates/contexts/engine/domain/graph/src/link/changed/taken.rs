@@ -155,7 +155,7 @@ fn moved_names(
 /// adds, removes and edits and the names and files that they move, and
 /// never the codebase's.
 #[must_use]
-pub fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTreeSet<String> {
+pub(crate) fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTreeSet<String> {
     let (base, head, asks) = (change.base, change.head, kept.asks);
     let added: Vec<&str> = head.difference(base).copied().collect();
     let removed: Vec<&str> = base.difference(head).copied().collect();
@@ -183,6 +183,14 @@ pub fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTreeSet<Str
             moved.extend(folders.iter().filter_map(|folder| named(path, folder)));
         }
     }
+    // An `__init__.py` added, removed or edited may make its package extend its path, or no longer: every name under it moved.
+    let inits = moving
+        .iter()
+        .chain(change.edited)
+        .filter(|path| path.ends_with(INIT));
+    for init in inits {
+        moved.extend(folders.iter().filter_map(|folder| named(init, folder)));
+    }
     for name in &moved {
         taken.extend(asks.at_or_under(name));
         let spelled = name.replace('.', "/");
@@ -196,15 +204,6 @@ pub fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTreeSet<Str
             taken.extend(head.get(format!("{at}.py").as_str()).copied());
         }
     }
-    let inits = moving
-        .iter()
-        .chain(change.edited)
-        .filter(|path| path.ends_with(INIT));
-    for init in inits {
-        for name in folders.iter().filter_map(|folder| named(init, folder)) {
-            taken.extend(asks.at_or_under(&name));
-        }
-    }
     for path in moving.iter().filter(|path| python(path)) {
         for name in folders.iter().filter_map(|folder| named(path, folder)) {
             let mut prefix = name.as_str();
@@ -215,6 +214,17 @@ pub fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTreeSet<Str
                 };
                 prefix = shorter;
             }
+        }
+    }
+    // A child pytest's paths, asked from the top after a `/`: a file added or removed at one, or beneath one, moves the file that runs it (2.88).
+    for path in &moving {
+        let mut at = *path;
+        loop {
+            taken.extend(asks.open_at(&format!("/{at}")));
+            let Some((folder, _)) = at.rsplit_once('/') else {
+                break;
+            };
+            at = folder;
         }
     }
     let loaders = moving

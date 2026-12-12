@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use facts::Facts;
 use ordy_graph::{
     BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Graph, Head, Kind, STRING, Snapshot,
-    Written as File, kind, link,
+    UnresolvedCall, Written as File, kind, link,
 };
 
 use super::super::relink::{relinked, rows};
@@ -35,9 +35,10 @@ fn files_of(input: &Input) -> Vec<(&str, Kind, &Facts)> {
         .collect()
 }
 
-/// Returns `input` linked whole and frozen, with the roots found; none
+/// Returns `input` linked whole and frozen, with the roots found and the
+/// calls whose names their files do not work out; none
 /// where its roots are not found, or it does not link or freeze.
-fn whole(input: &Input) -> Option<(ordy_graph::Found, Snapshot)> {
+fn whole(input: &Input) -> Option<(ordy_graph::Found, Snapshot, Vec<UnresolvedCall>)> {
     let found = input.found().ok()?;
     let files = files_of(input);
     let written = files.iter().map(|(path, kind, facts)| File {
@@ -50,8 +51,10 @@ fn whole(input: &Input) -> Option<(ordy_graph::Found, Snapshot)> {
         found: &found,
         lazy: input.lazy,
     };
-    let snapshot = link(&codebase).ok()?.freeze().ok()?;
-    Some((found, snapshot))
+    let built = link(&codebase).ok()?;
+    let calls = built.unresolved_calls();
+    let snapshot = built.freeze().ok()?;
+    Some((found, snapshot, calls))
 }
 
 /// Returns, of the part `part` of the pin's inputs, each sixth input from
@@ -62,7 +65,7 @@ fn whole(input: &Input) -> Option<(ordy_graph::Found, Snapshot)> {
 fn part(part: usize) -> (usize, Vec<String>) {
     let (mut relinked_files, mut differing) = (0, Vec::new());
     for (at, input) in inputs().iter().enumerate().skip(part).step_by(PARTS) {
-        let Some((found, snapshot)) = whole(input) else {
+        let Some((found, snapshot, calls)) = whole(input) else {
             continue;
         };
         let whole: Graph<'_, Head> = Graph::of(&snapshot);
@@ -79,7 +82,7 @@ fn part(part: usize) -> (usize, Vec<String>) {
                 }
             };
             for path in group {
-                let expected = rows(&whole, path);
+                let expected = rows(&whole, &calls, path);
                 if gave.rows.get(*path) != Some(&expected) {
                     let got = gave.rows.get(*path);
                     differing.push(format!(
@@ -99,7 +102,7 @@ fn part(part: usize) -> (usize, Vec<String>) {
 ///
 /// Expected behavior:
 /// - each relinking comes to a round that wants no file, each round before it wanting a file not yet read;
-/// - each file has the module name, the edges, the edges into external packages and the missing imports, each with all that the graph keeps of it, that the input linked whole gives it;
+/// - each file has the module name, the edges, the edges into external packages and the missing imports, each with all that the graph keeps of it, and the unresolved calls, that the input linked whole gives it;
 /// - the part relinks at least 3,000 files.
 #[test]
 fn the_first_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_gives_it() {
@@ -189,7 +192,7 @@ fn the_sixth_sixth_of_the_pins_inputs_relinked_has_what_linking_each_whole_gives
 fn the_pins_inputs_that_the_parts_relink_reach_every_mechanism_that_relinking_reads() {
     let mut labels: BTreeMap<String, usize> = BTreeMap::new();
     for input in &inputs() {
-        let Some((_, snapshot)) = whole(input) else {
+        let Some((_, snapshot, _)) = whole(input) else {
             continue;
         };
         let whole: Graph<'_, Head> = Graph::of(&snapshot);

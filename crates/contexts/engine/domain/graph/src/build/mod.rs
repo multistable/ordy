@@ -33,4 +33,5 @@ pub use builder::{Borne, Builder, Statements, Way};
 pub use declared::{Declarations, DeclaredLoad};
 pub use error::BuildError;
 pub use ignored::Ignored;
+pub(crate) use outside::kept_once;
 pub use unresolved::UnresolvedCall;

@@ -171,24 +171,29 @@ fn bytes_cut_short_with_an_offset_that_falls_back_or_a_place_past_the_paths_are_
     );
 }
 
-/// Bytes whose list of names' offsets does not start at 0, or that run past the names' text, are no asks.
+/// Bytes whose names' or askers' offsets do not start at 0, or that run past the names' text, are no asks.
 ///
-/// Scenario: the names asked of the codebase drawn from the seed 1 are kept as bytes; then the first offset of the names is set to 1, and, apart, a byte is added after the names' text.
+/// Scenario: the names asked of the codebase drawn from the seed 1 are kept as bytes; then the first offset of the names is set to 1; apart, the first offset of the askers is set to 1; and, apart, a byte is added after the names' text.
 ///
 /// Expected behavior:
-/// - neither is read;
+/// - none of the three is read;
 /// - the bytes as written are read, as a control.
 #[test]
 fn bytes_whose_offsets_start_past_0_or_that_run_past_the_names_are_no_asks() {
     let (asks, paths) = recorded(1);
     let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
     let bytes = kept(&asks, &paths).unwrap();
+    let count = usize::try_from(u32::from_le_bytes(bytes[..4].try_into().unwrap())).unwrap();
     let mut late = bytes.clone();
     late[4..8].copy_from_slice(&1_u32.to_le_bytes());
+    let askers = 4 * (count + 2);
+    let mut askers_late = bytes.clone();
+    askers_late[askers..askers + 4].copy_from_slice(&1_u32.to_le_bytes());
     let mut longer = bytes.clone();
     longer.push(b'x');
 
-    let read = [&late, &longer, &bytes].map(|bytes| Asks::read(bytes, &paths).is_some());
+    let read =
+        [&late, &askers_late, &longer, &bytes].map(|bytes| Asks::read(bytes, &paths).is_some());
 
-    assert_eq!(read, [false, false, true]);
+    assert_eq!(read, [false, false, false, true]);
 }

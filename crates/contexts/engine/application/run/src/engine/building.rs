@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The engine that builds the graph asked: from the working tree at a folder, read by a parser, to the profile of its graph and the answers of the questions.
 
-use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use graph::{BuildError, Builder, Direction, Graph, Head, Snapshot};
 use ports::{
-    Cache, Caches, Entry, Ignoring, NotATree, Parser, Projects, ReadThrough, Recordings,
-    RecordingsError, Revisions, Stamp, Tree, TreeError, TreePath, WorkingTrees, read_through,
+    Cache, Caches, Changes, Entry, NotATree, Parser, Projects, ReadThrough, Recordings,
+    RecordingsError, Revisions, Stamp, Tree, TreeError, WorkingTrees, read_through,
 };
 
 use super::asked::Asked;
 use super::contracts::contracts;
+use super::frozen::frozen;
+use super::heads::Heads;
 use super::port::Engine;
-use crate::build::{self, AsRead, Here, IgnoredAt, Linked, NotRead, Said, Threads};
+use crate::build::{self, Here, Linked, NotRead, Said, Threads};
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::impact::{Asking, Impacted, Unimpacted};
@@ -46,6 +46,7 @@ pub struct Outside<W, P, J, C> {
 pub struct Building<W, P, J, C, R = NoRecordings> {
     outside: Outside<W, P, J, C>,
     recordings: R,
+    pub(super) heads: Heads,
 }
 
 /// Reads no recording: what an engine reads recordings through until the
@@ -73,10 +74,11 @@ impl<W, P, J, C> Building<W, P, J, C> {
     /// Returns the engine that reads the outside through `outside`, and no
     /// recording.
     #[must_use]
-    pub const fn new(outside: Outside<W, P, J, C>) -> Self {
+    pub fn new(outside: Outside<W, P, J, C>) -> Self {
         Self {
             outside,
             recordings: NoRecordings,
+            heads: Heads::default(),
         }
     }
 }
@@ -89,6 +91,7 @@ impl<W, P, J, C, R> Building<W, P, J, C, R> {
         Building {
             outside: self.outside,
             recordings,
+            heads: self.heads,
         }
     }
 
@@ -104,7 +107,7 @@ impl<W, P, J, C, R> Building<W, P, J, C, R> {
 }
 
 /// Returns why the question of the graph under `folder` has no answer, when its tree was not read into a codebase as `refused` says: the tree's own refusal, or entries that are no tree's, named with the path that shows it as the tree writes a path.
-fn not_read(folder: &str, refused: NotRead) -> Unanswered {
+pub(super) fn not_read(folder: &str, refused: NotRead) -> Unanswered {
     let (path, twice) = match refused {
         NotRead::Tree(refused) => return unanswered(folder, refused),
         NotRead::NotATree(NotATree::Twice(path)) => (path, true),
@@ -130,91 +133,11 @@ pub(super) fn through<'e>(
 }
 
 /// Returns why the question of the graph under `folder` has no answer, when what was read makes no graph for the reason `why`.
-fn unbuilt(folder: &str, why: &impl ToString) -> Unanswered {
+pub(super) fn unbuilt(folder: &str, why: &impl ToString) -> Unanswered {
     Unanswered::Unbuilt {
         folder: folder.to_owned(),
         why: why.to_string(),
     }
-}
-
-/// Returns the graph of the codebase `read` from the files under `folder`, frozen, linked under the roots `given`, or under those that its projects state or that are inferred from them where none is given, with what the codebase says beside its facts and what linking found.
-///
-/// # Errors
-///
-/// [`Unanswered::Unbuilt`], when the codebase has no roots for a fault of
-/// the engine's own, a root given that holds no file or a project's folder
-/// found twice, neither of which a command line gives, or when what it
-/// links makes no graph.
-fn frozen(
-    folder: &str,
-    read: &AsRead,
-    given: &[String],
-    rules: &dyn Fn(&TreePath) -> Result<Option<Ignoring>, TreeError>,
-) -> Result<(Snapshot, Said, Linked), Unanswered> {
-    let files: Vec<&str> = read.files.iter().map(|(path, _)| path.as_str()).collect();
-    let found = build::roots_found(&files, &read.projects, given)
-        .map_err(|unfound| unbuilt(folder, &unfound))?;
-    // Linking asks of each path once; the first refusal of the tree's is
-    // the run's, once linking is done.
-    let answers: RefCell<BTreeMap<String, Ignoring>> = RefCell::default();
-    let failed: RefCell<Option<TreeError>> = RefCell::default();
-    let ignored = |path: &str| {
-        let Ok(asked) = TreePath::new(path.as_bytes().to_vec()) else {
-            return false;
-        };
-        match rules(&asked) {
-            Ok(Some(rule)) => {
-                answers.borrow_mut().insert(path.to_owned(), rule);
-                true
-            }
-            Ok(None) => false,
-            Err(error) => {
-                failed.borrow_mut().get_or_insert(error);
-                false
-            }
-        }
-    };
-    let builder = build::linked(read, &found, &ignored).map_err(|twice| unbuilt(folder, &twice))?;
-    if let Some(error) = failed.into_inner() {
-        return Err(not_read(folder, error.into()));
-    }
-    let answers = answers.into_inner();
-    let ignored = builder.ignored().into_iter().filter_map(|each| {
-        let by = answers.get(&each.at)?.clone();
-        Some(IgnoredAt {
-            file: each.file,
-            name: each.name,
-            loads: each.loads,
-            at: each.at,
-            by,
-        })
-    });
-    let ignored = ignored.collect();
-    let statements = builder.statements();
-    let unresolved = builder.unresolved_calls();
-    let snapshot = opened(builder).map_err(|refused| unbuilt(folder, &refused))?;
-    let linked = Linked {
-        found,
-        statements,
-        ignored,
-    };
-    Ok((snapshot, read.said(unresolved), linked))
-}
-
-/// Returns the profile of the codebase `read` from the files at `revision` under `folder`, as [`frozen`] links it, with no graph kept or taken: what the tests ask of a codebase that no tree gives.
-///
-/// # Errors
-///
-/// Those of [`frozen`].
-#[cfg(test)]
-pub(super) fn answered(
-    folder: &str,
-    read: &AsRead,
-    given: &[String],
-    revision: ports::Revision,
-) -> Result<crate::profile::Profile, Unanswered> {
-    let (snapshot, said, linked) = frozen(folder, read, given, &|_| Ok(None))?;
-    Ok(build::profiled(&snapshot, &said, &linked, revision))
 }
 
 /// Returns the graph that `builder` holds, frozen and opened to be asked:
@@ -224,7 +147,7 @@ pub(super) fn answered(
 /// # Errors
 ///
 /// The [`BuildError`] of a content that makes no graph.
-fn opened(builder: Builder) -> Result<Snapshot, BuildError> {
+pub(super) fn opened(builder: Builder) -> Result<Snapshot, BuildError> {
     builder.freeze()
 }
 
@@ -315,6 +238,26 @@ where
         (entries, through): (&[Entry], &ReadThrough<'_>),
         given: &[String],
     ) -> Result<(Snapshot, Said, Linked), Unanswered> {
+        self.built_or_written(folder, tree, (entries, through), given, None)
+    }
+
+    /// Returns the graph of [`Building::built_through`], where no graph is
+    /// taken of the tree: written from `from_base`, a base and the change
+    /// from it, where it is given and the base's layer of names answers the
+    /// change, as [`build::overlaid`] writes it, and not kept; else linked
+    /// whole, as [`Building::built_through`] links it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Building::built`], save those of its listing.
+    pub(super) fn built_or_written<T: Tree + Sync>(
+        &self,
+        folder: &str,
+        tree: &T,
+        (entries, through): (&[Entry], &ReadThrough<'_>),
+        given: &[String],
+        from_base: Option<(&build::Base<'_>, &Changes)>,
+    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
         let outside = &self.outside;
         let refused = |refused: NotRead| not_read(folder, refused);
         let (place, files) = (tree.place(), tree.files_id());
@@ -337,6 +280,9 @@ where
             Some(Err(hashed)) => hashed,
             None => build::Read::new(),
             Some(Ok(taken)) => {
+                if from_base.is_some() {
+                    self.had("taken");
+                }
                 let said = listed.said(
                     taken.projects,
                     taken.unread,
@@ -354,12 +300,22 @@ where
                     found,
                     statements: taken.statements,
                     ignored: taken.ignored,
+                    layer: taken.layer,
                 };
                 return Ok((taken.snapshot, said, linked));
             }
         };
         let cache = place.as_ref().and_then(|place| self.cache_of(tree, place));
         let (parser, projects) = (&outside.parser, &outside.projects);
+        if let Some(from_base) = from_base {
+            let head = (tree, &listed, through);
+            let written = self.written_from(head, from_base, cache.as_ref(), given);
+            if let Some(head) = written {
+                // What the write did changes no answer; a head written so is never kept.
+                let _ = cache.map(Cache::write);
+                return Ok(head);
+            }
+        }
         let read = build::read_listed(
             &listed,
             through,
@@ -373,9 +329,16 @@ where
         // What the write did, written, unchanged or not written and why, is the run's record's, which no command writes yet: the answer is the same whatever it did. It is written before linking, so that the cache's bytes are let go before linking's peak.
         let _ = cache.map(Cache::write);
         let (snapshot, said, linked) = frozen(folder, &read, given, &|path| tree.ignored(path))?;
+        #[cfg(test)]
+        super::heads::saw_linked(snapshot.as_bytes());
         if let Some(here) = &here {
             // What the write did changes no answer, as for the cache of the facts.
-            let built = (&linked.statements, linked.ignored.as_slice(), &snapshot);
+            let built = (
+                &linked.statements,
+                linked.ignored.as_slice(),
+                &linked.layer,
+                &snapshot,
+            );
             let _ = build::keep(&outside.caches, here, (&read, &said), built);
         }
         Ok((snapshot, said, linked))

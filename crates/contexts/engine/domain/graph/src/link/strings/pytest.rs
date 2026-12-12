@@ -28,6 +28,31 @@ fn plain(path: &str) -> Option<&str> {
     (!path.is_empty() && !path.starts_with('/') && !climbs).then_some(path)
 }
 
+/// Returns each path that a child pytest given `items` reads a file or a
+/// folder at, from the top and from each project's folder, each written
+/// from the top after a `/`, as the names asked keep it: a file added or
+/// removed at one of them, or beneath one, moves what the program loads.
+pub(super) fn asked(linking: &Linking<'_, '_>, items: &[String]) -> BTreeSet<String> {
+    let mut bases = vec![""];
+    if let Found::Projects(projects) = linking.codebase.found {
+        let folders = projects.iter().map(|(folder, _)| folder.as_str());
+        bases.extend(folders.filter(|folder| *folder != TOP));
+    }
+    let paths = items.iter().filter(|item| *item != DOCTESTS);
+    let paths = paths.filter_map(|item| plain(item));
+    paths
+        .flat_map(|path| {
+            bases.iter().map(move |base| {
+                if base.is_empty() {
+                    format!("/{path}")
+                } else {
+                    format!("/{base}/{path}")
+                }
+            })
+        })
+        .collect()
+}
+
 /// Returns the files that a child pytest given `items`, run by the file at
 /// `file`, loads, but that file: for each item that a file or a folder
 /// bears, read from the top and then from each project's folder, the first

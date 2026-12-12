@@ -28,6 +28,30 @@ type Entering<'given> = (Vec<&'given str>, Vec<(u32, u32, u8, u32)>);
 /// of how it fails.
 type Missed<'given> = Vec<(u32, &'given str, u8, u32, u8)>;
 
+/// Keeps `givings`, missing imports as they were given, each its key, its
+/// file and its name or its name among one file's, the byte of its hop
+/// word, the number of its line and the byte of how it fails, as a freeze
+/// keeps them (2.35 of `docs/spec/graph.md`): in the order of their keys
+/// and hop words, each once, with the line of its first giving that is
+/// not caught, or of its first where each is caught, the least line first
+/// and a line before none, and how its givings fail joined, as
+/// [`Fails::byte`](crate::Fails::byte) says. The freeze, relinking and an
+/// overlay keep missing imports by this alone.
+pub(crate) fn kept_once<K: Ord + Copy>(givings: &mut Vec<(K, u8, u32, u8)>) {
+    // A giving that is not caught, whose byte holds 1, sorts first.
+    givings.sort_unstable_by_key(|(key, loads, line, fails)| {
+        (*key, *loads, fails & 1 == 0, line::rank(*line))
+    });
+    // Of the givings of one missing import, the first keeps its line, and takes the bytes of how the others fail.
+    givings.dedup_by(|later, kept| {
+        let same = (later.0, later.1) == (kept.0, kept.1);
+        if same {
+            kept.3 |= later.3;
+        }
+        same
+    });
+}
+
 impl Builder {
     /// Returns the external packages' names in order, and the edges into
     /// them in theirs, each once, with the least line that it was given
@@ -123,10 +147,15 @@ impl Builder {
                 ))
             })
             .collect();
-        // A giving that is not caught, whose byte holds 1, sorts first.
-        missing.sort_unstable_by_key(|(file, name, loads, line, fails)| {
-            (*file, *name, *loads, fails & 1 == 0, line::rank(*line))
-        });
+        let mut keyed: Vec<((u32, &str), u8, u32, u8)> = missing
+            .iter()
+            .map(|(file, name, loads, line, fails)| ((*file, *name), *loads, *line, *fails))
+            .collect();
+        kept_once(&mut keyed);
+        missing = keyed
+            .into_iter()
+            .map(|((file, name), loads, line, fails)| (file, name, loads, line, fails))
+            .collect();
         let fits = |name: &str| {
             let from_the_top = !after_dots(name).1;
             is_missing_name(name) && (!from_the_top || gives(given, first_part(name)))
@@ -138,15 +167,6 @@ impl Builder {
                 name: (*name).to_owned(),
             });
         }
-        // Of the givings of one missing import, the first keeps its line,
-        // and takes the bytes of how the others fail.
-        missing.dedup_by(|later, kept| {
-            let same = (later.0, later.1, later.2) == (kept.0, kept.1, kept.2);
-            if same {
-                kept.4 |= later.4;
-            }
-            same
-        });
         Ok(missing)
     }
 }

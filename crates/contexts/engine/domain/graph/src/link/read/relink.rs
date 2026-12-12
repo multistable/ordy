@@ -25,11 +25,12 @@ use super::super::pytest::{Basedirs, Folders};
 use super::super::walk::Lookups;
 use super::super::{pytest, strings};
 use super::{Linking, missing};
-use crate::build::Builder;
+use crate::build::{Builder, kept_once};
 use crate::edge::{Certainty, Loads, Manner, rows_of};
 use crate::graph::Fails;
 use crate::kind::Kind;
 use crate::line;
+use crate::overlay::Gives;
 use crate::roots::Found;
 
 /// One edge of a file linked: its target's path, its certainty, its hop
@@ -45,8 +46,8 @@ pub type Entering = (String, Loads, Option<NonZeroU32>);
 pub type Missed = (String, Loads, Option<NonZeroU32>, Fails);
 
 /// What linking gives one file: its module name, its edges, its edges
-/// into external packages and its missing imports, each kept once, as a
-/// freeze keeps one given twice (2.3, 2.32 and 2.35 of
+/// into external packages, its missing imports and its calls whose names
+/// it does not work out, each kept once, as a freeze keeps one given twice (2.3, 2.32 and 2.35 of
 /// `docs/spec/graph.md`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rows {
@@ -58,6 +59,9 @@ pub struct Rows {
     pub externals: BTreeSet<Entering>,
     /// Its missing imports.
     pub missing: BTreeSet<Missed>,
+    /// Each call of it that loads a module whose name it does not work out
+    /// (2.86 of `docs/spec/graph.md`), by its line and what is called.
+    pub unresolved: BTreeSet<(NonZeroU32, String)>,
 }
 
 /// What a round of relinking gives.
@@ -175,6 +179,33 @@ impl<'paths> Relinking<'paths> {
         })
     }
 
+    /// Returns the table of names of the codebase, as a freeze of it keeps
+    /// it: what each dotted name gives, a package with no file or the files
+    /// at these paths, read by the lookups of each class of the files that
+    /// ask, each file's module name and the orders that count for it found
+    /// from its path: no file's facts are read, and the table is the one
+    /// that [`link`](super::link) gives.
+    #[must_use]
+    pub fn table(&self) -> BTreeMap<String, Gives> {
+        let written = self.files.iter().map(|(path, kind)| Written {
+            path,
+            kind: *kind,
+            facts: &NOTHING,
+        });
+        let codebase = Codebase {
+            files: written.collect(),
+            found: self.found,
+            lazy: self.lazy,
+        };
+        let lookups = Lookups::new(&self.index, self.orders.clone());
+        // Each file's module name and orders are read from its path, which the lookups of the names need of every file.
+        let named = vec![true; self.files.len()];
+        let mut linking = Linking::of(&codebase, lookups, &self.basedirs, named);
+        let mut builder = Builder::default();
+        linking.names(&mut builder, &|_| true);
+        builder.given_names()
+    }
+
     /// Returns what linking gives each file at `linked`, read from the
     /// facts that `facts` gives of a path, or the files whose facts are
     /// wanted: the files linked whose facts are not given, before any is
@@ -250,23 +281,38 @@ impl<'paths> Relinking<'paths> {
             &paths,
             ignored,
         );
-        let mut rows: BTreeMap<String, Rows> = BTreeMap::new();
-        for place in &places {
-            let (Some(path), Some(named)) = (linking.path(*place), linking.named.get(*place))
-            else {
-                continue;
-            };
-            let module = named.as_ref().map(Named::module);
-            rows.insert(
-                path.to_owned(),
-                Rows {
-                    module,
-                    ..Rows::default()
-                },
-            );
-        }
-        Relinked::Linked(missed(&builder, kept(&builder, rows)))
+        Relinked::Linked(rows_of_linked(&linking, &places, &builder))
     }
+}
+
+/// Returns what `builder` was given of each file at `places` that
+/// `linking` linked, by its path: its module name, its edges and its edges
+/// into external packages, its missing imports and its calls whose names
+/// it does not work out, each kept as a freeze keeps it.
+fn rows_of_linked(
+    linking: &Linking<'_, '_>,
+    places: &[usize],
+    builder: &Builder,
+) -> BTreeMap<String, Rows> {
+    let mut rows: BTreeMap<String, Rows> = BTreeMap::new();
+    for place in places {
+        let (Some(path), Some(named)) = (linking.path(*place), linking.named.get(*place)) else {
+            continue;
+        };
+        let module = named.as_ref().map(Named::module);
+        let file = Rows {
+            module,
+            ..Rows::default()
+        };
+        rows.insert(path.to_owned(), file);
+    }
+    let mut rows = missed(builder, kept(builder, rows));
+    for call in builder.unresolved_calls() {
+        if let Some(rows) = rows.get_mut(&call.file) {
+            rows.unresolved.insert((call.line, call.called));
+        }
+    }
+    rows
 }
 
 /// Returns `rows`, each file's module name, with the edges and the edges
@@ -343,29 +389,24 @@ fn on_the_way(
 }
 
 /// Returns `rows`, with the missing imports that `builder` was given of
-/// each file, each kept once, as a freeze keeps it: of one name and hop
-/// word given more than once, the giving not caught and then the least
-/// line, with how each giving fails joined (2.35 of `docs/spec/graph.md`).
+/// each file, each kept once by the freeze's own rule (2.35 of
+/// `docs/spec/graph.md`).
 fn missed(builder: &Builder, mut rows: BTreeMap<String, Rows>) -> BTreeMap<String, Rows> {
-    let mut missing: BTreeMap<&str, Vec<(&str, Loads, u32, u8)>> = BTreeMap::new();
+    let mut missing: BTreeMap<&str, Vec<(&str, u8, u32, u8)>> = BTreeMap::new();
     for (from, name, loads, at, fails) in builder.given_missing() {
-        let giving = (name, loads, line::word(at), fails.byte());
+        let giving = (name, loads.byte(), line::word(at), fails.byte());
         missing.entry(from).or_default().push(giving);
     }
     for (from, mut given) in missing {
-        given.sort_unstable_by_key(|(name, loads, at, fails)| {
-            (*name, *loads, fails & 1 == 0, line::rank(*at))
-        });
-        given.dedup_by(|later, kept| {
-            let same = (later.0, later.1) == (kept.0, kept.1);
-            if same {
-                kept.3 |= later.3;
-            }
-            same
-        });
+        kept_once(&mut given);
         if let Some(rows) = rows.get_mut(from) {
             let held = given.into_iter().filter_map(|(name, loads, at, fails)| {
-                Some((name.to_owned(), loads, line::of(at), Fails::of(fails)?))
+                Some((
+                    name.to_owned(),
+                    Loads::of(loads)?,
+                    line::of(at),
+                    Fails::of(fails)?,
+                ))
             });
             rows.missing = held.collect();
         }

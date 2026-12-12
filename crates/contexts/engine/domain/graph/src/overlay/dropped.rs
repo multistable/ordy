@@ -6,6 +6,7 @@ use std::ops::Range;
 
 use super::assumed::Overlay;
 use super::files::Files;
+use crate::build::kept_once;
 use crate::line;
 use crate::link::Missed;
 use crate::snapshot::{NONE, Section, Sections, Writer, between, place};
@@ -150,10 +151,8 @@ impl<'given> Missing<'given> {
     }
 }
 
-/// Returns `missing`, one file's missing imports given, as a freeze keeps
-/// them: in the order of their names and hop words, of one name and hop
-/// word given more than once the giving not caught and then the least
-/// line, with how each fails joined.
+/// Returns `missing`, one file's missing imports given, kept once by the
+/// freeze's own rule.
 fn kept(missing: &BTreeSet<Missed>) -> Vec<Item<'_>> {
     let mut given: Vec<(&str, u8, u32, u8)> = missing
         .iter()
@@ -161,16 +160,7 @@ fn kept(missing: &BTreeSet<Missed>) -> Vec<Item<'_>> {
             (name.as_str(), loads.byte(), line::word(*at), fails.byte())
         })
         .collect();
-    given.sort_unstable_by_key(|(name, loads, at, fails)| {
-        (*name, *loads, fails & 1 == 0, line::rank(*at))
-    });
-    given.dedup_by(|later, kept| {
-        let same = (later.0, later.1) == (kept.0, kept.1);
-        if same {
-            kept.3 |= later.3;
-        }
-        same
-    });
+    kept_once(&mut given);
     given
         .into_iter()
         .map(|(name, loads, at, fails)| Item::Given(name, loads, at, fails))
