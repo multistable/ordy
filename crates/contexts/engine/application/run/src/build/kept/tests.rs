@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a run keeps of its graph, by hand: a record read back as it was written, and bytes that are none; the key's context and the key, each moved by each of its inputs; `tests/hashed.rs` the content ids that a kept table gives without reading a file, and what is read for the others.
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use facts::{ContentId, Extractor, seal};
-use graph::{LINKER, LazyMode, Loads, Statements};
+use graph::{AskedBy, LINKER, LazyMode, Loads, Statements};
 use ports::{Entry, Ignoring, Reading, Stamp, Stands, StatedRoot, TreePath};
 
 use super::key::{Context, LAZY, context, key};
-use super::record::{Record, Row};
+use super::record::{Layer, Record, Row};
 use crate::build::link::IgnoredAt;
 use crate::build::read::Stated;
 
@@ -94,8 +95,20 @@ fn record() -> Record {
                 line: NonZeroU32::new(2).unwrap(),
             },
         }],
+        layer: Layer::of(&asked(), &BTreeSet::from(["pkg/__init__.py".to_owned()])),
         snapshot: b"the snapshot's bytes".to_vec(),
     }
+}
+
+/// Returns the bytes of the names asked of a codebase of `a.py` and
+/// `plugins.py`: `a.py` asked `pkg.models` on the roots, and `plugins.py`
+/// asked `pkg.plugins` as the start of a call listing modules.
+fn asked() -> Vec<u8> {
+    let asks = [
+        ("a.py", "pkg.models", AskedBy::Roots),
+        ("plugins.py", "pkg.plugins", AskedBy::Discovery),
+    ];
+    graph::Asks::written(asks, &["a.py", "plugins.py"]).unwrap()
 }
 
 /// A record reads back as it was written, and its table finds each of its paths.
@@ -120,6 +133,42 @@ fn a_record_reads_back_as_it_was_written() {
         ),
         (Some([1; 32]), Some([2; 32]), None)
     );
+}
+
+/// A record's layer gives the names asked as they were kept, and a layer that breaks its seal gives none while the rest of the record is read.
+///
+/// Scenario: a record whose layer keeps the names that two files asked, and `pkg/__init__.py` as extending its path, is written; it is read back and its layer asked of the files that asked a name under `pkg`; then each byte of the layer, which stands after the head, its seal and its length, is changed in turn, each record read and its layer asked again.
+///
+/// Expected behavior:
+/// - the layer read back gives `a.py` and `plugins.py`, `plugins.py` alone as the one that lists the modules of `pkg.plugins`, and `pkg/__init__.py` as the one package that extends its path;
+/// - with any byte of the layer changed, the record is read, with the snapshot written, and its layer gives no names.
+#[test]
+fn a_layer_that_breaks_its_seal_gives_no_names_and_the_rest_of_the_record_is_read() {
+    let written = record();
+    let bytes = written.encode();
+    // The layer's bytes: the asks' length and bytes, then one path after its count and length.
+    let layer = 8 + asked().len() + 8 + 8 + "pkg/__init__.py".len();
+    let start = bytes.len() - written.snapshot.len() - layer;
+    let paths = ["a.py", "plugins.py"];
+
+    let read = Record::decode(bytes.clone()).unwrap();
+    let damaged: Vec<(bool, bool)> = (start..bytes.len() - written.snapshot.len())
+        .map(|at| {
+            let mut damaged = bytes.clone();
+            damaged[at] ^= 0x10;
+            let record = Record::decode(damaged).unwrap();
+            let snapshot = record.snapshot == written.snapshot;
+            (snapshot, record.layer.read(&paths).is_none())
+        })
+        .collect();
+
+    let (asks, extending) = read.layer.read(&paths).unwrap();
+    let under: Vec<&str> = asks.strictly_under("pkg").collect();
+    let listing: Vec<&str> = asks.open_at("pkg.plugins").collect();
+    assert_eq!(under, ["a.py", "plugins.py"]);
+    assert_eq!(listing, ["plugins.py"]);
+    assert_eq!(extending, BTreeSet::from(["pkg/__init__.py"]));
+    assert_eq!(damaged, vec![(true, true); layer]);
 }
 
 /// Bytes of another major, whose head does not hold its seal, cut inside the head or that say a head longer than they hold are no record.

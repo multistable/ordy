@@ -3,8 +3,11 @@
 //!
 //! A record is its major, four bytes; the seal of its head, the first 8
 //! bytes of the SHA-256 of the head's bytes; the head's length, eight
-//! bytes; the head; and the snapshot's bytes, to the end, which carry a
-//! seal of their own. The head holds the key that the graph was kept
+//! bytes; the head; the seal of its layer of names, as the head's is made,
+//! its length, eight bytes, and the layer; and the snapshot's bytes, to the
+//! end, which carry a seal of their own. The layer is the names that each
+//! file's lookups asked, as the graph keeps them as bytes, and is checked
+//! against its seal where it is read, not where the record is. The head holds the key that the graph was kept
 //! under, when the keeping run began, the table of each path whose bytes
 //! linking read, with the content id of those bytes and the stamp that the
 //! tree gave the path before they were read, in the order of the paths;
@@ -18,18 +21,21 @@
 //! another major, whose head does not hold its seal, or that end before
 //! or after their head does, are no record.
 
-use encoded::{Cursor, Writer};
-use facts::seal;
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use graph::{Loads, Statements, UnresolvedCall};
+use encoded::{Cursor, Writer};
+use facts::seal;
+use graph::{Asks, Loads, Statements, UnresolvedCall};
 use ports::{Ignoring, Reading, Stamp, StatedRoot};
 
 use crate::build::link::IgnoredAt;
 use crate::build::read::Stated;
 
-/// The major of the records that this build writes and reads.
-const MAJOR: u32 = 4;
+/// The major of the records that this build writes and reads: a record of
+/// major 4, which keeps no layer of names, is no record, and the run that
+/// meets one links its tree anew, once.
+const MAJOR: u32 = 5;
 
 /// Where the head starts: after the major, the seal and the head's length.
 const HEAD: usize = 4 + 8 + 8;
@@ -43,6 +49,72 @@ pub(crate) struct Row {
     pub(crate) content: [u8; 32],
     /// Its stamp, taken before its bytes were read.
     pub(crate) stamp: Option<Stamp>,
+}
+
+/// What a graph's codebase keeps of its names beside it, with its seal:
+/// the names that each file's lookups asked, as the graph writes them as
+/// bytes, and the `__init__.py` files that extend their path, from which
+/// a change's head is relinked. A layer that holds no bytes keeps none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Layer {
+    /// The seal of the bytes as they were kept.
+    sealed: [u8; 8],
+    /// The bytes.
+    bytes: Vec<u8>,
+}
+
+impl Layer {
+    /// Returns the layer of the names asked, kept as `asks`, and of the
+    /// `__init__.py` files at `extending`, which extend their path (2.37 of
+    /// `docs/spec/graph.md`), sealed: the asks' length and bytes, then how
+    /// many paths and each path's length and bytes.
+    pub(crate) fn of(asks: &[u8], extending: &BTreeSet<String>) -> Self {
+        let mut writer = Writer::default();
+        writer.count(asks.len());
+        writer.extend(asks);
+        writer.count(extending.len());
+        for path in extending {
+            writer.run(path.as_bytes());
+        }
+        let bytes = writer.into_bytes();
+        Self {
+            sealed: seal(&[&bytes]),
+            bytes,
+        }
+    }
+
+    /// Returns the layer that `bytes` hold from `start`, its seal, its
+    /// length and its bytes, unchecked, with where it ends; none where they
+    /// end before it does.
+    fn framed(bytes: &[u8], start: usize) -> Option<(Self, usize)> {
+        let mut at = Cursor::new(bytes.get(start..)?);
+        let (sealed, length) = (at.array::<8>()?, at.count()?);
+        let from = start.checked_add(16)?;
+        let end = from.checked_add(length)?;
+        let bytes = bytes.get(from..end)?.to_vec();
+        Some((Self { sealed, bytes }, end))
+    }
+
+    /// Returns what the layer keeps, of a codebase whose paths are `paths`,
+    /// in order: the names asked, and the paths of the `__init__.py` files
+    /// that extend their path; none where its bytes do not hold their seal,
+    /// or hold no names asked or no paths after them.
+    pub(crate) fn read<'kept>(
+        &'kept self,
+        paths: &'kept [&'kept str],
+    ) -> Option<(Asks<'kept>, BTreeSet<&'kept str>)> {
+        if seal(&[&self.bytes]) != self.sealed {
+            return None;
+        }
+        let mut at = Cursor::new(&self.bytes);
+        let length = at.count()?;
+        let asks = Asks::read(at.take(length)?, paths)?;
+        let mut extending = BTreeSet::new();
+        for _ in 0..at.count()? {
+            extending.insert(std::str::from_utf8(at.run()?).ok()?);
+        }
+        at.ended().then_some((asks, extending))
+    }
 }
 
 /// Holds what a run keeps of its graph for the next run of its tree.
@@ -68,6 +140,8 @@ pub(crate) struct Record {
     pub(crate) projects: Vec<Stated>,
     /// Each missing import whose file would stand at an ignored path, with the rule that ignores it, in their order.
     pub(crate) ignored: Vec<IgnoredAt>,
+    /// The names that each file's lookups asked.
+    pub(crate) layer: Layer,
     /// The snapshot's bytes.
     pub(crate) snapshot: Vec<u8>,
 }
@@ -231,8 +305,11 @@ impl Record {
         bytes.u32(MAJOR);
         bytes.extend(&seal(&[&head]));
         bytes.count(head.len());
-        bytes.reserve(head.len() + self.snapshot.len());
+        bytes.reserve(head.len() + self.layer.bytes.len() + self.snapshot.len() + 16);
         bytes.extend(&head);
+        bytes.extend(&self.layer.sealed);
+        bytes.count(self.layer.bytes.len());
+        bytes.extend(&self.layer.bytes);
         bytes.extend(&self.snapshot);
         bytes.into_bytes()
     }
@@ -299,7 +376,8 @@ impl Record {
         if !cursor.ended() {
             return None;
         }
-        let snapshot = bytes.split_off(end);
+        let (layer, layer_end) = Layer::framed(&bytes, end)?;
+        let snapshot = bytes.split_off(layer_end);
         Some(Self {
             key,
             begun,
@@ -311,6 +389,7 @@ impl Record {
             unresolved,
             projects,
             ignored,
+            layer,
             snapshot,
         })
     }

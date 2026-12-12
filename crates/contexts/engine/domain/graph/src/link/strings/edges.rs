@@ -9,7 +9,7 @@ use facts::Call;
 
 use super::asked::{Ask, By, asks, dotted};
 use super::own::Owners;
-use super::pytest::ran;
+use super::pytest::{asked, ran};
 use crate::build::{AskedBy, Builder};
 use crate::edge::{Certainty, Loads};
 use crate::line::{rank, word};
@@ -76,6 +76,9 @@ pub(crate) fn give(
             builder.unresolved_call(written.path, *line, called);
         }
         for (paths, loads, line, called) in &asks.pytest {
+            for at in asked(linking, paths) {
+                linking.asks.push((file, at, AskedBy::Open));
+            }
             let (files, every) = ran(linking, file, paths);
             let to: Vec<&str> = files.iter().filter_map(|to| linking.path(*to)).collect();
             builder.edges(
@@ -277,6 +280,10 @@ impl Read<'_, '_, '_> {
     ) {
         let path = self.path;
         if ask.by == By::Exact {
+            // The name is asked whole, so that a file added at it moves its asker (`changed/`).
+            linking
+                .asks
+                .push((self.file, ask.name.clone(), AskedBy::Roots));
             let (files, borne) = exactly(linking, self.file, &ask.name);
             self.borne.insert(ask.name.clone(), borne);
             for target in files {

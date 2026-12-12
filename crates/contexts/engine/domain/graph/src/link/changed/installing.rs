@@ -3,9 +3,41 @@
 
 use std::collections::BTreeSet;
 
+use super::taken::{NameLayer, PathChange, candidates};
 use crate::edge::Loads;
 use crate::graph::Graph;
 use crate::id::{FileId, Role};
+
+/// Returns the paths of the files of the head that `change` may move,
+/// read from what its base keeps, `layer`, and from `base`, the base's
+/// graph: its candidates, the files that it adds or edits among them, and
+/// each file of the head whose missing imports' installing the files that
+/// move, those touched and those removed among them, may move. A file of the head whose module name, edges,
+/// edges into external packages or missing imports differ from the
+/// base's is one of them; one that does not move costs its relinking
+/// alone.
+#[must_use]
+pub fn may_move<R: Role>(
+    change: &PathChange<'_>,
+    layer: &NameLayer<'_>,
+    base: &Graph<'_, R>,
+) -> BTreeSet<String> {
+    let mut taken = candidates(change, layer);
+    let mut moving: BTreeSet<&str> = taken.iter().map(String::as_str).collect();
+    moving.extend(
+        change
+            .base
+            .symmetric_difference(change.head)
+            .chain(change.edited),
+    );
+    let installed = installing(base, &moving);
+    taken.extend(
+        installed
+            .into_iter()
+            .filter(|path| change.head.contains(path.as_str())),
+    );
+    taken
+}
 
 /// Returns the path of each file of `base`, the first side's graph, that
 /// keeps a missing import on whose way a file stands that reaches at
@@ -18,7 +50,10 @@ use crate::id::{FileId, Role};
 /// relinking alone, and a file taken that the change removes is the
 /// caller's to leave out.
 #[must_use]
-pub fn installing<R: Role>(base: &Graph<'_, R>, moving: &BTreeSet<&str>) -> BTreeSet<String> {
+pub(crate) fn installing<R: Role>(
+    base: &Graph<'_, R>,
+    moving: &BTreeSet<&str>,
+) -> BTreeSet<String> {
     let mut reaching: BTreeSet<FileId<R>> = BTreeSet::new();
     let mut waiting: Vec<FileId<R>> = moving.iter().filter_map(|path| base.file(path)).collect();
     while let Some(file) = waiting.pop() {

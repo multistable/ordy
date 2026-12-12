@@ -86,36 +86,33 @@ where
         let empty = Graph::of(&empty);
         let (policy, stated) = policied(configured.as_ref(), &empty)?;
         let resolved = resolve::resolved(history, folder, asked.revision(), asking.base)?;
-        let (snapshot, said, _) = self
-            .built_through(folder, tree, (&entries, &listed), asked.roots())
-            .map_err(unbuilt(Side::Head))?;
         let commits = &resolved.base.commits;
+        let bases = self.bases_of(folder, (tree, history), (&entries, &listed), asked, commits)?;
+        let (snapshot, said, _) = self
+            .head_of(folder, tree, (&entries, &listed), asked, &bases)
+            .map_err(unbuilt(Side::Head))?;
         let (file, kept) = recorded_file(folder, asking.recording, &policy);
         let bound = policy.fresh_for.unwrap_or(::impact::FRESH_FOR);
         let recording = self.recording_of(tree, history, (file.as_deref(), bound), commits);
         // The folders of each side matter only to a use that a recording shows.
         let here = recording.explains().then(|| folders(&entries));
         let mut moved = None;
-        let (snapshots, touched) = commits
+        let (snapshots, touched) = bases
             .iter()
-            .map(|commit| {
-                let at_base = history.tree(commit).map_err(refused(folder, Side::Base))?;
-                let (snapshot, was, _) = self
-                    .built(folder, &at_base, asked.roots())
-                    .map_err(unbuilt(Side::Base))?;
-                let touched = impact::touched((tree, &said), (&at_base, &was));
+            .map(|(at_base, (snapshot, was, _))| {
+                let touched = impact::touched((tree, &said), (at_base, was));
                 let changes = tree
-                    .changed_since(&at_base)
+                    .changed_since(at_base)
                     .map_err(refused(folder, Side::Base))?;
                 let changes = without(changes, kept.as_deref());
                 let listed =
-                    listing(&at_base, here.as_ref()).map_err(refused(folder, Side::Base))?;
+                    listing(at_base, here.as_ref()).map_err(refused(folder, Side::Base))?;
                 if moved.is_none() {
-                    moved = self.policy_moved(folder, (&at_base, &listed), (&stated, &empty));
+                    moved = self.policy_moved(folder, (at_base, &listed), (&stated, &empty));
                 }
                 let there = here.as_ref().map(|_| folders(&listed));
                 let held = (here.as_ref(), there.as_ref());
-                let paths = impact::touches(&changes, (&touched, &said, &was), held);
+                let paths = impact::touches(&changes, (&touched, &said, was), held);
                 Ok((snapshot, (touched, paths)))
             })
             .collect::<Result<(Vec<_>, Vec<_>), Unresolved>>()?;

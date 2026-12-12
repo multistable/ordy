@@ -11,7 +11,7 @@
 //! one line, by their manner and then their line. Every other file keeps
 //! its edge rows.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::num::NonZeroU32;
 use std::ops::Range;
 
@@ -340,11 +340,19 @@ fn touched<'text>(
     for (from, to) in into_removed(sections, files) {
         entry(&mut read, files, files.place(from)).cut.insert(to);
     }
+    // Files given whole often share their targets: each is found once.
+    let mut found: HashMap<&str, u32> = HashMap::new();
     for (from, edges) in &overlay.edges {
         let from = files.find(sections, from).ok_or(OverlayError::TooLarge)?;
         let mut given = Vec::with_capacity(edges.len());
         for (to, certainty, loads, label, at) in edges {
-            let to = files.find(sections, to).ok_or(OverlayError::TooLarge)?;
+            let to = if let Some(place) = found.get(to.as_str()) {
+                *place
+            } else {
+                let place = files.find(sections, to).ok_or(OverlayError::TooLarge)?;
+                found.insert(to, place);
+                place
+            };
             given.push((to, *certainty, *loads, label.as_str(), *at));
         }
         entry(&mut read, files, from).given = Some(given);
