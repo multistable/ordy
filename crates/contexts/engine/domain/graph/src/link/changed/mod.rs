@@ -31,14 +31,17 @@
 //! which `tests/it/link/changed.rs` holds against on drawn changes and
 //! on a case written by hand.
 //!
-//! `taken.rs` holds the rule, `installing.rs` its last clause, and
-//! `asks.rs` the names asked, kept as bytes in their order and read in
-//! place.
+//! `taken.rs` holds the rule, `installing.rs` its last clause, `asks.rs`
+//! the names asked, kept as bytes in their order and read in place, and
+//! `head.rs` the overlay that writes the head from the base once the files
+//! taken are relinked on it.
 
 mod asks;
+mod head;
 mod installing;
 mod taken;
 
 pub use asks::Asks;
+pub use head::head_overlay;
 pub use installing::installing;
 pub use taken::{NameLayer, PathChange, basedirs, candidates};

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a builder was given of its files' edges, of their edges into external packages and of their missing imports, read back as it was given, for what links some files alone and keeps no graph of them.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use super::builder::Builder;
 use crate::edge::{Certainty, Loads};
 use crate::graph::Fails;
+use crate::overlay::Gives;
 
 /// One edge as it was given: the path it goes from and the path it goes
 /// to, its certainty, its hop word, its label and its line.
@@ -71,5 +73,36 @@ impl Builder {
             (path, &*missing.name, missing.loads, missing.line, *fails)
         });
         given.collect()
+    }
+
+    /// Returns what each dotted name was said to give, as a freeze keeps
+    /// it: the files that it gives, each file's module name giving it, or
+    /// a package with no file where it gives no file.
+    pub(crate) fn given_names(&self) -> BTreeMap<String, Gives> {
+        let mut files: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+        let mut packages: BTreeSet<&str> = BTreeSet::new();
+        for (name, path) in &self.given {
+            match path {
+                Some(path) => {
+                    let path = self.paths.text(*path).to_owned();
+                    files.entry(name).or_default().insert(path);
+                }
+                None => {
+                    packages.insert(name);
+                }
+            }
+        }
+        for (path, name) in &self.modules {
+            let path = self.paths.text(*path).to_owned();
+            files.entry(name).or_default().insert(path);
+        }
+        let mut table: BTreeMap<String, Gives> = packages
+            .into_iter()
+            .map(|name| (name.to_owned(), Gives::Package))
+            .collect();
+        for (name, files) in files {
+            table.insert(name.to_owned(), Gives::Files(files));
+        }
+        table
     }
 }

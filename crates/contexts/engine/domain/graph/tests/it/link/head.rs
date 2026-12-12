@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use facts::Facts;
 use fastrand::Rng;
 use ordy_graph::{
-    Asks, Builder, Codebase, Found, Given, Gives, Graph, Head, Kind, NameLayer, Overlay,
-    PathChange, Rows, basedirs, kind, link,
+    Asks, Builder, Codebase, Found, Given, Gives, Graph, Head, Kind, NameLayer, PathChange,
+    Relinking, basedirs, extends_its_path, head_overlay, kind, link,
 };
 
 use super::changed::{Side, changed, kept, may_move};
@@ -85,8 +85,7 @@ fn written_from_base(seed: u64) -> Option<Heads> {
     let asks = Asks::read(&bytes, &paths)?;
     let first = first.freeze().ok()?;
     let second = linked(&head, &found, drawn.lazy)?.freeze().ok()?;
-    let (base_graph, head_graph): (Graph<'_, Head>, Graph<'_, Head>) =
-        (Graph::of(&first), Graph::of(&second));
+    let base_graph: Graph<'_, Head> = Graph::of(&first);
     let before: BTreeSet<&str> = base.keys().map(String::as_str).collect();
     let after: BTreeSet<&str> = head.keys().map(String::as_str).collect();
     let edited: BTreeSet<&str> = edited.iter().map(String::as_str).collect();
@@ -113,7 +112,14 @@ fn written_from_base(seed: u64) -> Option<Heads> {
         .map(|(path, facts)| (path.as_str(), kind(path), facts))
         .collect();
     let gave = relinked(&second_side, &found, drawn.lazy, &linking).ok()?;
-    let (overlay, moved) = overlay_of((&base_graph, &head_graph), &removed, &gave.rows)?;
+    let names = read_table(&second_side, &found, drawn.lazy)?;
+    let overlay = head_overlay(&base_graph, (&gave.rows, &removed), &names).ok()?;
+    let was = table(&base_graph);
+    let moved = names
+        .iter()
+        .filter(|(name, gives)| was.get(*name) != Some(gives))
+        .count();
+    let moved = moved + was.keys().filter(|name| !names.contains_key(*name)).count();
     let overlaid = base_graph.overlaid(&overlay).ok()?;
     let missing = gave
         .rows
@@ -132,43 +138,32 @@ fn written_from_base(seed: u64) -> Option<Heads> {
     })
 }
 
-/// Returns the overlay that writes the second side of `graphs` from the
-/// first: each path of `removed` removed, each file of `rows` given its
-/// rows whole, and each name that the second side gives otherwise given
-/// what it gives there; with how many names moved.
-fn overlay_of(
-    (first, second): (&Graph<'_, Head>, &Graph<'_, Head>),
-    removed: &BTreeSet<&str>,
-    rows: &BTreeMap<String, Rows>,
-) -> Option<(Overlay, usize)> {
-    let mut overlay = Overlay::default();
-    for path in removed {
-        overlay.remove(path).ok()?;
-    }
-    for (path, rows) in rows {
-        overlay.edges(path, rows.edges.clone()).ok()?;
-        overlay.externals(path, rows.externals.clone()).ok()?;
-        overlay.module(path, rows.module.as_deref()).ok()?;
-        overlay.missing(path, rows.missing.clone()).ok()?;
-    }
-    let (was, now) = (table(first), table(second));
-    let mut moved = 0;
-    for (name, gives) in &now {
-        if was.get(name) != Some(gives) {
-            overlay.gives(name, gives.clone()).ok()?;
-            moved += 1;
-        }
-    }
-    for name in was.keys().filter(|name| !now.contains_key(*name)) {
-        overlay.gives(name, Gives::Nothing).ok()?;
-        moved += 1;
-    }
-    Some((overlay, moved))
+/// Returns the table of names of the codebase whose files are `files`,
+/// each its path, kind and facts, under the roots `found` and the lazy
+/// mode `lazy`, as a relinking reads it, told which `__init__.py` files
+/// extend their path.
+fn read_table(
+    files: &[(&str, Kind, &Facts)],
+    found: &Found,
+    lazy: ordy_graph::LazyMode,
+) -> Option<BTreeMap<String, Gives>> {
+    let by_path: BTreeMap<&str, &Facts> = files
+        .iter()
+        .map(|(path, _, facts)| (*path, *facts))
+        .collect();
+    let extending = |path: &str| {
+        by_path
+            .get(path)
+            .is_some_and(|facts| extends_its_path(facts))
+    };
+    let kinds = files.iter().map(|(path, kind, _)| (*path, *kind)).collect();
+    let relinking = Relinking::of(kinds, found, lazy, &extending).ok()?;
+    Some(relinking.table())
 }
 
 /// The head of a drawn change written from its base is, byte for byte, the head linked whole.
 ///
-/// Scenario: 400 codebases are drawn from the seeds 0 to 399, the even seeds under given roots and the odd ones under several projects, and over each a change, as `changed.rs` draws them; both sides are linked whole, each file of the kind that its path gives. The change's candidates, the files whose missing imports' installing may move, and the files that it adds or edits are relinked on the second side; the first side's graph is overlaid with each file relinked given its edges, edges into external packages, module name and missing imports whole, each file removed, and each name that the second side gives otherwise given what it gives there.
+/// Scenario: 400 codebases are drawn from the seeds 0 to 399, the even seeds under given roots and the odd ones under several projects, and over each a change, as `changed.rs` draws them; both sides are linked whole, each file of the kind that its path gives. The change's candidates, the files whose missing imports' installing may move, and the files that it adds or edits are relinked on the second side; the first side's graph is overlaid by `head_overlay` with each file relinked given its rows whole, each file removed, and each name that the second side's table of names, read by a relinking of it from its paths, gives otherwise given what it gives there.
 ///
 /// Expected behavior:
 /// - the snapshot that the overlay writes is the second side's own bytes;

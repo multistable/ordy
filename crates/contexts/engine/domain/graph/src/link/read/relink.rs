@@ -30,6 +30,7 @@ use crate::edge::{Certainty, Loads, Manner, rows_of};
 use crate::graph::Fails;
 use crate::kind::Kind;
 use crate::line;
+use crate::overlay::Gives;
 use crate::roots::Found;
 
 /// One edge of a file linked: its target's path, its certainty, its hop
@@ -173,6 +174,33 @@ impl<'paths> Relinking<'paths> {
             basedirs,
             folders,
         })
+    }
+
+    /// Returns the table of names of the codebase, as a freeze of it keeps
+    /// it: what each dotted name gives, a package with no file or the files
+    /// at these paths, read by the lookups of each class of the files that
+    /// ask, each file's module name and the orders that count for it found
+    /// from its path: no file's facts are read, and the table is the one
+    /// that [`link`](super::link) gives.
+    #[must_use]
+    pub fn table(&self) -> BTreeMap<String, Gives> {
+        let written = self.files.iter().map(|(path, kind)| Written {
+            path,
+            kind: *kind,
+            facts: &NOTHING,
+        });
+        let codebase = Codebase {
+            files: written.collect(),
+            found: self.found,
+            lazy: self.lazy,
+        };
+        let lookups = Lookups::new(&self.index, self.orders.clone());
+        // Each file's module name and orders are read from its path, which the lookups of the names need of every file.
+        let named = vec![true; self.files.len()];
+        let mut linking = Linking::of(&codebase, lookups, &self.basedirs, named);
+        let mut builder = Builder::default();
+        linking.names(&mut builder, &|_| true);
+        builder.given_names()
     }
 
     /// Returns what linking gives each file at `linked`, read from the
