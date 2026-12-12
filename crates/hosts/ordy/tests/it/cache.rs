@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The program on a repository with its cache empty, warm, stale, damaged, out of reach or absent, and on a second worktree that starts from the first's: the same line as with no cache; and a check whose working tree reads a `.gitignore` that it does not list, changed or removed: the same record as with no cache.
+//! The program on a repository with its cache empty, warm, stale, damaged, out of reach or absent, and on a second worktree that starts from the first's, and, in `cache/written.rs`, with a range's head kept or not where a project's reading moves: the same line as with no cache; and a check whose working tree reads a `.gitignore` that it does not list, changed or removed: the same record as with no cache.
 
 use std::ffi::OsStr;
 use std::os::unix::fs::PermissionsExt as _;
@@ -10,6 +10,8 @@ use formats::{Record, Verdict};
 
 use crate::checked::recorded;
 use crate::profile::{fresh, placed, profiled, ran};
+
+mod written;
 
 /// Makes in `top`, as the user of `home`, a repository of 40 files in four packages, each importing the next and a module of the standard library, so that they make one cycle, with a project's file, all recorded.
 fn ring(top: &Path, home: &Path) -> std::io::Result<()> {
