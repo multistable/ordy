@@ -2,8 +2,9 @@
 //! The head of a change written from its base, held to the head linked whole byte for byte: on codebases drawn from seeds and changes drawn over them, the base's graph overlaid with the files that the change touches and its candidates, relinked on the head and given whole, the files removed and each name that the head gives otherwise.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
 
-use facts::Facts;
+use facts::{Defined, Definition, Facts, Place};
 use fastrand::Rng;
 use ordy_graph::{
     Asks, Builder, Codebase, Found, Given, Gives, Graph, Head, Kind, NameLayer, PathChange,
@@ -11,7 +12,7 @@ use ordy_graph::{
 };
 
 use super::changed::{Side, changed, kept};
-use super::relink::relinked;
+use super::relink::{calling, relinked};
 use crate::written::{in_projects, written};
 
 /// The seeds of the changes drawn whose base keeps a missing import that
@@ -224,5 +225,64 @@ fn the_head_of_a_change_that_unroots_a_missing_import_is_the_head_linked_whole_b
             written.overlaid == written.whole,
             "seed {seed}: the bytes differ"
         );
+    }
+}
+
+/// Returns the facts of a file that states nothing, but for an assignment
+/// of `__path__` at its top level, by which an `__init__.py` extends its
+/// path (2.37 of `docs/spec/graph.md`).
+fn extending() -> Facts {
+    let mut facts = calling(Vec::new());
+    facts.definitions.push(Definition {
+        defined: Defined::Assignment,
+        name: "__path__".to_owned(),
+        place: Place {
+            line: NonZeroU32::MIN,
+            column: NonZeroU32::MIN,
+        },
+        within: None,
+    });
+    facts
+}
+
+/// An `__init__.py` edited so that it comes to extend its path, or no longer does, moves the module name of a file beneath its package in another root, and the head written from its base is the head linked whole.
+///
+/// Scenario: two roots, `a` and `b`; `a/pkg/__init__.py`, `b/pkg/sub.py` and `a/app.py`. The change edits `a/pkg/__init__.py` alone: once from assigning nothing to assigning `__path__` at its top level, and once back.
+///
+/// Expected behavior:
+/// - `b/pkg/sub.py`, whose module name moves, is among the files that the change may move;
+/// - each head written from its base is the head linked whole, byte for byte.
+#[test]
+fn an_init_edited_to_extend_its_path_moves_the_names_beneath_its_package() {
+    let edits = [
+        ("comes to extend", calling(Vec::new()), extending()),
+        ("no longer extends", extending(), calling(Vec::new())),
+    ];
+    for (how, before, after) in edits {
+        let base: Side = [
+            ("a/app.py".to_owned(), calling(Vec::new())),
+            ("a/pkg/__init__.py".to_owned(), before),
+            ("b/pkg/sub.py".to_owned(), calling(Vec::new())),
+        ]
+        .into_iter()
+        .collect();
+        let mut head = base.clone();
+        head.insert("a/pkg/__init__.py".to_owned(), after);
+        let edited: BTreeSet<String> = ["a/pkg/__init__.py".to_owned()].into();
+        let found = Found::Given(vec!["a".to_owned(), "b".to_owned()]);
+
+        let written = heads(
+            (&base, &head),
+            &edited,
+            (&found, ordy_graph::LazyMode::Normal),
+        )
+        .unwrap();
+
+        assert!(
+            written.taken.contains("b/pkg/sub.py"),
+            "{how}: {:?}",
+            written.taken
+        );
+        assert!(written.overlaid == written.whole, "{how}: the bytes differ");
     }
 }

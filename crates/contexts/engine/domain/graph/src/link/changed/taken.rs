@@ -183,6 +183,14 @@ pub(crate) fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTree
             moved.extend(folders.iter().filter_map(|folder| named(path, folder)));
         }
     }
+    // An `__init__.py` added, removed or edited may make its package extend its path, or no longer: every name under it moved.
+    let inits = moving
+        .iter()
+        .chain(change.edited)
+        .filter(|path| path.ends_with(INIT));
+    for init in inits {
+        moved.extend(folders.iter().filter_map(|folder| named(init, folder)));
+    }
     for name in &moved {
         taken.extend(asks.at_or_under(name));
         let spelled = name.replace('.', "/");
@@ -194,15 +202,6 @@ pub(crate) fn candidates(change: &PathChange<'_>, kept: &NameLayer<'_>) -> BTree
             };
             taken.extend(under(head, &at));
             taken.extend(head.get(format!("{at}.py").as_str()).copied());
-        }
-    }
-    let inits = moving
-        .iter()
-        .chain(change.edited)
-        .filter(|path| path.ends_with(INIT));
-    for init in inits {
-        for name in folders.iter().filter_map(|folder| named(init, folder)) {
-            taken.extend(asks.at_or_under(&name));
         }
     }
     for path in moving.iter().filter(|path| python(path)) {

@@ -13,8 +13,9 @@
 //!   side alone has (2.77 to 2.82). The files that asked the name or a
 //!   longer one are taken, and the files whose own name is it or under it;
 //! - an `__init__.py` added, removed or edited: what it makes, whether it
-//!   extends its path (2.37) and the names under its package. The files
-//!   that asked its package's name or a name under it are taken;
+//!   extends its path (2.37) and the names under its package. Its
+//!   package's name moved: the files that asked it or a name under it are
+//!   taken, and the files whose own name is it or under it;
 //! - an open start or a call listing modules whose package gains or loses
 //!   a file beneath it (2.71 and 2.84): the files that asked it are taken;
 //! - a conftest or an `__init__.py` added or removed: pytest's edges and the
