@@ -7,7 +7,7 @@ use graph::{Snapshot, Statements, UnresolvedCall};
 use ports::{Caches, Entry, GraphKey, Place, Stored, Tree, TreePath};
 
 use super::key::{self, Found};
-use super::record::Record;
+use super::record::{Layer, Record};
 use crate::build::facts::Read;
 use crate::build::link::IgnoredAt;
 use crate::build::listed::{Listed, Said};
@@ -33,6 +33,8 @@ pub(crate) struct Taken {
     pub(crate) ignored: Vec<IgnoredAt>,
     /// The content id of each file that linking reads.
     pub(crate) contents: BTreeMap<TreePath, [u8; 32]>,
+    /// The names that each file's lookups asked.
+    pub(crate) layer: Layer,
 }
 
 /// Holds where a tree's graph is kept, and what the tree holds now: its place, the id of its files where a history holds them, the key's context, the tree, the entries that it lists, and what they list; and on how many threads its files are read.
@@ -77,6 +79,7 @@ fn taken_fixed(
         unresolved: record.unresolved,
         ignored: record.ignored,
         contents,
+        layer: record.layer,
     })
 }
 
@@ -124,6 +127,7 @@ pub(crate) fn taken<'t, T: Tree + Sync>(
         unresolved,
         projects,
         ignored,
+        layer,
         snapshot,
         ..
     } = record;
@@ -143,6 +147,7 @@ pub(crate) fn taken<'t, T: Tree + Sync>(
             unresolved: unresolved.clone(),
             projects: projects.clone(),
             ignored: ignored.clone(),
+            layer: layer.clone(),
             snapshot: snapshot.as_bytes().to_vec(),
         };
         // What the write did changes no answer: a graph not kept again is taken again, its files read once more.
@@ -160,15 +165,16 @@ pub(crate) fn taken<'t, T: Tree + Sync>(
             .into_iter()
             .map(|(path, content)| (path.clone(), content))
             .collect(),
+        layer,
     })
 }
 
-/// Keeps at `here`, for the next run of the tree, or of a fixed revision that holds the same files, the graph `snapshot` that this run linked from `read`, with `said`, what the codebase says beside its facts, `statements`, what linking counted, and `ignored`, the missing imports whose file would stand at an ignored path; and says what the write did.
+/// Keeps at `here`, for the next run of the tree, or of a fixed revision that holds the same files, the graph `snapshot` that this run linked from `read`, with `said`, what the codebase says beside its facts, `statements`, what linking counted, `ignored`, the missing imports whose file would stand at an ignored path, and `layer`, the names that each file's lookups asked; and says what the write did.
 pub(crate) fn keep<T: Tree>(
     caches: &impl Caches,
     here: &Here<'_, '_, T>,
     read: (&AsRead, &Said),
-    built: (&Statements, &[IgnoredAt], &Snapshot),
+    built: (&Statements, &[IgnoredAt], &Layer, &Snapshot),
 ) -> Stored {
     let Here {
         place,
@@ -180,7 +186,7 @@ pub(crate) fn keep<T: Tree>(
         ..
     } = *here;
     let (read, said) = read;
-    let (statements, ignored, snapshot) = built;
+    let (statements, ignored, layer, snapshot) = built;
     let needed = listed.needed();
     let contents: BTreeMap<&TreePath, [u8; 32]> = read
         .contents
@@ -206,6 +212,7 @@ pub(crate) fn keep<T: Tree>(
         unresolved: said.unresolved.clone(),
         projects: said.projects.clone(),
         ignored: ignored.to_vec(),
+        layer: layer.clone(),
         snapshot: snapshot.as_bytes().to_vec(),
     };
     match files {

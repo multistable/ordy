@@ -3,8 +3,11 @@
 //!
 //! A record is its major, four bytes; the seal of its head, the first 8
 //! bytes of the SHA-256 of the head's bytes; the head's length, eight
-//! bytes; the head; and the snapshot's bytes, to the end, which carry a
-//! seal of their own. The head holds the key that the graph was kept
+//! bytes; the head; the seal of its layer of names, as the head's is made,
+//! its length, eight bytes, and the layer; and the snapshot's bytes, to the
+//! end, which carry a seal of their own. The layer is the names that each
+//! file's lookups asked, as the graph keeps them as bytes, and is checked
+//! against its seal where it is read, not where the record is. The head holds the key that the graph was kept
 //! under, when the keeping run began, the table of each path whose bytes
 //! linking read, with the content id of those bytes and the stamp that the
 //! tree gave the path before they were read, in the order of the paths;
@@ -28,8 +31,10 @@ use ports::{Ignoring, Reading, Stamp, StatedRoot};
 use crate::build::link::IgnoredAt;
 use crate::build::read::Stated;
 
-/// The major of the records that this build writes and reads.
-const MAJOR: u32 = 4;
+/// The major of the records that this build writes and reads: a record of
+/// major 4, which keeps no layer of names, is no record, and the run that
+/// meets one links its tree anew, once.
+const MAJOR: u32 = 5;
 
 /// Where the head starts: after the major, the seal and the head's length.
 const HEAD: usize = 4 + 8 + 8;
@@ -43,6 +48,54 @@ pub(crate) struct Row {
     pub(crate) content: [u8; 32],
     /// Its stamp, taken before its bytes were read.
     pub(crate) stamp: Option<Stamp>,
+}
+
+/// The names that each file's lookups asked, kept beside a graph as the
+/// graph writes them as bytes, with their seal: what a change's candidates
+/// are read from. A layer that holds no bytes keeps no names.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Layer {
+    /// The seal of the bytes as they were kept.
+    sealed: [u8; 8],
+    /// The bytes.
+    bytes: Vec<u8>,
+}
+
+impl Layer {
+    /// Returns the layer of `bytes`, sealed.
+    pub(crate) fn of(bytes: Vec<u8>) -> Self {
+        Self {
+            sealed: seal(&[&bytes]),
+            bytes,
+        }
+    }
+
+    /// Returns the layer that `bytes` hold from `start`, its seal, its
+    /// length and its bytes, unchecked, with where it ends; none where they
+    /// end before it does.
+    fn read(bytes: &[u8], start: usize) -> Option<(Self, usize)> {
+        let mut at = Cursor::new(bytes.get(start..)?);
+        let (sealed, length) = (at.array::<8>()?, at.count()?);
+        let from = start.checked_add(16)?;
+        let end = from.checked_add(length)?;
+        let bytes = bytes.get(from..end)?.to_vec();
+        Some((Self { sealed, bytes }, end))
+    }
+
+    /// Returns the names asked that the layer keeps, of a codebase whose
+    /// paths are `paths`, in order: none where its bytes do not hold their
+    /// seal, or are no names asked. Read by the tests alone until a change
+    /// is answered from a base's layer.
+    #[cfg(test)]
+    pub(crate) fn asks<'kept>(
+        &'kept self,
+        paths: &'kept [&'kept str],
+    ) -> Option<graph::Asks<'kept>> {
+        if seal(&[&self.bytes]) != self.sealed {
+            return None;
+        }
+        graph::Asks::read(&self.bytes, paths)
+    }
 }
 
 /// Holds what a run keeps of its graph for the next run of its tree.
@@ -68,6 +121,8 @@ pub(crate) struct Record {
     pub(crate) projects: Vec<Stated>,
     /// Each missing import whose file would stand at an ignored path, with the rule that ignores it, in their order.
     pub(crate) ignored: Vec<IgnoredAt>,
+    /// The names that each file's lookups asked.
+    pub(crate) layer: Layer,
     /// The snapshot's bytes.
     pub(crate) snapshot: Vec<u8>,
 }
@@ -231,8 +286,11 @@ impl Record {
         bytes.u32(MAJOR);
         bytes.extend(&seal(&[&head]));
         bytes.count(head.len());
-        bytes.reserve(head.len() + self.snapshot.len());
+        bytes.reserve(head.len() + self.layer.bytes.len() + self.snapshot.len() + 16);
         bytes.extend(&head);
+        bytes.extend(&self.layer.sealed);
+        bytes.count(self.layer.bytes.len());
+        bytes.extend(&self.layer.bytes);
         bytes.extend(&self.snapshot);
         bytes.into_bytes()
     }
@@ -299,7 +357,8 @@ impl Record {
         if !cursor.ended() {
             return None;
         }
-        let snapshot = bytes.split_off(end);
+        let (layer, layer_end) = Layer::read(&bytes, end)?;
+        let snapshot = bytes.split_off(layer_end);
         Some(Self {
             key,
             begun,
@@ -311,6 +370,7 @@ impl Record {
             unresolved,
             projects,
             ignored,
+            layer,
             snapshot,
         })
     }

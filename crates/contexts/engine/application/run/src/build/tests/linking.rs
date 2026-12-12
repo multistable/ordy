@@ -20,6 +20,7 @@ pub(super) fn profile_of(read: &AsRead, given: &[&str]) -> Result<Profile, graph
         found,
         statements,
         ignored: Vec::new(),
+        layer: crate::build::Layer::default(),
     };
     Ok(profiled(&snapshot, &said, &linked, Revision::Working))
 }

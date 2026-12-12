@@ -14,7 +14,7 @@ use ports::{
 use super::asked::Asked;
 use super::contracts::contracts;
 use super::port::Engine;
-use crate::build::{self, AsRead, Here, IgnoredAt, Linked, NotRead, Said, Threads};
+use crate::build::{self, AsRead, Here, IgnoredAt, Layer, Linked, NotRead, Said, Threads};
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::impact::{Asking, Impacted, Unimpacted};
@@ -192,11 +192,17 @@ fn frozen(
     let ignored = ignored.collect();
     let statements = builder.statements();
     let unresolved = builder.unresolved_calls();
+    let mut paths = files;
+    paths.sort_unstable();
+    paths.dedup();
+    // A codebase whose names asked the bytes do not count keeps none, and a change against it is linked whole.
+    let layer = builder.asks_written(&paths).map_or_default(Layer::of);
     let snapshot = opened(builder).map_err(|refused| unbuilt(folder, &refused))?;
     let linked = Linked {
         found,
         statements,
         ignored,
+        layer,
     };
     Ok((snapshot, read.said(unresolved), linked))
 }
@@ -354,6 +360,7 @@ where
                     found,
                     statements: taken.statements,
                     ignored: taken.ignored,
+                    layer: taken.layer,
                 };
                 return Ok((taken.snapshot, said, linked));
             }
@@ -375,7 +382,12 @@ where
         let (snapshot, said, linked) = frozen(folder, &read, given, &|path| tree.ignored(path))?;
         if let Some(here) = &here {
             // What the write did changes no answer, as for the cache of the facts.
-            let built = (&linked.statements, linked.ignored.as_slice(), &snapshot);
+            let built = (
+                &linked.statements,
+                linked.ignored.as_slice(),
+                &linked.layer,
+                &snapshot,
+            );
             let _ = build::keep(&outside.caches, here, (&read, &said), built);
         }
         Ok((snapshot, said, linked))

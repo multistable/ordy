@@ -26,6 +26,19 @@ impl Builder {
         self.asks.insert((path.into(), name.into(), by));
     }
 
+    /// Returns the bytes that keep each dotted name that a file asked, as
+    /// [`Asks::written`](crate::Asks::written) writes them, of a codebase
+    /// whose paths are `paths`, in order: none where a file that asked is
+    /// not among them, or the asks are more than the bytes count.
+    #[must_use]
+    pub fn asks_written(&self, paths: &[&str]) -> Option<Vec<u8>> {
+        let asked = self
+            .asks
+            .iter()
+            .map(|(path, name, by)| (&**path, &**name, *by));
+        crate::Asks::written(asked, paths)
+    }
+
     /// Returns each dotted name that a file asked, by the file's path,
     /// with how, each once, in the order of the paths, then the names.
     #[must_use]

@@ -8,7 +8,7 @@ use graph::{
 
 use ports::{Ignoring, Reading};
 
-use super::kept::LAZY;
+use super::kept::{LAZY, Layer};
 use super::read::{AsRead, Stated};
 
 /// Holds what linking found beyond the graph's content: the roots found, and what the statements name outside the codebase, counted by statement.
@@ -21,6 +21,8 @@ pub(crate) struct Linked {
     /// Each missing import whose file would stand at a path that the
     /// repository's own ignore rules ignore, with the rule that ignores it.
     pub(crate) ignored: Vec<IgnoredAt>,
+    /// The names that each file's lookups asked, kept as bytes.
+    pub(crate) layer: Layer,
 }
 
 /// A missing import whose file would stand at a path that the
