@@ -62,6 +62,22 @@ pub(crate) enum Whole {
     Refused,
 }
 
+impl Whole {
+    /// Returns the word of why the head is linked whole, as a count of the
+    /// heads that a run had says it.
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Self::NoLayer => "no layer",
+            Self::Links => "links",
+            Self::Projects => "projects",
+            Self::Roots => "roots",
+            Self::Rules => "rules",
+            Self::Unread => "unread",
+            Self::Refused => "refused",
+        }
+    }
+}
+
 /// Returns the head's graph written from `base`: the head the tree `tree`,
 /// listed as `listed`, the change from the base `changes`, its files read
 /// by `parser`, from `cache` where it keeps them, on `threads`, under the

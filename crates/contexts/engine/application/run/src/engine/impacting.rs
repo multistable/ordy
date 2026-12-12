@@ -131,8 +131,10 @@ where
     /// Returns the graph of the head `tree`, whose entries are `entries`,
     /// read through their links as `through`: the one kept, where the last
     /// run kept it; else written from its one base of `bases`, where the
-    /// head is a revision that `asked` names and has one merge base, and
-    /// the base's layer of names answers the change; else linked whole.
+    /// head is a revision that `asked` names and has one merge base, the
+    /// base's layer of names answers the change and the engine does not
+    /// link every head whole; else linked whole. Each head is counted as it
+    /// was had.
     ///
     /// # Errors
     ///
@@ -146,7 +148,12 @@ where
         bases: &[BaseBuilt<<W::History as Revisions>::Tree>],
     ) -> Result<(Snapshot, Said, Linked), Unanswered> {
         let roots = asked.roots();
+        if self.heads_whole() {
+            self.had("linked whole");
+            return self.built_through(folder, tree, (entries, through), roots);
+        }
         let ([(at_base, (snapshot, said, linked))], Some(_)) = (bases, asked.revision()) else {
+            self.had("not one base");
             return self.built_through(folder, tree, (entries, through), roots);
         };
         let Ok(changes) = tree.changed_since(at_base) else {

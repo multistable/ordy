@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The head of a range written from its base: what the change of a revision against its one merge base owes, the head written from the base's graph where the base's layer of names answers the change, is what it owes with the head linked whole, asked of the working tree that holds the same files; and where the layer does not answer, the head is linked whole.
 
-use ports::MemoryProjects;
+use std::collections::BTreeMap;
+
+use ports::{MemoryProjects, MemoryRevisions, MemoryTree, Revision, TreePath};
 
 use super::{Files, SHOP, owed, with, without};
-use crate::check::tests::{FOLDER, engine, history};
+use crate::check::tests::{Checking, FOLDER, commit, engine, engine_of, history, tree};
 use crate::engine::{Asked, Engine, written_heads};
 use crate::impact::Asking;
 
-/// Returns the tests that the change of `base` into `head` owes, each with
-/// why, asked of the head's commit, `c2`, against its merge base, and of
-/// the working tree holding `head`, with how many heads were written from
-/// their base for each.
-fn both(
-    base: &Files<'_>,
-    head: &Files<'_>,
-    projects: MemoryProjects,
-) -> [(Vec<(String, String)>, usize); 2] {
-    let engine = engine(head, history(base, head), projects);
+/// Returns the tests that `engine`'s change owes, each with why, asked of
+/// the head's commit, `c2`, against its merge base, and of the working tree
+/// holding the head, with how many heads were written from their base for
+/// each.
+fn both(engine: &Checking) -> [(Vec<(String, String)>, usize); 2] {
     let _ = written_heads();
     let at = |asked: Asked| {
         let impacted = engine.impact(&asked, &Asking::of(None, None)).unwrap();
@@ -84,7 +81,8 @@ fn a_range_owes_from_the_head_written_from_its_base_what_it_owes_with_the_head_l
             SHOP.to_vec()
         };
 
-        let [(fixed, written), (standing, linked)] = both(&base, head, MemoryProjects::new());
+        let engine = engine(head, history(&base, head), MemoryProjects::new());
+        let [(fixed, written), (standing, linked)] = both(&engine);
 
         assert_eq!(fixed, standing, "change {at}");
         assert_eq!((written, linked), (1, 0), "change {at}");
@@ -106,8 +104,128 @@ fn a_range_that_moves_a_projects_file_is_answered_with_the_head_linked_whole() {
         "pyproject.toml",
         "[project]\nname = \"shop\"\nversion = \"2\"\n",
     );
-    let [(fixed, written), (standing, linked)] = both(&base, &head, MemoryProjects::new());
+    let engine = engine(&head, history(&base, &head), MemoryProjects::new());
+    let [(fixed, written), (standing, linked)] = both(&engine);
 
     assert_eq!(fixed, standing);
     assert_eq!((written, linked), (0, 0));
+    assert_eq!(
+        engine.heads_had(),
+        BTreeMap::from([("not one base", 1), ("projects", 1)])
+    );
+}
+
+/// An engine that links every head whole writes none from its base, owes what one that writes them owes, and counts each head as linked whole.
+///
+/// Scenario: over `shop`, `rates.py` edited, asked of the head's commit against its merge base by an engine that writes heads and by one alike that links every head whole.
+///
+/// Expected behavior:
+/// - both owe the same tests, each for the same reason;
+/// - the first writes the head from its base and counts it `written`; the second writes none and counts it `linked whole`.
+#[test]
+fn an_engine_that_links_every_head_whole_writes_none_and_owes_the_same() {
+    let head = with(&SHOP, "shop/rates.py", "RATE = 2\n");
+    let writing = engine(&head, history(&SHOP, &head), MemoryProjects::new());
+    let linking = engine(&head, history(&SHOP, &head), MemoryProjects::new()).linking_heads_whole();
+    let [(from_base, written), _] = both(&writing);
+    let [(whole, none), _] = both(&linking);
+
+    assert_eq!(from_base, whole);
+    assert_eq!((written, none), (1, 0));
+    assert_eq!(writing.heads_had()["written"], 1);
+    assert_eq!(linking.heads_had(), BTreeMap::from([("linked whole", 2)]));
+}
+
+/// A head written from its base is never kept: asked again, it is written again.
+///
+/// Scenario: over `shop`, `rates.py` edited, the head's commit asked twice against its merge base of one engine.
+///
+/// Expected behavior:
+/// - the head is written from its base each time, and never taken as kept.
+#[test]
+fn a_head_written_from_its_base_is_never_kept() {
+    let head = with(&SHOP, "shop/rates.py", "RATE = 2\n");
+    let engine = engine(&head, history(&SHOP, &head), MemoryProjects::new());
+    let _ = written_heads();
+    let asked = Asked::at(FOLDER).at_revision("c2");
+    for _ in 0..2 {
+        engine.impact(&asked, &Asking::of(None, None)).unwrap();
+    }
+
+    assert_eq!(written_heads(), 2);
+    assert_eq!(engine.heads_had(), BTreeMap::from([("written", 2)]));
+}
+
+/// Returns the engine over `shop` whose base, its commit `c1`, holds `base`, and whose head, its commit `c2` and the working tree, holds `head`; each with a link at `shop/alias.py` to `rates.py`.
+fn linked(base: &Files<'_>, head: &Files<'_>) -> Checking {
+    let link = |tree: MemoryTree| {
+        tree.with_link(TreePath::new("shop/alias.py").unwrap(), "rates.py")
+            .unwrap()
+    };
+    let history = MemoryRevisions::new()
+        .with("c1", link(commit("c1", base)))
+        .with_parents("c2", link(commit("c2", head)), &["c1"])
+        .named("HEAD", "c2")
+        .named("origin/main", "c1")
+        .with_default("origin/main");
+    engine_of(
+        link(tree(Revision::Working, head)),
+        history,
+        MemoryProjects::new(),
+    )
+}
+
+/// A range whose change touches a file that a path through a link reads is answered with the head linked whole; one whose change touches no link is written from its base.
+///
+/// Scenario: `shop` with a link at `shop/alias.py` to `rates.py` on both sides; one change edits `rates.py`, read through the link, and another edits `tests/test_alone.py`. Each is asked of the head's commit against its merge base and of the working tree holding the same files.
+///
+/// Expected behavior:
+/// - each change owes, asked of the commit, the tests that it owes asked of the working tree;
+/// - the first head is linked whole, counted `links`; the second is written from its base.
+#[test]
+fn a_range_that_touches_a_file_read_through_a_link_is_answered_with_the_head_linked_whole() {
+    let through = linked(&SHOP, &with(&SHOP, "shop/rates.py", "RATE = 2\n"));
+    let beside = linked(
+        &SHOP,
+        &with(
+            &SHOP,
+            "tests/test_alone.py",
+            "def test_two():\n    assert 2\n",
+        ),
+    );
+    let [(fixed, written), (standing, _)] = both(&through);
+    let [(fixed_beside, written_beside), (standing_beside, _)] = both(&beside);
+
+    assert_eq!(fixed, standing);
+    assert_eq!(fixed_beside, standing_beside);
+    assert_eq!((written, written_beside), (0, 1));
+    assert_eq!(through.heads_had()["links"], 1);
+}
+
+/// A range whose head and base have several merge bases is answered with the head linked whole.
+///
+/// Scenario: over `shop`, `c2` edits `rates.py` and `c3` edits `orders.py`, each from `c1`; `c4` merges `c2` and `c3`, and `c5` merges `c3` and `c2`. The change of `c4` is asked against `c5`, whose merge bases are `c2` and `c3`.
+///
+/// Expected behavior:
+/// - no head is written from a base, and the head is counted `not one base`.
+#[test]
+fn a_range_with_several_merge_bases_is_answered_with_the_head_linked_whole() {
+    let rates = with(&SHOP, "shop/rates.py", "RATE = 2\n");
+    let orders = with(&SHOP, "shop/orders.py", "import shop.rates\nTAX = 1\n");
+    let both_sides = with(&rates, "shop/orders.py", "import shop.rates\nTAX = 1\n");
+    let history = MemoryRevisions::new()
+        .with("c1", commit("c1", &SHOP))
+        .with_parents("c2", commit("c2", &rates), &["c1"])
+        .with_parents("c3", commit("c3", &orders), &["c1"])
+        .with_parents("c4", commit("c4", &both_sides), &["c2", "c3"])
+        .with_parents("c5", commit("c5", &both_sides), &["c3", "c2"])
+        .named("HEAD", "c4")
+        .with_default("c5");
+    let engine = engine(&both_sides, history, MemoryProjects::new());
+    let _ = written_heads();
+    let asked = Asked::at(FOLDER).at_revision("c4");
+    let _ = engine.impact(&asked, &Asking::of(Some("c5"), None));
+
+    assert_eq!(written_heads(), 0);
+    assert_eq!(engine.heads_had(), BTreeMap::from([("not one base", 1)]));
 }
