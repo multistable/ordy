@@ -11,6 +11,7 @@ mod asked;
 mod building;
 mod contracts;
 mod frozen;
+mod heads;
 mod impacting;
 mod judging;
 mod memory;
@@ -21,8 +22,8 @@ mod tests;
 
 pub use crate::question::Unanswered;
 pub use asked::Asked;
-#[cfg(test)]
-pub(crate) use building::written_heads;
 pub use building::{Building, NoRecordings, Outside};
+#[cfg(test)]
+pub(crate) use heads::written_heads;
 pub use memory::InMemory;
 pub use port::Engine;
