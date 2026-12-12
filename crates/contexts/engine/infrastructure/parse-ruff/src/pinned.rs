@@ -6,7 +6,7 @@
 //!
 //! The inputs are the crate's own sources (the three goldens and the
 //! benchmark's sample), the cases below, each written to give a part of the
-//! facts, the last three a folded string of each form, anchor and scope,
+//! facts, the last ones a folded string of each form, anchor and scope,
 //! statements at the bound of depth that hold each weight above zero
 //! that `src/syntax/weight.rs` states, and texts drawn from a fixed seed, each
 //! two to five cases joined, some of them inside a class. A weight of zero, and
@@ -35,7 +35,7 @@ use facts::seal;
 use crate::extract::{EXTRACTOR, PINNED, extract};
 
 /// The cases: each a text written to give a part of the facts.
-const CASES: [&str; 28] = [
+const CASES: [&str; 29] = [
     "import os.path\nimport a.b as c\nfrom x import y\nfrom x import y as z\nfrom . import w\nfrom ..p import *\nlazy import heavy\nos.path.join(p)\nc.d.e\n",
     "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import typed\n",
     "try:\n    import t1\nexcept (ImportError, errors.Bad):\n    import t2\nelse:\n    import t3\nfinally:\n    import t4\n",
@@ -64,6 +64,7 @@ const CASES: [&str; 28] = [
     "X = \"outer.a\"\ndef f():\n    X = \"inner.b\"\n    return f\"{X}.c\"\nclass C:\n    Y = \"c.y\"\n    Z = f\"{Y}.z\" + \"\" + f\"{X}.d\"\n",
     "import importlib, pkgutil, pkg\nfrom unittest import mock\npkgutil.walk_packages(pkg.__path__, pkg.__name__ + \".\")\npkgutil.iter_modules(pkg.__path__)\ndef load(kind):\n    importlib.import_module(f\"pkg.{kind}\")\n    __import__(kind, fromlist=[\"x\"])\n    return importlib.util.find_spec(\"helpers\")\n@mock.patch(\"pkg.a.b\")\ndef test(m):\n    pass\n",
     "import importlib, pkgutil\nimportlib.__import__(\"helpers\")\n__import__(\"base\", globals(), locals(), [\"x\"], 2)\n__import__(\"base\", globals(), level=lvl)\npkgutil.walk_packages(None)\n",
+    "import importlib, pkgutil, pkg.sub\nfrom unittest.mock import patch\nNAMES = (\"pkg.a\", \"pkg.b\")\nfor name in NAMES:\n    importlib.import_module(f\"{name}.{kind}\")\nfor info in pkgutil.walk_packages(pkg.sub.__path__, pkg.sub.__name__ + \".\"):\n    importlib.import_module(info.name)\npatch.dict(\"pkg.conf.S\", {})\nmonkeypatch.setattr(\"pkg.c.x\", 1)\ndef resolve_name(n):\n    pass\nresolve_name(\"pkg.d:e\")\nx = \".\".join((\"pkg\", *rest))\nfrom helpers import import_module\nimport_module(\"pkg.f\")\n",
 ];
 
 /// The seed of the drawn texts, and how many it draws.

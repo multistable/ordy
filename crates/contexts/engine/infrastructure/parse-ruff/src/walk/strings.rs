@@ -30,7 +30,7 @@ use facts::{Anchor, Call, Chain, Folded, Literal, Values};
 use ruff_python_ast::{Expr, ExprCall, ExprStringLiteral};
 
 use super::statements::Walk;
-use crate::folded::{Start, callee, given};
+use crate::folded::{Argued, Start, callee, written};
 
 /// A thing that the facts keep once in each innermost enclosure: its text
 /// and that enclosure.
@@ -157,28 +157,24 @@ impl Walk<'_> {
         if self.folds.is_empty() {
             return;
         }
-        let Some((anchor, value)) = self
-            .folds
-            .of(expression)
-            .map(|(anchor, value)| (anchor, value.clone()))
-        else {
+        let values = self.folds.of(expression).to_vec();
+        if values.is_empty() {
             return;
-        };
+        }
         let within = self.stands();
-        let folded = Folded {
-            // An import is named, until the walk ends, by where its name
-            // starts (`anchor_imports`).
-            start: anchor.map(|anchor| match anchor {
-                Start::Module => Anchor::Module,
-                Start::Package => Anchor::Package,
-                Start::Imported(at) => Anchor::Imported(at),
-            }),
-            value,
-            place: self.lines.place(start),
-            within,
-        };
-        if self.kept_folded.first_folded(&folded, &self.found.folded) {
-            self.found.folded.push(folded);
+        let place = self.lines.place(start);
+        for (_, (anchor, value)) in values {
+            let folded = Folded {
+                // An import is named, until the walk ends, by where its name
+                // starts (`anchor_imports`).
+                start: anchor.map(anchored),
+                value,
+                place,
+                within,
+            };
+            if self.kept_folded.first_folded(&folded, &self.found.folded) {
+                self.found.folded.push(folded);
+            }
         }
     }
 
@@ -203,6 +199,16 @@ impl Walk<'_> {
     }
 }
 
+/// Returns the anchor of the facts that `start` names: an import by where
+/// its name starts, until the walk ends (`anchor_imports`).
+const fn anchored(start: Start) -> Anchor {
+    match start {
+        Start::Module => Anchor::Module,
+        Start::Package => Anchor::Package,
+        Start::Imported(at) => Anchor::Imported(at),
+    }
+}
+
 /// Returns any string, the value of an argument not worked out.
 fn any_string() -> Values {
     Values::Open {
@@ -212,37 +218,36 @@ fn any_string() -> Values {
 }
 
 impl Walk<'_> {
-    /// Keeps `call` where it imports, lists or runs modules by their names.
+    /// Keeps `call` where it imports, lists or runs modules by their names,
+    /// once for each value of its argument that names them.
     pub(super) fn keep_call(&mut self, call: &ExprCall) {
-        let Some((callee, written)) = callee(call) else {
+        let Some(called) = callee(call) else {
             return;
         };
-        let folded = given(call, callee)
-            .expression()
-            .and_then(|argument| self.folds.of_argument(argument));
-        let (start, value) = folded.map_or_else(
-            || (None, any_string()),
-            |(start, value)| (start, value.clone()),
-        );
+        let values = match self.folds.of_call(call) {
+            Argued::Refused => return,
+            Argued::Values(values) => values.to_vec(),
+            Argued::Unread => vec![(None, any_string())],
+        };
         // The call ends with its arguments' closing bracket.
         let end = call.arguments.range.end().to_usize();
         let last = self.lines.place(end.saturating_sub(1)).line;
         let within = self.stands();
-        self.found.calls.push(Call {
-            callee,
-            called: written,
-            // An import is named, until the walk ends, by where its name
-            // starts (`anchor_calls`).
-            start: start.map(|start| match start {
-                Start::Module => Anchor::Module,
-                Start::Package => Anchor::Package,
-                Start::Imported(at) => Anchor::Imported(at),
-            }),
-            value,
-            place: self.lines.place(call.range_start.to_usize()),
-            last,
-            within,
-        });
+        let place = self.lines.place(call.range_start.to_usize());
+        let written = written(call);
+        for (start, value) in values {
+            self.found.calls.push(Call {
+                callee: called.callee,
+                called: written.clone(),
+                // An import is named, until the walk ends, by where its name
+                // starts (`anchor_calls`).
+                start: start.map(anchored),
+                value,
+                place,
+                last,
+                within,
+            });
+        }
     }
 
     /// Names the import of each call's anchor by its index among the facts'

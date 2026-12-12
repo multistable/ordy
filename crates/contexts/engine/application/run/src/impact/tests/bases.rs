@@ -8,7 +8,7 @@ use ports::{MemoryProjects, MemoryRevisions, MemoryTree, Place, Revision};
 use super::{Files, SHOP, owed, these, with};
 use crate::check::tests::{FOLDER, commit, engine, engine_of, history, tree};
 use crate::engine::{Asked, Engine};
-use crate::impact::{Ground, Impacted};
+use crate::impact::{Asking, Ground, Impacted, Unrecorded};
 
 /// With no `--at` the head is the working tree over `HEAD`'s commit, and with `--at` a revision's files alone; the base is each merge base, never the revision named.
 ///
@@ -29,11 +29,13 @@ fn the_head_is_the_working_tree_or_a_revision_and_the_base_a_merge_base() {
     let engine = engine(&working, history(&SHOP, &edited), MemoryProjects::new());
     let here = || Asked::at(FOLDER);
 
-    let standing = engine.impact(&here(), None, None).unwrap();
+    let standing = engine.impact(&here(), &Asking::of(None, None)).unwrap();
     let fixed = engine
-        .impact(&here().at_revision("c2"), None, None)
+        .impact(&here().at_revision("c2"), &Asking::of(None, None))
         .unwrap();
-    let since = engine.impact(&here(), Some("c2"), None).unwrap();
+    let since = engine
+        .impact(&here(), &Asking::of(Some("c2"), None))
+        .unwrap();
 
     let orders = ("tests/test_orders.py", "2 shop/rates.py");
     let alone = ("tests/test_alone.py", "changed");
@@ -65,7 +67,7 @@ fn crossed(first: &Files<'_>, second: &Files<'_>, head: &Files<'_>) -> Impacted 
         .named("origin/main", "c5")
         .with_default("origin/main");
     engine(head, history, MemoryProjects::new())
-        .impact(&Asked::at(FOLDER), None, None)
+        .impact(&Asked::at(FOLDER), &Asking::of(None, None))
         .unwrap()
 }
 
@@ -112,7 +114,7 @@ fn with_several_merge_bases_a_test_shows_the_first_of_its_reasons() {
 /// Scenario: a criss-cross whose merge bases are `c2`, which holds `shop/rates.py` as the head does, in a text that the grammar refuses, and `c3`, which holds it as `c1` did; the head holds `c2`'s file.
 ///
 /// Expected behavior:
-/// - the answer holds the ground of no recording and that of a file not read whole, naming `rates.py`, which the change touches against `c3` alone.
+/// - the answer holds the ground of a file not read whole, naming `rates.py`, which the change touches against `c3` alone, and that of no recording.
 #[test]
 fn with_several_merge_bases_a_file_not_read_whole_is_a_ground_where_any_base_differs() {
     let broken = with(&SHOP, "shop/rates.py", "def (\n");
@@ -122,7 +124,10 @@ fn with_several_merge_bases_a_file_not_read_whole_is_a_ground_where_any_base_dif
     let unparsed = Ground::Unparsed {
         files: vec!["shop/rates.py".to_owned()],
     };
-    assert_eq!(impacted.grounds, [Ground::Unrecorded, unparsed]);
+    assert_eq!(
+        impacted.grounds,
+        [unparsed, Ground::Unrecorded(Unrecorded::NotGiven)]
+    );
 }
 
 /// Returns `held` standing at a place, where a run keeps its graph.
@@ -157,7 +162,7 @@ fn a_file_whose_kept_content_id_is_the_head_s_is_read_no_more() {
         engine_of(working, history.clone(), MemoryProjects::new())
     };
     let ask = |engine: &dyn Engine, base: &str| {
-        let answer = engine.impact(&Asked::at(FOLDER), Some(base), None);
+        let answer = engine.impact(&Asked::at(FOLDER), &Asking::of(Some(base), None));
         answer.unwrap().tests
     };
 

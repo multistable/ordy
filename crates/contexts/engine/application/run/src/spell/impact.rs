@@ -1,39 +1,78 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The spelling of the tests that a change can reach: the engine's answer, as the published result of `impact`, each ground and each test with its sentence (section 3 of `docs/spec/impact.md`).
+//! The spelling of the tests that a change owes: the engine's answer, as the published result of `impact` and as a decision's record, each ground and each test with its sentence (section 3 of `docs/spec/impact.md`).
 
 use formats::{
-    Ground, GroundBy, PROGRAM, Pull, Reachable, ReachableBy, Refusal, Shown, Suite, echo,
+    Decided, Decision, Ground, GroundBy, Link, PROGRAM, Pull, Reachable, ReachableBy, Refusal,
+    Shown, Suite, Tested, TestedBy, Unnarrowed, echo,
 };
 
 use super::native::base;
 use super::question::{edge, hop};
 use super::refused::Refused;
 use crate::engine::{Asked, Engine};
-use crate::impact::{self, End, Impacted, Owed, Owing, Unimpacted};
+use crate::impact::{self, Asking, End, Impacted, Owed, Owing, Unimpacted, Unrecorded};
 use crate::question::Sure;
 
 /// The option that names the one test asked about.
 const TEST: &str = "--test";
 
-/// What a ground of no recording says.
-const UNRECORDED: &str = "No recording of a run of the suite is read, so what a test uses besides the modules that it loads, such as a data file that it opens, is not known.";
-
 /// What to do of a ground of no recording.
-const RUN_ALL: &str =
-    "Run every test; `tests` and `causes` say which the change can reach, to run first.";
+const RUN_ALL: &str = "Give `--recording` a fresh recording of a whole run of the suite, as the workflow that makes one writes it; until then run every test, `tests` and `causes` saying which the change owes at least, to run first.";
 
 /// What to do of a ground of changed files that are not read whole.
 const MEND: &str = "Mend each file of `paths` so that the whole of it reads as Python: `ordy profile` lists it under `unread`, as not admitted or capped.";
 
-/// What a face is handed of the tests that a change can reach: the result in
-/// the published language, and the file that a next action may ask about.
+/// What to do of a ground that is the answer itself.
+const NOTHING: &str = "Nothing is to mend: run every test.";
+
+/// What a face is handed of the tests that a change owes: the result in the
+/// published language, the files that `--out` writes where they were asked
+/// for, and the file that a next action may ask about.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reaching {
     /// The result.
     pub impact: formats::Impact,
+    /// The decision's record and the tests to run, where they were asked
+    /// for.
+    pub decided: Option<Written>,
     /// The file that pulls the most tests, of the causes that the head holds
     /// and that are no test, where one is.
     pub standing: Option<String>,
+}
+
+/// What `--out` writes: the decision's record, as one line, and the tests to
+/// run, a path on each line: those owed where the decision is narrowed, and
+/// every test of the suite where it is everything.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Written {
+    /// The decision's record, as `decision.json` holds it.
+    pub decision: String,
+    /// The tests to run, as `tests.txt` holds them.
+    pub tests: String,
+}
+
+impl Written {
+    /// Returns what `--out` writes of `impacted`, as the program at
+    /// `version` writes it.
+    fn of(impacted: &Impacted, version: &str) -> Self {
+        let run: Vec<&str> = if impacted.grounds.is_empty() {
+            impacted
+                .tests
+                .iter()
+                .map(|test| test.path.as_str())
+                .collect()
+        } else {
+            impacted.suite.iter().map(String::as_str).collect()
+        };
+        Self {
+            decision: format!("{}\n", decision(impacted, version).line()),
+            tests: run.iter().fold(String::new(), |mut tests, path| {
+                tests.push_str(path);
+                tests.push('\n');
+                tests
+            }),
+        }
+    }
 }
 
 /// Returns `count` as the published language writes a number.
@@ -41,14 +80,51 @@ fn counted(count: usize) -> u64 {
     u64::try_from(count).unwrap_or(u64::MAX)
 }
 
+/// Returns what a ground of no recording says, as `unrecorded` says why.
+fn unrecorded(unrecorded: &Unrecorded) -> String {
+    let why = match unrecorded {
+        Unrecorded::NotGiven => "No recording of a run of the suite is given".to_owned(),
+        Unrecorded::NotRead(said) => format!("The recording given does not read: {}", echo(said)),
+        Unrecorded::Part => "The recording given is of part of the suite".to_owned(),
+        Unrecorded::NoCommit(commit) => format!(
+            "The recording given names `{}` as its commit, which is no full commit id",
+            echo(commit)
+        ),
+        Unrecorded::NoAncestor { commit, base } => format!(
+            "The recording given is of `{}`, which is neither the base `{base}` nor an ancestor of it",
+            echo(commit)
+        ),
+        Unrecorded::Stale { base, hours } => format!(
+            "The base `{base}` was made {hours} hours after the recording's commit, more than the {} that a recording stays fresh",
+            ::impact::FRESH_FOR / 3600
+        ),
+    };
+    format!(
+        "{why}, so what a test uses besides the modules that it loads, such as a data file that it opens, is not known."
+    )
+}
+
 /// Returns `ground` in the published language.
 fn ground(ground: &impact::Ground) -> Ground {
+    let some = |paths: &[String], one: &str, many: &str| match paths.len() {
+        1 => one.replace("{}", &paths.join("")),
+        count => many.replace("{}", &count.to_string()),
+    };
     match ground {
-        impact::Ground::Unrecorded => Ground {
-            by: GroundBy::Unrecorded,
-            says: UNRECORDED.to_owned(),
-            fix: RUN_ALL.to_owned(),
-        },
+        impact::Ground::Input { paths } => {
+            let files: Vec<String> = paths.iter().map(|(path, _)| path.clone()).collect();
+            let groups: std::collections::BTreeSet<&str> = paths.iter().map(|(_, group)| *group).collect();
+            let groups: Vec<&str> = groups.into_iter().collect();
+            Ground {
+                says: format!(
+                    "{} of the default inputs, `{}`, which every test may depend on.",
+                    some(&files, "The change touches `{}`, one", "The change touches {} paths"),
+                    groups.join("`, `")
+                ),
+                by: GroundBy::Input(Shown::of(files)),
+                fix: NOTHING.to_owned(),
+            }
+        }
         impact::Ground::Unparsed { files } => Ground {
             by: GroundBy::Unparsed(Shown::of(files.clone())),
             says: match files.len() {
@@ -56,6 +132,26 @@ fn ground(ground: &impact::Ground) -> Ground {
                 many => format!("The change touches {many} files that are not read whole, so what they load is not known."),
             },
             fix: MEND.to_owned(),
+        },
+        impact::Ground::Unread { paths } => Ground {
+            by: GroundBy::Unread(Shown::of(paths.clone())),
+            says: some(paths, "Nothing says which tests use `{}`, which the change touches.", "Nothing says which tests use {} paths that the change touches."),
+            fix: "Record the suite again, so that the recording shows who uses each path of `paths`.".to_owned(),
+        },
+        impact::Ground::Recorded { paths } => Ground {
+            by: GroundBy::Recorded(Shown::of(paths.clone())),
+            says: some(paths, "The run as a whole used `{}`, which the change touches, so every test may.", "The run as a whole used {} paths that the change touches, so every test may."),
+            fix: NOTHING.to_owned(),
+        },
+        impact::Ground::Ceiling => Ground {
+            by: GroundBy::Ceiling,
+            says: "The change owes more than half of the suite.".to_owned(),
+            fix: "Read `causes`: the file that pulls the most tests is where the change reaches widest.".to_owned(),
+        },
+        impact::Ground::Unrecorded(why) => Ground {
+            by: GroundBy::Unrecorded,
+            says: unrecorded(why),
+            fix: RUN_ALL.to_owned(),
         },
     }
 }
@@ -83,6 +179,9 @@ fn reaches(path: &str, sure: Sure, end: &End, hops: usize) -> String {
         (End::LoadsAny(end), _) => {
             format!("`{path}` {reaches} `{end}`, which is not read whole, so it may load any file.")
         }
+        (End::Listed(end), _) => {
+            format!("`{path}` {reaches} a list of `{end}`, whose entries the change touches.")
+        }
         (End::UnresolvedCall { called, line, .. }, 0) => format!(
             "`{path}` calls `{called}` on line {line} with a module's name that is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines would say what it loads."
         ),
@@ -99,9 +198,21 @@ fn reaches(path: &str, sure: Sure, end: &End, hops: usize) -> String {
     }
 }
 
+/// Returns a link of a chain in the published language.
+fn link(link: &impact::Link) -> Link {
+    match link {
+        impact::Link::Edge(edge) => Link::Edge(hop(edge)),
+        impact::Link::Recorded { file, uses } => Link::Recorded {
+            file: file.clone(),
+            imports: uses.clone(),
+        },
+    }
+}
+
 /// Returns `test` in the published language, with `chain` where it was asked
 /// about.
-fn test(test: &Owed, chain: Option<&[crate::question::Hop]>) -> Reachable {
+fn test(test: &Owed, chain: Option<&[impact::Link]>) -> Reachable {
+    let chain = || chain.map(|chain| chain.iter().map(link).collect());
     let (by, says) = match &test.why {
         Owing::Changed => (
             ReachableBy::Changed,
@@ -112,9 +223,28 @@ fn test(test: &Owed, chain: Option<&[crate::question::Hop]>) -> Reachable {
                 certainty: edge(*sure),
                 start: end.path().to_owned(),
                 hops: counted(*hops),
-                chain: chain.map(|chain| chain.iter().map(hop).collect()),
+                chain: chain(),
             },
             reaches(&test.path, *sure, end, *hops),
+        ),
+        Owing::Recorded { sure, end, hops } => (
+            ReachableBy::Recorded {
+                certainty: edge(*sure),
+                start: end.path().to_owned(),
+                hops: counted(*hops),
+                chain: chain(),
+            },
+            format!(
+                "{} A recording of a run shows the use.",
+                reaches(&test.path, *sure, end, *hops)
+            ),
+        ),
+        Owing::Unrecorded => (
+            ReachableBy::Unrecorded,
+            format!(
+                "The recording read does not name `{}`, so what it uses is not known.",
+                test.path
+            ),
         ),
     };
     Reachable {
@@ -146,9 +276,17 @@ fn spelled(impacted: &Impacted, version: &str) -> formats::Impact {
         commit: impacted.commit.clone(),
         working: impacted.working,
         base: base(&impacted.base),
+        recording: impacted
+            .recording
+            .as_ref()
+            .map(|read| formats::RecordingRead {
+                name: read.name.clone(),
+                commit: read.commit.clone(),
+                unmodelled: read.unmodelled.map(counted),
+            }),
         grounds: impacted.grounds.iter().map(ground).collect(),
         suite: Suite {
-            total: counted(impacted.suite),
+            total: counted(impacted.suite.len()),
             owed: counted(impacted.tests.len()),
         },
         tests: Shown::of(tests(impacted)),
@@ -163,6 +301,63 @@ fn spelled(impacted: &Impacted, version: &str) -> formats::Impact {
                 .collect(),
         ),
         untested: Shown::of(impacted.untested.clone()),
+    }
+}
+
+/// Returns `impacted` as a decision's record, as the program at `version`
+/// writes it: narrowed, each test owed with its chain, where it gives no
+/// ground; else everything, each ground with its paths, and the tests owed
+/// at least.
+fn decision(impacted: &Impacted, version: &str) -> Decision {
+    let tested = |owed: &Owed| {
+        let Reachable { path, by, says } = test(owed, owed.chain.as_deref());
+        let (by, chain) = match by {
+            ReachableBy::Changed => (TestedBy::Changed, None),
+            ReachableBy::Reached { chain, .. } => (TestedBy::Reached, chain),
+            ReachableBy::Recorded { chain, .. } => (TestedBy::Recorded, chain),
+            ReachableBy::Unrecorded => (TestedBy::Unrecorded, None),
+        };
+        Tested {
+            path,
+            by,
+            says,
+            chain,
+        }
+    };
+    let tests: Vec<Tested> = impacted.tests.iter().map(tested).collect();
+    let decided = if impacted.grounds.is_empty() {
+        Decided::Narrowed(tests)
+    } else {
+        let grounds = impacted.grounds.iter().map(|given| {
+            let Ground { by, says, .. } = ground(given);
+            let paths = match given {
+                impact::Ground::Input { paths } => {
+                    paths.iter().map(|(path, _)| path.clone()).collect()
+                }
+                impact::Ground::Unparsed { files: paths }
+                | impact::Ground::Unread { paths }
+                | impact::Ground::Recorded { paths } => paths.clone(),
+                impact::Ground::Ceiling | impact::Ground::Unrecorded(_) => Vec::new(),
+            };
+            Unnarrowed {
+                by: by.parts().0,
+                says,
+                paths,
+            }
+        });
+        Decided::Everything {
+            grounds: grounds.collect(),
+            at_least: Some(tests),
+        }
+    };
+    Decision {
+        producer: format!("{PROGRAM} {version}"),
+        base: impacted.base.commits.first().cloned().unwrap_or_default(),
+        commit: impacted.commit.clone(),
+        working: impacted.working,
+        changed: impacted.changed.clone(),
+        recording: impacted.recording.as_ref().map(|read| read.name.clone()),
+        decided,
     }
 }
 
@@ -185,10 +380,11 @@ fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
 }
 
 /// Returns what `engine` answers of which tests the change that `asked`
-/// names can reach, against the base that `base` names, or the default
-/// branch of the history's remote, as the program at `version` writes it;
-/// and with the chain of the test at the path that `test` writes, where it
-/// is given (`docs/spec/impact.md`).
+/// names owes, against the base that `asking` names, or the default branch
+/// of the history's remote, as the program at `version` writes it: with
+/// what the recording that it names shows, with the chain of the test at the
+/// path that it writes, where it gives one, and, where it asks for chains,
+/// the decision's record and the list of tests to run (`docs/spec/impact.md`).
 ///
 /// # Errors
 ///
@@ -199,14 +395,14 @@ fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
 pub fn impact(
     engine: &dyn Engine,
     asked: &Asked,
-    base: Option<&str>,
-    test: Option<&str>,
+    asking: &Asking<'_>,
     version: &str,
 ) -> Result<Reaching, Box<Refused>> {
     engine
-        .impact(asked, base, test)
+        .impact(asked, asking)
         .map(|impacted| Reaching {
             impact: spelled(&impacted, version),
+            decided: asking.chained.then(|| Written::of(&impacted, version)),
             standing: impacted.standing,
         })
         .map_err(|unimpacted| Box::new(refused(asked.folder(), unimpacted)))

@@ -42,13 +42,14 @@ fn more(rendering: &mut String, part: &Value) -> Option<()> {
     Some(())
 }
 
-/// Writes each ground on which the decision is everything, with its fix.
+/// Writes the decision, and each ground on which it is everything, with its fix.
 fn grounds(rendering: &mut String, result: &Value) -> Option<()> {
-    let _ = writeln!(
-        rendering,
-        "{}: every test is to run",
-        text(result, "decision")?
-    );
+    let decision = text(result, "decision")?;
+    let run = match decision.as_str() {
+        "narrowed" => "the tests owed are to run",
+        _ => "every test is to run",
+    };
+    let _ = writeln!(rendering, "{decision}: {run}");
     for ground in items(result, "grounds") {
         let _ = writeln!(
             rendering,

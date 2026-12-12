@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A decision's record as a reader holds it: the change that a run decided, and what it decided of the change's tests.
 
-use crate::{TestedBy, UnnarrowedBy};
+use serde_json::{Map, Value, json};
+
+use crate::{Link, TestedBy, UnnarrowedBy};
 
 /// The version of the format of a decision's record, which every such record carries as `format_version`.
 ///
@@ -19,6 +21,9 @@ pub struct Decision {
     pub base: String,
     /// The revision that the change ends at.
     pub commit: String,
+    /// Whether the head is the working tree's files over `commit`, rather
+    /// than the commit itself; the record holds `working` only where it is.
+    pub working: bool,
     /// Each path that differs between the base and the commit, deleted files among them, once each and in the order of the paths.
     pub changed: Vec<String>,
     /// The recording of what tests read that the run was given, by the name its maker gives it, when it was given one.
@@ -32,8 +37,13 @@ pub struct Decision {
 pub enum Decided {
     /// The test files that the change owes, each with why it is owed, in the order of their paths; none for a change that owes no test.
     Narrowed(Vec<Tested>),
-    /// Every test, with each ground on which the decision could not be narrowed, in the order of their words and then of what they say; one at least.
-    Everything(Vec<Unnarrowed>),
+    /// Every test, with each ground on which the decision could not be narrowed, in the order of their words and then of what they say, one at least; and the test files owed at least, where the record gives them, in the order of their paths.
+    Everything {
+        /// Each ground, one at least.
+        grounds: Vec<Unnarrowed>,
+        /// The test files owed at least, where the record gives them.
+        at_least: Option<Vec<Tested>>,
+    },
 }
 
 /// One test file that a change owes, and why.
@@ -45,6 +55,8 @@ pub struct Tested {
     pub by: TestedBy,
     /// The producer's own sentence, which no comparison reads.
     pub says: String,
+    /// Its chain, from the test file, where the record gives it.
+    pub chain: Option<Vec<Link>>,
 }
 
 /// One ground on which a decision could not be narrowed: a cause, by its word, and the producer's sentence.
@@ -54,4 +66,86 @@ pub struct Unnarrowed {
     pub by: UnnarrowedBy,
     /// The producer's own sentence, which no comparison reads.
     pub says: String,
+    /// The paths that the ground is about, in the order of the paths: none
+    /// where the record gives none.
+    pub paths: Vec<String>,
+}
+
+impl Tested {
+    /// Returns the test's record as a JSON value.
+    fn value(&self) -> Value {
+        let mut fields = Map::new();
+        fields.insert("path".to_owned(), json!(self.path));
+        fields.insert("by".to_owned(), json!(self.by.name()));
+        fields.insert("says".to_owned(), json!(self.says));
+        if let Some(chain) = &self.chain {
+            let chain = chain.iter().map(Link::value).collect();
+            fields.insert("chain".to_owned(), Value::Array(chain));
+        }
+        Value::Object(fields)
+    }
+}
+
+impl Decision {
+    /// Returns the record as one line of JSON, with no line feed: the fields
+    /// that section 9 of `docs/spec/record.md` lists, each optional one
+    /// where the record holds it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use ordy_formats::{Decided, Decision, Unnarrowed, UnnarrowedBy};
+    ///
+    /// let ground = Unnarrowed { by: UnnarrowedBy::Ceiling, says: "Most tests are owed.".to_owned(), paths: Vec::new() };
+    /// let decision = Decision {
+    ///     producer: "ordy 0.1.0".to_owned(),
+    ///     base: "c1".to_owned(),
+    ///     commit: "c2".to_owned(),
+    ///     working: false,
+    ///     changed: vec!["a.py".to_owned()],
+    ///     recording: None,
+    ///     decided: Decided::Everything { grounds: vec![ground], at_least: None },
+    /// };
+    ///
+    /// assert_eq!(Decision::read(&decision.line()), Ok(decision));
+    /// ```
+    #[must_use]
+    pub fn line(&self) -> String {
+        let mut fields = Map::new();
+        fields.insert("format_version".to_owned(), json!(DECISION_VERSION));
+        fields.insert("producer".to_owned(), json!(self.producer));
+        fields.insert("base".to_owned(), json!(self.base));
+        fields.insert("commit".to_owned(), json!(self.commit));
+        if self.working {
+            fields.insert("working".to_owned(), json!(true));
+        }
+        fields.insert("changed".to_owned(), json!(self.changed));
+        if let Some(recording) = &self.recording {
+            fields.insert("recording".to_owned(), json!(recording));
+        }
+        let tests = |tests: &[Tested]| Value::Array(tests.iter().map(Tested::value).collect());
+        match &self.decided {
+            Decided::Narrowed(owed) => {
+                fields.insert("decision".to_owned(), json!("narrowed"));
+                fields.insert("tests".to_owned(), tests(owed));
+            }
+            Decided::Everything { grounds, at_least } => {
+                fields.insert("decision".to_owned(), json!("everything"));
+                let grounds = grounds.iter().map(|ground| {
+                    let mut fields = Map::new();
+                    fields.insert("by".to_owned(), json!(ground.by.name()));
+                    fields.insert("says".to_owned(), json!(ground.says));
+                    if !ground.paths.is_empty() {
+                        fields.insert("paths".to_owned(), json!(ground.paths));
+                    }
+                    Value::Object(fields)
+                });
+                fields.insert("grounds".to_owned(), Value::Array(grounds.collect()));
+                if let Some(at_least) = at_least {
+                    fields.insert("at_least".to_owned(), tests(at_least));
+                }
+            }
+        }
+        Value::Object(fields).to_string()
+    }
 }

@@ -39,7 +39,7 @@ pub enum Ran {
 pub enum Actor {
     /// A test, by its path.
     Test(String),
-    /// A folder whose tests pytest was collecting, by its path.
+    /// A folder whose tests pytest was collecting, by its path, or `.` for the top.
     Folder(String),
     /// The run as a whole, for what no test did.
     Run,
@@ -50,7 +50,7 @@ pub enum Actor {
 /// What a recording says of one path: for each use, the actors that made it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Used {
-    /// The path, as its maker wrote it, or `**` for the whole tree.
+    /// The path, as its maker wrote it, `.` for the top folder, or `**` for the whole tree.
     pub path: String,
     /// The actors that made each use, by their places among the actors, each list once each and in their order; a use that no actor made has none.
     pub by: [Vec<u32>; 4],

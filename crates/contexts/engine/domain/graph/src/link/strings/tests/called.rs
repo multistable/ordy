@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a file's calls that name modules load, by hand: a call that lists the modules of a package, one that imports a module whose name is of one part, the module of `patch`'s target and of `resolve_name`'s name, an open value, a relative name of `__import__`; and the calls whose names a file does not work out (2.83 to 2.86 of `docs/spec/graph.md`).
+//! What a file's calls that name modules load, by hand: a call that lists the modules of a package, one that imports a module whose name is of one part, the module of `patch`'s target and of `resolve_name`'s name, an open value, a relative name of `__import__`, a name that is no identifier; and the calls whose names a file does not work out (2.83 to 2.86 of `docs/spec/graph.md`).
 
 use std::num::NonZeroU32;
 
 use facts::{Anchor, Call, Callee, Import, Imported, Values};
 
-use super::{Owned, at, built, edge, edges_of, known, nothing, open, pragma, read};
+use super::{
+    Owned, at, built, built_of, edge, edges_in, edges_of, known, nothing, open, pragma, read,
+};
 use crate::{Certainty, Graph, Head, Loads, UnresolvedCall};
 
 /// Returns the call of the file at `file`, on `line`, of `called`, that
@@ -153,6 +155,128 @@ fn an_importing_call_gives_edges_to_the_files_that_its_names_give() {
     assert_eq!(edges, expected);
 }
 
+/// `patch` of a target with a `:` gives an edge to the module before the `:`, as `pkgutil.resolve_name` reads `patch`'s target less its last part.
+///
+/// Scenario: `app.py` calls on line 2 `patch("pkg.models:Thing.attribute")` and on line 3 `patch("pkg.plugins:run")`; the edges from `app.py` are read.
+///
+/// Expected behavior:
+/// - by `string`, possible and at import: to `pkg/models.py` and `pkg/__init__.py` from line 2, and to `pkg/__init__.py` alone from line 3, whose target less its last part is `pkg`;
+/// - neither call is unresolved.
+#[test]
+fn a_patch_of_a_target_with_a_colon_gives_an_edge_to_the_module_before_it() {
+    let mut app = nothing();
+    app.calls = vec![
+        call(
+            Callee::Patch,
+            "patch",
+            None,
+            known(&["pkg.models:Thing.attribute"]),
+            (2, 2),
+        ),
+        call(
+            Callee::Patch,
+            "patch",
+            None,
+            known(&["pkg.plugins:run"]),
+            (3, 3),
+        ),
+    ];
+
+    let edges = edges_of(&app, &[], "app.py");
+    let found = built(&app, &[]).unresolved_calls();
+
+    assert_eq!(
+        edges,
+        [
+            possible("pkg/__init__.py", "string", 2),
+            possible("pkg/models.py", "string", 2),
+        ]
+    );
+    assert_eq!(found, []);
+}
+
+/// A name that a call imports by the import system, one of whose parts is no identifier, gives an edge to the file that bears each such part exactly, and the call is unresolved where no file or folder does; `resolve_name`, which reads only identifiers, is unresolved given one.
+///
+/// Scenario: beside the files of `FILES`, `pkg/0001-x.py`, `0002_top.py` and `pkg/my-dir/c.py` stand; `app.py` calls on line 2 `import_module("pkg.0001-x")`, on line 3 `__import__("0002_top")`, on line 4 `import_module("pkg.my-dir.c")`, on line 5 `import_module("pkg.no-file")`, on line 6 `import_module("pkg.models.0003")`, below a module, and on line 7 `resolve_name("pkg.0001-x")`.
+///
+/// Expected behavior:
+/// - by `string`, possible and at import: to `pkg/__init__.py` and `pkg/0001-x.py` from line 2, `0002_top.py` from line 3, `pkg/my-dir/c.py` from line 4, and `pkg/models.py` from line 6, on the way;
+/// - the calls of lines 5, 6 and 7 are unresolved, and the others are not.
+#[test]
+fn a_name_that_is_no_identifier_gives_an_edge_to_the_file_that_bears_it_exactly() {
+    let paths: Vec<&str> = FILES_AND.iter().copied().chain(super::FILES).collect();
+    let mut app = nothing();
+    app.calls = vec![
+        call(
+            Callee::ImportModule,
+            "import_module",
+            None,
+            known(&["pkg.0001-x"]),
+            (2, 2),
+        ),
+        call(
+            Callee::Import,
+            "__import__",
+            None,
+            known(&["0002_top"]),
+            (3, 3),
+        ),
+        call(
+            Callee::ImportModule,
+            "import_module",
+            None,
+            known(&["pkg.my-dir.c"]),
+            (4, 4),
+        ),
+        call(
+            Callee::ImportModule,
+            "import_module",
+            None,
+            known(&["pkg.no-file"]),
+            (5, 5),
+        ),
+        call(
+            Callee::ImportModule,
+            "import_module",
+            None,
+            known(&["pkg.models.0003"]),
+            (6, 6),
+        ),
+        call(
+            Callee::ResolveName,
+            "resolve_name",
+            None,
+            known(&["pkg.0001-x"]),
+            (7, 7),
+        ),
+    ];
+
+    let edges = edges_in(&paths, &app, &[], "app.py");
+    let found = built_of(&paths, &app, &[]).unresolved_calls();
+
+    let mut expected = vec![
+        possible("0002_top.py", "string", 3),
+        possible("pkg/0001-x.py", "string", 2),
+        possible("pkg/__init__.py", "string", 2),
+        possible("pkg/models.py", "string", 6),
+        possible("pkg/my-dir/c.py", "string", 4),
+    ];
+    expected.sort_unstable();
+    assert_eq!(edges, expected);
+    assert_eq!(
+        found,
+        [
+            unresolved("app.py", 5, "import_module"),
+            unresolved("app.py", 6, "import_module"),
+            unresolved("app.py", 7, "resolve_name"),
+        ]
+    );
+}
+
+/// The files that stand beside those of `FILES` in the case of names that
+/// are no identifiers.
+const FILES_AND: [&str; 3] = ["pkg/0001-x.py", "0002_top.py", "pkg/my-dir/c.py"];
+
 /// A call that loads a module whose name linking does not work out is unresolved, unless a declaration of loads stands on a line that it is written on: one whose value gives a name that is not read, or whose anchor gives no name; `iter_modules` imports nothing, and a value after an anchor that gives a dotted start, or with a dotted start of its own, is worked out.
 ///
 /// Scenario: `app.py`, a module at the top, calls `importlib.import_module` of any string on line 2; `walk_packages` of any string on line 3; `iter_modules` of any string on line 4; `find_spec` of an open value starting with `plug` on line 5; `import_module` of `.sub`, relative, on line 6; `import_module` of any string from line 7 to line 9, with `# ordy: loads(pkg.a)` on line 8; `import_module` of any string after `__name__` and a dot on line 10; `import_module` of an open value starting with `pkg.` on line 11; `import_module` of any string after `__name__` alone on line 12; `import_module` of `x` after `__package__`, which a module at the top has empty, on line 13; and `import_module` of `pkg.0001_initial`, whose last part starts with a digit, on line 14. Its graph is linked beside the files of `FILES`.
@@ -227,8 +351,8 @@ fn a_call_whose_name_is_not_worked_out_is_unresolved_unless_a_declaration_says_w
 /// Scenario: `pkg/plugins/a.py`, of the package `pkg.plugins`, calls `__import__` of `..models` on line 2, of any string after `.deep.` on line 3, as given the name `deep`, a list of names and level 1, and of `...` on line 4; and `import_module` of `.deep` on line 5; and `pkg/models.py` calls `__import__` of any string after `__package__` and a dot on line 2, as given `__package__` and a list of names. Their graph is linked beside the other files of `FILES`.
 ///
 /// Expected behavior:
-/// - by `string`, possible: to `pkg/models.py` from line 2, and to `pkg/plugins/deep/__init__.py` and `pkg/plugins/deep/b.py` from line 3;
-/// - from `pkg/models.py`, by `string`, possible, on line 2: to each file under `pkg` but its own `pkg/__init__.py` and itself; `pkg/__init__.py` and `pkg/plugins/__init__.py` are on the file's own way, and no edge goes to them;
+/// - by `string`, possible: to `pkg/models.py` from line 2, and to `pkg/plugins/deep/__init__.py` and `pkg/plugins/deep/b.py` from line 3; `pkg/__init__.py` and `pkg/plugins/__init__.py` are on the file's own way, and no edge goes to them;
+/// - from `pkg/models.py`, by `string`, possible, on line 2: to each file under `pkg` but its own `pkg/__init__.py`, which is on its own way, and itself;
 /// - the calls of lines 4 and 5 are unresolved.
 #[test]
 fn a_relative_name_of_import_is_read_from_the_file_s_package() {

@@ -62,6 +62,7 @@ parse-ruff = { package = "ordy-parse-ruff", path = "crates/contexts/engine/infra
 project-files = { package = "ordy-project-files", path = "crates/contexts/engine/infrastructure/project-files", version = "0.0.3" }
 ports = { package = "ordy-ports", path = "crates/contexts/engine/ports/ports", version = "0.0.3" }
 ports-suite = { package = "ordy-ports-suite", path = "crates/contexts/engine/ports/ports-suite", version = "0.0.3" }
+recordings-files = { package = "ordy-recordings-files", path = "crates/contexts/engine/infrastructure/recordings-files", version = "0.0.3" }
 rules = { package = "ordy-rules", path = "crates/contexts/engine/domain/rules", version = "0.0.3" }
 run = { package = "ordy-run", path = "crates/contexts/engine/application/run", version = "0.0.3" }
 spelling = { package = "ordy-spelling", path = "crates/utils/spelling", version = "0.0.3" }

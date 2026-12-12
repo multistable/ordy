@@ -2,12 +2,12 @@
 //! The selection: what a change owes against each of its bases, joined, with what pulls the tests and what no test reaches.
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Graph, Head};
 
 use crate::change::{Change, tests};
-use crate::owed::{Owed, Reason};
+use crate::owed::{Chain, Owed, Reason};
 use crate::untested::untested;
 
 /// What a change owes: its tests, each with why, what pulls them, and what
@@ -24,6 +24,19 @@ pub struct Selection {
     /// The files that the change touches, test modules apart, that no test
     /// reaches on any of the graphs, in the order of their paths.
     pub untested: Vec<String>,
+    /// The paths that the change touches and that the run as a whole used,
+    /// as a recording shows, or that a file that it loaded reaches as a
+    /// start, in the order of their paths.
+    pub ran: Vec<String>,
+    /// The paths that the change touches, against a base, that neither
+    /// graph holds a file at and that no use that a recording shows
+    /// explains, and those that are no text, in the order of their paths.
+    pub unexplained: Vec<String>,
+    /// How many loads of a file of the graph by a test or a folder that a
+    /// recording shows no static edge explains, against the first base that
+    /// a recording is mapped to; none where no recording is given. A count
+    /// alone, which widens nothing.
+    pub unmodelled: usize,
 }
 
 /// A file that the chains of some tests end at.
@@ -31,34 +44,57 @@ pub struct Selection {
 pub struct Cause {
     /// The path of the file.
     pub start: String,
-    /// How many tests' chains end at it, a test that the change touches
-    /// among them where it is the file itself.
+    /// How many tests' chains end at it, a test that the change touches,
+    /// or that the recording read does not name, among them where it is the
+    /// file itself.
     pub tests: usize,
+}
+
+/// Whether a selection keeps each test's whole chain, beside why it is owed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chains {
+    /// Each test's chain is kept, as a decision's record holds it.
+    Kept,
+    /// No chain is kept: each test holds why alone.
+    Left,
 }
 
 /// Returns what the change of `head` against each of its bases owes,
 /// `changes` one for each base: each test that it owes against one of them,
 /// with the first of its reasons, and of two that are the same the one
-/// against the first base.
+/// against the first base; with its chain where `chains` keeps it.
 #[must_use]
-pub fn select(head: &Graph<'_, Head>, changes: &[Change<'_, '_, '_>]) -> Selection {
-    let mut owed: BTreeMap<String, (Reason, usize)> = BTreeMap::new();
+pub fn select(head: &Graph<'_, Head>, changes: &[Change<'_, '_, '_>], chains: Chains) -> Selection {
+    let mut owed: BTreeMap<String, (Reason, usize, Option<Chain>)> = BTreeMap::new();
+    let (mut ran, mut unexplained) = (BTreeSet::new(), BTreeSet::new());
     for (against, change) in changes.iter().enumerate() {
-        for (path, reason) in change.owed() {
+        let owing = change.owing(chains);
+        for (path, reason, chain) in owing.tests {
             let first = owed
                 .entry(path)
-                .or_insert_with(|| (reason.clone(), against));
+                .or_insert_with(|| (reason.clone(), against, chain.clone()));
             if reason.rank() < first.0.rank() {
-                *first = (reason, against);
+                *first = (reason, against, chain);
             }
         }
+        ran.extend(owing.ran);
+        let (base, head) = (change.aligned.base(), change.aligned.head());
+        let alone = change.touches.paths().map(|(path, _)| path);
+        let alone = alone.filter(|path| base.file(path).is_none() && head.file(path).is_none());
+        unexplained.extend(
+            alone
+                .filter(|path| !owing.explained.contains(*path))
+                .chain(change.touches.escaped())
+                .map(str::to_owned),
+        );
     }
     let tests_owed: Vec<Owed> = owed
         .into_iter()
-        .map(|(path, (reason, against))| Owed {
+        .map(|(path, (reason, against, chain))| Owed {
             path,
             reason,
             against,
+            chain,
         })
         .collect();
     Selection {
@@ -66,6 +102,12 @@ pub fn select(head: &Graph<'_, Head>, changes: &[Change<'_, '_, '_>]) -> Selecti
         causes: causes(&tests_owed),
         tests: tests_owed,
         untested: untested(head, changes),
+        ran: ran.into_iter().collect(),
+        unexplained: unexplained.into_iter().collect(),
+        unmodelled: changes
+            .iter()
+            .find_map(|change| change.seen.as_ref().map(|seen| seen.unmodelled))
+            .unwrap_or_default(),
     }
 }
 
@@ -74,8 +116,8 @@ fn causes(owed: &[Owed]) -> Vec<Cause> {
     let mut pulled: BTreeMap<&str, usize> = BTreeMap::new();
     for test in owed {
         let start = match &test.reason {
-            Reason::Changed => test.path.as_str(),
-            Reason::Reached { start, .. } => start.path(),
+            Reason::Changed | Reason::Unrecorded => test.path.as_str(),
+            Reason::Reached { start, .. } | Reason::Recorded { start, .. } => start.path(),
         };
         *pulled.entry(start).or_default() += 1;
     }

@@ -59,7 +59,8 @@ fn main() -> ExitCode {
         projects: project_files::ProjectFiles,
         caches: caches(),
         threads: run::Threads::of(available, std::env::var_os(THREADS).as_deref()),
-    });
+    })
+    .recorded_by(recordings_files::RecordingFiles);
     let answered = cli::answer(
         &cli::tree(Arc::new(engine)),
         &words,

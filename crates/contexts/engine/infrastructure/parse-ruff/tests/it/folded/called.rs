@@ -145,19 +145,20 @@ fn an_argument_is_folded_whatever_it_is_and_any_string_where_it_is_not_worked_ou
     );
 }
 
-/// A call that lists modules is read by its prefix where it is given one, and else by its path where that is a package's `__path__`, as the names that it gives start.
+/// A call that lists modules is read by its prefix where it is given one, and else, for `iter_modules`, by its path where that is a package's `__path__`, as the names that its caller goes on to load start; `walk_packages` given no prefix names the packages that it imports from the top, any string.
 ///
-/// Scenario: a file imports `pkg.plugins as plugins` and `pkgutil`, then calls `pkgutil.walk_packages(plugins.__path__, plugins.__name__ + ".")`, `pkgutil.iter_modules(plugins.__path__)`, `pkgutil.iter_modules(__path__)`, `pkgutil.iter_modules([folder], prefix="")`, `pkgutil.walk_packages()`, `pkgutil.walk_packages(path, "pkg.tools.")`, `pkgutil.walk_packages(path=None)` and `pkgutil.iter_modules(None, "")`.
+/// Scenario: a file imports `pkg.plugins as plugins` and `pkgutil`, then calls `pkgutil.walk_packages(plugins.__path__, plugins.__name__ + ".")`, `pkgutil.iter_modules(plugins.__path__)`, `pkgutil.iter_modules(__path__)`, `pkgutil.iter_modules([folder], prefix="")`, `pkgutil.walk_packages()`, `pkgutil.walk_packages(path, "pkg.tools.")`, `pkgutil.walk_packages(path=None)`, `pkgutil.iter_modules(None, "")`, `pkgutil.walk_packages(plugins.__path__)`, `pkgutil.walk_packages(plugins.__path__, "")` and `pkgutil.iter_modules(plugins.__path__, "")`.
 ///
 /// Expected behavior:
 /// - the first and the second start with the import of `pkg.plugins`, the first import, and are `.`;
 /// - the third starts with the module's name and is `.`;
 /// - the fourth and the fifth are any string;
 /// - the sixth is the known string `pkg.tools.`;
-/// - the seventh and the eighth are any string: a path of `None` is no path given, which lists every module on Python's path.
+/// - the seventh and the eighth are any string: a path of `None` is no path given, which lists every module on Python's path;
+/// - the ninth and the tenth are any string, and the last starts with the import of `pkg.plugins` and is `.`.
 #[test]
 fn a_listing_call_is_read_by_its_prefix_and_else_by_a_package_s_path() {
-    let source = "import pkg.plugins as plugins\nimport pkgutil\npkgutil.walk_packages(plugins.__path__, plugins.__name__ + \".\")\npkgutil.iter_modules(plugins.__path__)\npkgutil.iter_modules(__path__)\npkgutil.iter_modules([folder], prefix=\"\")\npkgutil.walk_packages()\npkgutil.walk_packages(path, \"pkg.tools.\")\npkgutil.walk_packages(path=None)\npkgutil.iter_modules(None, \"\")\n";
+    let source = "import pkg.plugins as plugins\nimport pkgutil\npkgutil.walk_packages(plugins.__path__, plugins.__name__ + \".\")\npkgutil.iter_modules(plugins.__path__)\npkgutil.iter_modules(__path__)\npkgutil.iter_modules([folder], prefix=\"\")\npkgutil.walk_packages()\npkgutil.walk_packages(path, \"pkg.tools.\")\npkgutil.walk_packages(path=None)\npkgutil.iter_modules(None, \"\")\npkgutil.walk_packages(plugins.__path__)\npkgutil.walk_packages(plugins.__path__, \"\")\npkgutil.iter_modules(plugins.__path__, \"\")\n";
 
     let facts = read(source);
 
@@ -176,6 +177,118 @@ fn a_listing_call_is_read_by_its_prefix_and_else_by_a_package_s_path() {
             (Callee::WalkPackages, walk, None, &known(&["pkg.tools."])),
             (Callee::WalkPackages, walk, None, &any()),
             (Callee::IterModules, list, None, &any()),
+            (Callee::WalkPackages, walk, None, &any()),
+            (Callee::WalkPackages, walk, None, &any()),
+            (Callee::IterModules, list, plugins, &dot),
+        ]
+    );
+}
+
+/// `patch.dict` and `patch.multiple` given a string are read as `resolve_name` reads its name, and given what may be no string are not kept; pytest's `monkeypatch.setattr` given two arguments is read as `import_module` reads the target but for its last part, whatever the target, since pytest raises unless it is a string, and given three arguments is not kept.
+///
+/// Scenario: a file writes `from unittest import mock` and `from unittest.mock import patch`, then calls `patch.dict("pkg.conf.SETTINGS", {})`, `mock.patch.multiple(target="pkg.conf", a=1)`, `module_mocker.patch("pkg.a.thing")`, `monkeypatch.setattr("pkg.b.thing", 1)`, `patch.dict(os.environ, {})`, `monkeypatch.setattr(module, "thing", 1)` and `monkeypatch.setattr(target, 1)`, `target` a name that nothing binds; another file is a test that calls `monkeypatch.setattr("pkg.c.thing", 1)` alone.
+///
+/// Expected behavior:
+/// - the first four are kept, each with what is called as written: `patch.dict` and `patch.multiple` as `resolve_name` and `module_mocker.patch` as `patch`, each of its one known string, and `monkeypatch.setattr` as `import_module`, of `pkg.b`;
+/// - `patch.dict(os.environ, {})` and the three-argument `monkeypatch.setattr` are not kept;
+/// - `monkeypatch.setattr(target, 1)` is kept as `import_module` of any string, which linking reads as unresolved;
+/// - in a file that names no other function that loads modules, `monkeypatch.setattr("pkg.c.thing", 1)` in a test is kept, as `import_module` of `pkg.c`.
+#[test]
+fn a_patch_of_a_mapping_or_of_names_and_monkeypatch_setattr_given_a_string_are_read() {
+    let source = "from unittest import mock\nfrom unittest.mock import patch\npatch.dict(\"pkg.conf.SETTINGS\", {})\nmock.patch.multiple(target=\"pkg.conf\", a=1)\nmodule_mocker.patch(\"pkg.a.thing\")\nmonkeypatch.setattr(\"pkg.b.thing\", 1)\npatch.dict(os.environ, {})\nmonkeypatch.setattr(module, \"thing\", 1)\nmonkeypatch.setattr(target, 1)\n";
+
+    let facts = read(source);
+
+    assert_eq!(
+        calls(&facts),
+        [
+            (
+                Callee::ResolveName,
+                Some("patch.dict"),
+                None,
+                &known(&["pkg.conf.SETTINGS"])
+            ),
+            (
+                Callee::ResolveName,
+                Some("mock.patch.multiple"),
+                None,
+                &known(&["pkg.conf"])
+            ),
+            (
+                Callee::Patch,
+                Some("module_mocker.patch"),
+                None,
+                &known(&["pkg.a.thing"])
+            ),
+            (
+                Callee::ImportModule,
+                Some("monkeypatch.setattr"),
+                None,
+                &known(&["pkg.b"])
+            ),
+            (
+                Callee::ImportModule,
+                Some("monkeypatch.setattr"),
+                None,
+                &any()
+            ),
+        ]
+    );
+    let alone = read("def test(monkeypatch):\n    monkeypatch.setattr(\"pkg.c.thing\", 1)\n");
+    assert_eq!(
+        calls(&alone),
+        [(
+            Callee::ImportModule,
+            Some("monkeypatch.setattr"),
+            None,
+            &known(&["pkg.c"])
+        )]
+    );
+}
+
+/// pytest's `monkeypatch.setattr` imports its target but for its last part, cut at the last dot, by the import system, part by part: it reads no `:`, as `patch` does, and refuses a target with no dot.
+///
+/// Scenario: a test calls `monkeypatch.setattr` given `"pkg.mod:Thing.attribute"`, `"pkg.my-mod.attribute"`, `"single"`, `f"{__name__}.attribute"`, `f"{__name__}{name}"` over the loop `for name in ("x", "y.z")`, and `f"pkg.{kind}.attribute"`, `kind` a name that nothing binds, each with the value 1; then `mock.patch("pkg.mod:Thing.attribute")`.
+///
+/// Expected behavior:
+/// - the first is kept as `import_module` of `pkg.mod:Thing`, the second of `pkg.my-mod`, and the third of no name;
+/// - after the module's own name, the fourth is kept as the known empty string, and the fifth once for each item: as any string for `x`, which holds no dot, and as `y` for `y.z`;
+/// - the sixth keeps its open value as it is, any string between `pkg.` and `.attribute`;
+/// - `mock.patch` is kept as `patch` of its whole target.
+#[test]
+fn monkeypatch_setattr_imports_its_target_but_for_its_last_part_and_reads_no_colon() {
+    let source = "def test(monkeypatch):\n    monkeypatch.setattr(\"pkg.mod:Thing.attribute\", 1)\n    monkeypatch.setattr(\"pkg.my-mod.attribute\", 1)\n    monkeypatch.setattr(\"single\", 1)\n    monkeypatch.setattr(f\"{__name__}.attribute\", 1)\n    for name in (\"x\", \"y.z\"):\n        monkeypatch.setattr(f\"{__name__}{name}\", 1)\n    monkeypatch.setattr(f\"pkg.{kind}.attribute\", 1)\n    mock.patch(\"pkg.mod:Thing.attribute\")\n";
+
+    let facts = read(source);
+
+    let setattr = |start, value| {
+        (
+            Callee::ImportModule,
+            Some("monkeypatch.setattr"),
+            start,
+            value,
+        )
+    };
+    let open = Values::Open {
+        prefix: "pkg.".to_owned(),
+        suffix: ".attribute".to_owned(),
+    };
+    assert_eq!(
+        calls(&facts),
+        [
+            setattr(None, &known(&["pkg.mod:Thing"])),
+            setattr(None, &known(&["pkg.my-mod"])),
+            setattr(None, &known(&[])),
+            setattr(Some(Anchor::Module), &known(&[""])),
+            setattr(Some(Anchor::Module), &any()),
+            setattr(Some(Anchor::Module), &known(&["y"])),
+            setattr(None, &open),
+            (
+                Callee::Patch,
+                Some("mock.patch"),
+                None,
+                &known(&["pkg.mod:Thing.attribute"])
+            ),
         ]
     );
 }
@@ -297,4 +410,56 @@ fn a_call_is_kept_at_each_place_from_what_is_called_to_its_closing_bracket() {
         at,
         [(2, 1, 4, None), (6, 5, 6, Some(0)), (6, 40, 6, Some(0))]
     );
+}
+
+/// Once a file's fuel is out, an argument that its form makes a string, such as an f-string, is any string, so that `monkeypatch.setattr`, `patch.dict` and `patch.multiple` are kept and read as unresolved, as `patch` is; one that may be no string is still not kept.
+///
+/// Scenario: a file of 320 bytes, past whose fuel its arguments are folded, imports `M` from `consts`, binds ten names of packages and ten of modules, folds `f"{a}.{b}.{a}.{b}.{a}.{b}"` over both in two loops, and in a function given `monkeypatch` calls `monkeypatch.setattr(f"{M}.attr", 1)`; three more files, which import `mock` from `unittest` too, each call one of `mock.patch.dict(f"{M}.CONF", {})`, `mock.patch.multiple(f"{M}", a=1)` and `mock.patch.dict(os.environ, {})` in its place.
+///
+/// Expected behavior:
+/// - `monkeypatch.setattr` is kept as `import_module` of any string;
+/// - `patch.dict` and `patch.multiple` given an f-string are kept as `resolve_name` of any string;
+/// - `patch.dict(os.environ, {})` is not kept.
+#[test]
+fn past_the_fuel_an_argument_that_its_form_makes_a_string_is_any_string() {
+    let loops = "A = (\"app.p0\", \"app.p1\", \"app.p2\", \"app.p3\", \"app.p4\", \"app.p5\", \"app.p6\", \"app.p7\", \"app.p8\", \"app.p9\")\nB = (\"m0\", \"m1\", \"m2\", \"m3\", \"m4\", \"m5\", \"m6\", \"m7\", \"m8\", \"m9\")\nfor a in A:\n    for b in B:\n        x = f\"{a}.{b}.{a}.{b}.{a}.{b}\"\n";
+    let setattr = format!(
+        "from consts import M\n{loops}def run(monkeypatch):\n    monkeypatch.setattr(f\"{{M}}.attr\", 1)\n"
+    );
+    let patched = |call: &str| {
+        read(&format!(
+            "from consts import M\nfrom unittest import mock\n{loops}def run():\n    mock.patch.{call}\n"
+        ))
+    };
+
+    let first = read(&setattr);
+    let dict = patched("dict(f\"{M}.CONF\", {})");
+    let multiple = patched("multiple(f\"{M}\", a=1)");
+    let environ = patched("dict(os.environ, {})");
+
+    assert_eq!(setattr.len(), 320);
+    assert_eq!(
+        calls(&first),
+        [(
+            Callee::ImportModule,
+            Some("monkeypatch.setattr"),
+            None,
+            &any()
+        )]
+    );
+    assert_eq!(
+        calls(&dict),
+        [(Callee::ResolveName, Some("mock.patch.dict"), None, &any())]
+    );
+    assert_eq!(
+        calls(&multiple),
+        [(
+            Callee::ResolveName,
+            Some("mock.patch.multiple"),
+            None,
+            &any()
+        )]
+    );
+    let none: [(Callee, Option<&str>, Option<Anchor>, &Values); 0] = [];
+    assert_eq!(calls(&environ), none);
 }

@@ -1,28 +1,49 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The kept values of a file's computed strings, and of the arguments of
-//! its calls that name modules: each folded in the order of the text, and
-//! found again by its expression's address.
+//! its calls that name modules: each folded in the order of the text, in
+//! each way that its cases take (`forms.rs`), and found again by its
+//! expression's address.
+
+use std::collections::BTreeSet;
 
 use facts::Values;
-use ruff_python_ast::{Expr, Stmt};
+use ruff_python_ast::{Expr, ExprCall, Stmt};
 
 use super::anchor::{Folding, Start};
-use super::called::{Given, value};
+use super::called::{Called, Given, given, the_library_s, value};
 use super::forms::Folder;
 use super::fuel::weight;
 use super::gather::Gather;
 use super::kept;
 use super::scopes::Unseen;
 
+/// A start and a value that the facts keep.
+type Kept = (Option<Start>, Values);
+
 /// The kept values of a file's computed strings, each by the address of its
 /// expression in the file's syntax tree, which the walk reads after.
 #[derive(Default)]
 pub(crate) struct Folds {
-    /// Each kept value, sorted by its expression's address.
-    kept: Vec<(usize, Option<Start>, Values)>,
-    /// The value of each argument of a call that names modules, sorted by
-    /// its expression's address.
-    arguments: Vec<(usize, Option<Start>, Values)>,
+    /// Each kept value, sorted by its expression's address, an expression
+    /// with several values once for each.
+    kept: Vec<(usize, Kept)>,
+    /// Each call that names modules, sorted by its address: the values of
+    /// its argument that names them, or none where it is no such call after
+    /// all, its function's name being bound otherwise, or its argument no
+    /// string where it names modules only by one.
+    calls: Vec<(usize, Option<Vec<Kept>>)>,
+}
+
+/// What was read of the argument that names a call's modules.
+pub(crate) enum Argued<'k> {
+    /// It was not read: any string.
+    Unread,
+    /// The call names no modules after all: its function's name is bound
+    /// otherwise, or its argument is no string where it names modules only
+    /// by one.
+    Refused,
+    /// The values of the argument, each with its start.
+    Values(&'k [Kept]),
 }
 
 impl Folds {
@@ -31,27 +52,25 @@ impl Folds {
         self.kept.is_empty()
     }
 
-    /// Returns the start and the value of `argument`, an argument of a
-    /// call that names modules, where it was folded.
-    pub(crate) fn of_argument(&self, argument: &Expr) -> Option<(Option<Start>, &Values)> {
-        let address = std::ptr::from_ref(argument).addr();
-        let at = self
-            .arguments
-            .binary_search_by_key(&address, |(kept, _, _)| *kept)
-            .ok()?;
-        self.arguments
-            .get(at)
-            .map(|(_, start, values)| (*start, values))
+    /// Returns what was read of `call`'s argument that names its modules.
+    pub(crate) fn of_call(&self, call: &ExprCall) -> Argued<'_> {
+        let address = std::ptr::from_ref(call).addr();
+        let Ok(at) = self.calls.binary_search_by_key(&address, |(kept, _)| *kept) else {
+            return Argued::Unread;
+        };
+        match self.calls.get(at).map(|(_, values)| values.as_deref()) {
+            None => Argued::Unread,
+            Some(None) => Argued::Refused,
+            Some(Some(values)) => Argued::Values(values),
+        }
     }
 
-    /// Returns the start and the values kept of `expression`, if they were.
-    pub(crate) fn of(&self, expression: &Expr) -> Option<(Option<Start>, &Values)> {
+    /// Returns the starts and the values kept of `expression`, each once.
+    pub(crate) fn of(&self, expression: &Expr) -> &[(usize, Kept)] {
         let address = std::ptr::from_ref(expression).addr();
-        let at = self
-            .kept
-            .binary_search_by_key(&address, |(kept, _, _)| *kept)
-            .ok()?;
-        self.kept.get(at).map(|(_, start, values)| (*start, values))
+        let from = self.kept.partition_point(|(kept, _)| *kept < address);
+        let to = self.kept.partition_point(|(kept, _)| *kept <= address);
+        self.kept.get(from..to).unwrap_or_default()
     }
 }
 
@@ -75,56 +94,135 @@ pub(crate) fn folds(statements: &[Stmt], bytes: usize, left_out: &[usize]) -> Fo
     let mut folder = Folder::new(&scopes, bytes);
     let mut kept = Vec::new();
     for (_, expression, scope) in candidates {
-        let folding = folder.fold(expression, scope, 0);
+        let alternatives = folder.alternatives(expression, scope);
         // The facts' copy burns what it copies, so that a value shared by
         // many names is kept no more often than the fuel pays for.
-        if let Some((start, values)) = kept::kept(&folding)
-            && folder.fuel.burns(weight(&folding.rest))
-        {
-            kept.push((std::ptr::from_ref(expression).addr(), start, values));
+        let paid = alternatives
+            .iter()
+            .all(|folding| folder.fuel.burns(weight(&folding.rest)));
+        if let Some(values) = kept_of(&alternatives).filter(|_| paid) {
+            let address = std::ptr::from_ref(expression).addr();
+            kept.extend(values.into_iter().map(|values| (address, values)));
         }
     }
-    kept.sort_by_key(|(address, _, _)| *address);
+    kept.sort_by_key(|(address, _)| *address);
     // The arguments are folded after the computed strings, so that the
     // fuel that they burn leaves the computed strings' values as they were;
     // one that the fuel does not pay for is not kept, and is any string.
     arguments.sort_by_key(|(start, ..)| *start);
-    let mut given = Vec::new();
-    for (_, argument, scope) in arguments {
-        let Some(expression) = argument.expression() else {
-            continue;
-        };
-        let address = std::ptr::from_ref(expression).addr();
-        // `None` is no name: a call given it imports nothing, where the
-        // folding would read it as the text that `str` gives it. A path of
-        // `None` is no path given: the call lists every module on Python's
-        // own path, any string.
-        if matches!(expression, Expr::NoneLiteral(_)) {
-            let values = if matches!(argument, Given::Path(_)) {
-                Values::Open {
-                    prefix: String::new(),
-                    suffix: String::new(),
-                }
-            } else {
-                Values::Known(Vec::new())
-            };
-            given.push((address, None, values));
-            continue;
-        }
-        let folding: Folding = if matches!(argument, Given::Path(_)) {
-            folder.path(expression, scope)
+    let mut calls = Vec::new();
+    for (_, call, called, scope) in arguments {
+        let address = std::ptr::from_ref(call).addr();
+        let bound = called
+            .bare
+            .is_none_or(|name| the_library_s(&scopes, name, scope));
+        let argument = given(call, called);
+        let values = if bound {
+            argued(&mut folder, argument, scope, called)
         } else {
-            folder.fold(expression, scope, 0)
+            None
         };
-        if folder.fuel.burns(weight(&folding.rest)) {
-            let (start, values) = value(&folding, argument);
-            given.push((address, start, values));
+        calls.push((address, values));
+    }
+    calls.sort_by_key(|(address, _)| *address);
+    calls.dedup_by_key(|(address, _)| *address);
+    Folds { kept, calls }
+}
+
+/// Returns any string, the value of an argument not worked out.
+fn any() -> Values {
+    Values::Open {
+        prefix: String::new(),
+        suffix: String::new(),
+    }
+}
+
+/// Returns the values of `argument`, the argument that names the modules
+/// of a call that `called` reads, in the scope at `scope`; none where the
+/// call names modules only by a string and its argument may be no string.
+fn argued<'a>(
+    folder: &mut Folder<'a, '_>,
+    argument: Given<'a>,
+    scope: usize,
+    called: Called<'_>,
+) -> Option<Vec<Kept>> {
+    let of_a_string = called.of_a_string();
+    let Some(expression) = argument.expression() else {
+        return (!of_a_string).then(|| vec![(None, any())]);
+    };
+    // `None` is no name: a call given it imports nothing, where the folding
+    // would read it as the text that `str` gives it. A path of `None` is no
+    // path given: the call lists every module on Python's own path, any
+    // string.
+    if matches!(expression, Expr::NoneLiteral(_)) {
+        let values = match argument {
+            _ if of_a_string => return None,
+            Given::Path(_) => any(),
+            Given::Name(_) | Given::Imported { .. } | Given::Target(_) | Given::Absent => {
+                Values::Known(Vec::new())
+            }
+        };
+        return Some(vec![(None, values)]);
+    }
+    let alternatives = if matches!(argument, Given::Path(_)) {
+        vec![folder.path(expression, scope)]
+    } else {
+        folder.alternatives(expression, scope)
+    };
+    if of_a_string && !alternatives.iter().all(|folding| folding.text) {
+        return None;
+    }
+    let mut paid = true;
+    for folding in &alternatives {
+        paid = paid && folder.fuel.burns(weight(&folding.rest));
+    }
+    if !paid {
+        return Some(vec![(None, any())]);
+    }
+    Some(merged(
+        alternatives
+            .iter()
+            .map(|folding| value(folding, argument))
+            .collect(),
+    ))
+}
+
+/// Returns what the facts keep of an expression that may be each of
+/// `alternatives`: the value of each that may name a module or a package,
+/// as `kept.rs` says, the known strings of each start as one; none where one
+/// of them that may name one is kept by no value, so that the values kept
+/// admit every string that the expression can be that may.
+fn kept_of(alternatives: &[Folding]) -> Option<Vec<Kept>> {
+    let mut values = Vec::with_capacity(alternatives.len());
+    for folding in alternatives {
+        match kept::kept(folding) {
+            Some(value) => values.push(value),
+            None if kept::droppable(folding) => {}
+            None => return None,
         }
     }
-    given.sort_by_key(|(address, _, _)| *address);
-    given.dedup_by_key(|(address, _, _)| *address);
-    Folds {
-        kept,
-        arguments: given,
+    (!values.is_empty()).then(|| merged(values))
+}
+
+/// Returns `values` with the known strings of each start as one value, in
+/// order and each once, and each other value once, in the order met.
+fn merged(values: Vec<Kept>) -> Vec<Kept> {
+    let mut merged: Vec<Kept> = Vec::with_capacity(values.len());
+    for (start, value) in values {
+        let known = merged.iter().position(|(other, held)| {
+            *other == start && matches!(held, Values::Known(_)) && matches!(value, Values::Known(_))
+        });
+        if let (Some(at), Values::Known(strings)) = (known, &value)
+            && let Some((_, Values::Known(held))) = merged.get_mut(at)
+        {
+            let all: BTreeSet<String> = held.drain(..).chain(strings.iter().cloned()).collect();
+            held.extend(all);
+        } else if !merged
+            .iter()
+            .any(|(other, held)| *other == start && *held == value)
+        {
+            merged.push((start, value));
+        }
     }
+    merged
 }

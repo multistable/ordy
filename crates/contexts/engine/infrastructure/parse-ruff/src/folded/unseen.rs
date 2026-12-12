@@ -6,7 +6,7 @@
 //! a star import, a statement that is not read, and a read of `globals`,
 //! `locals`, `vars`, `exec` or `eval`, bare or as an attribute of
 //! `builtins` (or `__builtins__`), save a call of `exec` or `eval` that
-//! gives the code a namespace built in place (`expressions.rs`); by a
+//! gives the code a namespace built in place (`gather/expressions.rs`); by a
 //! write through a module that `sys.modules` gives, by a subscript or
 //! `.get(…)`: an attribute assigned or deleted on it, `setattr` or
 //! `delattr` given it, or its `__dict__` read; and by a function's

@@ -145,7 +145,7 @@ fn every_canonical_case_holds_on_the_reference_model() {
 ///
 /// Expected behavior:
 /// - no line fails, under either shell, and each hands exactly the words its case states;
-/// - the cases give 30 lines in all.
+/// - the cases give 31 lines in all.
 #[test]
 fn every_command_line_of_a_case_hands_its_words_under_bash_and_under_zsh() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/cases");
@@ -172,7 +172,7 @@ fn every_command_line_of_a_case_hands_its_words_under_bash_and_under_zsh() {
     }
 
     assert_eq!(failures, Vec::<String>::new(), "{}", failures.join("\n"));
-    assert_eq!(run, 30);
+    assert_eq!(run, 31);
 }
 
 /// The canonical cases catch an implementation that follows the edges that load later at import, and one that lets a route be as strong as its strongest hop.

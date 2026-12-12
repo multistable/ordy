@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The one test that `--test` asks about: its words read, and its chain (section 4 of `docs/spec/impact.md`).
 
-use graph::{Graph, Head, Hop as Hopped, Selector};
-use impact::{Change, Selection, Step};
+use graph::{Graph, Head, Selector};
+use impact::{Change, Selection};
 
 use super::answer::{Sought, Unimpacted};
-use crate::question::{Hop, hop, nearest};
+use super::joined::link;
+use crate::question::nearest;
 
 /// Why a selector that names more than one path, or a package, is no test.
 const NOT_ONE: &str =
@@ -30,15 +31,6 @@ pub(crate) fn path(text: &str) -> Result<Selector, Unimpacted> {
         });
     }
     Ok(read)
-}
-
-/// Returns a step of a chain as a hop, in the words of the graph that holds
-/// it: the base's, or the head's for an edge that the change brought.
-fn spelled(head: &Graph<'_, Head>, change: &Change<'_, '_, '_>, step: &Step) -> Hop {
-    match step {
-        Step::Base(edge) => hop(&change.base(), &Hopped::File(*edge)),
-        Step::Head(edge) => hop(head, &Hopped::File(*edge)),
-    }
 }
 
 /// Returns the test module of `head` at the path that `asked` names, with
@@ -67,7 +59,7 @@ pub(crate) fn sought(
         .and_then(|test| changes.get(test.against))
         .and_then(|change| {
             let chain = change.chain(path)?;
-            let hops = chain.steps.iter().map(|step| spelled(head, change, step));
+            let hops = chain.steps.iter().map(|step| link(head, change, step));
             Some(hops.collect())
         });
     Ok(Sought {

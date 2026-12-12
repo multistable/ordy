@@ -34,7 +34,7 @@ pub(crate) const LABELS: [&str; 4] = [
     "import statement",
     "parent package",
     "folded string",
-    "discovery call",
+    "discovery",
 ];
 
 /// The names that a drawn unit takes.

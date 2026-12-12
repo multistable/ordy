@@ -45,6 +45,25 @@ fn tests(printed: &Output) -> Vec<String> {
         .collect()
 }
 
+/// Returns what `--out` wrote in `decided` under `folder`: `tests.txt`, and the path of each test that `decision.json` owes at least whose chain ends by a use that a recording shows; or why it could not be read.
+fn decided(folder: &Path) -> Result<(String, Vec<String>), String> {
+    let read = |name: &str| {
+        std::fs::read_to_string(folder.join("decided").join(name))
+            .map_err(|error| error.to_string())
+    };
+    let decision = formats::Decision::read(&read("decision.json")?)
+        .map_err(|refused| format!("{refused:?}"))?;
+    let formats::Decided::Everything { at_least, .. } = decision.decided else {
+        return Err("the decision is narrowed".to_owned());
+    };
+    let by_use = |tested: &formats::Tested| {
+        let last = tested.chain.as_deref().and_then(<[formats::Link]>::last);
+        matches!(last, Some(formats::Link::Recorded { .. }))
+    };
+    let owed = at_least.unwrap_or_default().into_iter().filter(by_use);
+    Ok((read("tests.txt")?, owed.map(|tested| tested.path).collect()))
+}
+
 /// Each line of the case's second layer that its program answers is as the case states it, and the tests that the change can reach are those of the first layer, the conftest apart.
 ///
 /// Scenario: the case's second layer is read: its history, one commit that `HEAD` and `origin/main` name, made with `git`, and its tree written over it as the working tree; each of its command lines is run by the program, by the words that the case states, in that repository.
@@ -53,7 +72,8 @@ fn tests(printed: &Output) -> Vec<String> {
 /// - the lines of `impact` exit as the case states, `0`, and that of `query`, which no leaf answers, alone does not;
 /// - the tests that `ordy impact` names, with the conftest, are the files that the first layer selects on the head;
 /// - the test added is `changed` and the two others `reached`, `tests/test_rates.py` by a string and so as possible; and the chain of the first, asked by `--test`, is the one hop to the conftest by pytest's loading, with no line;
-/// - the decision is `everything`, by `unrecorded` alone, and no changed file is named as one that no test reaches.
+/// - the decision is `everything`, by `input`, `unread`, `ceiling` and `unrecorded`, and no changed file is named as one that no test reaches;
+/// - with the recording, `tests/test_cart.py` is owed too, by `recorded`, three hops, the last the use, and the one load that no edge explains is counted; the decision is `everything` by `input` and `ceiling` alone; `decided/tests.txt` holds the five tests of the suite, and `decided/decision.json` the four owed at least, the last hop of the recorded one by the mechanism `recorded`.
 #[test]
 fn the_tests_of_the_case_of_a_selection_are_its_first_layer_s() {
     let (first, second) = (block(CASE, "toml layer-1"), block(CASE, "toml layer-2"));
@@ -100,23 +120,35 @@ fn the_tests_of_the_case_of_a_selection_are_its_first_layer_s() {
     let mut listed: Vec<&str> = owed.chain(["tests/api/conftest.py"]).collect();
     listed.sort_unstable();
     assert_eq!(listed, chosen);
-    let fields = [
-        "decision",
+    let grounds = [
         "grounds.0.by",
-        "grounds.1",
-        "tests.tests.2.certainty",
-        "untested.files",
+        "grounds.1.by",
+        "grounds.2.by",
+        "grounds.3.by",
     ];
+    let words = ["\"input\"", "\"unread\"", "\"ceiling\"", "\"unrecorded\""];
+    assert_eq!(held(whole, &grounds).unwrap(), words);
+    let fields = ["decision", "tests.tests.2.certainty", "untested.files"];
     assert_eq!(
         held(whole, &fields).unwrap(),
-        [
-            "\"everything\"",
-            "\"unrecorded\"",
-            "nothing",
-            "\"possible\"",
-            "[]"
-        ]
+        ["\"everything\"", "\"possible\"", "[]"]
     );
+    let recorded = printed(&["impact", "--recording", "run.jsonl", "--out", "decided"]);
+    assert!(tests(recorded).contains(&"tests/test_cart.py recorded".to_owned()));
+    let fields = [
+        "recording.name",
+        "recording.unmodelled",
+        "grounds.0.by",
+        "grounds.1.by",
+        "grounds.2",
+        "tests.tests.2.hops",
+    ];
+    let said = held(recorded, &fields).unwrap();
+    let words = ["\"r1\"", "1", "\"input\"", "\"ceiling\"", "nothing", "3"];
+    assert_eq!(said, words);
+    let suite = "tests/api/test_api.py\ntests/api/test_orders.py\ntests/test_cart.py\ntests/test_ledger.py\ntests/test_rates.py\n";
+    let owed = vec!["tests/test_cart.py".to_owned()];
+    assert_eq!(decided(&folder), Ok((suite.to_owned(), owed)));
     let one = printed(&["impact", "--test", "tests/api/test_api.py"]);
     assert_eq!(
         held(one, &["tests.total", "tests.tests.0.chain"]).unwrap(),

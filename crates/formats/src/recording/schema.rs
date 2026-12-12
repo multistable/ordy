@@ -5,8 +5,8 @@
 //! change to it as it judges theirs. A line is the first line or a path's;
 //! no object of either is closed, and each path meets the pattern of 6.3
 //! of the page. Meeting the schema is necessary and not sufficient: what
-//! section 6 asks across lines, of an actor's one key, and of a version's
-//! and a place's plain spelling is the reader's alone.
+//! section 6 asks of a line's depth, across lines, of an actor's one key,
+//! and of a version's and a place's plain spelling is the reader's alone.
 
 use serde_json::{Value, json};
 

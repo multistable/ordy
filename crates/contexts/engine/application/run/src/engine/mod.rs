@@ -19,6 +19,6 @@ mod tests;
 
 pub use crate::question::Unanswered;
 pub use asked::Asked;
-pub use building::{Building, Outside};
+pub use building::{Building, NoRecordings, Outside};
 pub use memory::InMemory;
 pub use port::Engine;

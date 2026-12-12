@@ -4,7 +4,7 @@
 use super::asked::Asked;
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
-use crate::impact::{Impacted, Unimpacted};
+use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::profile::Profile;
 use crate::question::{Chain, Members, Question, Unanswered, Unasked};
 
@@ -96,20 +96,18 @@ pub trait Engine: Send + Sync {
     fn judge(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged>;
 
     /// Returns the tests that the change of the repository that `asked`
-    /// names can reach, its head and its base as [`Engine::judge`] has them,
-    /// with the chain of the test module at the path that `test` writes,
-    /// where it is given (`docs/spec/impact.md`).
+    /// names owes, its head and its base, that `asking` names, as
+    /// [`Engine::judge`] has them, with what the recording that it names
+    /// shows, each test with its chain where it asks for them, and with the
+    /// chain of the test module at the path that it writes, where it gives
+    /// one (`docs/spec/impact.md`). A recording that does not read is a
+    /// ground, and refuses nothing.
     ///
     /// # Errors
     ///
-    /// [`Unimpacted::NoPath`], where `test` writes no one path; the refusals
-    /// of [`Engine::judge`] that the folder, the head and the base give, as
-    /// [`Unimpacted::Unresolved`]; and [`Unimpacted::NoTest`], where no test
-    /// module of the head stands at that path: in this order.
-    fn impact(
-        &self,
-        asked: &Asked,
-        base: Option<&str>,
-        test: Option<&str>,
-    ) -> Result<Impacted, Unimpacted>;
+    /// [`Unimpacted::NoPath`], where the test writes no one path; the
+    /// refusals of [`Engine::judge`] that the folder, the head and the base
+    /// give, as [`Unimpacted::Unresolved`]; and [`Unimpacted::NoTest`],
+    /// where no test module of the head stands at that path: in this order.
+    fn impact(&self, asked: &Asked, asking: &Asking<'_>) -> Result<Impacted, Unimpacted>;
 }

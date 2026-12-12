@@ -76,8 +76,8 @@ pub use decision::{
 };
 pub use depth::DEPTH;
 pub use impact::{
-    Ground, GroundBy, IMPACT_SCHEMA, IMPACT_VERSION, Impact, Pull, Reachable, ReachableBy, Suite,
-    impact_schema,
+    Ground, GroundBy, IMPACT_SCHEMA, IMPACT_VERSION, Impact, Link, Pull, Reachable, ReachableBy,
+    RecordingRead, Suite, impact_schema,
 };
 pub use output::{
     Code, DESCRIPTION_SCHEMA, Description, ECHO, Effect, ExitClass, FORMAT_VERSION, Generated,

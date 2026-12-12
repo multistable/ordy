@@ -2,7 +2,7 @@
 //! The end that a chain takes of several, the reason that a test shows of two bases, and the order of the causes, on graphs written by hand (2.6, 2.8 and 3.3 of `docs/spec/impact.md`).
 
 use graph::{Alignment, Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
-use ordy_impact::{Cause, Change, Reason, Selection, Start, select};
+use ordy_impact::{Cause, Chains, Change, Reason, Selection, Start, select};
 
 use Certainty::{Certain, Possible};
 
@@ -45,7 +45,7 @@ fn selected(head: &Snapshot, bases: &[Against<'_>]) -> Selection {
             Change::new(aligned, touched.iter().copied(), any.iter().copied())
         })
         .collect();
-    select(&head, &changes)
+    select(&head, &changes, Chains::Left)
 }
 
 /// Returns a chain's reason, its end a file that the change touches.

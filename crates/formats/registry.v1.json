@@ -361,6 +361,16 @@
         "files": "The first ten such files by their paths from the top, in the order of the paths, joined by `, `; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",
         "count": "How many such files there are, in digits."
       }
+    },
+    {
+      "name": "unwritable_output",
+      "code": "generic",
+      "message": "The files that `--out` asks for cannot be written in its folder: an earlier list of tests there is taken away, or emptied where it cannot be, and stays only where the system lets it be neither.",
+      "fix": "Give `--out` a folder that the program may make and write in, and ask again.",
+      "details": {
+        "folder": "The folder that `--out` names, as it was given, cut as a caller's text is.",
+        "why": "What the system said, cut as a caller's text is."
+      }
     }
   ]
 }

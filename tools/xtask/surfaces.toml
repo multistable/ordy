@@ -116,7 +116,7 @@ files = ["crates/faces/cli/tests/it/goldens/impact/json/*.json"]
 
 # What a run answers of one change, at version 0 and in preview: the test
 # files that it owes, or every test; the comparers of `tools/replay` read it,
-# and no command writes it.
+# and `ordy impact --out` writes it.
 [[surface]]
 name = "decision.v0"
 tier = "preview"
@@ -124,7 +124,7 @@ files = ["crates/formats/schemas/decision.v0.json"]
 
 # A recording of what one run of a suite was seen to use, at version 0 and in
 # preview, as section 6 of `docs/spec/impact.md` states it; the published
-# reader reads it, and no command reads it yet.
+# reader reads it, and so does `ordy impact --recording`.
 [[surface]]
 name = "recording.v0"
 tier = "preview"

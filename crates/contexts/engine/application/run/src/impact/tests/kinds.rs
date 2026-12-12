@@ -6,6 +6,7 @@ use ports::{MemoryProjects, MemoryRevisions, MemoryTree, Reading, Revision, Stat
 use super::{SHOP, asked, hops, owed, these, with, without};
 use crate::check::tests::{FOLDER, commit, engine, engine_of, history, tree};
 use crate::engine::{Asked, Engine};
+use crate::impact::Asking;
 
 /// A file that the change edits owes each test that reaches it and no other, and a test that the change edits is owed by itself.
 ///
@@ -34,7 +35,7 @@ fn an_edited_file_owes_the_tests_that_reach_it_and_an_edited_test_is_owed() {
     };
     let orders = ("tests/test_orders.py", "2 shop/rates.py");
     assert_eq!(owed(&one), these(&[orders]));
-    assert_eq!(one.suite, 2);
+    assert_eq!(one.suite.len(), 2);
     assert_eq!(pulls(&one), [("shop/rates.py".to_owned(), 1)]);
     assert_eq!(
         owed(&two),
@@ -65,7 +66,7 @@ fn an_added_file_goes_untested_where_nothing_loads_it_and_an_added_test_is_owed(
     let impacted = asked(&SHOP, &added, None);
 
     assert_eq!(owed(&impacted), these(&[("tests/test_new.py", "changed")]));
-    assert_eq!(impacted.suite, 3);
+    assert_eq!(impacted.suite.len(), 3);
     assert_eq!(impacted.untested, ["shop/new.py"]);
 }
 
@@ -85,7 +86,7 @@ fn a_removed_file_owes_the_tests_that_reached_it() {
         owed(&removed),
         these(&[("tests/test_orders.py", "2 shop/rates.py")])
     );
-    assert_eq!((owed(&fewer), fewer.suite), (Vec::new(), 1));
+    assert_eq!((owed(&fewer), fewer.suite.len()), (Vec::new(), 1));
 }
 
 /// What a next action may ask the head about is the file that pulls the most tests, of those that the head holds and that are no test.
@@ -174,7 +175,9 @@ fn a_file_through_a_link_is_touched_where_its_bytes_are() {
     let working = linked(tree(Revision::Working, &head));
     let engine = engine_of(working, history, MemoryProjects::new());
 
-    let impacted = engine.impact(&Asked::at(FOLDER), None, None).unwrap();
+    let impacted = engine
+        .impact(&Asked::at(FOLDER), &Asking::of(None, None))
+        .unwrap();
 
     assert_eq!(
         owed(&impacted),
@@ -214,7 +217,7 @@ fn an_edited_conftest_owes_the_tests_beneath_its_folder() {
         owed(&impacted),
         these(&[("tests/api/test_orders.py", "1 tests/api/conftest.py")])
     );
-    assert_eq!(impacted.suite, 2);
+    assert_eq!(impacted.suite.len(), 2);
 }
 
 /// A test is owed by each mechanism that loads a file that the change touches: by a string as possibly, and by a declaration as certainly, as an import is; and a test whose call loads a module whose name it does not work out is owed possibly on every change, naming the call.
@@ -290,7 +293,11 @@ fn a_helper_under_tests_owes_the_tests_that_load_it_by_its_bare_name_and_by_its_
         Reading::Roots(vec![StatedRoot::itself("src")]),
     );
     let engine = engine(&edited, history(&base, &edited), projects);
-    let asked = |test| engine.impact(&Asked::at(FOLDER), None, Some(test)).unwrap();
+    let asked = |test| {
+        engine
+            .impact(&Asked::at(FOLDER), &Asking::of(None, Some(test)))
+            .unwrap()
+    };
 
     let (by_name, by_package) = (asked("tests/test_bare.py"), asked("tests/test_dotted.py"));
 

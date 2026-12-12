@@ -19,7 +19,7 @@ const NAMED: [&[&str]; 7] = [
     &["import statement"],
     &["parent package"],
     &["folded string"],
-    &["discovery call"],
+    &["discovery"],
     &["import statement", "parent package"],
     &["no such label"],
 ];

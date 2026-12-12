@@ -8,7 +8,7 @@
 //! every adapter is given for it and that tree's reading written out,
 //! `refusals.rs` of what it refuses, `changes.rs` of what it tells of two
 //! trees, `revisions.rs` of the trees that a history
-//! gives, and `folders.rs` of the working trees that stand at folders and that
+//! gives and when its commits were made, and `folders.rs` of the working trees that stand at folders and that
 //! hold them;
 //! `ignoring.rs` of which of the repository's own ignore rules a tree says
 //! ignores a path, with the tree and the answers for it;
@@ -37,4 +37,6 @@ pub use links::{ThroughLinks, assert_reads_links_through};
 pub use listing::{assert_gives_bytes_to_threads, assert_holds, assert_tokens_as_asked};
 pub use prepared::{Placed, Prepared};
 pub use refusals::assert_refuses;
-pub use revisions::{assert_gives, assert_is_cut, assert_knows_no, assert_names_one_revision};
+pub use revisions::{
+    assert_dates, assert_gives, assert_is_cut, assert_knows_no, assert_names_one_revision,
+};

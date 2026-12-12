@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use ::run::impacted::{
-    BaseAsked, Cause, End, Ground, Impacted, Owed, Owing, Unimpacted, Unresolved,
+    BaseAsked, Cause, End, Ground, Impacted, Owed, Owing, Unimpacted, Unrecorded, Unresolved,
 };
 use ::run::{InMemory, Sure};
 use formats::Outcome;
@@ -28,12 +28,15 @@ fn reaching(commit: &str, cause: &str, standing: Option<&str>) -> Impacted {
             commits: vec!["c1".to_owned()],
             shallow: false,
         },
-        grounds: vec![Ground::Unrecorded],
-        suite: 2,
+        changed: vec!["shop/rates.py".to_owned(), "tests/test_a.py".to_owned()],
+        recording: None,
+        grounds: vec![Ground::Unrecorded(Unrecorded::NotGiven)],
+        suite: vec!["tests/test_a.py".to_owned(), "tests/test_b c.py".to_owned()],
         tests: vec![
             Owed {
                 path: "tests/test_a.py".to_owned(),
                 why: Owing::Changed,
+                chain: None,
             },
             Owed {
                 path: "tests/test_b c.py".to_owned(),
@@ -42,6 +45,7 @@ fn reaching(commit: &str, cause: &str, standing: Option<&str>) -> Impacted {
                     end: End::Touched(cause.to_owned()),
                     hops: 1,
                 },
+                chain: None,
             },
         ],
         causes: vec![pulls(cause), pulls("tests/test_a.py")],

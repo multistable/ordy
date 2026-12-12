@@ -3,7 +3,7 @@
 
 use serde_json::json;
 
-use super::example::{EVERYTHING, EXAMPLE, example, planted};
+use super::example::{EVERYTHING, EXAMPLE, everything, example, planted};
 use crate::{Decided, Decision, DecisionError, Tested, TestedBy};
 
 /// Returns the refusal of 9.4 at `name`, where the statement asks `expected`.
@@ -142,6 +142,7 @@ fn a_test_whose_path_is_a_conftest_is_refused() {
         path: "tests/api/my_conftest.py".to_owned(),
         by: TestedBy::Reached,
         says: "`tests/test_rates.py` may reach `shop/rates.py`.".to_owned(),
+        chain: None,
     }]);
 
     for path in ["tests/api/conftest.py", "conftest.py"] {
@@ -184,4 +185,49 @@ fn what_does_not_hold_together_is_refused_word_then_changed_then_tests() {
             Err(unheld("a//b.py", "each path of `changed` names a file"))
         )
     );
+}
+
+/// Each test owed at least, on a decision of everything, is held as a test of a narrowed decision is.
+///
+/// Scenario: the decision of everything given `at_least` as `tests/conftest.py` twice; as `a//../b.py`; as `tests/test_a.py` twice; and as `tests/test_a.py` alone, which holds together.
+///
+/// Expected behavior:
+/// - the first is refused at `tests/conftest.py`, where no test's path is a `conftest.py`;
+/// - the second at `a//../b.py`, where each test's path names a file;
+/// - the third at `tests/test_a.py`, where no two tests have one path;
+/// - the last is read, with that one test owed at least.
+#[test]
+fn each_test_owed_at_least_is_held_as_a_test_is() {
+    let test = |path: &str| json!({ "path": path, "by": "reached", "says": "It may reach it." });
+    let given = |paths: &[&str]| {
+        let tests: Vec<serde_json::Value> = paths.iter().map(|path| test(path)).collect();
+        planted(EVERYTHING, |value| value["at_least"] = json!(tests))
+    };
+    let conftest = "tests/conftest.py";
+    let mut expected = everything();
+    if let Decided::Everything { at_least, .. } = &mut expected.decided {
+        *at_least = Some(vec![Tested {
+            path: "tests/test_a.py".to_owned(),
+            by: TestedBy::Reached,
+            says: "It may reach it.".to_owned(),
+            chain: None,
+        }]);
+    }
+
+    let read = [
+        given(&[conftest, conftest]),
+        given(&["a//../b.py"]),
+        given(&["tests/test_a.py", "tests/test_a.py"]),
+    ]
+    .map(|line| Decision::read(&line));
+
+    assert_eq!(
+        read,
+        [
+            Err(unheld(conftest, "no test's path is a `conftest.py`")),
+            Err(unheld("a//../b.py", "each test's path names a file")),
+            Err(unheld("tests/test_a.py", "no two tests have one path")),
+        ]
+    );
+    assert_eq!(Decision::read(&given(&["tests/test_a.py"])), Ok(expected));
 }

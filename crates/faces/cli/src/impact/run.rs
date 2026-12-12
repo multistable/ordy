@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What the leaf `impact` returns: the tests that the change asked can reach, or its refusal, with the next actions (3.5 and 4.3 of `docs/spec/impact.md`).
+//! What the leaf `impact` returns: the tests that the change asked owes, with the files that `--out` asks for written, or its refusal, with the next actions (3.5 and 4.3 of `docs/spec/impact.md`).
+
+use std::path::Path;
 
 use ::run::{Engine, Reaching, Refused};
-use formats::{NextAction, Outcome, PROGRAM, Reachable, ReachableBy};
+use formats::{NextAction, Outcome, PROGRAM, Reachable, ReachableBy, Refusal, echo};
 use serde_json::{Map, Value};
 
 use crate::check::args::{AT, BASE, asked, base, here, valued};
@@ -13,6 +15,12 @@ use crate::{Asking, Ran, Tree};
 
 /// The option that names the one test asked about.
 pub(crate) const TEST: &str = "--test";
+
+/// The option that names the file of a recording of a run.
+pub(crate) const RECORDING: &str = "--recording";
+
+/// The option that names the folder that the decision's files are written in.
+pub(crate) const OUT: &str = "--out";
 
 /// Returns the next action that asks `line`, a leaf with its options and the place of a path, of the file at `path`, where a command line can carry it.
 fn of(path: &str, line: impl Fn(&str) -> String, why: &str) -> Option<NextAction> {
@@ -27,7 +35,12 @@ fn chain_of(path: &str, why: &str) -> Option<NextAction> {
 
 /// Returns the next action that shows the chain of the first test that `reaching` names and that a chain joins.
 fn first_chain(reaching: &Reaching) -> Option<NextAction> {
-    let joined = |test: &&Reachable| matches!(test.by, ReachableBy::Reached { .. });
+    let joined = |test: &&Reachable| {
+        matches!(
+            test.by,
+            ReachableBy::Reached { .. } | ReachableBy::Recorded { .. }
+        )
+    };
     let first = reaching.impact.tests.items().iter().find(joined)?;
     chain_of(
         &first.path,
@@ -64,9 +77,33 @@ pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Val
     let alone = standing && !given(BASE);
     let change = asked(asking.words, asking.options);
     let test = valued(asking.options, TEST);
-    let answer = ::run::impact(engine, &change, base(asking.options), test, asking.version);
+    let out = valued(asking.options, OUT);
+    let impact = ::run::impacted::Asking {
+        base: base(asking.options),
+        test,
+        recording: valued(asking.options, RECORDING).map(Path::new),
+        chained: out.is_some(),
+    };
+    let answer = ::run::impact(engine, &change, &impact, asking.version);
+    let unwritten = |reaching: &Reaching| match (out, &reaching.decided) {
+        (Some(folder), Some(decided)) => super::out::write(Path::new(folder), decided)
+            .err()
+            .map(|why| Refusal::unwritable_output(&echo(folder), &echo(&why))),
+        _ => None,
+    };
+    let answer = answer.map(|reaching| {
+        let unwritten = unwritten(&reaching);
+        (reaching, unwritten)
+    });
     let (outcome, mut next) = match answer {
-        Ok(reaching) => {
+        Ok((_, Some(refusal))) => (
+            Outcome::Refusal {
+                args: Some(args),
+                refusal,
+            },
+            Vec::new(),
+        ),
+        Ok((reaching, None)) => {
             let chain = (alone && test.is_none()).then(|| first_chain(&reaching));
             let pulling = standing.then(|| pulling(&reaching));
             let next = chain.into_iter().chain(pulling).flatten().collect();

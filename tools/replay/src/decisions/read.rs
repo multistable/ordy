@@ -48,6 +48,9 @@ pub struct Answer {
     pub changed: Vec<usize>,
     /// The recording that the side was given, when it was given one.
     pub recording: Option<String>,
+    /// Whether the side decided the working tree over the commit, rather
+    /// than the commit itself.
+    pub working: bool,
     /// What the decision selects.
     pub selected: Selected,
 }
@@ -72,7 +75,7 @@ fn answer(decision: Decision, paths: &mut Paths) -> (Change, Answer) {
         .map(|path| paths.number(path))
         .collect();
     let selected = match &decision.decided {
-        Decided::Everything(_) => Selected::Everything,
+        Decided::Everything { .. } => Selected::Everything,
         Decided::Narrowed(tests) => {
             Selected::Narrowed(tests.iter().map(|test| paths.number(&test.path)).collect())
         }
@@ -84,6 +87,7 @@ fn answer(decision: Decision, paths: &mut Paths) -> (Change, Answer) {
     let answer = Answer {
         changed,
         recording: decision.recording,
+        working: decision.working,
         selected,
     };
     (change, answer)

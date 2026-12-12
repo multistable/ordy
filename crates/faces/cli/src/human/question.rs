@@ -52,12 +52,16 @@ pub(super) fn hopped(hop: &Value) -> Option<String> {
         .get("line")
         .and_then(Value::as_u64)
         .map_or_else(String::new, |line| format!(":{line}"));
+    // A hop that no edge of a graph gives, as a use that a recording shows, has no hop word.
+    let when = hop
+        .get("when")
+        .and_then(Value::as_str)
+        .map_or_else(String::new, |when| format!(", {when}"));
     Some(format!(
-        "{}{at} -> {} ({}, {}, {})\n",
+        "{}{at} -> {} ({}{when}, {})\n",
         text(hop, "file")?,
         text(hop, "imports")?,
         text(hop, "edge")?,
-        text(hop, "when")?,
         text(hop, "mechanism")?,
     ))
 }

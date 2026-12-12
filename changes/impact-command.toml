@@ -2,4 +2,4 @@
 kind = "added"
 breaks = false
 surfaces = ["ordy describe", "ordy profile", "ordy impact"]
-text = "`ordy impact` says which tests a change can reach, each with the chain that says why, which files pull the most tests, and which changed files no test reaches; it takes the head and the base as `ordy check` takes them, by `--at` and `--base`, and `--test` shows the chain of one test. It reads no recording of a run, so its decision is always to run every test."
+text = "`ordy impact` says which tests a change can reach, each with the chain that says why, which files pull the most tests, and which changed files no test reaches; it takes the head and the base as `ordy check` takes them, by `--at` and `--base`, and `--test` shows the chain of one test."

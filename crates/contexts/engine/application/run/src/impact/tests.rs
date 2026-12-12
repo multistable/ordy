@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Which tests a change can reach, asked of the engine that builds each graph over the in-memory forms of the ports and Ruff's parser: `kinds.rs`, a change of each kind; `chains.rs`, the file that a chain ends at and the chain of one test; `many.rs`, a change that thousands of tests reach by long chains; `bases.rs`, the head, the base, several merge bases and graphs that an earlier run kept; `refused.rs`, each refusal and which comes first; `unread.rs`, the files that the head does not read whole.
+//! Which tests a change can reach, asked of the engine that builds each graph over the in-memory forms of the ports and Ruff's parser: `kinds.rs`, a change of each kind; `chains.rs`, the file that a chain ends at and the chain of one test; `many.rs`, a change that thousands of tests reach by long chains; `bases.rs`, the head, the base, several merge bases and graphs that an earlier run kept; `refused.rs`, each refusal and which comes first; `unread.rs`, the files that the head does not read whole; `recorded.rs`, a recording given, fresh or not, and the grounds of a default input and of the run.
 
 use ports::MemoryProjects;
 
 use crate::check::tests::{FOLDER, engine, history};
 use crate::engine::{Asked, Engine};
-use crate::impact::{End, Impacted, Owing};
+use crate::impact::{Asking, End, Impacted, Link, Owing};
 use crate::question::Sure;
 
 mod bases;
 mod chains;
 mod kinds;
 mod many;
+mod recorded;
 mod refused;
 mod unread;
 
@@ -46,7 +47,7 @@ fn without<'a>(files: &Files<'a>, path: &str) -> Vec<(&'a str, &'a str)> {
 /// Returns what the change of `base` into `head` can reach, the head the working tree and a commit alike, with the chain of `test` where one is given.
 fn asked(base: &Files<'_>, head: &Files<'_>, test: Option<&str>) -> Impacted {
     engine(head, history(base, head), MemoryProjects::new())
-        .impact(&Asked::at(FOLDER), None, test)
+        .impact(&Asked::at(FOLDER), &Asking::of(None, test))
         .unwrap()
 }
 
@@ -58,7 +59,8 @@ fn owed(impacted: &Impacted) -> Vec<(&str, String)> {
         .map(|test| {
             let why = match &test.why {
                 Owing::Changed => "changed".to_owned(),
-                Owing::Reached { sure, end, hops } => {
+                Owing::Unrecorded => "unrecorded".to_owned(),
+                Owing::Reached { sure, end, hops } | Owing::Recorded { sure, end, hops } => {
                     let sure = match sure {
                         Sure::Certain => "",
                         Sure::Possible => "possible ",
@@ -67,11 +69,16 @@ fn owed(impacted: &Impacted) -> Vec<(&str, String)> {
                         End::Touched(path) => path.clone(),
                         End::Moved(path) => format!("moved {path}"),
                         End::LoadsAny(path) => format!("any {path}"),
+                        End::Listed(path) => format!("listed {path}"),
                         End::UnresolvedCall { path, called, line } => {
                             format!("unresolved {path}:{line} {called}")
                         }
                     };
-                    format!("{sure}{hops} {end}")
+                    let by = match &test.why {
+                        Owing::Recorded { .. } => "recorded ",
+                        Owing::Changed | Owing::Reached { .. } | Owing::Unrecorded => "",
+                    };
+                    format!("{by}{sure}{hops} {end}")
                 }
             };
             (test.path.as_str(), why)
@@ -93,13 +100,14 @@ fn hops(impacted: &Impacted) -> Vec<(&str, Option<u32>, &str, &str)> {
     chain
         .unwrap()
         .iter()
-        .map(|hop| {
-            (
+        .map(|link| match link {
+            Link::Edge(hop) => (
                 hop.file.as_str(),
                 hop.line,
                 hop.imports.as_str(),
                 hop.mechanism.as_str(),
-            )
+            ),
+            Link::Recorded { file, uses } => (file.as_str(), None, uses.as_str(), "recorded"),
         })
         .collect()
 }

@@ -5,7 +5,7 @@ use super::AT;
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::engine::{Asked, Engine, Unanswered};
-use crate::impact::{Impacted, Unimpacted};
+use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::profile::Profile;
 use crate::question::{Chain, Members, Question, Unasked};
 use crate::resolve::{Side, Unresolved};
@@ -48,7 +48,7 @@ impl Engine for Elsewhere {
         Err(Unresolved::of(Self::unknown(), Side::Head).into())
     }
 
-    fn impact(&self, _: &Asked, _: Option<&str>, _: Option<&str>) -> Result<Impacted, Unimpacted> {
+    fn impact(&self, _: &Asked, _: &Asking<'_>) -> Result<Impacted, Unimpacted> {
         Err(Unresolved::of(Self::unknown(), Side::Head).into())
     }
 }

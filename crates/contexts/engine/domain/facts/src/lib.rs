@@ -28,7 +28,9 @@
 //! Minor 5 appends each call that imports a module by its name, lists the
 //! modules under a package or runs Python ([`Call`]), by which call it is
 //! ([`Callee`]), with what its argument that names modules may be, as a
-//! folded string's value is read.
+//! folded string's value is read: a call is kept once for each open value
+//! that the loops and the conditionals that it reads give it, the known
+//! strings together, so that several calls may stand at one place.
 //! They are a function of the file's bytes and of the extractor alone, so a
 //! store keys them by the content id, the SHA-256 of the bytes, and by
 //! nothing else.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The commits of a history that a check is asked between: the commit
-//! that a name names, the merge bases of two, and the default branch of
-//! the remote that the history follows.
+//! that a name names and when it was made, the merge bases of two, and the
+//! default branch of the remote that the history follows.
 
 use gix::bstr::ByteSlice as _;
 use gix::refs::{Category, TargetRef};
@@ -35,6 +35,24 @@ fn unreadable(what: String, why: &impl ToString) -> TreeError {
 pub(crate) fn commit(repository: &gix::Repository, name: &str) -> Result<String, TreeError> {
     let (commit, _) = resolved(&unreplaced(repository), name)?;
     Ok(commit.to_string())
+}
+
+/// Returns when the commit that `name` names in `repository` was made: its
+/// committer's time, in seconds from the start of 1970 in UTC.
+///
+/// # Errors
+///
+/// Those of `named.rs`; [`TreeError::Unreadable`], where the commit
+/// cannot be read.
+pub(crate) fn made(repository: &gix::Repository, name: &str) -> Result<i64, TreeError> {
+    let repository = unreplaced(repository);
+    let (id, _) = resolved(&repository, name)?;
+    let what = || format!("The commit `{name}`");
+    let commit = repository
+        .find_commit(id)
+        .map_err(|error| unreadable(what(), &error))?;
+    let time = commit.time().map_err(|error| unreadable(what(), &error))?;
+    Ok(time.seconds)
 }
 
 /// Returns each merge base of the commits that `one` and `other` name in

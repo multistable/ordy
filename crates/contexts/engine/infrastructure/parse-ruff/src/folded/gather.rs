@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Goes through a module's statements once, at any depth, for its scopes,
 //! the way each binds each name, and the computed strings to fold, which
-//! `expressions.rs` finds in every expression.
+//! `gather/expressions.rs` finds in every expression, with the names that
+//! `gather/binders.rs` binds.
 //!
 //! What a statement evaluates where it stands, its decorators, its
 //! defaults, its annotations and a class's bases, is read in the scope
@@ -9,28 +10,31 @@
 //! scope of their own around it.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use facts::ImportText;
 use ruff_python_ast::{
-    Alias, ExceptHandler, Expr, Identifier, MatchCase, Parameters, Stmt, StmtAnnAssign, StmtAssign,
-    StmtClassDef, StmtFunctionDef, StmtImportFrom, StmtTry, StmtWith, TypeParam, TypeParams,
+    Alias, ExceptHandler, Expr, ExprCall, Identifier, MatchCase, Stmt, StmtAnnAssign, StmtAssign,
+    StmtClassDef, StmtFunctionDef, StmtImportFrom, StmtTry, StmtWith,
 };
 
-use super::called::Given;
-use super::expressions::Step;
-use super::scopes::{Declared, How, Kind, Name, Private, Scope, Scopes, Unseen};
+use super::called::Called;
+use super::scopes::{Declared, Each, How, Imports, Kind, Name, Private, Scope, Scopes, Unseen};
 use super::unseen::Writes;
 use crate::walk::written_as;
+
+mod binders;
+mod expressions;
+
+use expressions::Step;
 
 /// A computed string to fold: where it starts, the expression, and the
 /// scope that it is read in.
 pub(super) type Candidate<'a> = (u32, &'a Expr, usize);
 
-/// The argument of a call that names its modules, to fold: where the call
-/// starts, the argument as the call is given it, and the scope that it is
-/// read in.
-pub(super) type Argument<'a> = (u32, Given<'a>, usize);
+/// A call that names modules, to read: where it starts, the call, which
+/// one it is, and the scope that it is read in.
+pub(super) type Argument<'a> = (u32, &'a ExprCall, Called<'a>, usize);
 
 /// How a scope declares a name that it does not bind itself.
 #[derive(Clone, Copy)]
@@ -49,12 +53,19 @@ pub(super) struct Gather<'a> {
     pub(super) bindings: Vec<(usize, Name<'a>, How<'a>)>,
     /// The computed strings to fold, in the order met.
     pub(super) candidates: Vec<Candidate<'a>>,
-    /// The arguments of calls that name modules, in the order met.
+    /// The calls that name modules, in the order met.
     pub(super) arguments: Vec<Argument<'a>>,
+    /// How many times each name, as written in the scope at its index, is
+    /// read, and how many of those reads go through what it holds, read an
+    /// item of it or ask whether it holds one.
+    pub(super) reads: HashMap<(usize, &'a str), (u32, u32)>,
+    /// The names, as written in the scope at their index, whose items or
+    /// attributes are set or deleted.
+    pub(super) changed: HashSet<(usize, &'a str)>,
     /// What lets the file bind names where the text does not say.
     pub(super) writes: Writes<'a>,
     /// The steps that wait, of the expressions being gone through.
-    pub(super) steps: Vec<Step<'a>>,
+    steps: Vec<Step<'a>>,
 }
 
 impl<'a> Gather<'a> {
@@ -65,6 +76,8 @@ impl<'a> Gather<'a> {
             bindings: Vec::new(),
             candidates: Vec::new(),
             arguments: Vec::new(),
+            reads: HashMap::new(),
+            changed: HashSet::new(),
             writes: Writes::default(),
             steps: Vec::new(),
         };
@@ -79,10 +92,33 @@ impl<'a> Gather<'a> {
         for (scope, name, how) in self.bindings {
             bindings.entry((scope, name)).or_default().push(how);
         }
-        Scopes {
+        let mut scopes = Scopes {
             each: self.scopes,
             bindings,
             unseen,
+            touched: HashSet::new(),
+        };
+        let otherwise = self
+            .reads
+            .into_iter()
+            .filter(|(_, (all, kept))| all > kept)
+            .map(|(read, _)| read);
+        let touched = self
+            .changed
+            .into_iter()
+            .chain(otherwise)
+            .flat_map(|(scope, name)| scopes.binders(scope, name))
+            .collect();
+        scopes.touched = touched;
+        scopes
+    }
+
+    /// Keeps that `expression`, where it is a name, read in the scope at
+    /// `scope`, is read by going through what it holds, reading an item of
+    /// it or asking whether it holds one, which leaves it as it is.
+    pub(super) fn leaves(&mut self, expression: &'a Expr, scope: usize) {
+        if let Expr::Name(name) = expression {
+            self.reads.entry((scope, name.id.as_str())).or_default().1 += 1;
         }
     }
 
@@ -100,7 +136,7 @@ impl<'a> Gather<'a> {
     /// Returns `name` as the scope at `scope` binds it: a private name
     /// renamed as the scope renames it, and kept as written where the
     /// scope does not follow it.
-    fn named(&self, scope: usize, name: &'a str) -> Name<'a> {
+    pub(super) fn named(&self, scope: usize, name: &'a str) -> Name<'a> {
         self.scopes
             .get(scope)
             .and_then(|here| here.private.rename(name))
@@ -117,15 +153,22 @@ impl<'a> Gather<'a> {
     /// Keeps that the scope at `scope` binds `name`, as it reads it, so. A
     /// name that the scope declares `global` is bound in the module's, and
     /// one that it declares `nonlocal` in an enclosing function's; there,
-    /// neither is a plain assignment, and the second is bound so in each
+    /// neither is a plain assignment or a loop's, whose value is read in
+    /// another scope, but an import stays one, so that a function that it
+    /// binds is the library's (2.83); the second is bound so in each
     /// function around, of which one is the scope that it lands in.
-    fn bind_named(&mut self, scope: usize, name: Name<'a>, how: How<'a>) {
+    pub(super) fn bind_named(&mut self, scope: usize, name: Name<'a>, how: How<'a>) {
         let Some(here) = self.scopes.get(scope) else {
             return;
         };
         let declared = Declared(name.clone());
+        let elsewhere = if matches!(how, How::Import(..)) {
+            how
+        } else {
+            How::Other
+        };
         if scope != 0 && here.globals.contains(&declared) {
-            self.bindings.push((0, name, How::Other));
+            self.bindings.push((0, name, elsewhere));
         } else if here.nonlocals.contains(&declared) {
             let mut around = here.parent;
             while let Some(index) = around
@@ -133,7 +176,7 @@ impl<'a> Gather<'a> {
                 && found.kind != Kind::Module
             {
                 if found.kind != Kind::Class {
-                    self.bindings.push((index, name.clone(), How::Other));
+                    self.bindings.push((index, name.clone(), elsewhere));
                 }
                 around = found.parent;
             }
@@ -177,7 +220,14 @@ impl<'a> Gather<'a> {
             Stmt::AnnAssign(assign) => self.annotated(assign, scope),
             Stmt::For(each) => {
                 self.expression(&each.iter, scope);
-                self.target(&each.target, scope);
+                self.leaves(&each.iter, scope);
+                let over = Each {
+                    over: &each.iter,
+                    scope,
+                    at: None,
+                };
+                self.steps.push(Step::Each(&each.target, over, scope));
+                self.run();
                 self.body(&each.body, scope);
                 self.body(&each.orelse, scope);
             }
@@ -314,7 +364,12 @@ impl<'a> Gather<'a> {
         };
         if let Some(name) = binds.binds().filter(|_| !module.is_empty()) {
             self.writes.import(module, name);
-            self.bind(scope, name, How::Import(alias.range.start().to_u32()));
+            let imports = match written_as(alias) {
+                Some(_) => Imports::Other,
+                None => Imports::Module(module),
+            };
+            let at = alias.range.start().to_u32();
+            self.bind(scope, name, How::Import(at, imports));
         }
     }
 
@@ -353,7 +408,8 @@ impl<'a> Gather<'a> {
                     if import.level == 0 {
                         self.writes.import_from(module, name, bound);
                     }
-                    self.bind(scope, bound, How::Import(alias.range.start().to_u32()));
+                    let at = alias.range.start().to_u32();
+                    self.bind(scope, bound, How::Import(at, Imports::Other));
                 }
             }
         }
@@ -396,87 +452,5 @@ impl<'a> Gather<'a> {
             body.private = private;
         }
         self.body(&class.body, inner);
-    }
-
-    /// Goes through the defaults of `parameters`, in the scope at `scope`,
-    /// and their annotations, in the scope at `annotated`.
-    pub(super) fn signature(&mut self, parameters: &'a Parameters, scope: usize, annotated: usize) {
-        for parameter in parameters {
-            self.maybe(parameter.default(), scope);
-            self.maybe(parameter.annotation(), annotated);
-        }
-    }
-
-    /// Binds each parameter of `parameters` in the scope at `scope`.
-    pub(super) fn parameters(&mut self, parameters: &'a Parameters, scope: usize) {
-        for parameter in parameters {
-            self.bind(scope, parameter.name().id.as_str(), How::Other);
-        }
-    }
-
-    /// Returns the scope of a definition's type parameters, opened inside
-    /// the scope at `scope` where it has some, each bound there with its
-    /// bound and its default gone through; and `scope` where it has none.
-    /// A class's, `class_private` being how its body renames a private
-    /// name, renames its type parameters alone so, and follows no other
-    /// private name read there.
-    fn parameters_of(
-        &mut self,
-        parameters: Option<&'a TypeParams>,
-        scope: usize,
-        class_private: Option<Private<'a>>,
-    ) -> usize {
-        let Some(parameters) = parameters else {
-            return scope;
-        };
-        let inner = self.open(Kind::Annotation, scope);
-        if let (Some(_), Some(here)) = (class_private, self.scopes.get_mut(inner)) {
-            here.private = Private::Unsure;
-        }
-        for parameter in &parameters.type_params {
-            let (name, bound, default) = match parameter {
-                TypeParam::TypeVar(variable) => (
-                    &variable.name,
-                    variable.bound.as_deref(),
-                    variable.default.as_deref(),
-                ),
-                TypeParam::TypeVarTuple(variables) => {
-                    (&variables.name, None, variables.default.as_deref())
-                }
-                TypeParam::ParamSpec(specification) => {
-                    (&specification.name, None, specification.default.as_deref())
-                }
-            };
-            let name = name.id.as_str();
-            let named = match class_private {
-                Some(private) => private.rename(name).unwrap_or(Cow::Borrowed(name)),
-                None => self.named(inner, name),
-            };
-            self.bind_named(inner, named, How::Other);
-            self.maybe(bound, inner);
-            self.maybe(default, inner);
-        }
-        inner
-    }
-
-    /// Goes through `expression`, if there is one.
-    fn maybe(&mut self, expression: Option<&'a Expr>, scope: usize) {
-        if let Some(expression) = expression {
-            self.expression(expression, scope);
-        }
-    }
-
-    /// Goes through each of `expressions`.
-    fn each(&mut self, expressions: impl Iterator<Item = &'a Expr>, scope: usize) {
-        for expression in expressions {
-            self.expression(expression, scope);
-        }
-    }
-
-    /// Binds each name that `target`, a target of an assignment other than
-    /// a plain one, binds, and goes through what it reads.
-    fn target(&mut self, target: &'a Expr, scope: usize) {
-        self.steps.push(Step::Target(target, scope));
-        self.run();
     }
 }

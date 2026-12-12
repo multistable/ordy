@@ -10,13 +10,22 @@ pub enum TestedBy {
     Reached,
     /// A recording says that the test read a changed path.
     Recorded,
+    /// The recording given does not name the test file, so what it reads is
+    /// not known.
+    Unrecorded,
     /// A stage of policy added it.
     Stage,
 }
 
 impl TestedBy {
     /// Every word of why a change owes a test file, in the order of the page.
-    pub const ALL: [Self; 4] = [Self::Changed, Self::Reached, Self::Recorded, Self::Stage];
+    pub const ALL: [Self; 5] = [
+        Self::Changed,
+        Self::Reached,
+        Self::Recorded,
+        Self::Unrecorded,
+        Self::Stage,
+    ];
 
     /// Returns the word, as a record spells it.
     #[must_use]
@@ -25,6 +34,7 @@ impl TestedBy {
             Self::Changed => "changed",
             Self::Reached => "reached",
             Self::Recorded => "recorded",
+            Self::Unrecorded => "unrecorded",
             Self::Stage => "stage",
         }
     }

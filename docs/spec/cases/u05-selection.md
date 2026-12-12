@@ -15,7 +15,7 @@ The change touches `tests/api/conftest.py`, `shop/prices.yaml`, `uv.lock` and `s
 Sketches:
 
 - **Sketch, [`selector.md`](../selector.md) 5:** what `changed:` names as a selector; here what the change touches, which is 2.1 of [`impact.md`](../impact.md) for the Python files, is written out as paths.
-- **Sketch, [`impact.md`](../impact.md) 7:** a test selected because its recording says that it opened `shop/prices.yaml`, and a policy that widens the selection for `uv.lock`.
+- **Sketch, [`impact.md`](../impact.md) 7:** a policy of the repository's own, past the default inputs; layer 2 shows the test that a recording selects because `shop/prices.py` opened `shop/prices.yaml` for it, and `uv.lock` as a default input.
 
 ```toml layer-1
 [graphs.base]
@@ -68,7 +68,7 @@ files = ["tests/api/conftest.py", "tests/api/test_api.py", "tests/api/test_order
 
 ## Layer 2: the tests that the change can reach, and why
 
-The head is the working tree below over the one commit of its history, which `HEAD` and `origin/main` both name, as [`check.md`](../check.md) finds a base. `crates/hosts/ordy/tests/it/stated/impacted.rs` runs the first two lines over that history, and holds their tests to the first layer's, on the head, save one: `tests/api/conftest.py` is a test file and no test, so it stands in a chain and is not listed (1.2 of [`impact.md`](../impact.md)). The name that `tests/test_rates.py` makes from two strings is the possible edge of the first layer (2.69 and 2.70 of [`graph.md`](../graph.md)).
+The head is the working tree below over the one commit of its history, which `HEAD` and `origin/main` both name, as [`check.md`](../check.md) finds a base. `crates/hosts/ordy/tests/it/stated/impacted.rs` runs the first three lines over that history, and holds the tests of the first two to the first layer's, on the head, save one: `tests/api/conftest.py` is a test file and no test, so it stands in a chain and is not listed (1.2 of [`impact.md`](../impact.md)). The third gives a recording of each test that the base holds, which the working tree holds and the history's own rules ignore: its `commit` is the full id of the history's one commit, the base, which the case writes as `<commit>` and its runner as `git` made it, since a recording's commit is read as a full id alone (6.6 of [`impact.md`](../impact.md)). It adds the one test that the recording owes, and writes the decision's two files (section 7 of [`impact.md`](../impact.md)). The name that `tests/test_rates.py` makes from two strings is the possible edge of the first layer (2.69 and 2.70 of [`graph.md`](../graph.md)).
 
 Only `query` takes a selector, and it is quoted. Its answer is a sketch:
 
@@ -83,6 +83,7 @@ waits_for = ["output.md 6.1", "impact.md 7", "selector.md 5"]
 "shop/rates.py" = "RATE = 2\n"
 "shop/prices.yaml" = "coffee: 3\n"
 "uv.lock" = "version = 1\n"
+"run.jsonl" = "{\"format_version\":0,\"producer\":\"example-recorder 1.0.0\",\"name\":\"r1\",\"commit\":\"<commit>\",\"whole\":true,\"actors\":[{\"file\":\"shop/prices.py\"},{\"test\":\"tests/test_rates.py\"},{\"test\":\"tests/api/test_api.py\"},{\"test\":\"tests/test_cart.py\"},{\"test\":\"tests/test_ledger.py\"}]}\n{\"path\":\"shop/ledger.py\",\"loaded\":[1]}\n{\"path\":\"shop/prices.yaml\",\"opened\":[0]}\n"
 
 [history]
 remote = "origin"
@@ -100,18 +101,25 @@ branch = "main"
 "tests/test_ledger.py" = "from shop import ledger\n"
 "tests/test_rates.py" = "import importlib\n\nrates = importlib.import_module('shop.' + 'rates')\n"
 "uv.lock" = "version = 0\n"
+".gitignore" = "run.jsonl\n"
 
 [[commands]]
 line = "ordy impact"
 words = ["impact"]
 exit = 0
-answer = "One line, a result: every test is to run, since no recording is read; three of the five tests are owed, `tests/api/test_api.py` by the conftest that it reaches, `tests/api/test_orders.py` as changed, and `tests/test_rates.py` by `shop/rates.py`, which it may reach; each is pulled by one file; and no changed module is left that no test reaches."
+answer = "One line, a result: every test is to run, since `uv.lock` is a default input, nothing says which test uses `shop/prices.yaml`, three of the five tests are owed, more than half, and no recording is given; the three are `tests/api/test_api.py` by the conftest that it reaches, `tests/api/test_orders.py` as changed, and `tests/test_rates.py` by `shop/rates.py`, which it may reach; each is pulled by one file; and no changed module is left that no test reaches."
 
 [[commands]]
 line = "ordy impact --test tests/api/test_api.py"
 words = ["impact", "--test", "tests/api/test_api.py"]
 exit = 0
 answer = "The same, its one test with its chain: one certain hop, at import and with no line, by which pytest loads `tests/api/conftest.py`."
+
+[[commands]]
+line = "ordy impact --recording run.jsonl --out decided"
+words = ["impact", "--recording", "run.jsonl", "--out", "decided"]
+exit = 0
+answer = "One line, a result: the recording `r1` of the base's commit is read, and explains `shop/prices.yaml`, which `shop/prices.py` opened for whoever loaded it; so `tests/test_cart.py` is owed too, by the recording, its chain two edges to `shop/prices.py` and the use; the recording's one load that no edge explains, `tests/test_rates.py` loading `shop/ledger.py`, is counted as `unmodelled` and owes nothing; every test is still to run, by `uv.lock` and by four tests of five; `decided/decision.json` holds the decision, those four tests with their chains, and `decided/tests.txt` the five tests of the suite."
 
 [[commands]]
 line = "ordy query 'dependents(changed:origin/main) intersect kind:test'"

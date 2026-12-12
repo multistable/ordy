@@ -64,7 +64,7 @@ fn files<'a>(value: &'a DeValue<'_>) -> Result<Vec<(&'a str, &'a str)>, String> 
         .collect()
 }
 
-/// Makes at `folder`, as the user whose home is `home`, the history that `history` states and the working tree that `tree` gives: one commit of `history.commit`'s files, which `HEAD` and the remote's default branch name, `refs/remotes/<remote>/HEAD` pointing at that branch; then the working tree's files, each as `tree` gives it, recorded in no commit. Returns whether `git` made each.
+/// Makes at `folder`, as the user whose home is `home`, the history that `history` states and the working tree that `tree` gives: one commit of `history.commit`'s files, which `HEAD` and the remote's default branch name, `refs/remotes/<remote>/HEAD` pointing at that branch; then the working tree's files, each as `tree` gives it, recorded in no commit, save that `<commit>` in a file's text is written as the id that `git` gave that commit. Returns whether `git` made each.
 pub(crate) fn made(
     (folder, home): (&Path, &Path),
     history: &DeTable<'_>,
@@ -86,8 +86,13 @@ pub(crate) fn made(
     ] {
         made.push(ran(words)?);
     }
+    let head = crate::profile::ran("git", &["rev-parse", "HEAD"], folder, &[("HOME", home)]);
+    let head = head.map_err(|error| error.to_string())?;
+    let id = String::from_utf8_lossy(&head.stdout).trim().to_owned();
+    made.push(head.status.success());
     for (path, file) in files(tree)? {
-        placed(folder, path, file).map_err(|error| error.to_string())?;
+        let file = file.replace("<commit>", &id);
+        placed(folder, path, &file).map_err(|error| error.to_string())?;
     }
     Ok(made)
 }
