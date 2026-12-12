@@ -153,7 +153,7 @@ pub(crate) fn paths_at(file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, 
 /// from 1, as `owes[2].tests`.
 fn beneath(table: &DeTable<'_>, above: &str, written: &mut Vec<(usize, String)>) {
     for (key, value) in table {
-        let path = format!("{above}{}", key.get_ref());
+        let path = format!("{above}{}", ports::key_written(key.get_ref()));
         written.push((key.span().start, path.clone()));
         match value.get_ref() {
             DeValue::Table(inner) => beneath(inner, &format!("{path}."), written),

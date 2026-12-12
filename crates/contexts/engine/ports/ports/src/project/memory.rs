@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use facts::ContentId;
 
 use super::beside::Beside;
-use super::port::Projects;
+use super::port::{Projects, named_paths};
 use super::reading::Reading;
 use super::tool::Tool;
 
@@ -30,6 +30,10 @@ pub struct MemoryProjects {
     /// The tables given for each file, by the content id of its bytes,
     /// each by the keys that lead to it.
     tables: BTreeMap<ContentId, BTreeMap<Vec<String>, Tool>>,
+    /// The keys given beneath each table of a file, in the order in which
+    /// the file writes them, by the content id of its bytes, each by the
+    /// keys that lead to the table.
+    paths: BTreeMap<ContentId, BTreeMap<Vec<String>, Vec<String>>>,
 }
 
 /// What a file holds for the keys of its tables, by the keys of each
@@ -46,6 +50,7 @@ impl MemoryProjects {
             reader: 0,
             keys: BTreeMap::new(),
             tables: BTreeMap::new(),
+            paths: BTreeMap::new(),
         }
     }
 
@@ -108,6 +113,24 @@ impl MemoryProjects {
     }
 }
 
+impl MemoryProjects {
+    /// Returns the form with `paths` as the keys beneath the table that the
+    /// file of `bytes` holds at the keys `at`, in the order in which the
+    /// file writes them, as [`Projects::paths`] answers; where the test
+    /// gives none, they are those of the table that it gave, in the order of
+    /// the names.
+    #[must_use]
+    pub fn with_paths(mut self, bytes: &[u8], at: &[&str], paths: &[&str]) -> Self {
+        let at = at.iter().map(|key| (*key).to_owned()).collect();
+        let paths = paths.iter().map(|path| (*path).to_owned()).collect();
+        self.paths
+            .entry(ContentId::of(bytes))
+            .or_default()
+            .insert(at, paths);
+        self
+    }
+}
+
 impl Projects for MemoryProjects {
     fn reading(&self, _: &str, file: &[u8], _: &[String], _: &[Beside]) -> Reading {
         if let Err(refused) = std::str::from_utf8(file) {
@@ -150,6 +173,16 @@ impl Projects for MemoryProjects {
             .get(&ContentId::of(file))
             .and_then(|tables| tables.get(&at))
             .cloned())
+    }
+
+    fn paths(&self, file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, String> {
+        let table = self.table(file, at)?;
+        let at: Vec<String> = at.iter().map(|key| (*key).to_owned()).collect();
+        let given = self
+            .paths
+            .get(&ContentId::of(file))
+            .and_then(|tables| tables.get(&at));
+        Ok(table.map(|table| given.cloned().unwrap_or_else(|| named_paths(&table))))
     }
 
     fn reader(&self) -> u32 {

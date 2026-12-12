@@ -46,52 +46,95 @@ struct Reading<'a> {
     empty: &'a Graph<'a, Head>,
 }
 
-/// Returns the keys that the key at `path`, a path beneath the table
-/// `impact` as [`ports::Projects::paths`] writes one, may be, where they
-/// are known: the table's own for a key of it, and an entry's for a key of
-/// an entry of a list; none for a key deeper, whose value is refused as
-/// its key's.
-fn known(path: &str) -> Option<&'static [&'static str]> {
-    let Some((above, _)) = path.rsplit_once('.') else {
-        return Some(&KEYS);
+/// One step of a key's path, as [`ports::Projects::paths`] writes one: its
+/// name, read from its quotes where it is quoted, and the place of a table
+/// of a list, counted from 1, where it is one.
+struct Step {
+    /// The key's name.
+    name: String,
+    /// The place of a table of the list that the key holds, where it is one.
+    place: Option<usize>,
+}
+
+/// Returns the first step of `rest`, a path that [`ports::Projects::paths`]
+/// writes or what follows a step of one, with what follows it; none where
+/// it writes none.
+fn step(rest: &str) -> Option<(Step, &str)> {
+    let (name, after) = if let Some(quoted) = rest.strip_prefix('"') {
+        let mut name = String::new();
+        let mut chars = quoted.char_indices();
+        let end = loop {
+            match chars.next()? {
+                (_, '\\') => name.push(chars.next()?.1),
+                (at, '"') => break at + 1,
+                (_, other) => name.push(other),
+            }
+        };
+        (name, quoted.get(end..)?)
+    } else {
+        let end = rest.find(['.', '[']).unwrap_or(rest.len());
+        (rest.get(..end)?.to_owned(), rest.get(end..)?)
     };
-    let (list, place) = above.split_once('[')?;
-    let counted = place
-        .strip_suffix(']')?
-        .bytes()
-        .all(|byte| byte.is_ascii_digit());
-    let keys = ENTRIES.iter().find(|(name, _)| *name == list)?.1;
-    counted.then_some(keys)
+    let Some(counted) = after.strip_prefix('[') else {
+        return Some((Step { name, place: None }, after));
+    };
+    let (number, after) = counted.split_once(']')?;
+    let place = Some(number.parse().ok()?);
+    Some((Step { name, place }, after))
+}
+
+/// Returns the steps of `path`, a path that [`ports::Projects::paths`]
+/// writes; none where it writes none.
+fn steps(path: &str) -> Option<Vec<Step>> {
+    let mut steps = Vec::new();
+    let mut rest = path;
+    loop {
+        let (step, after) = step(rest)?;
+        steps.push(step);
+        let Some(next) = after.strip_prefix('.') else {
+            return after.is_empty().then_some(steps);
+        };
+        rest = next;
+    }
+}
+
+/// Returns the keys that the last step of `steps`, a key's path beneath the
+/// table `impact`, may be, where they are known, with the path above it as
+/// a known key's path is written: the table's own for a key of it, and an
+/// entry's for a key of an entry of a list; none for a key deeper, whose
+/// value is refused as its key's.
+fn known(steps: &[Step]) -> Option<(&'static [&'static str], String)> {
+    match steps {
+        [_] => Some((&KEYS, "impact".to_owned())),
+        [list, _] => {
+            let place = list.place?;
+            let keys = ENTRIES.iter().find(|(name, _)| *name == list.name)?.1;
+            Some((keys, format!("impact.{}[{place}]", list.name)))
+        }
+        _ => None,
+    }
 }
 
 /// Returns the refusal of the first key of `paths`, the keys beneath the
-/// table `impact` in the order that they come in, that this version does
-/// not know, with the known key nearest to it, where one is.
+/// table `impact` in the order that they come in, each named apart from its
+/// path, that this version does not know, with the known key nearest to it.
 ///
 /// # Errors
 ///
 /// [`Unjudged::UnknownKey`], at that key.
 fn closed(file: &str, paths: &[String]) -> Result<(), Unjudged> {
     for path in paths {
-        let Some(keys) = known(path) else {
+        let Some(steps) = steps(path) else {
             continue;
         };
-        let name = path
-            .rsplit_once('.')
-            .map_or(path.as_str(), |(_, name)| name);
-        if keys.contains(&name) {
+        let Some(((keys, above), last)) = known(&steps).zip(steps.last()) else {
+            continue;
+        };
+        if keys.contains(&last.name.as_str()) {
             continue;
         }
-        let nearest = keys
-            .iter()
-            .min_by_key(|key| distance(name, key))
-            .map_or_else(String::new, |key| {
-                let above = path.rsplit_once('.').map(|(above, _)| above);
-                above.map_or_else(
-                    || format!("impact.{key}"),
-                    |above| format!("impact.{above}.{key}"),
-                )
-            });
+        let nearest = keys.iter().min_by_key(|key| distance(&last.name, key));
+        let nearest = nearest.map_or_else(String::new, |key| format!("{above}.{key}"));
         return Err(Unjudged::UnknownKey {
             file: file.to_owned(),
             key: format!("impact.{path}"),

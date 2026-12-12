@@ -27,18 +27,30 @@ fn unknown(key: &str, nearest: &str) -> Unimpacted {
     })
 }
 
-/// Every key is closed before any value is read, the first unknown one in the order that the keys come in; an entry of `owes` is closed and gives its `why`, which no blank text is.
+/// The bytes of an `ordy.toml` whose `owes` entry holds `tset` and whose `inert` entry, written after it, holds `xx`.
+const TWO: &str = "[[impact.owes]]\ntests = \"//tests\"\ntset = \"x\"\nwhy = \"All.\"\n\n[[impact.inert]]\nchange = \"//docs\"\nxx = \"x\"\nwhy = \"Prose.\"\n";
+
+/// The bytes of an `ordy.toml` whose `owes` entry holds no `why` and whose `inert` entry, written after it, holds `xx`.
+const UNSAID: &str = "[[impact.owes]]\ntests = \"//tests\"\n\n[[impact.inert]]\nchange = \"//docs\"\nxx = \"x\"\nwhy = \"Prose.\"\n";
+
+/// Every key is closed before any value is read, the first unknown one in the order that the file writes the keys; an entry of `owes` is closed and gives its `why`, which no blank text is.
 ///
-/// Scenario: policies refused in turn: an `owes` entry that holds `tset` beside an `inert` entry that holds `xx`; an `owes` entry with no `why` beside an `inert` entry that holds `xx`; an `owes` entry that holds `test`; one with no `why`; one whose `why` is blank.
+/// Scenario: policies refused in turn: [`TWO`], an `owes` entry that holds `tset` before an `inert` entry that holds `xx`; [`UNSAID`], an `owes` entry with no `why` before an `inert` entry that holds `xx`; each with its keys in the order in which its bytes write them, as the reader of the project's files gives them (`the_keys_beneath_a_table_come_in_the_file_s_order_each_name_apart_from_its_path` in `project-files`); an `owes` entry that holds `test`; one with no `why`; one whose `why` is blank.
 ///
 /// Expected behavior:
-/// - the first two are refused at `impact.inert[1].xx`, the first unknown key, though the `owes` entry comes first and lacks its `why`;
+/// - the first at `impact.owes[1].tset`, the first unknown key in the file, though `inert` comes first by name;
+/// - the second at `impact.inert[1].xx`, the first unknown key, though the `owes` entry comes first and lacks its `why`;
 /// - the third at `impact.owes[1].test`, nearest `impact.owes[1].tests`;
 /// - the last two as an `owes` entry that holds no `why`.
 #[test]
 fn every_key_is_closed_before_a_value_is_read() {
     let tree = with(&SHOP, "ordy.toml", OWN);
     let refused = |policy: Tool| asked(&tree, &tree, projects(&[(OWN, &policy)])).unwrap_err();
+    let written = |own: &str, policy: Tool, paths: &[&str]| {
+        let tree = with(&SHOP, "ordy.toml", own);
+        let read = projects(&[(own, &policy)]).with_paths(own.as_bytes(), &["impact"], paths);
+        asked(&tree, &tree, read).unwrap_err()
+    };
     let inert = || {
         entries(&[&[
             ("change", text("//docs")),
@@ -46,22 +58,35 @@ fn every_key_is_closed_before_a_value_is_read() {
             ("why", text("Prose.")),
         ]])
     };
+    let after = ["inert", "inert[1].change", "inert[1].xx", "inert[1].why"];
 
-    let two = refused(table(&[
-        (
-            "owes",
-            entries(&[&[
-                ("tests", text("//tests")),
-                ("tset", text("x")),
-                ("why", text("All.")),
-            ]]),
-        ),
-        ("inert", inert()),
-    ]));
-    let unsaid = refused(table(&[
-        ("owes", entries(&[&[("tests", text("//tests"))]])),
-        ("inert", inert()),
-    ]));
+    let two = written(
+        TWO,
+        table(&[
+            (
+                "owes",
+                entries(&[&[
+                    ("tests", text("//tests")),
+                    ("tset", text("x")),
+                    ("why", text("All.")),
+                ]]),
+            ),
+            ("inert", inert()),
+        ]),
+        &[
+            &["owes", "owes[1].tests", "owes[1].tset", "owes[1].why"][..],
+            &after,
+        ]
+        .concat(),
+    );
+    let unsaid = written(
+        UNSAID,
+        table(&[
+            ("owes", entries(&[&[("tests", text("//tests"))]])),
+            ("inert", inert()),
+        ]),
+        &[&["owes", "owes[1].tests"][..], &after].concat(),
+    );
     let misspelt = refused(table(&[(
         "owes",
         entries(&[&[("test", text("//tests")), ("why", text("All."))]]),
@@ -75,14 +100,72 @@ fn every_key_is_closed_before_a_value_is_read() {
         entries(&[&[("tests", text("//tests")), ("why", text("  "))]]),
     )]));
 
-    let xx = unknown("impact.inert[1].xx", "impact.inert[1].why");
-    assert_eq!((two, unsaid), (xx.clone(), xx));
+    assert_eq!(two, unknown("impact.owes[1].tset", "impact.owes[1].tests"));
+    assert_eq!(unsaid, unknown("impact.inert[1].xx", "impact.inert[1].why"));
     assert_eq!(
         misspelt,
         unknown("impact.owes[1].test", "impact.owes[1].tests")
     );
     let why = invalid("`impact.owes[1]` holds no `why`, which every entry gives");
     assert_eq!((no_why, blank), (why.clone(), why));
+}
+
+/// A key whose name holds a dot is one key, closed as any other, whatever its parts would name: the table's own, an entry's, and one in the project's file.
+///
+/// Scenario: an `ordy.toml` whose `[impact]` holds `"cei.ling" = 0.1`; one whose `inert` entry holds `change`, `why` and `"why.not"`; a `pyproject.toml` whose `[tool.ordy.impact]` holds `"fresh.for" = "1h"`; each read with its keys as the reader of the project's files writes them, a name that is no bare key quoted.
+///
+/// Expected behavior:
+/// - each is refused `unknown_key` at its key as TOML quotes it, `impact."cei.ling"`, `impact.inert[1]."why.not"` and `impact."fresh.for"`, nearest `impact.ceiling`, `impact.inert[1].why` and `impact.fresh_for`.
+#[test]
+fn a_name_that_holds_a_dot_is_one_key_closed_as_any_other() {
+    let refused = |own: &str, policy: Tool| {
+        let tree = with(&SHOP, "ordy.toml", own);
+        asked(&tree, &tree, projects(&[(own, &policy)])).unwrap_err()
+    };
+    let project = "[tool.ordy.impact]\n\"fresh.for\" = \"1h\"\n";
+    let at = ["tool", "ordy", "impact"];
+    let read = MemoryProjects::new()
+        .with_keys(
+            project.as_bytes(),
+            &at[..2],
+            Ok(Some(vec!["impact".to_owned()])),
+        )
+        .with_keys(
+            project.as_bytes(),
+            &at,
+            Ok(Some(vec!["fresh.for".to_owned()])),
+        )
+        .with_table(project.as_bytes(), &at, table(&[("fresh.for", text("1h"))]));
+    let tree = with(&SHOP, "pyproject.toml", project);
+
+    let dotted = refused(
+        "[impact]\n\"cei.ling\" = 0.1\n",
+        table(&[("cei.ling", Value::Written("0.1".to_owned()))]),
+    );
+    let entry = refused(
+        "[[impact.inert]]\nchange = \"//data\"\nwhy = \"b\"\n\"why.not\" = \"x\"\n",
+        table(&[(
+            "inert",
+            entries(&[&[
+                ("change", text("//data")),
+                ("why", text("b")),
+                ("why.not", text("x")),
+            ]]),
+        )]),
+    );
+    let tool = asked(&tree, &tree, read).unwrap_err();
+
+    assert_eq!(dotted, unknown("impact.\"cei.ling\"", "impact.ceiling"));
+    assert_eq!(
+        entry,
+        unknown("impact.inert[1].\"why.not\"", "impact.inert[1].why")
+    );
+    let fresh = Unjudged::UnknownKey {
+        file: "pyproject.toml".to_owned(),
+        key: "impact.\"fresh.for\"".to_owned(),
+        nearest: "impact.fresh_for".to_owned(),
+    };
+    assert_eq!(tool, Unimpacted::Configuration(fresh));
 }
 
 /// The ceiling and the bound of freshness may only tighten the page's: a share past one half and a bound past 72 hours are refused, as is a bound with a sign; a share is read as TOML writes a number.

@@ -362,11 +362,13 @@ fn recorded_file(
     given: Option<&Path>,
     policy: &Policy,
 ) -> (Option<PathBuf>, Option<String>) {
-    match (given, &policy.recording) {
-        (Some(given), _) => (Some(given.to_path_buf()), within(folder, given)),
-        (None, Some(kept)) => (Some(Path::new(folder).join(kept)), Some(kept.clone())),
-        (None, None) => (None, None),
-    }
+    let file = match (given, &policy.recording) {
+        (Some(given), _) => given.to_path_buf(),
+        (None, Some(kept)) => Path::new(folder).join(kept),
+        (None, None) => return (None, None),
+    };
+    let kept = within(folder, &file);
+    (Some(file), kept)
 }
 
 /// Returns the entries of the base `at_base` where the answer needs them:
@@ -390,16 +392,23 @@ fn listing(at_base: &impl Tree, here: Option<&BTreeSet<String>>) -> Result<Vec<E
 }
 
 /// Returns the path from the repository's top, `folder`, of the file at
-/// `file`, each read from where the command runs, where it stands beneath
-/// the top: a recording's file, which the change then leaves out.
+/// `file`, each read from where the command runs and made whole from it,
+/// where it stands beneath the top: a recording's file, which the change
+/// then leaves out, however its path is written, from the top or from the
+/// system's root, with `.` or a doubled `/` in it.
 fn within(folder: &str, file: &Path) -> Option<String> {
-    let parts = |path: &Path| -> Vec<String> {
-        path.components()
-            .filter(|part| !matches!(part, Component::CurDir))
-            .map(|part| part.as_os_str().to_string_lossy().into_owned())
-            .collect()
+    let parts = |path: &Path| -> Option<Vec<String>> {
+        let whole = std::path::absolute(path).ok()?;
+        let parts = whole
+            .components()
+            .filter(|part| !matches!(part, Component::CurDir));
+        Some(
+            parts
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect(),
+        )
     };
-    let (top, file) = (parts(Path::new(folder)), parts(file));
+    let (top, file) = (parts(Path::new(folder))?, parts(file)?);
     let rest = file.strip_prefix(top.as_slice())?;
     (!rest.is_empty() && !rest.iter().any(|part| part == "..")).then(|| rest.join("/"))
 }

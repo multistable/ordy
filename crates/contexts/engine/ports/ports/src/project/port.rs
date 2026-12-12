@@ -72,21 +72,17 @@ pub trait Projects {
     /// file, holds at the keys `at`, each by its path from that table: a
     /// key of a table under it after the table's path and a dot, and one of
     /// a table of a list after the list's path and the table's place,
-    /// counted from 1, as `owes[2].tests`; in the order in which the file
-    /// writes them, or, by default, in the order of the paths as
-    /// [`Projects::table`] gives the table; none where no table stands
-    /// there.
+    /// counted from 1, as `owes[2].tests`, and a name that is no bare key
+    /// of TOML written as [`key_written`] writes it, as `"cei.ling"`; in the
+    /// order in which the file writes them, or, by default, in the order of
+    /// the names of the table that [`Projects::table`] gives; none where no
+    /// table stands there.
     ///
     /// # Errors
     ///
     /// Why the file is invalid, as [`Projects::tool`] says.
     fn paths(&self, file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, String> {
-        let table = self.table(file, at)?;
-        Ok(table.map(|table| {
-            let mut paths = Vec::new();
-            beneath(&table, "", &mut paths);
-            paths
-        }))
+        Ok(self.table(file, at)?.as_ref().map(named_paths))
     }
 
     /// Returns the number of what this reader gives, which moves with every
@@ -95,11 +91,34 @@ pub trait Projects {
     fn reader(&self) -> u32;
 }
 
+/// Returns the name of a key as a path of [`Projects::paths`] writes it:
+/// as it is, where it is a bare key of TOML, of ASCII letters, digits, `_`
+/// and `-` alone; else quoted, as TOML quotes one, each quote and
+/// backslash of it after a backslash, so that no name reads as two parts of
+/// a path.
+#[must_use]
+pub fn key_written(name: &str) -> String {
+    let bare = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-';
+    if !name.is_empty() && name.bytes().all(bare) {
+        return name.to_owned();
+    }
+    let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{escaped}\"")
+}
+
+/// Returns every key beneath `table`, as [`Projects::paths`] writes one, in
+/// the order of the names.
+pub(super) fn named_paths(table: &Tool) -> Vec<String> {
+    let mut paths = Vec::new();
+    beneath(table, "", &mut paths);
+    paths
+}
+
 /// Holds in `paths` each key beneath `table`, under `above`, as
 /// [`Projects::paths`] writes one, in the order of the names.
 fn beneath(table: &Tool, above: &str, paths: &mut Vec<String>) {
     for (key, value) in table {
-        let path = format!("{above}{key}");
+        let path = format!("{above}{}", key_written(key));
         paths.push(path.clone());
         match value {
             Value::Table(inner) => beneath(inner, &format!("{path}."), paths),

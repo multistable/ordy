@@ -242,3 +242,68 @@ fn the_recording_s_file_is_read_from_the_top_and_left_out_of_the_change() {
         impacted.grounds
     );
 }
+
+/// The recording's file is left out of the change however its path is written: given by `--recording` from the system's root, or named by the policy with `./` and a doubled `/` in it.
+///
+/// Scenario: the working tree adds `rec.jsonl` beside the base's, and `--recording` names it by its whole path, from the system's root; then the working tree adds `rec/run.jsonl` instead, which the policy's `recording` names as `./rec//run.jsonl`; each a recording of a whole run at the base whose tests used nothing; nothing else changes.
+///
+/// Expected behavior:
+/// - each recording is read and named, and the change touches nothing: no path changed, no ground.
+#[test]
+fn the_recording_s_file_is_left_out_however_its_path_is_written() {
+    let own = "[impact]\nrecording = \"./rec//run.jsonl\"\n";
+    let base = with(&SHOP, "ordy.toml", OWN);
+    let kept = with(&SHOP, "ordy.toml", own);
+    let history = |base: &[(&str, &str)]| {
+        MemoryRevisions::new()
+            .with("c1", commit("c1", base))
+            .named("HEAD", "c1")
+            .named("origin/main", "c1")
+            .with_default("origin/main")
+    };
+    let made = || {
+        recording(
+            "c1",
+            Ran::Whole,
+            Actor::Test("tests/test_alone.py".to_owned()),
+        )
+    };
+    let whole = std::path::absolute(Path::new(FOLDER).join("rec.jsonl")).unwrap();
+    let policy = table(&[("recording", text("./rec//run.jsonl"))]);
+
+    let given = engine(
+        &with(&base, "rec.jsonl", "{}\n"),
+        history(&base),
+        projects(&[(OWN, &table(&[]))]),
+    )
+    .recorded_by(At(whole.clone(), made()))
+    .impact(
+        &Asked::at(FOLDER),
+        &Asking {
+            recording: Some(&whole),
+            ..Asking::of(None, None)
+        },
+    )
+    .unwrap();
+    let named = engine(
+        &with(&kept, "rec/run.jsonl", "{}\n"),
+        history(&kept),
+        projects(&[(own, &policy)]),
+    )
+    .recorded_by(At(Path::new(FOLDER).join("rec/run.jsonl"), made()))
+    .impact(&Asked::at(FOLDER), &Asking::of(None, None))
+    .unwrap();
+
+    for impacted in [given, named] {
+        assert_eq!(
+            impacted.recording.as_ref().map(|read| read.name.as_str()),
+            Some("r7")
+        );
+        assert_eq!(
+            (impacted.changed.len(), impacted.grounds.len()),
+            (0, 0),
+            "{:?}",
+            impacted.grounds
+        );
+    }
+}
