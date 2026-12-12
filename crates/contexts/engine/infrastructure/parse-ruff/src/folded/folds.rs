@@ -6,15 +6,16 @@
 
 use std::collections::BTreeSet;
 
-use facts::Values;
+use facts::{Callee, Values};
 use ruff_python_ast::{Expr, ExprCall, Stmt};
 
 use super::anchor::{Folding, Start};
 use super::called::{Called, Given, given, the_library_s, value};
-use super::forms::Folder;
+use super::forms::{Folder, Runs};
 use super::fuel::weight;
 use super::gather::Gather;
 use super::kept;
+use super::programs::{self, Ran};
 use super::scopes::Unseen;
 
 /// A start and a value that the facts keep.
@@ -32,6 +33,9 @@ pub(crate) struct Folds {
     /// all, its function's name being bound otherwise, or its argument no
     /// string where it names modules only by one.
     calls: Vec<(usize, Option<Vec<Kept>>)>,
+    /// Each list or tuple that runs a program, sorted by its address: what
+    /// the program is and what it loads.
+    programs: Vec<(usize, Callee, Vec<Kept>)>,
 }
 
 /// What was read of the argument that names a call's modules.
@@ -65,6 +69,18 @@ impl Folds {
         }
     }
 
+    /// Returns what the program that `expression`, a list or a tuple of a
+    /// program's arguments, runs is and loads, where it runs one.
+    pub(crate) fn of_argv(&self, expression: &Expr) -> Option<(Callee, &[Kept])> {
+        let address = std::ptr::from_ref(expression).addr();
+        let at = self
+            .programs
+            .binary_search_by_key(&address, |(kept, ..)| *kept)
+            .ok()?;
+        let (_, callee, values) = self.programs.get(at)?;
+        Some((*callee, values))
+    }
+
     /// Returns the starts and the values kept of `expression`, each once.
     pub(crate) fn of(&self, expression: &Expr) -> &[(usize, Kept)] {
         let address = std::ptr::from_ref(expression).addr();
@@ -86,7 +102,8 @@ pub(crate) fn folds(statements: &[Stmt], bytes: usize, left_out: &[usize]) -> Fo
     }
     let mut candidates = std::mem::take(&mut gather.candidates);
     let mut arguments = std::mem::take(&mut gather.arguments);
-    if candidates.is_empty() && arguments.is_empty() {
+    let mut argvs = std::mem::take(&mut gather.argvs);
+    if candidates.is_empty() && arguments.is_empty() && argvs.is_empty() {
         return Folds::default();
     }
     candidates.sort_by_key(|(start, _, _)| *start);
@@ -126,7 +143,97 @@ pub(crate) fn folds(statements: &[Stmt], bytes: usize, left_out: &[usize]) -> Fo
     }
     calls.sort_by_key(|(address, _)| *address);
     calls.dedup_by_key(|(address, _)| *address);
-    Folds { kept, calls }
+    // The programs' arguments are folded last, for the same reason.
+    argvs.sort_by_key(|(start, ..)| *start);
+    let mut programs = Vec::new();
+    for (_, expression, elements, scope) in argvs {
+        if let Some(runs) = folder.runs(elements, scope) {
+            let address = std::ptr::from_ref(expression).addr();
+            let (callee, values) = ran(&mut folder, &runs, scope);
+            programs.push((address, callee, values));
+        }
+    }
+    programs.sort_by_key(|(address, ..)| *address);
+    programs.dedup_by_key(|(address, ..)| *address);
+    Folds {
+        kept,
+        calls,
+        programs,
+    }
+}
+
+/// Returns each way that `expression`, read in the scope at `scope`, may
+/// be, each with its start and its values and whether it is a `str`; none
+/// where the fuel does not pay for keeping them.
+fn ways<'a>(
+    folder: &mut Folder<'a, '_>,
+    expression: &'a Expr,
+    scope: usize,
+) -> Option<Vec<(Option<Start>, Values, bool)>> {
+    let alternatives = folder.alternatives(expression, scope);
+    let mut paid = true;
+    for folding in &alternatives {
+        paid = paid && folder.fuel.burns(weight(&folding.rest));
+    }
+    paid.then(|| {
+        alternatives
+            .iter()
+            .map(|folding| {
+                let (start, values) = value(folding, Given::Name(expression));
+                (start, values, folding.text)
+            })
+            .collect()
+    })
+}
+
+/// Returns what the program that `runs`, read in the scope at `scope`, is
+/// and what it loads (`programs.rs`): any string where a way of its code,
+/// its module or a path is not worked out.
+fn ran<'a>(folder: &mut Folder<'a, '_>, runs: &Runs<'a>, scope: usize) -> (Callee, Vec<Kept>) {
+    let read = match *runs {
+        Runs::Code(code) => ways(folder, code, scope).map(|ways| {
+            ways.into_iter()
+                .map(|(start, values, text)| {
+                    let code = (text && start.is_none()).then_some(values);
+                    (None, programs::code(code, Ran::Apart))
+                })
+                .collect()
+        }),
+        Runs::Attached(code) => {
+            let code = Values::Known(vec![code.to_owned()]);
+            Some(vec![(None, programs::code(Some(code), Ran::Apart))])
+        }
+        Runs::Module(module) => ways(folder, module, scope).map(|ways| {
+            ways.into_iter()
+                .map(|(start, values, _)| (start, programs::module(values)))
+                .collect()
+        }),
+        Runs::Pytest(arguments) => {
+            let mut texts = Vec::with_capacity(arguments.len());
+            for argument in arguments {
+                let known = if argument.is_starred_expr() {
+                    None
+                } else {
+                    ways(folder, argument, scope).and_then(|ways| {
+                        let mut each = Vec::new();
+                        for (start, values, _) in ways {
+                            let Values::Known(strings) = values else {
+                                return None;
+                            };
+                            start.is_none().then_some(())?;
+                            each.extend(strings);
+                        }
+                        Some(each)
+                    })
+                };
+                texts.push(known);
+            }
+            let paths = programs::paths(&texts);
+            return (Callee::Pytest, vec![(None, paths)]);
+        }
+    };
+    let values = read.map_or_else(|| vec![(None, any())], merged);
+    (Callee::Program, values)
 }
 
 /// Returns any string, the value of an argument not worked out.
@@ -158,9 +265,11 @@ fn argued<'a>(
         let values = match argument {
             _ if of_a_string => return None,
             Given::Path(_) => any(),
-            Given::Name(_) | Given::Imported { .. } | Given::Target(_) | Given::Absent => {
-                Values::Known(Vec::new())
-            }
+            Given::Name(_)
+            | Given::Imported { .. }
+            | Given::Target(_)
+            | Given::Code(_)
+            | Given::Absent => Values::Known(Vec::new()),
         };
         return Some(vec![(None, values)]);
     }

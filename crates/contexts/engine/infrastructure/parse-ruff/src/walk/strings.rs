@@ -218,6 +218,40 @@ fn any_string() -> Values {
 }
 
 impl Walk<'_> {
+    /// Keeps `expression`, a list or a tuple, where it is a program's
+    /// arguments that run Python, once for each value of what the program
+    /// loads, with nothing called as written.
+    pub(super) fn keep_argv(&mut self, expression: &Expr) {
+        let Some((callee, values)) = self.folds.of_argv(expression) else {
+            return;
+        };
+        let values = values.to_vec();
+        let range = if let Expr::List(list) = expression {
+            list.range
+        } else if let Expr::Tuple(tuple) = expression {
+            tuple.range
+        } else {
+            return;
+        };
+        let last = self
+            .lines
+            .place(range.end().to_usize().saturating_sub(1))
+            .line;
+        let place = self.lines.place(range.start().to_usize());
+        let within = self.stands();
+        for (start, value) in values {
+            self.found.calls.push(Call {
+                callee,
+                called: None,
+                start: start.map(anchored),
+                value,
+                place,
+                last,
+                within,
+            });
+        }
+    }
+
     /// Keeps `call` where it imports, lists or runs modules by their names,
     /// once for each value of its argument that names them.
     pub(super) fn keep_call(&mut self, call: &ExprCall) {

@@ -8,7 +8,8 @@
 //! or written after the last name of the module that holds it:
 //! `import_module` or `importlib.import_module`, `__import__` or
 //! `importlib.__import__`, `find_spec` or `util.find_spec`, `patch`,
-//! `mock.patch` or pytest's `mocker.patch` and `module_mocker.patch`. A
+//! `mock.patch` or pytest's `mocker.patch` and `module_mocker.patch`, and
+//! the builtins `exec` and `compile`, which run code (`programs.rs`). A
 //! method of the same name on anything else, `client.patch(url)` or a
 //! finder's `find_spec`, is another function. A name alone is the
 //! function unless the file defines it itself (`the_library_s`). Two
@@ -24,6 +25,7 @@ use fold::Shape;
 use ruff_python_ast::{Expr, ExprCall, Number};
 
 use super::anchor::{Folding, Start};
+use super::programs;
 use super::scopes::{Found, How, Scopes};
 
 /// One call that names modules, as what is called is written.
@@ -85,6 +87,9 @@ pub(crate) enum Given<'a> {
     /// The path of a call that lists modules, read as the prefix of the
     /// names that it gives where it is a package's `__path__`.
     Path(&'a Expr),
+    /// The code that `exec` runs or that `compile` compiles, which runs
+    /// in its caller's module.
+    Code(&'a Expr),
     /// The target of `monkeypatch.setattr`, whose module is all of it but
     /// its last part.
     Target(&'a Expr),
@@ -101,6 +106,7 @@ impl<'a> Given<'a> {
                 name: expression, ..
             }
             | Self::Path(expression)
+            | Self::Code(expression)
             | Self::Target(expression) => Some(expression),
             Self::Absent => None,
         }
@@ -172,6 +178,8 @@ pub(crate) fn callee(call: &ExprCall) -> Option<Called<'_>> {
                 "importorskip" => Callee::ImportOrSkip,
                 "find_spec" => Callee::FindSpec,
                 "patch" => Callee::Patch,
+                "exec" if compiles(call) => return None,
+                "exec" | "compile" => Callee::Program,
                 _ => return None,
             };
             Called {
@@ -210,11 +218,24 @@ pub(crate) fn callee(call: &ExprCall) -> Option<Called<'_>> {
             ("importorskip", "pytest") => Callee::ImportOrSkip,
             ("find_spec", "util") => Callee::FindSpec,
             ("patch", owner) if patches(owner) => Callee::Patch,
+            ("exec", "builtins") if compiles(call) => return None,
+            ("exec" | "compile", "builtins") => Callee::Program,
             _ => return None,
         }),
         [] => return None,
     };
     Some(called)
+}
+
+/// Returns whether `call`, an `exec`, is given by its place a call of
+/// `compile` given its code by its place, which is read as a program of its
+/// own: the code that it compiles is what the `exec` runs.
+fn compiles(call: &ExprCall) -> bool {
+    call.arguments.args.first().is_some_and(|first| {
+        matches!(first, Expr::Call(inner)
+            if matches!(&*inner.func, Expr::Name(name) if name.id.as_str() == "compile")
+                && inner.arguments.args.first().is_some_and(|code| !code.is_starred_expr()))
+    })
 }
 
 /// Returns whether `call` is given two arguments by their places, neither
@@ -309,7 +330,8 @@ pub(crate) fn given<'a>(call: &'a ExprCall, called: Called<'_>) -> Given<'a> {
         Callee::ImportModule | Callee::FindSpec | Callee::ResolveName => named(0, "name"),
         Callee::ImportOrSkip => named(0, "modname"),
         Callee::Patch => named(0, "target"),
-        Callee::Program | Callee::Pytest => Given::Absent,
+        Callee::Program => at(0, "source").map_or(Given::Absent, Given::Code),
+        Callee::Pytest => Given::Absent,
     }
 }
 
@@ -377,6 +399,10 @@ pub(super) fn value(folding: &Folding, given: Given<'_>) -> (Option<Start>, Valu
     };
     if let Given::Target(_) = given {
         return owner(folding.start, values);
+    }
+    if let Given::Code(_) = given {
+        let code = (folding.text && folding.start.is_none()).then_some(values);
+        return (None, programs::code(code, programs::Ran::Within));
     }
     let Given::Imported { listed, level, .. } = given else {
         return (folding.start, values);

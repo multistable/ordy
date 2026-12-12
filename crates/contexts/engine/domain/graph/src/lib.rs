@@ -185,8 +185,8 @@ pub use id::{Base, ExternalId, FileId, Head, MechanismId, Role, UnitId};
 pub use kind::{Kind, kind, test_module};
 pub use link::{
     BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, IMPORT_STATEMENT, LINKER, LINKER_READS,
-    LazyMode, PARENT_PACKAGE, Reading, Relinked, STRING, TOP, Twice, Written, extends_its_path,
-    link, link_ignoring, relink,
+    LazyMode, PARENT_PACKAGE, PROGRAM, Reading, Relinked, STRING, TOP, Twice, Written,
+    extends_its_path, link, link_ignoring, relink,
 };
 pub use overlay::{Overlay, OverlayError};
 pub use roots::{

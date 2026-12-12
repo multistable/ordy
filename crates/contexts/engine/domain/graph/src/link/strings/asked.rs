@@ -34,6 +34,9 @@ pub(super) enum By {
     /// is no identifier, as `0143_initial` or `my-module` is: each part the
     /// file or the folder of exactly that name (2.85).
     Exact,
+    /// A module that a program the file runs imports, or that it runs by
+    /// `-m` (2.87).
+    Program,
 }
 
 /// One dotted name that a file asks for: how, at which hop word, and on
@@ -53,8 +56,8 @@ pub(super) struct Ask {
 /// What a file asks for: the names, each declaration of ordy's own of
 /// another verb, by that verb and its line (2.75), each call that loads a
 /// module whose name the file does not work out, by its line and what is
-/// called (2.86), and each call that is so unless a file bears each name
-/// that it asks for exactly (2.85).
+/// called (2.86), each call that is so unless a file bears each name
+/// that it asks for exactly (2.85), and each child pytest's paths (2.88).
 #[derive(Debug, Default)]
 pub(super) struct Asks {
     /// The names.
@@ -66,6 +69,10 @@ pub(super) struct Asks {
     /// The calls whose names are worked out only where a file bears each
     /// name exactly: the names, the line and what is called.
     pub(super) exact: Vec<(Vec<String>, NonZeroU32, String)>,
+    /// The paths that each child pytest is given, with its hop word, its
+    /// line and what is called, none where a declaration on its lines says
+    /// what it loads.
+    pub(super) pytest: Vec<(Vec<String>, Loads, NonZeroU32, Option<String>)>,
 }
 
 /// Returns whether `name` is a dotted name that an import statement can
@@ -189,7 +196,14 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
             .map(|string| {
                 let name = whole(string).and_then(module);
                 let exactly = by_the_system && name.as_deref().is_some_and(exact);
-                (name, if exactly { By::Exact } else { By::String })
+                let by = if exactly {
+                    By::Exact
+                } else if call.callee == Callee::Program {
+                    By::Program
+                } else {
+                    By::String
+                };
+                (name, by)
             })
             .collect(),
         Values::Open { prefix, .. } => {
@@ -267,6 +281,22 @@ fn calls(
             .map(|(name, _)| name.clone())
             .collect();
         let (loads, line) = (loads(call.within), Some(call.place.line));
+        // A child pytest is given paths, which no lookup of a name reads;
+        // what is called is kept where a path that names nothing leaves it
+        // unresolved, unless a declaration on its lines says what it loads.
+        if call.callee == Callee::Pytest {
+            let lines = call.place.line..=call.last;
+            let written = call.called.as_deref().unwrap_or(function(call.callee));
+            let unresolved =
+                (!declared.iter().any(|line| lines.contains(line))).then(|| written.to_owned());
+            if let Values::Known(paths) = &call.value {
+                let at = (paths.clone(), loads, call.place.line, unresolved);
+                asks.pytest.push(at);
+            } else if let Some(written) = unresolved {
+                asks.unresolved.push((call.place.line, written));
+            }
+            continue;
+        }
         asks.names.extend(found.into_iter().map(|(name, by)| Ask {
             name,
             by,

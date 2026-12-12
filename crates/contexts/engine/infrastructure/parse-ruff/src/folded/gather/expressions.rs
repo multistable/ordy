@@ -13,13 +13,15 @@
 //! its first computed part reads as the start of a dotted name.
 
 use ruff_python_ast::{
-    CmpOp, Expr, ExprAttribute, ExprCall, ExprCompare, ExprContext, ExprSubscript, FStringPartRef,
-    InterpolatedStringElement, InterpolatedStringElements, Operator, Pattern,
+    CmpOp, Expr, ExprAttribute, ExprCall, ExprCompare, ExprContext, ExprList, ExprSubscript,
+    ExprTuple, FStringPartRef, InterpolatedStringElement, InterpolatedStringElements, Operator,
+    Pattern,
 };
 
 use super::Gather;
 use crate::folded::called::callee;
 use crate::folded::candidate::{computed, head, start};
+use crate::folded::forms::may_run;
 use crate::folded::kept::begins;
 use crate::folded::scopes::Each;
 use crate::folded::unseen::Through;
@@ -98,6 +100,15 @@ impl<'a> Gather<'a> {
                 .into_iter()
                 .map(|expression| Step::Look(expression, scope, at)),
         );
+    }
+
+    /// Keeps `expression`, a list or a tuple of `elements` that starts at
+    /// `at`, read in the scope at `scope`, where it may be a program's
+    /// arguments (`may_run`).
+    fn argv(&mut self, (at, expression): (u32, &'a Expr), elements: &'a [Expr], scope: usize) {
+        if may_run(elements) {
+            self.argvs.push((at, expression, elements, scope));
+        }
     }
 
     /// Goes through one expression: keeps it where it is a computed string
@@ -200,8 +211,11 @@ impl<'a> Gather<'a> {
             Expr::BoolOp(joined) => self.push(&joined.values, scope, FREE),
             Expr::UnaryOp(unary) => self.push([&*unary.operand], scope, FREE),
             Expr::Set(set) => self.push(&set.elts, scope, FREE),
-            Expr::List(list) => self.push(&list.elts, scope, FREE),
-            Expr::Tuple(tuple) => self.push(&tuple.elts, scope, FREE),
+            Expr::List(ExprList { elts, range, .. })
+            | Expr::Tuple(ExprTuple { elts, range, .. }) => {
+                self.argv((range.start().to_u32(), expression), elts, scope);
+                self.push(elts, scope, FREE);
+            }
             Expr::Await(awaited) => self.push([&*awaited.value], scope, FREE),
             Expr::Yield(yielded) => self.push(yielded.value.as_deref(), scope, FREE),
             Expr::YieldFrom(yielded) => self.push([&*yielded.value], scope, FREE),

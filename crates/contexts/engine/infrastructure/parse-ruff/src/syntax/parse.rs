@@ -89,16 +89,22 @@ impl Tree {
 
     /// Returns whether `text`, the text parsed, names a function that
     /// imports, lists or runs modules by their names (`folded/called.rs`):
-    /// a name token that is one of theirs, or `monkeypatch`, whose
-    /// `setattr` is one. A text that names none calls none, and folds no
-    /// argument of one.
+    /// a name token that is one of theirs, `monkeypatch`, whose `setattr`
+    /// is one, `exec` or `compile`; or holds a string literal that is an
+    /// option of Python's that runs code or a module, which a program's
+    /// arguments hold (`folded/forms/argv.rs`). A text that names none
+    /// calls none, and runs no program.
     pub(crate) fn names_a_loader(&self, text: &str) -> bool {
         let tokens: &[Token] = self.0.tokens();
         tokens.iter().any(|token| {
             let (kind, range) = token.as_tuple();
+            let written = text.get(range.start().to_usize()..range.end().to_usize());
+            if kind == TokenKind::String {
+                return written.is_some_and(runs_an_option);
+            }
             kind == TokenKind::Identifier
                 && matches!(
-                    text.get(range.start().to_usize()..range.end().to_usize()),
+                    written,
                     Some(
                         "walk_packages"
                             | "iter_modules"
@@ -109,6 +115,8 @@ impl Tree {
                             | "find_spec"
                             | "patch"
                             | "monkeypatch"
+                            | "exec"
+                            | "compile"
                     )
                 )
         })
@@ -170,4 +178,17 @@ pub(crate) fn stopped(said: String) -> ParseStatus {
 pub(crate) fn parse(text: &str) -> Tree {
     let options = ParseOptions::from(Mode::Module).with_target_version(GRAMMAR);
     Tree(ruff_python_parser::parse_unchecked(text, options))
+}
+
+/// Returns whether `written`, a string literal's token as written, holds
+/// an option of Python's that runs code or a module: `-m`, `-c`, a group
+/// that ends in `c`, as `-Ic`, or `-c` and the code after it.
+fn runs_an_option(written: &str) -> bool {
+    let quoted = written.trim_start_matches(['r', 'R', 'u', 'U']);
+    let inner = quoted.trim_matches(['"', '\'']);
+    inner == "-m"
+        || inner.starts_with("-c")
+        || inner.strip_prefix('-').is_some_and(|letters| {
+            letters.ends_with('c') && letters.bytes().all(|letter| letter.is_ascii_alphabetic())
+        })
 }

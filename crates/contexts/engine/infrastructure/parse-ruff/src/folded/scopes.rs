@@ -160,7 +160,8 @@ pub(super) enum How<'a> {
     /// Any other way: a parameter, another target of `for` or of a
     /// comprehension, a target of `with` or `except`, an unpacking, `+=`,
     /// `:=`, `del`, `def`, `class`, a pattern, a type parameter, or a
-    /// binding through `global` or `nonlocal`.
+    /// binding but an import's through `global` or `nonlocal`, whose value
+    /// is read in another scope than the one that it lands in.
     Other,
 }
 
@@ -327,7 +328,7 @@ impl<'a> Scopes<'a> {
 
     /// Returns where `name` is looked up from the scopes around a scope,
     /// the nearest first at `from`: the bodies of classes are passed over.
-    fn enclosing(&self, mut from: Option<usize>, name: &Name<'a>) -> Found {
+    pub(super) fn enclosing(&self, mut from: Option<usize>, name: &Name<'a>) -> Found {
         while let Some(scope) = from {
             let Some(here) = self.each.get(scope) else {
                 return Found::Unknown;

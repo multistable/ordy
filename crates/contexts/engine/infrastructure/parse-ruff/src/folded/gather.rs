@@ -19,7 +19,9 @@ use ruff_python_ast::{
 };
 
 use super::called::Called;
-use super::scopes::{Declared, Each, How, Imports, Kind, Name, Private, Scope, Scopes, Unseen};
+use super::scopes::{
+    Declared, Each, Found, How, Imports, Kind, Name, Private, Scope, Scopes, Unseen,
+};
 use super::unseen::Writes;
 use crate::walk::written_as;
 
@@ -36,6 +38,10 @@ pub(super) type Candidate<'a> = (u32, &'a Expr, usize);
 /// one it is, and the scope that it is read in.
 pub(super) type Argument<'a> = (u32, &'a ExprCall, Called<'a>, usize);
 
+/// A list or a tuple that may be a program's arguments, to read: where it
+/// starts, the expression, its items, and the scope that it is read in.
+pub(super) type Argv<'a> = (u32, &'a Expr, &'a [Expr], usize);
+
 /// How a scope declares a name that it does not bind itself.
 #[derive(Clone, Copy)]
 enum Declaration {
@@ -51,10 +57,17 @@ pub(super) struct Gather<'a> {
     pub(super) scopes: Vec<Scope<'a>>,
     /// Each binding so far: the scope, the name and how.
     pub(super) bindings: Vec<(usize, Name<'a>, How<'a>)>,
+    /// Each binding of a name that its scope declares `nonlocal`: the
+    /// scope, the name and how, bound where the name lands once every
+    /// binding is known.
+    nonlocal: Vec<(usize, Name<'a>, How<'a>)>,
     /// The computed strings to fold, in the order met.
     pub(super) candidates: Vec<Candidate<'a>>,
     /// The calls that name modules, in the order met.
     pub(super) arguments: Vec<Argument<'a>>,
+    /// The lists and the tuples that may be a program's arguments, in the
+    /// order met.
+    pub(super) argvs: Vec<Argv<'a>>,
     /// How many times each name, as written in the scope at its index, is
     /// read, and how many of those reads go through what it holds, read an
     /// item of it or ask whether it holds one.
@@ -74,8 +87,10 @@ impl<'a> Gather<'a> {
         let mut gather = Self {
             scopes: vec![Scope::new(Kind::Module, None, Private::Kept)],
             bindings: Vec::new(),
+            nonlocal: Vec::new(),
             candidates: Vec::new(),
             arguments: Vec::new(),
+            argvs: Vec::new(),
             reads: HashMap::new(),
             changed: HashSet::new(),
             writes: Writes::default(),
@@ -98,6 +113,19 @@ impl<'a> Gather<'a> {
             unseen,
             touched: HashSet::new(),
         };
+        // A name declared `nonlocal` lands in the nearest function around
+        // that binds it itself, as Python finds it once every binding is
+        // read, and is bound there alone.
+        for (scope, name, how) in self.nonlocal {
+            let around = scopes.each.get(scope).and_then(|here| here.parent);
+            if let Found::In(landing) = scopes.enclosing(around, &name) {
+                scopes
+                    .bindings
+                    .entry((landing, name))
+                    .or_default()
+                    .push(how);
+            }
+        }
         let otherwise = self
             .reads
             .into_iter()
@@ -152,11 +180,11 @@ impl<'a> Gather<'a> {
 
     /// Keeps that the scope at `scope` binds `name`, as it reads it, so. A
     /// name that the scope declares `global` is bound in the module's, and
-    /// one that it declares `nonlocal` in an enclosing function's; there,
-    /// neither is a plain assignment or a loop's, whose value is read in
-    /// another scope, but an import stays one, so that a function that it
-    /// binds is the library's (2.83); the second is bound so in each
-    /// function around, of which one is the scope that it lands in.
+    /// one that it declares `nonlocal` in the function around where it
+    /// lands, once every binding is known (`scopes`); there, neither is a
+    /// plain assignment or a loop's, whose value is read in another scope,
+    /// but an import stays one, so that a function that it binds is the
+    /// library's (2.83).
     pub(super) fn bind_named(&mut self, scope: usize, name: Name<'a>, how: How<'a>) {
         let Some(here) = self.scopes.get(scope) else {
             return;
@@ -170,16 +198,7 @@ impl<'a> Gather<'a> {
         if scope != 0 && here.globals.contains(&declared) {
             self.bindings.push((0, name, elsewhere));
         } else if here.nonlocals.contains(&declared) {
-            let mut around = here.parent;
-            while let Some(index) = around
-                && let Some(found) = self.scopes.get(index)
-                && found.kind != Kind::Module
-            {
-                if found.kind != Kind::Class {
-                    self.bindings.push((index, name.clone(), elsewhere));
-                }
-                around = found.parent;
-            }
+            self.nonlocal.push((scope, name, elsewhere));
         } else {
             self.bindings.push((scope, name, how));
         }

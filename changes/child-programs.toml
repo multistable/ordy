@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["ordy check", "ordy profile", "ordy impact", "ordy why", "ordy reach", "ordy dependents"]
+text = "The programs that a file runs are read: a list or a tuple of a program's arguments whose interpreter is Python, `sys.executable` or a `python` that the text names, run by `-c` and its code or by `-m` and a module, and the code that the builtins `exec` and `compile` are given, give an edge by `child program` to each module that the code's import statements import or that `-m` runs; and a child pytest, `-m pytest`, to each test module and conftest that its paths name, looked up from the top and from each project's folder. A program whose code, module or paths are not worked out, or whose code loads modules otherwise than by an import statement, makes its file one that may load any file, as an unresolved call does."

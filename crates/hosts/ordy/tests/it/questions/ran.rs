@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The reach of programs that run other programs, a child Python by `-c`
+//! or by `-m`, or code that `exec` runs, held to what `CPython` loaded; and
+//! of a child pytest, held to the paths that it is given.
+
+use super::{asked, listed};
+use crate::profile::{fresh, placed, ran};
+
+/// A package of tools, with a `__main__`, and one of plugins, a test and its conftest beside a helper, a project of its own in `sub` with a test, and programs: one that runs a child Python by `-c`, one by `-m`, one that `exec`s code, one that runs a child pytest from the top and one from `sub`, and one that runs a shell.
+const RAN: [(&str, &str); 17] = [
+    ("app/__init__.py", ""),
+    ("app/tools/__init__.py", ""),
+    ("app/tools/__main__.py", ""),
+    ("app/tools/zip.py", ""),
+    ("app/plugins/__init__.py", ""),
+    ("app/plugins/csv.py", ""),
+    ("tests/conftest.py", ""),
+    ("tests/test_zip.py", "import app.tools.zip\n"),
+    ("tests/helpers.py", ""),
+    ("sub/pyproject.toml", "[project]\nname = \"sub\"\n"),
+    ("sub/tests/test_sub.py", ""),
+    (
+        "run_sub.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"pytest\", \"tests/test_sub.py\"], cwd=\"sub\", check=True)\n",
+    ),
+    (
+        "run_child.py",
+        "import subprocess, sys\n\nCODE = \"import app.tools.zip\"\nsubprocess.run([sys.executable, \"-c\", CODE], check=True)\n",
+    ),
+    (
+        "run_main.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"app.tools\"], check=True)\n",
+    ),
+    ("run_exec.py", "exec(\"from app.plugins import csv\")\n"),
+    (
+        "run_pytest.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"pytest\", \"-q\", \"tests/\"], check=True)\n",
+    ),
+    (
+        "run_shell.py",
+        "import subprocess\n\nsubprocess.run([\"sh\", \"-c\", \"python -c 'import app.plugins'\"], check=True)\n",
+    ),
+];
+
+/// The reach of a program that runs a child Python by `-c` or by `-m`, or that `exec`s code, holds each file that the child or the code loaded when `CPython` ran it, as possible; that of one that runs a child pytest holds the test and the conftest beneath the folder that it is given; a shell's program is not read.
+///
+/// Scenario: the files of `RAN` are written; `CPython` 3.15.2, offline, under `-B` with the top of the files as its folder, ran each program's child: the code `import app.tools.zip` loaded `app/__init__.py`, `app/tools/__init__.py` and `app/tools/zip.py`; `-m app.tools` loaded `app/__init__.py` and `app/tools/__init__.py`, and ran `app/tools/__main__.py`; and importing `run_exec.py` loaded `app/__init__.py`, `app/plugins/__init__.py` and `app/plugins/csv.py`. In a folder of its own, `git init` makes a repository of the files, and the program is asked `reach` of each program.
+///
+/// Expected behavior:
+/// - the repository is made;
+/// - the reach of `run_child.py`, `run_main.py` and `run_exec.py` is the program and each file that its child or its code loaded, possible;
+/// - the reach of `run_pytest.py` holds, as possible, `tests/test_zip.py`, `tests/conftest.py`, and what the test imports, and not `tests/helpers.py`;
+/// - the reach of `run_sub.py` holds `sub/tests/test_sub.py`, which its path names from the project's folder;
+/// - the reach of `run_shell.py` is the program alone.
+#[test]
+fn the_reach_of_a_program_that_runs_another_holds_what_its_child_loaded() {
+    let (top, home) = fresh("questions-ran").unwrap();
+    for (path, text) in RAN {
+        placed(&top, path, text).unwrap();
+    }
+    let made = ran(
+        "git",
+        &["init", "--quiet"],
+        &top,
+        &[("HOME", home.as_path())],
+    )
+    .unwrap();
+
+    let reach = |program: &str| {
+        let (output, _) = asked(&["reach", &format!("//{program}")], &top, &home).unwrap();
+        listed(&output.unwrap(), "files", "path")
+    };
+
+    assert!(made.status.success());
+    assert_eq!(
+        reach("run_child.py"),
+        [
+            "app/__init__.py possible",
+            "app/tools/__init__.py possible",
+            "app/tools/zip.py possible",
+            "run_child.py certain",
+        ]
+    );
+    assert_eq!(
+        reach("run_main.py"),
+        [
+            "app/__init__.py possible",
+            "app/tools/__init__.py possible",
+            "app/tools/__main__.py possible",
+            "run_main.py certain",
+        ]
+    );
+    assert_eq!(
+        reach("run_exec.py"),
+        [
+            "app/__init__.py possible",
+            "app/plugins/__init__.py possible",
+            "app/plugins/csv.py possible",
+            "run_exec.py certain",
+        ]
+    );
+    assert_eq!(
+        reach("run_pytest.py"),
+        [
+            "app/__init__.py possible",
+            "app/tools/__init__.py possible",
+            "app/tools/zip.py possible",
+            "run_pytest.py certain",
+            "tests/conftest.py possible",
+            "tests/test_zip.py possible",
+        ]
+    );
+    assert_eq!(
+        reach("run_sub.py"),
+        ["run_sub.py certain", "sub/tests/test_sub.py possible"]
+    );
+    assert_eq!(reach("run_shell.py"), ["run_shell.py certain"]);
+}

@@ -302,8 +302,14 @@ impl<'a> Walk<'a> {
                 }
             }
             Expr::Set(set) => self.look_each(set.elts.iter()),
-            Expr::List(list) => self.look_each(list.elts.iter()),
-            Expr::Tuple(tuple) => self.look_each(tuple.elts.iter()),
+            Expr::List(list) => {
+                self.keep_argv(expression);
+                self.look_each(list.elts.iter());
+            }
+            Expr::Tuple(tuple) => {
+                self.keep_argv(expression);
+                self.look_each(tuple.elts.iter());
+            }
             Expr::ListComp(list) => {
                 self.look_comprehension(&list.generators, [Some(&list.elt), None]);
             }
