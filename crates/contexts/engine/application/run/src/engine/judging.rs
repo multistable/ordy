@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use graph::{Base, Graph};
+use graph::{Base, Builder, Graph};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
 use super::asked::Asked;
@@ -11,6 +11,7 @@ use super::building::{Building, through};
 use super::contracts::contracts;
 use crate::build;
 use crate::check::{self, Judged, Unjudged};
+use crate::impact;
 use crate::resolve::{self, Side, refused, unbuilt};
 
 /// Returns the moves from the base's tree `base` to the head's tree `head`,
@@ -74,9 +75,11 @@ where
         let projects = &self.outside().projects;
         let entries = self.entries_of(folder, tree).map_err(unbuilt(Side::Head))?;
         let listed = through(folder, &entries).map_err(unbuilt(Side::Head))?;
-        let configuration = check::configured((tree, &listed), projects, folder, |error| {
+        let read = check::configuration((tree, &listed), projects, folder, |error| {
             refused(folder, Side::Head)(error).into()
         })?;
+        let policy = policed(folder, read.as_ref())?;
+        let configuration = read.map(|(configured, _)| configured);
         let resolved = resolve::resolved(history, folder, asked.revision(), base)?;
         let (snapshot, said, linked) = self
             .built_through(folder, tree, (&entries, &listed), asked.roots())
@@ -92,6 +95,14 @@ where
             snapshots.push(snapshot);
         }
         let head = Graph::of(&snapshot);
+        if let Some((policy, file)) = &policy
+            && let Some(why) = impact::unmatched_declarations(policy, &head)
+        {
+            return Err(Unjudged::InvalidConfiguration {
+                file: file.clone(),
+                why,
+            });
+        }
         let base_graphs: Vec<Graph<'_, Base>> = snapshots.iter().map(Graph::of).collect();
         // A file with no module name is no member of a default rule and no
         // file of a route, so reading it whole could change no breach of
@@ -123,4 +134,31 @@ where
             contracts: contracts(tree, projects, folder, None).is_ok(),
         })
     }
+}
+
+/// Returns the policy that the configuration `read` of the folder at
+/// `folder` holds in its table `impact`, where it holds one, with its
+/// file: read as `impact` reads it, so that a policy that `impact` would
+/// refuse refuses the check too.
+///
+/// # Errors
+///
+/// [`Unjudged::UnknownKey`] and [`Unjudged::InvalidConfiguration`], as the
+/// policy's reading gives them.
+fn policed(
+    folder: &str,
+    read: Option<&(check::Configured, Option<check::Table>)>,
+) -> Result<Option<(::impact::Policy, String)>, Unjudged> {
+    let Some((configured, Some((table, paths)))) = read else {
+        return Ok(None);
+    };
+    let empty = Builder::default()
+        .freeze()
+        .map_err(|refused| crate::question::Unanswered::Unbuilt {
+            folder: folder.to_owned(),
+            why: refused.to_string(),
+        })
+        .map_err(unbuilt(Side::Head))?;
+    let policy = impact::policy(&configured.file, (table, paths), &Graph::of(&empty))?;
+    Ok(Some((policy, configured.file.clone())))
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The configuration of a check, looked for at the top alone: `ordy.toml`, or the table `[tool.ordy]` of the top's `pyproject.toml`, each read as the tree reads a file through its links (section 3 of `docs/spec/check.md`).
 
-use ports::{NotThrough, Projects, ReadThrough, Tree, TreeError, TreePath};
+use ports::{NotThrough, Projects, ReadThrough, Tool, Tree, TreeError, TreePath};
 
 use super::answer::{Configured, Unjudged};
 
@@ -120,56 +120,93 @@ fn keys(
         })
 }
 
+/// The keys that a configuration may hold: `impact`, the table of the
+/// repository's policy of selection (section 7 of `docs/spec/impact.md`).
+const KNOWN: [&str; 1] = ["impact"];
+
+/// The table `impact` of a configuration: its values as TOML gives them,
+/// and each key beneath it, by its path, in the order that the file writes
+/// them.
+pub(crate) type Table = (Tool, Vec<String>);
+
 /// Returns the configuration that the top of `tree` holds, which `through`
 /// reads through its links, read by `projects`, where it holds one:
 /// `ordy.toml`, or the table `[tool.ordy]` of `pyproject.toml`; none where
 /// it holds neither. Each is read as the tree reads a file: a link that
-/// leads to a file is read as that file. This version knows no key, so the
-/// configuration read is an empty one.
+/// leads to a file is read as that file. With it, its table `impact`, where
+/// it holds one.
 ///
 /// # Errors
 ///
 /// `refused` of the tree's refusal, where a file cannot be read;
 /// [`Unjudged::InvalidConfiguration`], where `ordy.toml`, or
 /// `pyproject.toml`, is a link that the reading leaves out, or does not
-/// read as TOML, `ordy.toml` first, where `ordy.toml` is a folder, or where
-/// `tool.ordy` is no table; [`Unjudged::TwoConfigurations`], where both
-/// hold one, `folder` naming the folder asked of; and
-/// [`Unjudged::UnknownKey`], with the first key in the file's order, where
-/// the one read holds a key.
-pub(crate) fn configured(
+/// read as TOML, `ordy.toml` first, where `ordy.toml` is a folder, where
+/// `tool.ordy` is no table, or where `impact` is no table;
+/// [`Unjudged::TwoConfigurations`], where both hold one, `folder` naming
+/// the folder asked of; and [`Unjudged::UnknownKey`], with the first key in
+/// the file's order that this version does not know.
+pub(crate) fn configuration(
     tree: (&impl Tree, &ReadThrough<'_>),
     projects: &impl Projects,
     folder: &str,
     refused: impl Fn(TreeError) -> Unjudged,
-) -> Result<Option<Configured>, Unjudged> {
+) -> Result<Option<(Configured, Option<Table>)>, Unjudged> {
     let own = own_at_top(tree, &refused)?;
     let project = at_top(tree, PROJECT, &refused)?;
     let own = own
-        .map(|bytes| keys(projects, (OWN, &bytes), &[]))
+        .map(|bytes| keys(projects, (OWN, &bytes), &[]).map(|keys| (bytes, keys)))
         .transpose()?;
     let table = project
-        .map(|bytes| keys(projects, (PROJECT, &bytes), &TABLE))
+        .map(|bytes| {
+            keys(projects, (PROJECT, &bytes), &TABLE).map(|keys| keys.map(|keys| (bytes, keys)))
+        })
         .transpose()?
         .flatten();
-    let (file, table, keys) = match (own, table) {
+    let (file, table, (bytes, written)) = match (own, table) {
         (Some(_), Some(_)) => {
             return Err(Unjudged::TwoConfigurations {
                 folder: folder.to_owned(),
             });
         }
-        (Some(keys), None) => (OWN, None, keys.unwrap_or_default()),
-        (None, Some(keys)) => (PROJECT, Some(TABLE.join(".")), keys),
+        (Some((bytes, keys)), None) => (OWN, None, (bytes, keys.unwrap_or_default())),
+        (None, Some(read)) => (PROJECT, Some(TABLE.join(".")), read),
         (None, None) => return Ok(None),
     };
-    if let Some(key) = keys.into_iter().next() {
+    if let Some(key) = written
+        .into_iter()
+        .find(|key| !KNOWN.contains(&key.as_str()))
+    {
+        let nearest = KNOWN
+            .iter()
+            .min_by_key(|known| spelling::distance(&key, known));
         return Err(Unjudged::UnknownKey {
             file: file.to_owned(),
+            nearest: nearest.map_or_else(String::new, |known| (*known).to_owned()),
             key,
         });
     }
-    Ok(Some(Configured {
+    let mut at: Vec<&str> = if table.is_some() {
+        TABLE.to_vec()
+    } else {
+        Vec::new()
+    };
+    at.extend(KNOWN);
+    let invalid = |why: String| Unjudged::InvalidConfiguration {
+        file: file.to_owned(),
+        why,
+    };
+    let impact = match keys(projects, (file, &bytes), &at)? {
+        Some(_) => {
+            let table = projects.table(&bytes, &at).map_err(&invalid)?;
+            let paths = projects.paths(&bytes, &at).map_err(&invalid)?;
+            table.map(|table| (table, paths.unwrap_or_default()))
+        }
+        None => None,
+    };
+    let configured = Configured {
         file: file.to_owned(),
         table,
-    }))
+    };
+    Ok(Some((configured, impact)))
 }

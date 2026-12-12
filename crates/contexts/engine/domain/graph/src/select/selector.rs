@@ -154,6 +154,26 @@ impl Selector {
         }
     }
 
+    /// Returns whether the selector, where it is a path or a glob, names a
+    /// file at `path`, a path from the codebase's top that no graph need
+    /// hold: one that it stands for, or one under a folder that it stands
+    /// for (1.8, 1.11 of `docs/spec/selector.md`); and nothing where it is
+    /// anything else.
+    #[must_use]
+    pub fn names_path(&self, path: &str) -> Option<bool> {
+        match &self.0 {
+            Node::Path(glob) => Some(super::path::names(glob, path)),
+            Node::Unit(_)
+            | Node::External(_)
+            | Node::Missing(_)
+            | Node::Kind(_)
+            | Node::Member
+            | Node::Siblings
+            | Node::Operation(..)
+            | Node::Call(..) => None,
+        }
+    }
+
     /// Returns the dotted name of the external package that the selector
     /// is, where it is one written `ext:` and its name, and nothing
     /// otherwise: what a question that names nothing offers the nearest

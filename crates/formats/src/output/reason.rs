@@ -342,7 +342,7 @@ impl Reason {
                 "Keep one of the two: remove `ordy.toml`, or the `[tool.ordy]` table of `pyproject.toml`."
             }
             Self::UnknownKey => {
-                "Remove the key: this version reads no key, and an empty configuration holds the two default rules."
+                "Remove the key, or spell it as one that this version reads: `impact` alone at the configuration's top, and in it the keys that section 7 of `docs/spec/impact.md` lists."
             }
             Self::UnreadChange => {
                 "Mend each file that `files` names so that it is read whole: UTF-8 text that Python's grammar reads, within the caps; and check again."

@@ -15,8 +15,8 @@ use crate::line::ECHO;
 /// The path of the leaf in the tree.
 pub(crate) const PATH: &str = "impact";
 
-/// The command lines that the leaf states will be refused, each with its reason: of the folders and the histories that `check`'s lines name; `tag:core`, a prefix that this version keeps for a later one; `nope.py`, at which no test stands; `--test` with no path; `--nope`, an option that the leaf does not take; `ORDY_OUTPUT=loud`, a value that the variable does not take; the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, which is no text; and `/dev/null`, which is no folder and cannot be made one.
-const REFUSING: [(Reason, &str); 20] = [
+/// The command lines that the leaf states will be refused, each with its reason: of the folders and the histories that `check`'s lines name; `tag:core`, a prefix that this version keeps for a later one; `nope.py`, at which no test stands; `--test` with no path; `--nope`, an option that the leaf does not take; `ORDY_OUTPUT=loud`, a value that the variable does not take; the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, which is no text; and `/dev/null`, which is no folder and cannot be made one; and the configurations of `twofold`, `garbled` and `keyed`, two of them, one that is no TOML and one that holds a key that this version does not know.
+const REFUSING: [(Reason, &str); 23] = [
     (Reason::InvalidSelector, "ordy impact --test tag:core"),
     (Reason::UnknownFolder, "ordy impact nope"),
     (Reason::NoRepository, "ordy impact /tmp"),
@@ -37,6 +37,9 @@ const REFUSING: [(Reason, &str); 20] = [
         Reason::InvalidPath,
         "ordy impact hand --at HEAD --base HEAD",
     ),
+    (Reason::TwoConfigurations, "ordy impact twofold"),
+    (Reason::InvalidConfiguration, "ordy impact garbled"),
+    (Reason::UnknownKey, "ordy impact keyed"),
     (
         Reason::NamesNothing,
         "ordy impact --base HEAD~1 --test nope.py",
