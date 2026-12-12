@@ -154,3 +154,29 @@ fn code_that_declares_an_encoding_is_read_as_its_text() {
         ]
     );
 }
+
+/// `exec` given globals built in place whose `__builtins__` is an empty dict loads nothing: its import statements find no `__import__`, as `CPython` 3.15.2 raises `ImportError: __import__ not found`. Globals with `**`, or whose `__builtins__` holds anything, are read as before.
+///
+/// Scenario: a file calls on lines 2 to 5 `exec("import pkg.a", {"__builtins__": {}})`, `exec("import pkg.b", {"__builtins__": {}, "x": 1}, {})`, `exec("import pkg.c", {"__builtins__": {}, **extra})` and `exec("import pkg.d", globals={"__builtins__": {"__import__": __import__}})`.
+///
+/// Expected behavior:
+/// - lines 2 and 3 are kept as `exec` of no module;
+/// - lines 4 and 5 as `exec` of `pkg.c` and `pkg.d`.
+#[test]
+fn exec_given_no_builtins_loads_nothing() {
+    let source = "extra = {}\nexec(\"import pkg.a\", {\"__builtins__\": {}})\nexec(\"import pkg.b\", {\"__builtins__\": {}, \"x\": 1}, {})\nexec(\"import pkg.c\", {\"__builtins__\": {}, **extra})\nexec(\"import pkg.d\", globals={\"__builtins__\": {\"__import__\": __import__}})\n";
+
+    let facts = read(source);
+
+    let exec =
+        |line, names: &[&str]| (Callee::Program, Some("exec".to_owned()), line, known(names));
+    assert_eq!(
+        programs(&facts),
+        [
+            exec(2, &[]),
+            exec(3, &[]),
+            exec(4, &["pkg.c"]),
+            exec(5, &["pkg.d"])
+        ]
+    );
+}

@@ -305,7 +305,8 @@ impl<'a> Gather<'a> {
         {
             self.writes.module(module, through);
         }
-        let namespaced = matches!(called, "exec" | "eval") && namespaced(call);
+        let namespaced = matches!(called, "exec" | "eval") && namespaced(call)
+            || owner.is_none() && called == "vars" && self.objected(call, scope);
         if !folds && !namespaced {
             self.push([function], scope, FREE);
         } else if let Some(owner) = owner {
@@ -406,7 +407,7 @@ fn namespaced(call: &ExprCall) -> bool {
 /// Returns the name on which `sys.modules` is read where `expression` is a
 /// module that the mapping gives, by a subscript or `.get(…)`, with what the
 /// name may be: `sys`, whose `modules` it reads, or the mapping itself.
-fn given_module(expression: &Expr) -> Option<(&str, Through)> {
+pub(super) fn given_module(expression: &Expr) -> Option<(&str, Through)> {
     let mapping = if let Expr::Subscript(item) = expression {
         &*item.value
     } else if let Expr::Call(call) = expression

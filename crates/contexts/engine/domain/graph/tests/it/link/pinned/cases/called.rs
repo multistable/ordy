@@ -4,10 +4,10 @@
 
 use std::num::NonZeroU32;
 
-use facts::{Anchor, Call, Callee, Facts, Place, Values};
+use facts::{Anchor, Call, Callee, Defined, Facts, Place, Values};
 
 use super::super::Input;
-use super::{case, holding, module};
+use super::{case, from, holding, module};
 
 /// Returns `facts` with a call of each callee of `calls`, after its anchor
 /// and of its value, one to a line from line 3.
@@ -39,9 +39,10 @@ fn calling(mut facts: Facts, calls: Vec<(Callee, Option<Anchor>, Values)>) -> Fa
 /// a name that is no identifier, `pkg.0001-x`, which a file bears, and
 /// `pkg.no-file`, which none does, unresolved; it runs a program by `-m`
 /// of `pkg.plugins`, whose `__main__` no file holds, and a child pytest of
-/// `tests/test_app.py`; `pkg.plugins.a` imports `pkg.models` by
-/// `__import__` of a relative name, and by another a name above the top of
-/// its package, unresolved.
+/// `tests/test_app.py`; it calls `resolve_name`, imported from
+/// `pkg.models`, which defines it itself, and so loads nothing by it;
+/// `pkg.plugins.a` imports `pkg.models` by `__import__` of a relative name,
+/// and by another a name above the top of its package, unresolved.
 pub(super) fn of_calls() -> Input {
     let none = || holding(&[], &[]);
     let known = |text: &str| Values::Known(vec![text.to_owned()]);
@@ -49,8 +50,11 @@ pub(super) fn of_calls() -> Input {
         prefix: "pkg.plugins.".to_owned(),
         suffix: String::new(),
     };
-    let app = calling(
-        holding(&[module("pkg.plugins")], &[]),
+    let mut app = calling(
+        holding(
+            &[module("pkg.plugins"), from("pkg.models", "resolve_name")],
+            &[],
+        ),
         vec![
             (Callee::WalkPackages, Some(Anchor::Imported(0)), known(".")),
             (Callee::IterModules, None, open()),
@@ -65,6 +69,22 @@ pub(super) fn of_calls() -> Input {
             (Callee::Pytest, None, known("tests/test_app.py")),
         ],
     );
+    let line = NonZeroU32::MIN.saturating_add(13);
+    app.calls.push(Call {
+        callee: Callee::ResolveName,
+        called: Some("resolve_name".to_owned()),
+        start: None,
+        value: Values::Open {
+            prefix: String::new(),
+            suffix: String::new(),
+        },
+        place: Place {
+            line,
+            column: NonZeroU32::MIN,
+        },
+        last: line,
+        within: None,
+    });
     let plugin = calling(
         none(),
         vec![
@@ -75,7 +95,10 @@ pub(super) fn of_calls() -> Input {
     case(
         vec![
             ("pkg/__init__.py", none()),
-            ("pkg/models.py", none()),
+            (
+                "pkg/models.py",
+                holding(&[], &[(Defined::Function, "resolve_name", false)]),
+            ),
             ("pkg/0001-x.py", none()),
             ("pkg/plugins/__init__.py", none()),
             ("pkg/plugins/a.py", plugin),

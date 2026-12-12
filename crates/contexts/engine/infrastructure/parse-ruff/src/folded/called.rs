@@ -95,6 +95,10 @@ pub(crate) enum Given<'a> {
     /// The target of `monkeypatch.setattr`, whose module is all of it but
     /// its last part.
     Target(&'a Expr),
+    /// The code that `exec` runs given globals whose `__builtins__` is an
+    /// empty dict, built in place: with no `__import__` to call, its
+    /// import statements raise, and it loads nothing.
+    Sealed,
     /// Not given: any string.
     Absent,
 }
@@ -110,7 +114,7 @@ impl<'a> Given<'a> {
             | Self::Path(expression)
             | Self::Code(expression)
             | Self::Target(expression) => Some(expression),
-            Self::Absent => None,
+            Self::Sealed | Self::Absent => None,
         }
     }
 }
@@ -388,11 +392,49 @@ pub(crate) fn given<'a>(call: &'a ExprCall, called: Called<'_>) -> Given<'a> {
         Callee::ImportModule | Callee::FindSpec | Callee::ResolveName => named(0, "name"),
         Callee::ImportOrSkip => named(0, "modname"),
         Callee::Patch => named(0, "target"),
+        Callee::Program if sealed(call) => Given::Sealed,
         Callee::Program => {
             at(0, "source").map_or(Given::Absent, |source| Given::Code(compiled(source)))
         }
         Callee::Pytest => Given::Absent,
     }
+}
+
+/// Returns whether `call`, a call of `exec`, gives the code globals built
+/// in place whose `__builtins__` is an empty dict, as its second argument or
+/// as `globals=`, with no starred argument and no `**` in the dict that may
+/// give `__builtins__` again.
+fn sealed(call: &ExprCall) -> bool {
+    let arguments = &call.arguments;
+    if arguments.args.iter().any(Expr::is_starred_expr) {
+        return false;
+    }
+    let globals = arguments.args.get(1).or_else(|| {
+        arguments
+            .keywords
+            .iter()
+            .find(|keyword| {
+                keyword
+                    .arg
+                    .as_ref()
+                    .is_some_and(|name| name.id.as_str() == "globals")
+            })
+            .map(|keyword| &keyword.value)
+    });
+    let Some(Expr::Dict(globals)) = globals else {
+        return false;
+    };
+    let mut builtins = None;
+    for item in &globals.items {
+        match &item.key {
+            None => return false,
+            Some(Expr::StringLiteral(key)) if key.value.to_str() == "__builtins__" => {
+                builtins = Some(&item.value);
+            }
+            Some(_) => {}
+        }
+    }
+    matches!(builtins, Some(Expr::Dict(empty)) if empty.items.is_empty())
 }
 
 /// Returns the level that `expression` gives `__import__`: a literal

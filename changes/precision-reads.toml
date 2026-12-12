@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["ordy check", "ordy profile", "ordy impact", "ordy why", "ordy reach", "ordy dependents"]
+text = "Fewer calls leave their file one that may load any file. An item looked up in a mapping that the module binds once to a dict written in place, and that the file changes nowhere, `M[key]`, `M.get(key, default)` or an element of a tuple value, is each value; `X.__module__` of a class that the file defines is its own module's name; `exec` given globals whose `__builtins__` is an empty dict loads nothing; `vars(x)` of a class or an instance no longer makes a file's names unread; a program run as `__file__` runs the file itself, which loads nothing more; and a call by a name that every import binding it imports from a module of the codebase that defines the name itself, by a `def` or a `class`, is that function, which loads nothing by its name."

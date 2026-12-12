@@ -274,3 +274,19 @@ fn a_call_that_passes_a_program_s_arguments_as_a_list_turns_the_folding_on() {
 
     assert_eq!(programs(&facts), [(Callee::Program, 3, any())]);
 }
+
+/// A program run as `__file__`, where the file binds that name nowhere, runs the file itself as a script, which loads what the file loads: it is not kept, and is no unresolved call. A parameter named `__file__` is any value.
+///
+/// Scenario: a file writes `[sys.executable, __file__]` on line 2 and `[sys.executable, __file__, "-c", "import pkg.a"]` on line 3, calls `os.execv(sys.executable, [sys.executable, __file__])` on line 4 and `os.execl(sys.executable, sys.executable, __file__, "--serve")` on line 5, and in a function given `__file__` returns `[sys.executable, __file__]` on line 7.
+///
+/// Expected behavior:
+/// - lines 2 to 5 are not kept, the script coming before `-c` on line 3 as `CPython` 3.15.2 reads it;
+/// - line 7, whose `__file__` is a parameter, is kept as a program of any string.
+#[test]
+fn a_program_run_as_the_file_itself_loads_nothing_more() {
+    let source = "import os, sys\n[sys.executable, __file__]\n[sys.executable, __file__, \"-c\", \"import pkg.a\"]\nos.execv(sys.executable, [sys.executable, __file__])\nos.execl(sys.executable, sys.executable, __file__, \"--serve\")\ndef again(__file__):\n    return [sys.executable, __file__]\n";
+
+    let kept = programs(&read(source));
+
+    assert_eq!(kept, [(Callee::Program, 7, any())]);
+}

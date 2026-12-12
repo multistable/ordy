@@ -239,6 +239,12 @@ pub(super) struct Scopes<'a> {
     /// or deletes: a collection that such a name holds may change after it
     /// is made.
     pub(super) touched: HashSet<(usize, Name<'a>)>,
+    /// The names, each with the scope that binds it, whose items or
+    /// attributes the file sets or deletes.
+    pub(super) changed: HashSet<(usize, Name<'a>)>,
+    /// The names, each with the scope that binds it, that a `class`
+    /// statement binds.
+    pub(super) classes: HashSet<(usize, Name<'a>)>,
 }
 
 impl<'a> Scopes<'a> {

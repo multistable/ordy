@@ -261,6 +261,9 @@ fn argued<'a>(
     called: Called<'_>,
 ) -> Option<Vec<Kept>> {
     let of_a_string = called.of_a_string();
+    if let Given::Sealed = argument {
+        return Some(vec![(None, Values::Known(Vec::new()))]);
+    }
     let Some(expression) = argument.expression() else {
         return (!of_a_string).then(|| vec![(None, any())]);
     };
@@ -276,6 +279,7 @@ fn argued<'a>(
             | Given::Imported { .. }
             | Given::Target(_)
             | Given::Code(_)
+            | Given::Sealed
             | Given::Absent => Values::Known(Vec::new()),
         };
         return Some(vec![(None, values)]);

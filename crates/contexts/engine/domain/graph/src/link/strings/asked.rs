@@ -256,11 +256,12 @@ const fn function(callee: Callee) -> &'static str {
 /// unless it is `iter_modules`'s, which imports nothing, or a declaration
 /// of loads stands on a line that it is written on, which says what it
 /// loads; one that asks for a name as the file that bears it exactly is
-/// unresolved where no file does (2.85), which its edges decide.
+/// unresolved where no file does (2.85), which its edges decide. A call
+/// that `own` says names the codebase's own function asks for nothing.
 fn calls(
-    facts: &Facts,
-    named: Option<&Named<'_>>,
+    (facts, named): (&Facts, Option<&Named<'_>>),
     loads: &dyn Fn(Option<u32>) -> Loads,
+    own: &dyn Fn(&Call) -> bool,
     asks: &mut Asks,
 ) {
     let declared: Vec<NonZeroU32> = facts
@@ -269,7 +270,7 @@ fn calls(
         .filter(|pragma| pragma.tool == TOOL && pragma.verb == LOADS)
         .map(|pragma| pragma.place.line)
         .collect();
-    for call in &facts.calls {
+    for call in facts.calls.iter().filter(|call| !own(call)) {
         let start = match call.start {
             None => Some(String::new()),
             Some(anchor) => anchored(anchor, facts, named),
@@ -332,8 +333,9 @@ fn calls(
 /// each at the hop word of where it stands, read as a statement's is,
 /// with no lazy import (2.6), and on its line; and each name that a
 /// declaration of loads lists, at import and on the line of its `#`; and
-/// the calls that are unresolved (`calls`).
-pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
+/// the calls that are unresolved (`calls`), but those that `own` says
+/// name the codebase's own function.
+pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>, own: &dyn Fn(&Call) -> bool) -> Asks {
     let mut asks = Asks::default();
     let loads = |within: Option<u32>| {
         let main = if facts.in_main_guard(within) {
@@ -382,7 +384,7 @@ pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
             }
         }
     }
-    calls(facts, named, &loads, &mut asks);
+    calls((facts, named), &loads, own, &mut asks);
     for pragma in facts.pragmas.iter().filter(|pragma| pragma.tool == TOOL) {
         let line = Some(pragma.place.line);
         if pragma.verb == LOADS {

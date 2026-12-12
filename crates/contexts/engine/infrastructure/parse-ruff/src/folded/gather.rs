@@ -27,6 +27,7 @@ use crate::walk::written_as;
 
 mod binders;
 mod expressions;
+mod objects;
 
 use expressions::Step;
 
@@ -79,6 +80,12 @@ pub(super) struct Gather<'a> {
     pub(super) changed: HashSet<(usize, &'a str)>,
     /// What lets the file bind names where the text does not say.
     pub(super) writes: Writes<'a>,
+    /// What each call of `vars` given one argument is given, with the scope
+    /// that it is read in, read once the bindings are known
+    /// (`gather/objects.rs`).
+    objects: Vec<(&'a Expr, usize)>,
+    /// Each name that a `class` statement binds, in the scope at its index.
+    classes: Vec<(usize, &'a str)>,
     /// The steps that wait, of the expressions being gone through.
     steps: Vec<Step<'a>>,
 }
@@ -96,6 +103,8 @@ impl<'a> Gather<'a> {
             reads: HashMap::new(),
             changed: HashSet::new(),
             writes: Writes::default(),
+            objects: Vec::new(),
+            classes: Vec::new(),
             steps: Vec::new(),
         };
         gather.body(statements, 0);
@@ -114,6 +123,8 @@ impl<'a> Gather<'a> {
             bindings,
             unseen,
             touched: HashSet::new(),
+            changed: HashSet::new(),
+            classes: HashSet::new(),
         };
         // A name declared `nonlocal` lands in the nearest function around
         // that binds it itself, as Python finds it once every binding is
@@ -128,18 +139,21 @@ impl<'a> Gather<'a> {
                     .push(how);
             }
         }
+        scopes.unseen = objects::with_objects(&scopes, &self.objects, scopes.unseen);
         let otherwise = self
             .reads
             .into_iter()
             .filter(|(_, (all, kept))| all > kept)
             .map(|(read, _)| read);
-        let touched = self
-            .changed
-            .into_iter()
-            .chain(otherwise)
-            .flat_map(|(scope, name)| scopes.binders(scope, name))
+        let binders = |(scope, name): (usize, &'a str)| scopes.binders(scope, name);
+        let changed: HashSet<_> = self.changed.into_iter().flat_map(binders).collect();
+        let touched = changed
+            .iter()
+            .cloned()
+            .chain(otherwise.flat_map(binders))
             .collect();
-        scopes.touched = touched;
+        let classes = self.classes.into_iter().flat_map(binders).collect();
+        (scopes.touched, scopes.changed, scopes.classes) = (touched, changed, classes);
         scopes
     }
 
@@ -471,6 +485,7 @@ impl<'a> Gather<'a> {
             );
         }
         self.bind(scope, class.name.id.as_str(), How::Other);
+        self.classes.push((scope, class.name.id.as_str()));
         let inner = self.open(Kind::Class, around);
         if let Some(body) = self.scopes.get_mut(inner) {
             body.private = private;

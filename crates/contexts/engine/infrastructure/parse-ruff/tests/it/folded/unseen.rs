@@ -97,3 +97,40 @@ fn a_frame_s_locals_make_every_scope_s_names_any_string() {
         ]
     );
 }
+
+/// `vars(x)` of a class or an instance binds no module's names, so the file's names stay as they are written; given nothing, or given what may be a module, it may bind them unseen, as before. `CPython` 3.15.2's `vars` of a class is its read-only mapping, and of an instance the instance's own.
+///
+/// Scenario: the module `BASE` with one line before it: a class `Box` and `vars(Box)`, a function given `self` that calls `vars(self).update(z=1)`, `box = make()` and `vars(box)["y"] = 1`; and `vars()["A"] = x`, `import os` and `vars(os)["A"] = x`, `from pkg import thing` and `vars(thing)`, `vars(sys.modules[__name__])["A"] = x`, `vars(importlib.import_module(name))` and `vars(unknown)`.
+///
+/// Expected behavior:
+/// - with each of the first three, the three strings are kept: `a.b.c`, `k.c.d` and `l.m.n`;
+/// - with each other line, the module's and the class's names are any string, and `f`'s `l.m.n` alone is kept.
+#[test]
+fn vars_of_a_class_or_an_instance_binds_no_module_s_names() {
+    let objects = [
+        "class Box:\n    pass\nvars(Box)",
+        "def g(self):\n    vars(self).update(z=1)",
+        "box = make()\nvars(box)[\"y\"] = 1",
+    ];
+    let modules = [
+        "vars()[\"A\"] = x",
+        "import os\nvars(os)[\"A\"] = x",
+        "from pkg import thing\nvars(thing)",
+        "vars(sys.modules[__name__])[\"A\"] = x",
+        "vars(importlib.import_module(name))",
+        "vars(unknown)",
+    ];
+
+    let all = vec![
+        (None, known(&["a.b.c"])),
+        (None, known(&["k.c.d"])),
+        (None, known(&["l.m.n"])),
+    ];
+    let local = vec![(None, known(&["l.m.n"]))];
+    for line in objects {
+        assert_eq!(with(line), all, "{line}");
+    }
+    for line in modules {
+        assert_eq!(with(line), local, "{line}");
+    }
+}
