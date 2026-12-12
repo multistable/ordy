@@ -8,8 +8,8 @@ use facts::{Callee, Defined, Definition, Facts, Place, Values};
 use fastrand::Rng;
 use ordy_graph::{
     Asks, Builder, Codebase, Found, Given, Gives, Graph, Head, Kind, LazyMode, Moves, NameLayer,
-    PathChange, Relinking, Within, basedirs, extends_its_path, head_overlay, kind, link, moves,
-    names_moved,
+    PathChange, Relinking, Rooted, Within, basedirs, extends_its_path, head_overlay, kind, link,
+    moves, names_moved,
 };
 
 use super::changed::{Side, changed, kept};
@@ -403,4 +403,46 @@ fn a_file_added_at_or_beneath_a_child_pytest_s_path_moves_the_file_that_runs_it(
             "{items:?}: the bytes differ"
         );
     }
+}
+
+/// A file added beneath a folder that a child pytest's path names from a project's folder moves the file that runs the program, and the head written from its base is the head linked whole.
+///
+/// Scenario: two projects, the top and `svc`, each rooted at its own folder; `svc/run.py` runs pytest given `checks/`, which names no folder from the top and `svc/checks` from the project's folder, beside `svc/checks/test_a.py`; the change adds `svc/checks/test_b.py`.
+///
+/// Expected behavior:
+/// - `svc/run.py` is among the files that the change may move;
+/// - the head written from its base is the head linked whole, byte for byte.
+#[test]
+fn a_file_added_beneath_a_child_pytest_s_path_from_a_project_s_folder_moves_the_file_that_runs_it()
+{
+    let items = Values::Known(vec!["checks/".to_owned()]);
+    let base: Side = [
+        (
+            "svc/run.py".to_owned(),
+            calling(vec![(Callee::Pytest, items)]),
+        ),
+        ("svc/checks/test_a.py".to_owned(), calling(Vec::new())),
+    ]
+    .into_iter()
+    .collect();
+    let mut head = base.clone();
+    head.insert("svc/checks/test_b.py".to_owned(), calling(Vec::new()));
+    let rooted = |root: &str| Rooted::Inferred {
+        root: root.to_owned(),
+        dropped: Vec::new(),
+    };
+    let found = Found::Projects(vec![
+        (".".to_owned(), rooted(".")),
+        ("svc".to_owned(), rooted("svc")),
+    ]);
+
+    let written = heads(
+        (&base, &head),
+        &BTreeSet::new(),
+        (&found, ordy_graph::LazyMode::Normal),
+    )
+    .unwrap();
+
+    assert!(written.taken.contains("svc/run.py"), "{:?}", written.taken);
+    assert!(written.overlaid == written.whole, "the bytes differ");
 }

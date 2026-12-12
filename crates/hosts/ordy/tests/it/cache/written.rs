@@ -35,6 +35,26 @@ const FLIT: [(&str, &str); 5] = [
     ),
 ];
 
+/// A project at the top and, beneath it in `svc/`, a project of setuptools that finds its package under `lib`, with a test of each.
+const NESTED: [(&str, &str); 7] = [
+    (
+        "pyproject.toml",
+        "[project]\nname = \"top\"\nversion = \"1\"\n",
+    ),
+    ("top/__init__.py", ""),
+    ("top/core.py", "C = 1\n"),
+    ("tests/test_core.py", "import top.core\n"),
+    (
+        "svc/pyproject.toml",
+        "[build-system]\nrequires = [\"setuptools\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"svc\"\nversion = \"1\"\n\n[tool.setuptools.packages.find]\nwhere = [\"lib\"]\n",
+    ),
+    ("svc/lib/svc/__init__.py", "A = 1\n"),
+    (
+        "svc/tests/test_api.py",
+        "import svc\n\n\ndef test_api():\n    assert svc.A\n",
+    ),
+];
+
 /// Returns the commit that `HEAD` names in the repository at `folder`, as the user whose home is `home`.
 ///
 /// # Errors
@@ -105,19 +125,24 @@ type Change<'a> = (&'a str, &'a [(&'a str, &'a str)], (&'a str, &'a str));
 
 /// A change that adds a file which moves a project's reading, and no `pyproject.toml`, owes from the head written from its base what it owes from the head linked whole: the same answer whether or not the cache keeps the head.
 ///
-/// Scenario: a repository of `git` holds, apart, a project of setuptools that finds its package under `lib`, whose second commit adds a `setup.cfg` beside its `pyproject.toml`; and a project of flit whose module `shop` stands at its top, whose second commit adds `src/shop/__init__.py`, so that the module stands in a second place. The program is asked `impact` of each second commit against the first, once with an empty cache, and once with a cache that keeps the head, linked whole by `profile`.
+/// Scenario: a repository of `git` holds, apart, a project of setuptools that finds its package under `lib`, whose second commit adds a `setup.cfg` beside its `pyproject.toml`; a project of flit whose module `shop` stands at its top, whose second commit adds `src/shop/__init__.py`, so that the module stands in a second place; and a project at the top with, in `svc/`, a second project, of setuptools, whose second commit adds `svc/setup.py` beside that project's file, the second project's reading alone moving. The program is asked `impact` of each second commit against the first, once with an empty cache, and once with a cache that keeps the head, linked whole by `profile`.
 ///
 /// Expected behavior:
 /// - each change prints the same line with either cache.
 #[test]
 fn a_change_that_moves_a_project_s_reading_owes_the_same_whatever_the_cache_keeps() {
-    let changes: [Change<'_>; 2] = [
+    let changes: [Change<'_>; 3] = [
         (
             "written-setuptools",
             &SETUPTOOLS,
             ("setup.cfg", "[metadata]\nname = shop\n"),
         ),
         ("written-flit", &FLIT, ("src/shop/__init__.py", "")),
+        (
+            "written-nested",
+            &NESTED,
+            ("svc/setup.py", "from setuptools import setup\nsetup()\n"),
+        ),
     ];
     for (name, files, added) in changes {
         let (repository, home, [base, at]) = two_commits(name, files, added).unwrap();

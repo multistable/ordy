@@ -30,11 +30,12 @@ pub use relink::{Entering, Missed, Relinked, Relinking, Row, Rows, extends_its_p
 
 /// The number of what linking gives: raised with every change to what
 /// [`link`], [`roots`](crate::roots), [`kind`](crate::kind) and a freeze
-/// of what `link` builds give for the same input, so that what a cache
+/// of what `link` builds give for the same input, the names that each file
+/// asked among it, so that what a cache
 /// keeps under it is never read for what another linking gives. The pin
 /// of `tests/it/link/pinned.rs` fails where what they give over its inputs
 /// moves and this number does not.
-pub const LINKER: u32 = 12;
+pub const LINKER: u32 = 13;
 
 /// What linking reads that no codebase gives, each list whole and in its
 /// order, so that the pin beside [`LINKER`] holds them: the names of the
