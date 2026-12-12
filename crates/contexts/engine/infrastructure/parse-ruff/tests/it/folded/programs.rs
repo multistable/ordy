@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The programs that a file runs by their arguments: a list or a tuple,
-//! lists and tuples joined by `+`, or a call that passes them one by one,
-//! that runs Python by `-c` and its code, `-m` and a module or `-m pytest`
-//! and its items; each kept with what it loads, as `CPython` 3.15 reads its
-//! options.
+//! lists and tuples joined by `+`, or a call that passes them one by one or
+//! as a list, that runs Python by `-c` and its code, `-m` and a module or
+//! `-m pytest` and its items; each kept with what it loads, as `CPython`
+//! 3.15 reads its options.
+
+use std::fmt::Write as _;
 
 use facts::{Call, Callee, Facts, Values};
 
@@ -187,4 +189,86 @@ fn names_bound_to_each_other_are_read_once_as_a_program_and_the_reading_ends_at_
 
     let kept = receiver.recv_timeout(std::time::Duration::from_secs(10));
     assert_eq!(kept, Ok(vec![program(8, &["pkg.a"])]));
+}
+
+/// Where an argument up to the program's own name's place is starred, so that the path or the name may stand anywhere in it, nothing is passed over: the arguments are read as written from the path, or from the starred one where it stands before, and a starred one alone is not worked out.
+///
+/// Scenario: a file binds `CMD = [sys.executable, "py"]` and calls `os.execl(*CMD, "-c", "import pkg.a")` on line 3 and `os.spawnl(os.P_WAIT, *CMD, "-c", "import pkg.b")` on line 4, and in a function given `args` calls `os.execlp(*args, "-c", "import pkg.c")`, `os.execle(*args, "-c", "import pkg.d", {})` and `os.spawnl(*args)` on lines 6 to 8.
+///
+/// Expected behavior:
+/// - lines 3, 4, 6 and 7 are kept as programs of `pkg.a`, `pkg.b`, `pkg.c` and `pkg.d`;
+/// - line 8 as a program of any string.
+#[test]
+fn a_starred_argument_up_to_the_program_s_own_name_passes_nothing_over() {
+    let source = "import os, sys\nCMD = [sys.executable, \"py\"]\nos.execl(*CMD, \"-c\", \"import pkg.a\")\nos.spawnl(os.P_WAIT, *CMD, \"-c\", \"import pkg.b\")\ndef run(args):\n    os.execlp(*args, \"-c\", \"import pkg.c\")\n    os.execle(*args, \"-c\", \"import pkg.d\", {})\n    os.spawnl(*args)\n";
+
+    let facts = read(source);
+
+    assert_eq!(
+        programs(&facts),
+        [
+            program(3, &["pkg.a"]),
+            program(4, &["pkg.b"]),
+            program(6, &["pkg.c"]),
+            program(7, &["pkg.d"]),
+            (Callee::Program, 8, any()),
+        ]
+    );
+}
+
+/// A name is read once as a program however many bindings reach it: a chain of names each bound twice to the next ends at once.
+///
+/// Scenario: a file binds `X0` to `X39` each twice to the next name, `X40 = sys.executable`, and calls `subprocess.run([X0, "-c", "import pkg.a"])` on line 83; the file is read on a thread of its own, given ten seconds.
+///
+/// Expected behavior:
+/// - the reading ends within the ten seconds;
+/// - line 83 is kept as a program of `pkg.a`.
+#[test]
+fn a_chain_of_names_each_bound_twice_is_read_once_each_as_a_program() {
+    let mut chain = String::new();
+    for name in 0..40 {
+        let next = name + 1;
+        let _ = write!(chain, "X{name} = X{next}\nX{name} = X{next}\n");
+    }
+    let source = format!(
+        "import subprocess, sys\n{chain}X40 = sys.executable\nsubprocess.run([X0, \"-c\", \"import pkg.a\"])\n"
+    );
+    let (sender, receiver) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        let _ = sender.send(programs(&read(&source)));
+    });
+
+    let kept = receiver.recv_timeout(std::time::Duration::from_secs(10));
+    assert_eq!(kept, Ok(vec![program(83, &["pkg.a"])]));
+}
+
+/// A name is read as a program as the scope that binds it binds it: a module's `PY` that names another program does not answer for a function's own `PY`.
+///
+/// Scenario: a file binds `PY = "git"` and `G = PY`, and in a function binds `PY = sys.executable` and calls `subprocess.run([G, PY, "-c", "import pkg.a"])` on line 6.
+///
+/// Expected behavior:
+/// - line 6 is kept as a program of `pkg.a`, the function's `PY` its interpreter.
+#[test]
+fn a_program_s_name_is_read_as_the_scope_that_binds_it_binds_it() {
+    let source = "import subprocess, sys\nPY = \"git\"\nG = PY\ndef run():\n    PY = sys.executable\n    subprocess.run([G, PY, \"-c\", \"import pkg.a\"])\n";
+
+    let facts = read(source);
+
+    assert_eq!(programs(&facts), [program(6, &["pkg.a"])]);
+}
+
+/// A call that passes a program's arguments as a list turns the folding on by its name alone.
+///
+/// Scenario: a file that names nothing else that turns the folding on calls, in a function given `argv` and `env`, `os.execvpe(argv[0], argv, env)` on line 3.
+///
+/// Expected behavior:
+/// - line 3 is kept as a program of any string.
+#[test]
+fn a_call_that_passes_a_program_s_arguments_as_a_list_turns_the_folding_on() {
+    let source = "import os\ndef run(argv, env):\n    os.execvpe(argv[0], argv, env)\n";
+
+    let facts = read(source);
+
+    assert_eq!(programs(&facts), [(Callee::Program, 3, any())]);
 }

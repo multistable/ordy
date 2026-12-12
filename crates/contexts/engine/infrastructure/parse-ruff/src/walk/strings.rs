@@ -218,10 +218,10 @@ fn any_string() -> Values {
 }
 
 impl Walk<'_> {
-    /// Keeps `expression`, a list, a tuple, lists and tuples joined by `+`,
-    /// or a call that passes them one by one, where it is a program's
-    /// arguments that run Python, once for each value of what the program
-    /// loads, with nothing called as written.
+    /// Keeps `expression`, a list, a tuple, lists and tuples joined by `+`, or
+    /// a call that passes them one by one or as a list after the program's
+    /// path, where it is a program's arguments that run Python, once for each
+    /// value of what the program loads, with nothing called as written.
     pub(super) fn keep_argv(&mut self, expression: &Expr) {
         let Some((callee, values)) = self.folds.of_argv(expression) else {
             return;

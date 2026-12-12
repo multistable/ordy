@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a program's arguments run, written as a list or a tuple, lists and
-//! tuples joined by `+`, or passed one by one to a call that runs a
-//! program, where their interpreter is Python: the code of `-c`, the module
-//! of `-m`, or pytest's arguments after `-m pytest`, each option read as
-//! Python 3.15 reads its own. A program that the text names as another
-//! than Python runs nothing that is read, unless Python is named after it,
-//! as a wrapper names it; a program that it does not work out is read as
-//! Python. A script or the standard input run instead runs nothing that
-//! is read, and an option that is not worked out leaves what the arguments
-//! run unread.
+//! tuples joined by `+`, or passed to a call that runs a program one by one
+//! or as a list after the program's path, where their interpreter is
+//! Python: the code of `-c`, the module of `-m`, or pytest's arguments
+//! after `-m pytest`, each option read as Python 3.15 reads its own. A
+//! program that the text names as another than Python runs nothing that is
+//! read, unless Python is named after it, as a wrapper names it; a program
+//! that it does not work out is read as Python. A script or the standard
+//! input run instead runs nothing that is read, and an option that is not
+//! worked out leaves what the arguments run unread.
 
 use std::collections::HashMap;
 
