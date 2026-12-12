@@ -191,29 +191,31 @@ fn names_bound_to_each_other_are_read_once_as_a_program_and_the_reading_ends_at_
     assert_eq!(kept, Ok(vec![program(8, &["pkg.a"])]));
 }
 
-/// Where an argument up to the program's own name's place is starred, so that the path or the name may stand anywhere in it, nothing is passed over: the arguments are read as written from the path, or from the starred one where it stands before, and a starred one alone is not worked out.
+/// In the `l` and `v` forms of `os.exec*` and `os.spawn*`, an argument at or before the program's own name's place that is starred, a list's first item written in place among them, leaves the program not worked out whatever it holds, since the path or the own name may stand anywhere in it; a star after the own name's place, and a list given to `subprocess`, read as written.
 ///
-/// Scenario: a file binds `CMD = [sys.executable, "py"]` and calls `os.execl(*CMD, "-c", "import pkg.a")` on line 3 and `os.spawnl(os.P_WAIT, *CMD, "-c", "import pkg.b")` on line 4, and in a function given `args` calls `os.execlp(*args, "-c", "import pkg.c")`, `os.execle(*args, "-c", "import pkg.d", {})` and `os.spawnl(*args)` on lines 6 to 8.
+/// Scenario: a file binds `PY = [sys.executable]`, `CMD = [sys.executable, "py"]`, `OPTS = [sys.executable, "py", "-c"]`, `MODE = [os.P_WAIT]` and `NAME = ["py", "-c", "import pkg.b"]`, then on lines 7 to 19 calls `os.execl(*CMD, "-c", "import pkg.a")`, `os.spawnl(os.P_WAIT, *CMD, …)`, `os.execl`, `os.execlp`, `os.execle`, `os.execlpe`, `os.spawnl`, `os.spawnle` and `os.spawnlp` with `*PY` before `"worker"`, `os.spawnl(*MODE, sys.executable, "worker", …)`, `os.execl(*OPTS, "import pkg.a")`, `os.execl(sys.executable, *NAME, "-c", "import pkg.a")` and `os.execv(sys.executable, [*NAME, "-c", "import pkg.a"])`, and on line 20 `subprocess.run([*CMD, "-c", "import pkg.d"])`; in a function given `prefix` and `rest`, it calls `os.execlp(*prefix, "worker", "-m", "pkg.a")`, `os.spawnlp(os.P_WAIT, *prefix, …)`, `os.spawnl(*prefix)` and `os.execl(sys.executable, "worker", "-c", "import pkg.c", *rest)` on lines 22 to 25.
 ///
 /// Expected behavior:
-/// - lines 3, 4, 6 and 7 are kept as programs of `pkg.a`, `pkg.b`, `pkg.c` and `pkg.d`;
-/// - line 8 as a program of any string.
+/// - lines 7 to 19 and 22 to 24 are kept as programs of any string;
+/// - line 19's list, read as a list written in the file, is kept too, as a program of `pkg.a`;
+/// - line 20 is kept as a program of `pkg.d`, line 25 as one of `pkg.c`.
 #[test]
-fn a_starred_argument_up_to_the_program_s_own_name_passes_nothing_over() {
-    let source = "import os, sys\nCMD = [sys.executable, \"py\"]\nos.execl(*CMD, \"-c\", \"import pkg.a\")\nos.spawnl(os.P_WAIT, *CMD, \"-c\", \"import pkg.b\")\ndef run(args):\n    os.execlp(*args, \"-c\", \"import pkg.c\")\n    os.execle(*args, \"-c\", \"import pkg.d\", {})\n    os.spawnl(*args)\n";
+fn a_starred_argument_up_to_the_program_s_own_name_leaves_it_not_worked_out() {
+    let source = "import os, subprocess, sys\nPY = [sys.executable]\nCMD = [sys.executable, \"py\"]\nOPTS = [sys.executable, \"py\", \"-c\"]\nMODE = [os.P_WAIT]\nNAME = [\"py\", \"-c\", \"import pkg.b\"]\nos.execl(*CMD, \"-c\", \"import pkg.a\")\nos.spawnl(os.P_WAIT, *CMD, \"-c\", \"import pkg.a\")\nos.execl(*PY, \"worker\", \"-c\", \"import pkg.a\")\nos.execlp(*PY, \"worker\", \"-c\", \"import pkg.a\")\nos.execle(*PY, \"worker\", \"-c\", \"import pkg.a\", {})\nos.execlpe(*PY, \"worker\", \"-c\", \"import pkg.a\", {})\nos.spawnl(os.P_WAIT, *PY, \"worker\", \"-c\", \"import pkg.a\")\nos.spawnle(os.P_WAIT, *PY, \"worker\", \"-c\", \"import pkg.a\", {})\nos.spawnlp(os.P_WAIT, *PY, \"worker\", \"-m\", \"pkg.a\")\nos.spawnl(*MODE, sys.executable, \"worker\", \"-c\", \"import pkg.a\")\nos.execl(*OPTS, \"import pkg.a\")\nos.execl(sys.executable, *NAME, \"-c\", \"import pkg.a\")\nos.execv(sys.executable, [*NAME, \"-c\", \"import pkg.a\"])\nsubprocess.run([*CMD, \"-c\", \"import pkg.d\"])\ndef run(prefix, rest):\n    os.execlp(*prefix, \"worker\", \"-m\", \"pkg.a\")\n    os.spawnlp(os.P_WAIT, *prefix, \"worker\", \"-m\", \"pkg.a\")\n    os.spawnl(*prefix)\n    os.execl(sys.executable, \"worker\", \"-c\", \"import pkg.c\", *rest)\n";
 
     let facts = read(source);
 
-    assert_eq!(
-        programs(&facts),
-        [
-            program(3, &["pkg.a"]),
-            program(4, &["pkg.b"]),
-            program(6, &["pkg.c"]),
-            program(7, &["pkg.d"]),
-            (Callee::Program, 8, any()),
-        ]
-    );
+    let unresolved = |line| (Callee::Program, line, any());
+    let mut expected: Vec<_> = (7..=19).map(unresolved).collect();
+    expected.extend([
+        program(19, &["pkg.a"]),
+        program(20, &["pkg.d"]),
+        unresolved(22),
+        unresolved(23),
+        unresolved(24),
+        program(25, &["pkg.c"]),
+    ]);
+    assert_eq!(programs(&facts), expected);
 }
 
 /// A name is read once as a program however many bindings reach it: a chain of names each bound twice to the next ends at once.

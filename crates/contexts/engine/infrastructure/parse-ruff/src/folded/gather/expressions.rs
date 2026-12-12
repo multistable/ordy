@@ -107,7 +107,7 @@ impl<'a> Gather<'a> {
     /// items may be a program's arguments (`may_run`).
     fn argv(&mut self, (at, expression): (u32, &'a Expr), scope: usize) {
         if let Some(items) = listed(expression).filter(|items| may_run(items)) {
-            self.argvs.push((at, expression, items, scope));
+            self.argvs.push((at, expression, Some(items), scope));
         }
     }
 
@@ -449,34 +449,30 @@ fn listed(expression: &Expr) -> Option<Vec<&Expr>> {
 /// Returns the program's arguments that `arguments`, a call's positional
 /// arguments, pass as `passes` says, but the program's own name, which
 /// Python never reads as an option; a list not written in place is kept as
-/// one item, which is not worked out. Where an argument up to the own
-/// name's place is starred, so that the path or the name may stand
-/// anywhere in it, nothing is passed over: the arguments are read as
-/// written from the path, or from the starred one where it stands before.
-fn passed(arguments: &[Expr], passes: Passes) -> Vec<&Expr> {
+/// one item, which is not worked out. None, so that the program is not
+/// worked out, where an argument up to the own name's place is starred, a
+/// list's first item written in place among them: the path or the own
+/// name may then stand anywhere.
+fn passed(arguments: &[Expr], passes: Passes) -> Option<Vec<&Expr>> {
     let path = match passes {
-        Passes::Each => return arguments.iter().collect(),
+        Passes::Each => return Some(arguments.iter().collect()),
         Passes::Named(path) | Passes::Listed(path) => path,
     };
-    if let Some(starred) = arguments
-        .iter()
-        .take(path + 2)
-        .position(Expr::is_starred_expr)
-    {
-        return arguments.iter().skip(starred.min(path)).collect();
+    if arguments.iter().take(path + 2).any(Expr::is_starred_expr) {
+        return None;
     }
     let mut items: Vec<&Expr> = arguments.get(path).into_iter().collect();
     if let Passes::Listed(_) = passes {
         let list = arguments.get(path + 1);
         match list.and_then(listed) {
-            Some(listed) => {
-                let starred = listed.first().is_some_and(|name| name.is_starred_expr());
-                items.extend(listed.into_iter().skip(usize::from(!starred)));
+            Some(listed) if listed.first().is_some_and(|name| name.is_starred_expr()) => {
+                return None;
             }
+            Some(listed) => items.extend(listed.into_iter().skip(1)),
             None => items.extend(list),
         }
     } else {
         items.extend(arguments.iter().skip(path + 2));
     }
-    items
+    Some(items)
 }

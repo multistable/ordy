@@ -35,7 +35,9 @@ pub(crate) enum Runs<'a> {
     Module(Item<'a>),
     /// `-m pytest` and each item after it.
     Pytest(Vec<&'a Expr>),
-    /// An option that is not worked out, which may run anything.
+    /// An option that is not worked out, or arguments that a call passes
+    /// where the program's own name may stand anywhere, which may run
+    /// anything.
     Unread,
 }
 

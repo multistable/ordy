@@ -147,7 +147,11 @@ pub(crate) fn folds(statements: &[Stmt], bytes: usize, left_out: &[usize]) -> Fo
     argvs.sort_by_key(|(start, ..)| *start);
     let mut programs = Vec::new();
     for (_, expression, items, scope) in argvs {
-        if let Some(runs) = folder.runs(&items, scope) {
+        let runs = match items {
+            Some(items) => folder.runs(&items, scope),
+            None => Some(Runs::Unread),
+        };
+        if let Some(runs) = runs {
             let address = std::ptr::from_ref(expression).addr();
             let (callee, values) = ran(&mut folder, runs, scope);
             programs.push((address, callee, values));

@@ -40,8 +40,9 @@ pub(super) type Argument<'a> = (u32, &'a ExprCall, Called<'a>, usize);
 
 /// What may be a program's arguments, to read: where it starts, the
 /// expression, a list, a tuple, lists and tuples joined by `+` or a call
-/// that runs a program, its items, and the scope that it is read in.
-pub(super) type Argv<'a> = (u32, &'a Expr, Vec<&'a Expr>, usize);
+/// that runs a program, its items, none where they are not worked out, and
+/// the scope that it is read in.
+pub(super) type Argv<'a> = (u32, &'a Expr, Option<Vec<&'a Expr>>, usize);
 
 /// How a scope declares a name that it does not bind itself.
 #[derive(Clone, Copy)]
