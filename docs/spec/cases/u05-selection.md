@@ -2,7 +2,7 @@
 
 **For** a developer whose change touches a data file, a conftest, the lock file and a module at once, and for the CI that runs what the change owes. **They want** the tests that the change owes, and to know which part of the answer the pages state.
 
-The first clause of a selection is a selector, and its first layer is that clause alone: the dependents of what the change touches, intersected with the test files, `kind:test` (1.6 of [`selector.md`](../selector.md)), asked of the base and of the head. Its claim on a possible edge is 3.9 of [`selector.md`](../selector.md): a selector asked outside a rule reads the possible graph at a positive place, as a rule's strict reading does, and follows every edge (3.7), so that a selection misses no file that the graph may reach. What `ordy impact` answers of that clause is [`impact.md`](../impact.md), whose decision is every test. The rest of a selection is what no page states: what a test was recorded opening (the YAML file), and a policy that may only widen a selection (the lock file, for which a policy may take every test).
+The first clause of a selection is a selector, and its first layer is that clause alone: the dependents of what the change touches, intersected with the test files, `kind:test` (1.6 of [`selector.md`](../selector.md)), asked of the base and of the head. Its claim on a possible edge is 3.9 of [`selector.md`](../selector.md): a selector asked outside a rule reads the possible graph at a positive place, as a rule's strict reading does, and follows every edge (3.7), so that a selection misses no file that the graph may reach. What `ordy impact` answers of that clause is [`impact.md`](../impact.md), whose decision is every test. The rest of a selection is what sections 6 and 7 of [`impact.md`](../impact.md) state: what a test was recorded opening (the YAML file), and a repository's own policy, which may only widen a selection (the lock file, a default input, needs none).
 
 ## Layer 1: the graph and the selector
 
@@ -15,7 +15,6 @@ The change touches `tests/api/conftest.py`, `shop/prices.yaml`, `uv.lock` and `s
 Sketches:
 
 - **Sketch, [`selector.md`](../selector.md) 5:** what `changed:` names as a selector; here what the change touches, which is 2.1 of [`impact.md`](../impact.md) for the Python files, is written out as paths.
-- **Sketch, [`impact.md`](../impact.md) 7:** a policy of the repository's own, past the default inputs; layer 2 shows the test that a recording selects because `shop/prices.py` opened `shop/prices.yaml` for it, and `uv.lock` as a default input.
 
 ```toml layer-1
 [graphs.base]
@@ -68,14 +67,14 @@ files = ["tests/api/conftest.py", "tests/api/test_api.py", "tests/api/test_order
 
 ## Layer 2: the tests that the change can reach, and why
 
-The head is the working tree below over the one commit of its history, which `HEAD` and `origin/main` both name, as [`check.md`](../check.md) finds a base. `crates/hosts/ordy/tests/it/stated/impacted.rs` runs the first three lines over that history, and holds the tests of the first two to the first layer's, on the head, save one: `tests/api/conftest.py` is a test file and no test, so it stands in a chain and is not listed (1.2 of [`impact.md`](../impact.md)). The third gives a recording of each test that the base holds, which the working tree holds and the history's own rules ignore: its `commit` is the full id of the history's one commit, the base, which the case writes as `<commit>` and its runner as `git` made it, since a recording's commit is read as a full id alone (6.6 of [`impact.md`](../impact.md)). It adds the one test that the recording owes, and writes the decision's two files (section 7 of [`impact.md`](../impact.md)). The name that `tests/test_rates.py` makes from two strings is the possible edge of the first layer (2.69 and 2.70 of [`graph.md`](../graph.md)).
+The head is the working tree below over the one commit of its history, which `HEAD` and `origin/main` both name, as [`check.md`](../check.md) finds a base. `crates/hosts/ordy/tests/it/stated/impacted.rs` runs the first three lines over that history, and holds the tests of the first two to the first layer's, on the head, save one: `tests/api/conftest.py` is a test file and no test, so it stands in a chain and is not listed (1.2 of [`impact.md`](../impact.md)). The third gives a recording of each test that the base holds, which the working tree holds and the history's own rules ignore: its `commit` is the full id of the history's one commit, the base, which the case writes as `<commit>` and its runner as `git` made it, since a recording's commit is read as a full id alone (6.6 of [`impact.md`](../impact.md)). It adds the one test that the recording owes, and writes the decision's two files (1.6 of [`impact.md`](../impact.md)). The name that `tests/test_rates.py` makes from two strings is the possible edge of the first layer (2.69 and 2.70 of [`graph.md`](../graph.md)).
 
 Only `query` takes a selector, and it is quoted. Its answer is a sketch:
 
 - **Sketch, [`output.md`](../output.md) 6.1:** the last command and its answer, since no leaf of the output page's tree is `query`.
 
 ```toml layer-2
-waits_for = ["output.md 6.1", "impact.md 7", "selector.md 5"]
+waits_for = ["output.md 6.1", "selector.md 5"]
 
 [tree]
 "tests/api/conftest.py" = "import pytest\n\n\n@pytest.fixture\ndef client():\n    return 'api'\n"

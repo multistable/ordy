@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use crate::check::Unjudged;
 use crate::question::{Hop, Sure};
 use crate::resolve::{BaseAsked, Unresolved};
 
@@ -90,10 +91,10 @@ pub struct Impacted {
 /// `docs/spec/impact.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ground {
-    /// The change touches default inputs, which every test may depend on.
+    /// The change touches inputs, which every test may depend on.
     Input {
-        /// Each such path, with its group's word, in the order of the paths.
-        paths: Vec<(String, &'static str)>,
+        /// Each such path, with why it is one, in the order of the paths.
+        paths: Vec<(String, Input)>,
     },
     /// The change touches files that the head does not read whole.
     Unparsed {
@@ -115,6 +116,19 @@ pub enum Ground {
     Ceiling,
     /// No fresh recording of a whole run is read, as this says why.
     Unrecorded(Unrecorded),
+}
+
+/// Why a path is an input, which every test may depend on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Input {
+    /// It is a default input, of the group of this word.
+    Default(&'static str),
+    /// An entry of the repository's `everything` holds it, as this `why`
+    /// says.
+    Declared(String),
+    /// It holds the repository's policy of selection, which the change
+    /// changes.
+    Policy,
 }
 
 /// Why no recording is read (6.6 of `docs/spec/impact.md`).
@@ -203,6 +217,11 @@ pub enum Owing {
     /// The recording read does not name the test, so what it uses is not
     /// known.
     Unrecorded,
+    /// An entry of the repository's policy owes the test.
+    Stage {
+        /// The entry's `why`.
+        why: String,
+    },
 }
 
 /// The file that a test's chain ends at, with why it ends there.
@@ -276,6 +295,9 @@ pub enum Unimpacted {
         /// Why.
         why: String,
     },
+    /// The configuration, or the policy that it holds, is refused, as
+    /// [`Unjudged`] says.
+    Configuration(Unjudged),
     /// No test module of the head stands at the path asked about.
     NoTest {
         /// The path's canonical form.

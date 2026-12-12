@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The configuration of a check at the top alone, read through a link as the tree reads one, its refusals, and the next action that the top's contracts allow (3.2 to 3.9 and 4.5 of `docs/spec/check.md`).
+//! The configuration of a check at the top alone, read through a link as the tree reads one, its one key, its refusals, and the next action that the top's contracts allow (3.2 to 3.9 and 4.5 of `docs/spec/check.md`).
 
 use ports::{MemoryProjects, Revision, TreePath};
 
@@ -124,6 +124,59 @@ fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
     assert_eq!(
         read(judged(&tabled)),
         Err(unknown("pyproject.toml", "base"))
+    );
+}
+
+/// A configuration that holds the table `impact`, the policy of selection, is read by the check, which judges nothing by it; a key beside it is still refused.
+///
+/// Scenario: an `ordy.toml` whose one key is `impact`; then one whose keys are `impact` and `rules`, in that order.
+///
+/// Expected behavior:
+/// - the first is read as `ordy.toml`, and the two default rules are judged;
+/// - the second is refused as an unknown key `rules`.
+#[test]
+fn the_policy_s_table_is_read_and_a_key_beside_it_is_still_refused() {
+    let (own, beside) = (
+        "[impact]
+",
+        "[impact]
+rules = 1
+",
+    );
+    let read_by = |bytes: &str, keys: &[&str]| {
+        let keys = keys.iter().map(|key| (*key).to_owned()).collect();
+        projects(bytes, Ok(Some(keys))).with_keys(
+            bytes.as_bytes(),
+            &["impact"],
+            Ok(Some(Vec::new())),
+        )
+    };
+    let policed = with(&[("ordy.toml", own)], read_by(own, &["impact"]));
+    let keyed = with(
+        &[("ordy.toml", beside)],
+        read_by(beside, &["impact", "rules"]),
+    );
+
+    let judged_policed = judged(&policed);
+
+    assert_eq!(
+        judged_policed
+            .as_ref()
+            .map(|judged| (judged.configuration.clone(), judged.rules.len())),
+        Ok((
+            Some(Configured {
+                file: "ordy.toml".to_owned(),
+                table: None,
+            }),
+            2
+        ))
+    );
+    assert_eq!(
+        read(judged(&keyed)),
+        Err(Unjudged::UnknownKey {
+            file: "ordy.toml".to_owned(),
+            key: "rules".to_owned(),
+        })
     );
 }
 

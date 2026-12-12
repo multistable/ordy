@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["ordy describe", "registry.v1", "ordy impact", "ordy check", "impact.v0"]
+text = "A repository states its own policy of selection in the table `impact` of its configuration, `ordy.toml` or `[tool.ordy]`: `suite`, the tests chosen among; `ceiling`, the share past which every test runs; `fresh_for`, how long a recording stays fresh; `recording`, its file where no option names one; `decline`, the default groups that it states itself; and the lists `everything`, `owes`, `stands_for` and `inert`, each entry with its `why`. The policy only widens: a test that an entry owes is `stage`, naming the entry's `why`, and a path that an entry explains is no ground `unread`. A change to the policy itself is an `input`. `ordy impact` reads the configuration and is refused as `check` is where it does not read, with `unknown_key` for a key of the policy that this version does not know; `check` reads the table and judges nothing by it."

@@ -302,7 +302,7 @@
       ]
     },
     "Test": {
-      "description": "A test that the change owes: its path, whether the change touches it, it reaches a path by a chain, of a graph's edges or with a use that a recording shows, or the recording read does not name it, and the same in a sentence. A test that is reached or recorded holds whether each hop of its chain is certain, the path that the chain ends at and how many hops it has, and, where it was asked about, the chain.",
+      "description": "A test that the change owes: its path, whether the change touches it, it reaches a path by a chain, of a graph's edges or with a use that a recording shows, the recording read does not name it, or an entry of the repository's policy owes it, and the same in a sentence. A test that is reached or recorded holds whether each hop of its chain is certain, the path that the chain ends at and how many hops it has, and, where it was asked about, the chain.",
       "type": "object",
       "properties": {
         "path": {
@@ -314,7 +314,8 @@
             "changed",
             "reached",
             "recorded",
-            "unrecorded"
+            "unrecorded",
+            "stage"
           ]
         },
         "certainty": {

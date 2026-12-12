@@ -30,6 +30,9 @@ pub struct MemoryProjects {
     /// by the keys of its table: none where no table stands there, or why
     /// the file is invalid.
     keys: BTreeMap<ContentId, KeysOf>,
+    /// The tables given for each file, by the content id of its bytes,
+    /// each by the keys that lead to it.
+    tables: BTreeMap<ContentId, BTreeMap<Vec<String>, Tool>>,
 }
 
 /// What a file holds for the keys of its tables, by the keys of each
@@ -46,6 +49,7 @@ impl MemoryProjects {
             reader: 0,
             tools: BTreeMap::new(),
             keys: BTreeMap::new(),
+            tables: BTreeMap::new(),
         }
     }
 
@@ -97,6 +101,21 @@ impl MemoryProjects {
     }
 }
 
+impl MemoryProjects {
+    /// Returns the form with `table` as the table that the file of `bytes`
+    /// holds at the keys `at`, as [`Projects::table`] answers: a table that
+    /// the test gave nothing for stands nowhere.
+    #[must_use]
+    pub fn with_table(mut self, bytes: &[u8], at: &[&str], table: Tool) -> Self {
+        let at = at.iter().map(|key| (*key).to_owned()).collect();
+        self.tables
+            .entry(ContentId::of(bytes))
+            .or_default()
+            .insert(at, table);
+        self
+    }
+}
+
 impl Projects for MemoryProjects {
     fn reading(&self, _: &str, file: &[u8], _: &[String], _: &[Beside]) -> Reading {
         if let Err(refused) = std::str::from_utf8(file) {
@@ -138,6 +157,21 @@ impl Projects for MemoryProjects {
             .and_then(|tables| tables.get(&at))
             .cloned()
             .unwrap_or(Ok(None))
+    }
+
+    fn table(&self, file: &[u8], at: &[&str]) -> Result<Option<Tool>, String> {
+        if let Err(refused) = std::str::from_utf8(file) {
+            return Err(format!(
+                "the file is not UTF-8 from its byte at offset {}",
+                refused.valid_up_to()
+            ));
+        }
+        let at: Vec<String> = at.iter().map(|key| (*key).to_owned()).collect();
+        Ok(self
+            .tables
+            .get(&ContentId::of(file))
+            .and_then(|tables| tables.get(&at))
+            .cloned())
     }
 
     fn reader(&self) -> u32 {

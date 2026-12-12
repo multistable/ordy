@@ -55,6 +55,20 @@ pub trait Projects {
         Ok(None)
     }
 
+    /// Returns the table that `file`, the bytes of a TOML file, holds at
+    /// the keys `at`, each table under the one before, the file's own top
+    /// where `at` is empty, its values as TOML gives them; or none where
+    /// the file holds nothing there, or a value that is no table. A reader
+    /// that reads no TOML answers none.
+    ///
+    /// # Errors
+    ///
+    /// Why the file is invalid, as a text, as [`Projects::tool`] says.
+    fn table(&self, file: &[u8], at: &[&str]) -> Result<Option<Tool>, String> {
+        let _ = (file, at);
+        Ok(None)
+    }
+
     /// Returns the number of what this reader gives, which moves with every
     /// change to the reading of some file: a graph kept from its readings
     /// is not this reader's where the number differs.

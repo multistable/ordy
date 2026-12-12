@@ -10,7 +10,7 @@ use super::native::base;
 use super::question::{edge, hop};
 use super::refused::Refused;
 use crate::engine::{Asked, Engine};
-use crate::impact::{self, Asking, End, Impacted, Owed, Owing, Unimpacted, Unrecorded};
+use crate::impact::{self, Asking, End, Impacted, Input, Owed, Owing, Unimpacted, Unrecorded};
 use crate::question::Sure;
 
 /// The option that names the one test asked about.
@@ -104,6 +104,46 @@ fn unrecorded(unrecorded: &Unrecorded) -> String {
     )
 }
 
+/// Returns what a ground of inputs says, `touches` the sentence's start,
+/// as many paths as `paths` holds: the groups of the default inputs among
+/// them, each entry of the policy's `everything` by its `why`, and the
+/// policy itself where the change changes it.
+fn inputs(touches: &str, paths: &[(String, Input)]) -> String {
+    let mut groups: Vec<&str> = Vec::new();
+    let mut parts: Vec<String> = Vec::new();
+    for (_, input) in paths {
+        match input {
+            Input::Default(group) if !groups.contains(group) => groups.push(group),
+            Input::Default(_) => {}
+            Input::Declared(why) => {
+                parts.push(format!("an entry of `[[impact.everything]]` holds it: {}", echo(why)));
+            }
+            Input::Policy => parts.push(
+                "it holds the repository's policy of selection, which the change changes, and no change narrows its own run".to_owned(),
+            ),
+        }
+    }
+    groups.sort_unstable();
+    if parts.is_empty() {
+        return format!(
+            "{touches} of the default inputs, `{}`, which every test may depend on.",
+            groups.join("`, `")
+        );
+    }
+    if !groups.is_empty() {
+        parts.insert(
+            0,
+            format!("of the default inputs, `{}`", groups.join("`, `")),
+        );
+    }
+    parts.dedup();
+    let touches = touches.trim_end_matches(", one");
+    format!(
+        "{touches}, which every test may depend on: {}.",
+        parts.join("; ")
+    )
+}
+
 /// Returns `ground` in the published language.
 fn ground(ground: &impact::Ground) -> Ground {
     let some = |paths: &[String], one: &str, many: &str| match paths.len() {
@@ -113,14 +153,9 @@ fn ground(ground: &impact::Ground) -> Ground {
     match ground {
         impact::Ground::Input { paths } => {
             let files: Vec<String> = paths.iter().map(|(path, _)| path.clone()).collect();
-            let groups: std::collections::BTreeSet<&str> = paths.iter().map(|(_, group)| *group).collect();
-            let groups: Vec<&str> = groups.into_iter().collect();
+            let touches = some(&files, "The change touches `{}`, one", "The change touches {} paths");
             Ground {
-                says: format!(
-                    "{} of the default inputs, `{}`, which every test may depend on.",
-                    some(&files, "The change touches `{}`, one", "The change touches {} paths"),
-                    groups.join("`, `")
-                ),
+                says: inputs(&touches, paths),
                 by: GroundBy::Input(Shown::of(files)),
                 fix: NOTHING.to_owned(),
             }
@@ -239,6 +274,14 @@ fn test(test: &Owed, chain: Option<&[impact::Link]>) -> Reachable {
                 reaches(&test.path, *sure, end, *hops)
             ),
         ),
+        Owing::Stage { why } => (
+            ReachableBy::Stage,
+            format!(
+                "An entry of the repository's policy owes `{}`: {}",
+                test.path,
+                echo(why)
+            ),
+        ),
         Owing::Unrecorded => (
             ReachableBy::Unrecorded,
             format!(
@@ -316,6 +359,7 @@ fn decision(impacted: &Impacted, version: &str) -> Decision {
             ReachableBy::Reached { chain, .. } => (TestedBy::Reached, chain),
             ReachableBy::Recorded { chain, .. } => (TestedBy::Recorded, chain),
             ReachableBy::Unrecorded => (TestedBy::Unrecorded, None),
+            ReachableBy::Stage => (TestedBy::Stage, None),
         };
         Tested {
             path,
@@ -367,6 +411,7 @@ fn decision(impacted: &Impacted, version: &str) -> Decision {
 fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
     match unimpacted {
         Unimpacted::Unresolved(unresolved) => Refused::unresolved(folder, unresolved),
+        Unimpacted::Configuration(unjudged) => Refused::unjudged(folder, unjudged),
         Unimpacted::NoPath { at, why } => Refused::alone(Refusal::invalid_selector(
             TEST,
             &at.to_string(),

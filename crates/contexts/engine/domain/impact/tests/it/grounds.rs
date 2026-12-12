@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What runs every test whatever the graph says, as data: the default inputs of each group, the ceiling and how long a recording stays fresh (section 7 of `docs/spec/impact.md`).
+//! What runs every test whatever the graph says, as data: the default inputs of each group, the ceiling and how long a recording stays fresh (3.2, 3.6 and 6.6 of `docs/spec/impact.md`).
 
 use ordy_impact::{CEILING, FRESH_FOR, Group, fresh, group, passes};
 
@@ -60,9 +60,9 @@ fn each_default_input_is_in_its_group_in_any_folder() {
 /// - a base 72 hours after its recording is fresh, one a second later is not, and one made before it is.
 #[test]
 fn a_selection_passes_the_ceiling_past_half_the_suite_and_a_recording_stays_fresh_72_hours() {
-    let passed = [(3, 6), (4, 6), (0, 0), (1, 0)].map(|(owed, suite)| passes(owed, suite));
-    let freshness =
-        [(0, FRESH_FOR), (0, FRESH_FOR + 1), (10, 5)].map(|(made, base)| fresh(made, base));
+    let passed = [(3, 6), (4, 6), (0, 0), (1, 0)].map(|(owed, suite)| passes(owed, suite, CEILING));
+    let freshness = [(0, FRESH_FOR), (0, FRESH_FOR + 1), (10, 5)]
+        .map(|(made, base)| fresh(made, base, FRESH_FOR));
 
     assert_eq!(passed, [false, true, false, true]);
     assert_eq!(freshness, [true, false, true]);

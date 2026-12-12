@@ -337,3 +337,36 @@ fn a_tool_s_table_is_read_with_each_value_as_it_is_written() {
     assert_eq!(other, None);
     assert!(refused.unwrap_err().starts_with("the file is no TOML: "));
 }
+
+/// A table at some keys of a TOML file is read with each value as it is written, at the file's top or under a tool's table, and a key that holds no table gives none.
+///
+/// Scenario: an `ordy.toml` whose `[impact]` holds a number and an array of one table; a `pyproject.toml` whose `[tool.ordy.impact]` holds a text; each asked for its table, and the first for `impact.ceiling`, which is no table, and for `nope`.
+///
+/// Expected behavior:
+/// - the first gives its number as written and its array as a list of one table, and the second its text;
+/// - `impact.ceiling` and `nope` give none.
+#[test]
+fn a_table_at_some_keys_is_read_with_each_value_as_it_is_written() {
+    let own = b"[impact]\nceiling = 0.5\n[[impact.inert]]\nwhy = \"Prose.\"\n";
+    let project = b"[tool.ordy.impact]\nfresh_for = \"72h\"\n";
+
+    let read = ProjectFiles.table(own, &["impact"]).unwrap();
+    let tabled = ProjectFiles
+        .table(project, &["tool", "ordy", "impact"])
+        .unwrap();
+    let number = ProjectFiles.table(own, &["impact", "ceiling"]).unwrap();
+    let nope = ProjectFiles.table(own, &["nope"]).unwrap();
+
+    let inert = Value::Table(BTreeMap::from([(
+        "why".to_owned(),
+        Value::Text("Prose.".to_owned()),
+    )]));
+    let expected = BTreeMap::from([
+        ("ceiling".to_owned(), Value::Written("0.5".to_owned())),
+        ("inert".to_owned(), Value::List(vec![inert])),
+    ]);
+    assert_eq!(read, Some(expected));
+    let fresh = BTreeMap::from([("fresh_for".to_owned(), Value::Text("72h".to_owned()))]);
+    assert_eq!(tabled, Some(fresh));
+    assert_eq!((number, nope), (None, None));
+}

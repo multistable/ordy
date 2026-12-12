@@ -173,7 +173,7 @@ fn a_list_names_its_first_twenty_and_the_suite_counts_every_test() {
 
 /// The committed schema refuses a result with no ground, with a decision or a word that this version never gives, with a list that does not say whether it is cut, and with a recording named alone.
 ///
-/// Scenario: a valid result, and five made of it: one whose grounds are none, one whose decision is `narrowed`, one whose test is owed by `stage`, one whose list of tests holds no `truncated`, and one whose `recording` is the text `r7`.
+/// Scenario: a valid result, and five made of it: one whose grounds are none, one whose decision is `narrowed`, one whose test is owed by `kept`, a word that no version gives, one whose list of tests holds no `truncated`, and one whose `recording` is the text `r7`.
 ///
 /// Expected behavior:
 /// - the first meets the schema, and none of the five does.
@@ -188,7 +188,7 @@ fn the_schema_refuses_a_result_that_this_version_never_gives() {
 
     let groundless = planted(&|value| value["grounds"] = json!([]));
     let narrowed = planted(&|value| value["decision"] = json!("narrowed"));
-    let staged = planted(&|value| value["tests"]["tests"][0]["by"] = json!("stage"));
+    let staged = planted(&|value| value["tests"]["tests"][0]["by"] = json!("kept"));
     let uncut = planted(&|value| {
         if let Some(tests) = value["tests"].as_object_mut() {
             tests.remove("truncated");

@@ -4,13 +4,17 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use ::impact::{Ran, Recording, fresh};
-use graph::{Alignment, Graph, Head, Selector};
-use ports::{Caches, Entry, Parser, Projects, Recordings, Revisions, Stamp, Tree, WorkingTrees};
+use ::impact::{Policy, Ran, Recording, fresh};
+use graph::{Alignment, Builder, Graph, Head, Selector};
+use ports::{
+    Caches, Entry, Parser, Projects, Recordings, Revisions, Stamp, Tool, Tree, WorkingTrees,
+};
 
 use super::asked::Asked;
 use super::building::{Building, through};
+use crate::check::{self, Configured, Unjudged};
 use crate::impact::{self, Asking, Given, Impacted, Unimpacted, Unrecorded};
+use crate::question::Unanswered;
 use crate::resolve::{self, Side, Unresolved, refused, unbuilt};
 
 /// How many seconds an hour holds.
@@ -66,14 +70,26 @@ where
         let folder = asked.folder();
         let entries = self.entries_of(folder, tree).map_err(unbuilt(Side::Head))?;
         let listed = through(folder, &entries).map_err(unbuilt(Side::Head))?;
+        let projects = &self.outside().projects;
+        let configured = check::configuration((tree, &listed), projects, folder, |error| {
+            refused(folder, Side::Head)(error).into()
+        })
+        .map_err(Unimpacted::Configuration)?;
         let resolved = resolve::resolved(history, folder, asked.revision(), asking.base)?;
+        let (policy, stated) = policied(folder, configured.as_ref())?;
         let (snapshot, said, _) = self
             .built_through(folder, tree, (&entries, &listed), asked.roots())
             .map_err(unbuilt(Side::Head))?;
         let commits = &resolved.base.commits;
-        let recording = self.recording_of(tree, history, asking.recording, commits);
+        let file = asking.recording.map(Path::to_path_buf).or_else(|| {
+            let kept = policy.recording.as_ref()?;
+            Some(Path::new(folder).join(kept))
+        });
+        let bound = policy.fresh_for.unwrap_or(::impact::FRESH_FOR);
+        let recording = self.recording_of(tree, history, (file.as_deref(), bound), commits);
         // The folders of each side matter only to a use that a recording shows.
         let here = recording.explains().then(|| folders(&entries));
+        let mut moved = None;
         let (snapshots, touched) = commits
             .iter()
             .map(|commit| {
@@ -85,12 +101,11 @@ where
                 let changes = tree
                     .changed_since(&at_base)
                     .map_err(refused(folder, Side::Base))?;
-                let there = match &here {
-                    Some(_) => Some(folders(
-                        &at_base.entries().map_err(refused(folder, Side::Base))?,
-                    )),
-                    None => None,
-                };
+                let listed = at_base.entries().map_err(refused(folder, Side::Base))?;
+                if moved.is_none() {
+                    moved = self.policy_moved(folder, (&at_base, &listed), &stated);
+                }
+                let there = here.as_ref().map(|_| folders(&listed));
                 let held = (here.as_ref(), there.as_ref());
                 let paths = impact::touches(&changes, (&touched, &said, &was), held);
                 Ok((snapshot, (touched, paths)))
@@ -110,22 +125,51 @@ where
             &bases,
             (resolved, working),
             asked,
-            recording,
+            (recording, (&policy, moved.as_deref())),
         )
+    }
+
+    /// Returns the file of the configuration that holds the policy, where
+    /// the policy of the base `at_base`, whose entries are `listed`, is not
+    /// `stated`, the head's: the head's file, or the base's where the head
+    /// holds none. A base whose configuration is refused holds no policy
+    /// that could be the head's.
+    fn policy_moved(
+        &self,
+        folder: &str,
+        (at_base, listed): (&<W::History as Revisions>::Tree, &[Entry]),
+        stated: &Stated,
+    ) -> Option<String> {
+        let projects = &self.outside().projects;
+        let read = through(folder, listed).ok().and_then(|through| {
+            let refused = |_| Unjudged::TwoConfigurations {
+                folder: folder.to_owned(),
+            };
+            check::configuration((at_base, &through), projects, folder, refused).ok()
+        });
+        let was: Option<Stated> =
+            read.map(|read| read.map(|(configured, table)| (configured.file, table)));
+        let same = was.as_ref().is_some_and(|was| *was == *stated);
+        if same {
+            return None;
+        }
+        let named = |stated: &Stated| stated.as_ref().map(|(file, _)| file.clone());
+        let file = named(stated).or_else(|| was.as_ref().and_then(named));
+        Some(file.unwrap_or_else(|| "ordy.toml".to_owned()))
     }
 
     /// Returns the recording that the file at `file` holds, where it is
     /// given and reads, with why it explains nothing, where it does not:
     /// it is of part of the suite, or not fresh for each of `bases` in the
     /// history `history`, its commit a full commit id, each base or an
-    /// ancestor of it, and each base made at most [`::impact::FRESH_FOR`]
-    /// after it, both as the history records them. Kept beside the facts
+    /// ancestor of it, and each base made at most `bound` seconds after it,
+    /// both as the history records them. Kept beside the facts
     /// of `tree`'s place, by its file's stamp and the reader's number.
     fn recording_of(
         &self,
         tree: &impl Tree,
         history: &W::History,
-        file: Option<&Path>,
+        (file, bound): (Option<&Path>, i64),
         bases: &[String],
     ) -> Given {
         let read = file
@@ -133,7 +177,7 @@ where
             .and_then(|file| self.recording_read(tree, file));
         match read {
             Ok(recording) => Given {
-                unrecorded: fresh_for(&recording, history, bases).err(),
+                unrecorded: fresh_for(&recording, history, (bases, bound)).err(),
                 read: Some(recording),
             },
             Err(unrecorded) => Given {
@@ -203,7 +247,7 @@ where
 fn fresh_for<R: Revisions>(
     recording: &Recording,
     history: &R,
-    bases: &[String],
+    (bases, bound): (&[String], i64),
 ) -> Result<(), Unrecorded> {
     let recorded = recording.recorded();
     if recorded.ran == Ran::Part {
@@ -228,7 +272,7 @@ fn fresh_for<R: Revisions>(
         let (Some((then, now)), true) = (times, ancestor) else {
             return Err(no_ancestor(base));
         };
-        if !fresh(then, now) {
+        if !fresh(then, now, bound) {
             let hours = now.saturating_sub(then) / HOUR;
             return Err(Unrecorded::Stale {
                 base: base.clone(),
@@ -237,6 +281,37 @@ fn fresh_for<R: Revisions>(
         }
     }
     Ok(())
+}
+
+/// The configuration's file, by its path from the top, and its table
+/// `impact`, as TOML gives it, where a configuration stands.
+type Stated = Option<(String, Option<Tool>)>;
+
+/// Returns the policy that the configuration `configured` of the folder at
+/// `folder` holds, the default where it holds none, with what it states.
+///
+/// # Errors
+///
+/// [`Unimpacted::Configuration`], where the policy is refused.
+fn policied(
+    folder: &str,
+    configured: Option<&(Configured, Option<Tool>)>,
+) -> Result<(Policy, Stated), Unimpacted> {
+    let stated: Stated =
+        configured.map(|(configured, table)| (configured.file.clone(), table.clone()));
+    let Some((configured, Some(table))) = configured else {
+        return Ok((Policy::default(), stated));
+    };
+    let empty = Builder::default()
+        .freeze()
+        .map_err(|refused| Unanswered::Unbuilt {
+            folder: folder.to_owned(),
+            why: refused.to_string(),
+        })
+        .map_err(unbuilt(Side::Head))?;
+    let policy = impact::policy(&configured.file, table, &Graph::of(&empty))
+        .map_err(Unimpacted::Configuration)?;
+    Ok((policy, stated))
 }
 
 /// Returns each folder below the top that `entries` stand in.

@@ -1,5 +1,5 @@
 Which tests a change owes: a selection, why each test is in it, and the policy that may only widen it.
-A crate of the engine's `domain`. Of what its line names it holds the tests that a change owes by the graph, each with why and its chain, what pulls them, and the touched files that no test reaches; a recording, asked by path, whose uses the stage `recorded` joins to the walk; and the grounds as data, the default inputs, the ceiling and how long a recording stays fresh. No policy of a repository's own. It depends on `graph` alone, and its tests on the reference model.
+A crate of the engine's `domain`. Of what its line names it holds the tests that a change owes by the graph, each with why and its chain, what pulls them, and the touched files that no test reaches; a recording, asked by path, whose uses the stage `recorded` joins to the walk; the grounds as data, the default inputs, the ceiling and how long a recording stays fresh; and a repository's own policy of selection as data, whose stage only widens. It depends on `graph` alone, and its tests on the reference model.
 
 ## Rules
 
@@ -9,6 +9,7 @@ A crate of the engine's `domain`. Of what its line names it holds the tests that
 - **A recording is asked by path in one search, its paths in one text and its places in one list, its parts, and parts that do not hold together are no recording,** so that a recording of a whole suite is a few runs of bytes that a cache keeps as they are. Held by `tests/it/recording.rs`, and by `ordy-cache-disk`'s tests of a recording laid out.
 - **Every recorded load of a file, and each other recorded use that the change touches, joins the walk as an edge, after the graph's, a chain mixing the two: a test owes itself, a folder the tests beneath it, a file those that reach it, the run no test, and a test that the recording does not name is owed,** so that a recording adds tests and never takes one away (2.9). Held by `tests/it/recorded.rs` and `tests/it/joined.rs`.
 - **The default inputs, the ceiling and the bound of freshness are tables and constants of `src/grounds.rs`,** so that one place states each (3.2, 3.6, 6.6). Held by `tests/it/grounds.rs`.
+- **A stage of policy returns additions alone, folded in by `Selection::staged`, which takes no test away: tests owed by `stage`, paths explained,** so that every policy returns at least what it was given and the entries that narrow are named (7.4). Held by `tests/it/policy.rs`.
 - **A selection says only what the graphs give: which run is owed, and what a file's bytes are, stay with whoever asks,** so that the crate reads no file and the decision is made in one place. Held by nothing yet.
 
 ## Language
@@ -17,7 +18,7 @@ Owns:
 
 - **change**: two graphs aligned, the files touched and those that may load any file, `Change`.
 - **differing**: a file that the change leaves alone and whose edges differ, a start as a touched one is.
-- **owing**: why one test is owed, `Reason`: changed; reached, or recorded, with how surely, in how many hops and from which start; or unrecorded.
+- **owing**: why one test is owed, `Reason`: changed; reached, or recorded, with how surely, in how many hops and from which start; unrecorded; or stage, by an entry's `why`.
 - **step**: a hop of a chain with the graph that holds it, `Step`.
 - **selected**: the tests that a head owes against its bases, with the causes and the untested files, `Selection`, each chain kept or left as `Chains` says.
 - **recording**: what one recorded run of the suite was seen to use, at one revision, asked by path, `Recording`, with what was recorded, `Recorded`.
@@ -26,6 +27,7 @@ Owns:
 - **touches**: each path that a change touches, with how, the folders whose entries it touches or that it adds or removes, and the paths that are no text, `Touches`, `Touch`.
 - **seen**: what a recording shows of one change against one base, `Seen`: the edges it joins, the paths beyond the base and what the run touched.
 - **group**: the group of a default input, `Group`.
+- **policy**: a repository's own policy of selection, `Policy`, its entries, `Declared`, `Owes` and `StandsFor`, the paths an entry holds, `Paths`, what a path stands for, `Stand`, and what its stage adds, `Staged`.
 - **parts**: the text of a recording's paths and its ends, marks and places, which a cache lays out, `Parts`.
 
 Reads from below: graph, base, head, alignment, difference, edge, certain, possible, point, hop word, mechanism, route, witness and test module, as [`graph`](../graph/AGENTS.md) defines them.

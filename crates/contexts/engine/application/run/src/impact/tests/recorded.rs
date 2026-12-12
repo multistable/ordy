@@ -18,13 +18,13 @@ use crate::build::Threads;
 use crate::check::tests::{FOLDER, commit, engine, engine_of, tree};
 use crate::engine::{Asked, Building, Engine, Outside};
 use crate::impact::answer::RecordingRead;
-use crate::impact::{Asking, Ground, Impacted, Unrecorded};
+use crate::impact::{Asking, Ground, Impacted, Input, Unrecorded};
 
 /// How many seconds an hour holds.
-const HOUR: i64 = 3600;
+pub(super) const HOUR: i64 = 3600;
 
 /// Gives one file that reads as it holds, whatever its path.
-struct Given(Result<Recording, RecordingsError>);
+pub(super) struct Given(pub(super) Result<Recording, RecordingsError>);
 
 impl Recordings for Given {
     fn stamp(&self, _: &Path) -> Option<Stamp> {
@@ -72,7 +72,7 @@ const fn stamp(size: u64) -> Stamp {
 }
 
 /// Returns a recording at `revision`, of the run `ran`, which names the shop's two tests, in which `actor` opened `shop/rates.yaml`.
-fn recording(revision: &str, ran: Ran, actor: Actor) -> Recording {
+pub(super) fn recording(revision: &str, ran: Ran, actor: Actor) -> Recording {
     let tests = ["tests/test_alone.py", "tests/test_orders.py"];
     let named = tests.map(|test| Actor::Test(test.to_owned()));
     let recorded = Recorded {
@@ -260,7 +260,7 @@ fn a_default_input_and_a_path_that_the_run_used_are_grounds_and_the_tests_owed_a
     assert_eq!(
         locked.grounds,
         [Ground::Input {
-            paths: vec![("uv.lock".to_owned(), "lock")]
+            paths: vec![("uv.lock".to_owned(), Input::Default("lock"))]
         }]
     );
     assert_eq!(

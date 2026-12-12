@@ -258,7 +258,7 @@ result:
             - says
             - fix
         Test:
-          description: A test that the change owes: its path, whether the change touches it, it reaches a path by a chain, of a graph's edges or with a use that a recording shows, or the recording read does not name it, and the same in a sentence. A test that is reached or recorded holds whether each hop of its chain is certain, the path that the chain ends at and how many hops it has, and, where it was asked about, the chain.
+          description: A test that the change owes: its path, whether the change touches it, it reaches a path by a chain, of a graph's edges or with a use that a recording shows, the recording read does not name it, or an entry of the repository's policy owes it, and the same in a sentence. A test that is reached or recorded holds whether each hop of its chain is certain, the path that the chain ends at and how many hops it has, and, where it was asked about, the chain.
           type: object
           properties:
             path:
@@ -270,6 +270,7 @@ result:
                 - reached
                 - recorded
                 - unrecorded
+                - stage
             certainty:
               enum:
                 - certain
@@ -397,6 +398,21 @@ result:
         code: invalid_input
         exit_class: 6
         fix: Name another revision, one whose every path git can check out.
+      -
+        reason: two_configurations
+        code: invalid_input
+        exit_class: 6
+        fix: Keep one of the two: remove `ordy.toml`, or the `[tool.ordy]` table of `pyproject.toml`.
+      -
+        reason: invalid_configuration
+        code: invalid_input
+        exit_class: 6
+        fix: Mend the file as `why` says, and check again.
+      -
+        reason: unknown_key
+        code: invalid_input
+        exit_class: 6
+        fix: Remove the key, or spell it as one that this version reads: `impact` alone at the configuration's top, and in it the keys that section 7 of `docs/spec/impact.md` lists.
       -
         reason: names_nothing
         code: invalid_input

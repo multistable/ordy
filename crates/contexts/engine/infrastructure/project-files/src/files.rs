@@ -4,7 +4,7 @@
 use ports::{Beside, Projects, Reading};
 
 use crate::layout::stated;
-use crate::value::{keys, read, tool};
+use crate::value::{keys, read, table_at, tool};
 
 /// The number of what the reader gives: raised with every change to what
 /// [`ProjectFiles`] reads from the same folder, bytes, paths and entries
@@ -31,6 +31,10 @@ impl Projects for ProjectFiles {
 
     fn keys(&self, file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, String> {
         keys(file, at)
+    }
+
+    fn table(&self, file: &[u8], at: &[&str]) -> Result<Option<ports::Tool>, String> {
+        table_at(file, at)
     }
 
     fn reader(&self) -> u32 {

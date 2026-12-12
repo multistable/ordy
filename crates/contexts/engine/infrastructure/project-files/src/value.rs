@@ -127,6 +127,31 @@ pub(crate) fn keys(file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, Stri
     Ok(Some(written.into_iter().map(|(_, key)| key).collect()))
 }
 
+/// Returns the table that `file`, the bytes of a TOML file, holds at the
+/// keys `at`, each table under the one before, the file's top where `at` is
+/// empty, its values as a tool's table holds them; or none where it holds
+/// nothing there, or a value that is no table.
+///
+/// # Errors
+///
+/// Why the file is invalid, as [`read`] says.
+pub(crate) fn table_at(file: &[u8], at: &[&str]) -> Result<Option<ports::Tool>, String> {
+    let text = utf8(file)?;
+    let parsed = DeTable::parse(text)
+        .map_err(|refused| format!("the file is no TOML: {}", refused.message().trim_end()))?;
+    let mut table = parsed.get_ref();
+    for key in at {
+        let Some(inner) = under(table, key).and_then(DeValue::as_table) else {
+            return Ok(None);
+        };
+        table = inner;
+    }
+    let values = table
+        .iter()
+        .map(|(key, value)| (key.get_ref().to_string(), tool_value(value.get_ref())));
+    Ok(Some(values.collect()))
+}
+
 /// Returns the value at `key` of `table`, none where it holds none.
 fn under<'t, 'i>(table: &'t DeTable<'i>, key: &str) -> Option<&'t DeValue<'i>> {
     table

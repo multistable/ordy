@@ -306,7 +306,7 @@ pub(crate) fn unanswering() -> Vec<(Asked, Unresolved)> {
 }
 
 /// Returns the refusals of the native lines whose configuration or change does not read, by what each line asks: two configurations, one that is no TOML, one with a key that it does not know, and a changed file not read whole.
-fn unreadable() -> Vec<(Asked, Unjudged)> {
+pub(crate) fn unreadable() -> Vec<(Asked, Unjudged)> {
     vec![
         (
             ("twofold", (None, None)),

@@ -157,6 +157,8 @@ pub enum ReachableBy {
     /// The recording read does not name the test, so what it uses is not
     /// known.
     Unrecorded,
+    /// An entry of the repository's policy owes the test.
+    Stage,
 }
 
 /// A hop of a test's chain: an edge of a graph, or a use that a recording
@@ -230,6 +232,9 @@ impl Reachable {
             ReachableBy::Unrecorded => {
                 fields.insert("by".to_owned(), json!(TestedBy::Unrecorded.name()));
             }
+            ReachableBy::Stage => {
+                fields.insert("by".to_owned(), json!(TestedBy::Stage.name()));
+            }
             ReachableBy::Reached {
                 certainty,
                 start,
@@ -246,7 +251,8 @@ impl Reachable {
                     ReachableBy::Recorded { .. } => TestedBy::Recorded,
                     ReachableBy::Changed
                     | ReachableBy::Reached { .. }
-                    | ReachableBy::Unrecorded => TestedBy::Reached,
+                    | ReachableBy::Unrecorded
+                    | ReachableBy::Stage => TestedBy::Reached,
                 };
                 fields.insert("by".to_owned(), json!(by.name()));
                 fields.insert("certainty".to_owned(), json!(certainty.name()));
