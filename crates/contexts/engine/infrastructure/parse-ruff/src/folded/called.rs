@@ -8,23 +8,26 @@
 //! or written after the last name of the module that holds it:
 //! `import_module` or `importlib.import_module`, `__import__` or
 //! `importlib.__import__`, `find_spec` or `util.find_spec`, `patch`,
-//! `mock.patch` or pytest's `mocker.patch` and `module_mocker.patch`. A
-//! method of the same name on anything else, `client.patch(url)` or a
-//! finder's `find_spec`, is another function. A name alone is the
-//! function unless the file defines it itself (`the_library_s`). Two
+//! `mock.patch` or pytest's `mocker.patch` and `module_mocker.patch`, and
+//! the builtin `exec`, which runs code (`programs.rs`), the code that
+//! `compile` is given where `exec` runs what it compiles. A method of the
+//! same name on anything else, `client.patch(url)` or a finder's
+//! `find_spec`, is another function. A name alone is the function unless
+//! the file defines it itself, and `exec` unless the file binds it but
+//! from `builtins` (`the_library_s`). Two
 //! calls read their argument as `resolve_name` reads its name where it is
 //! a string: `patch.dict` and `patch.multiple`. pytest's
 //! `monkeypatch.setattr` given two arguments reads its target as
 //! `import_module` reads its name, but for its last part, whatever it is.
 
-use std::collections::BTreeSet;
-
-use facts::{Callee, Values};
-use fold::Shape;
+use facts::Callee;
 use ruff_python_ast::{Expr, ExprCall, Number};
 
-use super::anchor::{Folding, Start};
-use super::scopes::{Found, How, Scopes};
+use super::scopes::{Found, How, Imports, Scopes};
+
+mod value;
+
+pub(super) use value::value;
 
 /// One call that names modules, as what is called is written.
 #[derive(Clone, Copy)]
@@ -85,6 +88,10 @@ pub(crate) enum Given<'a> {
     /// The path of a call that lists modules, read as the prefix of the
     /// names that it gives where it is a package's `__path__`.
     Path(&'a Expr),
+    /// The code that `exec` runs, or that `compile` compiles where `exec`
+    /// runs what it compiles, which runs
+    /// in its caller's module.
+    Code(&'a Expr),
     /// The target of `monkeypatch.setattr`, whose module is all of it but
     /// its last part.
     Target(&'a Expr),
@@ -101,6 +108,7 @@ impl<'a> Given<'a> {
                 name: expression, ..
             }
             | Self::Path(expression)
+            | Self::Code(expression)
             | Self::Target(expression) => Some(expression),
             Self::Absent => None,
         }
@@ -172,6 +180,7 @@ pub(crate) fn callee(call: &ExprCall) -> Option<Called<'_>> {
                 "importorskip" => Callee::ImportOrSkip,
                 "find_spec" => Callee::FindSpec,
                 "patch" => Callee::Patch,
+                "exec" => Callee::Program,
                 _ => return None,
             };
             Called {
@@ -210,11 +219,71 @@ pub(crate) fn callee(call: &ExprCall) -> Option<Called<'_>> {
             ("importorskip", "pytest") => Callee::ImportOrSkip,
             ("find_spec", "util") => Callee::FindSpec,
             ("patch", owner) if patches(owner) => Callee::Patch,
+            ("exec", "builtins") => Callee::Program,
             _ => return None,
         }),
         [] => return None,
     };
     Some(called)
+}
+
+/// Returns the code that `exec` runs of `source`, what it is given: the
+/// code that a call of `compile` given it is given, by its place or as
+/// `source`, and `source` itself otherwise.
+fn compiled(source: &Expr) -> &Expr {
+    if let Expr::Call(inner) = source
+        && matches!(&*inner.func, Expr::Name(name) if name.id.as_str() == "compile")
+        && let Some(code) = inner.arguments.args.first().or_else(|| {
+            inner
+                .arguments
+                .keywords
+                .iter()
+                .find(|keyword| {
+                    keyword
+                        .arg
+                        .as_ref()
+                        .is_some_and(|arg| arg.id.as_str() == "source")
+                })
+                .map(|keyword| &keyword.value)
+        })
+    {
+        return code;
+    }
+    source
+}
+
+/// How a call that runs a program passes the program's arguments.
+#[derive(Clone, Copy)]
+pub(crate) enum Passes {
+    /// One by one, the program first: `asyncio`'s
+    /// `create_subprocess_exec`, and pytest's `pytester.run` and
+    /// `testdir.run`.
+    Each,
+    /// One by one, after the program's path, at the place given, and its
+    /// own name, which Python never reads as an option: `os`'s `execl`,
+    /// `execle`, `execlp` and `execlpe` (0), and `spawnl`, `spawnle`,
+    /// `spawnlp` and `spawnlpe` (1).
+    Named(usize),
+    /// As a list after the program's path, at the place given, the list's
+    /// first item the program's own name: `os`'s `execv`, `execve`,
+    /// `execvp` and `execvpe` (0), and `spawnv`, `spawnve`, `spawnvp` and
+    /// `spawnvpe` (1).
+    Listed(usize),
+}
+
+/// Returns how `call` passes a program's arguments, where it is a call
+/// that runs a program given them as positional arguments or a list of
+/// them.
+pub(crate) fn passes(call: &ExprCall) -> Option<Passes> {
+    let names = chain(call)?;
+    match names.as_slice() {
+        ["create_subprocess_exec", ..] | ["run", "pytester" | "testdir", ..] => Some(Passes::Each),
+        ["execl" | "execle" | "execlp" | "execlpe", "os", ..] => Some(Passes::Named(0)),
+        ["spawnl" | "spawnle" | "spawnlp" | "spawnlpe", "os", ..] => Some(Passes::Named(1)),
+        ["execv" | "execve" | "execvp" | "execvpe", "os", ..] => Some(Passes::Listed(0)),
+        ["spawnv" | "spawnve" | "spawnvp" | "spawnvpe", "os", ..] => Some(Passes::Listed(1)),
+        _ => None,
+    }
 }
 
 /// Returns whether `call` is given two arguments by their places, neither
@@ -238,7 +307,9 @@ fn two_arguments(call: &ExprCall) -> bool {
 /// where one of its bindings is an import, from whatever module, as a
 /// module that re-exports the function is. A name that the file defines
 /// itself alone, by a `def`, a class, an assignment, a parameter or a loop,
-/// is another function.
+/// is another function. `exec`, a builtin, is so only where no binding is
+/// but an import from `builtins`: `exec` imported from elsewhere is
+/// another function.
 pub(super) fn the_library_s(scopes: &Scopes<'_>, name: &str, scope: usize) -> bool {
     let Some(named) = scopes
         .each
@@ -252,6 +323,14 @@ pub(super) fn the_library_s(scopes: &Scopes<'_>, name: &str, scope: usize) -> bo
         Found::In(binder) => [Some(binder), None],
         Found::Class(body, module) => [Some(body), module],
     };
+    if name == "exec" {
+        return binders.into_iter().flatten().all(|binder| {
+            scopes
+                .ways(binder, &named)
+                .iter()
+                .all(|way| matches!(way, How::Import(_, Imports::Name { module: "builtins" })))
+        });
+    }
     binders.into_iter().flatten().any(|binder| {
         scopes.unseen(binder)
             || scopes
@@ -309,7 +388,10 @@ pub(crate) fn given<'a>(call: &'a ExprCall, called: Called<'_>) -> Given<'a> {
         Callee::ImportModule | Callee::FindSpec | Callee::ResolveName => named(0, "name"),
         Callee::ImportOrSkip => named(0, "modname"),
         Callee::Patch => named(0, "target"),
-        Callee::Program | Callee::Pytest => Given::Absent,
+        Callee::Program => {
+            at(0, "source").map_or(Given::Absent, |source| Given::Code(compiled(source)))
+        }
+        Callee::Pytest => Given::Absent,
     }
 }
 
@@ -344,130 +426,4 @@ fn empty(expression: &Expr) -> bool {
         return items.elts.is_empty();
     }
     matches!(expression, Expr::NoneLiteral(_))
-}
-
-/// Returns the value that the facts keep of `folding`, a call's argument,
-/// whatever it is: its anchor, and its known strings in order and each
-/// once, or its open value; any string where it is not worked out; no
-/// string where it is none. The name of `__import__` given a level of 1 or
-/// more is kept after that many dots, as the relative name that a `from`
-/// statement writes for it, and any string where it follows an anchor;
-/// any string where its level is not worked out, or where, after no
-/// anchor, a name of its starts with a dot, or is empty at level 0, which
-/// it does not import as written; after an anchor, the name is the
-/// anchor's followed by what is written, as a folded string's is.
-/// Where it is given a list of names, they are imported beneath its module
-/// too: one known name is read as its prefix, followed by the dot that
-/// joins a name to it, none after dots alone, and any other value as any
-/// string after its prefix.
-pub(super) fn value(folding: &Folding, given: Given<'_>) -> (Option<Start>, Values) {
-    let any = || Values::Open {
-        prefix: String::new(),
-        suffix: String::new(),
-    };
-    let values = match folding.rest.shape() {
-        Shape::Exact(text) => Values::Known(vec![text.to_owned()]),
-        Shape::Several(strings) => Values::Known(strings.iter().cloned().collect()),
-        Shape::Open { prefix, suffix } => Values::Open {
-            prefix: prefix.to_owned(),
-            suffix: suffix.to_owned(),
-        },
-        Shape::Anything => any(),
-        Shape::Nothing => Values::Known(Vec::new()),
-    };
-    if let Given::Target(_) = given {
-        return owner(folding.start, values);
-    }
-    let Given::Imported { listed, level, .. } = given else {
-        return (folding.start, values);
-    };
-    let (start, values) = match level {
-        Level::Top if folding.start.is_some() || !dot_first(&values) && !empty_name(&values) => {
-            (folding.start, values)
-        }
-        Level::Up(dots) if folding.start.is_none() && !dot_first(&values) => {
-            (None, below(dots, values))
-        }
-        Level::Top | Level::Up(_) | Level::Unknown => return (None, any()),
-    };
-    if !listed {
-        return (start, values);
-    }
-    let values = match values {
-        Values::Known(strings) => match strings.as_slice() {
-            [one] => {
-                let dot = if one.ends_with('.') { "" } else { "." };
-                Values::Open {
-                    prefix: format!("{one}{dot}"),
-                    suffix: String::new(),
-                }
-            }
-            _ => any(),
-        },
-        Values::Open { prefix, .. } => Values::Open {
-            prefix,
-            suffix: String::new(),
-        },
-    };
-    (start, values)
-}
-
-/// Returns the module that pytest's `monkeypatch.setattr` imports of a
-/// target that `values` may be, after `start` where there is one: each
-/// known target but for its last part, and none of a target with no dot,
-/// which it refuses; any string after the anchor where such a target
-/// follows one, whose name then holds the last dot. An open value is kept
-/// as it is: the package that its start names, as linking reads it (2.71),
-/// holds every module that it may be cut to.
-fn owner(start: Option<Start>, values: Values) -> (Option<Start>, Values) {
-    let Values::Known(strings) = values else {
-        return (start, values);
-    };
-    if start.is_some() && strings.iter().any(|string| !string.contains('.')) {
-        let any = Values::Open {
-            prefix: String::new(),
-            suffix: String::new(),
-        };
-        return (start, any);
-    }
-    let modules: BTreeSet<String> = strings
-        .iter()
-        .filter_map(|string| string.rsplit_once('.'))
-        .map(|(module, _)| module.to_owned())
-        .collect();
-    (start, Values::Known(modules.into_iter().collect()))
-}
-
-/// Returns whether a name that `values` may be starts with a dot, which
-/// `__import__` does not import as it is written: a known name, or the start
-/// of an open value.
-fn dot_first(values: &Values) -> bool {
-    match values {
-        Values::Known(strings) => strings.iter().any(|string| string.starts_with('.')),
-        Values::Open { prefix, .. } => prefix.starts_with('.'),
-    }
-}
-
-/// Returns whether `values` knows the empty name, which `__import__` imports
-/// only at a level of 1 or more, as the package itself.
-fn empty_name(values: &Values) -> bool {
-    matches!(values, Values::Known(strings) if strings.iter().any(String::is_empty))
-}
-
-/// Returns `values`, the names of `__import__` at a level of `dots`, each
-/// after that many dots, as a relative name is written.
-fn below(dots: u8, values: Values) -> Values {
-    let dots = ".".repeat(usize::from(dots));
-    match values {
-        Values::Known(strings) => Values::Known(
-            strings
-                .into_iter()
-                .map(|string| format!("{dots}{string}"))
-                .collect(),
-        ),
-        Values::Open { prefix, suffix } => Values::Open {
-            prefix: format!("{dots}{prefix}"),
-            suffix,
-        },
-    }
 }

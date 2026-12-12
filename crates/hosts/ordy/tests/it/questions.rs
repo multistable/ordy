@@ -8,6 +8,7 @@ use formats::Outcome;
 use crate::profile::{fresh, placed, ran};
 
 mod looped;
+mod ran;
 
 /// The files of the shop, each with its text: a project's `pyproject.toml`; a package `shop` whose `cart.py` imports the package `httpx`, which the codebase does not hold; `app.py`, which imports `shop.cart`; and a test, which imports `app`.
 const SHOP: [(&str, &str); 5] = [

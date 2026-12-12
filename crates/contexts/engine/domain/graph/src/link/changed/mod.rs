@@ -25,6 +25,9 @@
 //!   parent package's (2.52 and 2.66), and the basedirs (2.77). The files
 //!   beneath its folder are taken;
 //! - a basedir on one side alone: the files standing beneath it are taken;
+//! - a path that a child pytest is given, kept among the names asked from
+//!   the top after a `/` (2.88): a file added or removed at it, or beneath
+//!   it, takes the file that runs the program;
 //! - a missing import on whose way stands a file that reaches at import a
 //!   file whose rows move (2.62): whether it is installed may move, so the
 //!   file that keeps it is taken, from the first side's graph, once the

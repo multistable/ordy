@@ -59,4 +59,4 @@ pub use read::{
     Entering, IMPORT_STATEMENT, LINKER, LINKER_READS, Missed, PARENT_PACKAGE, Relinked, Relinking,
     Row, Rows, extends_its_path, link, link_ignoring,
 };
-pub use strings::{DECLARED, DISCOVERY, STRING};
+pub use strings::{DECLARED, DISCOVERY, PROGRAM, STRING};

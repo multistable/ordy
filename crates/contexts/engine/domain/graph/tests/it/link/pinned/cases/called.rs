@@ -37,9 +37,11 @@ fn calling(mut facts: Facts, calls: Vec<(Callee, Option<Anchor>, Values)>) -> Fa
 /// `import_module`, `patch`, `patch` of a target with a `:` and
 /// `resolve_name`, and a plugin by an open name, and imports the module of
 /// a name that is no identifier, `pkg.0001-x`, which a file bears, and
-/// `pkg.no-file`, which none does, unresolved; `pkg.plugins.a` imports
-/// `pkg.models` by `__import__` of a relative name, and by another a name
-/// above the top of its package, unresolved.
+/// `pkg.no-file`, which none does, unresolved; it runs a program by `-m`
+/// of `pkg.plugins`, whose `__main__` no file holds, and a child pytest of
+/// `tests/test_app.py`; `pkg.plugins.a` imports `pkg.models` by
+/// `__import__` of a relative name, and by another a name above the top of
+/// its package, unresolved.
 pub(super) fn of_calls() -> Input {
     let none = || holding(&[], &[]);
     let known = |text: &str| Values::Known(vec![text.to_owned()]);
@@ -59,6 +61,8 @@ pub(super) fn of_calls() -> Input {
             (Callee::ResolveName, None, known("pkg.models:Thing")),
             (Callee::ImportModule, None, known("pkg.0001-x")),
             (Callee::ImportModule, None, known("pkg.no-file")),
+            (Callee::Program, None, known("pkg.plugins.__main__")),
+            (Callee::Pytest, None, known("tests/test_app.py")),
         ],
     );
     let plugin = calling(
@@ -75,6 +79,7 @@ pub(super) fn of_calls() -> Input {
             ("pkg/0001-x.py", none()),
             ("pkg/plugins/__init__.py", none()),
             ("pkg/plugins/a.py", plugin),
+            ("tests/test_app.py", none()),
             ("app.py", app),
         ],
         &["."],

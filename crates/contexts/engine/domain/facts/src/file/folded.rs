@@ -115,9 +115,10 @@ pub struct Call {
     /// Which call it is, by its called name.
     pub callee: Callee,
     /// What is called, as written, where it is a chain of names,
-    /// `importlib.import_module`; none where the chain stands on something
-    /// else, as `load().import_module` does, which the callees of minor 5
-    /// never are: such a call is of another function.
+    /// `importlib.import_module`; none for a program's arguments, which
+    /// name no function that loads. A call whose chain stands on
+    /// something else, as `load().import_module` does, is of another
+    /// function, and is no call of these.
     pub called: Option<String>,
     /// A name that the file's place gives, which the value starts with,
     /// where it starts with one.
@@ -193,13 +194,24 @@ pub enum Callee {
     /// module before a `:` where that part holds one. The value is
     /// `target`.
     Patch,
-    /// A child program: Python that a call of `subprocess`, `os` or
-    /// `asyncio` runs on an argument list, by `-c` and its code or by `-m`
-    /// and a module, or code that `exec` or `compile` is given. The value
-    /// is the name of each module that the code imports or that `-m`
-    /// runs.
+    /// A program that the file runs: a program's arguments whose
+    /// interpreter is Python, or is not worked out, written as a list or a
+    /// tuple, lists and tuples joined by `+`, or passed one by one or as a
+    /// list to a call that runs a program, by `-c` and its code or by `-m`
+    /// and a module,
+    /// kept where they are written; or code that the builtin `exec` is
+    /// given, kept as its call, the code that `compile` is given where
+    /// `exec` runs what it compiles. The value is the name of each module
+    /// that the code's import statements import, named from the top,
+    /// `a.b.c` for `from a.b import c`, none where the code does not parse,
+    /// or, for `-m`, the module's `__main__`, `a.b.__main__`; any string
+    /// where the code, the module or an option is not worked out, or the
+    /// code loads modules otherwise than by an import statement.
     Program,
-    /// pytest run as a child program, by `-m pytest`: the value is each
-    /// path that it is given.
+    /// pytest run as a child program, by `-m pytest`, kept where its
+    /// arguments are written: the value is each item after it that is no
+    /// option, a test's node read as its file, and `--doctest-modules`
+    /// where it is given; any string where an item is not worked out, or
+    /// where none but options is given.
     Pytest,
 }

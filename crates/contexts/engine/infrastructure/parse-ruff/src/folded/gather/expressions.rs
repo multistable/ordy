@@ -13,13 +13,15 @@
 //! its first computed part reads as the start of a dotted name.
 
 use ruff_python_ast::{
-    CmpOp, Expr, ExprAttribute, ExprCall, ExprCompare, ExprContext, ExprSubscript, FStringPartRef,
-    InterpolatedStringElement, InterpolatedStringElements, Operator, Pattern,
+    CmpOp, Expr, ExprAttribute, ExprCall, ExprCompare, ExprContext, ExprList, ExprSubscript,
+    ExprTuple, FStringPartRef, InterpolatedStringElement, InterpolatedStringElements, Operator,
+    Pattern,
 };
 
 use super::Gather;
-use crate::folded::called::callee;
+use crate::folded::called::{Passes, callee, passes};
 use crate::folded::candidate::{computed, head, start};
+use crate::folded::forms::may_run;
 use crate::folded::kept::begins;
 use crate::folded::scopes::Each;
 use crate::folded::unseen::Through;
@@ -100,6 +102,15 @@ impl<'a> Gather<'a> {
         );
     }
 
+    /// Keeps `expression`, a list, a tuple, or lists and tuples joined by
+    /// `+`, that starts at `at`, read in the scope at `scope`, where its
+    /// items may be a program's arguments (`may_run`).
+    fn argv(&mut self, (at, expression): (u32, &'a Expr), scope: usize) {
+        if let Some(items) = listed(expression).filter(|items| may_run(items)) {
+            self.argvs.push((at, expression, Some(items), scope));
+        }
+    }
+
     /// Goes through one expression: keeps it where it is a computed string
     /// to fold, and adds a step for each part, an operand of a computed
     /// string standing as one.
@@ -115,6 +126,9 @@ impl<'a> Gather<'a> {
             side: false,
         };
         if let Expr::BinOp(operation) = expression {
+            if operation.op == Operator::Add {
+                self.argv((operation.range.start().to_u32(), expression), scope);
+            }
             let joins = matches!(operation.op, Operator::Add | Operator::Mod);
             let side = At {
                 operand: through.operand && joins,
@@ -131,6 +145,11 @@ impl<'a> Gather<'a> {
             }
             self.push([&*operation.left], scope, side);
         } else if let Expr::Call(call) = expression {
+            if let Some(passes) = passes(call) {
+                let items = passed(&call.arguments.args, passes);
+                self.argvs
+                    .push((call.range_start.to_u32(), expression, items, scope));
+            }
             self.call(call, scope, through);
         } else if let Expr::FString(text) = expression {
             for part in &text.value {
@@ -200,8 +219,11 @@ impl<'a> Gather<'a> {
             Expr::BoolOp(joined) => self.push(&joined.values, scope, FREE),
             Expr::UnaryOp(unary) => self.push([&*unary.operand], scope, FREE),
             Expr::Set(set) => self.push(&set.elts, scope, FREE),
-            Expr::List(list) => self.push(&list.elts, scope, FREE),
-            Expr::Tuple(tuple) => self.push(&tuple.elts, scope, FREE),
+            Expr::List(ExprList { elts, range, .. })
+            | Expr::Tuple(ExprTuple { elts, range, .. }) => {
+                self.argv((range.start().to_u32(), expression), scope);
+                self.push(elts, scope, FREE);
+            }
             Expr::Await(awaited) => self.push([&*awaited.value], scope, FREE),
             Expr::Yield(yielded) => self.push(yielded.value.as_deref(), scope, FREE),
             Expr::YieldFrom(yielded) => self.push([&*yielded.value], scope, FREE),
@@ -405,4 +427,52 @@ fn given_module(expression: &Expr) -> Option<(&str, Through)> {
         return Some((mapping.id.as_str(), Through::Modules));
     }
     None
+}
+
+/// Returns the items of `expression`, in order, where it is a list or a
+/// tuple, or lists and tuples joined by `+`.
+fn listed(expression: &Expr) -> Option<Vec<&Expr>> {
+    if let Expr::List(ExprList { elts, .. }) | Expr::Tuple(ExprTuple { elts, .. }) = expression {
+        return Some(elts.iter().collect());
+    }
+    let Expr::BinOp(operation) = expression else {
+        return None;
+    };
+    if operation.op != Operator::Add {
+        return None;
+    }
+    let mut items = listed(&operation.left)?;
+    items.extend(listed(&operation.right)?);
+    Some(items)
+}
+
+/// Returns the program's arguments that `arguments`, a call's positional
+/// arguments, pass as `passes` says, but the program's own name, which
+/// Python never reads as an option; a list not written in place is kept as
+/// one item, which is not worked out. None, so that the program is not
+/// worked out, where an argument up to the own name's place is starred, a
+/// list's first item written in place among them: the path or the own
+/// name may then stand anywhere.
+fn passed(arguments: &[Expr], passes: Passes) -> Option<Vec<&Expr>> {
+    let path = match passes {
+        Passes::Each => return Some(arguments.iter().collect()),
+        Passes::Named(path) | Passes::Listed(path) => path,
+    };
+    if arguments.iter().take(path + 2).any(Expr::is_starred_expr) {
+        return None;
+    }
+    let mut items: Vec<&Expr> = arguments.get(path).into_iter().collect();
+    if let Passes::Listed(_) = passes {
+        let list = arguments.get(path + 1);
+        match list.and_then(listed) {
+            Some(listed) if listed.first().is_some_and(|name| name.is_starred_expr()) => {
+                return None;
+            }
+            Some(listed) => items.extend(listed.into_iter().skip(1)),
+            None => items.extend(list),
+        }
+    } else {
+        items.extend(arguments.iter().skip(path + 2));
+    }
+    Some(items)
 }

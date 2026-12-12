@@ -14,7 +14,7 @@ use ordy_graph::{
 };
 
 /// Every line of the census: what linking reads, then what it gives.
-pub(crate) const CENSUS: [&str; 98] = [
+pub(crate) const CENSUS: [&str; 99] = [
     "a package's file",
     "a module",
     "a source file",
@@ -98,6 +98,7 @@ pub(crate) const CENSUS: [&str; 98] = [
     "an edge by a string",
     "an edge by discovery",
     "an edge by a declaration",
+    "an edge by a child program",
     "a declared name that names nothing",
     "a declaration of another verb",
     "an unresolved call",
@@ -373,6 +374,7 @@ fn by_mechanism(
         ordy_graph::STRING => "an edge by a string",
         ordy_graph::DISCOVERY => "an edge by discovery",
         ordy_graph::DECLARED => "an edge by a declaration",
+        ordy_graph::PROGRAM => "an edge by a child program",
         _ => return None,
     })
 }
