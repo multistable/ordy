@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use facts::Facts;
 use graph::{
     Graph, Head, NameLayer, PathChange, Relinked, Relinking, Rows, Snapshot, UnresolvedCall,
-    basedirs, extends_its_path, head_overlay, kind, may_move,
+    Within, basedirs, extends_its_path, head_overlay, kind, may_move, names_moved,
 };
 use ports::{Cache, Changes, Parser, Tree, TreePath};
 
@@ -160,9 +160,11 @@ pub(crate) fn overlaid<T: Tree + Sync>(
         &mut read,
         &ignored,
     )?;
-    let table = relinking.table();
+    let moved = names_moved(&change, &layer);
+    let table = relinking.table(Within::Moved(&moved));
     let removed: BTreeSet<&str> = before.difference(&after).copied().collect();
-    let overlay = head_overlay(&graph, (&rows, &removed), &table).map_err(|_| Whole::Refused)?;
+    let overlay = head_overlay(&graph, (&rows, &removed), (&table, Within::Moved(&moved)))
+        .map_err(|_| Whole::Refused)?;
     let snapshot = graph.overlaid(&overlay).map_err(|_| Whole::Refused)?;
     let said = said_of(listed, base.said, (&removed, &edited), (&read, &rows));
     let linked = Linked {

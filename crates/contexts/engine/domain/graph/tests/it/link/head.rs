@@ -2,16 +2,18 @@
 //! The head of a change written from its base, held to the head linked whole byte for byte: on codebases drawn from seeds and changes drawn over them, the base's graph overlaid with the files that the change touches and its candidates, relinked on the head and given whole, the files removed and each name that the head gives otherwise.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
 
-use facts::Facts;
+use facts::{Defined, Definition, Facts, Place};
 use fastrand::Rng;
 use ordy_graph::{
-    Asks, Builder, Codebase, Found, Given, Gives, Graph, Head, Kind, NameLayer, PathChange,
-    Relinking, basedirs, extends_its_path, head_overlay, kind, link, may_move,
+    Asks, Builder, Codebase, Found, Given, Gives, Graph, Head, Kind, LazyMode, NameLayer,
+    PathChange, Relinking, Within, basedirs, extends_its_path, head_overlay, kind, link, may_move,
+    names_moved,
 };
 
 use super::changed::{Side, changed, kept};
-use super::relink::relinked;
+use super::relink::{calling, relinked};
 use crate::written::{in_projects, written};
 
 /// The seeds of the changes drawn whose base keeps a missing import that
@@ -34,8 +36,9 @@ fn linked(side: &Side, found: &Found, lazy: ordy_graph::LazyMode) -> Option<Buil
     link(&codebase).ok()
 }
 
-/// Returns the table of names of `graph`: what each dotted name gives.
-fn table(graph: &Graph<'_, Head>) -> BTreeMap<String, Gives> {
+/// Returns the table of names of `graph`: what each dotted name that
+/// `within` holds gives.
+fn table(graph: &Graph<'_, Head>, within: Within<'_>) -> BTreeMap<String, Gives> {
     let gives = |given| match given {
         Given::Package => Gives::Package,
         Given::File(_) | Given::Several(_) | Given::Nothing => Gives::Files(
@@ -48,6 +51,7 @@ fn table(graph: &Graph<'_, Head>) -> BTreeMap<String, Gives> {
     };
     graph
         .given()
+        .filter(|(name, _)| within.holds(name))
         .map(|(name, given)| (name.to_owned(), gives(given)))
         .collect()
 }
@@ -63,6 +67,11 @@ pub(super) struct Heads {
     pub(super) whole: Vec<u8>,
     /// The files that the change may move.
     pub(super) taken: BTreeSet<String>,
+    /// Each name that `names_moved` does not hold, nor any name above or
+    /// beneath one, whose entry the head linked whole gives otherwise than
+    /// the base, with each name whose entry the table read within the names
+    /// moved gives otherwise than the table read whole.
+    pub(super) escaped: Vec<String>,
     /// How many files the change added, removed, the names that moved, and
     /// the files relinked that keep a missing import.
     counts: [usize; 4],
@@ -133,9 +142,19 @@ pub(super) fn heads(
         .map(|(path, facts)| (path.as_str(), kind(path), facts))
         .collect();
     let gave = relinked(&second_side, found, lazy, &linking).ok()?;
-    let names = read_table(&second_side, found, lazy)?;
-    let overlay = head_overlay(&base_graph, (&gave.rows, &removed), &names).ok()?;
-    let was = table(&base_graph);
+    let names_moved = names_moved(&change, &kept);
+    let within = Within::Moved(&names_moved);
+    let names = read_table(&second_side, found, lazy, within)?;
+    let overlay = head_overlay(&base_graph, (&gave.rows, &removed), (&names, within)).ok()?;
+    let was = table(&base_graph, within);
+    let escaped = escaped(
+        (
+            &table(&base_graph, Within::Every),
+            &read_table(&second_side, found, lazy, Within::Every)?,
+        ),
+        &names,
+        within,
+    );
     let moved = names
         .iter()
         .filter(|(name, gives)| was.get(*name) != Some(gives));
@@ -146,6 +165,7 @@ pub(super) fn heads(
         overlaid: overlaid.as_bytes().to_vec(),
         whole: second.as_bytes().to_vec(),
         taken,
+        escaped,
         counts: [
             after.difference(&before).count(),
             removed.len(),
@@ -163,6 +183,7 @@ fn read_table(
     files: &[(&str, Kind, &Facts)],
     found: &Found,
     lazy: ordy_graph::LazyMode,
+    within: Within<'_>,
 ) -> Option<BTreeMap<String, Gives>> {
     let by_path: BTreeMap<&str, &Facts> = files
         .iter()
@@ -175,15 +196,37 @@ fn read_table(
     };
     let kinds = files.iter().map(|(path, kind, _)| (*path, *kind)).collect();
     let relinking = Relinking::of(kinds, found, lazy, &extending).ok()?;
-    Some(relinking.table())
+    Some(relinking.table(within))
+}
+
+/// Returns each name that `within` does not hold whose entry `head`, the
+/// head's whole table, gives otherwise than `base`, the base's; and each
+/// name whose entry `read`, the head's table read within, gives otherwise
+/// than `head`, or that one of them gives and the other does not where
+/// `within` holds it.
+fn escaped(
+    (base, head): (&BTreeMap<String, Gives>, &BTreeMap<String, Gives>),
+    read: &BTreeMap<String, Gives>,
+    within: Within<'_>,
+) -> Vec<String> {
+    let names: BTreeSet<&String> = base.keys().chain(head.keys()).collect();
+    let outside = names
+        .into_iter()
+        .filter(|name| !within.holds(name) && base.get(*name) != head.get(*name));
+    let inside = head
+        .keys()
+        .chain(read.keys())
+        .filter(|name| within.holds(name) && head.get(*name) != read.get(*name));
+    outside.chain(inside).cloned().collect()
 }
 
 /// The head of a drawn change written from its base is, byte for byte, the head linked whole.
 ///
-/// Scenario: 400 codebases are drawn from the seeds 0 to 399, the even seeds under given roots and the odd ones under several projects, and over each a change, as `changed.rs` draws them; both sides are linked whole, each file of the kind that its path gives. The change's candidates, the files whose missing imports' installing may move, and the files that it adds or edits are relinked on the second side; the first side's graph is overlaid by `head_overlay` with each file relinked given its rows whole, each file removed, and each name that the second side's table of names, read by a relinking of it from its paths, gives otherwise given what it gives there.
+/// Scenario: 400 codebases are drawn from the seeds 0 to 399, the even seeds under given roots and the odd ones under several projects, and over each a change, as `changed.rs` draws them; both sides are linked whole, each file of the kind that its path gives. The change's candidates, the files whose missing imports' installing may move, and the files that it adds or edits are relinked on the second side; the first side's graph is overlaid by `head_overlay` with each file relinked given its rows whole, each file removed, and each name that the second side's table of names, read by a relinking of it from its paths within the names that the change may move (`names_moved`), gives otherwise given what it gives there.
 ///
 /// Expected behavior:
 /// - the snapshot that the overlay writes is the second side's own bytes;
+/// - every name whose entry the change moves is one that `names_moved` gives, one above such a name or one beneath it, and the table read within those names gives each of them what the table read whole gives;
 /// - the draws add at least 150 files, remove at least 150, move at least 150 names, and relink at least 150 files that keep a missing import.
 #[test]
 fn the_head_of_a_drawn_change_written_from_its_base_is_the_head_linked_whole_byte_for_byte() {
@@ -194,6 +237,11 @@ fn the_head_of_a_drawn_change_written_from_its_base_is_the_head_linked_whole_byt
         assert!(
             written.overlaid == written.whole,
             "seed {seed}: the bytes differ"
+        );
+        assert!(
+            written.escaped.is_empty(),
+            "seed {seed}: names whose entries moved outside the names moved: {:?}",
+            written.escaped
         );
         for (count, more) in counts.iter_mut().zip(written.counts) {
             *count += more;
@@ -224,5 +272,55 @@ fn the_head_of_a_change_that_unroots_a_missing_import_is_the_head_linked_whole_b
             written.overlaid == written.whole,
             "seed {seed}: the bytes differ"
         );
+    }
+}
+
+/// Returns the facts of a file that states nothing, but for an assignment
+/// of `__path__` at its top level, by which an `__init__.py` extends its
+/// path (2.37 of `docs/spec/graph.md`).
+fn extending() -> Facts {
+    let mut facts = calling(Vec::new());
+    facts.definitions.push(Definition {
+        defined: Defined::Assignment,
+        name: "__path__".to_owned(),
+        place: Place {
+            line: NonZeroU32::MIN,
+            column: NonZeroU32::MIN,
+        },
+        within: None,
+    });
+    facts
+}
+
+/// An `__init__.py` edited so that it comes to extend its path, or no longer does, moves the names beneath its package, and the head written from its base is the head linked whole.
+///
+/// Scenario: two roots, `a` and `b`; `a/pkg/__init__.py`, `b/pkg/sub.py` and `a/app.py`. The change edits `a/pkg/__init__.py` alone: once from assigning nothing to assigning `__path__` at its top level, and once back.
+///
+/// Expected behavior:
+/// - no name whose entry the change moves is outside the names moved, those above them and those beneath them;
+/// - each head written from its base is the head linked whole, byte for byte.
+#[test]
+fn an_init_edited_to_extend_its_path_moves_the_names_beneath_its_package() {
+    let edits = [
+        ("comes to extend", calling(Vec::new()), extending()),
+        ("no longer extends", extending(), calling(Vec::new())),
+    ];
+    for (how, before, after) in edits {
+        let base: Side = [
+            ("a/app.py".to_owned(), calling(Vec::new())),
+            ("a/pkg/__init__.py".to_owned(), before),
+            ("b/pkg/sub.py".to_owned(), calling(Vec::new())),
+        ]
+        .into_iter()
+        .collect();
+        let mut head = base.clone();
+        head.insert("a/pkg/__init__.py".to_owned(), after);
+        let edited: BTreeSet<String> = ["a/pkg/__init__.py".to_owned()].into();
+        let found = Found::Given(vec!["a".to_owned(), "b".to_owned()]);
+
+        let written = heads((&base, &head), &edited, (&found, LazyMode::Normal)).unwrap();
+
+        assert!(written.escaped.is_empty(), "{how}: {:?}", written.escaped);
+        assert!(written.overlaid == written.whole, "{how}: the bytes differ");
     }
 }

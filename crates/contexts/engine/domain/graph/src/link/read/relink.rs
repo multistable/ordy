@@ -16,6 +16,7 @@ use std::sync::LazyLock;
 
 use facts::{ContentId, Extractor, Facts, Header, ParseStatus};
 
+use super::super::changed::Within;
 use super::super::codebase::{Codebase, LazyMode, Twice, Written, twice};
 use super::super::fold::Pending;
 use super::super::lookup::{Lookup, extends};
@@ -180,13 +181,13 @@ impl<'paths> Relinking<'paths> {
     }
 
     /// Returns the table of names of the codebase, as a freeze of it keeps
-    /// it: what each dotted name gives, a package with no file or the files
-    /// at these paths, read by the lookups of each class of the files that
-    /// ask, each file's module name and the orders that count for it found
-    /// from its path: no file's facts are read, and the table is the one
-    /// that [`link`](super::link) gives.
+    /// it: what each dotted name that `within` holds gives, a package with
+    /// no file or the files at these paths, read by the lookups of each
+    /// class of the files that ask, each file's module name and the orders
+    /// that count for it found from its path: no file's facts are read,
+    /// and each entry is the one that [`link`](super::link) gives.
     #[must_use]
-    pub fn table(&self) -> BTreeMap<String, Gives> {
+    pub fn table(&self, within: Within<'_>) -> BTreeMap<String, Gives> {
         let written = self.files.iter().map(|(path, kind)| Written {
             path,
             kind: *kind,
@@ -202,7 +203,7 @@ impl<'paths> Relinking<'paths> {
         let named = vec![true; self.files.len()];
         let mut linking = Linking::of(&codebase, lookups, &self.basedirs, named);
         let mut builder = Builder::default();
-        linking.names(&mut builder, &|_| true);
+        linking.names(&mut builder, &|_| true, within);
         builder.given_names()
     }
 

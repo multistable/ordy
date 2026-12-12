@@ -8,13 +8,16 @@ use crate::id::Role;
 use crate::link::Rows;
 use crate::overlay::{Gives, Overlay, OverlayError};
 
+use super::Within;
+
 /// Returns the overlay that writes the head of a change from `base`, the
 /// base's graph: each file of `relinked`, linked on the head, given its
 /// rows whole, its edges, its edges into external packages, its missing
 /// imports and its module name; each path of `removed`, a file that the
-/// head lacks, removed; and each dotted name that `table`, the head's
-/// table of names, gives otherwise than the base's, given what it gives
-/// there, or nothing where the head's has no entry of it. Where `relinked`
+/// head lacks, removed; and each dotted name that `within` holds and that
+/// `table`, the head's table of those names, gives otherwise than the
+/// base's, given what it gives there, or nothing where the head's has no
+/// entry of it. Where `relinked`
 /// holds each file that the change touches and each that it may move, as
 /// [`may_move`](super::may_move) takes them, the overlay writes the head
 /// linked whole, byte for byte.
@@ -27,7 +30,7 @@ use crate::overlay::{Gives, Overlay, OverlayError};
 pub fn head_overlay<R: Role>(
     base: &Graph<'_, R>,
     (relinked, removed): (&BTreeMap<String, Rows>, &BTreeSet<&str>),
-    table: &BTreeMap<String, Gives>,
+    (table, within): (&BTreeMap<String, Gives>, Within<'_>),
 ) -> Result<Overlay, OverlayError> {
     let mut overlay = Overlay::default();
     for path in removed {
@@ -39,7 +42,7 @@ pub fn head_overlay<R: Role>(
         overlay.module(path, rows.module.as_deref())?;
         overlay.missing(path, rows.missing.clone())?;
     }
-    let held = table_of(base);
+    let held = table_of(base, within);
     for (name, gives) in table {
         if held.get(name) != Some(gives) {
             overlay.gives(name, gives.clone())?;
@@ -51,11 +54,12 @@ pub fn head_overlay<R: Role>(
     Ok(overlay)
 }
 
-/// Returns the table of names of `graph`: what each dotted name gives, a
-/// package with no file or the files at these paths.
-fn table_of<R: Role>(graph: &Graph<'_, R>) -> BTreeMap<String, Gives> {
+/// Returns the table of names of `graph`: what each dotted name that
+/// `within` holds gives, a package with no file or the files at these
+/// paths.
+fn table_of<R: Role>(graph: &Graph<'_, R>, within: Within<'_>) -> BTreeMap<String, Gives> {
     let mut table = BTreeMap::new();
-    for (name, given) in graph.given() {
+    for (name, given) in graph.given().filter(|(name, _)| within.holds(name)) {
         let gives = match given {
             Given::Package => Gives::Package,
             Given::File(_) | Given::Several(_) | Given::Nothing => {

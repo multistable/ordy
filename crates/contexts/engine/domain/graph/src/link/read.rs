@@ -4,6 +4,7 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::changed::Within;
 use super::codebase::{Codebase, Twice, Written, twice};
 use super::fold::{Asks, Folded, folded};
 use super::lazy::LazyModules;
@@ -170,7 +171,7 @@ pub fn link_ignoring(
     let read = vec![true; codebase.files.len()];
     let lookups = Lookups::new(&index, orders);
     let mut linking = Linking::of(codebase, lookups, &basedirs, read);
-    linking.names(&mut builder, &|_| true);
+    linking.names(&mut builder, &|_| true, Within::Every);
     linking.bear(&mut builder);
     linking.edges(&mut builder, ignored);
     strings::give(&mut linking, &mut builder, &|_| true);
@@ -285,17 +286,25 @@ impl<'index, 'given> Linking<'index, 'given> {
     /// Gives `builder` the module name of each file that `asking` says,
     /// by its place, and every dotted name that gives one of them
     /// something, with each file that it gives them; a name with no file
-    /// gives a package with no file.
-    pub(super) fn names(&mut self, builder: &mut Builder, asking: &dyn Fn(usize) -> bool) {
+    /// gives a package with no file. Only the names that `within` holds
+    /// are given, a module name among them.
+    pub(super) fn names(
+        &mut self,
+        builder: &mut Builder,
+        asking: &dyn Fn(usize) -> bool,
+        within: Within<'_>,
+    ) {
         let files = self.codebase.files.iter().zip(&self.named).enumerate();
         for (_, (file, named)) in files.filter(|(place, _)| asking(*place)) {
-            if let Some(module) = named.as_ref().map(Named::module) {
+            if let Some(module) = named.as_ref().map(Named::module)
+                && within.holds(&module)
+            {
                 builder.module(file.path, &module);
             }
         }
         let mut askers = self.askers();
         askers.retain(|asker| asking(asker.file));
-        for (name, files) in given_names(&mut self.lookups, &askers) {
+        for (name, files) in given_names(&mut self.lookups, &askers, within) {
             if files.is_empty() {
                 builder.package(&name);
             }

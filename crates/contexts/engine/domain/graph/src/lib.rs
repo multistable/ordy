@@ -187,8 +187,8 @@ pub use kind::{Kind, kind, test_module};
 pub use link::{
     Asks, BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Entering, IMPORT_STATEMENT, LINKER,
     LINKER_READS, LazyMode, Missed, NameLayer, PARENT_PACKAGE, PathChange, Relinked, Relinking,
-    Row, Rows, STRING, TOP, Twice, Written, basedirs, extends_its_path, head_overlay, link,
-    link_ignoring, may_move,
+    Row, Rows, STRING, TOP, Twice, Within, Written, basedirs, extends_its_path, head_overlay, link,
+    link_ignoring, may_move, names_moved,
 };
 pub use overlay::{Gives, Overlay, OverlayError};
 pub use roots::{
