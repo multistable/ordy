@@ -9,10 +9,12 @@
 //! `import_module` or `importlib.import_module`, `__import__` or
 //! `importlib.__import__`, `find_spec` or `util.find_spec`, `patch`,
 //! `mock.patch` or pytest's `mocker.patch` and `module_mocker.patch`, and
-//! the builtins `exec` and `compile`, which run code (`programs.rs`). A
-//! method of the same name on anything else, `client.patch(url)` or a
-//! finder's `find_spec`, is another function. A name alone is the
-//! function unless the file defines it itself (`the_library_s`). Two
+//! the builtin `exec`, which runs code (`programs.rs`), the code that
+//! `compile` is given where `exec` runs what it compiles. A method of the
+//! same name on anything else, `client.patch(url)` or a finder's
+//! `find_spec`, is another function. A name alone is the function unless
+//! the file defines it itself, and `exec` unless the file binds it but
+//! from `builtins` (`the_library_s`). Two
 //! calls read their argument as `resolve_name` reads its name where it is
 //! a string: `patch.dict` and `patch.multiple`. pytest's
 //! `monkeypatch.setattr` given two arguments reads its target as
@@ -26,7 +28,7 @@ use ruff_python_ast::{Expr, ExprCall, Number};
 
 use super::anchor::{Folding, Start};
 use super::programs;
-use super::scopes::{Found, How, Scopes};
+use super::scopes::{Found, How, Imports, Scopes};
 
 /// One call that names modules, as what is called is written.
 #[derive(Clone, Copy)]
@@ -87,7 +89,8 @@ pub(crate) enum Given<'a> {
     /// The path of a call that lists modules, read as the prefix of the
     /// names that it gives where it is a package's `__path__`.
     Path(&'a Expr),
-    /// The code that `exec` runs or that `compile` compiles, which runs
+    /// The code that `exec` runs, or that `compile` compiles where `exec`
+    /// runs what it compiles, which runs
     /// in its caller's module.
     Code(&'a Expr),
     /// The target of `monkeypatch.setattr`, whose module is all of it but
@@ -178,8 +181,7 @@ pub(crate) fn callee(call: &ExprCall) -> Option<Called<'_>> {
                 "importorskip" => Callee::ImportOrSkip,
                 "find_spec" => Callee::FindSpec,
                 "patch" => Callee::Patch,
-                "exec" if compiles(call) => return None,
-                "exec" | "compile" => Callee::Program,
+                "exec" => Callee::Program,
                 _ => return None,
             };
             Called {
@@ -218,8 +220,7 @@ pub(crate) fn callee(call: &ExprCall) -> Option<Called<'_>> {
             ("importorskip", "pytest") => Callee::ImportOrSkip,
             ("find_spec", "util") => Callee::FindSpec,
             ("patch", owner) if patches(owner) => Callee::Patch,
-            ("exec", "builtins") if compiles(call) => return None,
-            ("exec" | "compile", "builtins") => Callee::Program,
+            ("exec", "builtins") => Callee::Program,
             _ => return None,
         }),
         [] => return None,
@@ -227,15 +228,56 @@ pub(crate) fn callee(call: &ExprCall) -> Option<Called<'_>> {
     Some(called)
 }
 
-/// Returns whether `call`, an `exec`, is given by its place a call of
-/// `compile` given its code by its place, which is read as a program of its
-/// own: the code that it compiles is what the `exec` runs.
-fn compiles(call: &ExprCall) -> bool {
-    call.arguments.args.first().is_some_and(|first| {
-        matches!(first, Expr::Call(inner)
-            if matches!(&*inner.func, Expr::Name(name) if name.id.as_str() == "compile")
-                && inner.arguments.args.first().is_some_and(|code| !code.is_starred_expr()))
-    })
+/// Returns the code that `exec` runs of `source`, what it is given: the
+/// code that a call of `compile` given it is given, by its place or as
+/// `source`, and `source` itself otherwise.
+fn compiled(source: &Expr) -> &Expr {
+    if let Expr::Call(inner) = source
+        && matches!(&*inner.func, Expr::Name(name) if name.id.as_str() == "compile")
+        && let Some(code) = inner.arguments.args.first().or_else(|| {
+            inner
+                .arguments
+                .keywords
+                .iter()
+                .find(|keyword| {
+                    keyword
+                        .arg
+                        .as_ref()
+                        .is_some_and(|arg| arg.id.as_str() == "source")
+                })
+                .map(|keyword| &keyword.value)
+        })
+    {
+        return code;
+    }
+    source
+}
+
+/// Returns whether `call` passes a program's arguments one by one, each a
+/// positional argument: `asyncio`'s `create_subprocess_exec`, `os`'s
+/// `spawnl`, `spawnle`, `spawnlp`, `spawnlpe`, `execl`, `execle`, `execlp`
+/// and `execlpe`, and pytest's `pytester.run` and `testdir.run`.
+pub(crate) fn runs_one_by_one(call: &ExprCall) -> bool {
+    let Some(names) = chain(call) else {
+        return false;
+    };
+    matches!(
+        names.as_slice(),
+        ["create_subprocess_exec", ..]
+            | [
+                "spawnl"
+                    | "spawnle"
+                    | "spawnlp"
+                    | "spawnlpe"
+                    | "execl"
+                    | "execle"
+                    | "execlp"
+                    | "execlpe",
+                "os",
+                ..,
+            ]
+            | ["run", "pytester" | "testdir", ..]
+    )
 }
 
 /// Returns whether `call` is given two arguments by their places, neither
@@ -259,7 +301,9 @@ fn two_arguments(call: &ExprCall) -> bool {
 /// where one of its bindings is an import, from whatever module, as a
 /// module that re-exports the function is. A name that the file defines
 /// itself alone, by a `def`, a class, an assignment, a parameter or a loop,
-/// is another function.
+/// is another function. `exec`, a builtin, is so only where no binding is
+/// but an import from `builtins`: `exec` imported from elsewhere is
+/// another function.
 pub(super) fn the_library_s(scopes: &Scopes<'_>, name: &str, scope: usize) -> bool {
     let Some(named) = scopes
         .each
@@ -273,6 +317,14 @@ pub(super) fn the_library_s(scopes: &Scopes<'_>, name: &str, scope: usize) -> bo
         Found::In(binder) => [Some(binder), None],
         Found::Class(body, module) => [Some(body), module],
     };
+    if name == "exec" {
+        return binders.into_iter().flatten().all(|binder| {
+            scopes
+                .ways(binder, &named)
+                .iter()
+                .all(|way| matches!(way, How::Import(_, Imports::Name { module: "builtins" })))
+        });
+    }
     binders.into_iter().flatten().any(|binder| {
         scopes.unseen(binder)
             || scopes
@@ -330,7 +382,9 @@ pub(crate) fn given<'a>(call: &'a ExprCall, called: Called<'_>) -> Given<'a> {
         Callee::ImportModule | Callee::FindSpec | Callee::ResolveName => named(0, "name"),
         Callee::ImportOrSkip => named(0, "modname"),
         Callee::Patch => named(0, "target"),
-        Callee::Program => at(0, "source").map_or(Given::Absent, Given::Code),
+        Callee::Program => {
+            at(0, "source").map_or(Given::Absent, |source| Given::Code(compiled(source)))
+        }
         Callee::Pytest => Given::Absent,
     }
 }

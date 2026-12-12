@@ -19,7 +19,7 @@ use ruff_python_ast::{
 };
 
 use super::Gather;
-use crate::folded::called::callee;
+use crate::folded::called::{callee, runs_one_by_one};
 use crate::folded::candidate::{computed, head, start};
 use crate::folded::forms::may_run;
 use crate::folded::kept::begins;
@@ -102,12 +102,12 @@ impl<'a> Gather<'a> {
         );
     }
 
-    /// Keeps `expression`, a list or a tuple of `elements` that starts at
-    /// `at`, read in the scope at `scope`, where it may be a program's
-    /// arguments (`may_run`).
-    fn argv(&mut self, (at, expression): (u32, &'a Expr), elements: &'a [Expr], scope: usize) {
-        if may_run(elements) {
-            self.argvs.push((at, expression, elements, scope));
+    /// Keeps `expression`, a list, a tuple, or lists and tuples joined by
+    /// `+`, that starts at `at`, read in the scope at `scope`, where its
+    /// items may be a program's arguments (`may_run`).
+    fn argv(&mut self, (at, expression): (u32, &'a Expr), scope: usize) {
+        if let Some(items) = listed(expression).filter(|items| may_run(items)) {
+            self.argvs.push((at, expression, items, scope));
         }
     }
 
@@ -126,6 +126,9 @@ impl<'a> Gather<'a> {
             side: false,
         };
         if let Expr::BinOp(operation) = expression {
+            if operation.op == Operator::Add {
+                self.argv((operation.range.start().to_u32(), expression), scope);
+            }
             let joins = matches!(operation.op, Operator::Add | Operator::Mod);
             let side = At {
                 operand: through.operand && joins,
@@ -142,6 +145,11 @@ impl<'a> Gather<'a> {
             }
             self.push([&*operation.left], scope, side);
         } else if let Expr::Call(call) = expression {
+            if runs_one_by_one(call) {
+                let items = call.arguments.args.iter().collect();
+                self.argvs
+                    .push((call.range_start.to_u32(), expression, items, scope));
+            }
             self.call(call, scope, through);
         } else if let Expr::FString(text) = expression {
             for part in &text.value {
@@ -213,7 +221,7 @@ impl<'a> Gather<'a> {
             Expr::Set(set) => self.push(&set.elts, scope, FREE),
             Expr::List(ExprList { elts, range, .. })
             | Expr::Tuple(ExprTuple { elts, range, .. }) => {
-                self.argv((range.start().to_u32(), expression), elts, scope);
+                self.argv((range.start().to_u32(), expression), scope);
                 self.push(elts, scope, FREE);
             }
             Expr::Await(awaited) => self.push([&*awaited.value], scope, FREE),
@@ -419,4 +427,21 @@ fn given_module(expression: &Expr) -> Option<(&str, Through)> {
         return Some((mapping.id.as_str(), Through::Modules));
     }
     None
+}
+
+/// Returns the items of `expression`, in order, where it is a list or a
+/// tuple, or lists and tuples joined by `+`.
+fn listed(expression: &Expr) -> Option<Vec<&Expr>> {
+    if let Expr::List(ExprList { elts, .. }) | Expr::Tuple(ExprTuple { elts, .. }) = expression {
+        return Some(elts.iter().collect());
+    }
+    let Expr::BinOp(operation) = expression else {
+        return None;
+    };
+    if operation.op != Operator::Add {
+        return None;
+    }
+    let mut items = listed(&operation.left)?;
+    items.extend(listed(&operation.right)?);
+    Some(items)
 }

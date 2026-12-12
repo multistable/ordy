@@ -1,30 +1,51 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a list or a tuple written as a program's arguments runs, where its
-//! interpreter is Python: the code after `-c`, the module after `-m`, or
-//! the arguments of pytest after `-m pytest`, as Python 3.15 reads its own
-//! options. A list that runs a script by its path, or whose interpreter is
-//! no Python that the text names, runs nothing that is read.
+//! What a program's arguments run, written as a list or a tuple, lists and
+//! tuples joined by `+`, or passed one by one to a call that runs a
+//! program, where their interpreter is Python: the code of `-c`, the module
+//! of `-m`, or pytest's arguments after `-m pytest`, each option read as
+//! Python 3.15 reads its own. An interpreter that the text names as another
+//! program runs nothing that is read; one that it does not work out is read
+//! as Python. A script or the standard input run instead runs nothing that
+//! is read, and an option that is not worked out leaves what the arguments
+//! run unread.
 
 use ruff_python_ast::{Expr, ExprAttribute};
 
 use super::{DEEPEST, Folder};
 use crate::folded::scopes::How;
 
-/// What an argument list runs.
-#[derive(Clone, Copy)]
-pub(crate) enum Runs<'a> {
-    /// `-c` and the expression after it, the code.
-    Code(&'a Expr),
-    /// `-cCODE`, the code written in the option itself.
-    Attached(&'a str),
-    /// `-m` and the expression after it, the module, but `pytest`.
-    Module(&'a Expr),
-    /// `-m pytest` and each argument after it.
-    Pytest(&'a [Expr]),
+/// A text that a program's arguments give: an item to fold, or the text
+/// written after an option in the option itself.
+#[derive(Clone)]
+pub(crate) enum Item<'a> {
+    /// An item, folded as a string's value is.
+    Written(&'a Expr),
+    /// A text written in an option, as `-cCODE` writes `CODE`.
+    Text(String),
 }
 
-/// The options of Python's own that take the next argument as their value.
-const VALUED: [&str; 3] = ["-X", "-W", "--check-hash-based-pycs"];
+/// What a program's arguments run.
+pub(crate) enum Runs<'a> {
+    /// `-c` and its code.
+    Code(Item<'a>),
+    /// `-m` and its module, but pytest.
+    Module(Item<'a>),
+    /// `-m pytest` and each item after it.
+    Pytest(Vec<&'a Expr>),
+    /// An option that is not worked out, which may run anything.
+    Unread,
+}
+
+/// What an item of a program's arguments is as the program to run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Program {
+    /// Python, as the text names it.
+    Python,
+    /// Another program, as the text names it.
+    Other,
+    /// Not worked out: read as Python.
+    Unknown,
+}
 
 /// Returns the text of `expression`, where it is a string literal.
 fn literal(expression: &Expr) -> Option<&str> {
@@ -34,22 +55,37 @@ fn literal(expression: &Expr) -> Option<&str> {
     None
 }
 
-/// Returns whether `option` is Python's `-c`, alone or ending a group of
-/// options that take no value, as `-Ic`: the next argument is the code.
-fn code_option(option: &str) -> bool {
-    option.strip_prefix('-').is_some_and(|letters| {
-        letters.ends_with('c') && letters.bytes().all(|letter| letter.is_ascii_alphabetic())
-    })
+/// Returns whether `option` is an option of Python's that runs code or a
+/// module: `-c` or `-m`, alone, ending a group of options that take no
+/// value, as `-Ic` or `-sm`, or with its code or its module written after
+/// it, as `-cCODE`, `-mMOD` or `-scCODE`.
+pub(crate) fn opens_a_program(option: &str) -> bool {
+    let Some(letters) = option
+        .strip_prefix('-')
+        .filter(|rest| !rest.starts_with('-'))
+    else {
+        return false;
+    };
+    for letter in letters.chars() {
+        if matches!(letter, 'c' | 'm') {
+            return true;
+        }
+        if matches!(letter, 'X' | 'W') || !letter.is_ascii_alphabetic() {
+            return false;
+        }
+    }
+    false
 }
 
-/// Returns whether some of `elements`, a list's or a tuple's, is a literal
-/// option that runs code or a module, `-c`, `-m`, `-Ic` or `-cCODE`: a list
-/// worth reading as a program's arguments.
-pub(crate) fn may_run(elements: &[Expr]) -> bool {
-    elements
-        .iter()
-        .filter_map(literal)
-        .any(|option| option == "-m" || code_option(option) || option.starts_with("-c"))
+/// Returns whether some of `items`, a program's arguments, is a literal
+/// option that runs code or a module, or is an attribute or a name
+/// `executable`: arguments worth reading.
+pub(crate) fn may_run(items: &[&Expr]) -> bool {
+    items.iter().any(|item| {
+        literal(item).is_some_and(opens_a_program)
+            || matches!(item, Expr::Attribute(ExprAttribute { attr, .. }) if attr.id.as_str() == "executable")
+            || matches!(item, Expr::Name(name) if name.id.as_str() == "executable")
+    })
 }
 
 /// Returns whether `text` names Python as a program: `python`, with a
@@ -66,61 +102,124 @@ fn names_python(text: &str) -> bool {
 }
 
 impl<'a> Folder<'a, '_> {
-    /// Returns what `elements`, the items of a list or a tuple read in the
-    /// scope at `scope`, run as a program's arguments: the first item that
-    /// is Python, read past Python's options, a value after each of
-    /// `VALUED`, to `-c`, `-cCODE` or `-m`; none where no item is Python,
-    /// or where an item that is no literal option, a script's path or an
-    /// item not worked out, comes before them.
-    pub(crate) fn runs(&mut self, elements: &'a [Expr], scope: usize) -> Option<Runs<'a>> {
-        let interpreter = elements
+    /// Returns what `items`, a program's arguments read in the scope at
+    /// `scope`, run: from the first item that names Python, or else the
+    /// first that is not worked out, and past the items after it that name
+    /// Python too, as a program's own name repeats it, Python's options are
+    /// read, a group of letters as each letter, `-X` and `-W` with their
+    /// values, to `-c` and its code or `-m` and its module, pytest where
+    /// that is `pytest`. None where no item may be Python, or where a
+    /// script, the standard input, `--help` or `--version` comes before
+    /// either; unread where an option is not worked out.
+    pub(crate) fn runs(&mut self, items: &[&'a Expr], scope: usize) -> Option<Runs<'a>> {
+        let kinds: Vec<Program> = items
             .iter()
-            .position(|element| self.python(element, scope, 0))?;
-        let mut rest = elements.get(interpreter + 1..)?.iter().enumerate();
-        while let Some((at, element)) = rest.next() {
-            let option = literal(element)?;
-            let after = interpreter + 1 + at + 1;
-            if code_option(option) {
-                return elements.get(after).map(Runs::Code);
+            .map(|item| self.program(item, scope, 0))
+            .collect();
+        let interpreter = kinds
+            .iter()
+            .position(|kind| *kind == Program::Python)
+            .or_else(|| kinds.iter().position(|kind| *kind == Program::Unknown))?;
+        // A starred item that ends the arguments may hold every one of them.
+        if interpreter + 1 == items.len()
+            && items
+                .get(interpreter)
+                .is_some_and(|item| item.is_starred_expr())
+        {
+            return Some(Runs::Unread);
+        }
+        let mut at = interpreter + 1;
+        while kinds.get(at) == Some(&Program::Python) {
+            at += 1;
+        }
+        while let Some(item) = items.get(at) {
+            at += 1;
+            let Some(option) = self.one_text(item, scope) else {
+                return Some(Runs::Unread);
+            };
+            if option == "--check-hash-based-pycs" {
+                at += 1;
+                continue;
             }
-            if let Some(code) = option.strip_prefix("-c") {
-                return Some(Runs::Attached(code));
+            if option.starts_with("--") && !matches!(option.as_str(), "--" | "--help" | "--version")
+            {
+                continue;
             }
-            if option == "-m" {
-                let module = elements.get(after)?;
-                if literal(module) == Some("pytest") {
-                    return Some(Runs::Pytest(elements.get(after + 1..).unwrap_or_default()));
+            let letters = option
+                .strip_prefix('-')
+                .filter(|letters| !letters.is_empty() && !letters.starts_with('-'))?;
+            for (place, letter) in letters.char_indices() {
+                let rest = letters.get(place + letter.len_utf8()..).unwrap_or_default();
+                if matches!(letter, 'X' | 'W') {
+                    at += usize::from(rest.is_empty());
+                    break;
                 }
-                return Some(Runs::Module(module));
-            }
-            if !option.starts_with('-') {
-                return None;
-            }
-            if VALUED.contains(&option) {
-                rest.next();
+                if matches!(letter, 'h' | 'V' | '?') {
+                    return None;
+                }
+                if !matches!(letter, 'c' | 'm') {
+                    continue;
+                }
+                let given = if rest.is_empty() {
+                    at += 1;
+                    Item::Written(items.get(at - 1)?)
+                } else {
+                    Item::Text(rest.to_owned())
+                };
+                if letter == 'c' {
+                    return Some(Runs::Code(given));
+                }
+                let named = match &given {
+                    Item::Written(module) => self.one_text(module, scope),
+                    Item::Text(text) => Some(text.clone()),
+                };
+                if named.as_deref() == Some("pytest") {
+                    return Some(Runs::Pytest(items.get(at..).unwrap_or_default().to_vec()));
+                }
+                return Some(Runs::Module(given));
             }
         }
         None
     }
 
-    /// Returns whether `element`, read in the scope at `scope`, is Python
-    /// as a program to run: `sys.executable`, a string that names Python
-    /// in every way that it may be, or a name that the file binds plainly
-    /// to one of these alone; `depth` steps below the item first asked.
-    fn python(&mut self, element: &'a Expr, scope: usize, depth: usize) -> bool {
-        if depth > DEEPEST {
-            return false;
+    /// Returns the one text that `item`, read in the scope at `scope`, is
+    /// in every way that it may be; none where it is not worked out.
+    fn one_text(&mut self, item: &'a Expr, scope: usize) -> Option<String> {
+        if let Some(text) = literal(item) {
+            return Some(text.to_owned());
         }
-        if let Expr::Attribute(ExprAttribute { value, attr, .. }) = element
+        if item.is_starred_expr() {
+            return None;
+        }
+        let ways = self.alternatives(item, scope);
+        let first = ways.first()?.known()?.to_owned();
+        ways.iter()
+            .all(|way| way.known() == Some(first.as_str()))
+            .then_some(first)
+    }
+
+    /// Returns what `item`, read in the scope at `scope`, is as the program
+    /// to run: Python where it is `sys.executable`, a string that names
+    /// Python in every way that it may be, or a name that the file binds
+    /// plainly to such alone; another program where it is a string, or a
+    /// name bound plainly to strings, known in every way and none naming
+    /// Python; and not worked out otherwise. `depth` steps below the item
+    /// first asked.
+    fn program(&mut self, item: &'a Expr, scope: usize, depth: usize) -> Program {
+        if depth > DEEPEST {
+            return Program::Unknown;
+        }
+        if let Expr::Attribute(ExprAttribute { value, attr, .. }) = item
             && attr.id.as_str() == "executable"
             && matches!(&**value, Expr::Name(module) if module.id.as_str() == "sys")
         {
-            return true;
+            return Program::Python;
         }
-        if let Expr::Name(name) = element {
+        if let Expr::Name(name) = item {
             let binders = self.scopes.binders(scope, name.id.as_str());
             let scopes = self.scopes;
-            let plain: Vec<(usize, &'a Expr)> = binders
+            let unseen = binders.iter().any(|(binder, _)| scopes.unseen(*binder));
+            let plain: Option<Vec<(usize, &'a Expr)>> = binders
                 .iter()
                 .flat_map(|(binder, named)| {
                     scopes
@@ -131,21 +230,39 @@ impl<'a> Folder<'a, '_> {
                             How::Import(..) | How::Each(_) | How::Other => None,
                         })
                 })
-                .collect::<Option<Vec<_>>>()
-                .unwrap_or_default();
-            return !plain.is_empty()
-                && binders.iter().all(|(binder, _)| !scopes.unseen(*binder))
-                && plain
-                    .into_iter()
-                    .all(|(binder, value)| self.python(value, binder, depth + 1));
+                .collect();
+            let Some(plain) = plain.filter(|plain| !plain.is_empty() && !unseen) else {
+                return Program::Unknown;
+            };
+            let kinds: Vec<Program> = plain
+                .into_iter()
+                .map(|(binder, value)| self.program(value, binder, depth + 1))
+                .collect();
+            return if kinds.iter().all(|kind| *kind == Program::Python) {
+                Program::Python
+            } else if kinds.iter().all(|kind| *kind == Program::Other) {
+                Program::Other
+            } else {
+                Program::Unknown
+            };
         }
         if !matches!(
-            element,
+            item,
             Expr::StringLiteral(_) | Expr::FString(_) | Expr::BinOp(_)
         ) {
-            return false;
+            return Program::Unknown;
         }
-        let ways = self.alternatives(element, scope);
-        !ways.is_empty() && ways.iter().all(|way| way.known().is_some_and(names_python))
+        let ways = self.alternatives(item, scope);
+        let known: Option<Vec<&str>> = ways.iter().map(|way| way.known()).collect();
+        let Some(texts) = known.filter(|texts| !texts.is_empty()) else {
+            return Program::Unknown;
+        };
+        if texts.iter().all(|text| names_python(text)) {
+            Program::Python
+        } else if texts.iter().any(|text| names_python(text)) {
+            Program::Unknown
+        } else {
+            Program::Other
+        }
     }
 }

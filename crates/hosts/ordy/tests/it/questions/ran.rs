@@ -6,8 +6,8 @@
 use super::{asked, listed};
 use crate::profile::{fresh, placed, ran};
 
-/// A package of tools, with a `__main__`, and one of plugins, a test and its conftest beside a helper, a project of its own in `sub` with a test, and programs: one that runs a child Python by `-c`, one by `-m`, one that `exec`s code, one that runs a child pytest from the top and one from `sub`, and one that runs a shell.
-const RAN: [(&str, &str); 17] = [
+/// A package of tools, with a `__main__`, and one of plugins, a test and its conftest beside a helper, a project of its own in `sub` with a test, and programs: one that runs a child Python by `-c`, one by `-m`, one that `exec`s code, one that runs a child by `asyncio` given its arguments one by one, one that runs a child pytest from the top and one from `sub`, and one that runs a shell.
+const RAN: [(&str, &str); 18] = [
     ("app/__init__.py", ""),
     ("app/tools/__init__.py", ""),
     ("app/tools/__main__.py", ""),
@@ -33,6 +33,10 @@ const RAN: [(&str, &str); 17] = [
     ),
     ("run_exec.py", "exec(\"from app.plugins import csv\")\n"),
     (
+        "run_async.py",
+        "import asyncio, sys\n\n\nasync def main():\n    process = await asyncio.create_subprocess_exec(sys.executable, \"-c\", \"import app.tools.zip\")\n    await process.wait()\n\n\nasyncio.run(main())\n",
+    ),
+    (
         "run_pytest.py",
         "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"pytest\", \"-q\", \"tests/\"], check=True)\n",
     ),
@@ -44,11 +48,11 @@ const RAN: [(&str, &str); 17] = [
 
 /// The reach of a program that runs a child Python by `-c` or by `-m`, or that `exec`s code, holds each file that the child or the code loaded when `CPython` ran it, as possible; that of one that runs a child pytest holds the test and the conftest beneath the folder that it is given; a shell's program is not read.
 ///
-/// Scenario: the files of `RAN` are written; `CPython` 3.15.2, offline, under `-B` with the top of the files as its folder, ran each program's child: the code `import app.tools.zip` loaded `app/__init__.py`, `app/tools/__init__.py` and `app/tools/zip.py`; `-m app.tools` loaded `app/__init__.py` and `app/tools/__init__.py`, and ran `app/tools/__main__.py`; and importing `run_exec.py` loaded `app/__init__.py`, `app/plugins/__init__.py` and `app/plugins/csv.py`. In a folder of its own, `git init` makes a repository of the files, and the program is asked `reach` of each program.
+/// Scenario: the files of `RAN` are written; `CPython` 3.15.2, offline, under `-B` with the top of the files as its folder, ran each program's child: the code `import app.tools.zip` loaded `app/__init__.py`, `app/tools/__init__.py` and `app/tools/zip.py`; `-m app.tools` loaded `app/__init__.py` and `app/tools/__init__.py`, and ran `app/tools/__main__.py`; importing `run_exec.py` loaded `app/__init__.py`, `app/plugins/__init__.py` and `app/plugins/csv.py`; and the child that `run_async.py` starts by `asyncio.create_subprocess_exec` loaded `app/__init__.py`, `app/tools/__init__.py` and `app/tools/zip.py`. In a folder of its own, `git init` makes a repository of the files, and the program is asked `reach` of each program.
 ///
 /// Expected behavior:
 /// - the repository is made;
-/// - the reach of `run_child.py`, `run_main.py` and `run_exec.py` is the program and each file that its child or its code loaded, possible;
+/// - the reach of `run_child.py`, `run_main.py`, `run_exec.py` and `run_async.py` is the program and each file that its child or its code loaded, possible;
 /// - the reach of `run_pytest.py` holds, as possible, `tests/test_zip.py`, `tests/conftest.py`, and what the test imports, and not `tests/helpers.py`;
 /// - the reach of `run_sub.py` holds `sub/tests/test_sub.py`, which its path names from the project's folder;
 /// - the reach of `run_shell.py` is the program alone.
@@ -97,6 +101,15 @@ fn the_reach_of_a_program_that_runs_another_holds_what_its_child_loaded() {
             "app/plugins/__init__.py possible",
             "app/plugins/csv.py possible",
             "run_exec.py certain",
+        ]
+    );
+    assert_eq!(
+        reach("run_async.py"),
+        [
+            "app/__init__.py possible",
+            "app/tools/__init__.py possible",
+            "app/tools/zip.py possible",
+            "run_async.py certain",
         ]
     );
     assert_eq!(

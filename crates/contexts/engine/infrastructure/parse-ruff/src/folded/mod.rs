@@ -40,3 +40,4 @@ mod tests;
 pub(crate) use anchor::Start;
 pub(crate) use called::{callee, written};
 pub(crate) use folds::{Argued, Folds, folds};
+pub(crate) use forms::opens_a_program;

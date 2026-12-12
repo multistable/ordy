@@ -35,7 +35,7 @@ use facts::seal;
 use crate::extract::{EXTRACTOR, PINNED, extract};
 
 /// The cases: each a text written to give a part of the facts.
-const CASES: [&str; 31] = [
+const CASES: [&str; 32] = [
     "import os.path\nimport a.b as c\nfrom x import y\nfrom x import y as z\nfrom . import w\nfrom ..p import *\nlazy import heavy\nos.path.join(p)\nc.d.e\n",
     "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import typed\n",
     "try:\n    import t1\nexcept (ImportError, errors.Bad):\n    import t2\nelse:\n    import t3\nfinally:\n    import t4\n",
@@ -67,6 +67,7 @@ const CASES: [&str; 31] = [
     "import importlib, pkgutil, pkg.sub\nfrom unittest.mock import patch\nNAMES = (\"pkg.a\", \"pkg.b\")\nfor name in NAMES:\n    importlib.import_module(f\"{name}.{kind}\")\nfor info in pkgutil.walk_packages(pkg.sub.__path__, pkg.sub.__name__ + \".\"):\n    importlib.import_module(info.name)\npatch.dict(\"pkg.conf.S\", {})\nmonkeypatch.setattr(\"pkg.c.x\", 1)\ndef resolve_name(n):\n    pass\nresolve_name(\"pkg.d:e\")\nx = \".\".join((\"pkg\", *rest))\nfrom helpers import import_module\nimport_module(\"pkg.f\")\n",
     "def _setup():\n    global import_module\n    from importlib import import_module\ndef outer():\n    def import_module(name):\n        pass\n    def middle():\n        import_module = None\n        def inner():\n            nonlocal import_module\n            from importlib import import_module\n        inner()\n        import_module(\"a_mod\")\nfrom consts import TARGET\ndef test(monkeypatch):\n    monkeypatch.setattr(TARGET, 1)\n    monkeypatch.setattr(\"pkg.mod:Thing.attr\", 1)\n",
     "import subprocess, sys\nsubprocess.run([sys.executable, \"-c\", \"import pkg.a\\nfrom pkg.b import c\"])\n[sys.executable, \"-m\", \"pkg.tool\"]\n[sys.executable, \"-m\", \"pytest\", \"tests/unit/\"]\n[\"git\", \"-c\", \"user.name=x\"]\nexec(\"import pkg.d\")\nexec(compile(\"import pkg.e\", \"<e>\", \"exec\"))\n",
+    "import asyncio, os, sys, textwrap\nfrom sys import executable\nCODE = textwrap.dedent(\"\"\"\n    import pkg.f\n    \"\"\")\nRUN = (executable, \"-sm\", \"pkg.g\")\n[sys.executable] + [\"-W\", \"error\", \"-c\", CODE]\nasyncio.create_subprocess_exec(sys.executable, \"-mpytest\", \"tests\", \"--doctest-modules\")\nos.spawnl(os.P_WAIT, sys.executable, sys.executable, \"-scimport pkg.h\")\n(\"bash\", \"-c\", \"echo\")\nexec(compile(\"import pkg.i\", \"<i>\", \"exec\"))\nfrom re import compile\ncompile(\"x\")\n",
 ];
 
 /// The seed of the drawn texts, and how many it draws.

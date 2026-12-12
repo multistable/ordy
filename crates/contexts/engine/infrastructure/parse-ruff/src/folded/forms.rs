@@ -50,12 +50,14 @@ use super::fuel::{Fuel, WIDTH};
 use super::scopes::{Name, Scopes};
 
 mod argv;
+mod dedent;
 mod joins;
 mod modules;
 mod names;
 mod spent;
 
-pub(super) use argv::{Runs, may_run};
+pub(crate) use argv::opens_a_program;
+pub(super) use argv::{Item, Runs, may_run};
 
 /// The deepest step of folding, counted from the expression read: each
 /// operand and each name followed is a step.
@@ -176,7 +178,7 @@ impl<'a, 's> Folder<'a, 's> {
     /// `depth` steps below the expression read.
     pub(super) fn fold(&mut self, expression: &'a Expr, scope: usize, depth: usize) -> Folding {
         if depth > DEEPEST || self.fuel.out() {
-            return if self.stringly(expression, scope, 0) {
+            return if self.stringly(expression, scope) {
                 Folding::any_string()
             } else {
                 Folding::anything()
@@ -344,6 +346,9 @@ impl<'a, 's> Folder<'a, 's> {
                 }
                 return self.joined(separator, arguments, scope, depth);
             }
+        }
+        if let Some(dedented) = self.dedented(call, scope, depth) {
+            return dedented;
         }
         if let Expr::Name(called) = &*call.func
             && called.id.as_str() == "str"

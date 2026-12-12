@@ -11,11 +11,11 @@ use ruff_python_ast::{Expr, ExprCall, Stmt};
 
 use super::anchor::{Folding, Start};
 use super::called::{Called, Given, given, the_library_s, value};
-use super::forms::{Folder, Runs};
+use super::forms::{Folder, Item, Runs};
 use super::fuel::weight;
 use super::gather::Gather;
 use super::kept;
-use super::programs::{self, Ran};
+use super::programs::{self, Ran, any};
 use super::scopes::Unseen;
 
 /// A start and a value that the facts keep.
@@ -146,10 +146,10 @@ pub(crate) fn folds(statements: &[Stmt], bytes: usize, left_out: &[usize]) -> Fo
     // The programs' arguments are folded last, for the same reason.
     argvs.sort_by_key(|(start, ..)| *start);
     let mut programs = Vec::new();
-    for (_, expression, elements, scope) in argvs {
-        if let Some(runs) = folder.runs(elements, scope) {
+    for (_, expression, items, scope) in argvs {
+        if let Some(runs) = folder.runs(&items, scope) {
             let address = std::ptr::from_ref(expression).addr();
-            let (callee, values) = ran(&mut folder, &runs, scope);
+            let (callee, values) = ran(&mut folder, runs, scope);
             programs.push((address, callee, values));
         }
     }
@@ -186,12 +186,40 @@ fn ways<'a>(
     })
 }
 
+/// Returns the texts of `item`, read in the scope at `scope`, in every way
+/// that it may be: an item's known strings, with no anchor; none where it
+/// is not worked out or the fuel does not pay for it.
+fn texts<'a>(folder: &mut Folder<'a, '_>, item: &Item<'a>, scope: usize) -> Option<Vec<String>> {
+    let expression = match item {
+        Item::Text(text) => return Some(vec![text.clone()]),
+        Item::Written(expression) if expression.is_starred_expr() => return None,
+        Item::Written(expression) => *expression,
+    };
+    let mut each = Vec::new();
+    for (start, values, _) in ways(folder, expression, scope)? {
+        let Values::Known(strings) = values else {
+            return None;
+        };
+        if start.is_some() {
+            return None;
+        }
+        each.extend(strings);
+    }
+    Some(each)
+}
+
 /// Returns what the program that `runs`, read in the scope at `scope`, is
 /// and what it loads (`programs.rs`): any string where a way of its code,
-/// its module or a path is not worked out.
-fn ran<'a>(folder: &mut Folder<'a, '_>, runs: &Runs<'a>, scope: usize) -> (Callee, Vec<Kept>) {
-    let read = match *runs {
-        Runs::Code(code) => ways(folder, code, scope).map(|ways| {
+/// its module or an item of pytest's is not worked out, or where an option
+/// is not.
+fn ran<'a>(folder: &mut Folder<'a, '_>, runs: Runs<'a>, scope: usize) -> (Callee, Vec<Kept>) {
+    let read = match runs {
+        Runs::Unread => None,
+        Runs::Code(Item::Text(code)) => {
+            let code = Values::Known(vec![code]);
+            Some(vec![(None, programs::code(Some(code), Ran::Apart))])
+        }
+        Runs::Code(Item::Written(code)) => ways(folder, code, scope).map(|ways| {
             ways.into_iter()
                 .map(|(start, values, text)| {
                     let code = (text && start.is_none()).then_some(values);
@@ -199,49 +227,24 @@ fn ran<'a>(folder: &mut Folder<'a, '_>, runs: &Runs<'a>, scope: usize) -> (Calle
                 })
                 .collect()
         }),
-        Runs::Attached(code) => {
-            let code = Values::Known(vec![code.to_owned()]);
-            Some(vec![(None, programs::code(Some(code), Ran::Apart))])
+        Runs::Module(Item::Text(module)) => {
+            Some(vec![(None, programs::module(Values::Known(vec![module])))])
         }
-        Runs::Module(module) => ways(folder, module, scope).map(|ways| {
+        Runs::Module(Item::Written(module)) => ways(folder, module, scope).map(|ways| {
             ways.into_iter()
                 .map(|(start, values, _)| (start, programs::module(values)))
                 .collect()
         }),
-        Runs::Pytest(arguments) => {
-            let mut texts = Vec::with_capacity(arguments.len());
-            for argument in arguments {
-                let known = if argument.is_starred_expr() {
-                    None
-                } else {
-                    ways(folder, argument, scope).and_then(|ways| {
-                        let mut each = Vec::new();
-                        for (start, values, _) in ways {
-                            let Values::Known(strings) = values else {
-                                return None;
-                            };
-                            start.is_none().then_some(())?;
-                            each.extend(strings);
-                        }
-                        Some(each)
-                    })
-                };
-                texts.push(known);
-            }
-            let paths = programs::paths(&texts);
-            return (Callee::Pytest, vec![(None, paths)]);
+        Runs::Pytest(items) => {
+            let texts: Vec<Option<Vec<String>>> = items
+                .into_iter()
+                .map(|item| texts(folder, &Item::Written(item), scope))
+                .collect();
+            return (Callee::Pytest, vec![(None, programs::items(&texts))]);
         }
     };
     let values = read.map_or_else(|| vec![(None, any())], merged);
     (Callee::Program, values)
-}
-
-/// Returns any string, the value of an argument not worked out.
-fn any() -> Values {
-    Values::Open {
-        prefix: String::new(),
-        suffix: String::new(),
-    }
 }
 
 /// Returns the values of `argument`, the argument that names the modules

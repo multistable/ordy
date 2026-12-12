@@ -5,13 +5,14 @@
 //! what lets a file bind names unseen, and what is kept, and where; the
 //! calls whose argument names modules, read so (`called.rs`), and by what
 //! binds a function's name (`bound.rs`), and once the fuel is spent
-//! (`spent.rs`); the programs that a file runs (`programs.rs`); the names
+//! (`spent.rs`); the programs that a file runs (`programs.rs`) and their code (`executed.rs`); the names
 //! that loops bind over constants and listings give (`loops.rs`); and Python's
 //! own answers, recorded; `stated.rs` states them.
 
 mod anchors;
 mod bound;
 mod called;
+mod executed;
 mod forms;
 mod kept;
 mod loops;

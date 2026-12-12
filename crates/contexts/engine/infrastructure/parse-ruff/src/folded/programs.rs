@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use facts::{Imported, Origin, Values};
+use facts::{Imported, Origin, ParseStatus, Values};
 
 use crate::extract::{EXTRACTOR, extract};
 
@@ -23,8 +23,8 @@ pub(super) enum Ran {
     Within,
 }
 
-/// Returns any string.
-fn any() -> Values {
+/// Returns any string, the value of what is not worked out.
+pub(super) fn any() -> Values {
     Values::Open {
         prefix: String::new(),
         suffix: String::new(),
@@ -34,12 +34,16 @@ fn any() -> Values {
 /// Returns the modules that `code` imports, each named from the top: the
 /// module of `import a.b`, `a.b`; of `from a.b import c`, `a.b.c`, which
 /// linking reads as the module `c` where there is one and else as `a.b`;
-/// and of `from a.b import *`, `a.b`. None where the code does not parse
-/// whole, where it calls a function that loads modules by their names or
-/// runs a program of its own, or, for code that runs in its caller's
-/// module, where it imports by a relative name.
+/// and of `from a.b import *`, `a.b`. None where a statement of it is not
+/// read for its depth, where it calls a function that loads modules by
+/// their names or runs a program of its own, or, for code that runs in its
+/// caller's module, where it imports by a relative name. Code that does
+/// not parse runs nothing, and imports none.
 fn imported(code: &str, ran: Ran) -> Option<BTreeSet<String>> {
     let facts = extract(code.as_bytes());
+    if facts.header.parse != ParseStatus::Valid {
+        return Some(BTreeSet::new());
+    }
     if !facts.whole(EXTRACTOR) || !facts.calls.is_empty() {
         return None;
     }
@@ -111,30 +115,32 @@ pub(super) fn module(values: Values) -> Values {
     }
 }
 
-/// Returns the paths that a child pytest is given among `arguments`, the
-/// texts that each may be, its file where a text names a test as
-/// `file::test`: each text that is no option and holds a `/` or ends in
-/// `.py`, as pytest reads a path; any string where an argument is not
-/// known, since it may be a path, or where none is given, since pytest
-/// then runs what its configuration names.
-pub(super) fn paths(arguments: &[Option<Vec<String>>]) -> Values {
-    let mut paths = BTreeSet::new();
-    for argument in arguments {
-        let Some(texts) = argument else {
+/// Returns what a child pytest is given among `items`, the texts that each
+/// may be: each text that is no option, a test's node `file::test` cut to
+/// its file, which linking reads as a path where a file or a folder bears
+/// it, and `--doctest-modules`, which collects every module beneath a
+/// folder; any string where an item is not worked out, since it may be a
+/// path, or where none is given but options, since pytest then runs what
+/// its configuration names.
+pub(super) fn items(items: &[Option<Vec<String>>]) -> Values {
+    let mut kept = BTreeSet::new();
+    let mut given = false;
+    for item in items {
+        let Some(texts) = item else {
             return any();
         };
         for text in texts {
-            let path = text.split("::").next().unwrap_or(text);
-            let file = std::path::Path::new(path)
-                .extension()
-                .is_some_and(|extension| extension == "py");
-            if !path.starts_with('-') && (path.contains('/') || file) {
-                paths.insert(path.trim_end_matches('/').to_owned());
+            if text == "--doctest-modules" {
+                kept.insert(text.clone());
+            } else if !text.starts_with('-') {
+                let path = text.split("::").next().unwrap_or(text);
+                kept.insert(path.trim_end_matches('/').to_owned());
+                given = true;
             }
         }
     }
-    if paths.is_empty() {
+    if !given {
         return any();
     }
-    Values::Known(paths.into_iter().collect())
+    Values::Known(kept.into_iter().collect())
 }

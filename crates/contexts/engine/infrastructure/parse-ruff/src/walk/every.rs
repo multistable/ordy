@@ -260,6 +260,7 @@ impl<'a> Walk<'a> {
                 }
                 self.folded(expression, call.range_start.to_usize());
                 self.keep_call(call);
+                self.keep_argv(expression);
                 self.requested_by(call);
                 self.look_arguments(&call.arguments);
                 self.wait(&call.func);
@@ -273,6 +274,7 @@ impl<'a> Walk<'a> {
             }
             Expr::BinOp(joined) => {
                 self.folded(expression, joined.range.start().to_usize());
+                self.keep_argv(expression);
                 self.look_each([&*joined.left, &*joined.right].into_iter());
             }
             Expr::UnaryOp(unary) => self.wait(&unary.operand),

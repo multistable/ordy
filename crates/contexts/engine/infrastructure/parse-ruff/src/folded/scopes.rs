@@ -171,7 +171,12 @@ pub(super) enum How<'a> {
 pub(super) enum Imports<'a> {
     /// `import a.b`, with no alias: the module, whose first part it binds.
     Module(&'a str),
-    /// `import a.b as c`, or a `from` import.
+    /// `from a.b import c`, from the top: the module that it imports from.
+    Name {
+        /// The module, as written.
+        module: &'a str,
+    },
+    /// `import a.b as c`, or a relative `from` import.
     Other,
 }
 

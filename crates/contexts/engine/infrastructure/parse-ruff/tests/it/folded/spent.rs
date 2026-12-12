@@ -75,3 +75,52 @@ fn past_the_fuel_each_form_that_makes_a_string_and_a_name_bound_to_one_is_any_st
         assert_eq!(calls(facts), none, "{given}");
     }
 }
+
+/// Past the fuel, a loop's name is a `str` where every item that it reads is one, so that `patch.dict` given it is kept, as `resolve_name` of any string.
+///
+/// Scenario: a file whose loops spend its fuel calls, in a function, `mock.patch.dict(t, {})` in a loop over `(f"app.{M}.CONF",)` as `t`; another, over `(f"app.{M}.CONF", 5)`.
+///
+/// Expected behavior:
+/// - the first is kept as `resolve_name` of any string;
+/// - the second, one of whose items may be no string, is not kept.
+#[test]
+fn past_the_fuel_a_loop_s_name_whose_every_item_is_a_string_is_one() {
+    let looped = |items: &str| {
+        read(&format!(
+            "{SPENT}def run():\n    for t in ({items},):\n        mock.patch.dict(t, {{}})\n"
+        ))
+    };
+    let any = Values::Open {
+        prefix: String::new(),
+        suffix: String::new(),
+    };
+
+    let strings = looped("f\"app.{M}.CONF\"");
+    let mixed = looped("f\"app.{M}.CONF\", 5");
+
+    let none: [(Callee, &Values); 0] = [];
+    assert_eq!(calls(&strings), [(Callee::ResolveName, &any)]);
+    assert_eq!(calls(&mixed), none);
+}
+
+/// Past the fuel, a name met again while its own bindings are read is no `str`, and each name is read once: a name bound to itself joined to itself ends at once.
+///
+/// Scenario: a file whose loops spend its fuel binds `S = "app"` and then `S = S + S`, and calls `mock.patch.dict(S, {})` in a function; the file is read on a thread of its own, given ten seconds.
+///
+/// Expected behavior:
+/// - the reading ends within the ten seconds;
+/// - the call is not kept, `S` being no `str` by what this reading follows.
+#[test]
+fn past_the_fuel_a_name_met_again_is_no_string_and_the_reading_ends_at_once() {
+    let text = format!("{SPENT}S = \"app\"\nS = S + S\ndef run():\n    mock.patch.dict(S, {{}})\n");
+    let (sender, receiver) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        let facts = read(&text);
+        let kept: Vec<Callee> = facts.calls.iter().map(|call| call.callee).collect();
+        let _ = sender.send(kept);
+    });
+
+    let kept = receiver.recv_timeout(std::time::Duration::from_secs(10));
+    assert_eq!(kept, Ok(Vec::new()));
+}

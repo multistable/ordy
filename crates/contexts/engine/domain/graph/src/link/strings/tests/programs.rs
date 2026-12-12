@@ -130,3 +130,46 @@ fn a_child_pytest_gives_edges_to_the_tests_that_its_paths_name() {
         ]
     );
 }
+
+/// A child pytest reads each item that a file or a folder bears as a path and passes over the others, an option's value among them; with `--doctest-modules`, every module beneath a folder that it names; and pytest's own `__main__`, where the codebase holds pytest.
+///
+/// Scenario: beside `pytest/__init__.py`, `pytest/__main__.py`, `app/__init__.py`, `app/models.py`, `app/test_models.py` and `testing/test_b.py`, `app.py` runs pytest on line 2 given `no:cacheprovider`, `testing` and `other/test_y.py`, which nothing bears, and on line 3 given `--doctest-modules` and `app`; the edges and the unresolved calls of `app.py` are read.
+///
+/// Expected behavior:
+/// - by `child program`, possible and at import: from line 2, to `testing/test_b.py` and to `pytest/__main__.py` and `pytest/__init__.py`; from line 3, to every module under `app`, and to pytest's `__main__` and package;
+/// - neither child pytest is unresolved.
+#[test]
+fn a_child_pytest_reads_each_item_that_a_file_or_a_folder_bears() {
+    let paths = [
+        "pytest/__init__.py",
+        "pytest/__main__.py",
+        "app/__init__.py",
+        "app/models.py",
+        "app/test_models.py",
+        "testing/test_b.py",
+    ];
+    let mut runner = nothing();
+    runner.calls = vec![
+        program(
+            Callee::Pytest,
+            known(&["no:cacheprovider", "other/test_y.py", "testing"]),
+            2,
+        ),
+        program(Callee::Pytest, known(&["--doctest-modules", "app"]), 3),
+    ];
+
+    let edges = edges_in(&paths, &runner, &[], "app.py");
+    let found = built_of(&paths, &runner, &[]).unresolved_calls();
+
+    let mut expected = vec![
+        ran("pytest/__init__.py", 2),
+        ran("pytest/__main__.py", 2),
+        ran("testing/test_b.py", 2),
+        ran("app/__init__.py", 3),
+        ran("app/models.py", 3),
+        ran("app/test_models.py", 3),
+    ];
+    expected.sort_unstable();
+    assert_eq!(edges, expected);
+    assert_eq!(found, []);
+}

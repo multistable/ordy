@@ -218,7 +218,8 @@ fn any_string() -> Values {
 }
 
 impl Walk<'_> {
-    /// Keeps `expression`, a list or a tuple, where it is a program's
+    /// Keeps `expression`, a list, a tuple, lists and tuples joined by `+`,
+    /// or a call that passes them one by one, where it is a program's
     /// arguments that run Python, once for each value of what the program
     /// loads, with nothing called as written.
     pub(super) fn keep_argv(&mut self, expression: &Expr) {
@@ -226,18 +227,19 @@ impl Walk<'_> {
             return;
         };
         let values = values.to_vec();
-        let range = if let Expr::List(list) = expression {
-            list.range
+        let (start, end) = if let Expr::List(list) = expression {
+            (list.range.start(), list.range.end())
         } else if let Expr::Tuple(tuple) = expression {
-            tuple.range
+            (tuple.range.start(), tuple.range.end())
+        } else if let Expr::BinOp(joined) = expression {
+            (joined.range.start(), joined.range.end())
+        } else if let Expr::Call(call) = expression {
+            (call.range_start, call.arguments.range.end())
         } else {
             return;
         };
-        let last = self
-            .lines
-            .place(range.end().to_usize().saturating_sub(1))
-            .line;
-        let place = self.lines.place(range.start().to_usize());
+        let last = self.lines.place(end.to_usize().saturating_sub(1)).line;
+        let place = self.lines.place(start.to_usize());
         let within = self.stands();
         for (start, value) in values {
             self.found.calls.push(Call {

@@ -289,6 +289,13 @@ fn calls(
             let written = call.called.as_deref().unwrap_or(function(call.callee));
             let unresolved =
                 (!declared.iter().any(|line| lines.contains(line))).then(|| written.to_owned());
+            // pytest's own `__main__`, where the codebase holds pytest.
+            asks.names.push(Ask {
+                name: "pytest.__main__".to_owned(),
+                by: By::Program,
+                loads,
+                line,
+            });
             if let Values::Known(paths) = &call.value {
                 let at = (paths.clone(), loads, call.place.line, unresolved);
                 asks.pytest.push(at);

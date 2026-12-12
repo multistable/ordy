@@ -38,9 +38,10 @@ pub(super) type Candidate<'a> = (u32, &'a Expr, usize);
 /// one it is, and the scope that it is read in.
 pub(super) type Argument<'a> = (u32, &'a ExprCall, Called<'a>, usize);
 
-/// A list or a tuple that may be a program's arguments, to read: where it
-/// starts, the expression, its items, and the scope that it is read in.
-pub(super) type Argv<'a> = (u32, &'a Expr, &'a [Expr], usize);
+/// What may be a program's arguments, to read: where it starts, the
+/// expression, a list, a tuple, lists and tuples joined by `+` or a call
+/// that runs a program, its items, and the scope that it is read in.
+pub(super) type Argv<'a> = (u32, &'a Expr, Vec<&'a Expr>, usize);
 
 /// How a scope declares a name that it does not bind itself.
 #[derive(Clone, Copy)]
@@ -424,11 +425,14 @@ impl<'a> Gather<'a> {
                 }
                 .binds();
                 if let Some(bound) = binds {
-                    if import.level == 0 {
+                    let imports = if import.level == 0 {
                         self.writes.import_from(module, name, bound);
-                    }
+                        Imports::Name { module }
+                    } else {
+                        Imports::Other
+                    };
                     let at = alias.range.start().to_u32();
-                    self.bind(scope, bound, How::Import(at, Imports::Other));
+                    self.bind(scope, bound, How::Import(at, imports));
                 }
             }
         }

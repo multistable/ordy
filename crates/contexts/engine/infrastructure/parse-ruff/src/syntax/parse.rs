@@ -9,6 +9,7 @@ use ruff_python_ast::token::{Token, TokenKind};
 use ruff_python_ast::{Mod, PythonVersion, Stmt};
 use ruff_python_parser::{Mode, ParseOptions, Parsed};
 
+use crate::folded::opens_a_program;
 use crate::text::Lines;
 
 /// The grammar that every file is read under: Python 3.15's, the latest
@@ -90,7 +91,8 @@ impl Tree {
     /// Returns whether `text`, the text parsed, names a function that
     /// imports, lists or runs modules by their names (`folded/called.rs`):
     /// a name token that is one of theirs, `monkeypatch`, whose `setattr`
-    /// is one, `exec` or `compile`; or holds a string literal that is an
+    /// is one, `exec`, `executable` or a function that runs a program given
+    /// its arguments one by one; or holds a string literal that is an
     /// option of Python's that runs code or a module, which a program's
     /// arguments hold (`folded/forms/argv.rs`). A text that names none
     /// calls none, and runs no program.
@@ -116,7 +118,16 @@ impl Tree {
                             | "patch"
                             | "monkeypatch"
                             | "exec"
-                            | "compile"
+                            | "executable"
+                            | "create_subprocess_exec"
+                            | "spawnl"
+                            | "spawnle"
+                            | "spawnlp"
+                            | "spawnlpe"
+                            | "execl"
+                            | "execle"
+                            | "execlp"
+                            | "execlpe"
                     )
                 )
         })
@@ -181,14 +192,8 @@ pub(crate) fn parse(text: &str) -> Tree {
 }
 
 /// Returns whether `written`, a string literal's token as written, holds
-/// an option of Python's that runs code or a module: `-m`, `-c`, a group
-/// that ends in `c`, as `-Ic`, or `-c` and the code after it.
+/// an option of Python's that runs code or a module (`opens_a_program`).
 fn runs_an_option(written: &str) -> bool {
     let quoted = written.trim_start_matches(['r', 'R', 'u', 'U']);
-    let inner = quoted.trim_matches(['"', '\'']);
-    inner == "-m"
-        || inner.starts_with("-c")
-        || inner.strip_prefix('-').is_some_and(|letters| {
-            letters.ends_with('c') && letters.bytes().all(|letter| letter.is_ascii_alphabetic())
-        })
+    opens_a_program(quoted.trim_matches(['"', '\'']))
 }

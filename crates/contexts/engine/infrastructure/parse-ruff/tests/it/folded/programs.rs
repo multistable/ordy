@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The programs that a file runs: a list or a tuple of a program's
-//! arguments that runs Python by `-c` and its code, `-m` and a module or
-//! `-m pytest` and its paths, and the code that `exec` runs or `compile`
-//! compiles; each kept with what it loads, as `CPython` 3.15 reads its
+//! The programs that a file runs by their arguments: a list or a tuple,
+//! lists and tuples joined by `+`, or a call that passes them one by one,
+//! that runs Python by `-c` and its code, `-m` and a module or `-m pytest`
+//! and its items; each kept with what it loads, as `CPython` 3.15 reads its
 //! options.
 
 use facts::{Call, Callee, Facts, Values};
@@ -22,134 +22,138 @@ fn known(strings: &[&str]) -> Values {
     Values::Known(strings.iter().map(|text| (*text).to_owned()).collect())
 }
 
-/// Returns each call of `facts` as its callee, what is called, its line
-/// and its value, in the order of where they start.
-fn programs(facts: &Facts) -> Vec<(Callee, Option<&str>, u32, &Values)> {
+/// Returns each call of `facts` as its callee, its line and its value, in
+/// the order of where they start.
+fn programs(facts: &Facts) -> Vec<(Callee, u32, Values)> {
     facts
         .calls
         .iter()
-        .map(|call: &Call| {
-            (
-                call.callee,
-                call.called.as_deref(),
-                call.place.line.get(),
-                &call.value,
-            )
-        })
+        .map(|call: &Call| (call.callee, call.place.line.get(), call.value.clone()))
         .collect()
 }
 
-/// A list or a tuple whose interpreter is Python, `sys.executable`, a name bound to it, or a string that names Python, and that runs code by `-c`, after Python's options, a value after `-X`, a group that ends in `c` or the code written in the option, is kept as a program of the modules that its code imports; one whose program is no Python, or a script by its path, is not.
+/// Returns a program on `line` of the modules `names`.
+fn program(line: u32, names: &[&str]) -> (Callee, u32, Values) {
+    (Callee::Program, line, known(names))
+}
+
+/// Arguments whose interpreter is Python, `sys.executable` however the file binds it, a name bound to it, a string that names Python, or an item not worked out, and that run code by `-c` after Python's options, `-X` and `-W` with their values, are kept as a program of the modules that the code imports; arguments whose program is named as another, or that run a script by its path, are not; lists joined by `+` are read as one.
 ///
-/// Scenario: a file binds `PYTHON = sys.executable` and `CODE` to code that imports `pkg.b`, then writes, one to a line, `[sys.executable, "-c", "import pkg.a\nfrom pkg.b import c, d\nfrom pkg.e import *\nfrom . import x"]`, `("python3.15", "-I", "-c", CODE)`, `[PYTHON, "-X", "importtime", "-c", "import pkg.f"]`, `["uv", "run", "python", "-c", "import pkg.g"]`, `[sys.executable, "-cimport pkg.h"]` and `[sys.executable, "-Ic", "import pkg.i"]`; then `["git", "-c", "user.name=x", "commit"]`, `["sh", "-c", "python -c 'import pkg.j'"]`, `[sys.executable, "run.py", "-c", "import pkg.k"]` and, in a function given `interpreter`, `[interpreter, "-c", "import pkg.l"]`.
+/// Scenario: a file imports `sys`, `sys` as `s` and `executable` from `sys`, binds `PYTHON = sys.executable` and `CODE` to code that imports `pkg.b`, then writes, one to a line from line 6: `[sys.executable, "-c", ...]` of code that imports `pkg.a`, `from pkg.b import c, d`, `from pkg.e import *` and `from . import x`; `("python3.15", "-I", "-c", CODE)`; `[PYTHON, "-X", "importtime", "-W", "error::RuntimeWarning", "-c", "import pkg.f"]`; `["uv", "run", "python", "-c", "import pkg.g"]`; `[executable, "-c", "import pkg.h"]`; `[s.executable, "-c", "import pkg.i"]`; `[sys.executable] + ["-c", "import pkg.j"]`; then `["git", "-c", ...]`, `["sh", "-c", "python -c 'import pkg.k'"]`, `["node", "-c", "import pkg.l"]` and `[sys.executable, "run.py", "-c", "import pkg.m"]`; and in a function given `interpreter` and `python=sys.executable`, `[interpreter, "-c", "import pkg.n"]` and `[python, "-c", "import pkg.o"]` on line 18.
 ///
 /// Expected behavior:
-/// - the first six are kept as programs, with nothing called as written: the first of `pkg.a`, `pkg.b.c`, `pkg.b.d` and `pkg.e`, its relative import loading nothing; then of `pkg.b`, `pkg.f`, `pkg.g`, `pkg.h` and `pkg.i`;
-/// - the last four are not kept.
+/// - lines 6 to 12 are kept as programs: of `pkg.a`, `pkg.b.c`, `pkg.b.d` and `pkg.e`, the relative import loading nothing; then of `pkg.b`, `pkg.f`, `pkg.g`, `pkg.h`, `pkg.i` and `pkg.j`;
+/// - lines 13 to 16 are not kept;
+/// - line 18 keeps two programs, of `pkg.n` and of `pkg.o`.
 #[test]
 fn a_list_that_runs_python_by_c_keeps_the_modules_that_its_code_imports() {
-    let source = "import subprocess, sys\nPYTHON = sys.executable\nCODE = \"import pkg.b\"\n[sys.executable, \"-c\", \"import pkg.a\\nfrom pkg.b import c, d\\nfrom pkg.e import *\\nfrom . import x\"]\n(\"python3.15\", \"-I\", \"-c\", CODE)\n[PYTHON, \"-X\", \"importtime\", \"-c\", \"import pkg.f\"]\n[\"uv\", \"run\", \"python\", \"-c\", \"import pkg.g\"]\n[sys.executable, \"-cimport pkg.h\"]\n[sys.executable, \"-Ic\", \"import pkg.i\"]\n[\"git\", \"-c\", \"user.name=x\", \"commit\"]\n[\"sh\", \"-c\", \"python -c 'import pkg.j'\"]\n[sys.executable, \"run.py\", \"-c\", \"import pkg.k\"]\ndef run(interpreter):\n    return [interpreter, \"-c\", \"import pkg.l\"]\n";
+    let source = "import subprocess, sys\nimport sys as s\nfrom sys import executable\nPYTHON = sys.executable\nCODE = \"import pkg.b\"\n[sys.executable, \"-c\", \"import pkg.a\\nfrom pkg.b import c, d\\nfrom pkg.e import *\\nfrom . import x\"]\n(\"python3.15\", \"-I\", \"-c\", CODE)\n[PYTHON, \"-X\", \"importtime\", \"-W\", \"error::RuntimeWarning\", \"-c\", \"import pkg.f\"]\n[\"uv\", \"run\", \"python\", \"-c\", \"import pkg.g\"]\n[executable, \"-c\", \"import pkg.h\"]\n[s.executable, \"-c\", \"import pkg.i\"]\n[sys.executable] + [\"-c\", \"import pkg.j\"]\n[\"git\", \"-c\", \"user.name=x\", \"commit\"]\n[\"sh\", \"-c\", \"python -c 'import pkg.k'\"]\n[\"node\", \"-c\", \"import pkg.l\"]\n[sys.executable, \"run.py\", \"-c\", \"import pkg.m\"]\ndef run(interpreter, python=sys.executable):\n    return [interpreter, \"-c\", \"import pkg.n\"], [python, \"-c\", \"import pkg.o\"]\n";
 
     let facts = read(source);
 
-    let program = |line, names: &[&str]| (Callee::Program, None, line, known(names));
-    let expected = [
-        program(4, &["pkg.a", "pkg.b.c", "pkg.b.d", "pkg.e"]),
-        program(5, &["pkg.b"]),
-        program(6, &["pkg.f"]),
-        program(7, &["pkg.g"]),
-        program(8, &["pkg.h"]),
-        program(9, &["pkg.i"]),
-    ];
-    let kept: Vec<_> = programs(&facts)
-        .into_iter()
-        .map(|(callee, called, line, value)| (callee, called, line, value.clone()))
-        .collect();
-    assert_eq!(kept, expected);
-}
-
-/// A program whose code is not worked out, does not parse whole, or loads a module by its name otherwise than by an import statement is any string, which linking reads as unresolved.
-///
-/// Scenario: in a function given `code`, a file writes `[sys.executable, "-c", code]`, `[sys.executable, "-c", "import ("]`, `[sys.executable, "-c", "import importlib; importlib.import_module('pkg.a')"]`, `[sys.executable, "-c", textwrap.dedent(code)]` and `[sys.executable, "-c", "import subprocess, sys; subprocess.run([sys.executable, '-c', 'import pkg.b'])"]`.
-///
-/// Expected behavior:
-/// - each of the five is kept as a program of any string.
-#[test]
-fn a_program_whose_code_is_not_worked_out_or_loads_by_name_is_any_string() {
-    let source = "import sys, textwrap\ndef run(code):\n    [sys.executable, \"-c\", code]\n    [sys.executable, \"-c\", \"import (\"]\n    [sys.executable, \"-c\", \"import importlib; importlib.import_module('pkg.a')\"]\n    [sys.executable, \"-c\", textwrap.dedent(code)]\n    [sys.executable, \"-c\", \"import subprocess, sys; subprocess.run([sys.executable, '-c', 'import pkg.b'])\"]\n";
-
-    let facts = read(source);
-
-    let any = any();
-    let expected: Vec<_> = (3..=7)
-        .map(|line| (Callee::Program, None, line, &any))
-        .collect();
-    assert_eq!(programs(&facts), expected);
-}
-
-/// `-m` and a module is kept as a program of the module's `__main__`, which linking reads as the module where it is no package; `-m pytest` as pytest run as a program, of each path among its arguments, a test's node cut to its file, and any string where an argument is not worked out or none is a path.
-///
-/// Scenario: a file binds `TARGETS = ("tests/b",)` and writes `[sys.executable, "-m", "pkg.tool", "--flag"]`, `[sys.executable, "-m", "pytest", "tests/unit/test_x.py::test_y", "-q", "-p", "no:cacheprovider", "tests/integration/"]`, `[sys.executable, "-m", "pytest", "-q"]` and `[sys.executable, "-m", "pytest", *TARGETS]`.
-///
-/// Expected behavior:
-/// - the first is a program of `pkg.tool.__main__`;
-/// - the second is pytest of `tests/integration` and `tests/unit/test_x.py`;
-/// - the third and the fourth are pytest of any string.
-#[test]
-fn python_m_keeps_the_module_s_main_and_a_child_pytest_its_paths() {
-    let source = "import sys\nTARGETS = (\"tests/b\",)\n[sys.executable, \"-m\", \"pkg.tool\", \"--flag\"]\n[sys.executable, \"-m\", \"pytest\", \"tests/unit/test_x.py::test_y\", \"-q\", \"-p\", \"no:cacheprovider\", \"tests/integration/\"]\n[sys.executable, \"-m\", \"pytest\", \"-q\"]\n[sys.executable, \"-m\", \"pytest\", *TARGETS]\n";
-
-    let facts = read(source);
-
-    let any = any();
     assert_eq!(
         programs(&facts),
         [
-            (Callee::Program, None, 3, &known(&["pkg.tool.__main__"])),
-            (
-                Callee::Pytest,
-                None,
-                4,
-                &known(&["tests/integration", "tests/unit/test_x.py"])
-            ),
-            (Callee::Pytest, None, 5, &any),
-            (Callee::Pytest, None, 6, &any),
+            program(6, &["pkg.a", "pkg.b.c", "pkg.b.d", "pkg.e"]),
+            program(7, &["pkg.b"]),
+            program(8, &["pkg.f"]),
+            program(9, &["pkg.g"]),
+            program(10, &["pkg.h"]),
+            program(11, &["pkg.i"]),
+            program(12, &["pkg.j"]),
+            program(18, &["pkg.n"]),
+            program(18, &["pkg.o"]),
         ]
     );
 }
 
-/// `exec` and `compile`, the builtins', given code are kept as programs of the modules that it imports, as written; `exec` of a `compile` is read as the `compile`; code not worked out, or that imports by a relative name, which `exec` reads from its caller's package, is any string; `re.compile` and a file's own `compile` are other functions.
+/// Python's options are read as Python reads them: a group of letters as each letter, `-m` or `-c` with its module or its code written after it in the option, an item that is a name folded to its text, and the standard input or `--version` running no program that is read; an option that is not worked out leaves the program any string.
 ///
-/// Scenario: a file writes `exec("import pkg.a")`, `compile("from pkg import b", "<b>", "exec")`, `exec(compile("import pkg.c", "<c>", "exec"))`, `builtins.exec("import pkg.d")`, and in a function given `code`, `exec(code)`, `exec("from . import x")` and `re.compile("x")`; another file defines its own `compile` and calls `compile("import pkg.e")`.
+/// Scenario: a file binds `ISO = "-s"` and `FLAG = "-c"` and writes, one to a line from line 4, `[sys.executable, "-sm", "pkg.c"]`, `[sys.executable, "-mpkg.d"]`, `[sys.executable, "-scimport pkg.e"]`, `[sys.executable, ISO, "-c", "import pkg.f"]`, `[sys.executable, FLAG, "import pkg.g"]`, `[sys.executable, "-Wd", "-Xdev", "-c", "import pkg.h"]`, `[sys.executable, "-", "-c", "import pkg.i"]` and `[sys.executable, "--version", "-c", "import pkg.j"]`; and in a function given `option`, `[sys.executable, option, "import pkg.k"]` on line 13.
 ///
 /// Expected behavior:
-/// - the first file keeps, in order, `exec` of `pkg.a`, `compile` of `pkg.b`, the inner `compile` of `pkg.c`, `builtins.exec` of `pkg.d`, and `exec` of any string twice;
-/// - the second keeps nothing.
+/// - lines 4 to 9 are kept as programs, of `pkg.c.__main__`, `pkg.d.__main__`, `pkg.e`, `pkg.f`, `pkg.g` and `pkg.h`;
+/// - lines 10 and 11 are not kept;
+/// - line 13 is kept as a program of any string.
 #[test]
-fn exec_and_compile_given_code_keep_the_modules_that_it_imports() {
-    let source = "import builtins, re\nexec(\"import pkg.a\")\ncompile(\"from pkg import b\", \"<b>\", \"exec\")\nexec(compile(\"import pkg.c\", \"<c>\", \"exec\"))\nbuiltins.exec(\"import pkg.d\")\ndef run(code):\n    exec(code)\n    exec(\"from . import x\")\n    re.compile(\"x\")\n";
-    let own = "def compile(code):\n    pass\ncompile(\"import pkg.e\")\n";
+fn python_s_options_are_read_as_python_reads_them() {
+    let source = "import sys\nISO = \"-s\"\nFLAG = \"-c\"\n[sys.executable, \"-sm\", \"pkg.c\"]\n[sys.executable, \"-mpkg.d\"]\n[sys.executable, \"-scimport pkg.e\"]\n[sys.executable, ISO, \"-c\", \"import pkg.f\"]\n[sys.executable, FLAG, \"import pkg.g\"]\n[sys.executable, \"-Wd\", \"-Xdev\", \"-c\", \"import pkg.h\"]\n[sys.executable, \"-\", \"-c\", \"import pkg.i\"]\n[sys.executable, \"--version\", \"-c\", \"import pkg.j\"]\ndef run(option):\n    return [sys.executable, option, \"import pkg.k\"]\n";
 
     let facts = read(source);
-    let mine = read(own);
 
-    let any = any();
     assert_eq!(
         programs(&facts),
         [
-            (Callee::Program, Some("exec"), 2, &known(&["pkg.a"])),
-            (Callee::Program, Some("compile"), 3, &known(&["pkg.b"])),
-            (Callee::Program, Some("compile"), 4, &known(&["pkg.c"])),
-            (
-                Callee::Program,
-                Some("builtins.exec"),
+            program(4, &["pkg.c.__main__"]),
+            program(5, &["pkg.d.__main__"]),
+            program(6, &["pkg.e"]),
+            program(7, &["pkg.f"]),
+            program(8, &["pkg.g"]),
+            program(9, &["pkg.h"]),
+            (Callee::Program, 13, any()),
+        ]
+    );
+}
+
+/// A call that passes a program's arguments one by one, `asyncio.create_subprocess_exec`, `os.spawnl` or `os.execl` and their kin, or `pytester.run`, has its positional arguments read as a list of them is, a program's name after its path passed over; one that is not worked out leaves the program any string, and one named as another program is not read.
+///
+/// Scenario: in a function given `pytester` and `command`, a file calls on lines 3 to 8 `asyncio.create_subprocess_exec(sys.executable, "-c", "import pkg.a")`, `os.spawnl(os.P_WAIT, sys.executable, sys.executable, "-c", "import pkg.b")`, `os.execl(sys.executable, sys.executable, "-m", "pkg.c")`, `pytester.run(sys.executable, "-m", "pytest", "tests/test_x.py")`, `asyncio.create_subprocess_exec(*command)` and `asyncio.create_subprocess_exec("git", "status")`.
+///
+/// Expected behavior:
+/// - lines 3 to 5 are kept as programs of `pkg.a`, `pkg.b` and `pkg.c.__main__`;
+/// - line 6 as pytest of `tests/test_x.py`;
+/// - line 7 as a program of any string;
+/// - line 8 is not kept.
+#[test]
+fn a_call_that_passes_a_program_s_arguments_one_by_one_is_read_as_a_list_of_them() {
+    let source = "import asyncio, os, sys\nasync def run(pytester, command):\n    await asyncio.create_subprocess_exec(sys.executable, \"-c\", \"import pkg.a\")\n    os.spawnl(os.P_WAIT, sys.executable, sys.executable, \"-c\", \"import pkg.b\")\n    os.execl(sys.executable, sys.executable, \"-m\", \"pkg.c\")\n    pytester.run(sys.executable, \"-m\", \"pytest\", \"tests/test_x.py\")\n    await asyncio.create_subprocess_exec(*command)\n    await asyncio.create_subprocess_exec(\"git\", \"status\")\n";
+
+    let facts = read(source);
+
+    assert_eq!(
+        programs(&facts),
+        [
+            program(3, &["pkg.a"]),
+            program(4, &["pkg.b"]),
+            program(5, &["pkg.c.__main__"]),
+            (Callee::Pytest, 6, known(&["tests/test_x.py"])),
+            (Callee::Program, 7, any()),
+        ]
+    );
+}
+
+/// `-m` and a module is kept as a program of the module's `__main__`, which linking reads as the module where it is no package; `-m` and a module that is `pytest`, written or folded, as pytest run as a program, of each item after it that is no option, a test's node cut to its file, and `--doctest-modules`; and of any string where an item is not worked out or none but options is given.
+///
+/// Scenario: a file binds `PT = "pytest"` and `TARGETS = ("tests/b",)` and writes, one to a line from line 4, `[sys.executable, "-m", "pkg.tool", "--flag"]`, `[sys.executable, "-m", "pytest", "tests/unit/test_x.py::test_y", "-q", "-p", "no:cacheprovider", "tests/integration/", "testing"]`, `[sys.executable, "-m", PT, "--doctest-modules", "app/"]`, `[sys.executable, "-mpytest", "tests"]`, `[sys.executable, "-m", "pytest", "-q"]` and `[sys.executable, "-m", "pytest", *TARGETS]`.
+///
+/// Expected behavior:
+/// - line 4 is a program of `pkg.tool.__main__`;
+/// - line 5 is pytest of `no:cacheprovider`, `testing`, `tests/integration` and `tests/unit/test_x.py`; line 6 of `--doctest-modules` and `app`; line 7 of `tests`;
+/// - lines 8 and 9 are pytest of any string.
+#[test]
+fn python_m_keeps_the_module_s_main_and_a_child_pytest_its_items() {
+    let source = "import sys\nPT = \"pytest\"\nTARGETS = (\"tests/b\",)\n[sys.executable, \"-m\", \"pkg.tool\", \"--flag\"]\n[sys.executable, \"-m\", \"pytest\", \"tests/unit/test_x.py::test_y\", \"-q\", \"-p\", \"no:cacheprovider\", \"tests/integration/\", \"testing\"]\n[sys.executable, \"-m\", PT, \"--doctest-modules\", \"app/\"]\n[sys.executable, \"-mpytest\", \"tests\"]\n[sys.executable, \"-m\", \"pytest\", \"-q\"]\n[sys.executable, \"-m\", \"pytest\", *TARGETS]\n";
+
+    let facts = read(source);
+
+    let pytest = |line, items: &[&str]| (Callee::Pytest, line, known(items));
+    assert_eq!(
+        programs(&facts),
+        [
+            program(4, &["pkg.tool.__main__"]),
+            pytest(
                 5,
-                &known(&["pkg.d"])
+                &[
+                    "no:cacheprovider",
+                    "testing",
+                    "tests/integration",
+                    "tests/unit/test_x.py"
+                ]
             ),
-            (Callee::Program, Some("exec"), 7, &any),
-            (Callee::Program, Some("exec"), 8, &any),
+            pytest(6, &["--doctest-modules", "app"]),
+            pytest(7, &["tests"]),
+            (Callee::Pytest, 8, any()),
+            (Callee::Pytest, 9, any()),
         ]
     );
-    let none: [(Callee, Option<&str>, u32, &Values); 0] = [];
-    assert_eq!(programs(&mine), none);
 }

@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The code that a program runs: `exec`'s, the builtin's, of what
+//! `compile` is given where `exec` runs it, or a program's `-c`, read as
+//! the modules that it imports; `textwrap.dedent` of it folded first; and
+//! a program whose code is not worked out or loads by a name any string.
+
+use facts::{Call, Callee, Facts, Values};
+
+use crate::given::read;
+
+/// Returns any string, the value of a program that is not worked out.
+fn any() -> Values {
+    Values::Open {
+        prefix: String::new(),
+        suffix: String::new(),
+    }
+}
+
+/// Returns the known strings `strings`.
+fn known(strings: &[&str]) -> Values {
+    Values::Known(strings.iter().map(|text| (*text).to_owned()).collect())
+}
+
+/// Returns each call of `facts` as its callee, what is called, its line
+/// and its value, in the order of where they start.
+fn programs(facts: &Facts) -> Vec<(Callee, Option<String>, u32, Values)> {
+    facts
+        .calls
+        .iter()
+        .map(|call: &Call| {
+            let called = call.called.clone();
+            (
+                call.callee,
+                called,
+                call.place.line.get(),
+                call.value.clone(),
+            )
+        })
+        .collect()
+}
+
+/// `exec`, the builtin's, by its name alone where nothing binds it or `builtins` does, or after `builtins`, given code is kept as a program of the modules that it imports, the code that `compile` is given where `exec` runs what it compiles; `compile` alone runs nothing and is not kept; code not worked out, or that imports by a relative name, which `exec` reads from its caller's package, is any string; code that does not parse runs nothing; `exec` and `compile` imported from another module are other functions.
+///
+/// Scenario: a file writes `exec("import pkg.a")`, `compile("from pkg import b", "<b>", "exec")`, `exec(compile("import pkg.c", "<c>", "exec"))` and `builtins.exec("import pkg.d")` on lines 2 to 5, and in a function given `code`, `exec(code)`, `exec("from . import x")` and `exec("import (")` on lines 7 to 9; another imports `compile` from `re` and `exec` from `mylib` and calls `compile("import pkg.e")` and `exec("import pkg.f")`; a third imports `exec` from `builtins` and calls `exec("import pkg.g")`.
+///
+/// Expected behavior:
+/// - the first file keeps `exec` of `pkg.a`, of `pkg.c` and, as `builtins.exec`, of `pkg.d`; of any string on lines 7 and 8; and of no module on line 9;
+/// - the second keeps nothing;
+/// - the third keeps `exec` of `pkg.g`.
+#[test]
+fn exec_given_code_keeps_the_modules_that_it_imports_and_compile_alone_runs_nothing() {
+    let source = "import builtins\nexec(\"import pkg.a\")\ncompile(\"from pkg import b\", \"<b>\", \"exec\")\nexec(compile(\"import pkg.c\", \"<c>\", \"exec\"))\nbuiltins.exec(\"import pkg.d\")\ndef run(code):\n    exec(code)\n    exec(\"from . import x\")\n    exec(\"import (\")\n";
+    let other = "from re import compile\nfrom mylib import exec\ncompile(\"import pkg.e\")\nexec(\"import pkg.f\")\n";
+    let builtin = "from builtins import exec\nexec(\"import pkg.g\")\n";
+
+    let facts = read(source);
+    let others = read(other);
+    let builtins = read(builtin);
+
+    let exec = |line, value: Values| (Callee::Program, Some("exec".to_owned()), line, value);
+    assert_eq!(
+        programs(&facts),
+        [
+            exec(2, known(&["pkg.a"])),
+            exec(4, known(&["pkg.c"])),
+            (
+                Callee::Program,
+                Some("builtins.exec".to_owned()),
+                5,
+                known(&["pkg.d"])
+            ),
+            exec(7, any()),
+            exec(8, any()),
+            exec(9, known(&[])),
+        ]
+    );
+    let none: [(Callee, Option<String>, u32, Values); 0] = [];
+    assert_eq!(programs(&others), none);
+    assert_eq!(programs(&builtins), [exec(2, known(&["pkg.g"]))]);
+}
+
+/// A program whose code is not worked out, or that loads a module by its name otherwise than by an import statement or runs a program of its own, is any string, which linking reads as unresolved; code that does not parse runs nothing.
+///
+/// Scenario: in a function given `code`, a file writes on lines 3 to 7 `[sys.executable, "-c", code]`, `[sys.executable, "-c", "import ("]`, `[sys.executable, "-c", "import importlib; importlib.import_module('pkg.a')"]`, `[sys.executable, "-c", textwrap.dedent(code)]` and `[sys.executable, "-c", "import subprocess, sys; subprocess.run([sys.executable, '-c', 'import pkg.b'])"]`.
+///
+/// Expected behavior:
+/// - line 4 is kept as a program of no module;
+/// - lines 3, 5, 6 and 7 as programs of any string.
+#[test]
+fn a_program_whose_code_is_not_worked_out_or_loads_by_name_is_any_string() {
+    let source = "import importlib, sys, textwrap\ndef run(code):\n    [sys.executable, \"-c\", code]\n    [sys.executable, \"-c\", \"import (\"]\n    [sys.executable, \"-c\", \"import importlib; importlib.import_module('pkg.a')\"]\n    [sys.executable, \"-c\", textwrap.dedent(code)]\n    [sys.executable, \"-c\", \"import subprocess, sys; subprocess.run([sys.executable, '-c', 'import pkg.b'])\"]\n";
+
+    let facts = read(source);
+
+    let program = |line, value| (Callee::Program, None, line, value);
+    assert_eq!(
+        programs(&facts),
+        [
+            program(3, any()),
+            program(4, known(&[])),
+            program(5, any()),
+            program(6, any()),
+            program(7, any()),
+        ]
+    );
+}
+
+/// `textwrap.dedent` of a known string, or `dedent` that the file imports from `textwrap`, is folded to each text that the string may be with the margin that its lines share taken off, so that a program's indented code is read as Python reads it; a function of another module's is not.
+///
+/// Scenario: a file binds `ONE` to `textwrap.dedent` of code indented by four spaces that imports `pkg.a` and `from pkg import b`, and `TWO` to `dedent`, imported from `textwrap`, of code indented by eight that imports `pkg.c` and, under an `if`, `pkg.d`, with a blank line between; then writes `[sys.executable, "-c", ONE]`, `[sys.executable, "-c", TWO]` and `[sys.executable, "-c", other("    import pkg.e")]` on lines 14 to 16, `other` the `dedent` of `mylib`.
+///
+/// Expected behavior:
+/// - line 14 is kept as a program of `pkg.a` and `pkg.b`, line 15 of `pkg.c` and `pkg.d`;
+/// - line 16 as a program of any string.
+#[test]
+fn dedent_of_a_known_string_is_read_without_the_margin_that_its_lines_share() {
+    let source = "import sys, textwrap\nfrom textwrap import dedent\nfrom mylib import dedent as other\nONE = textwrap.dedent(\"\"\"\n    import pkg.a\n    from pkg import b\n\"\"\")\nTWO = dedent(\"\"\"\n        import pkg.c\n\n        if True:\n            import pkg.d\n\"\"\")\n[sys.executable, \"-c\", ONE]\n[sys.executable, \"-c\", TWO]\n[sys.executable, \"-c\", other(\"    import pkg.e\")]\n";
+
+    let facts = read(source);
+
+    let program = |line, value| (Callee::Program, None, line, value);
+    assert_eq!(
+        programs(&facts),
+        [
+            program(14, known(&["pkg.a", "pkg.b"])),
+            program(15, known(&["pkg.c", "pkg.d"])),
+            program(16, any()),
+        ]
+    );
+}
