@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use graph::Snapshot;
-use ports::{Caches, Changes, Parser, Projects, Tree, WorkingTrees};
+use ports::{Caches, Changes, Parser, Projects, ReadThrough, Tree, WorkingTrees};
 
 use super::building::Building;
 use crate::build::{self, Linked, Said};
@@ -14,6 +14,9 @@ use crate::build::{self, Linked, Said};
 thread_local! {
     /// How many heads this thread's runs wrote from their base.
     static WRITTEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The bytes of the last head that this thread's runs wrote from its
+    /// base, and of the last graph that they linked whole.
+    static SEEN: std::cell::RefCell<[Vec<u8>; 2]> = const { std::cell::RefCell::new([Vec::new(), Vec::new()]) };
 }
 
 /// Returns how many heads this thread's runs wrote from their base, and
@@ -21,6 +24,28 @@ thread_local! {
 #[cfg(test)]
 pub(crate) fn written_heads() -> usize {
     WRITTEN.with(std::cell::Cell::take)
+}
+
+/// Returns the bytes of the last head that this thread's runs wrote from
+/// its base, and of the last graph that they linked whole, and forgets
+/// them.
+#[cfg(test)]
+pub(crate) fn seen_heads() -> [Vec<u8>; 2] {
+    SEEN.with(std::cell::RefCell::take)
+}
+
+/// Keeps `bytes` as those of the last head that this thread's runs wrote
+/// from its base.
+#[cfg(test)]
+fn saw_written(bytes: &[u8]) {
+    SEEN.with(|seen| seen.borrow_mut()[0] = bytes.to_vec());
+}
+
+/// Keeps `bytes` as those of the last graph that this thread's runs
+/// linked whole.
+#[cfg(test)]
+pub(super) fn saw_linked(bytes: &[u8]) {
+    SEEN.with(|seen| seen.borrow_mut()[1] = bytes.to_vec());
 }
 
 /// How the engine has the head of a range, and how many heads it had each
@@ -58,9 +83,10 @@ impl<W, P, J, C, R> Building<W, P, J, C, R> {
     /// Returns how many heads of ranges the engine had each way so far, by
     /// its word: `written` from the base, `taken` where a graph was kept,
     /// `linked whole` where the engine links every head whole, `not one
-    /// base` for the working tree or several merge bases, and else why the
+    /// base` for the working tree or several merge bases, `change unread`
+    /// where the change from the base could not be read, and else why the
     /// base's layer did not answer the change (`no layer`, `links`,
-    /// `projects`, `roots`, `rules`, `unread`, `refused`).
+    /// `projects`, `roots`, `unread`, `refused`).
     #[must_use]
     pub fn heads_had(&self) -> BTreeMap<&'static str, usize> {
         self.heads.had.lock().map_or_default(|had| had.clone())
@@ -87,23 +113,26 @@ where
     J: Projects,
     C: Caches,
 {
-    /// Returns the head `tree`, listed as `listed`, written from `base` and
-    /// the change from it, its files read through `cache`, under the roots
-    /// `given`; none where the base's layer of names does not answer the
-    /// change. Counts the head as it was had.
+    /// Returns the head `tree`, listed as `listed` through `through`,
+    /// written from `base` and the change from it, its files read through
+    /// `cache`, under the roots `given`; none where the base's layer of
+    /// names does not answer the change. Counts the head as it was had.
     pub(super) fn written_from<T: Tree + Sync>(
         &self,
-        tree: &T,
-        (listed, (base, changes)): (&build::Listed<'_>, (&build::Base<'_>, &Changes)),
+        (tree, listed, through): (&T, &build::Listed<'_>, &ReadThrough<'_>),
+        (base, changes): (&build::Base<'_>, &Changes),
         cache: Option<&C::Cache>,
         given: &[String],
     ) -> Option<(Snapshot, Said, Linked)> {
         let outside = self.outside();
         let reading = (&outside.parser, cache, outside.threads);
-        match build::overlaid((tree, listed), base, changes, reading, given) {
+        let heads = (tree, listed, through);
+        match build::overlaid(heads, base, changes, reading, (&outside.projects, given)) {
             Ok(head) => {
                 #[cfg(test)]
                 WRITTEN.with(|written| written.set(written.get() + 1));
+                #[cfg(test)]
+                saw_written(head.0.as_bytes());
                 self.had("written");
                 Some(head)
             }

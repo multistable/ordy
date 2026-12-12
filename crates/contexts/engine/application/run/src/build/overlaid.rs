@@ -15,12 +15,13 @@ use graph::{
     Graph, Head, NameLayer, PathChange, Relinked, Relinking, Rows, Snapshot, UnresolvedCall,
     basedirs, extends_its_path, head_overlay, kind, may_move,
 };
-use ports::{Cache, Changes, Parser, Tree, TreePath};
+use ports::{Cache, Changes, Parser, Projects, ReadThrough, Tree, TreePath};
 
 use super::facts::{Read, ahead};
 use super::kept::{LAZY, Layer};
 use super::link::{Linked, roots_found};
-use super::listed::{Listed, Said};
+use super::listed::{Listed, Said, Wanted, beside};
+use super::read::Stated;
 use super::threads::Threads;
 
 /// How the head's files are read: by a parser, from a cache where one is
@@ -28,8 +29,7 @@ use super::threads::Threads;
 type Reading<'r, P, C> = (&'r P, Option<&'r C>, Threads);
 
 /// What a head is written from: its base's graph, what the base's codebase
-/// says beside it and what linking found of it, and the base's own ignore
-/// rules, as its tree reads them.
+/// says beside it and what linking found of it.
 pub(crate) struct Base<'b> {
     /// The base's graph.
     pub(crate) snapshot: &'b Snapshot,
@@ -37,8 +37,6 @@ pub(crate) struct Base<'b> {
     pub(crate) said: &'b Said,
     /// What linking found of the base, its layer of names among it.
     pub(crate) linked: &'b Linked,
-    /// The base's ignore rules, as its tree reads them.
-    pub(crate) rules: Vec<u8>,
 }
 
 /// Why a head is linked whole rather than written from its base: each a
@@ -50,12 +48,12 @@ pub(crate) enum Whole {
     /// The change adds, removes or changes a link, or a file that a path
     /// through a link reads, on either side.
     Links,
-    /// A project's file was added, removed or changed.
+    /// A project's file was added, removed or changed, or what one states
+    /// differs from the base's, as the head's standing paths and what
+    /// stands beside it read it.
     Projects,
     /// The roots found of the head are not the base's.
     Roots,
-    /// The repository's own ignore rules are not the base's.
-    Rules,
     /// The bytes of a file that the head is written from could not be read.
     Unread,
     /// Relinking or the overlay refused, or the rounds came to no end.
@@ -71,7 +69,6 @@ impl Whole {
             Self::Links => "links",
             Self::Projects => "projects",
             Self::Roots => "roots",
-            Self::Rules => "rules",
             Self::Unread => "unread",
             Self::Refused => "refused",
         }
@@ -79,20 +76,21 @@ impl Whole {
 }
 
 /// Returns the head's graph written from `base`: the head the tree `tree`,
-/// listed as `listed`, the change from the base `changes`, its files read
-/// by `parser`, from `cache` where it keeps them, on `threads`, under the
-/// roots `given`; with what its codebase says beside its facts and what
-/// linking found of it.
+/// listed as `listed` through `through`, the change from the base
+/// `changes`, its files read by `parser`, from `cache` where it keeps them,
+/// on `threads`, its projects' files by `projects`, under the roots
+/// `given`; with what its codebase says beside its facts and what linking
+/// found of it.
 ///
 /// # Errors
 ///
 /// [`Whole`], why the head is linked whole instead.
 pub(crate) fn overlaid<T: Tree + Sync>(
-    (tree, listed): (&T, &Listed<'_>),
+    (tree, listed, through): (&T, &Listed<'_>, &ReadThrough<'_>),
     base: &Base<'_>,
     changes: &Changes,
     (parser, cache, threads): (&(impl Parser + Sync), Option<&impl Cache>, Threads),
-    given: &[String],
+    (projects, given): (&impl Projects, &[String]),
 ) -> Result<(Snapshot, Said, Linked), Whole> {
     let graph: Graph<'_, Head> = Graph::of(base.snapshot);
     let bytes_of = listed.bytes_of();
@@ -105,11 +103,10 @@ pub(crate) fn overlaid<T: Tree + Sync>(
         .collect();
     let base_paths: Vec<&str> = graph.files().filter_map(|file| graph.path(file)).collect();
     let (asks, extending) = base.linked.layer.read(&base_paths).ok_or(Whole::NoLayer)?;
-    if projects_moved(listed, base.said, changes) {
+    if projects_moved(listed, base.said, changes)
+        || projects_read((tree, listed, through), projects)? != base.said.projects
+    {
         return Err(Whole::Projects);
-    }
-    if tree.rules_read() != base.rules {
-        return Err(Whole::Rules);
     }
     let head_paths: Vec<&str> = bytes_of.iter().map(|(path, _)| path.as_str()).collect();
     let found = roots_found(&head_paths, &base.said.projects, given).map_err(|_| Whole::Roots)?;
@@ -162,8 +159,7 @@ pub(crate) fn overlaid<T: Tree + Sync>(
     )?;
     let table = relinking.table();
     let removed: BTreeSet<&str> = before.difference(&after).copied().collect();
-    let overlay = head_overlay(&graph, (&rows, &removed), &table).map_err(|_| Whole::Refused)?;
-    let snapshot = graph.overlaid(&overlay).map_err(|_| Whole::Refused)?;
+    let snapshot = written(&graph, (&rows, &removed), &table)?;
     let said = said_of(listed, base.said, (&removed, &edited), (&read, &rows));
     let linked = Linked {
         found,
@@ -172,6 +168,69 @@ pub(crate) fn overlaid<T: Tree + Sync>(
         layer: Layer::default(),
     };
     Ok((snapshot, said, linked))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Whether this thread's overlays are refused, as a test asks.
+    static REFUSING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Returns what `run` gives with this thread's overlays refused: a test's
+/// way to a written head that the overlay refuses, which no change of a
+/// codebase linked as this build links it reaches.
+#[cfg(test)]
+pub(crate) fn refusing_overlays<T>(run: impl FnOnce() -> T) -> T {
+    REFUSING.with(|refused| refused.set(true));
+    let ran = run();
+    REFUSING.with(|refused| refused.set(false));
+    ran
+}
+
+/// Returns the head written over `graph`, the base's, with each file of
+/// `rows` relinked, each of `removed` removed and the names of `table`.
+///
+/// # Errors
+///
+/// [`Whole::Refused`], where the overlay refuses.
+fn written(
+    graph: &Graph<'_, Head>,
+    (rows, removed): (&BTreeMap<String, Rows>, &BTreeSet<&str>),
+    table: &BTreeMap<String, graph::Gives>,
+) -> Result<Snapshot, Whole> {
+    #[cfg(test)]
+    if REFUSING.with(std::cell::Cell::get) {
+        return Err(Whole::Refused);
+    }
+    let overlay = head_overlay(graph, (rows, removed), table).map_err(|_| Whole::Refused)?;
+    graph.overlaid(&overlay).map_err(|_| Whole::Refused)
+}
+
+/// Returns what each project's file of the head `tree`, listed as `listed`
+/// through `through`, states, read by `projects` with the head's standing
+/// paths and what stands beside it, as the build reads it.
+///
+/// # Errors
+///
+/// [`Whole::Unread`], where a project's file cannot be read.
+fn projects_read(
+    (tree, listed, through): (&impl Tree, &Listed<'_>, &ReadThrough<'_>),
+    projects: &impl Projects,
+) -> Result<Vec<Stated>, Whole> {
+    let mut stated = Vec::new();
+    for wanted in &listed.wanted {
+        if let Wanted::Project { folder, file, path } = wanted {
+            let bytes = tree.bytes(path).map_err(|_| Whole::Unread)?;
+            let beside = beside(through, folder);
+            let reading = projects.reading(folder, &bytes, &listed.standing, &beside);
+            stated.push(Stated {
+                folder: folder.clone(),
+                file: file.clone(),
+                reading,
+            });
+        }
+    }
+    Ok(stated)
 }
 
 /// Returns whether a project's file moved between the base, whose

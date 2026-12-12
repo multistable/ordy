@@ -24,6 +24,6 @@ pub use crate::question::Unanswered;
 pub use asked::Asked;
 pub use building::{Building, NoRecordings, Outside};
 #[cfg(test)]
-pub(crate) use heads::written_heads;
+pub(crate) use heads::{seen_heads, written_heads};
 pub use memory::InMemory;
 pub use port::Engine;

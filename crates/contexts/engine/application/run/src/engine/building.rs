@@ -308,7 +308,8 @@ where
         let cache = place.as_ref().and_then(|place| self.cache_of(tree, place));
         let (parser, projects) = (&outside.parser, &outside.projects);
         if let Some(from_base) = from_base {
-            let written = self.written_from(tree, (&listed, from_base), cache.as_ref(), given);
+            let head = (tree, &listed, through);
+            let written = self.written_from(head, from_base, cache.as_ref(), given);
             if let Some(head) = written {
                 // What the write did changes no answer; a head written so is never kept.
                 let _ = cache.map(Cache::write);
@@ -328,6 +329,8 @@ where
         // What the write did, written, unchanged or not written and why, is the run's record's, which no command writes yet: the answer is the same whatever it did. It is written before linking, so that the cache's bytes are let go before linking's peak.
         let _ = cache.map(Cache::write);
         let (snapshot, said, linked) = frozen(folder, &read, given, &|path| tree.ignored(path))?;
+        #[cfg(test)]
+        super::heads::saw_linked(snapshot.as_bytes());
         if let Some(here) = &here {
             // What the write did changes no answer, as for the cache of the facts.
             let built = (

@@ -12,7 +12,9 @@
 //! each range, its two commits, whether the two answers are the same bytes,
 //! the status of the first and the wall time of each, then a line of the ranges, the differences
 //! and how the first engine had each head; and exits 1 where any answer
-//! differs, and 2 where its words or its file do not read. It is a program
+//! differs, or where ranges were given and no head was written from its
+//! base, so that answers alike because both engines linked every head
+//! whole pass for nothing; and 2 where its words or its file do not read. It is a program
 //! of the tree's own, for its history's figures, and no part of `ordy`.
 
 use std::io::Write as _;
@@ -127,8 +129,9 @@ fn main() -> ExitCode {
         let _ = writeln!(stderr, "history: a range is no head and base");
         return ExitCode::from(2);
     };
-    let had: Vec<String> = writing
-        .heads_had()
+    let heads = writing.heads_had();
+    let written = heads.get("written").copied().unwrap_or_default();
+    let had: Vec<String> = heads
         .into_iter()
         .map(|(word, heads)| format!("\"{word}\":{heads}"))
         .collect();
@@ -138,6 +141,10 @@ fn main() -> ExitCode {
     ));
     let mut stdout = std::io::stdout().lock();
     let _ = stdout.write_all(format!("{}\n", lines.join("\n")).as_bytes());
+    if count > 0 && written == 0 {
+        let _ = writeln!(stderr, "history: no head was written from its base");
+        return ExitCode::from(1);
+    }
     if differing == 0 {
         ExitCode::SUCCESS
     } else {

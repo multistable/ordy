@@ -30,6 +30,8 @@ pub(crate) use kept::Context;
 pub(crate) use kept::{Here, Layer, context, keep, taken};
 pub(crate) use link::{IgnoredAt, Linked, linked, roots_found};
 pub(crate) use listed::{Listed, Said, listed};
+#[cfg(test)]
+pub(crate) use overlaid::refusing_overlays;
 pub(crate) use overlaid::{Base, overlaid};
 pub(crate) use profiled::profiled;
 #[cfg(test)]

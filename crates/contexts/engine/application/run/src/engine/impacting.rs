@@ -85,7 +85,17 @@ where
                     .map_err(unbuilt(Side::Base))?;
                 Ok((at_base, built))
             })
-            .collect::<Result<Vec<_>, Unresolved>>()?;
+            .collect::<Result<Vec<_>, Unresolved>>();
+        let bases = match bases {
+            Ok(bases) => bases,
+            Err(base) => {
+                // The head's graph is refused before a base's tree or graph (1.4 of `docs/spec/impact.md`).
+                let roots = asked.roots();
+                self.built_through(folder, tree, (&entries, &listed), roots)
+                    .map_err(unbuilt(Side::Head))?;
+                return Err(base.into());
+            }
+        };
         let (snapshot, said, _) = self
             .head_of(folder, tree, (&entries, &listed), asked, &bases)
             .map_err(unbuilt(Side::Head))?;
@@ -157,13 +167,13 @@ where
             return self.built_through(folder, tree, (entries, through), roots);
         };
         let Ok(changes) = tree.changed_since(at_base) else {
+            self.had("change unread");
             return self.built_through(folder, tree, (entries, through), roots);
         };
         let base = build::Base {
             snapshot,
             said,
             linked,
-            rules: at_base.rules_read(),
         };
         self.built_or_written(
             folder,
