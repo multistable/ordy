@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["ordy check", "ordy profile", "ordy impact", "ordy why", "ordy reach", "ordy dependents"]
+text = "Fewer calls leave their file one that may load any file: an item looked up in a mapping that the module binds once to a dict written in place, and whose name the file writes in no other role and changes nowhere, `M[key]`, `M.get(key, default)` or an element of a tuple value, is each value. A file that reads any `__dict__`, or any attribute of a module that `sys.modules` gives, now has its module's names read as any string, since either may bind them."

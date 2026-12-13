@@ -77,6 +77,8 @@ pub(super) struct Gather<'a> {
     /// The names, as written in the scope at their index, whose items or
     /// attributes are set or deleted.
     pub(super) changed: HashSet<(usize, &'a str)>,
+    /// The names written in another role than a name's (`Scopes`).
+    pub(super) attributes: HashSet<Name<'a>>,
     /// What lets the file bind names where the text does not say.
     pub(super) writes: Writes<'a>,
     /// The steps that wait, of the expressions being gone through.
@@ -95,6 +97,7 @@ impl<'a> Gather<'a> {
             argvs: Vec::new(),
             reads: HashMap::new(),
             changed: HashSet::new(),
+            attributes: HashSet::new(),
             writes: Writes::default(),
             steps: Vec::new(),
         };
@@ -114,6 +117,7 @@ impl<'a> Gather<'a> {
             bindings,
             unseen,
             touched: HashSet::new(),
+            attributes: self.attributes,
         };
         // A name declared `nonlocal` lands in the nearest function around
         // that binds it itself, as Python finds it once every binding is
@@ -316,11 +320,17 @@ impl<'a> Gather<'a> {
     }
 
     /// Goes through an assignment: each name that it assigns is a plain
-    /// assignment of its value.
+    /// assignment of its value, and, where it has more than one target,
+    /// one that may change through another, as `M = N = {}` and then
+    /// `N["k"] = v` change `M`.
     fn assigned(&mut self, assign: &'a StmtAssign, scope: usize) {
         self.expression(&assign.value, scope);
+        let aliased = assign.targets.len() > 1;
         for target in &assign.targets {
             if let Expr::Name(name) = target {
+                if aliased {
+                    self.changed.insert((scope, name.id.as_str()));
+                }
                 self.bind(scope, name.id.as_str(), How::Plain(&assign.value));
             } else {
                 self.target(target, scope);
@@ -417,6 +427,7 @@ impl<'a> Gather<'a> {
         }
         for alias in &import.names {
             let name = alias.name.id.as_str();
+            self.attributes.insert(Cow::Borrowed(name));
             if name == "*" {
                 self.writes.may(Unseen::Namespaces);
             } else if !name.is_empty() {

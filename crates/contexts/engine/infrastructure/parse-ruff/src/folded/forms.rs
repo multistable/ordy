@@ -52,6 +52,7 @@ use super::scopes::{Name, Scopes};
 mod argv;
 mod dedent;
 mod joins;
+mod looked;
 mod modules;
 mod names;
 mod spent;
@@ -210,6 +211,9 @@ impl<'a, 's> Folder<'a, 's> {
             }
             Expr::Name(name) => self.name(name.id.as_str(), scope, depth),
             Expr::Attribute(attribute) => self.attribute(attribute, scope, depth),
+            Expr::Subscript(item) => self
+                .looked_up(item, scope)
+                .unwrap_or_else(Folding::anything),
             Expr::BoolOp(_)
             | Expr::Named(_)
             | Expr::UnaryOp(_)
@@ -227,7 +231,6 @@ impl<'a, 's> Folder<'a, 's> {
             | Expr::TString(_)
             | Expr::BytesLiteral(_)
             | Expr::EllipsisLiteral(_)
-            | Expr::Subscript(_)
             | Expr::Starred(_)
             | Expr::List(_)
             | Expr::Tuple(_)
@@ -367,7 +370,8 @@ impl<'a, 's> Folder<'a, 's> {
                 [_, ..] => Folding::any_string(),
             };
         }
-        Folding::anything()
+        self.got_value(call, scope)
+            .unwrap_or_else(Folding::anything)
     }
 
     /// Returns the prefix of the names that a call listing the modules of

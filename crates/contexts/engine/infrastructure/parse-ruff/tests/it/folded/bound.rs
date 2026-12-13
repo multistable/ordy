@@ -2,7 +2,8 @@
 //! A function that loads modules, called by its name alone: the library's
 //! where the file imports the name, from whatever module, through `global`
 //! and `nonlocal` too, or binds it nowhere, and another function where the
-//! file defines it itself (2.83).
+//! file defines it itself (2.83); and an argument that is an item looked up
+//! in a mapping that the module binds once (2.69).
 
 use facts::{Callee, Facts, Values};
 
@@ -146,4 +147,198 @@ fn a_name_declared_nonlocal_is_bound_only_where_it_lands() {
             &known(&["a_mod"])
         )]
     );
+}
+
+/// An item looked up in a mapping that the module binds once, at its top, to a dict written in place, and that the file changes nowhere, reads as each of its values, `.get`'s default too, and an element at a place of each value that is a tuple with no starred element up to it; a mapping that the file changes, a value that is no string, and a tuple with a starred element up to the place, are not worked out. `CPython` 3.15.2 loads the one value looked up: `pkg.row_d` for `SPREAD["a"][1]`, whose star holds nothing.
+///
+/// Scenario: a file binds `HOMES = {"deal": "pkg.deal", "lead": "pkg.lead"}`, `ROWS` to two tuples whose first elements are `"pkg.row_a"` and `"pkg.row_b"` and second `"pkg.alt_a"` and `"pkg.alt_b"`, `SPREAD` to one tuple `(*PREFIX, "pkg.row_c", "pkg.row_d")`, `STORED` and then `STORED["y"] = "pkg.y"`, `GROWN` and then `GROWN.update(w="pkg.w")`, and `MIXED`, one of whose values is `2`; in a function given `kind` it calls `importlib.import_module` given `HOMES[kind]`, `HOMES.get(kind, "pkg.default")`, `HOMES.get(kind)`, `ROWS[kind][0]`, `ROWS[kind][1]`, `ROWS.get(kind, ("pkg.none", "", False))[0]`, `SPREAD[kind][1]`, `STORED[kind]`, `GROWN[kind]`, `MIXED[kind]`, and `home` bound to `HOMES[kind]`.
+///
+/// Expected behavior:
+/// - `HOMES[kind]`, `HOMES.get(kind)` and `home` are each `pkg.deal` and `pkg.lead`, the default `pkg.default` with them;
+/// - `ROWS[kind][0]` is `pkg.row_a` and `pkg.row_b`, the default's `pkg.none` with them, and `ROWS[kind][1]` is `pkg.alt_a` and `pkg.alt_b`;
+/// - `SPREAD`'s, `STORED`'s, `GROWN`'s and `MIXED`'s are any string.
+#[test]
+fn an_item_of_a_mapping_that_the_file_changes_nowhere_is_each_of_its_values() {
+    let source = "import importlib\nfrom unittest.mock import patch\nHOMES = {\"deal\": \"pkg.deal\", \"lead\": \"pkg.lead\"}\nROWS = {\"a\": (\"pkg.row_a\", \"pkg.alt_a\", False), \"b\": (\"pkg.row_b\", \"pkg.alt_b\", True)}\nPREFIX = ()\nSPREAD = {\"a\": (*PREFIX, \"pkg.row_c\", \"pkg.row_d\")}\nSTORED = {\"x\": \"pkg.x\"}\nSTORED[\"y\"] = \"pkg.y\"\nGROWN = {\"z\": \"pkg.z\"}\nGROWN.update(w=\"pkg.w\")\nMIXED = {\"m\": \"pkg.m\", \"n\": 2}\ndef load(kind):\n    importlib.import_module(HOMES[kind])\n    importlib.import_module(HOMES.get(kind, \"pkg.default\"))\n    importlib.import_module(HOMES.get(kind))\n    importlib.import_module(ROWS[kind][0])\n    importlib.import_module(ROWS[kind][1])\n    importlib.import_module(ROWS.get(kind, (\"pkg.none\", \"\", False))[0])\n    importlib.import_module(SPREAD[kind][1])\n    importlib.import_module(STORED[kind])\n    importlib.import_module(GROWN[kind])\n    importlib.import_module(MIXED[kind])\n    home = HOMES[kind]\n    importlib.import_module(home)\n";
+
+    let facts = read(source);
+
+    let values: Vec<&Values> = calls(&facts)
+        .into_iter()
+        .map(|(_, _, value)| value)
+        .collect();
+    assert_eq!(
+        values,
+        [
+            &known(&["pkg.deal", "pkg.lead"]),
+            &known(&["pkg.deal", "pkg.default", "pkg.lead"]),
+            &known(&["pkg.deal", "pkg.lead"]),
+            &known(&["pkg.row_a", "pkg.row_b"]),
+            &known(&["pkg.alt_a", "pkg.alt_b"]),
+            &known(&["pkg.none", "pkg.row_a", "pkg.row_b"]),
+            &any(),
+            &any(),
+            &any(),
+            &any(),
+            &known(&["pkg.deal", "pkg.lead"]),
+        ]
+    );
+}
+
+/// The files of [`a_mapping_that_another_name_or_object_may_change_is_not_read`], each by a name, that change the mapping that they look up, or look it up by a starred `.get`.
+const CHANGED: [(&str, &str); 17] = [
+    (
+        "chained",
+        "import importlib\nM = N = {\"a\": \"pkg.a\"}\nN[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(M[kind])\n",
+    ),
+    (
+        "held",
+        "import importlib\nM = holder.table = {\"a\": \"pkg.a\"}\nholder.table[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(M[kind])\n",
+    ),
+    (
+        "imported",
+        "import importlib\nimport pkg.alias as me\nM = {\"a\": \"pkg.a\"}\nme.M[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(M[kind])\n",
+    ),
+    (
+        "own",
+        "import importlib, sys\nX = \"pkg.x\"\nM = {\"a\": \"pkg.a\"}\nsys.modules[__name__].M[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(M[kind])\n    importlib.import_module(X)\n",
+    ),
+    (
+        "starred",
+        "import importlib\nY = {\"a\": \"pkg.a\"}\nARGS = (\"zz\", \"pkg.default\")\nimportlib.import_module(Y.get(*ARGS))\n",
+    ),
+    (
+        "self_update",
+        "import importlib\nimport pkg.own as me\nM = {\"a\": \"pkg.a\"}\nme.M.update({\"b\": \"pkg.b\"})\ndef load(kind):\n    return importlib.import_module(M[kind])\n",
+    ),
+    (
+        "self_ior",
+        "import importlib\nimport pkg.own as me\nM = {\"a\": \"pkg.a\"}\nme.M |= {\"b\": \"pkg.b\"}\ndef load(kind):\n    return importlib.import_module(M[kind])\n",
+    ),
+    (
+        "self_rebind",
+        "import importlib\nimport pkg.own as me\nM = {\"a\": \"pkg.a\"}\nme.M = {\"a\": \"pkg.a\", \"b\": \"pkg.b\"}\ndef load(kind):\n    return importlib.import_module(M[kind])\n",
+    ),
+    (
+        "getattr_self",
+        "import importlib\nimport pkg.own as me\nM = {\"a\": \"pkg.a\"}\ngetattr(me, \"M\")[\"b\"] = \"pkg.b\"\ndef load(kind):\n    return importlib.import_module(M[kind])\n",
+    ),
+    (
+        "self_dict",
+        "import importlib\nimport pkg.own as me\nM = {\"a\": \"pkg.a\"}\nme.__dict__[\"M\"][\"b\"] = \"pkg.b\"\ndef load(kind):\n    return importlib.import_module(M[kind])\n",
+    ),
+    (
+        "self_passed",
+        "import importlib\nimport pkg.own as me\nM = {\"a\": \"pkg.a\"}\ndef grow(table):\n    table[\"b\"] = \"pkg.b\"\ngrow(me.M)\ndef load(kind):\n    return importlib.import_module(M[kind])\n",
+    ),
+    (
+        "from_self",
+        "import importlib\nM = {\"a\": \"pkg.a\"}\nfrom pkg.own import M as N\nN[\"b\"] = \"pkg.b\"\ndef load(kind):\n    return importlib.import_module(M[kind])\n",
+    ),
+    (
+        "self_from_relative",
+        "import importlib\nM = {\"a\": \"pkg.a\"}\nfrom .own import M as N\nN[\"b\"] = \"pkg.b\"\ndef load(kind):\n    return importlib.import_module(M[kind])\n",
+    ),
+    (
+        "sysmod_update",
+        "import importlib, sys\nX = \"pkg.x\"\nM = {\"a\": \"pkg.a\"}\nsys.modules[__name__].M.update(b=\"pkg.b\")\ndef load(kind):\n    importlib.import_module(X)\n    return importlib.import_module(M[kind])\n",
+    ),
+    (
+        "sysmod_setdefault",
+        "import importlib, sys\nX = \"pkg.x\"\nM = {\"a\": \"pkg.a\"}\nsys.modules[__name__].M.setdefault(\"b\", \"pkg.b\")\ndef load(kind):\n    importlib.import_module(X)\n    return importlib.import_module(M[kind])\n",
+    ),
+    (
+        "sysmod_alias_read",
+        "import importlib, sys\nX = \"pkg.x\"\nM = {\"a\": \"pkg.a\"}\nN = sys.modules[__name__].M\nN[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(X)\n    return importlib.import_module(M[kind])\n",
+    ),
+    (
+        "mangled",
+        "import importlib\nimport pkg.own as me\n_C__M = {\"a\": \"pkg.a\"}\nclass C:\n    me.__M[\"b\"] = \"pkg.b\"\ndef load(kind):\n    return importlib.import_module(_C__M[kind])\n",
+    ),
+];
+
+/// A mapping that the file may change otherwise than through its own name's reads is not read: a name assigned with another, `M = N = {...}`; a name that the file writes in another role than its binding and the reads of it, as an attribute of any object, as a class's private name renames it, as the literal name given to a bare `getattr` and its kin, or as a name that a `from` import takes, through which the module itself may change it; and `.get` given a starred argument, which may hold the default. Any attribute of the module that `sys.modules` gives, and any `__dict__`, may bind every name of the module. `CPython` 3.15.2 loads `pkg.b` in each file that changes the mapping, and `pkg.default` for the starred `.get`.
+///
+/// Scenario: files that call `importlib.import_module(M[kind])` where `M = N = {"a": "pkg.a"}` and then `N["b"] = "pkg.b"`, or `M = holder.table = {...}` and then `holder.table["b"] = "pkg.b"`; where `import pkg.alias as me` and then `me.M["b"] = "pkg.b"`; where `sys.modules[__name__].M["b"] = "pkg.b"`, beside `import_module(X)` of `X = "pkg.x"`; a file that calls `import_module(Y.get(*ARGS))`; and the files that import their own module `pkg.own` as `me` and then call `me.M.update(...)`, write `me.M |= {...}`, `me.M = {...}`, `getattr(me, "M")["b"] = ...` or `me.__dict__["M"]["b"] = ...`, or pass `me.M` to a function that sets an item; that take `M` from `pkg.own`, or from `.own`, as `N`, and set `N["b"]`; that call `sys.modules[__name__].M.update(...)` or `.setdefault(...)`, or bind `N = sys.modules[__name__].M`, beside `import_module(X)`; and whose class `C` sets `me.__M["b"]`, read as `_C__M`, the mapping looked up.
+///
+/// Expected behavior:
+/// - each call is kept as `import_module` of any string;
+/// - the mapping is refused where it is assigned with another name (`chained`, `held`), where its name is an attribute (`imported`, `self_update`, `self_ior`, `self_rebind`, `self_passed`, and `mangled` as `C` renames `__M`), the literal name given to `getattr` (`getattr_self`), or a name that a `from` import takes (`from_self`, `self_from_relative`), and where `.get` is given a starred argument (`starred`);
+/// - the module's names, `X` among them, are any string where the file reads an attribute of the module that `sys.modules` gives (`own`, `sysmod_update`, `sysmod_setdefault`, `sysmod_alias_read`) or a `__dict__` (`self_dict`).
+#[test]
+fn a_mapping_that_another_name_or_object_may_change_is_not_read() {
+    let any = Values::Open {
+        prefix: String::new(),
+        suffix: String::new(),
+    };
+
+    for (name, source) in CHANGED {
+        let facts = read(source);
+        let values: Vec<&Values> = calls(&facts)
+            .into_iter()
+            .map(|(_, _, value)| value)
+            .collect();
+        assert!(!values.is_empty(), "{name}");
+        assert!(
+            values.iter().all(|value| **value == any),
+            "{name}: {values:?}"
+        );
+    }
+}
+
+/// A lookup joins the mapping's values once, spending the fuel that they weigh once, so that the file's other strings are still folded after it.
+///
+/// Scenario: a file binds a mapping `M` of sixty values `pkg.mod_000` to `pkg.mod_059`, and in a function calls `importlib.import_module(M[kind])` and then `importlib.import_module("pkg.later")`.
+///
+/// Expected behavior:
+/// - the first call is kept as `import_module` of the sixty values;
+/// - the second as `import_module` of `pkg.later`.
+#[test]
+fn a_large_mapping_looked_up_leaves_the_fuel_for_the_file_s_other_strings() {
+    let entries: Vec<String> = (0..60)
+        .map(|at| format!("\"k{at:03}\": \"pkg.mod_{at:03}\""))
+        .collect();
+    let entries = entries.join(", ");
+    let source = format!(
+        "import importlib\nM = {{{entries}}}\ndef load(kind):\n    importlib.import_module(M[kind])\n    importlib.import_module(\"pkg.later\")\n"
+    );
+    let names: Vec<String> = (0..60).map(|at| format!("pkg.mod_{at:03}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+
+    let facts = read(&source);
+
+    let values: Vec<&Values> = calls(&facts)
+        .into_iter()
+        .map(|(_, _, value)| value)
+        .collect();
+    assert_eq!(values, [&known(&names), &known(&["pkg.later"])]);
+}
+
+/// A lookup reads at most a width's values, 100: past them it is any string.
+///
+/// Scenario: a file binds a mapping `M` of 101 values and calls `importlib.import_module(M[kind])` in a function.
+///
+/// Expected behavior:
+/// - the call is kept as `import_module` of any string.
+#[test]
+fn a_lookup_of_more_than_a_width_s_values_is_any_string() {
+    let entries: Vec<String> = (0..101)
+        .map(|at| format!("\"k{at:03}\": \"pkg.mod_{at:03}\""))
+        .collect();
+    let entries = entries.join(", ");
+    let source = format!(
+        "import importlib\nM = {{{entries}}}\ndef load(kind):\n    importlib.import_module(M[kind])\n"
+    );
+    let any = Values::Open {
+        prefix: String::new(),
+        suffix: String::new(),
+    };
+
+    let facts = read(&source);
+
+    let values: Vec<&Values> = calls(&facts)
+        .into_iter()
+        .map(|(_, _, value)| value)
+        .collect();
+    assert_eq!(values, [&any]);
 }

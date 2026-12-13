@@ -112,6 +112,23 @@ impl Fuel {
         }
     }
 
+    /// Returns the join of `texts`, at most a width's, burning their weights
+    /// once; any string where there are more.
+    pub(super) fn literals(&mut self, texts: &[&str]) -> Value {
+        if texts.len() > WIDTH.strings() {
+            return Value::anything();
+        }
+        let made = texts
+            .iter()
+            .fold(0_u64, |made, text| made.saturating_add(weighed(text)));
+        if !self.burns(made) {
+            return Value::anything();
+        }
+        let mut each = texts.iter().map(|text| Value::literal(text, WIDTH));
+        let first = each.next().unwrap_or_else(Value::anything);
+        each.fold(first, |joined, text| joined.join(&text, WIDTH))
+    }
+
     /// Returns the join of `one` and `other`, burning their weights.
     pub(super) fn join(&mut self, one: &Value, other: &Value) -> Value {
         let made = measure(one).2.saturating_add(measure(other).2);
