@@ -186,7 +186,7 @@ fn an_item_of_a_mapping_that_the_file_changes_nowhere_is_each_of_its_values() {
 }
 
 /// The files of [`a_mapping_that_another_name_or_object_may_change_is_not_read`], each by a name, that change the mapping that they look up, or look it up by a starred `.get`.
-const CHANGED: [(&str, &str); 16] = [
+const CHANGED: [(&str, &str); 17] = [
     (
         "chained",
         "import importlib\nM = N = {\"a\": \"pkg.a\"}\nN[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(M[kind])\n",
@@ -194,6 +194,10 @@ const CHANGED: [(&str, &str); 16] = [
     (
         "held",
         "import importlib\nM = holder.table = {\"a\": \"pkg.a\"}\nholder.table[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(M[kind])\n",
+    ),
+    (
+        "imported",
+        "import importlib\nimport pkg.alias as me\nM = {\"a\": \"pkg.a\"}\nme.M[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(M[kind])\n",
     ),
     (
         "own",
@@ -253,12 +257,14 @@ const CHANGED: [(&str, &str); 16] = [
     ),
 ];
 
-/// A mapping that another name or object may change is not read: a name assigned with another, `M = N = {...}`, and a name that the file writes in another role than its binding and the lookups and loops that read it, which another object may then change, the module itself among them: as an attribute of any object, in any place, as a class's private name renames it, as the string that `getattr` and its kin are given, or as a name that a `from` import takes, the module's own, absolute or relative; any attribute of the module that `sys.modules` gives, and any `__dict__`, may bind every name of the module; and `.get` given a starred argument, which may hold the default. `CPython` 3.15.2 loads `pkg.b` in each file that changes the mapping, and `pkg.default` for the starred `.get`.
+/// A mapping that the file may change otherwise than through its own name's reads is not read: a name assigned with another, `M = N = {...}`; a name that the file writes in another role than its binding and the reads of it, as an attribute of any object, as a class's private name renames it, as the literal name given to a bare `getattr` and its kin, or as a name that a `from` import takes, through which the module itself may change it; and `.get` given a starred argument, which may hold the default. Any attribute of the module that `sys.modules` gives, and any `__dict__`, may bind every name of the module. `CPython` 3.15.2 loads `pkg.b` in each file that changes the mapping, and `pkg.default` for the starred `.get`.
 ///
-/// Scenario: files that call `importlib.import_module(M[kind])` where `M = N = {"a": "pkg.a"}` and then `N["b"] = "pkg.b"`, or `M = holder.table = {...}` and then `holder.table["b"] = "pkg.b"`, or `M = {...}` and then `sys.modules[__name__].M["b"] = "pkg.b"` beside `import_module(X)` of `X = "pkg.x"`; a file that calls `import_module(Y.get(*ARGS))`; and the files that import their own module `pkg.own` as `me` and then call `me.M.update(...)`, write `me.M |= {...}`, `me.M = {...}`, `getattr(me, "M")["b"] = ...` or `me.__dict__["M"]["b"] = ...`, or pass `me.M` to a function that sets an item; that take `M` from `pkg.own`, or from `.own`, as `N`, and set `N["b"]`; that call `sys.modules[__name__].M.update(...)` or `.setdefault(...)`, or bind `N = sys.modules[__name__].M`, beside `import_module(X)`; and whose class `C` sets `me.__M["b"]`, read as `_C__M`, the mapping looked up.
+/// Scenario: files that call `importlib.import_module(M[kind])` where `M = N = {"a": "pkg.a"}` and then `N["b"] = "pkg.b"`, or `M = holder.table = {...}` and then `holder.table["b"] = "pkg.b"`; where `import pkg.alias as me` and then `me.M["b"] = "pkg.b"`; where `sys.modules[__name__].M["b"] = "pkg.b"`, beside `import_module(X)` of `X = "pkg.x"`; a file that calls `import_module(Y.get(*ARGS))`; and the files that import their own module `pkg.own` as `me` and then call `me.M.update(...)`, write `me.M |= {...}`, `me.M = {...}`, `getattr(me, "M")["b"] = ...` or `me.__dict__["M"]["b"] = ...`, or pass `me.M` to a function that sets an item; that take `M` from `pkg.own`, or from `.own`, as `N`, and set `N["b"]`; that call `sys.modules[__name__].M.update(...)` or `.setdefault(...)`, or bind `N = sys.modules[__name__].M`, beside `import_module(X)`; and whose class `C` sets `me.__M["b"]`, read as `_C__M`, the mapping looked up.
 ///
 /// Expected behavior:
-/// - each call is kept as `import_module` of any string, `X` among them, since the file's names may be bound unseen.
+/// - each call is kept as `import_module` of any string;
+/// - the mapping is refused where it is assigned with another name (`chained`, `held`), where its name is an attribute (`imported`, `self_update`, `self_ior`, `self_rebind`, `self_passed`, and `mangled` as `C` renames `__M`), the literal name given to `getattr` (`getattr_self`), or a name that a `from` import takes (`from_self`, `self_from_relative`), and where `.get` is given a starred argument (`starred`);
+/// - the module's names, `X` among them, are any string where the file reads an attribute of the module that `sys.modules` gives (`own`, `sysmod_update`, `sysmod_setdefault`, `sysmod_alias_read`) or a `__dict__` (`self_dict`).
 #[test]
 fn a_mapping_that_another_name_or_object_may_change_is_not_read() {
     let any = Values::Open {
