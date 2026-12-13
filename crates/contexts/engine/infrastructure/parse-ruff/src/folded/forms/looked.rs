@@ -4,8 +4,10 @@
 //! its values may be the one looked up, so `M[key]` and `M.get(key,
 //! default)` read as each value, the default too, and `M[key][place]` as
 //! each value's element at that place, where every value is a string, or a
-//! tuple whose element there is one, with no starred element up to it. A
-//! store from another module is not seen.
+//! tuple whose element there is one, with no starred element up to it.
+//! The file changes a mapping that it assigns with another name, or whose
+//! items it sets through another object's attribute (`gather.rs`). A store
+//! from another module is not seen.
 
 use ruff_python_ast::{Expr, ExprCall, ExprSubscript};
 
@@ -17,14 +19,9 @@ impl<'a> Folder<'a, '_> {
     /// Returns what `item`, read in the scope at `scope`, may be where it
     /// looks up a mapping that `values` reads, or an element of what such a
     /// lookup gives; none where it is no such lookup.
-    pub(super) fn looked_up(
-        &mut self,
-        item: &'a ExprSubscript,
-        scope: usize,
-        depth: usize,
-    ) -> Option<Folding> {
+    pub(super) fn looked_up(&mut self, item: &'a ExprSubscript, scope: usize) -> Option<Folding> {
         if let Some(values) = self.values(&item.value, scope) {
-            return self.each_of(&values, depth);
+            return self.each_of(&values);
         }
         let place = integer(&item.slice).and_then(|place| usize::try_from(place).ok())?;
         let rows = if let Expr::Subscript(inner) = &*item.value {
@@ -46,20 +43,15 @@ impl<'a> Folder<'a, '_> {
                 }
             })
             .collect();
-        self.each_of(&elements?, depth)
+        self.each_of(&elements?)
     }
 
     /// Returns what `call`, read in the scope at `scope`, may be where it is
     /// `.get(key)` or `.get(key, default)` of a mapping that `values` reads:
     /// each value, and the default where one is given; none otherwise.
-    pub(super) fn got_value(
-        &mut self,
-        call: &'a ExprCall,
-        scope: usize,
-        depth: usize,
-    ) -> Option<Folding> {
+    pub(super) fn got_value(&mut self, call: &'a ExprCall, scope: usize) -> Option<Folding> {
         let rows = self.got(call, scope)?;
-        self.each_of(&rows, depth)
+        self.each_of(&rows)
     }
 
     /// Returns the values that `call` may give where it is `.get(key)` or
@@ -107,19 +99,20 @@ impl<'a> Folder<'a, '_> {
     }
 
     /// Returns the folding of each of `values`, each a string written in
-    /// place, joined as one; none where one is not.
-    fn each_of(&mut self, values: &[&'a Expr], depth: usize) -> Option<Folding> {
-        let mut made: Option<Folding> = None;
-        for value in values {
-            let Expr::StringLiteral(_) = value else {
-                return None;
-            };
-            let each = self.fold(value, 0, depth);
-            made = Some(match made {
-                Some(made) => made.or(each, &mut self.fuel),
-                None => each,
-            });
-        }
-        made
+    /// place, joined as one with one spend of the fuel, any string past a
+    /// width's; none where one is not, before any is folded.
+    fn each_of(&mut self, values: &[&'a Expr]) -> Option<Folding> {
+        let texts: Option<Vec<&str>> = values
+            .iter()
+            .map(|value| {
+                if let Expr::StringLiteral(text) = value {
+                    Some(text.value.to_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let texts = texts.filter(|texts| !texts.is_empty())?;
+        Some(Folding::string(self.fuel.literals(&texts)))
     }
 }

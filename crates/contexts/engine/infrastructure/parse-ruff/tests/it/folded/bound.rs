@@ -184,3 +184,80 @@ fn an_item_of_a_mapping_that_the_file_changes_nowhere_is_each_of_its_values() {
         ]
     );
 }
+
+/// A mapping that the file may change through another name or object is not read: a name assigned with another, `M = N = {...}`, an item set through an attribute of another object, which may be the module itself, as `me.M["b"] = ...` is, and through the module that `sys.modules` gives, which may bind every name of the module; and `.get` given a starred argument, which may hold the default. `CPython` 3.15.2 loads `pkg.b` in each of the first four, and `pkg.default` in the last.
+///
+/// Scenario: five files call `importlib.import_module`: of `M[kind]` where `M = N = {"a": "pkg.a"}` and then `N["b"] = "pkg.b"`; where `M = holder.table = {...}` and then `holder.table["b"] = "pkg.b"`; where `sys.modules[__name__].M["b"] = "pkg.b"`, beside `import_module(X)` of `X = "pkg.x"`; where `import pkg.alias as me` and then `me.M["b"] = "pkg.b"`; and of `Y.get(*ARGS)` of a mapping `Y = {"a": "pkg.a"}`.
+///
+/// Expected behavior:
+/// - each call is kept as `import_module` of any string, `X` among them, since the file's names may be bound unseen.
+#[test]
+fn a_mapping_that_another_name_or_object_may_change_is_not_read() {
+    let files = [
+        (
+            "chained",
+            "import importlib\nM = N = {\"a\": \"pkg.a\"}\nN[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(M[kind])\n",
+        ),
+        (
+            "held",
+            "import importlib\nM = holder.table = {\"a\": \"pkg.a\"}\nholder.table[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(M[kind])\n",
+        ),
+        (
+            "own",
+            "import importlib, sys\nX = \"pkg.x\"\nM = {\"a\": \"pkg.a\"}\nsys.modules[__name__].M[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(M[kind])\n    importlib.import_module(X)\n",
+        ),
+        (
+            "imported",
+            "import importlib\nimport pkg.alias as me\nM = {\"a\": \"pkg.a\"}\nme.M[\"b\"] = \"pkg.b\"\ndef load(kind):\n    importlib.import_module(M[kind])\n",
+        ),
+        (
+            "starred",
+            "import importlib\nY = {\"a\": \"pkg.a\"}\nARGS = (\"zz\", \"pkg.default\")\nimportlib.import_module(Y.get(*ARGS))\n",
+        ),
+    ];
+    let any = Values::Open {
+        prefix: String::new(),
+        suffix: String::new(),
+    };
+
+    for (name, source) in files {
+        let facts = read(source);
+        let values: Vec<&Values> = calls(&facts)
+            .into_iter()
+            .map(|(_, _, value)| value)
+            .collect();
+        assert!(!values.is_empty(), "{name}");
+        assert!(
+            values.iter().all(|value| **value == any),
+            "{name}: {values:?}"
+        );
+    }
+}
+
+/// A lookup joins the mapping's values once, spending the fuel that they weigh once, so that the file's other strings are still folded after it.
+///
+/// Scenario: a file binds a mapping `M` of sixty values `pkg.mod_000` to `pkg.mod_059`, and in a function calls `importlib.import_module(M[kind])` and then `importlib.import_module("pkg.later")`.
+///
+/// Expected behavior:
+/// - the first call is kept as `import_module` of the sixty values;
+/// - the second as `import_module` of `pkg.later`.
+#[test]
+fn a_large_mapping_looked_up_leaves_the_fuel_for_the_file_s_other_strings() {
+    let entries: Vec<String> = (0..60)
+        .map(|at| format!("\"k{at:03}\": \"pkg.mod_{at:03}\""))
+        .collect();
+    let entries = entries.join(", ");
+    let source = format!(
+        "import importlib\nM = {{{entries}}}\ndef load(kind):\n    importlib.import_module(M[kind])\n    importlib.import_module(\"pkg.later\")\n"
+    );
+    let names: Vec<String> = (0..60).map(|at| format!("pkg.mod_{at:03}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+
+    let facts = read(&source);
+
+    let values: Vec<&Values> = calls(&facts)
+        .into_iter()
+        .map(|(_, _, value)| value)
+        .collect();
+    assert_eq!(values, [&known(&names), &known(&["pkg.later"])]);
+}

@@ -212,7 +212,7 @@ impl<'a, 's> Folder<'a, 's> {
             Expr::Name(name) => self.name(name.id.as_str(), scope, depth),
             Expr::Attribute(attribute) => self.attribute(attribute, scope, depth),
             Expr::Subscript(item) => self
-                .looked_up(item, scope, depth)
+                .looked_up(item, scope)
                 .unwrap_or_else(Folding::anything),
             Expr::BoolOp(_)
             | Expr::Named(_)
@@ -370,7 +370,7 @@ impl<'a, 's> Folder<'a, 's> {
                 [_, ..] => Folding::any_string(),
             };
         }
-        self.got_value(call, scope, depth)
+        self.got_value(call, scope)
             .unwrap_or_else(Folding::anything)
     }
 

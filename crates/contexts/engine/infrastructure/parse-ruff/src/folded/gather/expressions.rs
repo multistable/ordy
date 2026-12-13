@@ -326,12 +326,21 @@ impl<'a> Gather<'a> {
     }
 
     /// Adds the steps of an item's subscript: a collection read so is read
-    /// by going through it, and one whose item is set or deleted changes.
+    /// by going through it, and one whose item is set or deleted changes,
+    /// as does a module's name whose item is set or deleted through an
+    /// attribute of another object, which may be the module itself, as
+    /// `me.M["k"] = v` is; through a module that `sys.modules` gives, the
+    /// module's names may be bound unseen.
     fn subscript(&mut self, item: &'a ExprSubscript, scope: usize) {
         if matches!(item.ctx, ExprContext::Load) {
             self.leaves(&item.value, scope);
         } else if let Expr::Name(name) = &*item.value {
             self.changed.insert((scope, name.id.as_str()));
+        } else if let Expr::Attribute(attribute) = &*item.value {
+            self.changed.insert((0, attribute.attr.id.as_str()));
+            if let Some((module, through)) = given_module(&attribute.value) {
+                self.writes.module(module, through);
+            }
         }
         self.push([&*item.value, &*item.slice], scope, FREE);
     }

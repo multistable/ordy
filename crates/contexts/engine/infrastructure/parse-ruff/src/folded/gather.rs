@@ -316,11 +316,17 @@ impl<'a> Gather<'a> {
     }
 
     /// Goes through an assignment: each name that it assigns is a plain
-    /// assignment of its value.
+    /// assignment of its value, and, where it has more than one target,
+    /// one that may change through another, as `M = N = {}` and then
+    /// `N["k"] = v` change `M`.
     fn assigned(&mut self, assign: &'a StmtAssign, scope: usize) {
         self.expression(&assign.value, scope);
+        let aliased = assign.targets.len() > 1;
         for target in &assign.targets {
             if let Expr::Name(name) = target {
+                if aliased {
+                    self.changed.insert((scope, name.id.as_str()));
+                }
                 self.bind(scope, name.id.as_str(), How::Plain(&assign.value));
             } else {
                 self.target(target, scope);
