@@ -2,4 +2,4 @@
 kind = "changed"
 breaks = false
 surfaces = ["ordy check", "ordy profile", "ordy impact", "ordy why", "ordy reach", "ordy dependents"]
-text = "Fewer calls leave their file one that may load any file. An item looked up in a mapping that the module binds once to a dict written in place, and that the file changes nowhere, `M[key]`, `M.get(key, default)` or an element of a tuple value, is each value; and `exec` given globals whose `__builtins__` is an empty dict, and no other key that may give them again, loads nothing."
+text = "Fewer calls leave their file one that may load any file. An item looked up in a mapping that the module binds once to a dict written in place, and that the file changes nowhere, `M[key]`, `M.get(key, default)` or an element of a tuple value, is each value; and `exec` given globals whose `__builtins__` is an empty dict, and no other key that may give them again, loads nothing by its code's own import statements, where the code never names `__builtins__`; a loader that the code is handed and calls is read as before."

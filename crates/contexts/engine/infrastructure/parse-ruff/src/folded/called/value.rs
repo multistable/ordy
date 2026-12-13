@@ -45,9 +45,14 @@ pub(in crate::folded) fn value(folding: &Folding, given: Given<'_>) -> (Option<S
     if let Given::Target(_) = given {
         return owner(folding.start, values);
     }
-    if let Given::Code(_) = given {
+    if let Given::Code(_) | Given::Sealed { .. } = given {
         let code = (folding.text && folding.start.is_none()).then_some(values);
-        return (None, programs::code(code, programs::Ran::Within));
+        let ran = if let Given::Sealed { .. } = given {
+            programs::Ran::Sealed
+        } else {
+            programs::Ran::Within
+        };
+        return (None, programs::code(code, ran));
     }
     let Given::Imported { listed, level, .. } = given else {
         return (folding.start, values);

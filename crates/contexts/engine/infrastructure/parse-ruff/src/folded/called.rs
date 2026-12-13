@@ -96,10 +96,10 @@ pub(crate) enum Given<'a> {
     /// its last part.
     Target(&'a Expr),
     /// The code that `exec` runs given globals whose `__builtins__` is an
-    /// empty dict, built in place: with no `__import__` to call, its
-    /// import statements raise, and it loads nothing, unless another key of
-    /// the globals may be `__builtins__` too, which gives them again; with
-    /// the code, as [`Given::Code`] holds it.
+    /// empty dict, built in place, as [`Given::Code`] holds it, with the
+    /// globals: with no `__import__` to call, its own import statements
+    /// raise, where it never names `__builtins__`, and no other key of the
+    /// globals may be `__builtins__` too, which gives them again.
     Sealed {
         /// The globals.
         globals: &'a ExprDict,
@@ -121,7 +121,8 @@ impl<'a> Given<'a> {
             | Self::Path(expression)
             | Self::Code(expression)
             | Self::Target(expression) => Some(expression),
-            Self::Sealed { .. } | Self::Absent => None,
+            Self::Sealed { code, .. } => code,
+            Self::Absent => None,
         }
     }
 }

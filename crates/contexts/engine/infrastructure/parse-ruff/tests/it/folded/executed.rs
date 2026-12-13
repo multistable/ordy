@@ -226,3 +226,39 @@ fn a_key_that_may_be_builtins_gives_the_code_its_builtins_again() {
         ]
     );
 }
+
+/// Code given no builtins drops only its own import statements, where it never names `__builtins__`; it is otherwise read as code run in its caller's module is. Code that stores a loader into `__builtins__` imports as before, a loader that it is handed and calls makes it any string, the last `"__builtins__"` of the globals is the one read, and `%=` grows no key. `CPython` 3.15.2 loads `pkg.c`, `pkg.a` twice, `pkg.b`, `pkg.x` and `pkg.y`, and raises `__import__ not found` for `pkg.w`.
+///
+/// Scenario: a file calls `exec` on line 2 of code that stores the `imp` that it is given into `__builtins__` and then imports `pkg.c`; on line 3 of `__import__('pkg.a')` given `__import__` among its globals, and on line 4 among its locals; on line 5 of `importlib.import_module('pkg.b')` given `importlib`; on line 6 of `import pkg.x` given an empty `__builtins__` and then one holding `__import__`, and on line 7 of `import pkg.w` given the two the other way round; binds `KEY = "%s"`, grows it by `KEY %= "__builtins__"`, and on line 10 calls `exec` of `import pkg.y` given `KEY: __builtins__` beside an empty `__builtins__`.
+///
+/// Expected behavior:
+/// - line 2 is kept as `exec` of `pkg.c`, line 6 of `pkg.x`, line 10 of `pkg.y`, and line 7 of no module;
+/// - lines 3, 4 and 5 as `exec` of any string.
+#[test]
+fn code_given_no_builtins_drops_only_its_own_imports() {
+    let source = "import importlib\nexec(\"__builtins__['__import__'] = imp\\nimport pkg.c\", {\"__builtins__\": {}, \"imp\": __import__})\nexec(\"__import__('pkg.a')\", {\"__builtins__\": {}, \"__import__\": __import__})\nexec(\"__import__('pkg.a')\", {\"__builtins__\": {}}, {\"__import__\": __import__})\nexec(\"importlib.import_module('pkg.b')\", {\"__builtins__\": {}, \"importlib\": importlib})\nexec(\"import pkg.x\", {\"__builtins__\": {}, \"__builtins__\": {\"__import__\": __import__}})\nexec(\"import pkg.w\", {\"__builtins__\": {\"__import__\": __import__}, \"__builtins__\": {}})\nKEY = \"%s\"\nKEY %= \"__builtins__\"\nexec(\"import pkg.y\", {\"__builtins__\": {}, KEY: __builtins__})\n";
+
+    let facts = read(source);
+
+    let exec =
+        |line, names: &[&str]| (Callee::Program, Some("exec".to_owned()), line, known(names));
+    let any = |line| {
+        let open = Values::Open {
+            prefix: String::new(),
+            suffix: String::new(),
+        };
+        (Callee::Program, Some("exec".to_owned()), line, open)
+    };
+    assert_eq!(
+        programs(&facts),
+        [
+            exec(2, &["pkg.c"]),
+            any(3),
+            any(4),
+            any(5),
+            exec(6, &["pkg.x"]),
+            exec(7, &[]),
+            exec(10, &["pkg.y"]),
+        ]
+    );
+}
