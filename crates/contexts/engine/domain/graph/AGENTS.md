@@ -26,32 +26,32 @@ Owns:
 - **snapshot**: a frozen graph as one run of bytes, `Snapshot`.
 - **frozen graph**: a snapshot's bytes read in place, `Graph`.
 - **role**: which of two compared graphs a graph and its ids are of, `Role`: `Base` or `Head`.
-- **linking**: reading a codebase as written, `Codebase`, each file a `Written`, into a graph's content, by `link`, numbered `LINKER`, reading `LINKER_READS`; **relinking** some files alone into their **rows**, `Relinking`, `Rows`; a **path change**, `PathChange`, its base's **name layer**, `NameLayer`, the files it **may move**, `may_move`, its **head** written from the base, `head_overlay`.
+- **linking**: reading a codebase, `Codebase`, of `Written` files into a graph by `link`, numbered `LINKER`, reading `LINKER_READS`; **relinking** some files alone into their **rows**, `Relinking`, `Rows`; a **path change**, `PathChange`, its base's **name layer**, `NameLayer`, the files it **may move**, `may_move`, whole or **beside**, `moves`, the **names moved**, `names_moved`, `Within`, its **head** written from the base, `head_overlay`.
 - **names asked**: what each file's lookups asked, how, `AskedBy`, as bytes, `Asks`.
 - **id**: a file's, mechanism's, unit's or external package's place in its graph's order, `FileId`, `MechanismId`, `UnitId`, `ExternalId`.
 - **edge into an external package**: a file's statement naming one, with its hop word, `External`.
-- **manner**: an edge's certainty, hop word and mechanism together, in one number of 4 bytes.
+- **manner**: an edge's certainty, hop word and mechanism together, in a 4-byte number.
 - **edge row**: a file's edges of one manner and one line.
 - **target set**: the two or more files an edge row goes to; a row into one holds it.
 - **view**: a graph as followed: certain or possible, to a point, of some mechanisms, in a set or not, with a cut's edges or not, `View`.
 - **component**: a largest set of files each reaching every other on a view, `Components`.
 - **closure**: what each file of a view reaches, `Closure`.
-- **resolution**: what `resolve` finds for a dotted name, `Resolved`.
+- **resolution**: what `resolve` finds for a name, `Resolved`.
 - **unfound**: why a codebase has no roots, `Unfound`.
 - **roots found**: the roots of the whole codebase, `Found`.
 - **rooted**: how one project is rooted, `Rooted`, one of three.
-- **names borne**: each dotted name several files bear, its files and way, `Borne`, `Way`, kept by the builder.
-- **statement counts**: the builder's counts of statements naming an external package or missing import, `Statements`.
+- **names borne**: each dotted name several files bear, its files and way, `Borne`, `Way`.
+- **statement counts**: counts of statements naming an external package or missing import, `Statements`.
 - **twice**: why a codebase is not linked, a path twice with other kinds or facts, `Twice`.
 - **signs**: the graph that a selector reads at each sign, and what a reach follows given no point, `Signs`.
 - **binding**: the member in hand at each sign, `Binding`; none in hand, `Unbound`.
 - **walk**: the reach, dependents, imports and importers of files and external packages, `src/algo/`; a question's, `Reached`.
 - **signature**: the 12 bytes opening every snapshot.
 - **table**: the 32 entries after the header, each a section's start and length.
-- **layout**: where each part of a snapshot stands and what it holds, as `src/snapshot/layout.rs` states, at `VERSION`.
+- **layout**: what each part of a snapshot holds and where, as `src/snapshot/layout.rs` states, at `VERSION`.
 - **section**: one list of a snapshot, `Section`.
 - **fault**: what a section holds that the layout does not admit, `Fault`; with its section, a reason bytes do not open, `OpenError`.
-- **overlay**: imports cut, imports, files, a file's rows given, files removed, what a name gives, assumed of a graph, `Overlay`.
+- **overlay**: imports cut, imports, files, a file's rows given or edges beside, files removed, what a name gives, assumed, `Overlay`.
 - **alignment**: two graphs' files paired by path or move, the one bridge between their ids, `Alignment`; packages paired by name, `Packages`.
 - **difference**: the edges one of two graphs holds and the other lacks, `Difference`; not selector 2.3's, of two sets.
 

@@ -28,7 +28,8 @@
 //! the roots dropped and the projects passed over that they give, or why
 //! there are none; then why it is not linked, or the statements counted,
 //! the names that several files bear, the missing imports at an ignored
-//! path, and the snapshot's bytes or why it does not freeze. Of the paths
+//! path, the names that each file asked, which a kept graph's layer of
+//! names keeps, and the snapshot's bytes or why it does not freeze. Of the paths
 //! that linking asks of, one in two is ignored, as a hash of the path
 //! says. A census holds that the inputs reach every line of
 //! `pinned/census.rs`, what linking reads and gives, and every line they
@@ -74,7 +75,7 @@ use lazy::lazy_lists;
 /// What linking gives over the inputs below, as a digest, with the number
 /// of linking that gave it: written again at a raised number, or at the
 /// same one with the reason in the change, as the module's doc says.
-const PINNED: (u32, &str) = (12, "56d7173c8b07eb82");
+const PINNED: (u32, &str) = (13, "e982407f911299d1");
 
 /// The files that a varied codebase holds beside its own: a name that
 /// `kind` reads as a test file's in each of its ways, a test folder that is
@@ -341,8 +342,8 @@ fn inputs() -> Vec<Input> {
 /// census that it reaches: the roots found, with the codebase's roots, the
 /// roots dropped and the projects passed over that they give, or why there
 /// are none, then why it is not linked, or the statements counted, the names that several
-/// files bear, the missing imports at an ignored path, one path in two ignored, and the
-/// snapshot's bytes or why it does not freeze.
+/// files bear, the missing imports at an ignored path, one path in two ignored, the
+/// names asked, and the snapshot's bytes or why it does not freeze.
 fn given(input: &Input) -> (Vec<Vec<u8>>, Vec<&'static str>) {
     // One path in two is ignored, as a hash of the path says.
     let ignores = |path: &str| {
@@ -385,6 +386,7 @@ fn given(input: &Input) -> (Vec<Vec<u8>>, Vec<&'static str>) {
     parts.push(format!("{:?}", builder.declarations()).into_bytes());
     parts.push(format!("{:?}", builder.ignored()).into_bytes());
     parts.push(format!("{:?}", builder.unresolved_calls()).into_bytes());
+    parts.push(format!("{:?}", builder.asks()).into_bytes());
     let reached = match builder.clone().freeze() {
         Ok(snapshot) => {
             let reached = census(&codebase, &builder, &Graph::<'_, Head>::of(&snapshot));

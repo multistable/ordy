@@ -8,22 +8,53 @@ use crate::edge::Loads;
 use crate::graph::Graph;
 use crate::id::{FileId, Role};
 
+/// The files of a change's head that may move, in two, as each is
+/// relinked: given its rows whole, or given its edges into the files that
+/// the change adds beside its own.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Moves {
+    /// The files relinked and given their rows whole.
+    pub whole: BTreeSet<String>,
+    /// The files that asked an open start, or the start of a call listing
+    /// modules, of a name above a path that the change adds or removes, and
+    /// that move for no other reason: only their edges into the files
+    /// beneath that start move. Each is given its edges into the files
+    /// added beside its own; its edges into the files removed are cut with
+    /// them.
+    pub beside: BTreeSet<String>,
+}
+
 /// Returns the paths of the files of the head that `change` may move,
 /// read from what its base keeps, `layer`, and from `base`, the base's
 /// graph: its candidates, the files that it adds or edits among them, and
 /// each file of the head whose missing imports' installing the files that
-/// move, those touched and those removed among them, may move. A file of the head whose module name, edges,
-/// edges into external packages or missing imports differ from the
-/// base's is one of them; one that does not move costs its relinking
-/// alone.
+/// move, those touched and those removed among them, may move. A file of
+/// the head whose module name, edges, edges into external packages or
+/// missing imports differ from the base's is one of them; one that does
+/// not move costs its relinking alone.
 #[must_use]
 pub fn may_move<R: Role>(
     change: &PathChange<'_>,
     layer: &NameLayer<'_>,
     base: &Graph<'_, R>,
 ) -> BTreeSet<String> {
-    let mut taken = candidates(change, layer);
-    let mut moving: BTreeSet<&str> = taken.iter().map(String::as_str).collect();
+    let Moves { mut whole, beside } = moves(change, layer, base);
+    whole.extend(beside);
+    whole
+}
+
+/// Returns the files of [`may_move`], in two: those whose rows move only
+/// by their edges into the files beneath an open start, `beside`; and
+/// the rest, `whole`, a file of `beside` whose missing imports' installing
+/// may move among them.
+#[must_use]
+pub fn moves<R: Role>(
+    change: &PathChange<'_>,
+    layer: &NameLayer<'_>,
+    base: &Graph<'_, R>,
+) -> Moves {
+    let (mut whole, beside) = candidates(change, layer);
+    let mut moving: BTreeSet<&str> = whole.iter().chain(&beside).map(String::as_str).collect();
     moving.extend(
         change
             .base
@@ -31,12 +62,13 @@ pub fn may_move<R: Role>(
             .chain(change.edited),
     );
     let installed = installing(base, &moving);
-    taken.extend(
+    whole.extend(
         installed
             .into_iter()
             .filter(|path| change.head.contains(path.as_str())),
     );
-    taken
+    let beside = beside.difference(&whole).cloned().collect();
+    Moves { whole, beside }
 }
 
 /// Returns the path of each file of `base`, the first side's graph, that

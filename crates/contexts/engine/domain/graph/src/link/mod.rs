@@ -49,7 +49,10 @@ mod walk;
 #[cfg(test)]
 mod tests;
 
-pub use changed::{Asks, NameLayer, PathChange, basedirs, head_overlay, may_move};
+pub use changed::{
+    Asks, Moves, NameLayer, PathChange, Within, basedirs, head_overlay, may_move, moves,
+    names_moved,
+};
 pub use codebase::{Codebase, LazyMode, TOP, Twice, Written};
 pub use pytest::{BASEDIR, CONFTEST};
 pub use read::{

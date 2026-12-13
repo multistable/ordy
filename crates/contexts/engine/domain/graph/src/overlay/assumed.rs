@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a caller assumes of a frozen graph: imports cut, imports and files added, files removed, a file's edges and module name given whole, and what a dotted name gives.
+//! What a caller assumes of a frozen graph: imports cut, imports and files added, files removed, a file's edges and module name given whole or edges given beside its own, and what a dotted name gives.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -91,6 +91,8 @@ pub struct Overlay {
     pub(super) files: BTreeSet<Box<str>>,
     /// The files whose edges are given whole, each with its edges.
     pub(super) edges: BTreeMap<Box<str>, BTreeSet<Row>>,
+    /// The files given edges beside those that they have, each with them.
+    pub(super) beside: BTreeMap<Box<str>, BTreeSet<Row>>,
     /// The files whose edges into external packages are given whole, each
     /// with them.
     pub(super) entering: BTreeMap<Box<str>, BTreeSet<Entering>>,
@@ -168,6 +170,31 @@ impl Overlay {
             path(to)?;
         }
         self.edges.insert(from, edges);
+        Ok(())
+    }
+
+    /// Assumes that the file at `from` has the edges `edges` beside those
+    /// that it has, the graph's or those given whole, each its target's
+    /// path, its certainty, its hop word, its mechanism's label and its
+    /// line; of an edge that it has and is given again, by its two files,
+    /// its mechanism and its hop word, the certain one is kept and of one
+    /// certainty the least line, as a freeze keeps an edge given twice (2.3
+    /// and 2.32 of `docs/spec/graph.md`). A path of them where the graph
+    /// holds no file is a file added; an edge into a file removed is cut.
+    /// Given twice, the edges given last are kept.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OverlayError::NoPath`] for `from`, or else the first
+    /// target of `edges`, that is no path of a file of a codebase; the
+    /// overlay is then as it was.
+    pub fn beside(&mut self, from: &str, edges: BTreeSet<Row>) -> Result<(), OverlayError> {
+        let from = path(from)?;
+        let targets: BTreeSet<&str> = edges.iter().map(|(to, ..)| to.as_str()).collect();
+        for to in targets {
+            path(to)?;
+        }
+        self.beside.insert(from, edges);
         Ok(())
     }
 
@@ -284,7 +311,8 @@ impl Overlay {
     /// packages, missing imports or module name, and no name's giving.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        let given = self.edges.is_empty() && self.entering.is_empty() && self.missing.is_empty();
+        let given = self.edges.is_empty() && self.beside.is_empty();
+        let given = given && self.entering.is_empty() && self.missing.is_empty();
         let named = self.removed.is_empty() && self.modules.is_empty() && self.names.is_empty();
         self.cuts.is_empty() && self.adds.is_empty() && self.files.is_empty() && given && named
     }
@@ -298,15 +326,19 @@ impl Overlay {
 
     /// Returns each path that the overlay adds a file at where the graph
     /// holds none: the ends of its imports, its files added, the files
-    /// whose edges are given and their targets, the files whose edges into
+    /// whose edges are given, whole or beside theirs, and their targets, the files whose edges into
     /// external packages, missing imports or module names are given, and
     /// the files of its names.
     pub(super) fn adding(&self) -> impl Iterator<Item = &str> {
         let ends = self.adds.iter().flat_map(|(from, to)| [&**from, &**to]);
-        let given = self.edges.iter().flat_map(|(from, edges)| {
-            let targets = edges.iter().map(|(to, ..)| to.as_str());
-            std::iter::once(&**from).chain(targets)
-        });
+        let given = self
+            .edges
+            .iter()
+            .chain(&self.beside)
+            .flat_map(|(from, edges)| {
+                let targets = edges.iter().map(|(to, ..)| to.as_str());
+                std::iter::once(&**from).chain(targets)
+            });
         let named = self.names.values().flat_map(|gives| match gives {
             Gives::Files(paths) => paths.iter().map(String::as_str).collect(),
             Gives::Package | Gives::Nothing => Vec::new(),
