@@ -239,9 +239,6 @@ pub(super) struct Scopes<'a> {
     /// or deletes: a collection that such a name holds may change after it
     /// is made.
     pub(super) touched: HashSet<(usize, Name<'a>)>,
-    /// The names, each with the scope that binds it, with how many `+=`
-    /// statements bind it there.
-    pub(super) grown: HashMap<(usize, Name<'a>), usize>,
 }
 
 impl<'a> Scopes<'a> {

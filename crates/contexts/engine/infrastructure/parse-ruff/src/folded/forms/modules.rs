@@ -49,7 +49,6 @@ impl<'a> Folder<'a, '_> {
             | Given::Path(_)
             | Given::Target(_)
             | Given::Code(_)
-            | Given::Sealed { .. }
             | Given::Absent => Folding::any_string(),
         }
     }

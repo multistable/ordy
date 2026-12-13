@@ -19,7 +19,7 @@ use ruff_python_ast::{
 };
 
 use super::Gather;
-use crate::folded::called::{Passes, callee, globals_given, passes};
+use crate::folded::called::{Passes, callee, passes};
 use crate::folded::candidate::{computed, head, start};
 use crate::folded::forms::may_run;
 use crate::folded::kept::begins;
@@ -384,7 +384,23 @@ const LEAVES: [&str; 7] = ["keys", "values", "items", "get", "copy", "count", "i
 /// second argument or as `globals=`. `None`, a name or any other argument
 /// may be the module's own namespace, and so is none.
 fn namespaced(call: &ExprCall) -> bool {
-    globals_given(call).is_some_and(|globals| matches!(globals, Expr::Dict(_) | Expr::DictComp(_)))
+    let arguments = &call.arguments;
+    if arguments.args.iter().any(Expr::is_starred_expr) {
+        return false;
+    }
+    let globals = arguments.args.get(1).or_else(|| {
+        arguments
+            .keywords
+            .iter()
+            .find(|keyword| {
+                keyword
+                    .arg
+                    .as_ref()
+                    .is_some_and(|name| name.id.as_str() == "globals")
+            })
+            .map(|keyword| &keyword.value)
+    });
+    globals.is_some_and(|globals| matches!(globals, Expr::Dict(_) | Expr::DictComp(_)))
 }
 
 /// Returns the name on which `sys.modules` is read where `expression` is a

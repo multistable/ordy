@@ -21,11 +21,6 @@ pub(super) enum Ran {
     /// In its caller's module, as `exec` runs it: a relative import of it
     /// is read from the caller's package, which is not worked out here.
     Within,
-    /// In its caller's module, given no builtins: its own import
-    /// statements find no `__import__` and load nothing, where it never
-    /// names `__builtins__`, through which it may store one; read as
-    /// [`Ran::Within`] otherwise.
-    Sealed,
 }
 
 /// Returns any string, the value of what is not worked out.
@@ -43,8 +38,7 @@ pub(super) fn any() -> Values {
 /// read for its depth, where it calls a function that loads modules by
 /// their names or runs a program of its own, or, for code that runs in its
 /// caller's module, where it imports by a relative name. Code that does
-/// not parse runs nothing, and imports none; code given no builtins, as
-/// [`Ran::Sealed`] says, imports none by its import statements. Code is a `str`, whose
+/// not parse runs nothing, and imports none. Code is a `str`, whose
 /// declaration of an encoding Python does not read, so neither is it read
 /// here: the code is read as it is, its first two lines moved down by two.
 fn imported(code: &str, ran: Ran) -> Option<BTreeSet<String>> {
@@ -57,9 +51,6 @@ fn imported(code: &str, ran: Ran) -> Option<BTreeSet<String>> {
     }
     if !facts.whole(EXTRACTOR) || !facts.calls.is_empty() {
         return None;
-    }
-    if ran == Ran::Sealed && !code.contains("__builtins__") {
-        return Some(BTreeSet::new());
     }
     let mut names = BTreeSet::new();
     for import in &facts.imports {
@@ -84,7 +75,7 @@ fn imported(code: &str, ran: Ran) -> Option<BTreeSet<String>> {
             | Imported::Star {
                 origin: Origin::Relative { .. },
             } => {
-                if ran != Ran::Apart {
+                if ran == Ran::Within {
                     return None;
                 }
             }
