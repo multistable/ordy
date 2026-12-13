@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The reach of programs that run other programs, a child Python by `-c`
-//! or by `-m`, or code that `exec` runs, held to what `CPython` loaded; and
-//! of a child pytest, held to the paths that it is given.
+//! or by `-m`, of a dotted name or of one that is none, or code that `exec`
+//! runs, held to what `CPython` loaded; and of a child pytest, held to the
+//! paths that it is given.
 
 use super::{asked, listed};
 use crate::profile::{fresh, placed, ran};
@@ -128,4 +129,101 @@ fn the_reach_of_a_program_that_runs_another_holds_what_its_child_loaded() {
         ["run_sub.py certain", "sub/tests/test_sub.py possible"]
     );
     assert_eq!(reach("run_shell.py"), ["run_shell.py certain"]);
+}
+
+/// A tool named with a dash, a module named so in a package, a package named so with a `__main__`, and a module that a relative name would name, and programs that each run a child Python by `-m` of a name that is no dotted name: with spaces and with a dash, which no file bears, starting with a dot, empty, and each of those that a file bears.
+const NAMED: [(&str, &str); 13] = [
+    ("my-tool.py", ""),
+    ("tools.py", ""),
+    ("pkg/__init__.py", ""),
+    ("pkg/run-it.py", ""),
+    ("my-pkg/__init__.py", ""),
+    ("my-pkg/__main__.py", ""),
+    (
+        "run_spaced.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"not slow\"], check=False)\n",
+    ),
+    (
+        "run_dashed.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"no-such-tool\"], check=False)\n",
+    ),
+    (
+        "run_dotted.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \".tools\"], check=False)\n",
+    ),
+    (
+        "run_empty.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"\"], check=False)\n",
+    ),
+    (
+        "run_tool.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"my-tool\"], check=True)\n",
+    ),
+    (
+        "run_inside.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"pkg.run-it\"], check=True)\n",
+    ),
+    (
+        "run_package.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"my-pkg\"], check=True)\n",
+    ),
+];
+
+/// The reach of a program that runs a child Python by `-m` of a name that is no dotted name holds each file that the child loaded when `CPython` ran it, as possible, and nothing where it loaded none.
+///
+/// Scenario: the files of `NAMED` are written; `CPython` 3.15.2, offline, under `-B` with the top of the files as its folder, ran each program's child: `-m "not slow"` and `-m no-such-tool` found no module, `-m .tools` was refused as a relative name and `-m ""` found none, each loading nothing; `-m my-tool` ran `my-tool.py`; `-m pkg.run-it` loaded `pkg/__init__.py` and ran `pkg/run-it.py`; and `-m my-pkg` loaded `my-pkg/__init__.py` and ran `my-pkg/__main__.py`. In a folder of its own, `git init` makes a repository of the files, and the program is asked `reach` of each program.
+///
+/// Expected behavior:
+/// - the repository is made;
+/// - the reach of `run_spaced.py`, `run_dashed.py`, `run_dotted.py` and `run_empty.py` is the program alone;
+/// - the reach of `run_tool.py`, `run_inside.py` and `run_package.py` is the program and each file that its child loaded, possible.
+#[test]
+fn the_reach_of_a_program_that_runs_a_module_by_a_name_of_no_identifier_holds_what_its_child_loaded()
+ {
+    let (top, home) = fresh("questions-named").unwrap();
+    for (path, text) in NAMED {
+        placed(&top, path, text).unwrap();
+    }
+    let made = ran(
+        "git",
+        &["init", "--quiet"],
+        &top,
+        &[("HOME", home.as_path())],
+    )
+    .unwrap();
+
+    let reach = |program: &str| {
+        let (output, _) = asked(&["reach", &format!("//{program}")], &top, &home).unwrap();
+        listed(&output.unwrap(), "files", "path")
+    };
+
+    assert!(made.status.success());
+    for alone in [
+        "run_spaced.py",
+        "run_dashed.py",
+        "run_dotted.py",
+        "run_empty.py",
+    ] {
+        assert_eq!(reach(alone), [format!("{alone} certain")]);
+    }
+    assert_eq!(
+        reach("run_tool.py"),
+        ["my-tool.py possible", "run_tool.py certain"]
+    );
+    assert_eq!(
+        reach("run_inside.py"),
+        [
+            "pkg/__init__.py possible",
+            "pkg/run-it.py possible",
+            "run_inside.py certain",
+        ]
+    );
+    assert_eq!(
+        reach("run_package.py"),
+        [
+            "my-pkg/__init__.py possible",
+            "my-pkg/__main__.py possible",
+            "run_package.py certain",
+        ]
+    );
 }

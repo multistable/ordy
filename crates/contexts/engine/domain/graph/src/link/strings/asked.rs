@@ -37,6 +37,11 @@ pub(super) enum By {
     /// A module that a program the file runs imports, or that it runs by
     /// `-m` (2.87).
     Program,
+    /// A module that a program the file runs by `-m` names, one of whose
+    /// parts is no identifier, a keyword or empty, as `my-tool` or
+    /// `not slow` is: each part the file or the folder of exactly that
+    /// name, as far as one bears it (2.87).
+    ProgramExact,
 }
 
 /// One dotted name that a file asks for: how, at which hop word, and on
@@ -148,7 +153,8 @@ fn from_the_package(text: &str, named: Option<&Named<'_>>) -> Option<String> {
 /// another callee does or an open start with no dot, leaves the call
 /// asking for less than it may load; a known name of a callee that imports
 /// by the import system, one of whose parts is no identifier, is asked for
-/// as the file that bears it exactly.
+/// as the file that bears it exactly, and a known module of a program's
+/// `-m` that is no dotted name as far as a file bears it.
 fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, By)>, bool) {
     let lists = matches!(call.callee, Callee::WalkPackages | Callee::IterModules);
     let package = |name: &str| name.rsplit_once('.').map(|(parts, _)| parts.to_owned());
@@ -198,10 +204,14 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
                 let exactly = by_the_system && name.as_deref().is_some_and(exact);
                 let by = if exactly {
                     By::Exact
-                } else if call.callee == Callee::Program {
+                } else if call.callee != Callee::Program {
+                    By::String
+                } else if name.as_deref().is_some_and(dotted) {
                     By::Program
                 } else {
-                    By::String
+                    // `-m` finds its module by the import system, which
+                    // reads any part, after refusing a relative name.
+                    By::ProgramExact
                 };
                 (name, by)
             })
@@ -222,9 +232,9 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
             vec![(name, by)]
         }
     };
-    let every = read
-        .iter()
-        .all(|(name, by)| *by == By::Exact || name.as_deref().is_some_and(dotted));
+    let every = read.iter().all(|(name, by)| {
+        matches!(by, By::Exact | By::ProgramExact) || name.as_deref().is_some_and(dotted)
+    });
     let found = read
         .into_iter()
         .filter_map(|(name, by)| name.map(|name| (name, by)))
@@ -255,8 +265,9 @@ const fn function(callee: Callee) -> &'static str {
 /// it may load, or whose anchor gives no name, as unresolved (2.86),
 /// unless it is `iter_modules`'s, which imports nothing, or a declaration
 /// of loads stands on a line that it is written on, which says what it
-/// loads; one that asks for a name as the file that bears it exactly is
-/// unresolved where no file does (2.85), which its edges decide.
+/// loads; one that imports a name as the file that bears it exactly is
+/// unresolved where no file does (2.85), which its edges decide, and a
+/// program never is so (2.87).
 fn calls(
     facts: &Facts,
     named: Option<&Named<'_>>,

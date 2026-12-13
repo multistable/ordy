@@ -39,7 +39,8 @@ fn calling(mut facts: Facts, calls: Vec<(Callee, Option<Anchor>, Values)>) -> Fa
 /// a name that is no identifier, `pkg.0001-x`, which a file bears, and
 /// `pkg.no-file`, which none does, unresolved; it runs a program by `-m`
 /// of `pkg.plugins`, whose `__main__` no file holds, and a child pytest of
-/// `tests/test_app.py`; `pkg.plugins.a` imports `pkg.models` by
+/// `tests/test_app.py`, and programs by `-m` of `pkg.0001-x` and of
+/// `pkg.no-file`, neither unresolved; `pkg.plugins.a` imports `pkg.models` by
 /// `__import__` of a relative name, and by another a name above the top of
 /// its package, unresolved.
 pub(super) fn of_calls() -> Input {
@@ -63,6 +64,8 @@ pub(super) fn of_calls() -> Input {
             (Callee::ImportModule, None, known("pkg.no-file")),
             (Callee::Program, None, known("pkg.plugins.__main__")),
             (Callee::Pytest, None, known("tests/test_app.py")),
+            (Callee::Program, None, known("pkg.0001-x.__main__")),
+            (Callee::Program, None, known("pkg.no-file.__main__")),
         ],
     );
     let plugin = calling(

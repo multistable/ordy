@@ -82,6 +82,57 @@ fn a_program_gives_edges_by_child_program_to_the_modules_that_it_loads() {
     assert_eq!(found, [unresolved("app.py", 4, "python")]);
 }
 
+/// A module of `-m` that is no dotted name is looked up as the import system looks it up, each part the file or the folder that bears exactly that part: the program loads each file so found, up to the first part that none bears, and nothing past it, and is never unresolved for it.
+///
+/// Scenario: beside `my-tool.py`, `tools.py`, `pkg/__init__.py`, `pkg/run-it.py`, `my-pkg/__init__.py` and `my-pkg/__main__.py`, `app.py` runs by `-m`, each name followed by `.__main__` as `-m` runs it, a program of `not slow` on line 2, of `no-such-tool` on line 3, of `.tools` on line 4, of the empty name on line 5, of `my-tool` on line 6, of `pkg.run-it` on line 7 and of `my-pkg` on line 8; the edges and the unresolved calls of `app.py` are read.
+///
+/// Expected behavior:
+/// - by `child program`, possible and at import: to `my-tool.py` from line 6, to `pkg/__init__.py` and `pkg/run-it.py` from line 7, and to `my-pkg/__init__.py` and `my-pkg/__main__.py` from line 8;
+/// - none from lines 2 to 5: names with spaces and with a dash that no file bears, one that starts with a dot, which Python refuses, and the empty name;
+/// - no program is unresolved.
+#[test]
+fn a_module_of_dash_m_that_is_no_dotted_name_is_looked_up_exactly() {
+    let paths = [
+        "my-tool.py",
+        "tools.py",
+        "pkg/__init__.py",
+        "pkg/run-it.py",
+        "my-pkg/__init__.py",
+        "my-pkg/__main__.py",
+    ];
+    let names = [
+        "not slow",
+        "no-such-tool",
+        ".tools",
+        "",
+        "my-tool",
+        "pkg.run-it",
+        "my-pkg",
+    ];
+    let mut app = nothing();
+    app.calls = (2..)
+        .zip(names)
+        .map(|(line, name)| {
+            let run = format!("{name}.__main__");
+            program(Callee::Program, known(&[run.as_str()]), line)
+        })
+        .collect();
+
+    let edges = edges_in(&paths, &app, &[], "app.py");
+    let found = built_of(&paths, &app, &[]).unresolved_calls();
+
+    let mut expected = vec![
+        ran("my-tool.py", 6),
+        ran("pkg/__init__.py", 7),
+        ran("pkg/run-it.py", 7),
+        ran("my-pkg/__init__.py", 8),
+        ran("my-pkg/__main__.py", 8),
+    ];
+    expected.sort_unstable();
+    assert_eq!(edges, expected);
+    assert_eq!(found, []);
+}
+
 /// A child pytest gives a possible edge by `child program` to the file that each of its paths names and to each test module and conftest beneath a folder that one names, but not to a helper there; a path that names nothing, or any string, leaves it unresolved, as `pytest`, unless a declaration of loads stands on its line.
 ///
 /// Scenario: beside `tests/test_a.py`, `tests/unit/test_b.py`, `tests/unit/b_test.py`, `tests/unit/conftest.py` and `tests/unit/helpers.py`, `app.py` runs pytest on line 2 given `./tests/test_a.py` and `tests/unit/`, on line 3 given `tests/missing.py`, on line 4 given any string, and on line 5 given `tests/gone.py`, with a declaration of loads on line 5; the edges and the unresolved calls of `app.py` are read.
