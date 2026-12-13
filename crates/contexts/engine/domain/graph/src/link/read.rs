@@ -4,6 +4,7 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::changed::Within;
 use super::codebase::{Codebase, Twice, Written, twice};
 use super::fold::{Asks, Folded, folded};
 use super::lazy::LazyModules;
@@ -29,11 +30,12 @@ pub use relink::{Entering, Missed, Relinked, Relinking, Row, Rows, extends_its_p
 
 /// The number of what linking gives: raised with every change to what
 /// [`link`], [`roots`](crate::roots), [`kind`](crate::kind) and a freeze
-/// of what `link` builds give for the same input, so that what a cache
+/// of what `link` builds give for the same input, the names that each file
+/// asked among it, so that what a cache
 /// keeps under it is never read for what another linking gives. The pin
 /// of `tests/it/link/pinned.rs` fails where what they give over its inputs
 /// moves and this number does not.
-pub const LINKER: u32 = 12;
+pub const LINKER: u32 = 13;
 
 /// What linking reads that no codebase gives, each list whole and in its
 /// order, so that the pin beside [`LINKER`] holds them: the names of the
@@ -170,10 +172,10 @@ pub fn link_ignoring(
     let read = vec![true; codebase.files.len()];
     let lookups = Lookups::new(&index, orders);
     let mut linking = Linking::of(codebase, lookups, &basedirs, read);
-    linking.names(&mut builder, &|_| true);
+    linking.names(&mut builder, &|_| true, Within::Every);
     linking.bear(&mut builder);
     linking.edges(&mut builder, ignored);
-    strings::give(&mut linking, &mut builder, &|_| true);
+    strings::give(&mut linking, &mut builder, (&|_| true, &|_, _| true));
     for (file, name, by) in &linking.asks {
         if let Some(path) = linking.path(*file) {
             builder.asked(path, name, *by);
@@ -285,17 +287,25 @@ impl<'index, 'given> Linking<'index, 'given> {
     /// Gives `builder` the module name of each file that `asking` says,
     /// by its place, and every dotted name that gives one of them
     /// something, with each file that it gives them; a name with no file
-    /// gives a package with no file.
-    pub(super) fn names(&mut self, builder: &mut Builder, asking: &dyn Fn(usize) -> bool) {
+    /// gives a package with no file. Only the names that `within` holds
+    /// are given, a module name among them.
+    pub(super) fn names(
+        &mut self,
+        builder: &mut Builder,
+        asking: &dyn Fn(usize) -> bool,
+        within: Within<'_>,
+    ) {
         let files = self.codebase.files.iter().zip(&self.named).enumerate();
         for (_, (file, named)) in files.filter(|(place, _)| asking(*place)) {
-            if let Some(module) = named.as_ref().map(Named::module) {
+            if let Some(module) = named.as_ref().map(Named::module)
+                && within.holds(&module)
+            {
                 builder.module(file.path, &module);
             }
         }
         let mut askers = self.askers();
         askers.retain(|asker| asking(asker.file));
-        for (name, files) in given_names(&mut self.lookups, &askers) {
+        for (name, files) in given_names(&mut self.lookups, &askers, within) {
             if files.is_empty() {
                 builder.package(&name);
             }

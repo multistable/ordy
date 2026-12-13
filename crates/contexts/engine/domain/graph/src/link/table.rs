@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::changed::Within;
 use super::order::{Group, NOTHING, Place};
 use super::walk::{Lookups, Way};
 
@@ -38,7 +39,10 @@ type Under = (String, Vec<(Option<Place>, bool)>);
 
 /// The names read so far, for the files that ask alike.
 #[derive(Default)]
-struct Table {
+struct Table<'w> {
+    /// Which names are read: a name that it does not hold is never read,
+    /// and nor is any name beneath it.
+    within: Within<'w>,
     /// Each name that gives something, with the files that it gives.
     given: BTreeMap<String, BTreeSet<usize>>,
     /// The names read, as the orders that each was read on take it.
@@ -78,7 +82,7 @@ struct Table {
     top: Option<Vec<String>>,
 }
 
-impl Table {
+impl Table<'_> {
     /// Reads each name that is `visit` and one part more, a part that a
     /// folder of `visit` holds, as `class` reads it.
     fn read_below(&mut self, lookups: &mut Lookups<'_, '_>, class: &[&Asker], visit: &Visit) {
@@ -115,6 +119,10 @@ impl Table {
         } else {
             format!("{}.{part}", visit.name)
         };
+        if !self.within.holds(&name) {
+            // Not read on any order, as no name beneath it is: nothing is left to do for it.
+            return true;
+        }
         let alone = if visit.any.is_none() {
             self.alone_again(lookups, visit.state, part, &name)
         } else {
@@ -237,17 +245,22 @@ impl Table {
 /// `__init__.py`, on those that count with the projects in any order
 /// (2.59). The files for which every allowed order counts ask first:
 /// a name that they read on every order needs no reading on fewer.
-/// A name with no file gives a package with no file.
+/// A name with no file gives a package with no file. Only the names that
+/// `within` holds are read.
 pub(super) fn given(
     lookups: &mut Lookups<'_, '_>,
     askers: &[Asker],
+    within: Within<'_>,
 ) -> BTreeMap<String, BTreeSet<usize>> {
     let mut classes: BTreeMap<(Group, Option<u32>), Vec<&Asker>> = BTreeMap::new();
     for asker in askers {
         let class = classes.entry((asker.own, asker.first)).or_default();
         class.push(asker);
     }
-    let mut table = Table::default();
+    let mut table = Table {
+        within,
+        ..Table::default()
+    };
     for ((own, first), class) in &classes {
         table.any = None;
         let top = Visit {

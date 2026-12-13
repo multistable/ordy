@@ -22,9 +22,11 @@ use zerocopy::byteorder::little_endian::U32;
 
 use crate::build::AskedBy;
 
-/// The dotted names that each file's lookups asked, kept as bytes: each
-/// name once, in their order, with the files that asked it, each by its
-/// place among the codebase's paths in order, and how.
+/// The dotted names that each file's lookups asked, and the paths that
+/// each child pytest that it runs is given, each written from the top
+/// after a `/` (2.88), kept as bytes: each name once, in their order, with
+/// the files that asked it, each by its place among the codebase's paths
+/// in order, and how.
 #[derive(Clone, Copy, Debug)]
 pub struct Asks<'kept> {
     /// Where each name starts in `text`, and where the last ends.

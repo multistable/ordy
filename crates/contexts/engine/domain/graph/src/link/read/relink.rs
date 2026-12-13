@@ -16,6 +16,7 @@ use std::sync::LazyLock;
 
 use facts::{ContentId, Extractor, Facts, Header, ParseStatus};
 
+use super::super::changed::Within;
 use super::super::codebase::{Codebase, LazyMode, Twice, Written, twice};
 use super::super::fold::Pending;
 use super::super::lookup::{Lookup, extends};
@@ -180,13 +181,13 @@ impl<'paths> Relinking<'paths> {
     }
 
     /// Returns the table of names of the codebase, as a freeze of it keeps
-    /// it: what each dotted name gives, a package with no file or the files
-    /// at these paths, read by the lookups of each class of the files that
-    /// ask, each file's module name and the orders that count for it found
-    /// from its path: no file's facts are read, and the table is the one
-    /// that [`link`](super::link) gives.
+    /// it: what each dotted name that `within` holds gives, a package with
+    /// no file or the files at these paths, read by the lookups of each
+    /// class of the files that ask, each file's module name and the orders
+    /// that count for it found from its path: no file's facts are read,
+    /// and each entry is the one that [`link`](super::link) gives.
     #[must_use]
-    pub fn table(&self) -> BTreeMap<String, Gives> {
+    pub fn table(&self, within: Within<'_>) -> BTreeMap<String, Gives> {
         let written = self.files.iter().map(|(path, kind)| Written {
             path,
             kind: *kind,
@@ -202,7 +203,7 @@ impl<'paths> Relinking<'paths> {
         let named = vec![true; self.files.len()];
         let mut linking = Linking::of(&codebase, lookups, &self.basedirs, named);
         let mut builder = Builder::default();
-        linking.names(&mut builder, &|_| true);
+        linking.names(&mut builder, &|_| true, within);
         builder.given_names()
     }
 
@@ -218,6 +219,20 @@ impl<'paths> Relinking<'paths> {
     pub fn relink<'facts>(
         &self,
         linked: &BTreeSet<&str>,
+        facts: &dyn Fn(&str) -> Option<&'facts Facts>,
+        ignored: &dyn Fn(&str) -> bool,
+    ) -> Relinked {
+        let none = BTreeSet::new();
+        self.relink_beside((linked, (&none, &none)), facts, ignored)
+    }
+
+    /// Returns what [`Relinking::relink`] gives, but that each file of
+    /// `beside` among those at `linked` is given only its edges into the
+    /// files at `added`: the edges that it gains, to be given beside its
+    /// own, as [`Moves::beside`](crate::link::Moves::beside) takes them.
+    pub fn relink_beside<'facts>(
+        &self,
+        (linked, (beside, added)): (&BTreeSet<&str>, (&BTreeSet<&str>, &BTreeSet<&str>)),
         facts: &dyn Fn(&str) -> Option<&'facts Facts>,
         ignored: &dyn Fn(&str) -> bool,
     ) -> Relinked {
@@ -256,7 +271,11 @@ impl<'paths> Relinking<'paths> {
             linking.imports(&mut builder, *place, (&mut pending, &mut at_import));
         }
         let is_linked = |place: usize| places.binary_search(&place).is_ok();
-        strings::give(&mut linking, &mut builder, &is_linked);
+        let place_of = |path: &&str| self.index.first(path);
+        let opened: BTreeSet<usize> = beside.iter().filter_map(place_of).collect();
+        let gained: BTreeSet<usize> = added.iter().filter_map(place_of).collect();
+        let beneath = |file: usize, to: usize| !opened.contains(&file) || gained.contains(&to);
+        strings::give(&mut linking, &mut builder, (&is_linked, &beneath));
         let from = places.iter().filter_map(|place| linking.path(*place));
         pytest::give(&self.folders, &from.collect(), &mut builder);
         let unread = on_the_way(&mut linking, &pending, &given, &is_linked, &mut at_import);
@@ -281,18 +300,21 @@ impl<'paths> Relinking<'paths> {
             &paths,
             ignored,
         );
-        Relinked::Linked(rows_of_linked(&linking, &places, &builder))
+        let kept = |from: &str, to: &str| !beside.contains(from) || added.contains(to);
+        Relinked::Linked(rows_of_linked(&linking, &places, &builder, &kept))
     }
 }
 
 /// Returns what `builder` was given of each file at `places` that
-/// `linking` linked, by its path: its module name, its edges and its edges
-/// into external packages, its missing imports and its calls whose names
-/// it does not work out, each kept as a freeze keeps it.
+/// `linking` linked, by its path: its module name, its edges that `keeps`
+/// holds, by their two paths, and its edges into external packages, its
+/// missing imports and its calls whose names it does not work out, each
+/// kept as a freeze keeps it.
 fn rows_of_linked(
     linking: &Linking<'_, '_>,
     places: &[usize],
     builder: &Builder,
+    keeps: &dyn Fn(&str, &str) -> bool,
 ) -> BTreeMap<String, Rows> {
     let mut rows: BTreeMap<String, Rows> = BTreeMap::new();
     for place in places {
@@ -306,7 +328,7 @@ fn rows_of_linked(
         };
         rows.insert(path.to_owned(), file);
     }
-    let mut rows = missed(builder, kept(builder, rows));
+    let mut rows = missed(builder, kept(builder, rows, keeps));
     for call in builder.unresolved_calls() {
         if let Some(rows) = rows.get_mut(&call.file) {
             rows.unresolved.insert((call.line, call.called));
@@ -315,13 +337,17 @@ fn rows_of_linked(
     rows
 }
 
-/// Returns `rows`, each file's module name, with the edges and the edges
-/// into external packages that `builder` was given of each, each kept
-/// once, as a freeze keeps it: of an edge given more than once, the
-/// certain giving and then the least line, a line before none.
-fn kept(builder: &Builder, mut rows: BTreeMap<String, Rows>) -> BTreeMap<String, Rows> {
+/// Returns `rows`, each file's module name, with the edges that `keeps`
+/// holds and the edges into external packages that `builder` was given of
+/// each, each kept once, as a freeze keeps it: of an edge given more than
+/// once, the certain giving and then the least line, a line before none.
+fn kept(
+    builder: &Builder,
+    mut rows: BTreeMap<String, Rows>,
+    keeps: &dyn Fn(&str, &str) -> bool,
+) -> BTreeMap<String, Rows> {
     let mut edges: BTreeMap<&str, Vec<Given<'_>>> = BTreeMap::new();
-    for (from, to, certainty, loads, label, line) in builder.given_edges() {
+    for (from, to, certainty, loads, label, line) in builder.given_edges_where(keeps) {
         let edge = (to, certainty, loads, label, line);
         edges.entry(from).or_default().push(edge);
     }
@@ -367,6 +393,11 @@ fn on_the_way(
     let mut waiting: Vec<usize> = ways.collect();
     let mut seen: BTreeSet<usize> = BTreeSet::new();
     let (mut aside, mut unread) = (Builder::default(), BTreeSet::new());
+    // The edges at import of the files linked, by the file that they go from, read once.
+    let mut reaching: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (from, target) in at_import.iter().filter(|(from, _)| linked(*from)) {
+        reaching.entry(*from).or_default().push(*target);
+    }
     while let Some(place) = waiting.pop() {
         if !seen.insert(place) {
             continue;
@@ -376,8 +407,7 @@ fn on_the_way(
             continue;
         }
         if linked(place) {
-            let reached = at_import.iter().filter(|(from, _)| *from == place);
-            waiting.extend(reached.map(|(_, target)| *target).collect::<Vec<_>>());
+            waiting.extend(reaching.get(&place).into_iter().flatten().copied());
             continue;
         }
         let before = at_import.len();

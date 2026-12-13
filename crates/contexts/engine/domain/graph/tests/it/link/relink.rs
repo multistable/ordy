@@ -96,6 +96,18 @@ pub(super) fn relinked<'files>(
     lazy: LazyMode,
     linked: &BTreeSet<&'files str>,
 ) -> Result<Gave, String> {
+    let none = BTreeSet::new();
+    relinked_beside(files, (found, lazy), (linked, (&none, &none)))
+}
+
+/// Returns what [`relinked`] gives, each file of `beside` among `linked`
+/// given only its edges into the files at `added`, as
+/// [`Relinking::relink_beside`] gives them.
+pub(super) fn relinked_beside<'files>(
+    files: &[(&'files str, Kind, &'files Facts)],
+    (found, lazy): (&Found, LazyMode),
+    (linked, (beside, added)): (&BTreeSet<&'files str>, (&BTreeSet<&str>, &BTreeSet<&str>)),
+) -> Result<Gave, String> {
     let by_path: BTreeMap<&str, &Facts> = files
         .iter()
         .map(|(path, _, facts)| (*path, *facts))
@@ -115,7 +127,7 @@ pub(super) fn relinked<'files>(
                 .then(|| by_path.get(path).copied())
                 .flatten()
         };
-        match relinking.relink(linked, &given, &|_| false) {
+        match relinking.relink_beside((linked, (beside, added)), &given, &|_| false) {
             Relinked::Linked(rows) => {
                 return Ok(Gave {
                     rows,
@@ -182,7 +194,7 @@ pub(super) fn calling(calls: Vec<(Callee, Values)>) -> Facts {
 }
 
 /// Returns the import of `module` whole, at the top level of line `line`.
-fn importing(module: &str, line: u32) -> Import {
+pub(super) fn importing(module: &str, line: u32) -> Import {
     Import {
         imported: Imported::Module {
             module: module.to_owned(),

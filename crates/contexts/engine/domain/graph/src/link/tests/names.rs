@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use fastrand::Rng;
 
+use super::super::Within;
 use super::super::lookup::Lookup;
 use super::super::names::Named;
 use super::super::order::NOTHING;
@@ -287,7 +288,7 @@ fn the_names_give_all_the_files_together_what_they_give_those_that_ask_alike_alo
             let alike = |asker: &Asker| (asker.first, asker.own);
             let alike: BTreeSet<_> = asking.iter().map(alike).collect();
             asking.retain(asks);
-            (given(&mut lookups, &asking), alike)
+            (given(&mut lookups, &asking, Within::Every), alike)
         };
 
         let (together, alike) = names_for(&|_| true);

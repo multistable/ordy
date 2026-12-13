@@ -12,7 +12,9 @@ pub enum AskedBy {
     /// Looked up through a basedir before the roots (2.79).
     Basedir,
     /// The start of a folded string whose value is open, which loads
-    /// every file under the package that it names (2.71).
+    /// every file under the package that it names (2.71); or a path that a
+    /// child pytest is given, written from the top after a `/`, which loads
+    /// the file at it or the files beneath it (2.88).
     Open,
     /// The start of the names that a call listing modules gives, which
     /// loads every file under the package that it names (2.84).

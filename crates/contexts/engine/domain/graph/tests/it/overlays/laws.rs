@@ -117,6 +117,74 @@ fn an_overlay_that_gives_files_edges_whole_writes_what_a_freeze_writes() {
     }
 }
 
+/// Returns `assumed`'s overlay, each file's edges given beside its own.
+fn given_beside(assumed: &Assumed) -> Option<Overlay> {
+    let mut none = assumed.clone();
+    none.edges.clear();
+    let mut overlay = none.overlay()?;
+    for (from, edges) in &assumed.edges {
+        overlay.beside(from, edges.clone()).ok()?;
+    }
+    Some(overlay)
+}
+
+/// Returns `assumed`'s overlay, each file's edges given whole: those given
+/// with each edge that `graph` gives the file and no cut of `assumed` takes
+/// away.
+fn given_all_whole(graph: &Graph<'_, Head>, assumed: &Assumed) -> Option<Overlay> {
+    let mut none = assumed.clone();
+    none.edges.clear();
+    let mut overlay = none.overlay()?;
+    for (from, edges) in &assumed.edges {
+        let mut all = edges.clone();
+        if let Some(file) = graph.file(from) {
+            for edge in graph.edges_from(file) {
+                let to = graph.path(edge.to)?.to_owned();
+                if assumed.cuts.contains(&(from.clone(), to.clone())) {
+                    continue;
+                }
+                let label = graph.label(edge.mechanism)?.to_owned();
+                all.insert((to, edge.certainty, edge.loads, label, graph.line(edge)));
+            }
+        }
+        overlay.edges(from, all).ok()?;
+    }
+    Some(overlay)
+}
+
+/// An overlay that gives files edges beside their own writes what the overlay that gives each of them its own edges with those, whole, writes.
+///
+/// Scenario: 300 graphs are drawn from the seeds 0 to 299 by `content`, with lines drawn, and frozen; over each, 4 overlays are drawn by `given_whole`. Each is written twice: once with each file's edges given beside its own; once with them given whole, with each edge that the graph gives the file and no cut drawn takes away.
+///
+/// Expected behavior:
+/// - the two overlays write the same bytes, or both refuse.
+#[test]
+fn an_overlay_that_gives_edges_beside_a_file_s_own_writes_what_giving_them_all_whole_writes() {
+    let mut written = 0_usize;
+    for seed in 0..SEEDS {
+        let mut rng = Rng::with_seed(seed);
+        let snapshot = lined(&content(&mut rng), &mut rng).unwrap();
+        let graph: Graph<'_, Head> = Graph::of(&snapshot);
+        for drawn in 0..OVERLAYS {
+            let assumed = given_whole(&graph, &mut rng);
+
+            let beside = given_beside(&assumed).unwrap();
+            let whole = given_all_whole(&graph, &assumed).unwrap();
+            let (beside, whole) = (graph.overlaid(&beside), graph.overlaid(&whole));
+
+            let at = format!("seed {seed}, overlay {drawn}: {assumed:?}");
+            match (beside, whole) {
+                (Ok(beside), Ok(whole)) => {
+                    assert_eq!(beside.as_bytes(), whole.as_bytes(), "{at}");
+                    written += 1;
+                }
+                (beside, whole) => assert_eq!(beside.is_err(), whole.is_err(), "{at}"),
+            }
+        }
+    }
+    assert!(written >= 1_000, "overlays written: {written}");
+}
+
 /// An overlay that removes files and gives module names and names' giving writes what a freeze of the graph that it assumes writes, and refuses what the freeze refuses.
 ///
 /// Scenario: 300 graphs are drawn from the seeds 0 to 299 by `content`, with lines drawn, and frozen; over each, 4 overlays are drawn by `renamed`: those of `given_whole`, with up to two of the graph's files that they name nothing of removed; up to two files, the graph's or added, given a module name (one of the graph's names, one that sorts before or after them, one under a name that gives nothing, or an external package's) or none; and up to two such names, each given up to two files, the graph's or added, a package with no file, or nothing; and at most one file given up to three missing imports whole, of the graph's names or of dots, dots before a name and a name under a first part that gives nothing, each with a hop word, a line and how it fails drawn. Each overlay is written, and the graph that it assumes is given again to a builder, less each file removed with its edges, every edge into it, its place in its unit and every name's giving of it, with the module names, the names' giving and the missing imports given, and frozen.
