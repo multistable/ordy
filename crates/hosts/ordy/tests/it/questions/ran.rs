@@ -131,12 +131,15 @@ fn the_reach_of_a_program_that_runs_another_holds_what_its_child_loaded() {
     assert_eq!(reach("run_shell.py"), ["run_shell.py certain"]);
 }
 
-/// A tool named with a dash, a module named so in a package, a package named so with a `__main__`, and a module that a relative name would name, and programs that each run a child Python by `-m` of a name that is no dotted name: with spaces and with a dash, which no file bears, starting with a dot, empty, and each of those that a file bears.
-const NAMED: [(&str, &str); 13] = [
+/// A tool named with a dash, a module named so in a package, a package named so with a `__main__`, a module that a relative name would name, a module and a package in packages, and programs that each run a child Python by `-m` of a name that is no dotted name: with spaces and with a dash, which no file bears, starting with a dot, empty, each of those that a file bears, and three whose dotted start names a package or a module on the way and then nothing.
+const NAMED: [(&str, &str); 19] = [
     ("my-tool.py", ""),
     ("tools.py", ""),
     ("pkg/__init__.py", ""),
     ("pkg/run-it.py", ""),
+    ("pkg/sub.py", ""),
+    ("a/__init__.py", ""),
+    ("a/b/__init__.py", ""),
     ("my-pkg/__init__.py", ""),
     ("my-pkg/__main__.py", ""),
     (
@@ -167,16 +170,28 @@ const NAMED: [(&str, &str); 13] = [
         "run_package.py",
         "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"my-pkg\"], check=True)\n",
     ),
+    (
+        "run_beyond.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"pkg.nope.run-it\"], check=False)\n",
+    ),
+    (
+        "run_deeper.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"a.b.nope.my-tool\"], check=False)\n",
+    ),
+    (
+        "run_past_module.py",
+        "import subprocess, sys\n\nsubprocess.run([sys.executable, \"-m\", \"pkg.sub.nope.run-it\"], check=False)\n",
+    ),
 ];
 
 /// The reach of a program that runs a child Python by `-m` of a name that is no dotted name holds each file that the child loaded when `CPython` ran it, as possible, and nothing where it loaded none.
 ///
-/// Scenario: the files of `NAMED` are written; `CPython` 3.15.2, offline, under `-B` with the top of the files as its folder, ran each program's child: `-m "not slow"` and `-m no-such-tool` found no module, `-m .tools` was refused as a relative name and `-m ""` found none, each loading nothing; `-m my-tool` ran `my-tool.py`; `-m pkg.run-it` loaded `pkg/__init__.py` and ran `pkg/run-it.py`; and `-m my-pkg` loaded `my-pkg/__init__.py` and ran `my-pkg/__main__.py`. In a folder of its own, `git init` makes a repository of the files, and the program is asked `reach` of each program.
+/// Scenario: the files of `NAMED` are written; `CPython` 3.15.2, offline, under `-B` with the top of the files as its folder, ran each program's child: `-m "not slow"` and `-m no-such-tool` found no module, `-m .tools` was refused as a relative name and `-m ""` found none, each loading nothing; `-m my-tool` ran `my-tool.py`; `-m pkg.run-it` loaded `pkg/__init__.py` and ran `pkg/run-it.py`; `-m my-pkg` loaded `my-pkg/__init__.py` and ran `my-pkg/__main__.py`; and, each before failing to find its next part, `-m pkg.nope.run-it` loaded `pkg/__init__.py`, `-m a.b.nope.my-tool` loaded `a/__init__.py` and `a/b/__init__.py`, and `-m pkg.sub.nope.run-it` loaded `pkg/__init__.py` and `pkg/sub.py`. In a folder of its own, `git init` makes a repository of the files, and the program is asked `reach` of each program.
 ///
 /// Expected behavior:
 /// - the repository is made;
 /// - the reach of `run_spaced.py`, `run_dashed.py`, `run_dotted.py` and `run_empty.py` is the program alone;
-/// - the reach of `run_tool.py`, `run_inside.py` and `run_package.py` is the program and each file that its child loaded, possible.
+/// - the reach of `run_tool.py`, `run_inside.py`, `run_package.py`, `run_beyond.py`, `run_deeper.py` and `run_past_module.py` is the program and each file that its child loaded, possible.
 #[test]
 fn the_reach_of_a_program_that_runs_a_module_by_a_name_of_no_identifier_holds_what_its_child_loaded()
  {
@@ -224,6 +239,26 @@ fn the_reach_of_a_program_that_runs_a_module_by_a_name_of_no_identifier_holds_wh
             "my-pkg/__init__.py possible",
             "my-pkg/__main__.py possible",
             "run_package.py certain",
+        ]
+    );
+    assert_eq!(
+        reach("run_beyond.py"),
+        ["pkg/__init__.py possible", "run_beyond.py certain"]
+    );
+    assert_eq!(
+        reach("run_deeper.py"),
+        [
+            "a/__init__.py possible",
+            "a/b/__init__.py possible",
+            "run_deeper.py certain",
+        ]
+    );
+    assert_eq!(
+        reach("run_past_module.py"),
+        [
+            "pkg/__init__.py possible",
+            "pkg/sub.py possible",
+            "run_past_module.py certain",
         ]
     );
 }

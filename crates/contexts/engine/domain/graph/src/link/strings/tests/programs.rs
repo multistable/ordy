@@ -84,19 +84,22 @@ fn a_program_gives_edges_by_child_program_to_the_modules_that_it_loads() {
 
 /// A module of `-m` that is no dotted name is looked up as the import system looks it up, each part the file or the folder that bears exactly that part: the program loads each file so found, up to the first part that none bears, and nothing past it, and is never unresolved for it.
 ///
-/// Scenario: beside `my-tool.py`, `tools.py`, `pkg/__init__.py`, `pkg/run-it.py`, `my-pkg/__init__.py` and `my-pkg/__main__.py`, `app.py` runs by `-m`, each name followed by `.__main__` as `-m` runs it, a program of `not slow` on line 2, of `no-such-tool` on line 3, of `.tools` on line 4, of the empty name on line 5, of `my-tool` on line 6, of `pkg.run-it` on line 7 and of `my-pkg` on line 8; the edges and the unresolved calls of `app.py` are read.
+/// Scenario: beside `my-tool.py`, `tools.py`, `not.py`, `pkg/__init__.py`, `pkg/run-it.py`, `lib/__init__.py`, `lib/sub.py`, `my-pkg/__init__.py` and `my-pkg/__main__.py`, `app.py` runs by `-m`, each name followed by `.__main__` as `-m` runs it, a program of `not slow` on line 2, of `no-such-tool` on line 3, of `.tools` on line 4, of the empty name on line 5, of `my-tool` on line 6, of `pkg.run-it` on line 7, of `my-pkg` on line 8, of the keywords `not` on line 9 and `class` on line 10, and of `lib..sub` on line 11; the edges and the unresolved calls of `app.py` are read.
 ///
 /// Expected behavior:
-/// - by `child program`, possible and at import: to `my-tool.py` from line 6, to `pkg/__init__.py` and `pkg/run-it.py` from line 7, and to `my-pkg/__init__.py` and `my-pkg/__main__.py` from line 8;
-/// - none from lines 2 to 5: names with spaces and with a dash that no file bears, one that starts with a dot, which Python refuses, and the empty name;
+/// - by `child program`, possible and at import: to `my-tool.py` from line 6, to `pkg/__init__.py` and `pkg/run-it.py` from line 7, to `my-pkg/__init__.py` and `my-pkg/__main__.py` from line 8, to `not.py` from line 9, and to `lib/__init__.py` alone from line 11, whose empty part no file bears;
+/// - none from lines 2 to 5 and 10: names with spaces and with a dash that no file bears, one that starts with a dot, which Python refuses, the empty name, and a keyword that no file bears;
 /// - no program is unresolved.
 #[test]
 fn a_module_of_dash_m_that_is_no_dotted_name_is_looked_up_exactly() {
     let paths = [
         "my-tool.py",
         "tools.py",
+        "not.py",
         "pkg/__init__.py",
         "pkg/run-it.py",
+        "lib/__init__.py",
+        "lib/sub.py",
         "my-pkg/__init__.py",
         "my-pkg/__main__.py",
     ];
@@ -108,6 +111,9 @@ fn a_module_of_dash_m_that_is_no_dotted_name_is_looked_up_exactly() {
         "my-tool",
         "pkg.run-it",
         "my-pkg",
+        "not",
+        "class",
+        "lib..sub",
     ];
     let mut app = nothing();
     app.calls = (2..)
@@ -127,6 +133,8 @@ fn a_module_of_dash_m_that_is_no_dotted_name_is_looked_up_exactly() {
         ran("pkg/run-it.py", 7),
         ran("my-pkg/__init__.py", 8),
         ran("my-pkg/__main__.py", 8),
+        ran("not.py", 9),
+        ran("lib/__init__.py", 11),
     ];
     expected.sort_unstable();
     assert_eq!(edges, expected);

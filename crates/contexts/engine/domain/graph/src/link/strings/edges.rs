@@ -149,10 +149,12 @@ fn exactly(linking: &mut Linking<'_, '_>, file: usize, name: &str) -> (BTreeSet<
             from: None,
         };
         let folded = linking.read_through(file, &asked);
+        // Python imports each package on the way before it looks up the
+        // next part, so those found are loaded where a later part is not.
+        files.extend(folded.edges.iter().map(|(target, ..)| *target));
         if !folded.missing.is_empty() {
             return (files, false);
         }
-        files.extend(folded.edges.iter().map(|(target, ..)| *target));
         let deciding = linking.deciding(file, &asked);
         let mut readings = vec![linking.outcomes(file, &asked, deciding)];
         if deciding.is_some() {
