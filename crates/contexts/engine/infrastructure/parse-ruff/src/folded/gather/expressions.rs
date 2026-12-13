@@ -12,6 +12,8 @@
 //! conditional that is one of these; and where the text written before
 //! its first computed part reads as the start of a dotted name.
 
+use std::borrow::Cow;
+
 use ruff_python_ast::{
     CmpOp, Expr, ExprAttribute, ExprCall, ExprCompare, ExprContext, ExprList, ExprSubscript,
     ExprTuple, FStringPartRef, InterpolatedStringElement, InterpolatedStringElements, Operator,
@@ -23,7 +25,7 @@ use crate::folded::called::{Passes, callee, passes};
 use crate::folded::candidate::{computed, head, start};
 use crate::folded::forms::may_run;
 use crate::folded::kept::begins;
-use crate::folded::scopes::Each;
+use crate::folded::scopes::{Each, Unseen};
 use crate::folded::unseen::Through;
 
 /// Where an expression stands among the operands of computed strings.
@@ -305,6 +307,12 @@ impl<'a> Gather<'a> {
         {
             self.writes.module(module, through);
         }
+        if owner.is_none()
+            && matches!(called, "getattr" | "setattr" | "delattr" | "hasattr")
+            && let Some(Expr::StringLiteral(text)) = arguments.args.get(1)
+        {
+            self.attributes.insert(Cow::Borrowed(text.value.to_str()));
+        }
         let namespaced = matches!(called, "exec" | "eval") && namespaced(call);
         if !folds && !namespaced {
             self.push([function], scope, FREE);
@@ -326,21 +334,12 @@ impl<'a> Gather<'a> {
     }
 
     /// Adds the steps of an item's subscript: a collection read so is read
-    /// by going through it, and one whose item is set or deleted changes,
-    /// as does a module's name whose item is set or deleted through an
-    /// attribute of another object, which may be the module itself, as
-    /// `me.M["k"] = v` is; through a module that `sys.modules` gives, the
-    /// module's names may be bound unseen.
+    /// by going through it, and one whose item is set or deleted changes.
     fn subscript(&mut self, item: &'a ExprSubscript, scope: usize) {
         if matches!(item.ctx, ExprContext::Load) {
             self.leaves(&item.value, scope);
         } else if let Expr::Name(name) = &*item.value {
             self.changed.insert((scope, name.id.as_str()));
-        } else if let Expr::Attribute(attribute) = &*item.value {
-            self.changed.insert((0, attribute.attr.id.as_str()));
-            if let Some((module, through)) = given_module(&attribute.value) {
-                self.writes.module(module, through);
-            }
         }
         self.push([&*item.value, &*item.slice], scope, FREE);
     }
@@ -358,9 +357,10 @@ impl<'a> Gather<'a> {
         }
     }
 
-    /// Adds the step of an attribute, and keeps it where it may write a
-    /// module's names: read on a frame or a function, or assigned, deleted
-    /// or its `__dict__` read on a module that `sys.modules` gives.
+    /// Adds the step of an attribute, and keeps its name, as the scope
+    /// renames a private one and as written, and keeps it where it may write
+    /// a module's names: read on a frame or a function, any `__dict__`, and
+    /// any attribute of a module that `sys.modules` gives.
     fn attribute(&mut self, attribute: &'a ExprAttribute, scope: usize) {
         let owner = if let Expr::Name(owner) = &*attribute.value {
             Some(owner.id.as_str())
@@ -368,6 +368,8 @@ impl<'a> Gather<'a> {
             None
         };
         let attr = attribute.attr.id.as_str();
+        self.attributes.insert(self.named(scope, attr));
+        self.attributes.insert(Cow::Borrowed(attr));
         self.writes.attribute(owner, attr);
         if let Some(owner) = owner {
             if !matches!(attribute.ctx, ExprContext::Load) {
@@ -376,8 +378,10 @@ impl<'a> Gather<'a> {
                 self.leaves(&attribute.value, scope);
             }
         }
-        let writes = !matches!(attribute.ctx, ExprContext::Load) || attr == "__dict__";
-        if writes && let Some((owner, through)) = given_module(&attribute.value) {
+        if attr == "__dict__" {
+            self.writes.may(Unseen::Namespaces);
+        }
+        if let Some((owner, through)) = given_module(&attribute.value) {
             self.writes.module(owner, through);
         }
         self.push([&*attribute.value], scope, FREE);

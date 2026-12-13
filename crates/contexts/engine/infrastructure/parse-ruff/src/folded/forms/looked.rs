@@ -5,9 +5,11 @@
 //! default)` read as each value, the default too, and `M[key][place]` as
 //! each value's element at that place, where every value is a string, or a
 //! tuple whose element there is one, with no starred element up to it.
-//! The file changes a mapping that it assigns with another name, or whose
-//! items it sets through another object's attribute (`gather.rs`). A store
-//! from another module is not seen.
+//! The file changes a mapping that it assigns with another name, and may
+//! change one whose name it writes in another role, as an attribute of any
+//! object, a string that `getattr` and its kin are given, or a name that a
+//! `from` import takes (`gather.rs`). A store from another module is not
+//! seen.
 
 use ruff_python_ast::{Expr, ExprCall, ExprSubscript};
 
@@ -85,6 +87,10 @@ impl<'a> Folder<'a, '_> {
         let Expr::Name(name) = mapping else {
             return None;
         };
+        let named = self.scopes.named(scope, name.id.as_str())?;
+        if self.scopes.attributes.contains(&named) {
+            return None;
+        }
         let (value, binder) = self.constant(name.id.as_str(), scope)?;
         let Expr::Dict(dict) = value else {
             return None;

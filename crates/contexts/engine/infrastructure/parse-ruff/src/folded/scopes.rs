@@ -239,6 +239,11 @@ pub(super) struct Scopes<'a> {
     /// or deletes: a collection that such a name holds may change after it
     /// is made.
     pub(super) touched: HashSet<(usize, Name<'a>)>,
+    /// The names that the file writes in another role than a binding or a
+    /// read of a name: an attribute's, a class's private one as the class
+    /// renames it, one that `getattr`, `setattr`, `delattr` or `hasattr` is
+    /// given as a string, and one that a `from` import takes.
+    pub(super) attributes: HashSet<Name<'a>>,
 }
 
 impl<'a> Scopes<'a> {

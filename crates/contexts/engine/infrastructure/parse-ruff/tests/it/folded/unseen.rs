@@ -15,7 +15,7 @@ fn with(line: &str) -> Vec<(Option<facts::Anchor>, facts::Values)> {
 
 /// A file that may bind its module's names where the text does not say reads each name of its module's scope and of a class's body as any string, and a function's names as before.
 ///
-/// Scenario: the module `BASE`, which imports `sys` and `builtins`, assigns `A = "a.b"` and writes `f"{A}.c"`, holds a class `K` that assigns `C = "k.c"` and writes `f"{C}.d"`, and a function `f` that assigns `L = "l.m"` and returns `f"{L}.n"`; then the same with one line before it, each a way that may bind names unseen: `globals()["A"] = x`, `from star import *`, `exec(code)`, `exec(code, None)`, `exec(code, globals=None)`, `eval(text, namespace)`, `setattr(sys.modules[__name__], "A", x)`, `sys.modules[__name__].A = x`, `sys.modules[__name__].__dict__["A"] = x`, `sys._getframe().f_globals["A"] = x`, `f.__globals__["A"] = x`, `builtins.exec(code)`, `builtins.globals()["A"] = x`, `import sys as s` and then `s.modules[__name__].A = x`, `sys.modules.get(__name__).A = x`, `delattr(sys.modules[__name__], "A")`, `from sys import modules as m` and then `m[__name__].A = x`, and in a class's body `locals()["C"] = x`; and lines that read `sys.modules` and write nothing through a module that it gives, `sys.modules[__name__]`, `sys.modules[__name__].A`, `sys.modules.get(__name__).A`, `"m" in sys.modules`, `sys.modules.pop("m", None)`, `patch.dict(sys.modules, {})`, `monkeypatch.setitem(sys.modules, "m", x)` and `from sys import modules`, and three that give the code a namespace built in place: `exec(code, {})`, `eval(text, {"x": 1})` and `builtins.exec(code, globals={})`.
+/// Scenario: the module `BASE`, which imports `sys` and `builtins`, assigns `A = "a.b"` and writes `f"{A}.c"`, holds a class `K` that assigns `C = "k.c"` and writes `f"{C}.d"`, and a function `f` that assigns `L = "l.m"` and returns `f"{L}.n"`; then the same with one line before it, each a way that may bind names unseen: `globals()["A"] = x`, `from star import *`, `exec(code)`, `exec(code, None)`, `exec(code, globals=None)`, `eval(text, namespace)`, `setattr(sys.modules[__name__], "A", x)`, `sys.modules[__name__].A = x`, `sys.modules[__name__].__dict__["A"] = x`, `sys._getframe().f_globals["A"] = x`, `f.__globals__["A"] = x`, `builtins.exec(code)`, `builtins.globals()["A"] = x`, `import sys as s` and then `s.modules[__name__].A = x`, `sys.modules.get(__name__).A = x`, `delattr(sys.modules[__name__], "A")`, `from sys import modules as m` and then `m[__name__].A = x`, and in a class's body `locals()["C"] = x`, and an attribute of a module that `sys.modules` gives, `sys.modules[__name__].A` and `sys.modules.get(__name__).A`, read, and any `__dict__`, `obj.__dict__`; and lines that read `sys.modules` and no attribute of a module that it gives, `sys.modules[__name__]`, `"m" in sys.modules`, `sys.modules.pop("m", None)`, `patch.dict(sys.modules, {})`, `monkeypatch.setitem(sys.modules, "m", x)` and `from sys import modules`, and three that give the code a namespace built in place: `exec(code, {})`, `eval(text, {"x": 1})` and `builtins.exec(code, globals={})`.
 ///
 /// Expected behavior:
 /// - with no line, with each line that writes nothing through a module that `sys.modules` gives, and with each namespace built in place, the three strings are kept: `a.b.c`, `k.c.d` and `l.m.n`;
@@ -41,11 +41,12 @@ fn a_file_that_may_bind_its_names_unseen_reads_its_module_s_and_its_classes_name
         "delattr(sys.modules[__name__], \"A\")",
         "from sys import modules as m\nm[__name__].A = x",
         "class J:\n    locals()[\"C\"] = x",
+        "sys.modules[__name__].A",
+        "sys.modules.get(__name__).A",
+        "obj.__dict__",
     ];
     let apart = [
         "sys.modules[__name__]",
-        "sys.modules[__name__].A",
-        "sys.modules.get(__name__).A",
         "\"m\" in sys.modules",
         "sys.modules.pop(\"m\", None)",
         "patch.dict(sys.modules, {})",
