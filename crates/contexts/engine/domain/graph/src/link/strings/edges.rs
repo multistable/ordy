@@ -36,6 +36,16 @@ pub const DISCOVERY: &str = "discovery";
 /// child pytest is given (2.87, 2.88).
 pub const PROGRAM: &str = "child program";
 
+/// Returns the label of the edges that a name asked for `by` gives.
+const fn label_of(by: By) -> &'static str {
+    match by {
+        By::String | By::Open | By::Exact => STRING,
+        By::Declared => DECLARED,
+        By::Discovery => DISCOVERY,
+        By::Program | By::ProgramExact => PROGRAM,
+    }
+}
+
 /// The files under each package that the start of an open folded string
 /// names, by the folders of the package, each list read once.
 type Under = BTreeMap<Vec<u32>, Rc<[usize]>>;
@@ -119,8 +129,9 @@ pub(crate) fn give(
 }
 
 /// Returns the files that `name`, which the file at `file` asks for
-/// exactly, gives on the way and at its end, and whether a file or a
-/// folder bears each of its parts on every way (2.85): the parts before
+/// exactly, gives on the way, up to a part that nothing bears, and at its
+/// end, and whether a file or a folder bears each of its parts on every
+/// way (2.85, 2.87): the parts before
 /// the first that no import statement can write are looked up as an
 /// import's are, and each part from it on as the import system looks it
 /// up, by the name of its file or folder alone, in the folders of the
@@ -138,10 +149,12 @@ fn exactly(linking: &mut Linking<'_, '_>, file: usize, name: &str) -> (BTreeSet<
             from: None,
         };
         let folded = linking.read_through(file, &asked);
+        // Python imports each package on the way before it looks up the
+        // next part, so those found are loaded where a later part is not.
+        files.extend(folded.edges.iter().map(|(target, ..)| *target));
         if !folded.missing.is_empty() {
             return (files, false);
         }
-        files.extend(folded.edges.iter().map(|(target, ..)| *target));
         let deciding = linking.deciding(file, &asked);
         let mut readings = vec![linking.outcomes(file, &asked, deciding)];
         if deciding.is_some() {
@@ -283,7 +296,8 @@ impl Read<'_, '_, '_> {
         edges: &mut Edges,
     ) {
         let path = self.path;
-        if ask.by == By::Exact {
+        let label = label_of(ask.by);
+        if matches!(ask.by, By::Exact | By::ProgramExact) {
             // The name is asked whole, so that a file added at it moves its asker (`changed/`).
             linking
                 .asks
@@ -292,7 +306,7 @@ impl Read<'_, '_, '_> {
             self.borne.insert(ask.name.clone(), borne);
             for target in files {
                 if !self.is_own(linking, target) {
-                    let edge = (target, ask.loads, STRING);
+                    let edge = (target, ask.loads, label);
                     keep(edges, edge, (Certainty::Possible, ask.line));
                 }
             }
@@ -309,18 +323,15 @@ impl Read<'_, '_, '_> {
             from: None,
         };
         let folded = linking.read_through(self.file, &asked);
-        let label = match ask.by {
-            By::String | By::Open | By::Exact => STRING,
-            By::Declared => DECLARED,
-            By::Discovery => DISCOVERY,
-            By::Program => PROGRAM,
-        };
         for (target, _, certainty) in folded.edges {
             if !self.is_own(linking, target) {
                 let certainty = match ask.by {
-                    By::String | By::Open | By::Discovery | By::Exact | By::Program => {
-                        Certainty::Possible
-                    }
+                    By::String
+                    | By::Open
+                    | By::Discovery
+                    | By::Exact
+                    | By::Program
+                    | By::ProgramExact => Certainty::Possible,
                     By::Declared => certainty,
                 };
                 keep(edges, (target, ask.loads, label), (certainty, ask.line));
