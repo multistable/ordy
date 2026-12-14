@@ -129,10 +129,13 @@ impl Refusal {
         }
     }
 
-    /// Returns the refusal with the last name of the list that its details hold left out; `None` where it holds no list, or names none.
+    /// Returns the refusal with the last name of the list that its details hold left out; `None` where it holds no list, or one of one name, so that `files` is never empty.
     pub(crate) fn fewer(&self) -> Option<Self> {
         let listed = self.listed.as_ref()?;
-        let (_, kept) = listed.names.split_last()?;
+        let (_, kept) = listed
+            .names
+            .split_last()
+            .filter(|(_, kept)| !kept.is_empty())?;
         Some(self.clone().listing(Listed {
             names: kept.to_vec(),
             total: listed.total,

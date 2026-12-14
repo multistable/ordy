@@ -356,7 +356,7 @@ impl Reason {
                 "Remove the key, or spell it as `nearest` does: the keys that section 3 of `docs/spec/documents.md` lists, and in `impact` those that section 7 of `docs/spec/impact.md` lists."
             }
             Self::UnreadChange => {
-                "Mend each such file so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and check again: `files` names the first of them and `count` counts them all, and `ordy profile` lists, under `unread`, the files of the head that are not read whole."
+                "Mend each such file so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and check again: `files` names the first of them and `count` counts them all; `ordy profile` names, under `unread`, the first 100 at most of the files of the working tree that are not read whole."
             }
             Self::UnwritableOutput => WRITABLE_FOLDER,
             Self::OutsideSuite => A_TEST_OF_THE_SUITE,

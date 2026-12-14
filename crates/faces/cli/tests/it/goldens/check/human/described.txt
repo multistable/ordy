@@ -976,7 +976,7 @@ result:
         reason: unread_change
         code: invalid_input
         exit_class: 6
-        fix: Mend each such file so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and check again: `files` names the first of them and `count` counts them all, and `ordy profile` lists, under `unread`, the files of the head that are not read whole.
+        fix: Mend each such file so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and check again: `files` names the first of them and `count` counts them all; `ordy profile` names, under `unread`, the first 100 at most of the files of the working tree that are not read whole.
       -
         reason: no_contract_file
         code: not_found

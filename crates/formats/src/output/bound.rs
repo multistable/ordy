@@ -7,7 +7,7 @@ pub const ECHO: usize = 128;
 /// How many characters of a text that the program's words quote they carry, at most.
 pub const QUOTE: usize = 48;
 
-/// How many bytes a refusal's line holds at most, its line feed among them, each counted as the line writes it, so that an escape counts its six.
+/// How many bytes a refusal's line holds at most, its line feed among them, each counted as the line writes it, a `\u` escape being six bytes.
 pub const LINE: usize = 4_096;
 
 /// Returns `text` as an output carries it: whole when it holds at most [`ECHO`] characters, and else its first [`ECHO`] characters followed by `…`.

@@ -359,7 +359,7 @@
       "name": "unread_change",
       "code": "invalid_input",
       "message": "A file that the change added or changed was not read whole, so the graph may lack its imports.",
-      "fix": "Mend each such file so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and check again: `files` names the first of them and `count` counts them all, and `ordy profile` lists, under `unread`, the files of the head that are not read whole.",
+      "fix": "Mend each such file so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and check again: `files` names the first of them and `count` counts them all; `ordy profile` names, under `unread`, the first 100 at most of the files of the working tree that are not read whole.",
       "details": {
         "folder": "The path that was asked about, as it was given.",
         "files": "The first such files by their paths from the top, in the order of the paths, ten at most and as many as the line's bound lets, each cut as a caller's text is, joined by `, `; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",

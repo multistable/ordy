@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 
 use crate::output::bound::{ECHO, LINE, QUOTE, cut, halved};
 use crate::output::text::shield;
-use crate::{ExitClass, Refusal};
+use crate::{ExitClass, Reason, Refusal};
 
 /// The version of the output's format, which every line carries as `format_version`.
 ///
@@ -180,11 +180,11 @@ impl Output {
     /// A refusal's line, with its line feed, holds at most [`LINE`] bytes,
     /// each counted as the line writes it: where it would hold more, the
     /// texts of its `args` give way first, then those of its details and of
-    /// its `command` where no leaf answered, each text that the caller, the
+    /// its `command` where it names no leaf, each text that the caller, the
     /// tree or the system gave and each that the program's words quote, then
-    /// the tail of the list that its details hold, then its next actions,
-    /// each whole, from the last; the program's own words stay whole (8.4
-    /// and 8.7 to 8.9 of `docs/spec/output.md`).
+    /// the tail of the list that its details hold, down to its first name,
+    /// then its next actions, each whole, from the last; the program's own
+    /// words stay whole (8.4 and 8.7 to 8.9 of `docs/spec/output.md`).
     #[must_use]
     pub fn line(&self) -> String {
         match &self.outcome {
@@ -248,11 +248,13 @@ impl Output {
         output.written()
     }
 
-    /// Returns `command` given way `step` times, as a text of the caller's in the details is: where no leaf answered, the words read as a path, after the program's name, cut to [`ECHO`] characters halved `step` times; and else whole, the path of the leaf that answered.
+    /// Returns `command` given way `step` times, as a text of the caller's in the details is: where it names no leaf, as `unknown_command`'s does, the words read as a path, after the program's name, cut to [`ECHO`] characters halved `step` times; and else whole, the program's name and the path of a leaf, or the name alone.
     fn command_given_way(&self, step: u32) -> String {
         let read = match &self.outcome {
-            Outcome::Refusal { args: None, .. } => self.command.strip_prefix(PROGRAM),
-            Outcome::Refusal { args: Some(_), .. } | Outcome::Result { .. } => None,
+            Outcome::Refusal { refusal, .. } if refusal.known() == Some(Reason::UnknownCommand) => {
+                self.command.strip_prefix(PROGRAM)
+            }
+            Outcome::Refusal { .. } | Outcome::Result { .. } => None,
         };
         match read.and_then(|words| words.strip_prefix(' ')) {
             Some(words) => format!("{PROGRAM} {}", cut(words, halved(ECHO, step))),

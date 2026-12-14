@@ -7,6 +7,10 @@ use crate::output::bound::cut;
 use crate::output::text::shield;
 use crate::{ECHO, LINE, NextAction, Outcome, Output, Quoting, Reason, Refusal, echo};
 
+use longest::{longest, own};
+
+mod longest;
+
 /// A text of 128 characters is carried whole, and a longer one as its first 128 characters and `…`.
 ///
 /// Scenario: texts of 128, of 129 and of 300 characters, of a letter with an accent so that a character is more than one byte, are carried.
@@ -198,28 +202,28 @@ fn the_texts_of_the_details_give_way_once_the_arguments_are_cut_and_the_program_
     assert_eq!(read.next_actions(), next);
 }
 
-/// Returns words of the program's that quote `text` twelve times, each quote cut to `most` characters, as `invalid_configuration`'s `why` may.
+/// Returns words of the program's that quote `text` thirty times, each quote cut to `most` characters, as `invalid_configuration`'s `why` may.
 fn quoting(text: &str, most: usize) -> String {
     let quoted = format!("`{}`", cut(text, most));
     format!(
         "`impact.decline` holds {}, which are no groups of the default inputs",
-        vec![quoted; 12].join(", ")
+        vec![quoted; 30].join(", ")
     )
 }
 
-/// A text that the program's words quote gives way with the texts of the details, from 48 characters, and the words around it stay whole.
+/// A text that the program's words quote gives way from 48 characters at the same step as the texts of the details do from 128, and the words around it stay whole.
 ///
-/// Scenario: `invalid_configuration` of `ordy.toml`, whose `why` quotes twelve times a text of 300 characters U+0085, each quote 48 characters and `…`, 291 bytes as the line writes it, with seven arguments each 128 such characters and `…`, and two next actions: some 4,400 bytes once the arguments are `…`, and 2,700 once each quote is 24 characters.
+/// Scenario: `invalid_configuration` whose `file` is 128 characters U+0085 and `…`, and whose `why` quotes thirty times a text of 300 such characters, with seven arguments each as `file`, and two next actions: some 5,700 bytes once the arguments are `…` and the first step cuts `file` to 64 and each quote to 24; some 3,300 once the second cuts them to 32 and 12.
 ///
 /// Expected behavior:
 /// - the line holds at most 4,095 bytes before its line feed;
-/// - `why` quotes the text by its first 24 characters and `…` each time, its words whole, and `file` and `line` are whole;
+/// - `file` is its first 32 characters and `…`, and `why` quotes the text by its first 12 characters and `…` each time, its words whole: the second step, each halved alike; `line` is whole;
 /// - the two next actions are whole.
 #[test]
 fn a_text_that_the_program_s_words_quote_gives_way_from_48_characters_and_its_words_stay_whole() {
     let text = "\u{85}".repeat(300);
     let why = Quoting::new(|most| quoting(&text, most));
-    let refusal = Refusal::invalid_configuration("ordy.toml", why, Some(7));
+    let refusal = Refusal::invalid_configuration(&escaped(ECHO), why, Some(7));
     let next = described();
     let output = refused(
         "ordy check",
@@ -235,10 +239,10 @@ fn a_text_that_the_program_s_words_quote_gives_way_from_48_characters_and_its_wo
     let Outcome::Refusal { refusal: kept, .. } = read.outcome() else {
         panic!("the line is read as a result");
     };
-    assert_eq!(kept.details()["why"], quoting(&text, 24).as_str());
+    assert_eq!(kept.details()["why"], quoting(&text, 12).as_str());
     assert_eq!(
         (&kept.details()["file"], &kept.details()["line"]),
-        (&json!("ordy.toml"), &json!("7"))
+        (&json!(escaped(32)), &json!("7"))
     );
     assert_eq!(read.next_actions(), next);
 }
@@ -251,6 +255,7 @@ fn a_text_that_the_program_s_words_quote_gives_way_from_48_characters_and_its_wo
 /// - the line holds at most 4,095 bytes before its line feed;
 /// - each argument and the folder are `…` alone;
 /// - `files` names the first files, each `…` alone, joined by `, `; `truncated` is `true`, and `count` is `1000`;
+/// - the two next actions are whole, since the list gives way before them;
 /// - the line that names one more, its texts cut alike, would pass the bound.
 #[test]
 fn the_list_of_the_details_gives_way_from_its_tail_once_every_text_is_cut() {
@@ -276,9 +281,19 @@ fn the_list_of_the_details_gives_way_from_its_tail_once_every_text_is_cut() {
         (&details["truncated"], &details["count"]),
         (&json!(true), &json!("1000"))
     );
+    assert_eq!(read.next_actions(), described());
     let fuller = Refusal::unread_change("…", &vec!["…".to_owned(); kept + 1], 1_000);
     let fuller = refused("ordy check", arguments("…"), fuller, described());
     assert!(shield(&fuller.value().to_string()).len() >= LINE);
+}
+
+/// Returns three next actions that each run a command of 2,000 bytes, the first of `a`, the second of `b` and the third of `c`.
+fn three_long() -> Vec<NextAction> {
+    let long = |letter: &str| {
+        let command = format!("ordy why {}", letter.repeat(1_991));
+        NextAction::new(command, "Ask again.")
+    };
+    vec![long("a"), long("b"), long("c")]
 }
 
 /// The next actions give way last, from the last, each whole or left out: a command cut would run another.
@@ -291,20 +306,16 @@ fn the_list_of_the_details_gives_way_from_its_tail_once_every_text_is_cut() {
 /// - the texts of the details gave way before it, each `…` alone, and `option` is whole.
 #[test]
 fn the_next_actions_give_way_last_from_the_last_each_whole() {
-    let long = |letter: &str| {
-        let command = format!("ordy why {}", letter.repeat(1_991));
-        NextAction::new(command, "Ask again.")
-    };
-    let mut next = vec![long("a"), long("b"), long("c")];
+    let mut next = three_long();
     next.extend(described());
     let refusal = Refusal::names_nothing("--to", "//nope.py", "//nope.py");
-    let output = refused("ordy why", arguments("a"), refusal.clone(), next);
+    let output = refused("ordy why", arguments("a"), refusal.clone(), next.clone());
 
     let line = output.line();
     let read = Output::read(&line).unwrap();
 
     assert!(line.len() < LINE, "{}", line.len());
-    assert_eq!(read.next_actions(), [long("a")]);
+    assert_eq!(read.next_actions(), &next[..1]);
     let Outcome::Refusal { refusal: kept, .. } = read.outcome() else {
         panic!("the line is read as a result");
     };
@@ -314,58 +325,71 @@ fn the_next_actions_give_way_last_from_the_last_each_whole() {
     assert_eq!(kept.details(), &given);
 }
 
-/// Returns the refusal of `reason` with each text that it carries `text`, uncut, each text that its words quote `text`, and each word of the program at its longest.
-fn longest(reason: Reason, text: &str) -> Refusal {
-    let t = text;
-    let digits = &u32::MAX.to_string();
-    let hash = &"f".repeat(64);
-    match reason {
-        Reason::UnknownCommand => Refusal::unknown_command(t),
-        Reason::UnknownOption => Refusal::unknown_option(t),
-        Reason::UnknownName => Refusal::unknown_name(t),
-        Reason::InvalidSetting => Refusal::invalid_setting("ORDY_OUTPUT", t, "`json` or `human`"),
-        Reason::InvalidWord => Refusal::invalid_word(digits),
-        Reason::UnknownFolder => Refusal::unknown_folder(t),
-        Reason::NoRepository => Refusal::no_repository(t),
-        Reason::InsideRepository => Refusal::inside_repository(t, t),
-        Reason::BareRepository => Refusal::bare_repository(t),
-        Reason::UnreadableFolder => Refusal::unreadable_folder(t, t),
-        Reason::NotATree => Refusal::not_a_tree(t, t, "beneath"),
-        Reason::UnbuiltGraph => Refusal::unbuilt_graph(t, t),
-        Reason::InvalidOptionUse => Refusal::invalid_option_use("--avoiding", "no_value"),
-        Reason::MissingOption => Refusal::missing_option("--to"),
-        Reason::InvalidPoint => Refusal::invalid_point("--when", t),
-        Reason::InvalidSelector => {
-            let why = Quoting::new(|most| {
-                let quoted = cut(t, most);
-                format!(
-                    "two different operators stand side by side. Write `({quoted}` or `{quoted}`."
-                )
-            });
-            Refusal::invalid_selector("--avoiding", digits, why)
-        }
-        Reason::NamesNothing => Refusal::names_nothing("--avoiding", t, t),
-        Reason::NoSuchRevision => Refusal::no_such_revision(t, t, "--base"),
-        Reason::ShallowHistory => Refusal::shallow_history(t, t, "--base"),
-        Reason::MissingObjects => Refusal::missing_objects(t, hash, t, "--base"),
-        Reason::InvalidPath => Refusal::invalid_path(t, hash, t, t, "--base"),
-        Reason::NoDefaultBase => Refusal::no_default_base(t, t),
-        Reason::NoMergeBase => Refusal::no_merge_base(t, t, "--base"),
-        Reason::NoContractFile => Refusal::no_contract_file(t, t),
-        Reason::InvalidContractFile => Refusal::invalid_contract_file(t, t),
-        Reason::TwoConfigurations => Refusal::two_configurations(t),
-        Reason::InvalidConfiguration => {
-            let why = Quoting::new(|most| quoting(t, most));
-            Refusal::invalid_configuration(t, why, Some(u32::MAX))
-        }
-        Reason::UnknownKey => Refusal::unknown_key(t, t, "impact.stands_for", u32::MAX),
-        Reason::UnreadChange => {
-            let files: Vec<String> = std::iter::repeat_n(t.to_owned(), 100).collect();
-            Refusal::unread_change(t, &files, 100)
-        }
-        Reason::UnwritableOutput => Refusal::unwritable_output(t, t),
-        Reason::OutsideSuite => Refusal::outside_suite("--test", t, t),
+/// The list keeps its first name, `…` at worst, so that `files` is never empty, and then the next actions give way.
+///
+/// Scenario: `unread_change` of 1,000 files, each named by 128 characters U+0085 and `…`, of a check whose seven arguments and folder are each that text, with three next actions of 2,000 bytes each.
+///
+/// Expected behavior:
+/// - the line holds at most 4,095 bytes before its line feed;
+/// - `files` is `…`, the first name alone; `truncated` is `true`, and `count` is `1000`;
+/// - the first next action alone is kept, whole.
+#[test]
+fn the_list_keeps_its_first_name_and_then_the_next_actions_give_way() {
+    let text = escaped(ECHO);
+    let names: Vec<String> = std::iter::repeat_n(text.clone(), 1_000).collect();
+    let refusal = Refusal::unread_change(&text, &names, 1_000);
+    let next = three_long();
+    let output = refused("ordy check", arguments(&text), refusal, next.clone());
+
+    let line = output.line();
+    let read = Output::read(&line).unwrap();
+
+    assert!(line.len() < LINE, "{}", line.len());
+    let Outcome::Refusal { refusal, .. } = read.outcome() else {
+        panic!("the line is read as a result");
+    };
+    let details = refusal.details();
+    assert_eq!(
+        (&details["files"], &details["truncated"], &details["count"]),
+        (&json!("…"), &json!(true), &json!("1000"))
+    );
+    assert_eq!(read.next_actions(), &next[..1]);
+}
+
+/// `command` gives way only where it names no leaf, as `unknown_command`'s does: where it names a leaf with no arguments read, as `unknown_option`'s and `invalid_word`'s may, it is the program's own words, whole.
+///
+/// Scenario: under `ordy` and a leaf's path of 100 letters, with no arguments, `unknown_option` whose option is 1,000 characters U+0085, and `invalid_word`; then `unknown_command` whose words are that path and that text; each with three next actions of 2,000 bytes.
+///
+/// Expected behavior:
+/// - each line holds at most 4,095 bytes before its line feed;
+/// - under `unknown_option` and `invalid_word`, `command` is the leaf's, whole;
+/// - under `unknown_command`, `command` is `ordy …`, its words cut to nothing.
+#[test]
+fn command_gives_way_only_where_it_names_no_leaf() {
+    let leaf = format!("ordy {}", "l".repeat(100));
+    let text = "\u{85}".repeat(1_000);
+    let line = |command: &str, refusal: Refusal| {
+        let outcome = Outcome::Refusal {
+            args: None,
+            refusal,
+        };
+        Output::new(command, outcome, three_long()).line()
+    };
+
+    let lines = [
+        line(&leaf, Refusal::unknown_option(&text)),
+        line(&leaf, Refusal::invalid_word("2")),
+        line(&format!("{leaf}{text}"), Refusal::unknown_command(&text)),
+    ];
+
+    for written in &lines {
+        assert!(written.len() < LINE, "{}", written.len());
     }
+    let commands: Vec<String> = lines
+        .iter()
+        .map(|written| Output::read(written).unwrap().command().to_owned())
+        .collect();
+    assert_eq!(commands, [leaf.as_str(), leaf.as_str(), "ordy …"]);
 }
 
 /// Every reason's refusal keeps its bound whatever its texts hold, as no text that the caller, the tree or the system gave, nor a list, nor a next action, can keep a line past it: once each has given way, the program's own words alone are left, and they fit.
@@ -375,7 +399,7 @@ fn longest(reason: Reason, text: &str) -> Refusal {
 /// Expected behavior:
 /// - each line holds at most 4,095 bytes before its line feed;
 /// - its `command` is the refusal's own, whole, but for `unknown_command`, whose words after `ordy ` are the text, cut; its code, its reason, its message and its fix are whole;
-/// - each detail that is the program's own words is whole, each text is the refusal's own, cut, and a `why` that quotes is the program's words whole with each quote cut.
+/// - each detail that `own` states as the program's own words or a number is the refusal's, whole; each other text is the refusal's own, cut; and a `why` that quotes is the program's words whole with each quote cut.
 #[test]
 fn every_reason_s_refusal_keeps_its_bound_whatever_its_texts_hold() {
     let text = "\u{85}".repeat(1_000);
@@ -420,22 +444,28 @@ fn every_reason_s_refusal_keeps_its_bound_whatever_its_texts_hold() {
             ),
             "{reason:?}"
         );
-        for (key, value) in refusal.details() {
+        for key in own(reason) {
+            let stated = Some(&refusal.details()[*key]);
+            assert_eq!(kept.details().get(*key), stated, "{reason:?} {key}");
+        }
+        let texts = refusal
+            .details()
+            .iter()
+            .filter(|(key, _)| !own(reason).contains(&key.as_str()) && *key != "truncated");
+        for (key, value) in texts {
             let given = kept.details().get(key).unwrap();
-            if reason.texts().contains(&key.as_str()) || key == "files" {
+            if key == "why"
+                && [Reason::InvalidSelector, Reason::InvalidConfiguration].contains(&reason)
+            {
+                let words = |why: &Value| why.as_str().unwrap().replace(['\u{85}', '…'], "");
+                assert_eq!(words(given), words(value), "{reason:?}");
+            } else {
                 let first = given.as_str().unwrap().split(", ").next().unwrap();
                 let first = first.trim_end_matches('…');
                 assert!(
                     value.as_str().unwrap().starts_with(first),
                     "{reason:?} {key}"
                 );
-            } else if key == "why"
-                && [Reason::InvalidSelector, Reason::InvalidConfiguration].contains(&reason)
-            {
-                let words = |why: &Value| why.as_str().unwrap().replace(['\u{85}', '…'], "");
-                assert_eq!(words(given), words(value), "{reason:?}");
-            } else if key != "truncated" {
-                assert_eq!(given, value, "{reason:?} {key}");
             }
         }
     }
