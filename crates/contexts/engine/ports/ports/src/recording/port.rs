@@ -22,8 +22,9 @@ pub trait Recordings {
     ///
     /// # Errors
     ///
-    /// [`RecordingsError::Absent`], when no file stands there, as where a
-    /// name of its path is longer than any system names, on every system;
+    /// [`RecordingsError::Absent`], when no file stands there, as where the
+    /// system says that its path is too long and the folder that would hold
+    /// it does not;
     /// [`RecordingsError::Refused`], when the system refuses to read it;
     /// [`RecordingsError::UnknownVersion`], when its first line states a
     /// version that the reader does not read; [`RecordingsError::NotRead`],

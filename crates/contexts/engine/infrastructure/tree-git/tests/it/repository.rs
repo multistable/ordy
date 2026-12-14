@@ -13,7 +13,7 @@ use ports_suite::tree::{
 };
 
 use crate::git::{SETTINGS, checkout, commit, git, repository, states};
-use crate::room::{Locked, opened, room};
+use crate::room::{Locked, opened, past_the_limit, room, spelled, wide};
 
 /// Returns how the working tree at `folder` is refused.
 fn refusal(folder: &Path) -> Result<(), TreeError> {
@@ -87,6 +87,36 @@ fn a_name_past_the_system_s_limit_names_no_folder_and_a_whole_path_past_it_is_un
         .map_or_else(ToString::to_string, |()| String::new());
     let what = format!("The folder `{}`", long.display());
     assert_eq!(whole, Err(TreeError::Unreadable { what, why }));
+}
+
+/// A repository whose whole path, through a wide name that stands, passes the system's limit is read by a short way to it, and refused as unreadable by its whole path, never as a folder where nothing stands.
+///
+/// Scenario: the suite's head is recorded in a repository, which is moved to the end of a chain of folders under a wide name, as many letters `é` as a name of the system holds, each named with 250 letters, until its path through them passes what the system reads as one path. The working tree is asked by the short way to it, through a link in each folder of the chain, and by its whole path; the system is asked what stands at the wide name and at the whole path.
+///
+/// Expected behavior:
+/// - the wide name stands, a folder, and the system says that the whole path is too long;
+/// - by the short way, the working tree is given, and holds what the suite's head holds;
+/// - by the whole path, it is refused as unreadable, by the folder asked, in the words in which the system refuses the test.
+#[test]
+fn a_repository_past_the_limit_through_a_wide_name_is_read_by_a_short_way_and_refused_by_its_whole_path()
+ {
+    let shop = checkout(room(), "folders-wide-shop", &Prepared::head());
+    let room_of_it = Folder::fresh(room(), "folders-wide");
+    let named = room_of_it.path().join(wide());
+    std::fs::create_dir(&named).expect("the folder is made");
+    let short = past_the_limit(&named, shop.path()).expect("the repository is moved");
+    let whole = spelled(&short);
+    let told = std::fs::metadata(&whole).map(|_| ());
+
+    let by_its_whole_path = refusal(&whole);
+
+    assert!(named.is_dir(), "{}", named.display());
+    let too_long = told.expect_err("the system reads no path that long");
+    assert_eq!(too_long.kind(), std::io::ErrorKind::InvalidFilename);
+    assert_stands_at(&Repositories, &short, &Prepared::head());
+    let what = format!("The folder `{}`", whole.display());
+    let why = too_long.to_string();
+    assert_eq!(by_its_whole_path, Err(TreeError::Unreadable { what, why }));
 }
 
 /// A folder inside no repository is refused as such.

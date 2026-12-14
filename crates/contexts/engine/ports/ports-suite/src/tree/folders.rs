@@ -133,16 +133,16 @@ pub fn assert_refuses_folders<W: WorkingTrees>(
 }
 
 /// Asserts that `trees` refuses as no such folder, with the folder asked,
-/// each path that names nothing because a name of it is longer than a
-/// system names, as it refuses a place where nothing stands, on whichever
-/// system it runs: in `room`, a folder that stands. It checks that each
-/// of these is refused so:
+/// each path whose last name `room`, a folder that stands, does not hold,
+/// whether or not a system says that the name is too long, as it refuses
+/// any place where nothing stands, on whichever system it runs. It checks
+/// that each of these is refused so:
 ///
-/// - a name of 300 letters, longer than any system names;
-/// - a name of 200 characters U+0085, 400 bytes: longer than a system
-///   names that counts a name's bytes, 255 at most, as Linux does, and a
-///   name at which nothing stands on one that counts its characters, as
-///   macOS does.
+/// - a name of 300 letters, which every system says is too long;
+/// - a name of 200 characters U+0085, 400 bytes, which a system that
+///   counts a name's bytes, 255 at most, says is too long, as Linux does,
+///   and at which one that counts its characters finds nothing, as macOS
+///   does.
 ///
 /// A path too long only as a whole is no member: a system's limit of a
 /// whole path is its own to reach, and a disk with none has nothing to

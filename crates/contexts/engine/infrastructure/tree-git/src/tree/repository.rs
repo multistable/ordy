@@ -127,7 +127,8 @@ impl Repository {
     /// # Errors
     ///
     /// [`TreeError::NoSuchFolder`], when nothing stands at `folder`, as
-    /// where a name of it is longer than any system names;
+    /// where the system says that it is too long and the folder that would
+    /// hold it does not;
     /// [`TreeError::NotAFolder`], when what stands there is no folder;
     /// [`TreeError::InsideRepository`], with the top as the system gives it,
     /// its links resolved, or as it was found where the system cannot

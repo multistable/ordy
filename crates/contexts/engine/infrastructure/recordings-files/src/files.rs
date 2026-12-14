@@ -3,7 +3,7 @@
 
 use std::fs::Metadata;
 use std::io::ErrorKind;
-use std::path::{Component, Path};
+use std::path::Path;
 
 use formats::RecordingError;
 use impact::{Actor, Ran, Recorded, Recording, Use};
@@ -62,17 +62,10 @@ impl Recordings for RecordingFiles {
     }
 }
 
-/// The most bytes that a name holds on a system that the crate is built for: 255, where a system counts a name's bytes, and fewer than the bytes of 256 characters, where it counts them.
-const NAME: usize = 255;
-
-/// Returns why the file at `file` was not read, as the system said: absent where nothing stands there, as where a name of the path holds more than 255 bytes, at which nothing can stand on any system; refused, in the system's words, otherwise, as where the path is too long only as a whole, each name of it within the limit, and may lead to a file that the system does not reach by it.
+/// Returns why the file at `file` was not read, as the system said: absent where nothing stands there, as where the system says that the path is too long and the folder that would hold the file does not hold it, as [`unlisted`] judges; refused, in the system's words, otherwise, as where that folder holds the file, or cannot be listed.
 fn failed(file: &Path, error: &std::io::Error) -> RecordingsError {
-    let too_long = |part: Component| part.as_os_str().len() > NAME;
-    let named_past_the_limit =
-        error.kind() == ErrorKind::InvalidFilename && file.components().any(too_long);
-    if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
-        || named_past_the_limit
-    {
+    let nowhere = matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory);
+    if nowhere || (error.kind() == ErrorKind::InvalidFilename && unlisted(file)) {
         RecordingsError::Absent {
             file: file.to_path_buf(),
         }
@@ -81,6 +74,25 @@ fn failed(file: &Path, error: &std::io::Error) -> RecordingsError {
             file: file.to_path_buf(),
             said: error.to_string(),
         }
+    }
+}
+
+/// Returns whether the folder that would hold the last name of `path`, the folder where the process stands where `path` is that name alone, can be listed and does not hold the name. Where the system says that the folder's own path is too long, the folder is judged so in turn, so that a folder at which nothing stands holds nothing, and one that stands is never taken for none. No length is counted: the folder's listing is the system's own answer, on a system that counts a name's bytes and on one that counts its characters alike. An entry of a listing that cannot be read leaves it unknown, and so does a path that ends in no name.
+fn unlisted(path: &Path) -> bool {
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    let folder = match path.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        Some(_) | None => Path::new("."),
+    };
+    match std::fs::read_dir(folder) {
+        Ok(listing) => {
+            let mut held = listing.map(|entry| entry.map(|entry| entry.file_name()));
+            !held.any(|entry| entry.map_or(true, |held| held == name))
+        }
+        Err(error) if error.kind() == ErrorKind::InvalidFilename => unlisted(folder),
+        Err(_) => false,
     }
 }
 

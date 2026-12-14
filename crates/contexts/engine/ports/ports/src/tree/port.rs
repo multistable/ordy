@@ -240,8 +240,8 @@ pub trait WorkingTrees {
     /// # Errors
     ///
     /// [`TreeError::NoSuchFolder`], when nothing stands at `folder`, as
-    /// where a name of it is longer than any system names, on every
-    /// system;
+    /// where the system says that it is too long and the folder that would
+    /// hold it does not;
     /// [`TreeError::NotAFolder`], when what stands there is no folder;
     /// [`TreeError::Unreadable`], when the folder is there and cannot be
     /// read. An adapter that reads a repository's working tree also

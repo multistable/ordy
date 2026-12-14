@@ -25,6 +25,15 @@ pub(crate) const LIMIT: usize = if cfg!(target_os = "macos") {
     4096
 };
 
+/// A name that the system holds and that is wide: as many letters `é` as
+/// a name may hold, 200 of them, 400 bytes, on a Mac, which counts a
+/// name's UTF-16 units, 255 at most, and 127, 254 bytes, elsewhere, where
+/// a system counts its bytes. On a Mac it is longer, in bytes, than any
+/// name of a system that counts bytes.
+pub(crate) fn wide() -> String {
+    "é".repeat(if cfg!(target_os = "macos") { 200 } else { 127 })
+}
+
 /// How many links the system follows on one path: 32 on a Mac, and 40
 /// elsewhere.
 pub(crate) const FOLLOWED: usize = if cfg!(target_os = "macos") { 32 } else { 40 };
