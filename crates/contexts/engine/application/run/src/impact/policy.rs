@@ -447,7 +447,10 @@ pub(crate) fn policy(
                 Value::Text(name) => Group::named(name).ok_or_else(|| {
                     reading.invalid(
                         "impact.decline",
-                        &format!("holds `{name}`, which is no group of the default inputs"),
+                        &format!(
+                            "holds `{}`, which is no group of the default inputs",
+                            declarations::quoted(name)
+                        ),
                     )
                 }),
                 Value::Boolean(_) | Value::Written(_) | Value::List(_) | Value::Table(_) => {

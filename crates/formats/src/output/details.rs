@@ -138,9 +138,13 @@ const OF_A_CHANGE: &[(&str, &str)] = &[
     FOLDER,
     (
         "files",
-        "The first ten such files by their paths from the top, in the order of the paths, joined by `, `; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",
+        "The first such files by their paths from the top, in the order of the paths, ten at most and as many as the line's bound lets, each cut as a caller's text is, joined by `, `; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",
     ),
     ("count", "How many such files there are, in digits."),
+    (
+        "left_out",
+        "How many such files `files` does not name, in digits.",
+    ),
 ];
 
 impl Reason {

@@ -5,6 +5,7 @@ use std::process::Output;
 
 use formats::{Code, Outcome};
 
+use super::super::asked;
 use super::Room;
 
 /// What a refusal of a configuration says: its reason, the line that it names, the key that it names, and the known key nearest to it, or why.
@@ -317,6 +318,39 @@ fn operators_side_by_side_are_refused_with_each_reading_cut() {
         assert_eq!(reason, "invalid_configuration", "{why}");
         assert!(why.contains("side by side"), "{why}");
         assert!(why.ends_with("`."), "{why}");
+        assert!(printed.stdout.len() <= 4096, "{}", printed.stdout.len());
+    }
+}
+
+/// A group that `[impact]`'s `decline` names and that is none is quoted by its first 48 characters, and the line keeps its bound (5.1 of `docs/spec/documents.md`, 8.3 and 8.4 of `docs/spec/output.md`).
+///
+/// Scenario: an `ordy.toml` holds `[impact]` whose `decline` names one group, 4,000 characters U+0085, each of which the line writes as an escape of six bytes; the check is asked, and then `ordy impact`.
+///
+/// Expected behavior:
+/// - each exits `6`, refused `invalid_configuration`;
+/// - its `why` quotes the group by its first 48 characters and `…`, and ends whole, with what the group is not;
+/// - the line that the program prints holds at most 4,096 bytes.
+#[test]
+fn a_group_that_decline_names_is_quoted_and_the_line_keeps_its_bound() {
+    let room = Room::changed("declared-decline", &[("shop/a.py", "")]).unwrap();
+    let group = "\u{85}".repeat(4000);
+
+    let printed = [
+        room.under(&format!("[impact]\ndecline = [\"{group}\"]\n"))
+            .unwrap(),
+        asked(&room.folder, &room.home, &["impact", "--base", "HEAD"]).unwrap(),
+    ];
+
+    let cut = format!("`{}…`", "\u{85}".repeat(48));
+    for printed in &printed {
+        let (reason, _, _, why) = said(printed).unwrap();
+        assert_eq!(printed.status.code(), Some(6), "{why}");
+        assert_eq!(reason, "invalid_configuration");
+        assert!(why.contains(&cut), "{why}");
+        assert!(
+            why.ends_with("which is no group of the default inputs"),
+            "{why}"
+        );
         assert!(printed.stdout.len() <= 4096, "{}", printed.stdout.len());
     }
 }

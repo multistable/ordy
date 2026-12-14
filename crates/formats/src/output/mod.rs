@@ -9,7 +9,8 @@
 //! data, [`breaks`] what a change to a schema breaks for an older reader,
 //! with [`pairing`] for the alternatives of a list and [`published`] for the
 //! formats of a folder, [`text`] the characters that a line never carries
-//! raw, and [`bound`] how much of a caller's text a line carries.
+//! raw, and [`bound`] how much of a caller's text a line carries and how
+//! many bytes a refusal's line holds.
 
 mod bound;
 mod breaks;
@@ -28,7 +29,7 @@ mod text;
 #[cfg(test)]
 mod tests;
 
-pub use bound::{ECHO, echo};
+pub use bound::{ECHO, LINE, echo};
 pub use breaks::breaks;
 pub use code::{Code, ExitClass};
 pub use describe::{Description, Effect, Leaf, Tree, TreeEntry, TreeOption};

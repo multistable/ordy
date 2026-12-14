@@ -74,3 +74,79 @@ fn a_selector_that_a_question_or_impact_cannot_read_is_cut_within_the_line_s_bou
     assert!(answers[2].2.contains(&cut), "{}", answers[2].2);
     assert!(answers[2].2.ends_with("`siblings`."), "{}", answers[2].2);
 }
+
+/// Every text of the caller's that a refusal carries gives way as the page says, so that the line keeps its bound, however many escapes the texts hold (8.3, 8.4 and 8.7 of `docs/spec/output.md`).
+///
+/// Scenario: in a repository of the shop, with X 200 characters U+0085, each of which the line writes as an escape of six bytes, the program is asked `why X --to X --when X --avoiding X --only X --exclude X`, then `why` of X followed by `union shop intersect app.py` with the same options but `--when`, then `impact X --base X --at X --test X --out X`.
+///
+/// Expected behavior:
+/// - the first is refused `invalid_point`, its `value` 128 characters of X and `…`, as 8.3 cuts it;
+/// - the second is refused `invalid_selector`, its `why` ending whole, with what to write;
+/// - the third is refused `unknown_folder`;
+/// - each text of each line's `args` is cut to 64 characters or fewer and `…`, and each line holds at most 4,096 bytes.
+#[test]
+fn every_text_of_the_caller_s_gives_way_so_that_a_refusal_keeps_its_bound() {
+    let (top, home) = fresh("questions-escapes").unwrap();
+    for (path, text) in SHOP {
+        placed(&top, path, text).unwrap();
+    }
+    ran(
+        "git",
+        &["init", "--quiet"],
+        &top,
+        &[("HOME", home.as_path())],
+    )
+    .unwrap();
+    let x = "\u{85}".repeat(200);
+    let mixed = format!("{x} union shop intersect app.py");
+    let options = |when: bool| {
+        let mut words = vec!["--to", &x, "--avoiding", &x, "--only", &x, "--exclude", &x];
+        if when {
+            words.extend(["--when", x.as_str()]);
+        }
+        words
+    };
+    let asks: [Vec<&str>; 3] = [
+        [vec!["why", x.as_str()], options(true)].concat(),
+        [vec!["why", mixed.as_str()], options(false)].concat(),
+        vec![
+            "impact", &x, "--base", &x, "--at", &x, "--test", &x, "--out", &x,
+        ],
+    ];
+
+    let mut refusals = Vec::new();
+    for words in &asks {
+        let printed = ran(
+            env!("CARGO_BIN_EXE_ordy"),
+            words,
+            &top,
+            &[("HOME", home.as_path())],
+        )
+        .unwrap();
+        let line = String::from_utf8_lossy(&printed.stdout).into_owned();
+        let output = formats::Output::read(&line).unwrap();
+        let Outcome::Refusal { refusal, args } = output.outcome() else {
+            panic!("a result where a refusal was expected: {line}");
+        };
+        for (_, value) in args.iter().flatten() {
+            let text = value.as_str().unwrap_or_default();
+            assert!(text.ends_with('…') && text.chars().count() <= 65, "{text}");
+        }
+        assert!(printed.stdout.len() <= 4096, "{}", printed.stdout.len());
+        refusals.push(refusal.clone());
+    }
+
+    let detail = |at: usize, key: &str| {
+        refusals[at].details()[key]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let reasons: Vec<&str> = refusals.iter().map(formats::Refusal::reason).collect();
+    assert_eq!(
+        reasons,
+        ["invalid_point", "invalid_selector", "unknown_folder"]
+    );
+    assert_eq!(detail(0, "value"), format!("{}…", "\u{85}".repeat(128)));
+    assert!(detail(1, "why").ends_with("`."), "{}", detail(1, "why"));
+}

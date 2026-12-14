@@ -15,7 +15,7 @@ pub(crate) const AT: &str = "--at";
 /// The option that names the revision whose merge bases are a change's base.
 pub(crate) const BASE: &str = "--base";
 
-/// How many of the files of an `unread_change` its `details.files` names.
+/// How many of the files of an `unread_change` its `details.files` names at most.
 const SHOWN_FILES: usize = 10;
 
 /// What a face is handed for a question that is not answered: the refusal, and the folder of the program's own finding that a next action may name.
@@ -185,9 +185,12 @@ impl Refused {
                 line,
             } => Refusal::unknown_key(&echo(&file), &echo(&key), &nearest, line),
             Unjudged::UnreadChange { files, .. } => {
-                let shown: Vec<&str> = files.iter().take(SHOWN_FILES).map(String::as_str).collect();
-                let count = files.len().to_string();
-                Refusal::unread_change(&echo(folder), &shown.join(", "), &count)
+                let shown: Vec<String> = files
+                    .iter()
+                    .take(SHOWN_FILES)
+                    .map(|file| echo(file))
+                    .collect();
+                Refusal::unread_change(&echo(folder), &shown, files.len())
             }
         };
         Self::alone(refusal)

@@ -20,6 +20,30 @@ pub struct Refusal {
     message: String,
     details: Map<String, Value>,
     fix: String,
+    listed: Option<Listed>,
+}
+
+/// The key of `unread_change`'s details that names its files, joined by `, `.
+const FILES: &str = "files";
+
+/// The key of `unread_change`'s details that counts the files that `files` does not name.
+const LEFT_OUT: &str = "left_out";
+
+/// The names of the list that a refusal's details hold, each that the list may name, in its order, and how many there are, so that a line too long for its bound can name fewer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Listed {
+    /// The names that the list may name, in its order.
+    names: Vec<String>,
+    /// How many there are, those that the list never names among them.
+    total: usize,
+}
+
+impl Listed {
+    /// Returns the list as the details write it: its names joined by `, `, and how many it does not name, in digits.
+    fn written(&self) -> (String, String) {
+        let left_out = self.total.saturating_sub(self.names.len());
+        (self.names.join(", "), left_out.to_string())
+    }
 }
 
 impl Refusal {
@@ -36,6 +60,7 @@ impl Refusal {
                 .map(|((key, _), value)| ((*key).to_owned(), Value::from(*value)))
                 .collect(),
             fix: reason.fix().to_owned(),
+            listed: None,
         }
     }
 
@@ -53,7 +78,30 @@ impl Refusal {
             message,
             details,
             fix,
+            listed: None,
         }
+    }
+
+    /// Returns the refusal with the last name of the list that its details hold left out, and counted as left out; `None` where it holds no list, or one of one name.
+    pub(crate) fn fewer(&self) -> Option<Self> {
+        let listed = self.listed.as_ref()?;
+        let (_, kept) = listed
+            .names
+            .split_last()
+            .filter(|(_, kept)| !kept.is_empty())?;
+        let listed = Listed {
+            names: kept.to_vec(),
+            total: listed.total,
+        };
+        let (files, left_out) = listed.written();
+        let mut details = self.details.clone();
+        details.insert(FILES.to_owned(), Value::from(files));
+        details.insert(LEFT_OUT.to_owned(), Value::from(left_out));
+        Some(Self {
+            details,
+            listed: Some(listed),
+            ..self.clone()
+        })
     }
 
     /// Returns the code, which sets the exit class.
@@ -245,10 +293,19 @@ impl Refusal {
         Self::of(Reason::UnknownKey, &[file, key, nearest, &line.to_string()])
     }
 
-    /// Returns the refusal of a check of the repository at `folder`, a file of whose change was not read whole: `files` names the first ten such files, and `count` how many there are.
+    /// Returns the refusal of a check of the repository at `folder`, `count` files of whose change were not read whole: `files` are the first of them, which its details name, all of them or as many as the line's bound lets, and count the rest as left out.
     #[must_use]
-    pub fn unread_change(folder: &str, files: &str, count: &str) -> Self {
-        Self::of(Reason::UnreadChange, &[folder, files, count])
+    pub fn unread_change(folder: &str, files: &[String], count: usize) -> Self {
+        let listed = Listed {
+            names: files.to_vec(),
+            total: count,
+        };
+        let (named, left_out) = listed.written();
+        let values = [folder, &named, &count.to_string(), &left_out];
+        Self {
+            listed: Some(listed),
+            ..Self::of(Reason::UnreadChange, &values)
+        }
     }
 
     /// Returns the refusal of the files that `--out` asks for, which cannot

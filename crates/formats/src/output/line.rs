@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::output::bound::{ECHO, LINE, cut};
 use crate::output::text::shield;
 use crate::{ExitClass, Refusal};
 
@@ -175,9 +176,86 @@ impl Output {
     }
 
     /// Returns the output as its one line, with no line feed: no space between tokens, and no character raw that could end a line for some reader or steer a terminal.
+    ///
+    /// A refusal's line, with its line feed, holds at most [`LINE`] bytes,
+    /// each counted as the line writes it: where it would hold more, the
+    /// texts of its `args` give way first, then the tail of the list that its
+    /// details hold, then its next actions, from the last; the program's own
+    /// words stay whole. A result's line is written as it is.
     #[must_use]
     pub fn line(&self) -> String {
+        match &self.outcome {
+            Outcome::Result { .. } => self.written(),
+            Outcome::Refusal { .. } => self.fitted(),
+        }
+    }
+
+    /// Returns the output as its one line, every text as it stands.
+    fn written(&self) -> String {
         shield(&self.value().to_string())
+    }
+
+    /// Returns the line of this refusal within its bound: the first, in the
+    /// order of [`Output::line`], that fits of the lines whose texts give way
+    /// one step further each time, or the last of them, which no reason's
+    /// refusal passes the bound in.
+    fn fitted(&self) -> String {
+        let fits = |line: &String| line.len() < LINE;
+        let line = self.written();
+        if fits(&line) {
+            return line;
+        }
+        let mut output = self.clone();
+        let mut most = ECHO;
+        while most > 0 {
+            most /= 2;
+            output.cut_args(most);
+            let line = output.written();
+            if fits(&line) {
+                return line;
+            }
+        }
+        while output.fewer() {
+            let line = output.written();
+            if fits(&line) {
+                return line;
+            }
+        }
+        while output.next_actions.pop().is_some() {
+            let line = output.written();
+            if fits(&line) {
+                return line;
+            }
+        }
+        output.written()
+    }
+
+    /// Cuts each text of a refusal's `args` to its first `most` characters, as [`cut`] does; a switch's `true` stays.
+    fn cut_args(&mut self, most: usize) {
+        if let Outcome::Refusal {
+            args: Some(args), ..
+        } = &mut self.outcome
+        {
+            for value in args.values_mut() {
+                if let Value::String(text) = value {
+                    *text = cut(text, most);
+                }
+            }
+        }
+    }
+
+    /// Leaves the last name out of the list that a refusal's details hold, and returns whether one was left out.
+    fn fewer(&mut self) -> bool {
+        match &mut self.outcome {
+            Outcome::Refusal { refusal, .. } => match refusal.fewer() {
+                Some(fewer) => {
+                    *refusal = fewer;
+                    true
+                }
+                None => false,
+            },
+            Outcome::Result { .. } => false,
+        }
     }
 }
 
