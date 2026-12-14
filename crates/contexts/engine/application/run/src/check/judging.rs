@@ -269,6 +269,14 @@ fn nothing(head: &Graph<'_, Head>, rule: &Declaration) -> Vec<MatchesNothing> {
         .collect()
 }
 
+/// Returns `found`, the findings of the declarations, in the order of
+/// their places, the file and then the line; of one rule, as they come.
+fn by_place(found: impl Iterator<Item = MatchesNothing>) -> Vec<MatchesNothing> {
+    let mut found: Vec<MatchesNothing> = found.collect();
+    found.sort_by(|one, other| one.place.cmp(&other.place));
+    found
+}
+
 /// Returns what `rules` say of `head` compared with each of `bases`, one
 /// at least, each with the moves that take its files to the head's (7.11
 /// and 7.12 of `docs/spec/rules.md`): a rule that holds missing names where 1.38 of
@@ -341,12 +349,11 @@ pub(crate) fn ruled(
         });
         found
     };
-    let mut declarations: Vec<MatchesNothing> = each
-        .iter()
-        .filter(|each| each.stands.is_ok())
-        .flat_map(|each| nothing(head, each.rule))
-        .collect();
-    declarations.sort_by(|one, other| one.place.cmp(&other.place));
+    let declarations = by_place(
+        each.iter()
+            .filter(|each| each.stands.is_ok())
+            .flat_map(|each| nothing(head, each.rule)),
+    );
     let paid = first(&places, |place, many| changes.paid(place, many));
     let mut named: Vec<&Each<'_>> = each.iter().collect();
     named.sort_by_key(|each| each.group());

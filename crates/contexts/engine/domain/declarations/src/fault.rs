@@ -117,7 +117,7 @@ impl Reason {
 }
 
 /// Returns `text`, a text of the file, as the words of a fault quote it:
-/// its first [`QUOTED`] characters, and `…` after them where it holds more;
+/// its first 48 characters, and `…` after them where it holds more;
 /// the words around it are never cut.
 #[must_use]
 pub fn quoted(text: &str) -> String {
