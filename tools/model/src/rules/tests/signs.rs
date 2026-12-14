@@ -60,6 +60,7 @@ fn each_rule_s_sign_is_read_from_where_it_reads_the_graph() {
         (
             rule(Form::Acyclic {
                 subject: of_units(&["a", "b"]),
+                avoiding: None,
             }),
             Holds::OnSmaller,
         ),

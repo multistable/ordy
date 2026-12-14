@@ -96,13 +96,19 @@ fn rules() -> Vec<Rule> {
             set: read("//u0 union //u1 union //u2"),
             grain,
         };
-        forms.push(Form::Acyclic { subject });
+        forms.push(Form::Acyclic {
+            subject,
+            avoiding: None,
+        });
     }
     let subject = Subject {
         set: read("//u1 union //u3"),
         grain: Grain::Files,
     };
-    forms.push(Form::Acyclic { subject });
+    forms.push(Form::Acyclic {
+        subject,
+        avoiding: None,
+    });
     in_each_universe(&forms, "r")
 }
 

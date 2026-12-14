@@ -184,7 +184,7 @@ pub fn declared(rule: &Rule, head: &Graph) -> Result<Declared, Unbound> {
             avoiding,
             ..
         } => (Some(subject), Some(to), avoiding.as_ref()),
-        Form::Acyclic { subject } => (Some(subject), None, None),
+        Form::Acyclic { subject, avoiding } => (Some(subject), None, avoiding.as_ref()),
         Form::Bound { subject, count, .. } => (subject.as_ref(), Some(count), None),
     };
     let out_of_place = subject.map_or_else(

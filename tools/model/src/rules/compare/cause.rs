@@ -2,11 +2,11 @@
 //! The cause of a new breach: the hops of its proof whose edges the base does not hold as the rule follows them, and whether a breach is new because its member or what it reaches joined the rule's sets (7.8 and 7.9 of `docs/spec/rules.md`), each file of the head read as the base's file paired with it (7.11).
 
 use crate::graph::{File, Files, Graph};
-use crate::selector::{Node, Unbound, names, set};
+use crate::selector::{Node, Reading, Selector, Unbound, names, set};
 
 use super::super::breach::{Breach, Identity, Member, Proof};
 use super::super::read::{avoided, in_hand, members};
-use super::super::rule::{Forbids, Form, Rule};
+use super::super::rule::{Forbids, Form, Rule, Subject};
 use super::super::verdict::{lenient, strict};
 use super::moved::Moved;
 use super::paired::Paired;
@@ -61,6 +61,16 @@ pub fn steps(breach: &Breach) -> Vec<Step> {
         }
         (Proof::Chain(_) | Proof::Over { .. } | Proof::Under { .. }, _) => Vec::new(),
     }
+}
+
+/// Returns whether a step of `route` after its first and before the place
+/// `last`, paired with the base's file, is one that `avoided` holds.
+fn stepped(route: &[File], last: usize, avoided: &Files, files: &Moved) -> bool {
+    route.get(1..last).is_some_and(|steps| {
+        steps
+            .iter()
+            .any(|step| files.base(step).is_some_and(|step| avoided.contains(step)))
+    })
 }
 
 /// Returns the cause of `breach`, a new breach of `rule` on the head: each
@@ -138,7 +148,9 @@ pub fn cause(
 /// or, for a forbid, the base's second set for that member holds neither
 /// the file paired with the one that it reaches nor a package that
 /// `packages` pairs with the one that it reaches, or the base's set to
-/// avoid holds a step of its proof (1.32).
+/// avoid holds a step of its proof (1.32); for an acyclic rule, either
+/// member is so new, or the base's set to avoid holds a step of its chain
+/// there or back.
 /// Never of a bound. Where no package of either graph is paired with two of
 /// the other's, a new breach whose cause is empty is one of which this
 /// holds (7.9); where one is, a hop into it may be held by the base's edge
@@ -205,32 +217,21 @@ pub fn joined(
                         Node::File(_) => route.len().saturating_sub(1),
                         Node::External(_) | Node::Missing(_) => route.len(),
                     };
-                    route.get(1..last).is_some_and(|steps| {
-                        steps
-                            .iter()
-                            .any(|step| files.base(step).is_some_and(|step| avoided.contains(step)))
-                    })
+                    stepped(route, last, &avoided, files)
                 }
                 Proof::Cycle { .. } | Proof::Over { .. } | Proof::Under { .. } => false,
             };
             Ok(!in_set || stepped)
         }
-        (Form::Acyclic { subject }, Identity::Acyclic { first, second, .. }) => {
-            let (was, is) = (
-                members(subject, &old, reading)?,
-                members(subject, &new, reading)?,
-            );
-            let files_of = |members: &[(Member, Files)], member: &Member| {
-                members
-                    .iter()
-                    .find(|(other, _)| other == member)
-                    .map(|(_, files)| files.clone())
-            };
-            let same = |member: &Member| {
-                let was = as_base(member).and_then(|member| files_of(&was, &member));
-                was.is_some() && was == files_of(&is, member).as_ref().and_then(paired)
-            };
-            Ok(!(same(first) && same(second)))
+        (Form::Acyclic { subject, avoiding }, Identity::Acyclic { first, second, .. }) => {
+            let given = (subject, avoiding.as_ref());
+            acyclic_joined(
+                given,
+                (&old, &new),
+                reading,
+                breach,
+                (files, (first, second)),
+            )
         }
         _ => Ok(false),
     }
@@ -253,4 +254,41 @@ fn files_of_base(head_files: &Files, files: &Moved) -> Option<Files> {
         .iter()
         .map(|file| files.base(file).map(str::to_owned))
         .collect()
+}
+
+/// Returns what [`joined`] returns of a breach of an acyclic rule, whose
+/// members are `subject` and whose set to avoid is `avoiding`, between the
+/// members `first` and `second`: whether either is new, or the base's set
+/// to avoid holds a step of its chain there or back.
+fn acyclic_joined(
+    (subject, avoiding): (&Subject, Option<&Selector>),
+    (old, new): (&Graph, &Graph),
+    reading: Reading<'_>,
+    breach: &Breach,
+    (files, (first, second)): (&Moved, (&Member, &Member)),
+) -> Result<bool, Unbound> {
+    let as_base = |member: &Member| member_of_base(member, files);
+    let paired = |head_files: &Files| files_of_base(head_files, files);
+    let (was, is) = (
+        members(subject, old, reading)?,
+        members(subject, new, reading)?,
+    );
+    let files_of = |members: &[(Member, Files)], member: &Member| {
+        members
+            .iter()
+            .find(|(other, _)| other == member)
+            .map(|(_, files)| files.clone())
+    };
+    let same = |member: &Member| {
+        let was = as_base(member).and_then(|member| files_of(&was, &member));
+        was.is_some() && was == files_of(&is, member).as_ref().and_then(paired)
+    };
+    let avoided = avoided(avoiding, old, reading)?;
+    let stepped = match &breach.proof {
+        Proof::Cycle { there, back } => [there, back]
+            .into_iter()
+            .any(|route| stepped(route, route.len().saturating_sub(1), &avoided, files)),
+        Proof::Chain(_) | Proof::Over { .. } | Proof::Under { .. } => false,
+    };
+    Ok(!(same(first) && same(second)) || stepped)
 }

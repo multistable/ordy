@@ -61,7 +61,7 @@ A `[[forbid]]` and an `[[acyclic]]`:
 | `from` | `[[forbid]]` | a set (section 4): its members | refused |
 | `to` | `[[forbid]]` | a set: the second set, which no member may load, or name | refused |
 | `members` | `[[acyclic]]` | a set: its members | refused |
-| `avoiding` | `[[forbid]]` | a set: the set to avoid (1.32 of [`rules.md`](rules.md)) | it avoids nothing |
+| `avoiding` | `[[forbid]]`, `[[acyclic]]` | a set: the set to avoid (1.32 of [`rules.md`](rules.md)) | it avoids nothing |
 | `direct` | `[[forbid]]` | `true` or `false`: whether the rule judges what its members name, and not what they load (1.13 of [`rules.md`](rules.md)) | `false` |
 | `when` | both | `at-import`, `loaded` or `mentioned`: the point up to which the rule follows the edges (1.9 of [`rules.md`](rules.md)) | 12.3 of [`rules.md`](rules.md) |
 | `mechanisms` | both | an array of the labels of the mechanisms that the rule follows (2.7 of [`graph.md`](graph.md)): `import statement`, `parent package`, `conftest`, `string`, `declared`, `basedir`, `discovery` and `child program` | every mechanism |
@@ -81,6 +81,7 @@ A `[[units]]`:
 | `layers` | an array, top first, of the unit's layers: each a path inside the unit; an array of such paths, peers that may not load each other; or a table whose `open` holds such paths, peers that may (13.3, 13.6 of [`rules.md`](rules.md)) | no layer |
 | `levels` | an array, top first, of the match's units by their names, written as `layers` writes paths (13.7 of [`rules.md`](rules.md)) | no level |
 | `when` | a table of `layers` and `levels`, each a point: what the rules of each count (13.8 of [`rules.md`](rules.md)) | `loaded` |
+| `mechanisms` | a table of `layers`, `levels`, `reads` and `publishes`, each an array of the labels that a forbid's `mechanisms` takes: the mechanisms that the rules of each follow (13.8 of [`rules.md`](rules.md)) | every mechanism |
 | `reads` | a set, or an array of them, each read from the unit's folder: what the unit may name outside it (13.4 of [`rules.md`](rules.md)) | nothing outside it |
 | `publishes` | a set, or an array of them, each read from the unit's folder: what of the unit outsiders may name (13.5 of [`rules.md`](rules.md)) | nothing of it |
 | `open` | `true` or `false`: whether the unit has no rule of what it reads and publishes | `false` |

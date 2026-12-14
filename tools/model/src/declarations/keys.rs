@@ -55,7 +55,7 @@ pub(super) const MECHANISMS: &[&str] = &[
 pub(super) const DEFAULTS: &[&str] = &["ordy/no-cycle-at-import", "ordy/no-missing-import"];
 
 /// Every key of every table.
-pub(super) const KEYS: [Key; 28] = [
+pub(super) const KEYS: [Key; 29] = [
     (TOP, "format_version", false, Holds::Version),
     (TOP, "decline", false, Holds::EachOf(DEFAULTS, true)),
     (TOP, "forbid", false, Holds::Tables),
@@ -81,6 +81,7 @@ pub(super) const KEYS: [Key; 28] = [
     ("forbid", "fix", false, Holds::Words),
     ("acyclic", "id", true, Holds::Id),
     ("acyclic", "members", true, Holds::Set),
+    ("acyclic", "avoiding", false, Holds::Set),
     ("acyclic", "when", false, Holds::OneOf(POINTS)),
     (
         "acyclic",

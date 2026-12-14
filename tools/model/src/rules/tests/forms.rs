@@ -146,7 +146,12 @@ fn an_acyclic_rule_breaches_each_pair_of_members_that_reach_each_other_with_the_
         ],
         &[("u", &["a"]), ("v", &["b", "c"])],
     );
-    let of = |subject| rule(Form::Acyclic { subject });
+    let of = |subject| {
+        rule(Form::Acyclic {
+            subject,
+            avoiding: None,
+        })
+    };
 
     let on_files = judge(&of(of_files(&["a", "b", "c"])), &graph).unwrap();
     let on_units = judge(&of(of_units(&["a", "b", "c"])), &graph).unwrap();
@@ -314,6 +319,7 @@ fn a_rule_that_names_a_member_where_none_is_in_hand_is_an_error() {
             set: Selector::union(Selector::paths(&["a"]), Selector::Member),
             grain: Grain::Files,
         },
+        avoiding: None,
     });
     let in_bound = rule(Form::Bound {
         subject: None,
@@ -380,6 +386,7 @@ fn a_rule_follows_the_edges_up_to_its_point() {
     };
     let acyclic = Form::Acyclic {
         subject: of_files(&["a", "b"]),
+        avoiding: None,
     };
     let bound = |count| Form::Bound {
         subject: None,

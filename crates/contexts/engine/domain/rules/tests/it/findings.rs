@@ -279,7 +279,16 @@ fn the_breach_of_an_acyclic_rule_is_one_finding_with_its_chain_there_and_back() 
         grain: Grain::Files,
     };
 
-    let cycle = said(&graph, &rule("y", Form::Acyclic { subject }))?;
+    let cycle = said(
+        &graph,
+        &rule(
+            "y",
+            Form::Acyclic {
+                subject,
+                avoiding: None,
+            },
+        ),
+    )?;
 
     let hops = vec![hop("lib/c.py", "lib/d.py"), hop("lib/d.py", "lib/c.py")];
     let print = ["lib/c.py", "lib/d.py"];

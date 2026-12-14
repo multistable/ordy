@@ -122,13 +122,17 @@ fn length(breach: &Breach<Head>) -> usize {
 }
 
 /// Returns the breaches of `new`, of `rule`, that stand for the others, as the page
-/// of `Changes::leads` says: of that rule, each one route of whose proof is
+/// of `Changes::leads` says: of an acyclic rule of files with no set to
+/// avoid, each one route of whose proof is
 /// one import of its cause; of any other, taken the certain before the
 /// possible, then the shorter proof before the longer, each whose cause
 /// holds a hop that the cause of none taken before it holds; or, where none
 /// is, the first; the certain ones before the possible.
 fn leading(new: &[Caused], rule: &Rule) -> Vec<Caused> {
-    let tangled = matches!(&rule.form, Form::Acyclic { subject } if subject.grain == Grain::Files);
+    let tangled = matches!(
+        &rule.form,
+        Form::Acyclic { subject, avoiding: None } if subject.grain == Grain::Files
+    );
     let direct = |(breach, cause): &&Caused| {
         let alone = |hops: &[Hop<Head>]| matches!(hops, [hop] if cause.contains(hop));
         match &breach.proof {

@@ -38,6 +38,21 @@ pub struct Words {
     pub exhaustive: Option<String>,
 }
 
+/// The mechanisms that each structural rule of a declaration of units
+/// follows, by their labels; none names every mechanism (1.9 of
+/// `docs/spec/rules.md`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Mechanisms {
+    /// Of each rule `<unit>/layers/<layer>`.
+    pub layers: Vec<&'static str>,
+    /// Of the rule `<unit>/levels`.
+    pub levels: Vec<&'static str>,
+    /// Of the rule `<unit>/reads`.
+    pub reads: Vec<&'static str>,
+    /// Of the rule `<unit>/publishes`.
+    pub publishes: Vec<&'static str>,
+}
+
 /// What one `[[units]]` declares, before it is read on a tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Units {
@@ -53,6 +68,8 @@ pub struct Units {
     pub when_layers: Option<Point>,
     /// The point of each unit's rule of its level, where it states one.
     pub when_levels: Option<Point>,
+    /// The mechanisms that each structural rule follows.
+    pub mechanisms: Mechanisms,
     /// What each unit may name outside it, as written, read from the unit.
     pub reads: Vec<String>,
     /// What of each unit outsiders may name, as written, read from the
@@ -89,6 +106,7 @@ pub(crate) fn units(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Units
         levels(faults, &key, Keyed::Levels, at.place)
     });
     let (when_layers, when_levels) = whens(faults, at);
+    let mechanisms = mechanisms(faults, at);
     let reads = key("reads").map_or_else(Vec::new, |key| read_from(faults, &key, &homes));
     let publishes = key("publishes").map_or_else(Vec::new, |key| read_from(faults, &key, &homes));
     let open = key("open")
@@ -115,6 +133,7 @@ pub(crate) fn units(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Units
         levels,
         when_layers,
         when_levels,
+        mechanisms,
         reads,
         publishes,
         open,
@@ -253,6 +272,31 @@ fn whens(faults: &mut Faults, at: At<'_>) -> (Option<Point>, Option<Point>) {
     crate::read::held(faults, when);
     let point = |faults: &mut Faults, key| when.key(key).and_then(|key| faults.point(&key));
     (point(faults, "layers"), point(faults, "levels"))
+}
+
+/// Reads the `mechanisms` of the `[[units]]` of `at`: the labels of the
+/// mechanisms that each of its structural rules follows.
+fn mechanisms(faults: &mut Faults, at: At<'_>) -> Mechanisms {
+    let Some(table) = at.key("mechanisms").and_then(|key| faults.table(&key)) else {
+        return Mechanisms::default();
+    };
+    let held = At {
+        keyed: Keyed::Mechanisms,
+        place: at.place,
+        table,
+    };
+    crate::read::held(faults, held);
+    let mut labels = |key| {
+        held.key(key)
+            .and_then(|key| faults.mechanisms(&key))
+            .unwrap_or_default()
+    };
+    Mechanisms {
+        layers: labels("layers"),
+        levels: labels("levels"),
+        reads: labels("reads"),
+        publishes: labels("publishes"),
+    }
 }
 
 /// Reads the words of `name`, `why` or `fix`, of the `[[units]]` of `at`,

@@ -48,6 +48,7 @@ fn acyclic() -> Rule {
                 set: Selector::read("kind:source", "").unwrap(),
                 grain: Grain::Files,
             },
+            avoiding: None,
         },
         followed: Followed::up_to(Point::Mentioned),
         universe: Universe::Sources,

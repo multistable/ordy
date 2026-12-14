@@ -9,7 +9,7 @@ use graph::{Cut, Followed, Role, Selector, Set, Unbound};
 use super::Reading;
 use super::asked::{Asked, Held, Subjected};
 use super::{alone, naming, reaching};
-use crate::rule::{Forbids, Form, Rule};
+use crate::rule::{Forbids, Form, Grain, Rule};
 use crate::verdict::Found;
 
 /// What one rule asks on one reading: its universe, its members, and what
@@ -21,8 +21,14 @@ pub(super) struct Ask<R: Role> {
     pub(super) universe: usize,
     /// What its members are asked under.
     pub(super) subject: Subjected,
-    /// Its members, in the order of their names.
+    /// Its members, in the order of their names; none held where
+    /// `by_set` says that they are read from the subject's set.
     pub(super) members: Rc<[Held<R>]>,
+    /// Whether its members are each file of the subject's set, read from
+    /// the set where they are judged and not held: a forbid with
+    /// `direct = true` at the grain of files whose one second set holds
+    /// files alone, of which only a member that names one can breach.
+    pub(super) by_set: bool,
     /// What its members are judged against.
     pub(super) target: Target<R>,
 }
@@ -67,11 +73,11 @@ impl<R: Role> Default for Group<R> {
 /// a rule that it does not name; [`Unbound`] for a rule whose subject names
 /// the member in hand. A group of rules whose closure on files would take
 /// more than `pays` words is asked of the unit graph first. A rule with a
-/// cut in `cuts`, at its own place, and a forbid on reaching with a set to
+/// cut in `cuts`, at its own place, and a rule on reaching with a set to
 /// avoid are each judged alone, on their own view, and only where the
 /// closure of its group shows that it may be broken: a forbid as
 /// [`reaching::hit`] says, and an acyclic rule where its group finds a
-/// breach without the cut.
+/// breach without the cut and the set to avoid, since neither adds one.
 pub(super) fn found<R: Role>(
     asked: &mut Asked<'_, R>,
     rules: &[Rule],
@@ -88,7 +94,7 @@ pub(super) fn found<R: Role>(
         if !which.get(at).copied().unwrap_or(false) {
             continue;
         }
-        let ask = match ask(asked, rule, at, reading) {
+        let ask = match planned(asked, rule, at, reading) {
             Ok(ask) => ask,
             Err(unbound) => {
                 set(&mut found, at, Err(unbound));
@@ -112,8 +118,12 @@ pub(super) fn found<R: Role>(
                 }
                 avoiding.is_some() || !cut.is_empty()
             }
-            Form::Acyclic { .. } => {
-                if !cut.is_empty() {
+            Form::Acyclic { avoiding, .. } => {
+                if avoiding.as_ref().is_some_and(Selector::names_a_member) {
+                    set(&mut found, at, Err(Unbound));
+                    continue;
+                }
+                if !cut.is_empty() || avoiding.is_some() {
                     again.push(at);
                 }
                 false
@@ -146,7 +156,8 @@ pub(super) fn found<R: Role>(
         let broken = found
             .get(at)
             .is_some_and(|one| one.as_ref().is_ok_and(|one| !one.is_empty()));
-        let (Some(rule), Some(cut), true) = (rules.get(at), cuts.get(at), broken) else {
+        let cut = cuts.get(at).unwrap_or(&none);
+        let (Some(rule), true) = (rules.get(at), broken) else {
             continue;
         };
         let one = ask(asked, rule, at, reading)
@@ -196,6 +207,51 @@ pub(super) fn ask<R: Role>(
         universe,
         subject: subjected,
         members,
+        by_set: false,
         target,
     })
+}
+
+/// Returns what [`ask`] returns, for the rules judged together; of a
+/// forbid with `direct = true` at the grain of files whose one second set
+/// holds files alone, with members read from the subject's set and not
+/// held, for [`naming::found`], which reads them so.
+///
+/// # Errors
+///
+/// Returns [`Unbound`] where its subject names the member in hand.
+fn planned<R: Role>(
+    asked: &mut Asked<'_, R>,
+    rule: &Rule,
+    at: usize,
+    reading: Reading,
+) -> Result<Ask<R>, Unbound> {
+    let universe = asked.universe(&rule.universe);
+    let followed = &rule.followed;
+    let subject = rule.form.subject();
+    if let Form::Forbid {
+        to,
+        forbids: Forbids::Naming,
+        ..
+    } = &rule.form
+        && subject.grain == Grain::Files
+        && !to.names_a_member()
+    {
+        let second = asked.set(to, universe, reading, followed)?;
+        let files_alone = asked
+            .get(second)
+            .is_some_and(|set| set.externals().next().is_none() && set.missing().next().is_none());
+        if files_alone {
+            let set = asked.set(&subject.set, universe, reading, followed)?;
+            return Ok(Ask {
+                rule: at,
+                universe,
+                subject: (set, subject.grain),
+                members: Rc::from(Vec::new()),
+                by_set: true,
+                target: Target::Static(second),
+            });
+        }
+    }
+    ask(asked, rule, at, reading)
 }

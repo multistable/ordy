@@ -261,7 +261,7 @@ pub fn wide_rule(random: &mut Random, graph: &Graph) -> Rule {
             widen(&mut subject.set);
             widen(to);
         }
-        Form::Acyclic { subject } => widen(&mut subject.set),
+        Form::Acyclic { subject, .. } => widen(&mut subject.set),
         Form::Bound { subject, count, .. } => {
             if let Some(Subject { set, .. }) = subject {
                 widen(set);

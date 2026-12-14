@@ -93,7 +93,10 @@ pub fn defaults() -> Vec<Declaration> {
     };
     let forms = [
         (
-            Form::Acyclic { subject: sources() },
+            Form::Acyclic {
+                subject: sources(),
+                avoiding: None,
+            },
             Followed::naming(Point::AtImport, &[IMPORT_STATEMENT]),
         ),
         (
@@ -151,6 +154,7 @@ fn declared(table: &Table) -> Option<Declaration> {
         },
         (_, _, members) => Form::Acyclic {
             subject: files(members?),
+            avoiding: named("avoiding"),
         },
     };
     let point = match table.text("when") {

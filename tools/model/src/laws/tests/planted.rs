@@ -282,7 +282,7 @@ fn holds_ignoring_self(rule: &Rule) -> Holds {
             reads(&subject.set, Sign::Positive, &mut signs);
             reads(to, Sign::Positive, &mut signs);
         }
-        Form::Acyclic { subject } => {
+        Form::Acyclic { subject, .. } => {
             signs.insert(Sign::Positive);
             reads(&subject.set, Sign::Positive, &mut signs);
         }

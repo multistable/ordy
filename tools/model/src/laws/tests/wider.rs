@@ -107,6 +107,7 @@ fn the_law_of_a_wider_universe_holds_each_form_at_each_sign_that_its_row_names()
         (
             Form::Acyclic {
                 subject: of(paths(&["a", "b"])),
+                avoiding: None,
             },
             &both_ways[..],
             Holds::OnSmaller,
@@ -166,6 +167,7 @@ fn the_law_claims_nothing_of_the_first_row_s_forms_at_a_sign_that_the_row_does_n
     let cycle = [("a", "b"), ("b", "a"), ("c", "a")];
     let acyclic = Form::Acyclic {
         subject: of(less(paths(&["a", "b"]), "c")),
+        avoiding: None,
     };
     let on_larger = bound(None, less(paths(&["a", "b", "c"]), "a"), Side::Upper, 0);
 

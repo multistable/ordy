@@ -54,6 +54,14 @@ impl<I: Id> Row<I> {
         self.bits.get(number).is_some_and(|held| held & bit != 0)
     }
 
+    /// Returns the number of ids that the row holds, from its words alone.
+    pub(crate) fn len(&self) -> usize {
+        self.bits
+            .iter()
+            .map(|bits| bits.count_ones() as usize)
+            .sum()
+    }
+
     /// Returns the ids of the row, in their order: it passes over a word
     /// that holds none, and over each bit of a word that is not held, so
     /// that it costs the row's words and its ids.

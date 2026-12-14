@@ -37,6 +37,7 @@ fn acyclic(paths: &[&str]) -> Rule {
                 set: Selector::paths(paths),
                 grain: Grain::Files,
             },
+            avoiding: None,
         },
         followed: Followed::default(),
         universe: Universe::Sources,

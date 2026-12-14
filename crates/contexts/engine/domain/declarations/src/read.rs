@@ -185,17 +185,22 @@ fn rule(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Declaration> {
         Keyed::Top
         | Keyed::Units
         | Keyed::When
+        | Keyed::Mechanisms
         | Keyed::Why
         | Keyed::Fix
         | Keyed::Exhaustive
         | Keyed::Layers
         | Keyed::Levels => None,
         Keyed::Forbid => forbid(faults, at, forbids),
-        Keyed::Acyclic => key("members")
-            .and_then(|key| faults.selector(&key))
-            .map(|set| Form::Acyclic {
-                subject: sorted(set),
-            }),
+        Keyed::Acyclic => {
+            let avoiding = key("avoiding").and_then(|key| faults.selector(&key));
+            key("members")
+                .and_then(|key| faults.selector(&key))
+                .map(|set| Form::Acyclic {
+                    subject: sorted(set),
+                    avoiding,
+                })
+        }
     };
     let followed = followed(faults, at, forbids);
     let universe = universe(faults, at);

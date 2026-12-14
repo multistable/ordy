@@ -69,6 +69,7 @@ pub(crate) fn acyclic(random: &mut Random, graph: &Graph) -> Rule {
                 set,
                 grain: Grain::Files,
             },
+            avoiding: None,
         },
         followed: laws::followed(random),
         universe: Universe::Sources,

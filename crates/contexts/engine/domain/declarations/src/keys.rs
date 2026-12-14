@@ -17,6 +17,9 @@ pub enum Keyed {
     /// The `when` of a `[[units]]`: the point of each of its structural
     /// rules.
     When,
+    /// The `mechanisms` of a `[[units]]`: the mechanisms that each of its
+    /// structural rules follows.
+    Mechanisms,
     /// The `why` of a `[[units]]`: why each of its structural rules holds.
     Why,
     /// The `fix` of a `[[units]]`: what to do with a breach of each.
@@ -64,6 +67,7 @@ impl Keyed {
             Self::Acyclic => &[
                 "id",
                 "members",
+                "avoiding",
                 "when",
                 "mechanisms",
                 "tests",
@@ -79,6 +83,7 @@ impl Keyed {
                 "layers",
                 "levels",
                 "when",
+                "mechanisms",
                 "reads",
                 "publishes",
                 "open",
@@ -89,6 +94,7 @@ impl Keyed {
                 "fix",
             ],
             Self::When => &["layers", "levels"],
+            Self::Mechanisms => &["layers", "levels", "reads", "publishes"],
             Self::Why | Self::Fix => WORDS,
             Self::Exhaustive => &["except"],
             Self::Layers | Self::Levels => &["open"],
@@ -98,7 +104,7 @@ impl Keyed {
     /// Returns the keys that the table must hold.
     pub(crate) const fn required(self) -> &'static [&'static str] {
         match self {
-            Self::Top | Self::When | Self::Why | Self::Fix => &[],
+            Self::Top | Self::When | Self::Mechanisms | Self::Why | Self::Fix => &[],
             Self::Forbid => &["id", "from", "to"],
             Self::Acyclic => &["id", "members"],
             Self::Units => &["match"],
@@ -115,6 +121,7 @@ impl Keyed {
             Self::Acyclic => "`[[acyclic]]`",
             Self::Units => "`[[units]]`",
             Self::When => "a unit's `when`",
+            Self::Mechanisms => "a unit's `mechanisms`",
             Self::Why => "a unit's `why`",
             Self::Fix => "a unit's `fix`",
             Self::Exhaustive => "a unit's `exhaustive`",
@@ -137,6 +144,7 @@ impl Keyed {
             Self::Acyclic => format!("acyclic[{place}].{key}"),
             Self::Units => format!("units[{place}].{key}"),
             Self::When => format!("units[{place}].when.{key}"),
+            Self::Mechanisms => format!("units[{place}].mechanisms.{key}"),
             Self::Why => format!("units[{place}].why.{key}"),
             Self::Fix => format!("units[{place}].fix.{key}"),
             Self::Exhaustive => format!("units[{place}].exhaustive.{key}"),

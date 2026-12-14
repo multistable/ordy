@@ -194,6 +194,7 @@ fn a_forbid_with_direct_and_an_acyclic_rule_judge_in_the_universe_that_they_name
     };
     let acyclic = Form::Acyclic {
         subject: of_files(&["a", "b", "x"]),
+        avoiding: None,
     };
 
     let named = judge(&naming(direct, &universe), &given).unwrap();
@@ -301,6 +302,7 @@ fn a_universe_that_names_no_file_leaves_a_rule_nothing_to_judge() {
         },
         Form::Acyclic {
             subject: of_files(&["a", "b"]),
+            avoiding: None,
         },
         bound(
             Some(of_files(&["a", "b"])),

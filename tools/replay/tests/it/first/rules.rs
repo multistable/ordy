@@ -212,6 +212,7 @@ pub(crate) fn rule(
             id,
             form: Form::Acyclic {
                 subject: subject.ok_or_else(|| lacks("a subject"))?,
+                avoiding: None,
             },
             followed: Followed::default(),
             universe: Universe::Sources,

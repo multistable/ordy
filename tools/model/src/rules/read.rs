@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::graph::{Certainty, Edges, File, Files, Followed, Graph, Point, chain, chain_avoiding};
+use crate::graph::{Certainty, Edges, File, Files, Followed, Graph, Point, chain_avoiding};
 use crate::selector::{Binding, Node, Reading, Selector, Unbound, evaluate, names, set};
 
 use super::breach::{Identity, Member, Proof};
@@ -75,12 +75,13 @@ pub fn read_without(
                 }
             }
         }
-        Form::Acyclic { subject } => {
+        Form::Acyclic { subject, avoiding } => {
+            let avoided = avoided(avoiding.as_ref(), graph, reading)?;
             let members = members(subject, graph, reading)?;
             for (at, (first, there_from)) in members.iter().enumerate() {
                 for (second, back_from) in members.iter().skip(at + 1) {
-                    let there = chain(there_from, back_from, &routes);
-                    let back = chain(back_from, there_from, &routes);
+                    let there = chain_avoiding(there_from, back_from, &routes, &avoided);
+                    let back = chain_avoiding(back_from, there_from, &routes, &avoided);
                     if let (Some(there), Some(back)) = (there, back) {
                         let identity = Identity::Acyclic {
                             rule: id.clone(),

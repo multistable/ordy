@@ -118,6 +118,16 @@ impl<R: Role> Set<R> {
         self.nodes(graph).0.iter().collect::<Vec<_>>().into_iter()
     }
 
+    /// Returns the number of files that [`Set::files`] gives, of a set of
+    /// files without reading them one by one.
+    #[must_use]
+    pub fn file_count(&self, graph: &Graph<'_, R>) -> usize {
+        match &self.0 {
+            Sort::Files(files, ..) => files.len(),
+            Sort::Units(_) => self.nodes(graph).0.len(),
+        }
+    }
+
     /// Returns the external packages of the set, in the order of their
     /// names; none of a set of units.
     pub fn externals(&self) -> impl Iterator<Item = ExternalId<R>> {

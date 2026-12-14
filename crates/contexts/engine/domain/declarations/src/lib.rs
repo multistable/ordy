@@ -72,4 +72,4 @@ pub use fault::{Fault, Reason, quoted, unwritten};
 pub use keys::Keyed;
 pub use read::{Declarations, VERSION, read};
 pub use resolve::{Found, Resolved, Says, Unit, resolve};
-pub use units::{Level, Units, Words};
+pub use units::{Level, Mechanisms, Units, Words};

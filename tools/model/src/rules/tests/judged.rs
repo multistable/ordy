@@ -78,6 +78,7 @@ fn a_rule_that_says_nothing_of_tests_judges_its_source_files_alone() {
         },
         Form::Acyclic {
             subject: of_files(&["a", "b", "t"]),
+            avoiding: None,
         },
         Form::Bound {
             subject: None,

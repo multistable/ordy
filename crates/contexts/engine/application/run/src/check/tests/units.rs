@@ -123,3 +123,62 @@ fn a_rule_whose_member_units_nest_is_judged_on_no_graph_and_told() {
         .collect();
     assert_eq!(verdicts, [("apart", Some(Verdict::Kept)), ("nested", None)]);
 }
+
+/// A level's name that names no unit of its match matches nothing and refuses the check, and every other rule is judged all the same.
+///
+/// Scenario: `shop/*`, open, has the levels `sales`, `ghost` and `billing`, of which no unit is `ghost`; an acyclic rule beside it declares `unit:sales union unit:billing`.
+///
+/// Expected behavior:
+/// - the findings of the declarations hold one, `unit:ghost` matching nothing, at the line of the `[[units]]`, and the check refuses;
+/// - `billing/levels`, `sales/levels`'s level being the top, and the acyclic rule are judged and kept.
+#[test]
+fn a_level_that_names_no_unit_refuses_and_every_other_rule_is_judged() {
+    let files: [(&str, &str); 5] = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/order.py", "x = 1\n"),
+        ("shop/billing/__init__.py", ""),
+        ("shop/billing/ledger.py", "x = 1\n"),
+    ];
+    let units = rule(
+        "units",
+        1,
+        vec![
+            text("match", 2, "shop/*"),
+            texts("levels", 3, &["sales", "ghost", "billing"]),
+            set("open", 4),
+        ],
+    );
+    let acyclic = rule(
+        "acyclic",
+        6,
+        vec![
+            text("id", 7, "apart"),
+            text("members", 8, "unit:sales union unit:billing"),
+        ],
+    );
+
+    let judged = judged(&asked((&files, &files), declaring(vec![units, acyclic]))).unwrap();
+
+    let found: Vec<(&str, u32, &Wrong)> = judged
+        .declarations
+        .iter()
+        .map(|found| (found.code.as_str(), found.place.line, &found.what))
+        .collect();
+    let ghost = Wrong::NoUnit("unit:ghost".to_owned());
+    assert_eq!(found, [("ghost", 1, &ghost)]);
+    assert!(judged.refuses);
+    let verdicts: Vec<(&str, Option<Verdict>)> = judged
+        .rules
+        .iter()
+        .filter(|rule| ["apart", "billing/levels"].contains(&rule.id.as_str()))
+        .map(|rule| (rule.id.as_str(), rule.verdict))
+        .collect();
+    assert_eq!(
+        verdicts,
+        [
+            ("apart", Some(Verdict::Kept)),
+            ("billing/levels", Some(Verdict::Kept))
+        ]
+    );
+}

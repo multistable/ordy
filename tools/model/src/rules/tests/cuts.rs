@@ -82,6 +82,7 @@ fn a_rule_judged_with_a_cut_follows_none_of_its_edges() {
     let naming = forbid(&["a"], Selector::paths(&["c"]), Forbids::Naming);
     let acyclic = rule(Form::Acyclic {
         subject: of_files(&["a", "c"]),
+        avoiding: None,
     });
     let cut_judged = |rule: &Rule, cut: &Cut| judge_without(rule, &graph, cut).unwrap().verdict;
     let uncut = |rule: &Rule| judge(rule, &graph).unwrap().verdict;

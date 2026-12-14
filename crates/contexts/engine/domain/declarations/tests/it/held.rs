@@ -97,8 +97,12 @@ fn declaration(declared: &drawn::Declaration) -> Option<Declaration> {
                 None => None,
             },
         },
-        given::Form::Acyclic { subject } => Form::Acyclic {
+        given::Form::Acyclic { subject, avoiding } => Form::Acyclic {
             subject: files(subject)?,
+            avoiding: match avoiding {
+                Some(set) => Some(selector(set)?),
+                None => None,
+            },
         },
         given::Form::Bound { .. } => return None,
     };

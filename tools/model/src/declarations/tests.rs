@@ -120,7 +120,13 @@ fn each_key_of_a_rule_says_what_it_is_named_for_and_one_left_out_says_the_defaul
     );
     let members = Selector::union(Selector::paths(&["a.py"]), Selector::paths(&["b.py"]));
     let subject = files(members);
-    assert_eq!(acyclic.rule.form, Form::Acyclic { subject });
+    assert_eq!(
+        acyclic.rule.form,
+        Form::Acyclic {
+            subject,
+            avoiding: None
+        }
+    );
     assert_eq!(
         acyclic.rule.universe,
         Universe::Named(Plain::Kind(Kind::Test))

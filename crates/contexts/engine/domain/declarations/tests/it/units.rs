@@ -278,6 +278,43 @@ fn peers_in_an_array_are_forbidden_each_other_and_an_excepted_child_needs_no_lay
     );
 }
 
+/// The mechanisms that a `[[units]]` names for each kind of its structural rules are those that its rules of that kind follow, and every mechanism where it names none.
+///
+/// Scenario: `shop/*` with the layers `api` over `domain` names `import statement` for its layers and `parent package` for what its units read.
+///
+/// Expected behavior:
+/// - `sales/layers/domain` follows `import statement` alone and `sales/reads` `parent package` alone;
+/// - `sales/publishes` names none, and follows every mechanism.
+#[test]
+fn the_mechanisms_of_each_kind_of_structural_rule_are_those_that_its_units_name() {
+    let mechanisms = Value::Table(table(
+        5,
+        &[
+            ("layers", texts(6, &["import statement"])),
+            ("reads", texts(7, &["parent package"])),
+        ],
+    ));
+    let units = table(
+        2,
+        &[
+            ("match", text("shop/*")),
+            ("layers", texts(4, &["api", "domain"])),
+            ("mechanisms", mechanisms),
+        ],
+    );
+    let declarations = read(&top(vec![units]), "ordy.toml").unwrap();
+
+    let made = resolve(&declarations, &PATHS);
+
+    let followed = |id: &str| -> Vec<String> {
+        let rule = made.rules.iter().find(|rule| rule.rule.id == id).unwrap();
+        rule.rule.followed.labels().map(str::to_owned).collect()
+    };
+    assert_eq!(followed("sales/layers/domain"), ["import statement"]);
+    assert_eq!(followed("sales/reads"), ["parent package"]);
+    assert_eq!(followed("sales/publishes"), Vec::<String>::new());
+}
+
 /// A `[[units]]` whose match is no path, whose name has more `*` than its match, or whose layer is no path inside its unit is refused at its line, with what to write.
 ///
 /// Scenario: one key at fault at a time, in a `[[units]]` of line 2.

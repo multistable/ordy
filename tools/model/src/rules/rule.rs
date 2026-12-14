@@ -49,10 +49,14 @@ pub enum Form {
         /// by a route no step of which is in it (1.32).
         avoiding: Option<Selector>,
     },
-    /// No two members of `subject` reach each other (1.6).
+    /// No two members of `subject` reach each other (1.6), or, with a set
+    /// to avoid, by routes that take no step in it (1.32).
     Acyclic {
         /// The members.
         subject: Subject,
+        /// The set to avoid, where the rule has one: two members breach
+        /// only by routes there and back no step of which is in it (1.32).
+        avoiding: Option<Selector>,
     },
     /// The count holds at most, or at least, `limit` files: for each member
     /// of `subject`, or once where there is none (1.7).

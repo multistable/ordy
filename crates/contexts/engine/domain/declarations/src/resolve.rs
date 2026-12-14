@@ -171,21 +171,23 @@ fn structural(
     (places, paths): (&BTreeMap<String, Vec<usize>>, &[&str]),
     found: &mut Vec<Found>,
 ) -> Vec<Declaration> {
-    let declared =
-        |id: String, form: Form, point: Point, (why, fix): (&Option<String>, &Option<String>)| {
-            Declaration {
-                rule: Rule {
-                    id,
-                    form,
-                    followed: Followed::up_to(point),
-                    universe: Universe::Sources,
-                },
-                mode: units.mode,
-                why: why.clone(),
-                fix: fix.clone(),
-                place: Some(units.place.clone()),
-            }
-        };
+    let declared = |id: String,
+                    form: Form,
+                    followed: Followed,
+                    (why, fix): (&Option<String>, &Option<String>)| {
+        Declaration {
+            rule: Rule {
+                id,
+                form,
+                followed,
+                universe: Universe::Sources,
+            },
+            mode: units.mode,
+            why: why.clone(),
+            fix: fix.clone(),
+            place: Some(units.place.clone()),
+        }
+    };
     let mut rules = Vec::new();
     let names: Vec<Vec<String>> = units
         .layers
@@ -199,6 +201,7 @@ fn structural(
         })
         .collect();
     let point = units.when_layers.unwrap_or(Point::Loaded);
+    let point = Followed::naming(point, &units.mechanisms.layers);
     let prefix = format!("{}/", unit.name);
     for (form, member) in ordered(&units.layers, &names) {
         let layer = member.strip_prefix(&prefix).unwrap_or(&member);
@@ -206,7 +209,7 @@ fn structural(
         rules.push(declared(
             id,
             form,
-            point,
+            point.clone(),
             (&units.why.layers, &units.fix.layers),
         ));
     }
@@ -232,7 +235,7 @@ fn levelled(
     unit: &Unit,
     mine: &BTreeSet<&str>,
     found: &mut Vec<Found>,
-    declared: &impl Fn(String, Form, Point, (&Option<String>, &Option<String>)) -> Declaration,
+    declared: &impl Fn(String, Form, Followed, (&Option<String>, &Option<String>)) -> Declaration,
 ) -> Vec<Declaration> {
     let on_levels: Vec<Vec<String>> = units
         .levels
@@ -246,11 +249,12 @@ fn levelled(
         })
         .collect();
     let point = units.when_levels.unwrap_or(Point::Loaded);
+    let point = Followed::naming(point, &units.mechanisms.levels);
     let words = (&units.why.levels, &units.fix.levels);
     let rules = ordered(&units.levels, &on_levels)
         .into_iter()
         .filter(|(_, id)| *id == unit.name)
-        .map(|(form, id)| declared(format!("{id}/levels"), form, point, words))
+        .map(|(form, id)| declared(format!("{id}/levels"), form, point.clone(), words))
         .collect();
     let on_a_level = on_levels
         .iter()
@@ -341,7 +345,7 @@ fn closure(
     units: &Units,
     unit: &Unit,
     names_any: &impl Fn(&Selector) -> bool,
-    declared: &impl Fn(String, Form, Point, (&Option<String>, &Option<String>)) -> Declaration,
+    declared: &impl Fn(String, Form, Followed, (&Option<String>, &Option<String>)) -> Declaration,
 ) -> Vec<Declaration> {
     let Some(own) = units_of([&unit.name]) else {
         return Vec::new();
@@ -400,7 +404,7 @@ fn closure(
         rules.push(declared(
             format!("{}/reads", unit.name),
             form,
-            Point::Mentioned,
+            Followed::naming(Point::Mentioned, &units.mechanisms.reads),
             (&units.why.reads, &units.fix.reads),
         ));
     }
@@ -417,7 +421,7 @@ fn closure(
         rules.push(declared(
             format!("{}/publishes", unit.name),
             form,
-            Point::Mentioned,
+            Followed::naming(Point::Mentioned, &units.mechanisms.publishes),
             (&units.why.publishes, &units.fix.publishes),
         ));
     }

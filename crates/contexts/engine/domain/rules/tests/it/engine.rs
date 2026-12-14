@@ -110,8 +110,15 @@ pub(crate) fn rule(rule: &Rule) -> Option<engine::Rule> {
                 None => None,
             },
         },
-        rules::Form::Acyclic { subject: of } => engine::Form::Acyclic {
+        rules::Form::Acyclic {
+            subject: of,
+            avoiding,
+        } => engine::Form::Acyclic {
             subject: subject(of)?,
+            avoiding: match avoiding {
+                Some(set) => Some(selector(set)?),
+                None => None,
+            },
         },
         rules::Form::Bound { .. } => return None,
     };

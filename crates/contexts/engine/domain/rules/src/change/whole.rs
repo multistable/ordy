@@ -237,7 +237,8 @@ impl<'a> Changes<'a> {
     /// Returns the **leads** of the rule at `at`, the new breaches that
     /// stand for all of its new ones: each whose own two ends an import
     /// that the change adds joins, at its certainty; of a rule other than
-    /// an acyclic rule of files, also each whose chain holds an import that
+    /// an acyclic rule of files with no set to avoid, also each whose chain
+    /// holds an import that
     /// the change adds and that no lead before it holds, the certain before
     /// the possible, then the shorter proof before the longer, then by
     /// fingerprint; or, where the rule has new breaches and none of those,

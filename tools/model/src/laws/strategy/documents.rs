@@ -113,8 +113,11 @@ fn written(random: &mut Random, rule: &Rule, number: usize) -> Option<(&'static 
             }
             "forbid"
         }
-        Form::Acyclic { subject } if subject.grain == Grain::Files => {
+        Form::Acyclic { subject, avoiding } if subject.grain == Grain::Files => {
             entries.push(entry("members", listed(random, &subject.set)?));
+            if let Some(avoided) = avoiding {
+                entries.push(entry("avoiding", Value::Text(set(avoided)?)));
+            }
             "acyclic"
         }
         Form::Forbid { .. } | Form::Acyclic { .. } | Form::Bound { .. } => return None,
