@@ -172,6 +172,8 @@ struct On<'g, 'bytes> {
     within: Followed,
     /// The question, as the program wrote it.
     posed: Posed,
+    /// Each set of the question, with its part, in the order of the parts.
+    sets: Vec<(Part, Selector)>,
 }
 
 impl<'g, 'bytes> On<'g, 'bytes> {
@@ -186,6 +188,16 @@ impl<'g, 'bytes> On<'g, 'bytes> {
                 to: read.to.as_ref().map(Selector::to_string),
                 given: given(read),
             },
+            sets: [
+                (Part::Asked, Some(&read.asked)),
+                (Part::To, read.to.as_ref()),
+                (Part::Avoiding, read.avoiding.as_ref()),
+                (Part::Only, read.only.as_ref()),
+                (Part::Exclude, read.exclude.as_ref()),
+            ]
+            .into_iter()
+            .filter_map(|(part, set)| set.map(|set| (part, set.clone())))
+            .collect(),
         }
     }
 
@@ -252,18 +264,29 @@ impl<'g, 'bytes> On<'g, 'bytes> {
     /// Returns the set that `selector`, the part `part`, names at `place`,
     /// the empty set where it names nothing by its operators alone (1.8 of
     /// `docs/spec/questions.md`); refused where one of its names names
-    /// nothing of the graph, for the first such name (4.5).
+    /// nothing of the graph, for the first such name (4.5), offering none
+    /// in its place where a set of another part holds such a name too, so
+    /// that no offer is refused again (5.5).
     fn named(&self, selector: &Selector, part: Part, place: Place) -> Result<Set<Head>, Unasked> {
-        match self.unnamed(selector) {
-            None => Ok(self.set(selector, place)),
-            Some(name) => Err(Unasked::NamesNothing {
-                part,
-                selector: selector.to_string(),
-                name: name.to_string(),
-                nearest: self.instead(selector, &name),
-                posed: Box::new(self.posed.clone()),
-            }),
-        }
+        let Some(name) = self.unnamed(selector) else {
+            return Ok(self.set(selector, place));
+        };
+        let others = self.sets.iter().filter(|(other, _)| *other != part);
+        let nearest = if others
+            .into_iter()
+            .all(|(_, set)| self.unnamed(set).is_none())
+        {
+            self.instead(selector, &name)
+        } else {
+            Vec::new()
+        };
+        Err(Unasked::NamesNothing {
+            part,
+            selector: selector.to_string(),
+            name: name.to_string(),
+            nearest,
+            posed: Box::new(self.posed.clone()),
+        })
     }
 
     /// Returns the set that `selector`, the part `part`, names at `place`,

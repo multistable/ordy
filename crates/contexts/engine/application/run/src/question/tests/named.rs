@@ -201,13 +201,14 @@ fn a_name_within_a_set_that_names_nothing_is_refused_and_the_set_offered_with_ea
     );
 }
 
-/// The set offered in place of one a name of which names nothing writes the nearest name at every place that writes that name, and a set in which another name would still name nothing is not offered.
+/// The set offered in place of one a name of which names nothing writes the nearest name at every place that writes that name, and no set is offered where another name, of the set or of another part, would still name nothing.
 ///
-/// Scenario: on the shop: `reach 'shop/kart.py union importers(shop/kart.py)'`, which writes `//shop/kart.py` twice; `reach 'shop/kart.py union ext:httpz'` and `reach 'ext:httpz union shop/kart.py'`, each of whose two names names nothing.
+/// Scenario: on the shop: `reach 'shop/kart.py union importers(shop/kart.py)'`, which writes `//shop/kart.py` twice; `reach 'shop/kart.py union ext:httpz'` and `reach 'ext:httpz union shop/kart.py'`, each of whose two names names nothing; and `reach shop/kart.py --only ext:httpz`, whose set kept names nothing too.
 ///
 /// Expected behavior:
 /// - the first is refused for `//shop/kart.py`, offering `//shop/cart.py union importers(//shop/cart.py)`, `//shop/tax.py union importers(//shop/tax.py)` and `//shop/price.py union importers(//shop/price.py)`;
-/// - the second for `//shop/kart.py` and the third for `ext:httpz`, each offering nothing, since each set in its place would still hold the other name.
+/// - the second for `//shop/kart.py` and the third for `ext:httpz`, each offering nothing, since each set in its place would still hold the other name;
+/// - the fourth for its set, `//shop/kart.py`, offering nothing, since the set kept would refuse each question offered.
 #[test]
 fn an_offer_replaces_the_name_wherever_it_is_written_and_holds_no_name_that_names_nothing() {
     let reach = |set: &str| nothing_named(asked_reached(&asking(set, None), Direction::Reach));
@@ -215,6 +216,13 @@ fn an_offer_replaces_the_name_wherever_it_is_written_and_holds_no_name_that_name
     let twice = reach("shop/kart.py union importers(shop/kart.py)");
     let path_first = reach("shop/kart.py union ext:httpz");
     let package_first = reach("ext:httpz union shop/kart.py");
+    let other_part = nothing_named(asked_reached(
+        &Question {
+            only: Some("ext:httpz".to_owned()),
+            ..asking("shop/kart.py", None)
+        },
+        Direction::Reach,
+    ));
 
     assert_eq!(
         twice,
@@ -237,6 +245,10 @@ fn an_offer_replaces_the_name_wherever_it_is_written_and_holds_no_name_that_name
     assert_eq!(
         package_first,
         Some((Part::Asked, "ext:httpz".to_owned(), Vec::new()))
+    );
+    assert_eq!(
+        other_part,
+        Some((Part::Asked, "//shop/kart.py".to_owned(), Vec::new()))
     );
 }
 
