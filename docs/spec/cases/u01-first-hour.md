@@ -44,7 +44,6 @@ written = [
 id = "ordy/no-cycle-at-import"
 form = "acyclic"
 subject = { kind = "source" }
-grain = "files"
 when = "at-import"
 mechanisms = ["import statement"]
 
@@ -54,7 +53,6 @@ form = "forbid"
 subject = { kind = "source" }
 to = "missing:"
 direct = true
-grain = "files"
 
 # The base owes the three pairs of its one cycle.
 [[judged]]

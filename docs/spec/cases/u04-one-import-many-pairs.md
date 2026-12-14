@@ -6,13 +6,13 @@ Its first layer holds every breach, each with its chain, its state and its **cau
 
 ## Layer 1: the graph and its rule
 
-`web` has five pages and a hub, which every page imports; `store` has four files, reached from `store/db.py`. The head adds two imports: `web/hub.py` imports `store/db.py`, and `web/page1.py` imports `store/cache.py`. So each of the six files of `web` now reaches each of the four of `store`: 24 pairs, each a new breach of `web-loads-no-store` (2.1 of [`rules.md`](../rules.md)), each proved by its chain (3.6 of [`graph.md`](../graph.md)). The base holds none.
+The folder `web` has five pages, the unit `pages`, and a hub, which every page imports; the unit `store` has four files, reached from `store/db.py`. The head adds two imports: `web/hub.py` imports `store/db.py`, and `web/page1.py` imports `store/cache.py`. So each of the six files of `web` now reaches each of the four of `store`: 24 pairs, each a new breach of `web-loads-no-store`, whose subject, the folder `web`, names files, so that it is judged file by file (1.3 and 2.1 of [`rules.md`](../rules.md)), each proved by its chain (3.6 of [`graph.md`](../graph.md)). The base holds none.
 
 The cause of each is the hops of its chain that the base does not hold, on the reading that found it (7.8 of [`rules.md`](../rules.md)): the chain of `web/page1.py` to `store/cache.py` is the one added import `web/page1.py` to `store/cache.py`, which is its cause, and each of the 23 other chains passes `web/hub.py` to `store/db.py`, the one hop of it that the base lacks, which is its cause. Grouped by the first hop of their causes, the new breaches number 23 and 1, and the two add up to the 24 breaches.
 
 - **Sketch, [`rules.md`](../rules.md) 9:** how a cause and its group are shown: a finding that leads with the first hop of its cause and the count of its group.
 
-A second rule, `pages-load-no-store`, judges the pages alone at the grain of units: its subject's set holds the five pages and not the hub, so its one member, `web`, holds the pages alone (1.3 of [`rules.md`](../rules.md)), and its chain to `store/db.py` starts at a page, never at the hub. It is broken by four new breaches, one for each file of `store`, each proved by the shortest chain from a page, of the routes of one length the one whose path comes first (3.5 and 3.6 of [`graph.md`](../graph.md)). Their causes are the page's import of `store/cache.py` for the breach of that file, and the hub's import of `store/db.py` for the three others.
+A second rule, `pages-load-no-store`, judges the pages alone at the grain of units: its subject is the unit `pages`, a set of units, so its one member, `pages`, holds the five pages and not the hub (1.3 of [`rules.md`](../rules.md)), and its chain to `store/db.py` starts at a page, never at the hub. It is broken by four new breaches, one for each file of `store`, each proved by the shortest chain from a page, of the routes of one length the one whose path comes first (3.5 and 3.6 of [`graph.md`](../graph.md)). Their causes are the page's import of `store/cache.py` for the breach of that file, and the hub's import of `store/db.py` for the three others.
 
 A third graph, `fixed`, is the head with the hub's import of `store/db.py` taken out again. Compared against the head, `pages-load-no-store` owes the one breach that the import of `store/cache.py` by `web/page1.py` still gives, and pays the three that the hub's import gave: each a certain breach of the head of which `fixed` has no certain breach (7.6 of [`rules.md`](../rules.md)). The head's three paid and its one owed breach are its four.
 
@@ -35,7 +35,7 @@ certain = [
 
 [graphs.base.units]
 store = ["store/cache.py", "store/db.py", "store/rows.py", "store/schema.py"]
-web = ["web/hub.py", "web/page1.py", "web/page2.py", "web/page3.py", "web/page4.py", "web/page5.py"]
+pages = ["web/page1.py", "web/page2.py", "web/page3.py", "web/page4.py", "web/page5.py"]
 
 [graphs.head]
 files = [
@@ -57,7 +57,7 @@ certain = [
 
 [graphs.head.units]
 store = ["store/cache.py", "store/db.py", "store/rows.py", "store/schema.py"]
-web = ["web/hub.py", "web/page1.py", "web/page2.py", "web/page3.py", "web/page4.py", "web/page5.py"]
+pages = ["web/page1.py", "web/page2.py", "web/page3.py", "web/page4.py", "web/page5.py"]
 
 [graphs.fixed]
 files = [
@@ -78,20 +78,18 @@ certain = [
 
 [graphs.fixed.units]
 store = ["store/cache.py", "store/db.py", "store/rows.py", "store/schema.py"]
-web = ["web/hub.py", "web/page1.py", "web/page2.py", "web/page3.py", "web/page4.py", "web/page5.py"]
+pages = ["web/page1.py", "web/page2.py", "web/page3.py", "web/page4.py", "web/page5.py"]
 
 [[rules]]
 id = "web-loads-no-store"
 form = "forbid"
-subject = { unit = "web" }
-grain = "files"
+subject = "web"
 to = { unit = "store" }
 
 [[rules]]
 id = "pages-load-no-store"
 form = "forbid"
-subject = ["web/page1.py", "web/page2.py", "web/page3.py", "web/page4.py", "web/page5.py"]
-grain = "units"
+subject = { unit = "pages" }
 to = { unit = "store" }
 
 [[judged]]
@@ -106,10 +104,10 @@ on = "head"
 against = "base"
 verdict = "broken"
 breaches = [
-  { member = "web", reached = "store/cache.py", chain = ["web/page1.py", "store/cache.py"], certainty = "certain", state = "new", cause = [["web/page1.py", "store/cache.py"]] },
-  { member = "web", reached = "store/db.py", chain = ["web/page1.py", "web/hub.py", "store/db.py"], certainty = "certain", state = "new", cause = [["web/hub.py", "store/db.py"]] },
-  { member = "web", reached = "store/rows.py", chain = ["web/page1.py", "web/hub.py", "store/db.py", "store/rows.py"], certainty = "certain", state = "new", cause = [["web/hub.py", "store/db.py"]] },
-  { member = "web", reached = "store/schema.py", chain = ["web/page1.py", "web/hub.py", "store/db.py", "store/schema.py"], certainty = "certain", state = "new", cause = [["web/hub.py", "store/db.py"]] },
+  { member = "pages", reached = "store/cache.py", chain = ["web/page1.py", "store/cache.py"], certainty = "certain", state = "new", cause = [["web/page1.py", "store/cache.py"]] },
+  { member = "pages", reached = "store/db.py", chain = ["web/page1.py", "web/hub.py", "store/db.py"], certainty = "certain", state = "new", cause = [["web/hub.py", "store/db.py"]] },
+  { member = "pages", reached = "store/rows.py", chain = ["web/page1.py", "web/hub.py", "store/db.py", "store/rows.py"], certainty = "certain", state = "new", cause = [["web/hub.py", "store/db.py"]] },
+  { member = "pages", reached = "store/schema.py", chain = ["web/page1.py", "web/hub.py", "store/db.py", "store/schema.py"], certainty = "certain", state = "new", cause = [["web/hub.py", "store/db.py"]] },
 ]
 
 [[judged]]
@@ -150,12 +148,12 @@ on = "fixed"
 against = "head"
 verdict = "broken"
 breaches = [
-  { member = "web", reached = "store/cache.py", chain = ["web/page1.py", "store/cache.py"], certainty = "certain", state = "owed" },
+  { member = "pages", reached = "store/cache.py", chain = ["web/page1.py", "store/cache.py"], certainty = "certain", state = "owed" },
 ]
 paid = [
-  { member = "web", reached = "store/db.py", chain = ["web/page1.py", "web/hub.py", "store/db.py"], certainty = "certain" },
-  { member = "web", reached = "store/rows.py", chain = ["web/page1.py", "web/hub.py", "store/db.py", "store/rows.py"], certainty = "certain" },
-  { member = "web", reached = "store/schema.py", chain = ["web/page1.py", "web/hub.py", "store/db.py", "store/schema.py"], certainty = "certain" },
+  { member = "pages", reached = "store/db.py", chain = ["web/page1.py", "web/hub.py", "store/db.py"], certainty = "certain" },
+  { member = "pages", reached = "store/rows.py", chain = ["web/page1.py", "web/hub.py", "store/db.py", "store/rows.py"], certainty = "certain" },
+  { member = "pages", reached = "store/schema.py", chain = ["web/page1.py", "web/hub.py", "store/db.py", "store/schema.py"], certainty = "certain" },
 ]
 ```
 

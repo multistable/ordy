@@ -69,11 +69,8 @@ fn found(record: &Record) -> BTreeMap<String, Vec<Breach>> {
             Verdict::Kept | Verdict::Broken | Verdict::NotJudged => "certain",
         };
         let route = super::route(finding).into_iter().map(str::to_owned);
-        breaches.push((
-            finding.fingerprint.get(1).cloned().unwrap_or_default(),
-            route.collect(),
-            certainty.to_owned(),
-        ));
+        let part = |at: usize| finding.fingerprint.get(at).cloned().unwrap_or_default();
+        breaches.push((part(0), part(1), route.collect(), certainty.to_owned()));
     }
     for breaches in found.values_mut() {
         breaches.sort();
@@ -147,7 +144,7 @@ fn said(case: &str, name: &str) -> Result<Said, String> {
 ///
 /// Expected behavior:
 /// - the second layer waits for no section of a page, and each line exits as the case states: `ordy check` `4`, `ordy describe check` and `ordy why` `0`;
-/// - in the record of `ordy check`, each declared rule, by the first layer's id with `-` for `/`, has the first layer's breaches, each by what it reaches, its chain and its certainty, and the first layer's verdict;
+/// - in the record of `ordy check`, each declared rule, by the first layer's id with `-` for `/`, has the first layer's breaches, each by its member, what it reaches, its chain and its certainty, and the first layer's verdict;
 /// - the description of `check` says that it holds the rules that the repository declares.
 #[test]
 fn the_root_file_of_a_package_over_two_roots_gives_the_first_layer_s_breaches() {
@@ -202,6 +199,7 @@ fn the_units_of_a_small_library_tell_each_layer_s_breach_at_the_step_that_goes_u
     let step = |from: &str| {
         let chain = [from, "tally/__init__.py", "tally/cli.py"].map(str::to_owned);
         vec![(
+            from.to_owned(),
             "tally/cli.py".to_owned(),
             chain.to_vec(),
             "certain".to_owned(),

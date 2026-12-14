@@ -24,7 +24,6 @@ certain = [["a.py", "b.py"], ["b.py", "c.py"], ["a.py", "t.py"], ["t.py", "c.py"
 id = "a-reaches-no-c"
 form = "forbid"
 subject = ["a.py", "b.py"]
-grain = "files"
 to = ["c.py"]
 universe = { difference = [["a.py", "b.py", "c.py", "t.py"], ["b.py"]] }
 
@@ -75,7 +74,7 @@ fn a_rule_s_universe_names_the_files_that_it_judges_in_a_case() {
 /// Scenario: the planted case's forbid is given `universe = ["a.py"]` and then `tests = true` after its `to`; then the same with `tests = false`.
 ///
 /// Expected behavior:
-/// - each fails once, at the line of `tests`, 15, as a rule that says two of the three.
+/// - each fails once, at the line of `tests`, 14, as a rule that says two of the three.
 #[test]
 fn a_rule_that_gives_a_universe_and_tests_is_refused_at_its_line() {
     let given = [true, false].map(|tests| {
@@ -88,7 +87,7 @@ fn a_rule_that_gives_a_universe_and_tests_is_refused_at_its_line() {
     let failures = given.map(|given| checked("planted.md", &given, &Model, &pages()).map(|_| ()));
 
     let refused = Err(vec![
-        "planted.md:15: A rule names its `universe` or says `tests`, and never both: the set of its `universe` says which test files it judges.".to_owned(),
+        "planted.md:14: A rule names its `universe` or says `tests`, and never both: the set of its `universe` says which test files it judges.".to_owned(),
     ]);
     assert_eq!(failures, [refused.clone(), refused]);
 }
@@ -98,7 +97,7 @@ fn a_rule_that_gives_a_universe_and_tests_is_refused_at_its_line() {
 /// Scenario: the members are six sets, each given as the planted forbid's `universe` after its `to`: the reach of `a.py`, its dependents, its imports, its importers, `self`, and the union of `a.py` and `siblings(self)`.
 ///
 /// Expected behavior:
-/// - each fails once, at the line of `universe`, 14, as a set that follows an edge or names a member.
+/// - each fails once, at the line of `universe`, 13, as a set that follows an edge or names a member.
 #[test]
 fn a_rule_s_universe_that_follows_an_edge_or_names_a_member_is_refused_at_its_line() {
     let members = [
@@ -122,7 +121,7 @@ fn a_rule_s_universe_that_follows_an_edge_or_names_a_member_is_refused_at_its_li
         assert_eq!(
             failure,
             Err(vec![
-                "planted.md:14: A `universe` follows no edge and names no member: its set holds paths, units, kinds, `units`, `files` and the operations on them alone.".to_owned()
+                "planted.md:13: A `universe` follows no edge and names no member: its set holds paths, units, kinds, `units`, `files` and the operations on them alone.".to_owned()
             ]),
             "{set}"
         );

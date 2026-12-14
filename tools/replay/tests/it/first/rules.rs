@@ -12,8 +12,9 @@
 //! gives it, and no mechanisms;
 //! `union` or `intersection`, a list of two selectors or more, taken from
 //! the first; `difference`, a list of two. A rule is a table of `id`, `form`
-//! (`forbid`, `acyclic` or `bound`), `subject` and `grain` (`files` or
-//! `units`), and for a forbid `to` and `direct`, whether it judges what its
+//! (`forbid`, `acyclic` or `bound`) and `subject`, whose grain is its sort,
+//! units where it names units and files otherwise (1.3 of the rules page),
+//! and for a forbid `to` and `direct`, whether it judges what its
 //! members name, for a bound `count` with `at_least`,
 //! `at_most` or both: one rule for each side given; and `when`, the point
 //! up to which it follows the edges (`at-import`, `loaded` or `mentioned`),
@@ -366,27 +367,22 @@ fn own(at: At<'_>, fields: &mut Fields<'_, '_>) -> Result<Own, String> {
     })
 }
 
-/// Returns the subject that `subject` and `grain` give, or none where the
-/// table gives neither.
+/// Returns the subject that `subject` gives, at the grain of its sort:
+/// units where its set names units, files otherwise (1.3 of the rules
+/// page); none where the table gives none.
 fn subject(
     at: At<'_>,
     fields: &mut Fields<'_, '_>,
     known: &Known,
 ) -> Result<Option<Subject>, String> {
-    let set = fields.optional("subject");
-    let grain = fields.optional("grain");
-    match (set, grain) {
-        (Some(set), Some(grain)) => Ok(Some(Subject {
-            set: selector(at, set, known)?,
-            grain: match word(at, grain, &["files", "units"])?.as_str() {
-                "files" => Grain::Files,
-                _ => Grain::Units,
-            },
-        })),
-        (None, None) => Ok(None),
-        (Some(given), None) | (None, Some(given)) => Err(at.fault(
-            given.span().start,
-            "A subject is given with its grain, and a grain with its subject.",
-        )),
-    }
+    let Some(given) = fields.optional("subject") else {
+        return Ok(None);
+    };
+    let set = selector(at, given, known)?;
+    let grain = if set.names_units() {
+        Grain::Units
+    } else {
+        Grain::Files
+    };
+    Ok(Some(Subject { set, grain }))
 }

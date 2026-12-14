@@ -56,7 +56,6 @@ post = ["vendors/post/api.py"]
 id = "billing/domain-loads-no-client"
 form = "forbid"
 subject = ["contexts/billing/domain/invoice.py", "contexts/billing/domain/rates.py"]
-grain = "files"
 to = ["clients/http.py"]
 when = "loaded"
 
@@ -64,14 +63,12 @@ when = "loaded"
 id = "vendors-are-peers"
 form = "forbid"
 subject = { union = [{ unit = "pay" }, { unit = "post" }] }
-grain = "units"
 to = "siblings(self)"
 
 [[rules]]
 id = "context-map/billing-loads-no-orders"
 form = "forbid"
 subject = { unit = "billing" }
-grain = "units"
 to = { unit = "orders" }
 
 [[judged]]

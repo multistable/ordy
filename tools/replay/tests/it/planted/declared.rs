@@ -10,8 +10,8 @@ use super::given::pages;
 /// A case whose head adds a file to its base, `b.py`, and removes one,
 /// `gone.py`: one rule names the new file, and one names the file that is
 /// gone, beside one that stays. The
-/// first rule's judgment starts on line 26, the second's on line 35, and
-/// its `matches_nothing` stands on line 40.
+/// first rule's judgment starts on line 24, the second's on line 33, and
+/// its `matches_nothing` stands on line 38.
 const DECLARED: &str = r#"# What of a declaration matches nothing
 
 ```toml layer-1
@@ -26,14 +26,12 @@ certain = [["b.py", "c.py"]]
 id = "the-new-file-loads-no-c"
 form = "forbid"
 subject = ["b.py"]
-grain = "files"
 to = ["c.py"]
 
 [[rules]]
 id = "a-loads-neither"
 form = "forbid"
 subject = ["a.py"]
-grain = "files"
 to = ["c.py", "gone.py"]
 
 [[judged]]
@@ -96,7 +94,7 @@ fn a_case_states_what_matches_nothing_on_the_graph_judged_and_not_on_its_base() 
     assert_eq!(
         alone,
         Err(vec![
-            "declared.md:26: Of the rule's declaration {Path(\"b.py\"), Rule} matches nothing on the graph, where the case states {}.".to_owned()
+            "declared.md:24: Of the rule's declaration {Path(\"b.py\"), Rule} matches nothing on the graph, where the case states {}.".to_owned()
         ])
     );
 }
@@ -106,34 +104,34 @@ fn a_case_states_what_matches_nothing_on_the_graph_judged_and_not_on_its_base() 
 /// Scenario: the members are six changes of the case's second judgment, one at a time: its `matches_nothing` left out; given the path `c.py` too, which the head has; given `rule = true` too, though the rule's subject names `a.py`; given as an empty table; given `rule = false`; and given a key that it does not take, `files`.
 ///
 /// Expected behavior:
-/// - with the key left out, the judgment fails at its own line, 35, naming the path that matches nothing and the nothing that the case states;
-/// - with one path more, and with the rule, it fails at the key's line, 40, naming what the model finds and what the case states;
-/// - the empty table fails at line 40 as stating none, `rule = false` as no word that the key takes, and `files` as a key that no reader takes.
+/// - with the key left out, the judgment fails at its own line, 33, naming the path that matches nothing and the nothing that the case states;
+/// - with one path more, and with the rule, it fails at the key's line, 38, naming what the model finds and what the case states;
+/// - the empty table fails at line 38 as stating none, `rule = false` as no word that the key takes, and `files` as a key that no reader takes.
 #[test]
 fn a_judgment_that_states_other_than_what_matches_nothing_is_refused_at_its_line() {
     let stated = "matches_nothing = { paths = [\"gone.py\"] }";
     let found = "Of the rule's declaration {Path(\"gone.py\")} matches nothing on the graph, where the case states";
     let members = [
-        (format!("{stated}\n"), String::new(), format!("declared.md:35: {found} {{}}.")),
+        (format!("{stated}\n"), String::new(), format!("declared.md:33: {found} {{}}.")),
         (
             stated.to_owned(),
             "matches_nothing = { paths = [\"c.py\", \"gone.py\"] }".to_owned(),
-            format!("declared.md:40: {found} {{Path(\"c.py\"), Path(\"gone.py\")}}."),
+            format!("declared.md:38: {found} {{Path(\"c.py\"), Path(\"gone.py\")}}."),
         ),
         (
             stated.to_owned(),
             "matches_nothing = { paths = [\"gone.py\"], rule = true }".to_owned(),
-            format!("declared.md:40: {found} {{Path(\"gone.py\"), Rule}}."),
+            format!("declared.md:38: {found} {{Path(\"gone.py\"), Rule}}."),
         ),
         (
             stated.to_owned(),
             "matches_nothing = {}".to_owned(),
-            "declared.md:40: A `matches_nothing` states a path, a unit or the rule, and this one states none.".to_owned(),
+            "declared.md:38: A `matches_nothing` states a path, a unit or the rule, and this one states none.".to_owned(),
         ),
         (
             stated.to_owned(),
             "matches_nothing = { paths = [\"gone.py\"], rule = false }".to_owned(),
-            "declared.md:40: `rule` is `true`, where the rule itself matches nothing, or is not given.".to_owned(),
+            "declared.md:38: `rule` is `true`, where the rule itself matches nothing, or is not given.".to_owned(),
         ),
     ];
 
@@ -146,7 +144,7 @@ fn a_judgment_that_states_other_than_what_matches_nothing_is_refused_at_its_line
     assert_eq!(
         stray,
         Err(vec![
-            "declared.md:40: `files` is no key of this table.".to_owned()
+            "declared.md:38: `files` is no key of this table.".to_owned()
         ])
     );
 }

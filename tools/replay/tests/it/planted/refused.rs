@@ -38,7 +38,7 @@ const READ_OTHERWISE: [(&str, &str); 17] = [
 /// Scenario: the members are the lines of `READ_OTHERWISE`, in this file, each put in place of the planted case's line: `;`, `|`, `&`, a backtick, `$`, `<`, `>` and a line feed anywhere; `#`, `{` and `}` outside quotes; `!` outside quotes and inside double quotes, there escaped as well; a `\` that ends the line; and `#` after a quote in single quotes and after one in double quotes, each closed. Beside them, three lines are put in its place: `#`, `{`, `}` and `!` inside single quotes with `#` inside double quotes; `#` after an escaped quote inside double quotes; and `#` escaped outside quotes.
 ///
 /// Expected behavior:
-/// - each member gives one failure at the line's line, 34, which names its character;
+/// - each member gives one failure at the line's line, 33, which names its character;
 /// - none of the three lines that hold those characters quoted or escaped gives a failure.
 #[test]
 fn each_character_that_a_terminal_reads_otherwise_is_refused() {
@@ -55,7 +55,7 @@ fn each_character_that_a_terminal_reads_otherwise_is_refused() {
         assert_eq!(
             found,
             [format!(
-                "planted.md:34: A line is one call of `ordy` that a terminal reads as the shells' `-c` does, and `{character}` is read otherwise here."
+                "planted.md:33: A line is one call of `ordy` that a terminal reads as the shells' `-c` does, and `{character}` is read otherwise here."
             )],
             "{typed}"
         );
@@ -171,7 +171,7 @@ fn an_exit_and_a_note_on_standard_error_are_each_a_failure() {
 /// - the planted page's numbers are exactly 2, 2.1 and 2.6;
 /// - the page with the first-level heading gives exactly 2 and 2.1;
 /// - the page that gives 2.1 twice gives exactly 4 and 4.1, and its 2.1 is cited by nothing;
-/// - each of the three fails at its line, 30, as naming no section or statement;
+/// - each of the three fails at its line, 29, as naming no section or statement;
 /// - `graph.md 2` holds.
 #[test]
 fn a_second_layer_waits_only_for_what_a_page_gives() {
@@ -194,12 +194,12 @@ fn a_second_layer_waits_only_for_what_a_page_gives() {
     .replacen(sketch, "- **Sketch, graph.md 2:** a.", 1);
     let failure = |named: &str| {
         format!(
-            "planted.md:30: `{named}` names no section or statement of a page of `docs/spec/`: a page's file, a space, and a number that the page gives, as `graph.md 2.6`."
+            "planted.md:29: `{named}` names no section or statement of a page of `docs/spec/`: a page's file, a space, and a number that the page gives, as `graph.md 2.6`."
         )
     };
     let into_twice = [Cited {
         named: "graph.md 2.1".to_owned(),
-        at: 30,
+        at: 29,
     }];
 
     assert_eq!(
@@ -237,8 +237,8 @@ fn a_second_layer_waits_only_for_what_a_page_gives() {
 /// Scenario: the planted case's `waits_for` gains `graph.md 2`, which no sketch cites; then its one sketch is made to cite `graph.md 2.1` while `waits_for` still names `graph.md 2.6`.
 ///
 /// Expected behavior:
-/// - the first fails once, at the `waits_for` line, 30, for `graph.md 2`;
-/// - the second fails twice: at the sketch's line, 40, for `graph.md 2.1`, and at line 30 for `graph.md 2.6`.
+/// - the first fails once, at the `waits_for` line, 29, for `graph.md 2`;
+/// - the second fails twice: at the sketch's line, 39, for `graph.md 2.1`, and at line 29 for `graph.md 2.6`.
 #[test]
 fn a_case_s_sketches_and_what_it_waits_for_are_one_set() {
     let unsketched = planted(
@@ -259,24 +259,24 @@ fn a_case_s_sketches_and_what_it_waits_for_are_one_set() {
     assert_eq!(
         failed(&unsketched),
         [
-            "planted.md:30: `waits_for` names `graph.md 2`, and no sketch of the case's prose cites it."
+            "planted.md:29: `waits_for` names `graph.md 2`, and no sketch of the case's prose cites it."
         ]
     );
     assert_eq!(
         failed(&unwaited),
         [
-            "planted.md:40: A sketch cites `graph.md 2.1`, and the second layer's `waits_for` does not name it.",
-            "planted.md:30: `waits_for` names `graph.md 2.6`, and no sketch of the case's prose cites it.",
+            "planted.md:39: A sketch cites `graph.md 2.1`, and the second layer's `waits_for` does not name it.",
+            "planted.md:29: `waits_for` names `graph.md 2.6`, and no sketch of the case's prose cites it.",
         ]
     );
 }
 
 /// Each text of a case that opens with the word `Sketch` in another form than the bold one is a failure at its line, and a wrapped sketch in the bold form holds.
 ///
-/// Scenario: the members are six forms, each put after the planted case's own sketch, after a blank line, on line 42: one emphasis, plain, the bold word alone, bold with parentheses, bold in small letters, and underscores. Beside them, the planted sketch is wrapped onto a second line between its page and its number, and then after its comma.
+/// Scenario: the members are six forms, each put after the planted case's own sketch, after a blank line, on line 41: one emphasis, plain, the bold word alone, bold with parentheses, bold in small letters, and underscores. Beside them, the planted sketch is wrapped onto a second line between its page and its number, and then after its comma.
 ///
 /// Expected behavior:
-/// - each member gives one failure, at line 42, which says that a sketch is written in bold in its one form;
+/// - each member gives one failure, at line 41, which says that a sketch is written in bold in its one form;
 /// - neither wrapped sketch gives a failure.
 #[test]
 fn a_text_that_opens_with_sketch_in_another_form_is_a_failure() {
@@ -304,7 +304,7 @@ fn a_text_that_opens_with_sketch_in_another_form_is_a_failure() {
         assert_eq!(
             found,
             [
-                "planted.md:42: A sketch is written in bold as `**Sketch, <page> <number>:**`, and this text opens with the word `Sketch` otherwise."
+                "planted.md:41: A sketch is written in bold as `**Sketch, <page> <number>:**`, and this text opens with the word `Sketch` otherwise."
             ],
             "{form}"
         );
@@ -315,10 +315,10 @@ fn a_text_that_opens_with_sketch_in_another_form_is_a_failure() {
 
 /// A case that holds raw HTML, as a block, inline or nested, is a failure at its line, once for each line.
 ///
-/// Scenario: the members are three lines, each put after the planted case's own sketch, after a blank line, on line 42: an HTML block that holds a sketch in tags; a list item of inline HTML, two tags of one line; and inline HTML nested in a list inside a block quote.
+/// Scenario: the members are three lines, each put after the planted case's own sketch, after a blank line, on line 41: an HTML block that holds a sketch in tags; a list item of inline HTML, two tags of one line; and inline HTML nested in a list inside a block quote.
 ///
 /// Expected behavior:
-/// - each member gives one failure, at line 42, which says that a case holds no raw HTML.
+/// - each member gives one failure, at line 41, which says that a case holds no raw HTML.
 #[test]
 fn a_case_that_holds_raw_html_is_a_failure() {
     let lines = [
@@ -337,7 +337,7 @@ fn a_case_that_holds_raw_html_is_a_failure() {
         assert_eq!(
             found,
             [
-                "planted.md:42: A case holds no raw HTML, which a reader of its Markdown takes otherwise: write the line in Markdown."
+                "planted.md:41: A case holds no raw HTML, which a reader of its Markdown takes otherwise: write the line in Markdown."
             ],
             "{html}"
         );

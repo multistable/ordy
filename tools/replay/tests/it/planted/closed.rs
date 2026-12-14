@@ -8,7 +8,7 @@ use crate::case::checked;
 
 /// Each key that no reader takes, planted in one table of the planted case:
 /// the text that it follows, the key's line, and the line of the failure.
-const UNKNOWN: [(&str, &str, usize); 7] = [
+const UNKNOWN: [(&str, &str, usize); 8] = [
     ("```toml layer-1", "mode = \"hold\"", 4),
     (
         "certain = [[\"a.py\", \"b.py\"], [\"b.py\", \"c.py\"]]",
@@ -18,21 +18,22 @@ const UNKNOWN: [(&str, &str, usize); 7] = [
     (
         "rule = \"a-reaches-no-c\"\non = \"tree\"",
         "mode = \"hold\"",
-        18,
+        17,
     ),
     (
         "on = \"tree\"\nselector = { reach = [\"a.py\"] }",
         "within = \"tree\"",
-        26,
+        25,
     ),
-    ("waits_for = [\"graph.md 2.6\"]", "mode = \"hold\"", 31),
-    ("answer = \"a sketch\"", "shell = \"bash\"", 38),
-    ("certainty = \"certain\"", ", line = 7", 20),
+    ("waits_for = [\"graph.md 2.6\"]", "mode = \"hold\"", 30),
+    ("answer = \"a sketch\"", "shell = \"bash\"", 37),
+    ("certainty = \"certain\"", ", line = 7", 19),
+    ("subject = [\"a.py\"]", "grain = \"units\"", 12),
 ];
 
 /// Each table of a case is read closed: a key that no reader takes is a failure at its line.
 ///
-/// Scenario: the members are the plants of `UNKNOWN`, in this file: a key added to the first layer's top table, to a graph, to a judgment, to a set, to the second layer's top table and to a command, each on a line of its own after the text it names; and a key added inside a breach, after its certainty.
+/// Scenario: the members are the plants of `UNKNOWN`, in this file: a key added to the first layer's top table, to a graph, to a judgment, to a set, to the second layer's top table and to a command, each on a line of its own after the text it names; a key added inside a breach, after its certainty; and `grain` added to a rule, whose grain its subject's sort gives.
 ///
 /// Expected behavior:
 /// - each plant gives one failure, at its line, which names the key as no key of its table.
@@ -65,8 +66,8 @@ fn each_table_of_a_case_is_read_closed() {
 /// Scenario: the planted rule's subject is made `self`; then the planted set's selector is made the reach of `self`.
 ///
 /// Expected behavior:
-/// - the rule fails at its judgment's line, 16, as judged on no graph;
-/// - the set fails at its files' line, 26, as naming no set.
+/// - the rule fails at its judgment's line, 15, as judged on no graph;
+/// - the set fails at its files' line, 25, as naming no set.
 #[test]
 fn a_rule_or_a_set_that_names_no_member_in_hand_is_a_failure() {
     let rule = planted(r#"subject = ["a.py"]"#, r#"subject = "self""#);
@@ -84,13 +85,13 @@ fn a_rule_or_a_set_that_names_no_member_in_hand_is_a_failure() {
     assert_eq!(
         failed(&rule),
         [
-            "planted.md:16: The implementation judged no graph: the rule holds `self` or `siblings(self)` where no member is in hand."
+            "planted.md:15: The implementation judged no graph: the rule holds `self` or `siblings(self)` where no member is in hand."
         ]
     );
     assert_eq!(
         failed(&set),
         [
-            "planted.md:26: The implementation names no set: the selector holds `self` or `siblings(self)` where no member is in hand."
+            "planted.md:25: The implementation names no set: the selector holds `self` or `siblings(self)` where no member is in hand."
         ]
     );
 }

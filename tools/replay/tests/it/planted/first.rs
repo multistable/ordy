@@ -41,7 +41,7 @@ fn the_planted_case_holds_on_the_model() {
 /// Scenario: the planted breach's chain is given as `a.py` to `c.py` directly, a route that the graph does not hold.
 ///
 /// Expected behavior:
-/// - one failure, at line 20, that gives the breach expected and the model's breach of that identity.
+/// - one failure, at line 19, that gives the breach expected and the model's breach of that identity.
 #[test]
 fn a_breach_that_differs_by_its_proof_is_a_failure_at_its_line() {
     let text = planted(
@@ -52,7 +52,7 @@ fn a_breach_that_differs_by_its_proof_is_a_failure_at_its_line() {
     assert_eq!(
         failures(&text),
         [
-            r#"planted.md:20: The implementation gives no such breach: the case expects Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "c.py"]), certainty: Certain } None, and for its identity the implementation gives Some((Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Certain }, None))."#
+            r#"planted.md:19: The implementation gives no such breach: the case expects Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "c.py"]), certainty: Certain } None, and for its identity the implementation gives Some((Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Certain }, None))."#
         ]
     );
 }
@@ -62,7 +62,7 @@ fn a_breach_that_differs_by_its_proof_is_a_failure_at_its_line() {
 /// Scenario: the planted judgment is compared against its own graph, so that the model gives its one breach as owed; its breach is given the state `new`, and then the state `owed`.
 ///
 /// Expected behavior:
-/// - with `new`, one failure, at the breach's line, 21, that gives both states;
+/// - with `new`, one failure, at the breach's line, 20, that gives both states;
 /// - with `owed`, the case holds, having compared one judgment and one set.
 #[test]
 fn a_breach_whose_state_differs_is_a_failure_at_its_line() {
@@ -81,7 +81,7 @@ fn a_breach_whose_state_differs_is_a_failure_at_its_line() {
     assert_eq!(
         failures(&stated("new")),
         [
-            r#"planted.md:21: The implementation gives no such breach: the case expects Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Certain } Some(New), and for its identity the implementation gives Some((Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Certain }, Some(Owed)))."#
+            r#"planted.md:20: The implementation gives no such breach: the case expects Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Certain } Some(New), and for its identity the implementation gives Some((Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Certain }, Some(Owed)))."#
         ]
     );
     assert_eq!(
@@ -98,8 +98,8 @@ fn a_breach_whose_state_differs_is_a_failure_at_its_line() {
 /// Scenario: the planted judgment expects the verdict kept and no breach, where the model finds the rule broken by one breach.
 ///
 /// Expected behavior:
-/// - a failure at the verdict's line, 18, that gives both verdicts;
-/// - a failure at the judgment's line, 16, that gives the breach not listed.
+/// - a failure at the verdict's line, 17, that gives both verdicts;
+/// - a failure at the judgment's line, 15, that gives the breach not listed.
 #[test]
 fn a_breach_not_listed_and_a_verdict_that_differs_are_each_a_failure() {
     let text = planted(r#"verdict = "broken""#, r#"verdict = "kept""#).replacen(
@@ -111,8 +111,8 @@ fn a_breach_not_listed_and_a_verdict_that_differs_are_each_a_failure() {
     assert_eq!(
         failures(&text),
         [
-            "planted.md:18: The verdict is Broken, where the case expects Kept.",
-            r#"planted.md:16: The implementation gives a breach that the case does not list: Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Certain } None."#,
+            "planted.md:17: The verdict is Broken, where the case expects Kept.",
+            r#"planted.md:15: The implementation gives a breach that the case does not list: Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Certain } None."#,
         ]
     );
 }
@@ -122,7 +122,7 @@ fn a_breach_not_listed_and_a_verdict_that_differs_are_each_a_failure() {
 /// Scenario: the planted set expects the reach of `a.py` to be `a.py` and `b.py` alone.
 ///
 /// Expected behavior:
-/// - one failure, at line 26, that gives both sets.
+/// - one failure, at line 25, that gives both sets.
 #[test]
 fn a_set_that_differs_is_a_failure_at_its_line() {
     let text = planted(
@@ -135,7 +135,7 @@ fn a_set_that_differs_is_a_failure_at_its_line() {
     assert_eq!(
         failures(&text),
         [
-            r#"planted.md:26: The selector names {"a.py", "b.py", "c.py"}, where the case expects {"a.py", "b.py"}."#
+            r#"planted.md:25: The selector names {"a.py", "b.py", "c.py"}, where the case expects {"a.py", "b.py"}."#
         ]
     );
 }
@@ -145,8 +145,8 @@ fn a_set_that_differs_is_a_failure_at_its_line() {
 /// Scenario: the planted case, as written, is checked on an implementation that drops the last breach of each judgment and the last file of each set.
 ///
 /// Expected behavior:
-/// - a failure at the breach's line, 20, that gives no breach of its identity;
-/// - a failure at the set's line, 26, that gives the two files named.
+/// - a failure at the breach's line, 19, that gives no breach of its identity;
+/// - a failure at the set's line, 25, that gives the two files named.
 #[test]
 fn an_implementation_that_answers_less_fails_the_case() {
     let found = checked("planted.md", PLANTED, &Fewer, &pages())
@@ -156,8 +156,8 @@ fn an_implementation_that_answers_less_fails_the_case() {
     assert_eq!(
         found,
         [
-            r#"planted.md:20: The implementation gives no such breach: the case expects Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Certain } None, and for its identity the implementation gives None."#,
-            r#"planted.md:26: The selector names {"a.py", "b.py"}, where the case expects {"a.py", "b.py", "c.py"}."#,
+            r#"planted.md:19: The implementation gives no such breach: the case expects Breach { identity: Forbid { rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Certain } None, and for its identity the implementation gives None."#,
+            r#"planted.md:25: The selector names {"a.py", "b.py"}, where the case expects {"a.py", "b.py", "c.py"}."#,
         ]
     );
 }
@@ -167,8 +167,8 @@ fn an_implementation_that_answers_less_fails_the_case() {
 /// Scenario: the planted case is checked on an implementation that panics as it judges a rule and as it names a set.
 ///
 /// Expected behavior:
-/// - a failure at the judgment's line, 16, that says the implementation crashed as it judged;
-/// - a failure at the set's line, 26, that says it crashed as it named the set.
+/// - a failure at the judgment's line, 15, that says the implementation crashed as it judged;
+/// - a failure at the set's line, 25, that says it crashed as it named the set.
 #[test]
 fn an_implementation_that_crashes_is_a_failure() {
     let found = checked("planted.md", PLANTED, &Crashing, &pages())
@@ -178,8 +178,8 @@ fn an_implementation_that_crashes_is_a_failure() {
     assert_eq!(
         found,
         [
-            "planted.md:16: The implementation crashed while it judged this rule.",
-            "planted.md:26: The implementation crashed while it named this set.",
+            "planted.md:15: The implementation crashed while it judged this rule.",
+            "planted.md:25: The implementation crashed while it named this set.",
         ]
     );
 }
@@ -191,7 +191,7 @@ fn an_implementation_that_crashes_is_a_failure() {
 /// Expected behavior:
 /// - the empty case fails at line 1 as holding nothing;
 /// - the case with no first layer fails at line 1 as holding no block of it;
-/// - the case with two fails at the second block's fence, line 42.
+/// - the case with two fails at the second block's fence, line 41.
 #[test]
 fn a_case_with_nothing_or_no_first_layer_or_two_is_a_failure() {
     let none = planted("```toml layer-1", "```toml");
@@ -204,7 +204,7 @@ fn a_case_with_nothing_or_no_first_layer_or_two_is_a_failure() {
     );
     assert_eq!(
         failures(&twice),
-        ["planted.md:42: The case holds a second block of its first layer, `toml layer-1`."]
+        ["planted.md:41: The case holds a second block of its first layer, `toml layer-1`."]
     );
 }
 
@@ -214,10 +214,10 @@ fn a_case_with_nothing_or_no_first_layer_or_two_is_a_failure() {
 ///
 /// Expected behavior:
 /// - the list left open fails at the line where the parser stops, 6, with the parser's message;
-/// - the unknown key fails at its line, 14;
+/// - the unknown key fails at its line, 13;
 /// - the form that is none fails at its line, 10, naming the three;
 /// - the layer that expects nothing fails at its first line, 4;
-/// - the rule judged nowhere fails at its id's line, 16.
+/// - the rule judged nowhere fails at its id's line, 15.
 #[test]
 fn a_first_layer_unread_or_expecting_nothing_or_judging_a_rule_nowhere_is_a_failure() {
     let broken = planted(
@@ -230,7 +230,7 @@ fn a_first_layer_unread_or_expecting_nothing_or_judging_a_rule_nowhere_is_a_fail
     let expects_nothing = format!("{head}```\n{}", tail.split_once("```\n").unwrap().1);
     let nowhere = planted(
         "[[judged]]",
-        "[[rules]]\nid = \"also\"\nform = \"acyclic\"\nsubject = [\"a.py\"]\ngrain = \"files\"\n\n[[judged]]",
+        "[[rules]]\nid = \"also\"\nform = \"acyclic\"\nsubject = [\"a.py\"]\n\n[[judged]]",
     );
 
     assert!(
@@ -240,7 +240,7 @@ fn a_first_layer_unread_or_expecting_nothing_or_judging_a_rule_nowhere_is_a_fail
     );
     assert_eq!(
         failures(&unknown),
-        ["planted.md:14: `avoiding` is no key of this table."]
+        ["planted.md:13: `avoiding` is no key of this table."]
     );
     assert_eq!(
         failures(&none),
@@ -252,7 +252,7 @@ fn a_first_layer_unread_or_expecting_nothing_or_judging_a_rule_nowhere_is_a_fail
     );
     assert_eq!(
         failures(&nowhere),
-        ["planted.md:16: The rule `also` is judged nowhere: each rule of a case is judged."]
+        ["planted.md:15: The rule `also` is judged nowhere: each rule of a case is judged."]
     );
 }
 
@@ -262,9 +262,9 @@ fn a_first_layer_unread_or_expecting_nothing_or_judging_a_rule_nowhere_is_a_fail
 ///
 /// Expected behavior:
 /// - the hop word fails at the graph's line, 6, naming the three hop words;
-/// - the rule's point fails at its line, 14, naming the three points;
-/// - the reach's point fails at the set's selector's line, 25, naming the three points;
-/// - the key beside the reach fails at the set's selector's line, 25, as no key of its table.
+/// - the rule's point fails at its line, 13, naming the three points;
+/// - the reach's point fails at the set's selector's line, 24, naming the three points;
+/// - the key beside the reach fails at the set's selector's line, 24, as no key of its table.
 #[test]
 fn a_hop_word_or_a_point_that_is_none_of_its_words_is_a_failure_at_its_line() {
     let when = planted(
@@ -287,15 +287,15 @@ fn a_hop_word_or_a_point_that_is_none_of_its_words_is_a_failure_at_its_line() {
     );
     assert_eq!(
         failures(&point),
-        ["planted.md:14: `eventually` is none of `at-import`, `loaded`, `mentioned`."]
+        ["planted.md:13: `eventually` is none of `at-import`, `loaded`, `mentioned`."]
     );
     assert_eq!(
         failures(&own),
-        ["planted.md:25: `never` is none of `at-import`, `loaded`, `mentioned`."]
+        ["planted.md:24: `never` is none of `at-import`, `loaded`, `mentioned`."]
     );
     assert_eq!(
         failures(&beside),
-        ["planted.md:25: `avoiding` is no key of this table."]
+        ["planted.md:24: `avoiding` is no key of this table."]
     );
 }
 
@@ -304,10 +304,10 @@ fn a_hop_word_or_a_point_that_is_none_of_its_words_is_a_failure_at_its_line() {
 /// Scenario: the planted case's set is given the selector `kind:fixture`; its graph is given the test file `d.py`, which it lacks; its rule is made acyclic and given `direct = true` in place of its `to`; and its forbid is given `direct = "yes"` after its `to`.
 ///
 /// Expected behavior:
-/// - the kind fails at the set's selector's line, 25, naming the two kinds;
+/// - the kind fails at the set's selector's line, 24, naming the two kinds;
 /// - the test file fails at the graph's files, line 5, as making no graph, and names `d.py`;
-/// - `direct` on the acyclic rule fails at its line, 13, as a key of a forbid alone;
-/// - `direct = "yes"` fails at its line, 14, as neither `true` nor `false`.
+/// - `direct` on the acyclic rule fails at its line, 12, as a key of a forbid alone;
+/// - `direct = "yes"` fails at its line, 13, as neither `true` nor `false`.
 #[test]
 fn a_kind_a_test_file_or_a_direct_that_cannot_be_read_is_a_failure_at_its_line() {
     let kind = planted(
@@ -327,7 +327,7 @@ fn a_kind_a_test_file_or_a_direct_that_cannot_be_read_is_a_failure_at_its_line()
 
     assert_eq!(
         failures(&kind),
-        ["planted.md:25: `fixture` is none of `source`, `test`."]
+        ["planted.md:24: `fixture` is none of `source`, `test`."]
     );
     assert_eq!(
         failures(&stray),
@@ -336,12 +336,12 @@ fn a_kind_a_test_file_or_a_direct_that_cannot_be_read_is_a_failure_at_its_line()
     assert_eq!(
         failures(&acyclic),
         [
-            "planted.md:13: `direct` is a key of a forbid alone: an acyclic rule and a bound judge what their members reach."
+            "planted.md:12: `direct` is a key of a forbid alone: an acyclic rule and a bound judge what their members reach."
         ]
     );
     assert_eq!(
         failures(&untrue),
-        ["planted.md:14: The value is neither `true` nor `false`."]
+        ["planted.md:13: The value is neither `true` nor `false`."]
     );
 }
 
@@ -350,8 +350,8 @@ fn a_kind_a_test_file_or_a_direct_that_cannot_be_read_is_a_failure_at_its_line()
 /// Scenario: the planted case's rule is given `mechanisms = []` after its `to`; then its set's reach is given `mechanisms = []`.
 ///
 /// Expected behavior:
-/// - the rule's list fails at its line, 14, saying that a table names none by leaving the key out;
-/// - the reach's list fails at the set's selector's line, 25, with the same sentence.
+/// - the rule's list fails at its line, 13, saying that a table names none by leaving the key out;
+/// - the reach's list fails at the set's selector's line, 24, with the same sentence.
 #[test]
 fn a_list_of_mechanisms_of_no_label_is_refused_at_its_line() {
     let rule = planted("to = [\"c.py\"]", "to = [\"c.py\"]\nmechanisms = []");
@@ -361,8 +361,8 @@ fn a_list_of_mechanisms_of_no_label_is_refused_at_its_line() {
     );
     let said = "A list of mechanisms names a label at least: a table names none by leaving `mechanisms` out.";
 
-    assert_eq!(failures(&rule), [format!("planted.md:14: {said}")]);
-    assert_eq!(failures(&own), [format!("planted.md:25: {said}")]);
+    assert_eq!(failures(&rule), [format!("planted.md:13: {said}")]);
+    assert_eq!(failures(&own), [format!("planted.md:24: {said}")]);
 }
 
 /// A case whose bound counts a reach given mechanisms and no point of its own, in a rule up to `at-import`: the reach follows the rule's point.

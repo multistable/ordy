@@ -34,14 +34,12 @@ missing = [["payments/app.py", "helpers.audit", "at import"]]
 id = "services/payments-loads-no-orders"
 form = "forbid"
 subject = ["payments/app.py"]
-grain = "files"
 to = ["orders/helpers/__init__.py", "orders/helpers/audit.py"]
 
 [[rules]]
 id = "tools/loads-no-service"
 form = "forbid"
 subject = ["tools/report.py"]
-grain = "files"
 to = ["orders/helpers/audit.py", "payments/helpers/__init__.py"]
 
 [[judged]]

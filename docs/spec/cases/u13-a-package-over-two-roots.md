@@ -37,14 +37,12 @@ external = [["core/src/acme/rates.py", "acme.tax", "at import"]]
 id = "core/loads-no-billing"
 form = "forbid"
 subject = ["core/src/acme/ledger.py", "core/src/acme/rates.py"]
-grain = "files"
 to = ["billing/src/acme/invoice.py"]
 
 [[rules]]
 id = "billing/loads-no-ledger"
 form = "forbid"
 subject = ["billing/src/acme/__init__.py", "billing/src/acme/invoice.py"]
-grain = "files"
 to = ["core/src/acme/ledger.py"]
 
 [[judged]]

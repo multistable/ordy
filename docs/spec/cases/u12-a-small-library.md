@@ -28,21 +28,18 @@ missing = [["tally/service.py", "tally.compat.Alias", "for types only"]]
 id = "layers/core-loads-nothing-above"
 form = "forbid"
 subject = ["tally/core.py"]
-grain = "files"
 to = ["tally/cli.py", "tally/service.py"]
 
 [[rules]]
 id = "layers/service-loads-no-cli"
 form = "forbid"
 subject = ["tally/service.py"]
-grain = "files"
 to = ["tally/cli.py"]
 
 [[rules]]
 id = "names/each-name-a-module"
 form = "forbid"
 subject = "kind:source"
-grain = "files"
 to = "missing:"
 direct = true
 when = "mentioned"

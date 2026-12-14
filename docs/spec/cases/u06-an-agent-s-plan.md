@@ -50,14 +50,12 @@ units = { domain = ["shop/domain/checkout.py", "shop/domain/prices.py"], web = [
 id = "domain-loads-no-web"
 form = "forbid"
 subject = { unit = "domain" }
-grain = "units"
 to = { unit = "web" }
 
 [[rules]]
 id = "discounts-load-no-web"
 form = "forbid"
 subject = ["shop/domain/discounts.py"]
-grain = "files"
 to = { unit = "web" }
 
 [[judged]]

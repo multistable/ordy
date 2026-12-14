@@ -6,7 +6,7 @@ This case's central claim waits on a page: the item and its cut, the import whos
 
 ## Layer 1: the base, and the base with the cut
 
-On the base, `ledger-loads-no-mail` is broken by nine certain breaches and possibly broken by two more. Eight of the certain ones pass through one import, `ledger/notify.py` to `mail/send.py`; the ninth is `ledger/audit.py`'s own import of `mail/template.py`. `ledger/export.py` loads `mail/send.py` by a name computed when it runs, a possible edge, so its two breaches are possible.
+On the base, `ledger-loads-no-mail`, whose subject is the files of the unit `ledger`, each a member of its own (1.3 of [`rules.md`](../rules.md)), is broken by nine certain breaches and possibly broken by two more. Eight of the certain ones pass through one import, `ledger/notify.py` to `mail/send.py`; the ninth is `ledger/audit.py`'s own import of `mail/template.py`. `ledger/export.py` loads `mail/send.py` by a name computed when it runs, a possible edge, so its two breaches are possible.
 
 The head is the base with that one import cut. On it the rule is still broken, by the ninth certain breach, which is owed, and the two possible ones are owed too: a possible breach of the head is owed when any breach of the base has its identity (7.2 of [`rules.md`](../rules.md)). So the cut clears the eight breaches of the base whose identities the head no longer holds (2.3 and 7.4), and leaves three.
 
@@ -46,8 +46,7 @@ units = { ledger = ["ledger/audit.py", "ledger/close.py", "ledger/export.py", "l
 [[rules]]
 id = "ledger-loads-no-mail"
 form = "forbid"
-subject = { unit = "ledger" }
-grain = "files"
+subject = "files(unit:ledger)"
 to = { unit = "mail" }
 
 [[judged]]
