@@ -157,8 +157,14 @@ fn a_set_taken_away_that_holds_nothing_on_the_certain_graph_takes_nothing_away()
     ]
     .map(str::to_owned)
     .to_vec();
-    assert_eq!(avoiding.map(|members| paths(&members.files)), Ok(every.clone()));
-    assert_eq!(exclude.map(|members| paths(&members.files)), Ok(every.clone()));
+    assert_eq!(
+        avoiding.map(|members| paths(&members.files)),
+        Ok(every.clone())
+    );
+    assert_eq!(
+        exclude.map(|members| paths(&members.files)),
+        Ok(every.clone())
+    );
     assert_eq!(nowhere.map(|members| paths(&members.files)), Ok(every));
 }
 

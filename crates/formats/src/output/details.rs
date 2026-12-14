@@ -163,7 +163,10 @@ impl Reason {
                     "option",
                     "Where the set was given, as the command's template writes it.",
                 ),
-                ("selector", "The canonical form of the name that names nothing."),
+                (
+                    "selector",
+                    "The canonical form of the name that names nothing.",
+                ),
             ],
             Self::NoSuchRevision | Self::ShallowHistory | Self::NoMergeBase => OF_A_NAME,
             Self::NoDefaultBase => OF_A_DEFAULT_BASE,

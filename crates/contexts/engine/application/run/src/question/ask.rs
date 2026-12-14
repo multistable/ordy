@@ -103,7 +103,12 @@ pub(crate) fn nearest<'n>(names: impl Iterator<Item = &'n str>, text: &str) -> V
 /// it, where it is one external package, each written in its canonical
 /// form; nothing otherwise. A file whose path holds a double quote, which
 /// no selector writes, is passed over.
-fn instead(graph: &Graph<'_, Head>, selector: &Selector, at: usize, name: &Selector) -> Vec<String> {
+fn instead(
+    graph: &Graph<'_, Head>,
+    selector: &Selector,
+    at: usize,
+    name: &Selector,
+) -> Vec<String> {
     let replaced = |by: Position<'_>| selector.replaced(at, by).map(|set| set.to_string());
     if let Some(path) = name.path() {
         let files = graph.files().filter_map(|file| graph.path(file));
@@ -213,7 +218,8 @@ impl<'g, 'bytes> On<'g, 'bytes> {
             }
             let name = position.selector()?;
             let set = self.set(&name, Place::Kept);
-            let nothing = set.files(self.graph).next().is_none() && set.externals().next().is_none();
+            let nothing =
+                set.files(self.graph).next().is_none() && set.externals().next().is_none();
             nothing.then_some((at, name))
         })
     }

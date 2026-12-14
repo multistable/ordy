@@ -255,7 +255,10 @@ fn a_set_that_names_nothing_is_refused_with_the_nearest_files() {
             None
         }
     });
-    assert_eq!(first, Some((Part::Asked, Some("//shop/cart.py".to_owned()))));
+    assert_eq!(
+        first,
+        Some((Part::Asked, Some("//shop/cart.py".to_owned())))
+    );
     assert_eq!(
         glob,
         Err(Unasked::NamesNothing {

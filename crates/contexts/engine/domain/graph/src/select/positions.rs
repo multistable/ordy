@@ -175,7 +175,7 @@ fn replace(node: &Node, at: usize, by: &Node, seen: &mut usize, done: &mut bool)
                 *seen += 1;
             }
             let set = Box::new(replace(set, at, by, seen, done));
-            let mut routed = |routes: &Routes| Routes {
+            let mut avoiding_replaced = |routes: &Routes| Routes {
                 when: routes.when,
                 avoiding: routes
                     .avoiding
@@ -183,8 +183,8 @@ fn replace(node: &Node, at: usize, by: &Node, seen: &mut usize, done: &mut bool)
                     .map(|avoided| Box::new(replace(avoided, at, by, seen, done))),
             };
             let call = match call {
-                Call::Reach(routes) => Call::Reach(routed(routes)),
-                Call::Dependents(routes) => Call::Dependents(routed(routes)),
+                Call::Reach(routes) => Call::Reach(avoiding_replaced(routes)),
+                Call::Dependents(routes) => Call::Dependents(avoiding_replaced(routes)),
                 Call::Imports(_) | Call::Importers(_) | Call::Units | Call::Files => call.clone(),
             };
             Node::Call(call, set)
