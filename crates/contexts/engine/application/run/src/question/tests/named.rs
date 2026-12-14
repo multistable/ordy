@@ -252,6 +252,56 @@ fn an_offer_replaces_the_name_wherever_it_is_written_and_holds_no_name_that_name
     );
 }
 
+/// An offer writes once each operand that its replacement makes repeat another of its operation, and each set is offered once.
+///
+/// Scenario: on the shop, where the files nearest to `shop/kart.py` are `shop/cart.py`, `shop/tax.py` and `shop/price.py`, in that order: `reach 'shop/cart.py union shop/kart.py'`; `reach 'importers(shop/cart.py intersect shop/kart.py)'`; `reach 'shop/cart.py except shop/tax.py except shop/kart.py'`; and `reach 'shop/cart.py union shop/tax.py union shop/kart.py'`.
+///
+/// Expected behavior:
+/// - the first offers `//shop/cart.py`, `//shop/cart.py union //shop/tax.py` and `//shop/cart.py union //shop/price.py`;
+/// - the second offers `importers(//shop/cart.py)`, `importers(//shop/cart.py intersect //shop/tax.py)` and `importers(//shop/cart.py intersect //shop/price.py)`;
+/// - the third offers `//shop/cart.py except //shop/tax.py except //shop/cart.py`, since the first operand of a difference repeats none of the rest, `//shop/cart.py except //shop/tax.py` and `//shop/cart.py except //shop/tax.py except //shop/price.py`;
+/// - the fourth offers `//shop/cart.py union //shop/tax.py` once, for its first two nearest names, and then `//shop/cart.py union //shop/tax.py union //shop/price.py`.
+#[test]
+fn an_offer_writes_once_an_operand_that_repeats_another_and_each_set_once() {
+    let offered = |set: &str| {
+        nothing_named(asked_reached(&asking(set, None), Direction::Reach))
+            .map(|(_, _, nearest)| nearest)
+    };
+    let sets = |sets: &[&str]| Some(sets.iter().map(|set| (*set).to_owned()).collect());
+
+    assert_eq!(
+        offered("shop/cart.py union shop/kart.py"),
+        sets(&[
+            "//shop/cart.py",
+            "//shop/cart.py union //shop/tax.py",
+            "//shop/cart.py union //shop/price.py"
+        ])
+    );
+    assert_eq!(
+        offered("importers(shop/cart.py intersect shop/kart.py)"),
+        sets(&[
+            "importers(//shop/cart.py)",
+            "importers(//shop/cart.py intersect //shop/tax.py)",
+            "importers(//shop/cart.py intersect //shop/price.py)"
+        ])
+    );
+    assert_eq!(
+        offered("shop/cart.py except shop/tax.py except shop/kart.py"),
+        sets(&[
+            "//shop/cart.py except //shop/tax.py except //shop/cart.py",
+            "//shop/cart.py except //shop/tax.py",
+            "//shop/cart.py except //shop/tax.py except //shop/price.py"
+        ])
+    );
+    assert_eq!(
+        offered("shop/cart.py union shop/tax.py union shop/kart.py"),
+        sets(&[
+            "//shop/cart.py union //shop/tax.py",
+            "//shop/cart.py union //shop/tax.py union //shop/price.py"
+        ])
+    );
+}
+
 /// A file nearest to a name that names nothing whose path holds a double quote, which no selector writes, is not offered.
 ///
 /// Scenario: a graph of `a"b.py` and `ab.py`, each one step from `a_b.py`: `reach a_b.py`.

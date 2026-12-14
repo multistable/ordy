@@ -470,8 +470,10 @@ fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
 ///
 /// The refusal, in the published language: `invalid_selector`, where `test`
 /// writes no one path; those of [`native`](crate::native()) that the folder,
-/// the head, the base and a graph give; and `names_nothing`, where no test
-/// stands at that path, with the nearest ones. A refusal is handed in a box.
+/// the head, the base, the configuration and a graph give; `names_nothing`,
+/// where no test stands at that path; and `outside_suite`, where one stands
+/// there that the policy's `suite` leaves out; each of the last two with the
+/// tests chosen among that are nearest to it. A refusal is handed in a box.
 pub fn impact(
     engine: &dyn Engine,
     asked: &Asked,

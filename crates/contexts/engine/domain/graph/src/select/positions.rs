@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The positions of a selector, each with the sign of its place, read from the selector alone: the atoms that it names, the member in hand and its walks (4.4 and 1.23 of `docs/spec/rules.md`); and the selector with one atom replaced, as a question that names nothing offers it again (5.5 of `docs/spec/questions.md`).
+//! The positions of a selector, each with the sign of its place, read from the selector alone: the atoms that it names, the member in hand and its walks (4.4 and 1.23 of `docs/spec/rules.md`); and the selector with one atom replaced, and with each operand that repeats another written once, as a question that names nothing offers it again (5.5 of `docs/spec/questions.md`).
 
 use super::selector::{Call, Node, Operator, Routes, Selector};
 use crate::kind::Kind;
@@ -90,6 +90,17 @@ impl Selector {
         let mut done = false;
         let node = replace(self.node(), at, atom.node(), &mut seen, &mut done);
         done.then(|| Self::of_node(node))
+    }
+
+    /// Returns the selector with each operand that repeats another of its
+    /// operation dropped, at any depth: of `union` and of `intersect`, one
+    /// equal to an operand before it, and of `except`, one after the first
+    /// equal to another after the first, which the first is never compared
+    /// with; an operation left with one operand is that operand. It names
+    /// the same set on every graph.
+    #[must_use]
+    pub fn collapsed(&self) -> Self {
+        Self::of_node(collapse(self.node()))
     }
 
     /// Returns whether the selector holds missing names, at any depth.
@@ -190,6 +201,63 @@ fn replace(node: &Node, at: usize, by: &Node, seen: &mut usize, done: &mut bool)
             Node::Call(call, set)
         }
     }
+}
+
+/// Returns `node` with each operand that repeats another of its operation
+/// dropped, as [`Selector::collapsed`] says.
+fn collapse(node: &Node) -> Node {
+    match node {
+        Node::Path(_)
+        | Node::Unit(_)
+        | Node::External(_)
+        | Node::Missing(_)
+        | Node::Kind(_)
+        | Node::Member
+        | Node::Siblings => node.clone(),
+        Node::Operation(operator, first, rest) => {
+            let mut collapsed = collapse(first);
+            for one in rest.iter().map(collapse) {
+                if !repeats(*operator, &collapsed, &one) {
+                    collapsed = Node::joined(*operator, collapsed, one);
+                }
+            }
+            collapsed
+        }
+        Node::Call(call, set) => {
+            let routes = |routes: &Routes| Routes {
+                when: routes.when,
+                avoiding: routes
+                    .avoiding
+                    .as_deref()
+                    .map(|avoided| Box::new(collapse(avoided))),
+            };
+            let call = match call {
+                Call::Reach(given) => Call::Reach(routes(given)),
+                Call::Dependents(given) => Call::Dependents(routes(given)),
+                Call::Imports(_) | Call::Importers(_) | Call::Units | Call::Files => call.clone(),
+            };
+            Node::Call(call, Box::new(collapse(set)))
+        }
+    }
+}
+
+/// Returns whether `one` repeats an operand of `node` read as an operation
+/// of `operator`, a node of another kind its one operand: any operand of
+/// `union` and of `intersect`, and one after the first of `except`, since
+/// what the rest take away from is the first.
+fn repeats(operator: Operator, node: &Node, one: &Node) -> bool {
+    let (first, rest) = if let Node::Operation(inner, first, rest) = node
+        && *inner == operator
+    {
+        (first.as_ref(), rest.as_slice())
+    } else {
+        (node, [].as_slice())
+    };
+    let first_counts = match operator {
+        Operator::Union | Operator::Intersect => true,
+        Operator::Except => false,
+    };
+    rest.contains(one) || (first_counts && first == one)
 }
 
 /// Adds the positions of `node` to `positions`, `sign` the sign of its place.

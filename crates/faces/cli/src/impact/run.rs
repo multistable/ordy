@@ -73,11 +73,11 @@ fn instead(refused: &Refused) -> Vec<NextAction> {
     offered.chain(nearest).collect()
 }
 
-/// Returns the tests that `engine` answers that the change that the words of `asking` name can reach, against the base that `--base` names or the remote's default branch, and the chain of the test that `--test` names, as an outcome with `args`, and the next actions: [`first_chain`] and [`pulling`], or those of [`instead`], then the leaf's description and the list of the tree. A next action names no word of the caller's, so one that would have to repeat the line's folder, its `--base` or its `--at` is not offered (8.5 of `docs/spec/output.md`).
+/// Returns the tests that `engine` answers that the change that the words of `asking` name can reach, against the base that `--base` names or the remote's default branch, and the chain of the test that `--test` names, as an outcome with `args`, and the next actions: [`first_chain`] and [`pulling`], or those of [`instead`], then the leaf's description and the list of the tree. A next action names no word of the caller's, so one that would have to repeat the line's folder, its `--base`, its `--at` or, for `impact` asked again, its `--recording` is not offered (8.5 of `docs/spec/output.md`): asked again without the recording, the change would be another question.
 pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Value>) -> Ran {
     let given = |option: &str| valued(asking.options, option).is_some();
     let standing = here(asking.words) && !given(AT);
-    let alone = standing && !given(BASE);
+    let alone = standing && !given(BASE) && !given(RECORDING);
     let change = asked(asking.words, asking.options);
     let test = valued(asking.options, TEST);
     let out = valued(asking.options, OUT);
