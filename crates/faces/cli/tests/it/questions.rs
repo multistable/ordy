@@ -150,13 +150,13 @@ fn sources() -> Members {
     }
 }
 
-/// Returns the refusal of a set, given as `part`, that names nothing: `//nope.py`, whose nearest file is `app.py`, in the question `posed`, as the program writes it.
+/// Returns the refusal of a set, given as `part`, whose name `//nope.py` names nothing, offering `//app.py` in its place, its nearest file, in the question `posed`, as the program writes it.
 fn nothing(part: Part, posed: &[&str]) -> Unasked {
     let mut parts = posed.iter().map(|part| (*part).to_owned());
     Unasked::NamesNothing {
         part,
         selector: "//nope.py".to_owned(),
-        nearest: vec!["app.py".to_owned()],
+        nearest: vec!["//app.py".to_owned()],
         posed: Box::new(Posed {
             asked: parts.next().unwrap_or_default(),
             to: parts.next(),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The sets that narrow a question, and the calls within a set: a set to avoid, a set kept or dropped that names nothing is refused as a set asked of is, a call with no point of its own follows every edge whatever the question's point, and a long answer names its listed members alone.
+//! The sets that narrow a question, and the calls within a set: a set to avoid, a set kept or dropped that names nothing is refused as a set asked of is, one taken away is read on the certain graph, a call with no point of its own follows every edge whatever the question's point, and a long answer names its listed members alone.
 
 use std::num::NonZeroU32;
 
@@ -13,7 +13,7 @@ use crate::question::{Counted, Part, Question, Read, Sure, Unasked, reached};
 
 /// Returns the part, the canonical form and the nearest names of a refusal
 /// as a set that names nothing; nothing for any other outcome.
-fn nothing_named<T>(asked: Result<T, Unasked>) -> Option<(Part, String, Vec<String>)> {
+pub(super) fn nothing_named<T>(asked: Result<T, Unasked>) -> Option<(Part, String, Vec<String>)> {
     match asked {
         Err(Unasked::NamesNothing {
             part,
@@ -42,7 +42,7 @@ fn written_out(text: &str) -> Vec<String> {
 }
 
 /// Returns the paths that `listed` names.
-fn paths(listed: &Counted) -> Vec<String> {
+pub(super) fn paths(listed: &Counted) -> Vec<String> {
     listed.first.iter().map(|(path, _)| path.clone()).collect()
 }
 
@@ -51,9 +51,9 @@ fn paths(listed: &Counted) -> Vec<String> {
 /// Scenario: on the shop, `reach shop/cart.py --avoiding shop/prise.py`; `reach shop/cart.py --only ext:httpz`; `why shop/cart.py --to shop/tax.py --exclude shop/cart.pyc`; `why shop/cart.py --to ext:httpz`; and `reach shop/cart.py --exclude kind:test`.
 ///
 /// Expected behavior:
-/// - the first is refused for its set to avoid, `//shop/prise.py`, offering `shop/price.py` first;
+/// - the first is refused for its set to avoid, `//shop/prise.py`, offering `//shop/price.py` first;
 /// - the second for its set kept, `ext:httpz`, offering `ext:httpx`, the one package of the graph;
-/// - the third for its set dropped, `//shop/cart.pyc`, offering `shop/cart.py` first;
+/// - the third for its set dropped, `//shop/cart.pyc`, offering `//shop/cart.py` first;
 /// - the fourth for its second set, offering `ext:httpx`;
 /// - the fifth, whose set dropped names `tests/test_cart.py`, is answered.
 #[test]
@@ -86,7 +86,7 @@ fn a_set_that_narrows_and_names_nothing_is_refused_with_the_nearest_names() {
         Some((
             Part::Avoiding,
             "//shop/prise.py".to_owned(),
-            Some("shop/price.py".to_owned())
+            Some("//shop/price.py".to_owned())
         ))
     );
     assert_eq!(
@@ -102,7 +102,7 @@ fn a_set_that_narrows_and_names_nothing_is_refused_with_the_nearest_names() {
         Some((
             Part::Exclude,
             "//shop/cart.pyc".to_owned(),
-            Some("shop/cart.py".to_owned())
+            Some("//shop/cart.py".to_owned())
         ))
     );
     assert_eq!(
@@ -116,16 +116,16 @@ fn a_set_that_narrows_and_names_nothing_is_refused_with_the_nearest_names() {
     assert!(tests.is_ok(), "{tests:?}");
 }
 
-/// A set to avoid or to drop is judged to name something on the possible graph, which the question answers over, though it is then read on the certain graph, as a set taken away is.
+/// A set to avoid or to drop is read on the certain graph, as a set taken away is, and one that holds nothing there avoids or drops nothing.
 ///
-/// Scenario: on the shop, where `shop/cart.py` imports `shop/price.py` surely and `shop/tax.py` perhaps: `reach tests/test_cart.py` asked with `--avoiding`, and again with `--exclude`, each `imports(//shop/cart.py) except //shop/price.py`, which names `shop/tax.py` on the possible graph and nothing on the certain one; and `reach tests/test_cart.py --avoiding 'imports(//shop/tax.py)'`, which names nothing on either.
+/// Scenario: on the shop, where `shop/cart.py` imports `shop/price.py` surely and `shop/tax.py` perhaps: `reach tests/test_cart.py` asked with `--avoiding`, and again with `--exclude`, each `imports(//shop/cart.py) except //shop/price.py`, which names `shop/tax.py` on the possible graph and nothing on the certain one; and `reach tests/test_cart.py --avoiding 'imports(//shop/tax.py)'`, which names nothing on either, each of its names naming a file.
 ///
 /// Expected behavior:
 /// - the first is answered, avoiding nothing, its files the four of the shop;
 /// - the second is answered, dropping nothing, its files the four of the shop;
-/// - the third is refused for its set to avoid.
+/// - the third is answered, avoiding nothing, its files the four of the shop.
 #[test]
-fn a_set_taken_away_is_judged_on_the_possible_graph_that_the_question_answers_over() {
+fn a_set_taken_away_that_holds_nothing_on_the_certain_graph_takes_nothing_away() {
     let set = "imports(//shop/cart.py) except //shop/price.py";
     let avoiding = asked_reached(
         &Question {
@@ -154,19 +154,12 @@ fn a_set_taken_away_is_judged_on_the_possible_graph_that_the_question_answers_ov
         "shop/price.py",
         "shop/tax.py",
         "tests/test_cart.py",
-    ];
-    assert_eq!(
-        avoiding.map(|members| paths(&members.files)),
-        Ok(every.map(str::to_owned).to_vec())
-    );
-    assert_eq!(
-        exclude.map(|members| paths(&members.files)),
-        Ok(every.map(str::to_owned).to_vec())
-    );
-    assert_eq!(
-        nothing_named(nowhere).map(|(part, selector, _)| (part, selector)),
-        Some((Part::Avoiding, "imports(//shop/tax.py)".to_owned()))
-    );
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    assert_eq!(avoiding.map(|members| paths(&members.files)), Ok(every.clone()));
+    assert_eq!(exclude.map(|members| paths(&members.files)), Ok(every.clone()));
+    assert_eq!(nowhere.map(|members| paths(&members.files)), Ok(every));
 }
 
 /// An `ext:` name below the one that the graph keeps of an imported package names nothing, and is refused with the graph's nearest package.

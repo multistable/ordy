@@ -61,17 +61,19 @@ pub enum Unasked {
         /// Why, as the reading says it.
         why: String,
     },
-    /// A set of the question names no file and no external package of
-    /// the graph.
+    /// A name of a set of the question, a path, a glob, a unit or an
+    /// external package, names no file and no external package of the
+    /// graph.
     NamesNothing {
-        /// The part.
+        /// The part whose set writes the name.
         part: Part,
-        /// The set's canonical form.
+        /// The name's canonical form.
         selector: String,
-        /// Where the set is one path, the paths of the graph's files
-        /// nearest to it; where it is one external package, `ext:` and the
-        /// names of the graph's packages nearest to it; at most three, the
-        /// nearest first; none otherwise.
+        /// Where the name is one path that is no glob, the set's canonical
+        /// form with the name replaced by each of the graph's files nearest
+        /// to it; where it is one external package, by each of the graph's
+        /// packages nearest to it; at most three, the nearest first; none
+        /// otherwise.
         nearest: Vec<String>,
         /// The question, as the program wrote it.
         posed: Box<Posed>,

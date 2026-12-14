@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The positions of a selector, each with the sign of its place, read from the selector alone: the atoms that it names, the member in hand and its walks (4.4 and 1.23 of `docs/spec/rules.md`).
+//! The positions of a selector, each with the sign of its place, read from the selector alone: the atoms that it names, the member in hand and its walks (4.4 and 1.23 of `docs/spec/rules.md`); and the selector with one atom replaced, as a question that names nothing offers it again (5.5 of `docs/spec/questions.md`).
 
-use super::selector::{Call, Node, Operator, Selector};
+use super::selector::{Call, Node, Operator, Routes, Selector};
 use crate::kind::Kind;
 
 /// A position of a selector: an atom, the member in hand, or a walk of the
@@ -79,6 +79,19 @@ impl Selector {
         positions
     }
 
+    /// Returns the selector with its position at `at`, counted from 0 in
+    /// the order of [`Selector::positions`], replaced by the atom `by`, the
+    /// rest as it was; nothing where `at` is no atom's position, or `by`
+    /// is no atom.
+    #[must_use]
+    pub fn replaced(&self, at: usize, by: Position<'_>) -> Option<Self> {
+        let atom = by.selector()?;
+        let mut seen = 0;
+        let mut done = false;
+        let node = replace(self.node(), at, atom.node(), &mut seen, &mut done);
+        done.then(|| Self::of_node(node))
+    }
+
     /// Returns whether the selector holds missing names, at any depth.
     #[must_use]
     pub fn holds_missing(&self) -> bool {
@@ -125,6 +138,57 @@ fn walks_missing(node: &Node) -> bool {
         | Node::Kind(_)
         | Node::Member
         | Node::Siblings => false,
+    }
+}
+
+/// Returns `node` with the atom at the position `at` replaced by `by`,
+/// counting each position as [`gather`] adds it from `seen` on, and
+/// setting `done` where it was an atom's and was replaced.
+fn replace(node: &Node, at: usize, by: &Node, seen: &mut usize, done: &mut bool) -> Node {
+    match node {
+        Node::Path(_)
+        | Node::Unit(_)
+        | Node::External(_)
+        | Node::Missing(_)
+        | Node::Kind(_)
+        | Node::Member
+        | Node::Siblings => {
+            let here = *seen == at;
+            *seen += 1;
+            let atom = !matches!(node, Node::Member | Node::Siblings);
+            if here && atom {
+                *done = true;
+                return by.clone();
+            }
+            node.clone()
+        }
+        Node::Operation(operator, first, rest) => {
+            let first = replace(first, at, by, seen, done);
+            let rest = rest
+                .iter()
+                .map(|one| replace(one, at, by, seen, done))
+                .collect();
+            Node::Operation(*operator, Box::new(first), rest)
+        }
+        Node::Call(call, set) => {
+            if !matches!(call, Call::Units | Call::Files) {
+                *seen += 1;
+            }
+            let set = Box::new(replace(set, at, by, seen, done));
+            let mut routed = |routes: &Routes| Routes {
+                when: routes.when,
+                avoiding: routes
+                    .avoiding
+                    .as_deref()
+                    .map(|avoided| Box::new(replace(avoided, at, by, seen, done))),
+            };
+            let call = match call {
+                Call::Reach(routes) => Call::Reach(routed(routes)),
+                Call::Dependents(routes) => Call::Dependents(routed(routes)),
+                Call::Imports(_) | Call::Importers(_) | Call::Units | Call::Files => call.clone(),
+            };
+            Node::Call(call, set)
+        }
     }
 }
 

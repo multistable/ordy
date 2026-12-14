@@ -227,11 +227,11 @@
     {
       "name": "names_nothing",
       "code": "invalid_input",
-      "message": "A set that the question is asked with names nothing of the graph.",
+      "message": "A name in a set that the question is asked with names nothing of the graph.",
       "fix": "Name a file or a package of the codebase: the next actions ask the same question of the names nearest to it.",
       "details": {
         "option": "Where the set was given, as the command's template writes it.",
-        "selector": "The set's canonical form."
+        "selector": "The canonical form of the name that names nothing."
       }
     },
     {

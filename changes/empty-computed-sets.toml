@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["registry.v1", "ordy why", "ordy reach", "ordy dependents"]
+text = "A set of `ordy why`, `ordy reach` or `ordy dependents` that names nothing by its operators alone, as `importers(a.py)` where nothing imports `a.py`, is answered as empty, where it was refused: a first or a second set is joined by no witness and has no member, an `--only` keeps nothing, an `--exclude` drops nothing and a set to avoid avoids nothing; only a name within a set that names nothing, a path, a glob, a unit or `ext:` and a package, is refused `names_nothing`, whose `selector` holds that name, and whose next actions ask the same question with the name replaced in its set by each of the nearest names."

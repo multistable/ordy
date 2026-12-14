@@ -152,7 +152,7 @@ impl Refusal {
         Self::of(Reason::InvalidSelector, &[option, at, why])
     }
 
-    /// Returns the refusal of a set given at `option`, whose canonical form is `selector`, that names nothing of the graph.
+    /// Returns the refusal of a set given at `option` one of whose names, whose canonical form is `selector`, names nothing of the graph.
     #[must_use]
     pub fn names_nothing(option: &str, selector: &str) -> Self {
         Self::of(Reason::NamesNothing, &[option, selector])

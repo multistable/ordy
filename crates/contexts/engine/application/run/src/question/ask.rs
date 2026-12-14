@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A question asked of a frozen graph: its sets named, a set that names nothing refused, and the witness or the members found (sections 2 to 4 of `docs/spec/questions.md`).
+//! A question asked of a frozen graph: its sets named, a set one of whose names names nothing refused, and the witness or the members found (sections 2 to 4 of `docs/spec/questions.md`).
 
 use std::collections::BTreeSet;
 
 use graph::{
-    Certainty, Direction, Followed, Graph, Head, Hop as Hopped, Loads, Node, Role, Selector, Set,
-    Witness as Witnessed,
+    Certainty, Direction, Followed, Graph, Head, Hop as Hopped, Loads, Node, Position, Role,
+    Selector, Set, Witness as Witnessed,
 };
 use spelling::distance;
 
@@ -13,7 +13,7 @@ use super::answer::{Chain, Counted, Found, Given, Hop, HopWord, Members, Posed, 
 use super::asked::{Part, Unasked};
 use super::read::{Read, spelled, strict};
 
-/// How many of the nearest names a set that names nothing offers, at most.
+/// How many names nearest to one that names nothing are offered, at most.
 const NEAREST: usize = 3;
 
 /// Returns how surely `certainty` holds, in the question's words.
@@ -96,21 +96,30 @@ pub(crate) fn nearest<'n>(names: impl Iterator<Item = &'n str>, text: &str) -> V
         .collect()
 }
 
-/// Returns what a set that `selector` writes and that names nothing of
-/// `graph` offers in its place: where it is one path, the paths of the
-/// graph's files nearest to it; where it is one external package, `ext:`
-/// and the names of the graph's packages nearest to it; nothing otherwise.
-fn instead(graph: &Graph<'_, Head>, selector: &Selector) -> Vec<String> {
-    if let Some(path) = selector.path() {
-        return nearest(graph.files().filter_map(|file| graph.path(file)), path);
+/// Returns what a question offers in place of `selector`, one of whose
+/// names, `name`, at the position `at`, names nothing of `graph`: `selector`
+/// with `name` replaced by each of the graph's files nearest to it, where
+/// it is one path that is no glob, or by each of its packages nearest to
+/// it, where it is one external package, each written in its canonical
+/// form; nothing otherwise. A file whose path holds a double quote, which
+/// no selector writes, is passed over.
+fn instead(graph: &Graph<'_, Head>, selector: &Selector, at: usize, name: &Selector) -> Vec<String> {
+    let replaced = |by: Position<'_>| selector.replaced(at, by).map(|set| set.to_string());
+    if let Some(path) = name.path() {
+        let files = graph.files().filter_map(|file| graph.path(file));
+        return nearest(files, path)
+            .iter()
+            .filter(|near| !near.contains('"'))
+            .filter_map(|near| replaced(Position::Path(near)))
+            .collect();
     }
-    selector.package().map_or_else(Vec::new, |name| {
+    name.package().map_or_else(Vec::new, |package| {
         let names = graph
             .externals()
             .filter_map(|package| graph.external_name(package));
-        nearest(names, name)
-            .into_iter()
-            .map(|name| format!("ext:{name}"))
+        nearest(names, package)
+            .iter()
+            .filter_map(|near| replaced(Position::External(near)))
             .collect()
     })
 }
@@ -186,29 +195,48 @@ impl<'g, 'bytes> On<'g, 'bytes> {
             .unwrap_or_else(|_| Set::of_files([], []))
     }
 
-    /// Returns the set that `selector`, the part `part`, names at `place`,
-    /// refused where it names no file and no package of the graph that the
-    /// question answers over, the possible graph, as a set kept is read,
-    /// wherever it is given.
-    fn named(&self, selector: &Selector, part: Part, place: Place) -> Result<Set<Head>, Unasked> {
-        let kept = self.set(selector, Place::Kept);
-        if kept.files(self.graph).next().is_some() || kept.externals().next().is_some() {
-            return Ok(match place {
-                Place::Kept => kept,
-                Place::Turned => self.set(selector, place),
-            });
-        }
-        Err(Unasked::NamesNothing {
-            part,
-            selector: selector.to_string(),
-            nearest: instead(self.graph, selector),
-            posed: Box::new(self.posed.clone()),
+    /// Returns the first name of `selector`, a path, a glob, a unit or an
+    /// external package, that names no file and no package of the graph,
+    /// in the order written, with its position: each read alone, from the
+    /// graph's files, units and packages and no edge (4.5 of
+    /// `docs/spec/questions.md`).
+    fn unnamed(&self, selector: &Selector) -> Option<(usize, Selector)> {
+        let mut positions = selector.positions().into_iter().enumerate();
+        positions.find_map(|(at, (position, _))| {
+            match position {
+                Position::Path(_) | Position::Unit(_) | Position::External(_) => {}
+                Position::Missing(_)
+                | Position::Kind(_)
+                | Position::Member
+                | Position::Siblings
+                | Position::Walk => return None,
+            }
+            let name = position.selector()?;
+            let set = self.set(&name, Place::Kept);
+            let nothing = set.files(self.graph).next().is_none() && set.externals().next().is_none();
+            nothing.then_some((at, name))
         })
     }
 
     /// Returns the set that `selector`, the part `part`, names at `place`,
-    /// where it is given, refused where it names nothing; the empty set
-    /// where it is not given.
+    /// the empty set where it names nothing by its operators alone (1.8 of
+    /// `docs/spec/questions.md`); refused where one of its names names
+    /// nothing of the graph, for the first such name (4.5).
+    fn named(&self, selector: &Selector, part: Part, place: Place) -> Result<Set<Head>, Unasked> {
+        match self.unnamed(selector) {
+            None => Ok(self.set(selector, place)),
+            Some((at, name)) => Err(Unasked::NamesNothing {
+                part,
+                selector: name.to_string(),
+                nearest: instead(self.graph, selector, at, &name),
+                posed: Box::new(self.posed.clone()),
+            }),
+        }
+    }
+
+    /// Returns the set that `selector`, the part `part`, names at `place`,
+    /// where it is given, refused where one of its names names nothing; the
+    /// empty set where it is not given.
     fn given(
         &self,
         selector: Option<&Selector>,
@@ -268,9 +296,9 @@ fn narrowed(
 ///
 /// # Errors
 ///
-/// [`Unasked::NamesNothing`], where the first set, the second before it
-/// is narrowed, or a set to avoid, to keep or to drop names nothing of the
-/// graph.
+/// [`Unasked::NamesNothing`], where a name of the first set, of the second
+/// before it is narrowed, or of a set to avoid, to keep or to drop names
+/// nothing of the graph.
 pub(crate) fn why(graph: &Graph<'_, Head>, read: &Read) -> Result<Chain, Unasked> {
     let on = On::of(graph, read);
     let Some(to) = &read.to else {
@@ -310,8 +338,8 @@ pub(crate) fn why(graph: &Graph<'_, Head>, read: &Read) -> Result<Chain, Unasked
 ///
 /// # Errors
 ///
-/// [`Unasked::NamesNothing`], where the set asked of, or a set to avoid, to
-/// keep or to drop names nothing of the graph.
+/// [`Unasked::NamesNothing`], where a name of the set asked of, or of a set
+/// to avoid, to keep or to drop names nothing of the graph.
 pub(crate) fn reached(
     graph: &Graph<'_, Head>,
     read: &Read,

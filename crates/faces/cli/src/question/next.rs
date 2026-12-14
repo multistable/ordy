@@ -175,18 +175,18 @@ pub(crate) fn after_members(of: Of, selection: &Selection, found_set: &Found) ->
 }
 
 /// Returns the command line of `posed` with the part that the refused
-/// option names, `option`, given `name` in place of what was asked;
+/// option names, `option`, given `set` in place of what was asked;
 /// nothing where a word cannot be carried.
-fn asked_again(of: Of, posed: &Posed, option: &str, name: &str) -> Option<String> {
+fn asked_again(of: Of, posed: &Posed, option: &str, set: &str) -> Option<String> {
     let mut given = posed.given.clone();
     let mut asked = posed.asked.clone();
     let mut to = posed.to.clone();
     match option {
-        "--to" => to = Some(name.to_owned()),
-        "--avoiding" => given.avoiding = Some(name.to_owned()),
-        "--only" => given.only = Some(name.to_owned()),
-        "--exclude" => given.exclude = Some(name.to_owned()),
-        _ => name.clone_into(&mut asked),
+        "--to" => to = Some(set.to_owned()),
+        "--avoiding" => given.avoiding = Some(set.to_owned()),
+        "--only" => given.only = Some(set.to_owned()),
+        "--exclude" => given.exclude = Some(set.to_owned()),
+        _ => set.clone_into(&mut asked),
     }
     let to = match (of, to) {
         (Of::Why, None) => return None,
@@ -196,7 +196,7 @@ fn asked_again(of: Of, posed: &Posed, option: &str, name: &str) -> Option<String
     line(of.path(), &asked, to.as_deref(), &Options::of(&given))
 }
 
-/// Returns the next actions after `of` was refused as `refused` says: after a set that names nothing, the same question with that set in place of each of the names nearest to it; then the description of the leaf, and the list of every leaf.
+/// Returns the next actions after `of` was refused as `refused` says: after a name of a set that names nothing, the same question with that name replaced in its set by each of the names nearest to it; then the description of the leaf, and the list of every leaf.
 pub(crate) fn after_refusal(of: Of, refused: &Refused) -> Vec<NextAction> {
     let mut next = Vec::new();
     if let (Some(Reason::NamesNothing), Some(posed), Some(option)) = (
@@ -208,12 +208,11 @@ pub(crate) fn after_refusal(of: Of, refused: &Refused) -> Vec<NextAction> {
             .get("option")
             .and_then(|option| option.as_str()),
     ) {
-        next.extend(refused.nearest.iter().filter_map(|nearest| {
-            let name = selector(nearest)?;
-            asked_again(of, posed, option, &name).map(|words| {
+        next.extend(refused.nearest.iter().filter_map(|set| {
+            asked_again(of, posed, option, set).map(|words| {
                 action(
                     &words,
-                    "Ask the same question of this name of the graph, among those nearest to the set that names nothing.",
+                    "Ask the same question with this name of the graph in place of the one that names nothing, among the names nearest to it.",
                 )
             })
         }));
