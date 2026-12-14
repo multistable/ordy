@@ -130,16 +130,15 @@ fn each_reason_that_a_file_is_not_read_is_said_apart() {
     );
 }
 
-/// A name past the system's limit that its folder does not hold is absent, on every system, as a path where nothing stands; and a path too long only as a whole is refused in the system's words.
+/// A path that the system refuses as too long is refused in the system's words, whatever stands there, and never taken for absent; a name that the system takes, where nothing stands, is absent.
 ///
 /// Scenario: in a folder made empty, the reader is asked for the file at a name of 300 letters, at a name of 200 characters U+0085, 400 bytes, at `r.jsonl` beneath a folder of 300 letters, and at a path of 2,100 folders of one letter and a file beneath the folder, each name of which is within the limit; the system is asked what stands at each.
 ///
 /// Expected behavior:
-/// - the system names neither the name of 300 letters, nor the file beneath one, nor the long path, as too long, and names the name of 400 bytes too long where it counts a name's bytes, and finds nothing there where it counts its characters, as macOS does;
-/// - the two names and the file beneath the folder that the folder made empty does not hold are absent, with no stamp;
-/// - the long path is refused, with no stamp, in the words in which the system refuses the test.
+/// - the system refuses the name of 300 letters, the file beneath one and the long path as too long, and the name of 400 bytes where it counts a name's bytes, and finds nothing there where it counts its UTF-16 units, as macOS does;
+/// - each that the system refuses is refused, with no stamp, in its words; the name of 400 bytes, where the system finds nothing there, is absent.
 #[test]
-fn a_name_past_the_system_s_limit_is_absent_and_a_whole_path_past_it_is_refused() {
+fn a_path_that_the_system_refuses_as_too_long_is_refused_in_its_words() {
     let folder = fresh("past-the-limit");
     let paths = [
         folder.join("n".repeat(300)),
@@ -147,35 +146,36 @@ fn a_name_past_the_system_s_limit_is_absent_and_a_whole_path_past_it_is_refused(
         folder.join("n".repeat(300)).join("r.jsonl"),
         folder.join("a/".repeat(2_100)).join("r.jsonl"),
     ];
-    let bytes = if cfg!(target_os = "macos") {
-        std::io::ErrorKind::NotFound
-    } else {
-        std::io::ErrorKind::InvalidFilename
-    };
 
     let told = paths.each_ref().map(|file| fs::metadata(file).map(|_| ()));
     let read = paths
         .each_ref()
         .map(|file| (RecordingFiles.stamp(file), RecordingFiles.read(file)));
 
-    let too_long = Err(std::io::ErrorKind::InvalidFilename);
     let kinds = told
         .each_ref()
         .map(|said| said.as_ref().map_err(std::io::Error::kind).copied());
-    assert_eq!(kinds, [too_long, Err(bytes), too_long, too_long]);
-    let [letters, of_bytes, beneath, long] = paths;
-    let said = told[3]
-        .as_ref()
-        .map_or_else(ToString::to_string, |()| String::new());
-    assert_eq!(
-        read,
-        [
-            (None, Err(RecordingsError::Absent { file: letters })),
-            (None, Err(RecordingsError::Absent { file: of_bytes })),
-            (None, Err(RecordingsError::Absent { file: beneath })),
-            (None, Err(RecordingsError::Refused { file: long, said })),
-        ]
+    let (too_long, nothing) = (
+        std::io::ErrorKind::InvalidFilename,
+        std::io::ErrorKind::NotFound,
     );
+    let bytes = if cfg!(target_os = "macos") {
+        nothing
+    } else {
+        too_long
+    };
+    assert_eq!(
+        kinds,
+        [Err(too_long), Err(bytes), Err(too_long), Err(too_long)]
+    );
+    let answered = paths.into_iter().zip(told).map(|(file, told)| match told {
+        Err(error) if error.kind() == too_long => {
+            let said = error.to_string();
+            (None, Err(RecordingsError::Refused { file, said }))
+        }
+        Err(_) | Ok(()) => (None, Err(RecordingsError::Absent { file })),
+    });
+    assert_eq!(read.to_vec(), answered.collect::<Vec<_>>());
 }
 
 /// Makes a file `r.jsonl` at the end of a chain of folders under a wide name in `folder`, as many letters `é` as a name of the system holds, 200 on macOS and 127 elsewhere, each named with 250 letters, until its path through them passes what the system reads as one path, 1,024 bytes on macOS and 4,096 elsewhere; the file is made through a link `j` in each folder of the chain, which leads to the next. Returns the wide name's folder and the file's whole path.

@@ -6,16 +6,14 @@
 //! the folder that a `.git` file names, or the `HEAD` in either cannot be
 //! read, or where the library cannot open the repository there, as with
 //! `objects` that cannot be read; a `commondir` that cannot be read makes
-//! no repository, where git refuses. A path that the system says is too
-//! long names nothing where the folder that would hold its last name does
-//! not hold it, as the folder's, a `.git`'s or what a `.git` file names;
-//! where that folder holds it, or cannot be listed, it is not read, as
-//! `failure.rs` says. So a `.git` that is a link to a name too long is
-//! unreadable, since its folder holds it, where git takes it for none and
-//! answers by what stands above. The table of
+//! no repository, where git refuses. A path that the system refuses as
+//! too long is one that cannot be read, whatever stands there, as the
+//! folder's, a `.git`'s or what a `.git` file names: so a `.git` that is a
+//! link to a name too long refuses its folder, where git takes it for no
+//! repository and answers by what stands above. The table of
 //! `tests/it/dot_git.rs` holds each way, at the folder and beneath it, and
 //! `tests/it/repository.rs` the folder and the file that cannot be read,
-//! and the folder past the limit.
+//! and the paths that the system refuses as too long.
 
 use std::path::{Path, PathBuf};
 
@@ -55,7 +53,7 @@ pub(super) fn refused(folder: &Path, named: &str, error: &gix::Error) -> TreeErr
     let named = named.to_owned();
     let metadata = match std::fs::metadata(folder) {
         Ok(metadata) => metadata,
-        Err(error) if absent(&error, folder) => return TreeError::NoSuchFolder { folder: named },
+        Err(error) if absent(&error) => return TreeError::NoSuchFolder { folder: named },
         Err(error) => return unreadable(&format!("The folder `{named}`"), &error),
     };
     if !metadata.is_dir() {
@@ -115,17 +113,16 @@ fn dot_git(place: &Path, said_as: &str) -> DotGit {
                 Ok(named) => named,
                 Err(_) => return DotGit::NoRepository,
             },
-            Err(error) if absent(&error, &dot_git) => return DotGit::NoRepository,
+            Err(error) if absent(&error) => return DotGit::NoRepository,
             Err(error) => return closed("repository", &error),
         },
-        Err(error) if absent(&error, &dot_git) => return DotGit::NoRepository,
+        Err(error) if absent(&error) => return DotGit::NoRepository,
         Err(error) => return closed("folder", &error),
     };
-    let head = own.join("HEAD");
-    match std::fs::File::open(&head) {
+    match std::fs::File::open(own.join("HEAD")) {
         Ok(_) if is_git(&dot_git).is_ok() => DotGit::Repository,
         Ok(_) => DotGit::NoRepository,
-        Err(error) if absent(&error, &head) => DotGit::NoRepository,
+        Err(error) if absent(&error) => DotGit::NoRepository,
         Err(error) => closed("repository", &error),
     }
 }

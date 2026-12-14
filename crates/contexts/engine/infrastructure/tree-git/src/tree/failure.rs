@@ -16,43 +16,10 @@ pub(super) fn unreadable(what: &str, why: &dyn std::fmt::Display) -> TreeError {
     }
 }
 
-/// Returns whether `error`, which the system gave where it was asked of
-/// `path`, says that nothing stands there: no entry of that name; a part
-/// of the path that is no folder; or, where the system says that the path
-/// is too long, the folder that would hold its last name does not hold
-/// it, as [`unlisted`] judges. Where that folder holds the name, or cannot
-/// be listed, the path may lead to what stands, and that is no absence.
-/// No length is counted: the folder's listing is the system's own answer,
-/// on a system that counts a name's bytes and on one that counts its
-/// characters alike.
-pub(super) fn absent(error: &std::io::Error, path: &Path) -> bool {
+/// Returns whether `error` says that nothing stands at a place: no entry
+/// of that name, or a part of the path that is no folder.
+pub(super) fn absent(error: &std::io::Error) -> bool {
     matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
-        || (error.kind() == ErrorKind::InvalidFilename && unlisted(path))
-}
-
-/// Returns whether the folder that would hold the last name of `path`,
-/// the folder where the process stands where `path` is that name alone,
-/// can be listed and does not hold the name. Where the system says that
-/// the folder's own path is too long, the folder is judged so in turn, so
-/// that a folder at which nothing stands holds nothing, and one that
-/// stands is never taken for none. An entry of a listing that cannot be
-/// read leaves it unknown, and so does a path that ends in no name.
-fn unlisted(path: &Path) -> bool {
-    let Some(name) = path.file_name() else {
-        return false;
-    };
-    let folder = match path.parent() {
-        Some(folder) if !folder.as_os_str().is_empty() => folder,
-        Some(_) | None => Path::new("."),
-    };
-    match std::fs::read_dir(folder) {
-        Ok(listing) => {
-            let mut held = listing.map(|entry| entry.map(|entry| entry.file_name()));
-            !held.any(|entry| entry.map_or(true, |held| held == name))
-        }
-        Err(error) if error.kind() == ErrorKind::InvalidFilename => unlisted(folder),
-        Err(_) => false,
-    }
 }
 
 /// Returns why the library failed with `error`, in words that hold

@@ -50,16 +50,16 @@ fn the_working_tree_at_a_folder_is_given_and_what_is_no_readable_folder_is_refus
     );
 }
 
-/// A name past the system's limit names no folder, on every system, as a place where nothing stands; and a path too long only as a whole is a folder that cannot be read.
+/// A path that the system refuses as too long is a folder that cannot be read, whatever stands there; a name that the system takes, where nothing stands, is no folder.
 ///
-/// Scenario: in a folder made empty, the system is asked what stands at a name of 300 letters, at a name of 200 characters U+0085, 400 bytes, and at a path of 2,100 folders of one letter beneath the folder, each name of which is within the limit; then the suite's check of the paths past the limit is asked there of the working trees, and the working tree at the long path.
+/// Scenario: in a folder made empty, the system is asked what stands at a name of 300 letters, at a name of 200 characters U+0085, 400 bytes, and at a path of 2,100 folders of one letter beneath the folder, each name of which is within the limit; then the suite's check of the limit is asked there of the working trees, told which names the system refuses as too long, and the working tree at the long path is asked for.
 ///
 /// Expected behavior:
-/// - the system names neither the name of 300 letters nor the long path, as too long, and names the name of 400 bytes too long where it counts a name's bytes, and finds nothing there where it counts its characters, as macOS does;
-/// - each of the two names is refused as no such folder, with the folder asked;
+/// - the system refuses the name of 300 letters and the long path as too long, and the name of 400 bytes where it counts a name's bytes, and finds nothing there where it counts its UTF-16 units, as macOS does;
+/// - each name that the system refuses as too long is refused as unreadable, and the name of 400 bytes, where the system finds nothing there, as no such folder;
 /// - the long path is refused as unreadable, by the folder asked, in the words in which the system refuses the test.
 #[test]
-fn a_name_past_the_system_s_limit_names_no_folder_and_a_whole_path_past_it_is_unreadable() {
+fn a_path_that_the_system_refuses_as_too_long_is_a_folder_that_cannot_be_read() {
     let folder = Folder::fresh(room(), "folders-past-the-limit");
     let long = folder.path().join("a/".repeat(2_100));
     let said = |at: &Path| std::fs::metadata(at).map(|_| ());
@@ -67,6 +67,9 @@ fn a_name_past_the_system_s_limit_names_no_folder_and_a_whole_path_past_it_is_un
         std::io::ErrorKind::NotFound
     } else {
         std::io::ErrorKind::InvalidFilename
+    };
+    let too_long = |at: &Path| {
+        said(at).is_err_and(|error| error.kind() == std::io::ErrorKind::InvalidFilename)
     };
 
     let told = [
@@ -79,9 +82,9 @@ fn a_name_past_the_system_s_limit_names_no_folder_and_a_whole_path_past_it_is_un
     let kinds = told
         .each_ref()
         .map(|said| said.as_ref().map_err(std::io::Error::kind).copied());
-    let too_long = Err(std::io::ErrorKind::InvalidFilename);
-    assert_eq!(kinds, [too_long, Err(bytes), too_long]);
-    assert_refuses_past_the_limit(&Repositories, folder.path());
+    let refused = Err(std::io::ErrorKind::InvalidFilename);
+    assert_eq!(kinds, [refused, Err(bytes), refused]);
+    assert_refuses_past_the_limit(&Repositories, folder.path(), &too_long);
     let why = told[2]
         .as_ref()
         .map_or_else(ToString::to_string, |()| String::new());

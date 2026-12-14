@@ -126,9 +126,7 @@ impl Repository {
     ///
     /// # Errors
     ///
-    /// [`TreeError::NoSuchFolder`], when nothing stands at `folder`, as
-    /// where the system says that it is too long and the folder that would
-    /// hold it does not;
+    /// [`TreeError::NoSuchFolder`], when nothing stands at `folder`;
     /// [`TreeError::NotAFolder`], when what stands there is no folder;
     /// [`TreeError::InsideRepository`], with the top as the system gives it,
     /// its links resolved, or as it was found where the system cannot
@@ -143,7 +141,9 @@ impl Repository {
     /// repository, an empty folder or a file that names none, makes its
     /// folder the top of none, which is refused by what stands above it.
     /// [`TreeError::Unreadable`], when the folder or the repository in it
-    /// cannot be read, with the system's or the library's own text; when
+    /// cannot be read, with the system's or the library's own text, as
+    /// where the system refuses its path as too long, whatever stands
+    /// there; when
     /// a folder above it holds a `.git` that cannot be read, and no
     /// repository stands nearer, by that folder's name; and when the
     /// repository names its objects otherwise than by SHA-1, which alone

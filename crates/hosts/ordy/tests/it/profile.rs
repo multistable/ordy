@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The program over a working tree: `ordy profile` of a repository that `git` made, read by the engine that the program composes, which no file of the user whom its variables name changes, a folder word that is not text, and a folder given from where it runs, judged as from its whole path; and, in `limit.rs`, every path that a caller gives past the system's limit, answered alike on every system, and a folder given from a working folder from which its whole path passes the limit.
+//! The program over a working tree: `ordy profile` of a repository that `git` made, read by the engine that the program composes, which no file of the user whom its variables name changes, a folder word that is not text, and a folder given from where it runs, judged as from its whole path; and, in `limit.rs`, every path that a caller gives and that every system refuses as too long, answered alike, and a folder given from a working folder from which its whole path passes the limit.
 //!
 //! Each test makes its repository in a folder of its own under cargo's
 //! folder for a test's files, as a user whose home the test made beside

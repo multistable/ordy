@@ -308,7 +308,7 @@ fn nothing_that_the_repository_s_own_configuration_includes_is_read() {
 
 /// An exclude file that the repository's own configuration states as empty, or at a path where the system finds nothing, ignores nothing.
 ///
-/// Scenario: a repository holds `scratch.tmp` and `tools/ignore`, which names `*.tmp`, none recorded. The members are five values, each stated in turn as `core.excludesFile` by the repository's own configuration: the empty one; `tools/not-there`, at which nothing stands; `nope/../tools/ignore`, which names `tools/ignore` in its text alone, no folder `nope` standing for the system to pass; `tools/` and a name of 300 letters, longer than any system names; and `tools/` and a name of 200 characters U+0085, 400 bytes, longer than a system names that counts a name's bytes, and at which nothing stands on one that counts its characters.
+/// Scenario: a repository holds `scratch.tmp` and `tools/ignore`, which names `*.tmp`, none recorded. The members are three values, each stated in turn as `core.excludesFile` by the repository's own configuration: the empty one; `tools/not-there`, at which nothing stands; and `nope/../tools/ignore`, which names `tools/ignore` in its text alone, no folder `nope` standing for the system to pass.
 ///
 /// Expected behavior:
 /// - under each, the repository is opened, and the tree's paths are `scratch.tmp` and `tools/ignore`;
@@ -321,15 +321,7 @@ fn an_exclude_file_stated_as_empty_or_that_is_not_there_ignores_nothing() {
     let folder = holding("stated-nothing", &files);
     let (home, top) = (folder.home(), folder.path());
 
-    let letters = format!("tools/{}", "n".repeat(300));
-    let bytes = format!("tools/{}", "\u{85}".repeat(200));
-    for stated in [
-        "",
-        "tools/not-there",
-        "nope/../tools/ignore",
-        &letters,
-        &bytes,
-    ] {
+    for stated in ["", "tools/not-there", "nope/../tools/ignore"] {
         let _ = git(
             home,
             top,

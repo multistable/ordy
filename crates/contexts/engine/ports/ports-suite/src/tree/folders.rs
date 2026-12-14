@@ -132,16 +132,18 @@ pub fn assert_refuses_folders<W: WorkingTrees>(
     );
 }
 
-/// Asserts that `trees` refuses as no such folder, with the folder asked,
-/// each path whose last name `room`, a folder that stands, does not hold,
-/// whether or not a system says that the name is too long, as it refuses
-/// any place where nothing stands, on whichever system it runs. It checks
-/// that each of these is refused so:
+/// Asserts that `trees` refuses a name in `room`, a folder that stands and
+/// holds none of them, as unreadable where its disk refuses the name as
+/// too long, and never as no such folder, since what stands at a name that
+/// the disk will not take is not known; and as no such folder, with the
+/// folder asked, where the disk takes the name and nothing stands there.
+/// `too_long` says of a place whether its disk refuses it as too long, as
+/// the system that the adapter reads says. It checks two names:
 ///
-/// - a name of 300 letters, which every system says is too long;
+/// - a name of 300 letters, which every system refuses as too long;
 /// - a name of 200 characters U+0085, 400 bytes, which a system that
-///   counts a name's bytes, 255 at most, says is too long, as Linux does,
-///   and at which one that counts its characters finds nothing, as macOS
+///   counts a name's bytes, 255 at most, refuses as too long, as Linux
+///   does, and which one that counts its UTF-16 units looks up, as macOS
 ///   does.
 ///
 /// A path too long only as a whole is no member: a system's limit of a
@@ -151,7 +153,11 @@ pub fn assert_refuses_folders<W: WorkingTrees>(
 /// # Panics
 ///
 /// Where a tree is given, or a refusal is another.
-pub fn assert_refuses_past_the_limit<W: WorkingTrees>(trees: &W, room: &Path) {
+pub fn assert_refuses_past_the_limit<W: WorkingTrees>(
+    trees: &W,
+    room: &Path,
+    too_long: &dyn Fn(&Path) -> bool,
+) {
     let refusal = |folder: &Path| trees.working_tree(folder).map(|tree| tree.revision());
     let named = |folder: &Path| Written(folder.as_os_str().as_encoded_bytes()).to_string();
     let members = [
@@ -160,12 +166,20 @@ pub fn assert_refuses_past_the_limit<W: WorkingTrees>(trees: &W, room: &Path) {
     ];
     for (name, what) in members {
         let folder = room.join(name);
-        assert_eq!(
-            refusal(&folder),
-            Err(TreeError::NoSuchFolder {
-                folder: named(&folder)
-            }),
-            "{what} names nothing"
-        );
+        let refused = refusal(&folder);
+        if too_long(&folder) {
+            assert!(
+                matches!(refused, Err(TreeError::Unreadable { .. })),
+                "{what}, past the disk's limit, is refused as unreadable, never as absent: {refused:?}"
+            );
+        } else {
+            let absent = Err(TreeError::NoSuchFolder {
+                folder: named(&folder),
+            });
+            assert_eq!(
+                refused, absent,
+                "{what}, within the disk's limit, names nothing"
+            );
+        }
     }
 }

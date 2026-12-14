@@ -9,7 +9,7 @@
 //! `refusals.rs` of what it refuses, `changes.rs` of what it tells of two
 //! trees, `revisions.rs` of the trees that a history
 //! gives and when its commits were made, and `folders.rs` of the working trees that stand at folders and that
-//! hold them, and of the paths that name none, with a name past a system's limit;
+//! hold them, and of a name past a disk's limit, which is refused as unreadable;
 //! `ignoring.rs` of which of the repository's own ignore rules a tree says
 //! ignores a path, with the tree and the answers for it;
 //! `asked.rs` holds what the checks ask a tree with; and `disk.rs` what

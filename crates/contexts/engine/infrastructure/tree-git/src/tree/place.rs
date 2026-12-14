@@ -22,14 +22,11 @@
 //!
 //! The judgment has three answers, and passes no failure of its own on
 //! as one of them. **Inside**: the way ends, under its start, at what
-//! stands there. **Nowhere**: nothing stands at the end, a part of the
-//! way is no folder, or the system says that a name on it is too long and
-//! the folder that the way stands in does not hold it.
-//! **Outside**: a `..` would go above the start, or the way, or a link on
-//! it, is written from the system's root, whatever stands where that
-//! leads. Where the system will not say what stands at a step, as where
-//! the way's path is longer as a whole than the system reads, its names
-//! within the limit, that is the answer, and a caller refuses.
+//! stands there. **Nowhere**: nothing stands at the end, or a part of the
+//! way is no folder. **Outside**: a `..` would go above the start, or the
+//! way, or a link on it, is written from the system's root, whatever
+//! stands where that leads. Where the system will not say what stands at
+//! a step, that is the answer, and a caller refuses.
 //!
 //! So an answer is a function of the repository alone. Nothing is asked
 //! about anything outside it: a path written from the system's root means
@@ -75,9 +72,7 @@ const LINKS: usize = 40;
 /// Says where a way from a folder of the repository's ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Stood {
-    /// Nowhere: nothing stands at its end, a part of it is no folder, or
-    /// the system says that a name on it is too long and the folder that
-    /// it stands in does not hold it.
+    /// Nowhere: nothing stands at its end, or a part of it is no folder.
     Nowhere,
     /// Outside its start: a `..` goes above the start, or the way or a
     /// link on it is written from the system's root.
@@ -140,7 +135,7 @@ pub(super) fn stood(start: &Path, along: &Path) -> std::io::Result<Stood> {
         let place = at.join(name);
         let told = match std::fs::symlink_metadata(&place) {
             Ok(told) => told,
-            Err(error) if absent(&error, &place) => return Ok(Stood::Nowhere),
+            Err(error) if absent(&error) => return Ok(Stood::Nowhere),
             Err(error) => return Err(error),
         };
         if told.is_symlink() {

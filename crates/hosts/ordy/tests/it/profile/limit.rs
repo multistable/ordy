@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Every path that a caller gives past the system's limit, answered alike on every system: a name past it names nothing, and a path too long only as a whole is a folder that cannot be read; and a folder given from a working folder from which its whole path passes the limit, read as it was given.
+//! Every path that a caller gives and that every system refuses as too long, answered alike on every system, as one that cannot be read; and a folder given from a working folder from which its whole path passes the limit, read as it was given.
 
 use std::path::{Path, PathBuf};
 
@@ -32,20 +32,19 @@ fn reason_or_says(folder: &Path, home: &Path, words: &[&str]) -> Result<Vec<Stri
     }
 }
 
-/// Every path that a caller gives past the system's limit is answered with the same reason on every system: a name past it names nothing, as the folder of each command, `--config`, `--test` and `--recording`; a path too long only as a whole is a folder that cannot be read; and `--out`, which names a folder to make, is refused as one that cannot be written.
+/// Every path that a caller gives and that every system refuses as too long is answered with the same reason on every system: the folder of each command is one that cannot be read, a recording given does not read, in the system's words; `--config` and `--test` name nothing, since neither is asked of the system; and `--out`, which names a folder to make, is refused as one that cannot be written.
 ///
-/// Scenario: in a folder of its own, `git` makes a repository of the shop's seven files and records them. The program is run in it, as the user whose home the test made, with three paths: a name of 300 letters, longer than any system names; a name of 200 characters U+0085, 400 bytes, longer than a system names that counts a name's bytes, and at which nothing stands on one that counts its characters; and a path of 2,100 folders of one letter, longer than 4,096 bytes, each name of which is within the limit. It is asked `profile` of each; `impact` of the second; `check` of the third; `check --compat --config` of the first; and, against `HEAD`, `impact --test` of the first, `impact --recording` of the second and `impact --out` of the first.
+/// Scenario: in a folder of its own, `git` makes a repository of the shop's seven files and records them. The program is run in it, as the user whose home the test made, with two paths that every system refuses as too long: a name of 300 letters, and a path of 2,100 folders of one letter, longer than 4,096 bytes, each name of which is within the limit. It is asked `profile` of each; `impact` of the first; `check` of the second; `check --compat --config` of the first; and, against `HEAD`, `impact --test` of the first, `impact --recording` of the first and `impact --out` of the first.
 ///
 /// Expected behavior:
 /// - the repository is made, and its files recorded;
-/// - the `profile` of each name and the `impact` are refused `unknown_folder`;
-/// - the `profile` and the `check` of the long path are refused `unreadable_folder`;
+/// - each `profile`, the `impact` and the `check` of a folder are refused `unreadable_folder`;
 /// - `--config` is refused `no_contract_file`;
 /// - `--test` is refused `names_nothing`;
-/// - `--recording` is answered, and a ground of its result says that the recording given does not read, as no file stands there;
+/// - `--recording` is answered, and a ground of its result says that the recording given does not read, as a file that the system refused, and not as one where no file stands;
 /// - `--out` is refused `unwritable_output`.
 #[test]
-fn every_path_past_the_system_s_limit_is_answered_alike_on_every_system() {
+fn every_path_that_every_system_refuses_as_too_long_is_answered_alike() {
     let (top, home) = fresh("paths-past-the-limit").unwrap();
     for (path, text) in SHOP {
         placed(&top, path, text).unwrap();
@@ -56,13 +55,11 @@ fn every_path_past_the_system_s_limit_is_answered_alike_on_every_system() {
         git(&top, &home, &["commit", "--quiet", "-m", "the shop"]).unwrap(),
     ];
     let letters = "n".repeat(300);
-    let bytes = "\u{85}".repeat(200);
     let long = "a/".repeat(2_100);
-    let refusals: [(&[&str], &str); 8] = [
-        (&["profile", &letters], "unknown_folder"),
-        (&["profile", &bytes], "unknown_folder"),
+    let refusals: [(&[&str], &str); 7] = [
+        (&["profile", &letters], "unreadable_folder"),
         (&["profile", &long], "unreadable_folder"),
-        (&["impact", &bytes], "unknown_folder"),
+        (&["impact", &letters], "unreadable_folder"),
         (&["check", &long], "unreadable_folder"),
         (
             &["check", "--compat", "--config", &letters],
@@ -85,7 +82,7 @@ fn every_path_past_the_system_s_limit_is_answered_alike_on_every_system() {
     let recorded = reason_or_says(
         &top,
         &home,
-        &["impact", "--base", "HEAD", "--recording", &bytes],
+        &["impact", "--base", "HEAD", "--recording", &letters],
     );
 
     assert_eq!(made, [true; 3]);
@@ -93,8 +90,11 @@ fn every_path_past_the_system_s_limit_is_answered_alike_on_every_system() {
         assert_eq!(answer, Ok(vec![(*reason).to_owned()]), "line {at}");
     }
     let says = recorded.unwrap_or_else(|line| vec![line]);
-    let unread = "The recording given does not read: No file stands at `";
-    assert!(says.iter().any(|said| said.starts_with(unread)), "{says:?}");
+    let refused = "The recording given does not read: The file `";
+    assert!(
+        says.iter().any(|said| said.starts_with(refused)),
+        "{says:?}"
+    );
 }
 
 /// Returns the short path of a working folder made at the end of a chain of folders under `room`, each named with 250 letters and standing in the one before, and a last one that makes the working folder's path as the system resolves it `within` bytes shorter than the system's limit: in `room` and in each folder of the chain, a link named with the marker `zq` leads into the next folder.

@@ -144,12 +144,7 @@ pub(super) fn judged(folder: &Path) -> Result<Option<Taken>, TreeError> {
 
 /// Returns whether the configuration named `name` in the folder `holder`
 /// says that a working tree has a configuration of its own; and nothing
-/// where no file stands there, as where the system says that a name on
-/// the way to it is too long and its folder does not hold it. The library
-/// then reads no file there either, or, where the system refuses it the
-/// file as too long, takes it for an empty one, since it is opened as
-/// lenient of its configuration: either way the repository opens as one
-/// that holds no such file.
+/// where no file stands there.
 ///
 /// # Errors
 ///

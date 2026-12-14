@@ -18,8 +18,8 @@ enum Stands {
     Nothing,
     /// A link that leads to a place where nothing stands.
     LeadsNowhere,
-    /// A link that leads to a name of 300 letters, which every system says
-    /// is too long, and which the folder holds as its `.git`.
+    /// A link that leads to a name of 300 letters, which every system
+    /// refuses as too long.
     LeadsPastTheLimit,
     /// A link that leads to the folder above, which holds no repository's
     /// own folder: inside a repository, its top.
@@ -52,8 +52,8 @@ enum Stands {
     HeadAlone,
     /// A file that names a folder that is not there.
     NamesNothing,
-    /// A file that names a folder of 300 letters, longer than any system
-    /// names, which names nothing.
+    /// A file that names a folder of 300 letters, which every system
+    /// refuses as too long.
     NamesPastTheLimit,
     /// A file that names a file.
     NamesAFile,
@@ -74,7 +74,7 @@ enum Answer {
     /// folder is unreadable, and a folder beneath it lies inside it.
     Unopened,
     /// Whether it is a repository's top is not known, since the system
-    /// will not say what its `.git`, which it holds, leads to: the folder
+    /// refuses the way to what its `.git` leads to as too long: the folder
     /// is unreadable, by its own name, and so is each folder beneath it.
     Unreached,
 }
@@ -114,7 +114,6 @@ impl Stands {
             | Self::Empty
             | Self::HeadAlone
             | Self::NamesNothing
-            | Self::NamesPastTheLimit
             | Self::NamesAFile
             | Self::NotAGitFile
             | Self::CommonClosed => Answer::Above,
@@ -124,7 +123,8 @@ impl Stands {
             | Self::ReadByItsOwner
             | Self::ReadByAll
             | Self::HeadClosed
-            | Self::NamesAClosedFolder => Answer::NotKnown,
+            | Self::NamesAClosedFolder
+            | Self::NamesPastTheLimit => Answer::NotKnown,
             Self::ObjectsClosed => Answer::Unopened,
             Self::LeadsPastTheLimit => Answer::Unreached,
         }
@@ -237,15 +237,15 @@ fn by_what_stands_above(above: Option<&Path>) -> Told {
 
 /// A folder is answered by what git reads of its `.git`, at the folder and beneath it, inside a repository and inside none that the test made.
 ///
-/// Scenario: the members are nineteen ways in which a `.git` stands in a folder, each made twice: in a folder inside a repository that the test made, and in a folder inside none that it made, above which stands whatever holds cargo's folder for a test's files, the checkout that the tests run in where there is one. The ways: no `.git`; a link that leads nowhere; a link that leads to a name of 300 letters, which every system says is too long; a link to the folder above, which is the top of the repository that the test made where the folder stands inside it; a repository's own folder at the mode `100`, which git reads and which cannot be listed; one at the mode `000`; one at each of the modes `600`, `400` and `644`, which can be listed and not entered; one whose `HEAD` is at the mode `000`; a file that names a folder at the mode `000`; a repository's own folder whose `objects` is at the mode `000`; a file that names a linked working tree's own folder, whose `commondir` is at the mode `000`; an empty folder; a folder that holds a `HEAD` and nothing else of a repository; a file that names a folder that is not there; a file that names a folder of 300 letters, longer than any system names; a file that names a file; and a file that names nothing in a form that git reads. Each folder is asked for its working tree, and so are the folder one beneath it and the folder two beneath it.
+/// Scenario: the members are nineteen ways in which a `.git` stands in a folder, each made twice: in a folder inside a repository that the test made, and in a folder inside none that it made, above which stands whatever holds cargo's folder for a test's files, the checkout that the tests run in where there is one. The ways: no `.git`; a link that leads nowhere; a link that leads to a name of 300 letters, which every system refuses as too long; a link to the folder above, which is the top of the repository that the test made where the folder stands inside it; a repository's own folder at the mode `100`, which git reads and which cannot be listed; one at the mode `000`; one at each of the modes `600`, `400` and `644`, which can be listed and not entered; one whose `HEAD` is at the mode `000`; a file that names a folder at the mode `000`; a repository's own folder whose `objects` is at the mode `000`; a file that names a linked working tree's own folder, whose `commondir` is at the mode `000`; an empty folder; a folder that holds a `HEAD` and nothing else of a repository; a file that names a folder that is not there; a file that names a folder of 300 letters; a file that names a file; and a file that names nothing in a form that git reads. Each folder is asked for its working tree, and so are the folder one beneath it and the folder two beneath it.
 ///
 /// Expected behavior:
 /// - a folder at the mode `000` is one that the test's user cannot list;
-/// - with no `.git`, a link that leads nowhere, a link to the folder above, an empty folder, a folder with a `HEAD` alone, a file that names nothing or a folder of 300 letters, a file or no folder in git's form, or a file that names a linked working tree's folder whose `commondir` cannot be read, which git refuses, the folder and the two beneath it are answered by what stands above: as inside the repository that the test made, with its top, or, in the folder inside none, as inside the nearest repository above cargo's folder, or as inside no repository where none stands there;
+/// - with no `.git`, a link that leads nowhere, a link to the folder above, an empty folder, a folder with a `HEAD` alone, a file that names nothing, a file or no folder in git's form, or a file that names a linked working tree's folder whose `commondir` cannot be read, which git refuses, the folder and the two beneath it are answered by what stands above: as inside the repository that the test made, with its top, or, in the folder inside none, as inside the nearest repository above cargo's folder, or as inside no repository where none stands there;
 /// - with the folder at the mode `100`, the folder's working tree is given, and the two beneath it are refused as inside a repository, with that folder as its top;
-/// - with the folder at the mode `000`, `600`, `400` or `644`, the `HEAD` at the mode `000`, or the file that names a folder at the mode `000`, the folder and the two beneath it are refused as unreadable, and the refusal names the repository by that folder;
+/// - with the folder at the mode `000`, `600`, `400` or `644`, the `HEAD` at the mode `000`, or the file that names a folder at the mode `000` or one of 300 letters, the folder and the two beneath it are refused as unreadable, and the refusal names the repository by that folder;
 /// - with `objects` at the mode `000`, the folder is refused as unreadable, and the refusal names the repository by that folder, and the two beneath it are refused as inside a repository, with that folder as its top;
-/// - with the link to a name of 300 letters, which the folder holds, the folder and the two beneath it are refused as unreadable, and the refusal names that folder, where git, which takes the link for no repository, answers by what stands above.
+/// - with the link to a name of 300 letters, which the system refuses as too long, the folder and the two beneath it are refused as unreadable, and the refusal names that folder, where git, which takes the link for no repository, answers by what stands above.
 #[test]
 fn a_folder_is_answered_by_what_git_reads_of_its_git_at_the_folder_and_beneath_it() {
     let outer = checkout(
