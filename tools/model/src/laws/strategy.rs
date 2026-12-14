@@ -7,7 +7,7 @@ use crate::graph::{
     Certainty, Edge, External, Followed, Graph, IMPORT_STATEMENT, Kind, Loads, Mechanism, Missing,
     Point, Unit,
 };
-use crate::rules::{Forbids, Form, Grain, Grant, Rule, Side, Subject, Universe};
+use crate::rules::{Forbids, Form, Grain, Rule, Side, Subject};
 use crate::selector::{Own, Selector};
 
 use super::random::Random;
@@ -15,6 +15,7 @@ use super::random::Random;
 mod change;
 mod derived;
 mod documents;
+mod granted;
 mod judged;
 mod matched;
 mod missing;
@@ -311,32 +312,6 @@ pub fn subject(random: &mut Random, graph: &Graph) -> Subject {
     Subject { set, grain }
 }
 
-/// Returns the grants of `form` judged on `universe` of `graph`, drawn
-/// from a stream of their own: of a forbid with `direct = true`, once in
-/// two, one or two, each a path and a `to` that name no member; of another
-/// rule, none.
-fn grants(form: &Form, universe: &Universe, graph: &Graph) -> Vec<Grant> {
-    let Form::Forbid {
-        forbids: Forbids::Naming,
-        ..
-    } = form
-    else {
-        return Vec::new();
-    };
-    let random = &mut missing::stream_of(&(form, universe, graph, "granted"));
-    let many = if random.one_in(2) {
-        0
-    } else {
-        1 + random.below(2)
-    };
-    (0..many)
-        .map(|_| Grant {
-            path: selector(random, graph, 1, Hand::Nothing),
-            to: selector(random, graph, 1, Hand::Nothing),
-        })
-        .collect()
-}
-
 /// Returns a rule named `rule`: once in three a rule whose member in hand
 /// stands at a negative place, of [`at_a_negative_place`]; otherwise a
 /// forbid, an acyclic rule or one side of a bound, each as likely. A bound
@@ -410,7 +385,7 @@ pub fn rule(random: &mut Random, graph: &Graph) -> Rule {
     }
     // A forbid with `direct = true` draws its grants from a stream of its
     // own, so that every other draw stays as it was.
-    let drawn = grants(&form, &universe, graph);
+    let drawn = granted::grants(&form, &universe, graph);
     if let Form::Forbid { granted, .. } = &mut form {
         *granted = drawn;
     }

@@ -323,7 +323,7 @@ fn published_to(random: &mut Random) -> Table {
 }
 
 /// Returns a configuration that declares one to three `[[units]]`, drawn as
-/// [`units`] draws one, each line its own.
+/// `units` draws one, each line its own.
 #[must_use]
 pub fn units_document(random: &mut Random) -> Table {
     let items: Vec<(u32, Value)> = (0..=random.below(3))

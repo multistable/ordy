@@ -133,13 +133,16 @@ fn finding(finding: &Finding) -> formats::Finding {
     }
 }
 
-/// Returns `found`, a finding of the declarations, in the published
-/// language: what it says, the pattern it is about, and what to do, which
-/// loosens no rule (2.4 of `docs/spec/record.md`).
-fn declaration(found: &Misdeclared) -> DeclarationFinding {
-    let code = &found.code;
-    let (says, name, message, fix) = match &found.what {
-        Wrong::Unmatched(Unmatched::Path(path)) => {
+/// The words of a finding of the declarations: what it says, the pattern
+/// that it is about, what was found, and what to do.
+type Told = (&'static str, Option<String>, String, &'static str);
+
+/// Returns the words of what of the declared rule `code` matches nothing,
+/// `unmatched`: a path or a unit named in its canonical form, a path from
+/// the top with `//` (12.11 of `docs/spec/rules.md`), or the rule itself.
+fn matching_nothing(code: &str, unmatched: &Unmatched) -> Told {
+    match unmatched {
+        Unmatched::Path(path) => {
             let path = Selector::written_path(path);
             (
                 MATCHES_NOTHING,
@@ -148,7 +151,7 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
                 "Name a file or a folder that exists, as it stands now where it moved, or take the path out of the rule.",
             )
         }
-        Wrong::Unmatched(Unmatched::Unit(name)) => {
+        Unmatched::Unit(name) => {
             let unit = Selector::written_unit(name);
             (
                 MATCHES_NOTHING,
@@ -157,7 +160,7 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
                 "Name a unit that a `[[units]]` declares, by its name, or take it out of the rule.",
             )
         }
-        Wrong::Unmatched(Unmatched::Rule) => (
+        Unmatched::Rule => (
             MATCHES_NOTHING,
             None,
             format!(
@@ -165,6 +168,16 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
             ),
             "Name files that the rule judges: source files alone, unless it states `tests = true` or a `universe`.",
         ),
+    }
+}
+
+/// Returns `found`, a finding of the declarations, in the published
+/// language: what it says, the pattern it is about, and what to do, which
+/// loosens no rule (2.4 of `docs/spec/record.md`).
+fn declaration(found: &Misdeclared) -> DeclarationFinding {
+    let code = &found.code;
+    let (says, name, message, fix) = match &found.what {
+        Wrong::Unmatched(unmatched) => matching_nothing(code, unmatched),
         Wrong::NoUnit(pattern) => (
             MATCHES_NOTHING,
             Some(pattern.clone()),

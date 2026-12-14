@@ -58,7 +58,7 @@ pub fn weighed<R: Role>(
             universes.push((universe, files.clone()));
             files
         };
-        constraints.extend(constraint(graph, declared, &read, within));
+        constraints.extend(constraint(graph, declared, &read, &within));
     }
     let mut by_entry: BTreeMap<(u32, &Grants), Vec<&Granted>> = BTreeMap::new();
     for grant in grants {
@@ -99,7 +99,7 @@ fn constraint<'f, R: Role>(
     graph: &Graph<'_, R>,
     declared: &'f Declaration,
     read: &impl Fn(&Selector, &'f Followed) -> Option<Set<R>>,
-    universe: Set<R>,
+    universe: &Set<R>,
 ) -> Option<Constraint<R>> {
     let rule = &declared.rule;
     let Form::Forbid {

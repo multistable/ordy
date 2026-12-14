@@ -12,6 +12,7 @@
 //! units, the structural rules and the findings of section 13 of
 //! `docs/spec/rules.md`.
 
+mod closure;
 mod document;
 mod faults;
 mod keys;

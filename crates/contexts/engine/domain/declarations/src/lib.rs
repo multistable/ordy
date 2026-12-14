@@ -58,6 +58,7 @@
 //! # Ok::<(), ordy_declarations::Fault>(())
 //! ```
 
+mod closure;
 mod document;
 mod fault;
 mod grants;
