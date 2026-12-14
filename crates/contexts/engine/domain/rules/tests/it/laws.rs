@@ -276,25 +276,50 @@ fn what_matches_nothing_the_engine_reads_from_the_head_and_no_edge() {
     assert!(held(&outcome), "{outcome:?}");
 }
 
-/// The rules that a root file declares the engine judges as the laws of a configuration say: no answer depends on the order in which the file is written, a grant adds no breach, and the default rules stay held beside it.
+/// The seeds that each law of a configuration runs over on the engine: each case judges a drawn root file twice or more over a drawn graph.
+const CONFIGURED: std::ops::Range<u64> = 0..250;
+
+/// No answer of the engine to the rules that a root file declares depends on the order in which the file is written.
 ///
-/// Scenario: the three laws of a configuration run on the engine over the seeds 0 to 999, on root files of `laws::document` and graphs of `laws::graph`: each file judged again with its keys, its rules and the values of its lists in another order; with one grant more; and beside no file.
+/// Scenario: `no_answer_depends_on_the_order_of_a_configuration` runs on the engine over the seeds 0 to 249, on root files of `laws::document` and graphs of `laws::graph`, each file judged again with its keys, its rules and the values of its lists in another order.
 ///
 /// Expected behavior:
-/// - each law holds, on enough met cases able to fail.
+/// - the law holds, on enough met cases able to fail.
 #[test]
-fn the_engine_judges_a_root_file_as_the_laws_of_a_configuration_say() {
-    let outcomes = [
-        check(SEEDS, |random| {
-            no_answer_depends_on_the_order_of_a_configuration(&Engine, random)
-        }),
-        check(SEEDS, |random| {
-            a_grant_of_a_configuration_adds_no_breach(&Engine, random)
-        }),
-        check(SEEDS, |random| {
-            the_default_rules_stay_held_beside_a_configuration(&Engine, random)
-        }),
-    ];
+fn no_answer_of_the_engine_depends_on_the_order_of_a_root_file() {
+    let outcome = check(CONFIGURED, |random| {
+        no_answer_depends_on_the_order_of_a_configuration(&Engine, random)
+    });
 
-    assert!(outcomes.iter().all(held), "{outcomes:?}");
+    assert!(held(&outcome), "{outcome:?}");
+}
+
+/// A grant of a root file adds no breach that the engine finds.
+///
+/// Scenario: `a_grant_of_a_configuration_adds_no_breach` runs on the engine over the seeds 0 to 249, each root file of `laws::document` judged on a graph of `laws::graph` and again with one grant more: the other default declined, or a set to avoid given to a forbid.
+///
+/// Expected behavior:
+/// - the law holds, on enough met cases able to fail.
+#[test]
+fn a_grant_of_a_root_file_adds_no_breach_in_the_engine() {
+    let outcome = check(CONFIGURED, |random| {
+        a_grant_of_a_configuration_adds_no_breach(&Engine, random)
+    });
+
+    assert!(held(&outcome), "{outcome:?}");
+}
+
+/// The engine holds the default rules beside a root file as it does with none.
+///
+/// Scenario: `the_default_rules_stay_held_beside_a_configuration` runs on the engine over the seeds 0 to 249, each root file of `laws::document` judged on a graph of `laws::graph` beside the same graph with no file.
+///
+/// Expected behavior:
+/// - the law holds, on enough met cases able to fail.
+#[test]
+fn the_engine_holds_the_default_rules_beside_a_root_file() {
+    let outcome = check(CONFIGURED, |random| {
+        the_default_rules_stay_held_beside_a_configuration(&Engine, random)
+    });
+
+    assert!(held(&outcome), "{outcome:?}");
 }
