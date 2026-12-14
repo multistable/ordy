@@ -138,12 +138,52 @@ const OF_A_CHANGE: &[(&str, &str)] = &[
     FOLDER,
     (
         "files",
-        "The first ten such files by their paths from the top, in the order of the paths, joined by `, `; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",
+        "The first such files by their paths from the top, in the order of the paths, ten at most and as many as the line's bound lets, each cut as a caller's text is, joined by `, `; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",
     ),
     ("count", "How many such files there are, in digits."),
+    (
+        "truncated",
+        "Whether `files` names fewer files than `count` counts, by the ten or by the line's bound: `true` or `false`.",
+    ),
 ];
 
 impl Reason {
+    /// Returns the keys of the details of a refusal for this reason whose values are each a text that the caller, the tree or the system gave, which a line cuts and gives way (8.3 and 8.7 of `docs/spec/output.md`): every key but those whose value is the program's own words, a number, or a list (8.8).
+    pub(crate) const fn texts(self) -> &'static [&'static str] {
+        match self {
+            Self::UnknownCommand => &["command"],
+            Self::UnknownOption => &["option"],
+            Self::UnknownName => &["name"],
+            Self::InvalidSetting | Self::InvalidPoint => &["value"],
+            Self::UnknownFolder
+            | Self::NoRepository
+            | Self::BareRepository
+            | Self::TwoConfigurations
+            | Self::UnreadChange => &["folder"],
+            Self::InsideRepository => &["folder", "top"],
+            Self::UnreadableFolder | Self::UnbuiltGraph | Self::UnwritableOutput => {
+                &["folder", "why"]
+            }
+            Self::NotATree => &["folder", "path"],
+            Self::NamesNothing => &["selector", "name"],
+            Self::NoSuchRevision | Self::ShallowHistory | Self::NoMergeBase => {
+                &["folder", "revision"]
+            }
+            Self::MissingObjects => &["folder", "revision", "path"],
+            Self::InvalidPath => &["folder", "revision", "path", "why"],
+            Self::NoDefaultBase => &["folder", "remote"],
+            Self::NoContractFile => &["folder", "file"],
+            Self::InvalidContractFile => &["file", "why"],
+            Self::InvalidConfiguration => &["file"],
+            Self::UnknownKey => &["file", "key"],
+            Self::OutsideSuite => &["selector", "suite"],
+            Self::InvalidWord
+            | Self::InvalidOptionUse
+            | Self::MissingOption
+            | Self::InvalidSelector => &[],
+        }
+    }
+
     /// Returns the keys of the details of a refusal for a reason that a leaf's own parts give: its options, its sets, its revision and its file of contracts.
     pub(super) const fn asked_details(self) -> &'static [(&'static str, &'static str)] {
         match self {

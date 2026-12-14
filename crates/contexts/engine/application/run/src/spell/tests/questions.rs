@@ -4,10 +4,12 @@
 use formats::{Code, Reason};
 
 use super::AT;
+use crate::Because;
 use crate::engine::{Asked, InMemory, Unanswered};
 use crate::question::{
     Chain, Counted, Found, Hop, HopWord, Members, Part, Question, Sure, Unasked, Witness,
 };
+use crate::spell::refused::quoting;
 use crate::spell::{dependents, reach, why};
 
 /// Returns the question asked of `asked`.
@@ -132,7 +134,7 @@ fn each_refusal_of_a_question_names_the_part_as_its_template_writes_it() {
             Err(Unasked::NoSelector {
                 part: Part::To,
                 at: 4,
-                why: "A `)` is missing.".to_owned(),
+                why: Because::words("A `)` is missing."),
             }),
         )
         .with_reach(".", asking("a.py"), Err(nothing(Part::Avoiding, &[])))
@@ -181,4 +183,23 @@ fn each_refusal_of_a_question_names_the_part_as_its_template_writes_it() {
     assert_eq!(asked.nearest, ["//a.py union //a.py"]);
     assert_eq!(unbuilt.refusal.known(), Some(Reason::UnbuiltGraph));
     assert_eq!(unbuilt.refusal.details()["folder"], ".");
+}
+
+/// A why's quotes are written at the lengths that the published language halves from its own, the first of which is the domain's: `formats`' `QUOTE` and `declarations`' `QUOTED` are one length.
+///
+/// Scenario: the two lengths are read, and why a selector is refused, two operators side by side whose readings are each 60 letters, is written as a refusal's detail carries it.
+///
+/// Expected behavior:
+/// - `QUOTE` and `QUOTED` are each 48;
+/// - the detail as written first is the why as the domain writes it, each reading quoted by its first 48 letters.
+#[test]
+fn a_why_s_quotes_are_as_long_in_the_published_language_as_in_the_domain_s_words() {
+    let mixed = graph::Reason::Mixed {
+        left: "a".repeat(60),
+        right: "b".repeat(60),
+    };
+    let because = Because::of(declarations::Why::selector(mixed));
+
+    assert_eq!((formats::QUOTE, declarations::QUOTED), (48, 48));
+    assert_eq!(quoting(&because).as_written(), because.to_string());
 }

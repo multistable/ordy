@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A question refused: the refusal in the published language, and the folder that a next action may name.
 
-use formats::{Refusal, echo};
+use formats::{Quoting, Refusal, echo};
 
+use crate::Because;
 use crate::check::Unjudged;
 use crate::compatible::Unchecked;
 use crate::engine::Unanswered;
@@ -15,8 +16,13 @@ pub(crate) const AT: &str = "--at";
 /// The option that names the revision whose merge bases are a change's base.
 pub(crate) const BASE: &str = "--base";
 
-/// How many of the files of an `unread_change` its `details.files` names.
+/// How many of the files of an `unread_change` its `details.files` names at most.
 const SHOWN_FILES: usize = 10;
+
+/// Returns `why` as a refusal's detail carries it, written again with fewer characters of each text that it quotes at each step that a line gives way.
+pub(crate) fn quoting(why: &Because) -> Quoting {
+    Quoting::new(|most| why.written(most))
+}
 
 /// What a face is handed for a question that is not answered: the refusal, and the folder of the program's own finding that a next action may name.
 ///
@@ -176,7 +182,7 @@ impl Refused {
             Unjudged::Unresolved(unresolved) => return Self::unresolved(folder, unresolved),
             Unjudged::TwoConfigurations { .. } => Refusal::two_configurations(&echo(folder)),
             Unjudged::InvalidConfiguration { file, line, why } => {
-                Refusal::invalid_configuration(&echo(&file), &why, line)
+                Refusal::invalid_configuration(&echo(&file), quoting(&why), line)
             }
             Unjudged::UnknownKey {
                 file,
@@ -185,9 +191,12 @@ impl Refused {
                 line,
             } => Refusal::unknown_key(&echo(&file), &echo(&key), &nearest, line),
             Unjudged::UnreadChange { files, .. } => {
-                let shown: Vec<&str> = files.iter().take(SHOWN_FILES).map(String::as_str).collect();
-                let count = files.len().to_string();
-                Refusal::unread_change(&echo(folder), &shown.join(", "), &count)
+                let shown: Vec<String> = files
+                    .iter()
+                    .take(SHOWN_FILES)
+                    .map(|file| echo(file))
+                    .collect();
+                Refusal::unread_change(&echo(folder), &shown, files.len())
             }
         };
         Self::alone(refusal)

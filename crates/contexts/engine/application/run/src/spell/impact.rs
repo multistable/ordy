@@ -8,7 +8,7 @@ use formats::{
 
 use super::native::base;
 use super::question::{edge, hop};
-use super::refused::Refused;
+use super::refused::{Refused, quoting};
 use crate::engine::{Asked, Engine};
 use crate::impact::{self, Asking, End, Impacted, Input, Owed, Owing, Unimpacted, Unrecorded};
 use crate::question::Sure;
@@ -431,9 +431,11 @@ fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
     match unimpacted {
         Unimpacted::Unresolved(unresolved) => Refused::unresolved(folder, unresolved),
         Unimpacted::Configuration(unjudged) => Refused::unjudged(folder, unjudged),
-        Unimpacted::NoPath { at, why } => {
-            Refused::alone(Refusal::invalid_selector(TEST, &at.to_string(), &why))
-        }
+        Unimpacted::NoPath { at, why } => Refused::alone(Refusal::invalid_selector(
+            TEST,
+            &at.to_string(),
+            quoting(&why),
+        )),
         Unimpacted::NoTest { selector, nearest } => Refused {
             nearest,
             ..Refused::alone(Refusal::names_nothing(

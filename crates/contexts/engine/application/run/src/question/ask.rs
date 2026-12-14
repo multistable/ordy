@@ -12,6 +12,7 @@ use spelling::distance;
 use super::answer::{Chain, Counted, Found, Given, Hop, HopWord, Members, Posed, Sure, Witness};
 use super::asked::{Part, Unasked};
 use super::read::{Read, spelled, strict};
+use crate::Because;
 
 /// How many names nearest to one that names nothing are offered, at most.
 const NEAREST: usize = 3;
@@ -342,7 +343,7 @@ fn narrowed(
             Part::Only
         },
         at: refusal.at,
-        why: declarations::unwritten(&refusal.reason),
+        why: Because::of(declarations::Why::selector(refusal.reason)),
     })
 }
 
@@ -360,7 +361,7 @@ pub(crate) fn why(graph: &Graph<'_, Head>, read: &Read) -> Result<Chain, Unasked
         return Err(Unasked::NoSelector {
             part: Part::To,
             at: 0,
-            why: "`why` asks for a second set.".to_owned(),
+            why: Because::words("`why` asks for a second set."),
         });
     };
     let from_set = on.named(&read.asked, Part::Asked, Place::Kept)?;

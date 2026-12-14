@@ -9,7 +9,7 @@ use run::impacted::{
     BaseAsked, Cause, End, Ground, Impacted, Link, Owed, Owing, Sought, Unimpacted, Unrecorded,
     Unresolved,
 };
-use run::{Hop, HopWord, InMemory, Sure};
+use run::{Because, Hop, HopWord, InMemory, Sure};
 
 /// The page of the impact, whose example lines are goldens.
 const PAGE: &str = include_str!("../../../../../docs/spec/impact.md");
@@ -175,7 +175,7 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
     };
     let no_path = Unimpacted::NoPath {
         at: 0,
-        why: "the prefix `tag:` is kept for a later version".to_owned(),
+        why: Because::words("the prefix `tag:` is kept for a later version"),
     };
     let no_test = Unimpacted::NoTest {
         selector: "//nope.py".to_owned(),

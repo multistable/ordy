@@ -9,7 +9,9 @@
 //! data, [`breaks`] what a change to a schema breaks for an older reader,
 //! with [`pairing`] for the alternatives of a list and [`published`] for the
 //! formats of a folder, [`text`] the characters that a line never carries
-//! raw, and [`bound`] how much of a caller's text a line carries.
+//! raw, [`bound`] how much of a caller's text a line carries and how many
+//! bytes a refusal's line holds, and [`quoting`] the program's words that
+//! quote a text, as a detail carries them.
 
 mod bound;
 mod breaks;
@@ -19,6 +21,7 @@ mod details;
 mod line;
 mod pairing;
 mod published;
+mod quoting;
 mod read;
 mod reason;
 mod refusal;
@@ -28,12 +31,13 @@ mod text;
 #[cfg(test)]
 mod tests;
 
-pub use bound::{ECHO, echo};
+pub use bound::{ECHO, LINE, QUOTE, echo};
 pub use breaks::breaks;
 pub use code::{Code, ExitClass};
 pub use describe::{Description, Effect, Leaf, Tree, TreeEntry, TreeOption};
 pub use line::{FORMAT_VERSION, NextAction, Outcome, Output, PROGRAM};
 pub use published::published;
+pub use quoting::Quoting;
 pub use read::ReadError;
 pub use reason::Reason;
 pub use refusal::Refusal;

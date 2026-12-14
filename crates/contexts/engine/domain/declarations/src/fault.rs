@@ -6,8 +6,8 @@ use std::fmt::{self, Display, Formatter};
 use crate::keys::Keyed;
 use crate::read::VERSION;
 
-/// How many characters of a text of the file a fault's words quote, at most.
-const QUOTED: usize = 48;
+/// How many characters of a text of the file a fault's words quote, at most, where their writer asks for no fewer.
+pub const QUOTED: usize = 48;
 
 /// A fault of a configuration, at its line.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,12 +117,12 @@ impl Reason {
 }
 
 /// Returns `text`, a text of the file, as the words of a fault quote it:
-/// its first 48 characters, and `…` after them where it holds more;
-/// the words around it are never cut.
+/// its first `most` characters, [`QUOTED`] where nothing asks for fewer, and
+/// `…` after them where it holds more; the words around it are never cut.
 #[must_use]
-pub fn quoted(text: &str) -> String {
+pub fn quoted(text: &str, most: usize) -> String {
     let mut characters = text.chars();
-    let mut quoted: String = characters.by_ref().take(QUOTED).collect();
+    let mut quoted: String = characters.by_ref().take(most).collect();
     if characters.next().is_some() {
         quoted.push('…');
     }
@@ -131,16 +131,17 @@ pub fn quoted(text: &str) -> String {
 
 /// Returns why a selector is refused, each text of it that `reason`
 /// quotes, a word that is not known or the two readings of operators side
-/// by side, quoted as [`quoted`] quotes it, and the words around them whole.
+/// by side, quoted by its first `most` characters as [`quoted`] quotes it,
+/// and the words around them whole.
 #[must_use]
-pub fn unwritten(reason: &graph::Reason) -> String {
+pub fn unwritten(reason: &graph::Reason, most: usize) -> String {
     let mut reason = reason.clone();
     if let graph::Reason::Unknown { word, .. } = &mut reason {
-        *word = quoted(word);
+        *word = quoted(word, most);
     }
     if let graph::Reason::Mixed { left, right } = &mut reason {
-        *left = quoted(left);
-        *right = quoted(right);
+        *left = quoted(left, most);
+        *right = quoted(right, most);
     }
     reason.to_string()
 }
@@ -154,8 +155,13 @@ fn listed(formatter: &mut Formatter<'_>, words: &[&str]) -> fmt::Result {
     Ok(())
 }
 
+/// Writes the fault's words, each text of the file that they quote by its
+/// first [`QUOTED`] characters, or by as many as a precision gives, as
+/// `{:.24}` does: so a refusal that must give way writes them again with
+/// fewer.
 impl Display for Reason {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        let most = formatter.precision().unwrap_or(QUOTED);
         match self {
             Self::UnknownKey {
                 table,
@@ -165,7 +171,7 @@ impl Display for Reason {
                 formatter,
                 "No key of {} is `{}`. The nearest is `{nearest}`.",
                 table.named(),
-                quoted(path)
+                quoted(path, most)
             ),
             Self::Shape { key, wants, holds } => {
                 write!(formatter, "`{key}` is {holds}. It holds {wants}.")
@@ -176,7 +182,7 @@ impl Display for Reason {
             Self::Id { id } => write!(
                 formatter,
                 "`{}` is no rule's id. Write one part of lower-case letters, digits and `-`, that opens with a letter or a digit.",
-                quoted(id)
+                quoted(id, most)
             ),
             Self::Reserved { id } => write!(
                 formatter,
@@ -185,14 +191,14 @@ impl Display for Reason {
             Self::SameId { id, first } => write!(
                 formatter,
                 "The id `{}` is the one of the rule at line {first} too. Give each rule an id of its own.",
-                quoted(id)
+                quoted(id, most)
             ),
             Self::Selector { key, text, refusal } => write!(
                 formatter,
                 "`{key}` holds `{}`, which is refused at its byte {}: {}",
-                quoted(text),
+                quoted(text, most),
                 refusal.at,
-                unwritten(&refusal.reason)
+                unwritten(&refusal.reason, most)
             ),
             Self::Empty { key } => write!(
                 formatter,
@@ -205,7 +211,7 @@ impl Display for Reason {
                 "The rule states both `tests` and `universe`. Keep one of the two."
             ),
             Self::Unknown { key, value, takes } => {
-                write!(formatter, "`{key}` holds `{}`. It takes ", quoted(value))?;
+                write!(formatter, "`{key}` holds `{}`. It takes ", quoted(value, most))?;
                 listed(formatter, takes)?;
                 formatter.write_str(".")
             }
