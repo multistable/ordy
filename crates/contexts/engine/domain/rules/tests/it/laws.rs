@@ -263,13 +263,13 @@ fn a_wider_universe_makes_the_engine_s_rule_stricter_or_looser_as_its_form_says(
 
 /// What of a declaration matches nothing the engine reads from the head and from no edge.
 ///
-/// Scenario: `what_matches_nothing_is_read_from_the_head_and_no_edge` runs on the engine over the seeds 0 to 999, a head and a base lacking some files of a drawn graph.
+/// Scenario: `what_matches_nothing_is_read_from_the_head_and_no_edge` runs on the engine over the seeds 0 to 3999, on rules whose subject may hold an external package or missing names at either sign, a head and a base lacking some files of a drawn graph.
 ///
 /// Expected behavior:
 /// - the law holds, on enough met cases able to fail.
 #[test]
 fn what_matches_nothing_the_engine_reads_from_the_head_and_no_edge() {
-    let outcome = check(SEEDS, |random| {
+    let outcome = check(0..4000, |random| {
         what_matches_nothing_is_read_from_the_head_and_no_edge(&Engine, random)
     });
 

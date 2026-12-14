@@ -11,7 +11,8 @@ use crate::laws::random::Random;
 use crate::laws::strategy::{self, Mix};
 
 /// Holds, on one case, 1.25 and 7.5 of the rules page: a rule of
-/// [`strategy::rule`] drawn on a graph of [`strategy::graph`], a head and a
+/// [`strategy::beside_outside`], whose subject may hold an external package
+/// or missing names at either sign, drawn on a graph of [`strategy::graph`], a head and a
 /// base that [`strategy::lacking`] each make from that graph, so that
 /// either may lack a file or a unit's files that the rule names, and the
 /// head with other edges, of [`strategy::changed`]. What of the rule's
@@ -32,7 +33,7 @@ pub fn what_matches_nothing_is_read_from_the_head_and_no_edge(
 ) -> Result<Case, String> {
     let whole = strategy::graph(random, Mix::Mixed);
     let rule = strategy::judged(random, implementation, |random| {
-        strategy::rule(random, &whole)
+        strategy::beside_outside(random, &whole)
     });
     let head = strategy::lacking(random, &whole);
     let base = strategy::lacking(random, &whole);

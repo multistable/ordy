@@ -99,10 +99,12 @@ fn rewritten(set: &Selector, atom: fn(&Selector) -> Selector) -> Selector {
     }
 }
 
-/// Returns `set` where it is no kind, and a list of no path where it is one.
+/// Returns `set` where it is no kind, and, where it is one, a path that no
+/// graph that the strategies draw has a file at, so that the kind is read as
+/// naming none.
 fn no_kind(set: &Selector) -> Selector {
     match set {
-        Selector::Kind(_) => Selector::Paths(Vec::new()),
+        Selector::Kind(_) => Selector::Paths(vec!["unread/kind.py".to_owned()]),
         Selector::Paths(_)
         | Selector::Unit(_)
         | Selector::Union(..)

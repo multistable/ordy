@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use graph::{Certainty, FileId, Followed, Graph, Point, Position, Role, Selector, Signs, Unbound};
+use graph::{
+    Certainty, FileId, Followed, Graph, Point, Position, Role, Selector, Sign, Signs, Unbound,
+};
 
 use crate::judge::universe_files;
 use crate::rule::{Form, Rule, Universe};
@@ -19,8 +21,9 @@ pub enum Unmatched {
     /// A unit of one of the rule's sets, which names no file of the graph
     /// (1.23).
     Unit(String),
-    /// The rule itself: none of the paths, units and kinds of its subject's
-    /// set names a file of its universe (1.24).
+    /// The rule itself: its subject's set holds, at the places of its own
+    /// sign, paths, units and kinds alone, none of which names a file of its
+    /// universe (1.24).
     Rule,
 }
 
@@ -30,8 +33,9 @@ pub type Declared = BTreeSet<Unmatched>;
 /// Returns what of the declaration of `rule` matches nothing on `head`:
 /// each path and each unit of its sets that names no file of the graph,
 /// whatever the rule's universe (1.23), and the rule itself, where its
-/// subject's set holds a path, a unit or a kind and none of them names a
-/// file of its universe (1.24). It reads the head's files, their kinds and its units,
+/// subject's set holds, at the places of its own sign, paths, units and
+/// kinds alone, no external package and no missing names, and none of them
+/// names a file of its universe (1.24). It reads the head's files, their kinds and its units,
 /// and no edge (1.25); a base is never read (7.5).
 ///
 /// # Errors
@@ -73,21 +77,19 @@ pub fn declared<R: Role>(rule: &Rule, head: &Graph<'_, R>) -> Result<Declared, U
         .filter(|(position, _)| named(head, *position).next().is_none())
         .map(|(_, unmatched)| unmatched)
         .collect();
-    let atoms: Vec<Position<'_>> = subject
+    let own: Vec<Position<'_>> = subject
         .positions()
         .into_iter()
+        .filter(|(position, sign)| *sign == Sign::Same && *position != Position::Walk)
         .map(|(position, _)| position)
-        .filter(|position| {
+        .collect();
+    let nothing = !own.is_empty()
+        && own.into_iter().all(|position| {
             matches!(
                 position,
                 Position::Path(_) | Position::Unit(_) | Position::Kind(_)
-            )
-        })
-        .collect();
-    let nothing = !atoms.is_empty()
-        && atoms
-            .into_iter()
-            .all(|position| named(head, position).all(|file| !judged.contains(&file)));
+            ) && named(head, position).all(|file| !judged.contains(&file))
+        });
     if nothing {
         found.insert(Unmatched::Rule);
     }

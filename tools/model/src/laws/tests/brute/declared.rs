@@ -4,7 +4,7 @@
 use crate::graph::Graph;
 use crate::rules::{Declared, Form, Rule, Subject, Universe, Unmatched};
 
-use super::super::sets::{an_atom_names, holds_an_atom, naming, patterns};
+use super::super::sets::{an_atom_names, naming, patterns, standing};
 use super::spelled::{globbed, stands};
 use super::universe;
 
@@ -12,8 +12,10 @@ use super::universe;
 /// from the page's two definitions: each path of its sets at which the
 /// graph has no file, and each unit of them that holds no file there,
 /// whatever the rule's universe (1.23); and the rule, where it has a
-/// subject and no file of its universe is named by a path, a unit or a kind
-/// of its subject's set (1.24).
+/// subject whose set holds, at the places of its own sign, a path, a unit
+/// or a kind and no external package or missing names, and no file of its
+/// universe is named by a path, a unit or a kind at one of those places
+/// (1.24).
 pub(super) fn unmatched(rule: &Rule, graph: &Graph) -> Declared {
     let (subject, other) = match &rule.form {
         Form::Forbid { subject, to, .. } => (Some(subject), Some(to)),
@@ -49,9 +51,11 @@ pub(super) fn unmatched(rule: &Rule, graph: &Graph) -> Declared {
     let named = |subject: &Subject| {
         universe(rule, graph)
             .iter()
-            .any(|file| an_atom_names(&subject.set, graph, file))
+            .any(|file| an_atom_names(&subject.set, true, graph, file))
     };
-    if subject.is_some_and(|subject| holds_an_atom(&subject.set) && !named(subject)) {
+    if subject
+        .is_some_and(|subject| standing(&subject.set, true) == (true, false) && !named(subject))
+    {
         found.insert(Unmatched::Rule);
     }
     found

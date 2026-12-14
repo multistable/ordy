@@ -14,7 +14,7 @@ use super::{SEEDS, broken_statement, met};
 
 /// The law that what of a declaration matches nothing is read from the head and from no edge, 1.25 and 7.5 of the rules page, holds on the model, and each of its three checks fails on the implementation wrong for it alone.
 ///
-/// Scenario: `what_matches_nothing_is_read_from_the_head_and_no_edge` runs over the seeds 0 to 1999, its strategy a rule of `strategy::rule` drawn on a graph of `strategy::graph`, a head and a base that `strategy::lacking` each make from it, and the head with other edges; on the model, and on each implementation of `wrong/declared.rs`: one whose rules match nothing, too, where their subject names no file by the edges of the graph in hand; one that raises what matches nothing on the base with the head's; and one that reads a kind as naming no file, so that a rule whose subject names files by a kind alone matches nothing.
+/// Scenario: `what_matches_nothing_is_read_from_the_head_and_no_edge` runs over the seeds 0 to 1999, its strategy a rule of `strategy::beside_outside`, whose subject may hold an external package or missing names at either sign, drawn on a graph of `strategy::graph`, a head and a base that `strategy::lacking` each make from it, and the head with other edges; on the model, and on each implementation of `wrong/declared.rs`: one whose rules match nothing, too, where their subject names no file by the edges of the graph in hand; one that raises what matches nothing on the base with the head's; and one that reads a kind as naming no file, so that a rule whose subject names files by a kind alone matches nothing.
 ///
 /// Expected behavior:
 /// - on the model it holds, enough of its met cases able to fail, and exits `0`;

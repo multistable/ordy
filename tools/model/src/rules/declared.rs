@@ -19,8 +19,9 @@ pub enum Unmatched {
     /// A unit of one of the rule's sets, which names no file of the graph
     /// (1.23).
     Unit(String),
-    /// The rule itself: it has a subject, and none of the paths, units and
-    /// kinds of its subject's set names a file of its universe (1.24).
+    /// The rule itself: it has a subject, whose set holds, at the places of
+    /// its own sign, paths, units and kinds alone, none of which names a
+    /// file of its universe (1.24).
     Rule,
 }
 
@@ -97,6 +98,37 @@ fn atoms(set: &Selector) -> Vec<Atom<'_>> {
     }
 }
 
+/// Returns the paths, the units and the kinds that `set` holds at the places
+/// of the sign `own`, at any depth, the second part of a difference and a set
+/// to avoid at the other sign (4.4); none where an external package or
+/// missing names stand at one of those places (1.24).
+fn own_side(set: &Selector, own: bool) -> Option<Vec<Atom<'_>>> {
+    match set {
+        Selector::Paths(_) | Selector::Unit(_) | Selector::Kind(_) => {
+            Some(if own { atoms(set) } else { Vec::new() })
+        }
+        Selector::External(_) | Selector::Missing(_) => (!own).then(Vec::new),
+        Selector::Member | Selector::Siblings => Some(Vec::new()),
+        Selector::Union(first, second) | Selector::Intersection(first, second) => {
+            Some([own_side(first, own)?, own_side(second, own)?].concat())
+        }
+        Selector::Difference(first, second) => {
+            Some([own_side(first, own)?, own_side(second, !own)?].concat())
+        }
+        Selector::Reach(part, walk) | Selector::Dependents(part, walk) => {
+            let avoided = match walk.avoiding.as_deref() {
+                Some(avoided) => own_side(avoided, !own)?,
+                None => Vec::new(),
+            };
+            Some([own_side(part, own)?, avoided].concat())
+        }
+        Selector::Imports(part, _)
+        | Selector::Importers(part, _)
+        | Selector::Units(part)
+        | Selector::Files(part) => own_side(part, own),
+    }
+}
+
 /// Returns the paths, the units and the kinds that `set`, which names a
 /// universe, holds, at any depth.
 fn named(set: &Plain) -> Vec<Atom<'_>> {
@@ -114,7 +146,8 @@ fn named(set: &Plain) -> Vec<Atom<'_>> {
 /// Returns what of the declaration of `rule` matches nothing on `head`:
 /// each path and each unit of its sets that names no file of the graph,
 /// whatever the rule's universe (1.23), and the rule itself, where it has a
-/// subject and none of the paths, units and kinds of its subject's set
+/// subject whose set holds, at the places of its own sign, paths, units and
+/// kinds alone, no external package and no missing names, and none of them
 /// names a file of its universe (1.24). It reads the head's files, their
 /// kinds and its units, and no edge (1.25).
 ///
@@ -163,12 +196,14 @@ pub fn declared(rule: &Rule, head: &Graph) -> Result<Declared, Unbound> {
     .filter(|atom| atom.files(whole).is_empty())
     .filter_map(|atom| atom.pattern())
     .collect();
-    let nothing = members.as_ref().is_some_and(|atoms| {
-        !atoms.is_empty()
-            && atoms
-                .iter()
-                .all(|atom| atom.files(head).is_disjoint(&judged))
-    });
+    let nothing = subject
+        .and_then(|subject| own_side(&subject.set, true))
+        .is_some_and(|atoms| {
+            !atoms.is_empty()
+                && atoms
+                    .iter()
+                    .all(|atom| atom.files(head).is_disjoint(&judged))
+        });
     #[cfg(test)]
     let nothing = nothing || super::fault::emptied(rule, head);
     if nothing {
