@@ -98,11 +98,31 @@ fn atoms(set: &Selector) -> Vec<Atom<'_>> {
     }
 }
 
+/// The sign of a place of a set, against the set's own (4.4).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sign {
+    /// The set's own.
+    Own,
+    /// The other: the second part of a difference, or a set to avoid.
+    Other,
+}
+
+impl Sign {
+    /// Returns the other sign.
+    const fn flipped(self) -> Self {
+        match self {
+            Self::Own => Self::Other,
+            Self::Other => Self::Own,
+        }
+    }
+}
+
 /// Returns the paths, the units and the kinds that `set` holds at the places
-/// of the sign `own`, at any depth, the second part of a difference and a set
-/// to avoid at the other sign (4.4); none where an external package or
+/// of the sign `sign`, at any depth, the second part of a difference and a
+/// set to avoid at the other sign (4.4); none where an external package or
 /// missing names stand at one of those places (1.24).
-fn own_side(set: &Selector, own: bool) -> Option<Vec<Atom<'_>>> {
+fn own_side(set: &Selector, sign: Sign) -> Option<Vec<Atom<'_>>> {
+    let own = sign == Sign::Own;
     match set {
         Selector::Paths(_) | Selector::Unit(_) | Selector::Kind(_) => {
             Some(if own { atoms(set) } else { Vec::new() })
@@ -110,22 +130,22 @@ fn own_side(set: &Selector, own: bool) -> Option<Vec<Atom<'_>>> {
         Selector::External(_) | Selector::Missing(_) => (!own).then(Vec::new),
         Selector::Member | Selector::Siblings => Some(Vec::new()),
         Selector::Union(first, second) | Selector::Intersection(first, second) => {
-            Some([own_side(first, own)?, own_side(second, own)?].concat())
+            Some([own_side(first, sign)?, own_side(second, sign)?].concat())
         }
         Selector::Difference(first, second) => {
-            Some([own_side(first, own)?, own_side(second, !own)?].concat())
+            Some([own_side(first, sign)?, own_side(second, sign.flipped())?].concat())
         }
         Selector::Reach(part, walk) | Selector::Dependents(part, walk) => {
             let avoided = match walk.avoiding.as_deref() {
-                Some(avoided) => own_side(avoided, !own)?,
+                Some(avoided) => own_side(avoided, sign.flipped())?,
                 None => Vec::new(),
             };
-            Some([own_side(part, own)?, avoided].concat())
+            Some([own_side(part, sign)?, avoided].concat())
         }
         Selector::Imports(part, _)
         | Selector::Importers(part, _)
         | Selector::Units(part)
-        | Selector::Files(part) => own_side(part, own),
+        | Selector::Files(part) => own_side(part, sign),
     }
 }
 
@@ -197,7 +217,7 @@ pub fn declared(rule: &Rule, head: &Graph) -> Result<Declared, Unbound> {
     .filter_map(|atom| atom.pattern())
     .collect();
     let nothing = subject
-        .and_then(|subject| own_side(&subject.set, true))
+        .and_then(|subject| own_side(&subject.set, Sign::Own))
         .is_some_and(|atoms| {
             !atoms.is_empty()
                 && atoms

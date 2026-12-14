@@ -4,7 +4,7 @@
 use crate::graph::Graph;
 use crate::rules::{Declared, Form, Rule, Subject, Universe, Unmatched};
 
-use super::super::sets::{an_atom_names, naming, patterns, standing};
+use super::super::sets::{Sign, an_atom_names, naming, patterns, standing};
 use super::spelled::{globbed, stands};
 use super::universe;
 
@@ -51,11 +51,11 @@ pub(super) fn unmatched(rule: &Rule, graph: &Graph) -> Declared {
     let named = |subject: &Subject| {
         universe(rule, graph)
             .iter()
-            .any(|file| an_atom_names(&subject.set, true, graph, file))
+            .any(|file| an_atom_names(&subject.set, Sign::Own, graph, file))
     };
-    if subject
-        .is_some_and(|subject| standing(&subject.set, true) == (true, false) && !named(subject))
-    {
+    if subject.is_some_and(|subject| {
+        standing(&subject.set, Sign::Own) == (true, false) && !named(subject)
+    }) {
         found.insert(Unmatched::Rule);
     }
     found

@@ -18,6 +18,7 @@ mod documents;
 mod judged;
 mod missing;
 mod moving;
+mod outside;
 mod sets;
 mod spelled;
 mod universes;
@@ -27,6 +28,7 @@ pub use derived::{between, changed, lacking, larger, learnt, renamed, rewired, s
 pub use documents::{document, lined, misdeclared, reordered};
 pub use judged::{judged, until};
 pub use moving::moved;
+pub use outside::beside_outside;
 pub use sets::{grown, set, tree, wide_rule};
 pub use spelled::{broken, spelled};
 pub use universes::{named, nested, universe};
@@ -381,46 +383,6 @@ pub fn rule(random: &mut Random, graph: &Graph) -> Rule {
         followed,
         universe,
     }
-}
-
-/// Returns a rule of [`rule`] whose subject, where it has one, is given once
-/// in two, at either sign, an external package of [`OUTSIDE`], or, once in
-/// eight of those, missing names: the package joined to the subject, the
-/// subject less it, it less the subject, their intersection, the importers
-/// of the package joined to the subject, those importers less the subject,
-/// or the subject less them, each as likely.
-#[must_use]
-pub fn beside_outside(random: &mut Random, graph: &Graph) -> Rule {
-    let mut rule = rule(random, graph);
-    if random.one_in(2) {
-        return rule;
-    }
-    let package = if random.one_in(8) {
-        Selector::missing(None)
-    } else {
-        Selector::external(random.pick(&OUTSIDE).copied().unwrap_or_default())
-    };
-    let choice = random.below(7);
-    let (Form::Forbid { subject, .. }
-    | Form::Acyclic { subject }
-    | Form::Bound {
-        subject: Some(subject),
-        ..
-    }) = &mut rule.form
-    else {
-        return rule;
-    };
-    let set = subject.set.clone();
-    subject.set = match choice {
-        0 => Selector::union(set, package),
-        1 => Selector::difference(set, package),
-        2 => Selector::difference(package, set),
-        3 => Selector::intersection(set, package),
-        4 => Selector::union(Selector::importers(package), set),
-        5 => Selector::difference(Selector::importers(package), set),
-        _ => Selector::difference(set, Selector::importers(package)),
-    };
-    rule
 }
 
 /// Returns `to`, a forbid's second set, as it is once in two, and otherwise

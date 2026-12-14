@@ -120,10 +120,31 @@ pub(super) fn naming(set: &Plain) -> Vec<Unmatched> {
     }
 }
 
+/// The sign of a place of a set, against the set's own (4.4 of the rules
+/// page).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sign {
+    /// The set's own.
+    Own,
+    /// The other: inside the second part of a difference or a set to avoid.
+    Other,
+}
+
+impl Sign {
+    /// Returns the other sign.
+    const fn flipped(self) -> Self {
+        match self {
+            Self::Own => Self::Other,
+            Self::Other => Self::Own,
+        }
+    }
+}
+
 /// Returns whether a path, a unit or a kind that `set` holds at a place of
-/// the sign `own`, at any depth, names `file` on `graph` (4.4 and 1.24 of the
+/// the sign `sign`, at any depth, names `file` on `graph` (4.4 and 1.24 of the
 /// rules page).
-pub(super) fn an_atom_names(set: &Selector, own: bool, graph: &Graph, file: &File) -> bool {
+pub(super) fn an_atom_names(set: &Selector, sign: Sign, graph: &Graph, file: &File) -> bool {
+    let own = sign == Sign::Own;
     match set {
         Selector::Paths(paths) => own && paths.iter().any(|path| stands(path, file)),
         Selector::Unit(name) => {
@@ -137,29 +158,31 @@ pub(super) fn an_atom_names(set: &Selector, own: bool, graph: &Graph, file: &Fil
             false
         }
         Selector::Union(one, other) | Selector::Intersection(one, other) => {
-            an_atom_names(one, own, graph, file) || an_atom_names(other, own, graph, file)
+            an_atom_names(one, sign, graph, file) || an_atom_names(other, sign, graph, file)
         }
         Selector::Difference(one, other) => {
-            an_atom_names(one, own, graph, file) || an_atom_names(other, !own, graph, file)
+            an_atom_names(one, sign, graph, file)
+                || an_atom_names(other, sign.flipped(), graph, file)
         }
         Selector::Reach(part, walk) | Selector::Dependents(part, walk) => {
-            an_atom_names(part, own, graph, file)
+            an_atom_names(part, sign, graph, file)
                 || walk
                     .avoiding
                     .iter()
-                    .any(|avoided| an_atom_names(avoided, !own, graph, file))
+                    .any(|avoided| an_atom_names(avoided, sign.flipped(), graph, file))
         }
         Selector::Imports(part, _)
         | Selector::Importers(part, _)
         | Selector::Units(part)
-        | Selector::Files(part) => an_atom_names(part, own, graph, file),
+        | Selector::Files(part) => an_atom_names(part, sign, graph, file),
     }
 }
 
-/// Returns what stands at the places of the sign `own` of `set`, at any
+/// Returns what stands at the places of the sign `sign` of `set`, at any
 /// depth: whether a path, a unit or a kind does, and whether an external
 /// package or missing names do (4.4 and 1.24 of the rules page).
-pub(super) fn standing(set: &Selector, own: bool) -> (bool, bool) {
+pub(super) fn standing(set: &Selector, sign: Sign) -> (bool, bool) {
+    let own = sign == Sign::Own;
     let either = |one: (bool, bool), other: (bool, bool)| (one.0 || other.0, one.1 || other.1);
     match set {
         Selector::Paths(paths) => (own && !paths.is_empty(), false),
@@ -167,20 +190,22 @@ pub(super) fn standing(set: &Selector, own: bool) -> (bool, bool) {
         Selector::External(_) | Selector::Missing(_) => (false, own),
         Selector::Member | Selector::Siblings => (false, false),
         Selector::Union(one, other) | Selector::Intersection(one, other) => {
-            either(standing(one, own), standing(other, own))
+            either(standing(one, sign), standing(other, sign))
         }
-        Selector::Difference(one, other) => either(standing(one, own), standing(other, !own)),
+        Selector::Difference(one, other) => {
+            either(standing(one, sign), standing(other, sign.flipped()))
+        }
         Selector::Reach(part, walk) | Selector::Dependents(part, walk) => {
             let avoided = walk
                 .avoiding
                 .as_deref()
-                .map_or((false, false), |avoided| standing(avoided, !own));
-            either(standing(part, own), avoided)
+                .map_or((false, false), |avoided| standing(avoided, sign.flipped()));
+            either(standing(part, sign), avoided)
         }
         Selector::Imports(part, _)
         | Selector::Importers(part, _)
         | Selector::Units(part)
-        | Selector::Files(part) => standing(part, own),
+        | Selector::Files(part) => standing(part, sign),
     }
 }
 
