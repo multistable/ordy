@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use declarations::{Declarations, Found, Resolved, Says, resolve};
+use declarations::{Declarations, Found, Resolved, Says, Why, resolve};
 use graph::{Alignment, Base, Builder, Forest, Graph, Head};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
@@ -233,7 +233,11 @@ fn units_on(
     let forest = Forest::of(head, units).map_err(|tangled| Unjudged::InvalidConfiguration {
         file: file.unwrap_or_default().to_owned(),
         line: None,
-        why: format!("The units make no forest: {tangled:?}."),
+        why: Because::of(
+            Why::words("The units make no forest: ")
+                .quoting(&format!("{tangled:?}"))
+                .then("."),
+        ),
     })?;
     let carried = bases
         .iter()

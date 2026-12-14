@@ -237,17 +237,17 @@ impl Display for Reason {
             Self::Match { text } => write!(
                 formatter,
                 "`match` holds `{}`, which is no path. Write the folders or the modules of the units by their paths, with `*` for any part.",
-                quoted(text)
+                quoted(text, most)
             ),
             Self::Name { name } => write!(
                 formatter,
                 "`name` holds `{}`, which has more `*` than its match or an empty part. Write a `*` for each `*` of the match that the name takes, in their order.",
-                quoted(name)
+                quoted(name, most)
             ),
             Self::Layer { text } => write!(
                 formatter,
                 "`{}` is no path inside its unit. Write a path from the unit's folder, with no `//`, `..` or `*`.",
-                quoted(text)
+                quoted(text, most)
             ),
             Self::Version { stated } => write!(
                 formatter,
