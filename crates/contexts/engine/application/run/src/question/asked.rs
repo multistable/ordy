@@ -67,13 +67,16 @@ pub enum Unasked {
     NamesNothing {
         /// The part whose set writes the name.
         part: Part,
-        /// The name's canonical form.
+        /// The set's canonical form.
         selector: String,
+        /// The canonical form of the set's first name that names nothing.
+        name: String,
         /// Where the name is one path that is no glob, the set's canonical
-        /// form with the name replaced by each of the graph's files nearest
-        /// to it; where it is one external package, by each of the graph's
-        /// packages nearest to it; at most three, the nearest first; none
-        /// otherwise.
+        /// form with the name replaced, wherever the set writes it, by each
+        /// of the graph's files nearest to it; where it is one external
+        /// package, by each of the graph's packages nearest to it; each set
+        /// none of whose names names nothing; at most three, the nearest
+        /// first; none otherwise.
         nearest: Vec<String>,
         /// The question, as the program wrote it.
         posed: Box<Posed>,
@@ -92,9 +95,9 @@ impl fmt::Display for Unasked {
                 formatter,
                 "A part of the question, {part:?}, writes no selector, at byte {at}: {why}"
             ),
-            Self::NamesNothing { selector, .. } => write!(
+            Self::NamesNothing { name, .. } => write!(
                 formatter,
-                "`{selector}` names nothing of the graph. Name a file or a package of it."
+                "`{name}` names nothing of the graph. Name a file or a package of it."
             ),
         }
     }

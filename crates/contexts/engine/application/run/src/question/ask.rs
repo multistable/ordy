@@ -96,37 +96,38 @@ pub(crate) fn nearest<'n>(names: impl Iterator<Item = &'n str>, text: &str) -> V
         .collect()
 }
 
-/// Returns what a question offers in place of `selector`, one of whose
-/// names, `name`, at the position `at`, names nothing of `graph`: `selector`
-/// with `name` replaced by each of the graph's files nearest to it, where
-/// it is one path that is no glob, or by each of its packages nearest to
-/// it, where it is one external package, each written in its canonical
-/// form; nothing otherwise. A file whose path holds a double quote, which
-/// no selector writes, is passed over.
-fn instead(
-    graph: &Graph<'_, Head>,
-    selector: &Selector,
-    at: usize,
-    name: &Selector,
-) -> Vec<String> {
-    let replaced = |by: Position<'_>| selector.replaced(at, by).map(|set| set.to_string());
+/// Writes a name of the graph as the atom of a selector: a path, or a
+/// package.
+type Atom = for<'n> fn(&'n str) -> Position<'n>;
+
+/// Returns the atom that writes the path `path`.
+const fn path_atom(path: &str) -> Position<'_> {
+    Position::Path(path)
+}
+
+/// Returns the atom that writes the package `name`.
+const fn package_atom(name: &str) -> Position<'_> {
+    Position::External(name)
+}
+
+/// Returns the graph's names nearest to `name`, which names nothing of
+/// `graph`, with the atom that writes them: its files, by their paths from
+/// the top, where it is one path that is no glob; its packages, by their
+/// names, where it is one external package; none otherwise. A file whose
+/// path holds a double quote, which no selector writes, is passed over.
+fn near(graph: &Graph<'_, Head>, name: &Selector) -> (Vec<String>, Atom) {
     if let Some(path) = name.path() {
         let files = graph.files().filter_map(|file| graph.path(file));
-        return nearest(files, path)
-            .iter()
-            .filter(|near| !near.contains('"'))
-            .filter_map(|near| replaced(Position::Path(near)))
-            .collect();
+        let near = nearest(files, path).into_iter();
+        return (near.filter(|near| !near.contains('"')).collect(), path_atom);
     }
-    name.package().map_or_else(Vec::new, |package| {
+    let near = name.package().map_or_else(Vec::new, |package| {
         let names = graph
             .externals()
             .filter_map(|package| graph.external_name(package));
         nearest(names, package)
-            .iter()
-            .filter_map(|near| replaced(Position::External(near)))
-            .collect()
-    })
+    });
+    (near, package_atom)
 }
 
 /// Returns the one node that `set` names on `graph`, written `//` and its
@@ -202,12 +203,11 @@ impl<'g, 'bytes> On<'g, 'bytes> {
 
     /// Returns the first name of `selector`, a path, a glob, a unit or an
     /// external package, that names no file and no package of the graph,
-    /// in the order written, with its position: each read alone, from the
-    /// graph's files, units and packages and no edge (4.5 of
-    /// `docs/spec/questions.md`).
-    fn unnamed(&self, selector: &Selector) -> Option<(usize, Selector)> {
-        let mut positions = selector.positions().into_iter().enumerate();
-        positions.find_map(|(at, (position, _))| {
+    /// in the order written: each read alone, from the graph's files, units
+    /// and packages and no edge (4.5 of `docs/spec/questions.md`).
+    fn unnamed(&self, selector: &Selector) -> Option<Selector> {
+        let mut positions = selector.positions().into_iter();
+        positions.find_map(|(position, _)| {
             match position {
                 Position::Path(_) | Position::Unit(_) | Position::External(_) => {}
                 Position::Missing(_)
@@ -220,8 +220,33 @@ impl<'g, 'bytes> On<'g, 'bytes> {
             let set = self.set(&name, Place::Kept);
             let nothing =
                 set.files(self.graph).next().is_none() && set.externals().next().is_none();
-            nothing.then_some((at, name))
+            nothing.then_some(name)
         })
+    }
+
+    /// Returns the sets that a question offers in place of `selector`, one
+    /// of whose names, `name`, names nothing: `selector` with every place
+    /// that writes `name` given each of the graph's names [`near`] it, in
+    /// canonical form, each set that still holds a name that names nothing
+    /// passed over, so that no offer is refused again (5.5 of
+    /// `docs/spec/questions.md`).
+    fn instead(&self, selector: &Selector, name: &Selector) -> Vec<String> {
+        let positions = selector.positions();
+        let places: Vec<usize> = positions
+            .iter()
+            .enumerate()
+            .filter(|(_, (position, _))| position.selector().as_ref() == Some(name))
+            .map(|(at, _)| at)
+            .collect();
+        let (near, atom) = near(self.graph, name);
+        near.iter()
+            .filter_map(|each| {
+                let mut places = places.iter();
+                places.try_fold(selector.clone(), |set, at| set.replaced(*at, atom(each)))
+            })
+            .filter(|set| self.unnamed(set).is_none())
+            .map(|set| set.to_string())
+            .collect()
     }
 
     /// Returns the set that `selector`, the part `part`, names at `place`,
@@ -231,10 +256,11 @@ impl<'g, 'bytes> On<'g, 'bytes> {
     fn named(&self, selector: &Selector, part: Part, place: Place) -> Result<Set<Head>, Unasked> {
         match self.unnamed(selector) {
             None => Ok(self.set(selector, place)),
-            Some((at, name)) => Err(Unasked::NamesNothing {
+            Some(name) => Err(Unasked::NamesNothing {
                 part,
-                selector: name.to_string(),
-                nearest: instead(self.graph, selector, at, &name),
+                selector: selector.to_string(),
+                name: name.to_string(),
+                nearest: self.instead(selector, &name),
                 posed: Box::new(self.posed.clone()),
             }),
         }

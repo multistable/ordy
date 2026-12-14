@@ -11,16 +11,17 @@ use super::{asked_reached, asked_why, asking, nothing, shop};
 use crate::question::read::strict;
 use crate::question::{Counted, Part, Question, Read, Sure, Unasked, reached};
 
-/// Returns the part, the canonical form and the nearest names of a refusal
-/// as a set that names nothing; nothing for any other outcome.
+/// Returns the part, the canonical form of the name that names nothing and
+/// the sets offered of a refusal as a set one of whose names names nothing;
+/// nothing for any other outcome.
 pub(super) fn nothing_named<T>(asked: Result<T, Unasked>) -> Option<(Part, String, Vec<String>)> {
     match asked {
         Err(Unasked::NamesNothing {
             part,
-            selector,
+            name,
             nearest,
             ..
-        }) => Some((part, selector, nearest)),
+        }) => Some((part, name, nearest)),
         Ok(_) | Err(_) => None,
     }
 }

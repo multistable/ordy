@@ -231,7 +231,8 @@
       "fix": "Name a file or a package of the codebase: the next actions ask the same question of the names nearest to it.",
       "details": {
         "option": "Where the set was given, as the command's template writes it.",
-        "selector": "The canonical form of the name that names nothing."
+        "selector": "The set's canonical form.",
+        "name": "The canonical form of the set's name that names nothing: a path, a glob, a unit, or `ext:` and a package's name."
       }
     },
     {

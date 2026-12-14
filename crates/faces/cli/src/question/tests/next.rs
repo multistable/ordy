@@ -235,16 +235,17 @@ fn the_next_actions_of_why_ask_the_same_question_with_its_options() {
     );
 }
 
-/// Returns the refusal of `selector`, given as `part`, that names nothing in the question of the set asked, the second set and the other parts that the program wrote, with `nearest`.
+/// Returns the refusal of the set `selector`, given as `part`, whose name `name` names nothing, in the question of the set asked, the second set and the other parts that the program wrote, with the sets `nearest` offered in its place.
 fn nothing<T>(
     part: Part,
-    selector: &str,
+    (selector, name): (&str, &str),
     nearest: &[&str],
     (asked, to, given): (&str, Option<&str>, Given),
 ) -> Result<T, Unasked> {
     Err(Unasked::NamesNothing {
         part,
         selector: selector.to_owned(),
+        name: name.to_owned(),
         nearest: nearest.iter().map(|name| (*name).to_owned()).collect(),
         posed: Box::new(Posed {
             asked: asked.to_owned(),
@@ -272,7 +273,7 @@ fn refusing_why(engine: InMemory) -> InMemory {
             },
             nothing(
                 Part::To,
-                "//b.py",
+                ("//b.py", "//b.py"),
                 &FILES,
                 ("//a.py", Some("//b.py"), at_import),
             ),
@@ -282,7 +283,7 @@ fn refusing_why(engine: InMemory) -> InMemory {
             to("b.py", "a.py"),
             nothing(
                 Part::Asked,
-                "//b.py",
+                ("//b.py", "//b.py"),
                 &FILES,
                 ("//b.py", Some("//a.py"), Given::default()),
             ),
@@ -305,7 +306,7 @@ fn refusing() -> InMemory {
             of("b.py"),
             nothing(
                 Part::Asked,
-                "//b.py",
+                ("//b.py", "//b.py"),
                 &FILES,
                 ("//b.py", None, Given::default()),
             ),
@@ -316,7 +317,12 @@ fn refusing() -> InMemory {
                 only: Some("b.py".to_owned()),
                 ..of("a.py")
             },
-            nothing(Part::Only, "//b.py", &FILES, ("//a.py", None, kept)),
+            nothing(
+                Part::Only,
+                ("//b.py", "//b.py"),
+                &FILES,
+                ("//a.py", None, kept),
+            ),
         )
         .with_reach(
             HERE,
@@ -326,7 +332,7 @@ fn refusing() -> InMemory {
             },
             nothing(
                 Part::Only,
-                "//b.py",
+                ("importers(//b.py) intersect //src", "//b.py"),
                 &["importers(//a.py) intersect //src"],
                 ("//a.py", None, within),
             ),
@@ -336,7 +342,7 @@ fn refusing() -> InMemory {
             of("ext:httpz"),
             nothing(
                 Part::Asked,
-                "ext:httpz",
+                ("ext:httpz", "ext:httpz"),
                 &["ext:httpx"],
                 ("ext:httpz", None, Given::default()),
             ),
@@ -358,7 +364,7 @@ fn refusing() -> InMemory {
 /// Scenario: an engine refuses `why a.py --to b.py --when at-import` as its second set's name naming nothing, `why b.py --to a.py` as its first's, each with the sets of the nearest files `a.py`, `a b.py` and one that holds a tab; `reach b.py` likewise; `reach a.py --only b.py` as its kept set's name naming nothing; `dependents ext:httpz` with the nearest package `ext:httpx`; and `dependents b.py` with `soon`, no point.
 ///
 /// Expected behavior:
-/// - each is refused `names_nothing`, exiting `6`, with its option and the canonical form of the name;
+/// - each is refused `names_nothing`, exiting `6`, with its option and the canonical form of its set and of its name, here the same;
 /// - for the second set of `why`: `why //a.py --to //a.py --when at-import`, the same question with the second set each set given, `"//a b.py"` as `'"//a b.py"'`, the word in single quotes, and none for the path that holds a tab, then the description of `why` and the list of every leaf; for the first set: `why //a.py --to //a.py`, the same of `a b.py`, and the same two;
 /// - for `reach`: `reach //a.py` and the same of `a b.py`, then the description of `reach` and the list;
 /// - for the kept set: `reach //a.py --only //a.py` and the same of `a b.py`; for the package: `dependents ext:httpx`; each then the description and the list;
@@ -378,7 +384,7 @@ fn a_set_that_names_nothing_is_refused_and_the_nearest_names_are_offered() {
     let names = |option: &str, selector: &str| {
         (
             "names_nothing".to_owned(),
-            format!(r#"{{"option":"{option}","selector":"{selector}"}}"#),
+            format!(r#"{{"option":"{option}","selector":"{selector}","name":"{selector}"}}"#),
             6,
         )
     };
@@ -447,7 +453,7 @@ fn a_set_that_names_nothing_is_refused_and_the_nearest_names_are_offered() {
 /// Scenario: an engine refuses `reach a.py --only 'importers(b.py) intersect src'` as its kept set's name `//b.py` naming nothing, with the set `importers(//a.py) intersect //src` in its place.
 ///
 /// Expected behavior:
-/// - it is refused `names_nothing`, exiting `6`, with the option `--only` and the name `//b.py`;
+/// - it is refused `names_nothing`, exiting `6`, with the option `--only`, the set `importers(//b.py) intersect //src` and the name `//b.py`;
 /// - its next actions are `reach //a.py --only 'importers(//a.py) intersect //src'`, then the description of `reach` and the list of every leaf.
 #[test]
 fn a_name_within_a_set_of_several_operands_is_offered_again_in_the_set_that_the_engine_gives() {
@@ -459,7 +465,8 @@ fn a_name_within_a_set_of_several_operands_is_offered_again_in_the_set_that_the_
         told(&within),
         (
             "names_nothing".to_owned(),
-            r#"{"option":"--only","selector":"//b.py"}"#.to_owned(),
+            r#"{"option":"--only","selector":"importers(//b.py) intersect //src","name":"//b.py"}"#
+                .to_owned(),
             6
         )
     );

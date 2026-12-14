@@ -152,10 +152,10 @@ impl Refusal {
         Self::of(Reason::InvalidSelector, &[option, at, why])
     }
 
-    /// Returns the refusal of a set given at `option` one of whose names, whose canonical form is `selector`, names nothing of the graph.
+    /// Returns the refusal of a set given at `option`, whose canonical form is `selector`, one of whose names, whose canonical form is `name`, names nothing of the graph.
     #[must_use]
-    pub fn names_nothing(option: &str, selector: &str) -> Self {
-        Self::of(Reason::NamesNothing, &[option, selector])
+    pub fn names_nothing(option: &str, selector: &str, name: &str) -> Self {
+        Self::of(Reason::NamesNothing, &[option, selector, name])
     }
 
     /// Returns the refusal of a command that is asked about a folder in no repository.

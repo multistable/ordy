@@ -156,6 +156,7 @@ fn nothing(part: Part, posed: &[&str]) -> Unasked {
     Unasked::NamesNothing {
         part,
         selector: "//nope.py".to_owned(),
+        name: "//nope.py".to_owned(),
         nearest: vec!["//app.py".to_owned()],
         posed: Box::new(Posed {
             asked: parts.next().unwrap_or_default(),

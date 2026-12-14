@@ -94,7 +94,7 @@ fn a_question_asked_from_inside_the_repository_reads_its_paths_from_there() {
     );
 }
 
-/// A question's refusals come in their order: the point, the folder that holds the repository, the selectors, and a set that names nothing last.
+/// A question's refusals come in their order: the point, the folder that holds the repository, the selectors, and a set a name of which names nothing last.
 ///
 /// Scenario: the engine is asked `reach` of `"a.py` with no closing quote and the point `soon`, from `nowhere`, where nothing stands; the same with the point `loaded`; the same from `shop`; and `dependents nothing.py` from `shop`.
 ///
@@ -102,7 +102,7 @@ fn a_question_asked_from_inside_the_repository_reads_its_paths_from_there() {
 /// - the first is refused for its point, `soon`;
 /// - the second for its folder, which names nothing, before its selector is read;
 /// - the third for its selector, at its set;
-/// - the fourth as naming nothing, at its set.
+/// - the fourth as its set's one name, `nothing.py`, naming nothing.
 #[test]
 fn a_question_s_refusals_come_in_their_order() {
     let engine = Building::new(billing());

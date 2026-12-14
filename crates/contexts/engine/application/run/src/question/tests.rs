@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The questions asked of small graphs written out: the witness and its hops, a set that names nothing, the narrowing, the members with how surely, and the words that read nothing (sections 1 to 4 of `docs/spec/questions.md`); a name within a set, and a set empty by its operators, in `named`.
+//! The questions asked of small graphs written out: the witness and its hops, a set a name of which names nothing, the narrowing, the members with how surely, and the words that read nothing (sections 1 to 4 of `docs/spec/questions.md`); a name within a set, and a set empty by its operators, in `named`.
 
 use std::num::NonZeroU32;
 
@@ -236,6 +236,7 @@ fn a_set_that_names_nothing_is_refused_with_the_nearest_files() {
         Err(Unasked::NamesNothing {
             part: Part::To,
             selector: "//shop/prise.py".to_owned(),
+            name: "//shop/prise.py".to_owned(),
             nearest: vec![
                 "//shop/price.py".to_owned(),
                 "//shop/cart.py".to_owned(),
@@ -264,6 +265,7 @@ fn a_set_that_names_nothing_is_refused_with_the_nearest_files() {
         Err(Unasked::NamesNothing {
             part: Part::Asked,
             selector: "//nothing/*.py".to_owned(),
+            name: "//nothing/*.py".to_owned(),
             nearest: Vec::new(),
             posed: Box::new(Posed {
                 asked: "//nothing/*.py".to_owned(),

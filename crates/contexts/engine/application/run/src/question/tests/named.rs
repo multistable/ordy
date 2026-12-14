@@ -10,6 +10,14 @@ use crate::question::{Counted, Members, Part, Question, Read, Unasked, reached};
 /// The set that names nothing on the shop by its operators alone: what imports `tests/test_cart.py`, which nothing does.
 const NO_IMPORTER: &str = "importers(//tests/test_cart.py)";
 
+/// Returns the canonical form of the set of a refusal as a set one of whose names names nothing.
+fn set(unasked: &Unasked) -> Option<&str> {
+    match unasked {
+        Unasked::NamesNothing { selector, .. } => Some(selector),
+        Unasked::Unanswered(_) | Unasked::NoPoint { .. } | Unasked::NoSelector { .. } => None,
+    }
+}
+
 /// Returns the files and the packages that `members` lists, each by its path or its name.
 fn listed(members: &Members) -> (Vec<String>, Vec<String>) {
     let names = |counted: &Counted| counted.first.iter().map(|(name, _)| name.clone()).collect();
@@ -114,16 +122,16 @@ fn a_kind_and_missing_names_are_no_names_and_are_answered() {
     assert_eq!(kept("missing:"), Ok((Vec::new(), Vec::new())));
 }
 
-/// A name within a set that names nothing is refused for its part, the first such name in the order written, and the set is offered again with each name nearest to it in its place.
+/// A name within a set that names nothing is refused for its part, the first such name in the order written, with the set and the name, and the set is offered again with each name nearest to it in its place.
 ///
-/// Scenario: on the shop: `dependents shop/price.py --only 'importers(//shop/prise.py) intersect //shop'`; `reach 'shop/kart.py union ext:httpz'` and `reach 'ext:httpz union shop/kart.py'`; `reach 'reach(//shop/cart.py, avoiding=//shop/prise.py)'`; `reach 'unit:nowhere union //shop'`; and `reach shop/cart.py --avoiding shop/prise.py --only ext:httpz`.
+/// Scenario: on the shop: `dependents shop/price.py --only 'importers(//shop/prise.py) intersect //shop'`; `reach 'ext:httpz union importers(//shop/cart.py)'`; `reach 'reach(//shop/cart.py, avoiding=//shop/prise.py)'`; `reach 'unit:nowhere union //shop'`; and `reach shop/cart.py --avoiding shop/prise.py --only ext:httpz`.
 ///
 /// Expected behavior:
-/// - the first is refused for its set kept, `//shop/prise.py`, offering `importers(//shop/price.py) intersect //shop`, `importers(//shop/cart.py) intersect //shop` and `importers(//shop/tax.py) intersect //shop`;
-/// - the second for its set, `//shop/kart.py`, offering `//shop/cart.py union ext:httpz` first; the third for `ext:httpz`, offering `ext:httpx union //shop/kart.py`;
-/// - the fourth for `//shop/prise.py` within the set that a call avoids, offering `reach(//shop/cart.py, avoiding=//shop/price.py)` first;
-/// - the fifth for `unit:nowhere`, a unit of which no unit holds a file, offering none;
-/// - the sixth for its set to avoid, before its set kept.
+/// - the first is refused for its set kept, `importers(//shop/prise.py) intersect //shop`, and its name `//shop/prise.py`, offering `importers(//shop/price.py) intersect //shop`, `importers(//shop/cart.py) intersect //shop` and `importers(//shop/tax.py) intersect //shop`;
+/// - the second for its package `ext:httpz`, offering `ext:httpx union importers(//shop/cart.py)`;
+/// - the third for `//shop/prise.py` within the set that a call avoids, offering `reach(//shop/cart.py, avoiding=//shop/price.py)` first;
+/// - the fourth for `unit:nowhere`, a unit of which no unit holds a file, offering none;
+/// - the fifth for its set to avoid, before its set kept.
 #[test]
 fn a_name_within_a_set_that_names_nothing_is_refused_and_the_set_offered_with_each_nearest_name() {
     let reach = |question: Question| asked_reached(&question, Direction::Reach);
@@ -134,8 +142,7 @@ fn a_name_within_a_set_that_names_nothing_is_refused_and_the_set_offered_with_ea
         },
         Direction::Dependents,
     );
-    let path_first = reach(asking("shop/kart.py union ext:httpz", None));
-    let package_first = reach(asking("ext:httpz union shop/kart.py", None));
+    let package = reach(asking("ext:httpz union importers(//shop/cart.py)", None));
     let avoided = reach(asking(
         "reach(//shop/cart.py, avoiding=//shop/prise.py)",
         None,
@@ -151,6 +158,10 @@ fn a_name_within_a_set_that_names_nothing_is_refused_and_the_set_offered_with_ea
         named.map(|(part, selector, nearest)| (part, selector, nearest.first().cloned()))
     };
     assert_eq!(
+        within.as_ref().err().and_then(set),
+        Some("importers(//shop/prise.py) intersect //shop")
+    );
+    assert_eq!(
         nothing_named(within),
         Some((
             Part::Only,
@@ -165,19 +176,11 @@ fn a_name_within_a_set_that_names_nothing_is_refused_and_the_set_offered_with_ea
         ))
     );
     assert_eq!(
-        first(nothing_named(path_first)),
-        Some((
-            Part::Asked,
-            "//shop/kart.py".to_owned(),
-            Some("//shop/cart.py union ext:httpz".to_owned())
-        ))
-    );
-    assert_eq!(
-        nothing_named(package_first),
+        nothing_named(package),
         Some((
             Part::Asked,
             "ext:httpz".to_owned(),
-            vec!["ext:httpx union //shop/kart.py".to_owned()]
+            vec!["ext:httpx union importers(//shop/cart.py)".to_owned()]
         ))
     );
     assert_eq!(
@@ -195,6 +198,45 @@ fn a_name_within_a_set_that_names_nothing_is_refused_and_the_set_offered_with_ea
     assert_eq!(
         nothing_named(parts).map(|(part, selector, _)| (part, selector)),
         Some((Part::Avoiding, "//shop/prise.py".to_owned()))
+    );
+}
+
+/// The set offered in place of one a name of which names nothing writes the nearest name at every place that writes that name, and a set in which another name would still name nothing is not offered.
+///
+/// Scenario: on the shop: `reach 'shop/kart.py union importers(shop/kart.py)'`, which writes `//shop/kart.py` twice; `reach 'shop/kart.py union ext:httpz'` and `reach 'ext:httpz union shop/kart.py'`, each of whose two names names nothing.
+///
+/// Expected behavior:
+/// - the first is refused for `//shop/kart.py`, offering `//shop/cart.py union importers(//shop/cart.py)`, `//shop/tax.py union importers(//shop/tax.py)` and `//shop/price.py union importers(//shop/price.py)`;
+/// - the second for `//shop/kart.py` and the third for `ext:httpz`, each offering nothing, since each set in its place would still hold the other name.
+#[test]
+fn an_offer_replaces_the_name_wherever_it_is_written_and_holds_no_name_that_names_nothing() {
+    let reach = |set: &str| nothing_named(asked_reached(&asking(set, None), Direction::Reach));
+
+    let twice = reach("shop/kart.py union importers(shop/kart.py)");
+    let path_first = reach("shop/kart.py union ext:httpz");
+    let package_first = reach("ext:httpz union shop/kart.py");
+
+    assert_eq!(
+        twice,
+        Some((
+            Part::Asked,
+            "//shop/kart.py".to_owned(),
+            [
+                "//shop/cart.py union importers(//shop/cart.py)",
+                "//shop/tax.py union importers(//shop/tax.py)",
+                "//shop/price.py union importers(//shop/price.py)"
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        ))
+    );
+    assert_eq!(
+        path_first,
+        Some((Part::Asked, "//shop/kart.py".to_owned(), Vec::new()))
+    );
+    assert_eq!(
+        package_first,
+        Some((Part::Asked, "ext:httpz".to_owned(), Vec::new()))
     );
 }
 

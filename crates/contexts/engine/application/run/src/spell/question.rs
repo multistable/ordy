@@ -155,10 +155,11 @@ fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
         Unasked::NamesNothing {
             part,
             selector,
+            name,
             nearest,
             posed,
         } => (
-            Refusal::names_nothing(of.part(part), &echo(&selector)),
+            Refusal::names_nothing(of.part(part), &echo(&selector), &echo(&name)),
             nearest,
             Some(*posed),
         ),

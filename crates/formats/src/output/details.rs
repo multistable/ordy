@@ -163,9 +163,10 @@ impl Reason {
                     "option",
                     "Where the set was given, as the command's template writes it.",
                 ),
+                ("selector", "The set's canonical form."),
                 (
-                    "selector",
-                    "The canonical form of the name that names nothing.",
+                    "name",
+                    "The canonical form of the set's name that names nothing: a path, a glob, a unit, or `ext:` and a package's name.",
                 ),
             ],
             Self::NoSuchRevision | Self::ShallowHistory | Self::NoMergeBase => OF_A_NAME,

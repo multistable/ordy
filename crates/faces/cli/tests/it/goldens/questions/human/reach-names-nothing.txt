@@ -10,6 +10,7 @@ error:
   details:
     option: <from>
     selector: //nope.py
+    name: //nope.py
 fix: Name a file or a package of the codebase: the next actions ask the same question of the names nearest to it.
 next_actions:
   -

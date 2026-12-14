@@ -438,7 +438,11 @@ fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
         )),
         Unimpacted::NoTest { selector, nearest } => Refused {
             nearest,
-            ..Refused::alone(Refusal::names_nothing(TEST, &echo(&selector)))
+            ..Refused::alone(Refusal::names_nothing(
+                TEST,
+                &echo(&selector),
+                &echo(&selector),
+            ))
         },
     }
 }

@@ -36,10 +36,11 @@ pub struct Refused {
     pub found: Option<String>,
     /// Where a name of a question's set names nothing: where the name is
     /// one path that is no glob, or one package, the set's canonical form
-    /// with the name replaced by each of the graph's files, or packages,
-    /// nearest to it; where `impact`'s test names none, the paths of the
-    /// tests nearest to it, each from the top; at most three, the nearest
-    /// first; none otherwise.
+    /// with the name replaced, wherever the set writes it, by each of the
+    /// graph's files, or packages, nearest to it, each set none of whose
+    /// names names nothing; where `impact`'s test names none, the paths of
+    /// the tests nearest to it, each from the top; at most three, the
+    /// nearest first; none otherwise.
     pub nearest: Vec<String>,
     /// Where a name of a question's set names nothing, the question as the
     /// program wrote it, which a next action asks again with a set of
