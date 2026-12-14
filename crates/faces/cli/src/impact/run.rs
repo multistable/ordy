@@ -57,10 +57,25 @@ fn pulling(reaching: &Reaching) -> Option<NextAction> {
     )
 }
 
-/// Returns the next actions after the refusal `refused`: the change asked against each branch that the history offers, or of each test of the suite nearest to one at which none stands, or to one that the suite leaves out.
-fn instead(refused: &Refused) -> Vec<NextAction> {
-    let offered = refused.offered.iter();
-    let offered = offered.filter_map(|branch| against(PATH, "Ask about the change", branch));
+/// Returns the words that an action asking the same change again adds for the test that the line asks about, `asked`: `--test` and the test as the program found it, `found`, where it asks about one, and none where it asks about none; nothing where a command line cannot carry them.
+fn tested(asked: Option<&str>, found: Option<&str>) -> Option<String> {
+    match asked {
+        None => Some(String::new()),
+        Some(_) => shell(found?).map(|word| format!(" {TEST} {word}")),
+    }
+}
+
+/// Returns the next actions after the refusal `refused` of a line that asks about the test `asked`, where it asks about one: the change asked against each branch that the history offers, about the same test; or of each test of the suite nearest to one at which none stands, or to one that the suite leaves out.
+fn instead(refused: &Refused, asked: Option<&str>) -> Vec<NextAction> {
+    let tested = tested(asked, refused.test.as_deref());
+    let offered = refused.offered.iter().filter_map(|branch| {
+        let words = tested.as_deref()?;
+        let action = against(PATH, "Ask about the change", branch)?;
+        Some(NextAction::new(
+            format!("{}{words}", action.command),
+            action.description,
+        ))
+    });
     let description = if refused.refusal.known() == Some(Reason::OutsideSuite) {
         "Ask about this test of the suite, among those nearest to the test that it leaves out."
     } else {
@@ -73,11 +88,11 @@ fn instead(refused: &Refused) -> Vec<NextAction> {
     offered.chain(nearest).collect()
 }
 
-/// Returns the tests that `engine` answers that the change that the words of `asking` name can reach, against the base that `--base` names or the remote's default branch, and the chain of the test that `--test` names, as an outcome with `args`, and the next actions: [`first_chain`] and [`pulling`], or those of [`instead`], then the leaf's description and the list of the tree. A next action names no word of the caller's, so one that would have to repeat the line's folder, its `--base` or its `--at` is not offered (8.5 of `docs/spec/output.md`).
+/// Returns the tests that `engine` answers that the change that the words of `asking` name can reach, against the base that `--base` names or the remote's default branch, and the chain of the test that `--test` names, as an outcome with `args`, and the next actions: [`first_chain`] and [`pulling`], or those of [`instead`], then the leaf's description and the list of the tree. A next action asks the same question as the line, with only what it corrects changed (3.5 of `docs/spec/impact.md`): it carries `--test` as the program found the test, is not offered where it would have to repeat a word of the caller's, the line's folder, its `--base`, its `--at` or its `--recording`, since it names none (8.5 of `docs/spec/output.md`), and leaves `--out` out, which changes no answer.
 pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Value>) -> Ran {
     let given = |option: &str| valued(asking.options, option).is_some();
     let standing = here(asking.words) && !given(AT);
-    let alone = standing && !given(BASE);
+    let alone = standing && !given(BASE) && !given(RECORDING);
     let change = asked(asking.words, asking.options);
     let test = valued(asking.options, TEST);
     let out = valued(asking.options, OUT);
@@ -118,7 +133,11 @@ pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Val
                 args: Some(args),
                 refusal: refused.refusal.clone(),
             },
-            if alone { instead(&refused) } else { Vec::new() },
+            if alone {
+                instead(&refused, test)
+            } else {
+                Vec::new()
+            },
         ),
     };
     next.extend([Tree::describing(PATH), Tree::listing()]);
