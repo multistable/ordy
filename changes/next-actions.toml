@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy check", "ordy impact", "ordy why", "ordy reach", "ordy dependents"]
-text = "A next action asks the same question as the line, with only what it corrects changed: it carries the line's `--test` as the test's canonical form, as `//tests/test_app.py`, and `--exit-zero` as it is, and where it would need a folder, `--base`, `--at` or `--recording` that the line gives to ask the same question, it is not offered. A set offered after `names_nothing` writes once an operand that the replacement makes repeat another of its operation, and is offered once."
