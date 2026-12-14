@@ -8,7 +8,7 @@ use crate::question::{
     Chain, Counted, Found, Hop, HopWord, Members, Part, Question, Sure, Unasked,
 };
 
-use super::refused::Refused;
+use super::refused::{Refused, quoting};
 
 /// What a face is handed for a question that is answered: the answer in
 /// the published language, and what its sets name where each is one node,
@@ -148,7 +148,7 @@ fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
             None,
         ),
         Unasked::NoSelector { part, at, why } => (
-            Refusal::invalid_selector(of.part(part), &at.to_string(), &why),
+            Refusal::invalid_selector(of.part(part), &at.to_string(), quoting(&why)),
             Vec::new(),
             None,
         ),

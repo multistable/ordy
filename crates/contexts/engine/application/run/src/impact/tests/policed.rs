@@ -5,6 +5,7 @@ use ports::{MemoryProjects, MemoryRevisions, Revision, Tool, TreePath, Value};
 
 use super::policy::{OWN, asked, entries, projects, table, text};
 use super::{SHOP, owed, these, with};
+use crate::Because;
 use crate::check::Unjudged;
 use crate::check::tests::{FOLDER, commit, engine, engine_of, history, tree};
 use crate::engine::{Asked, Engine};
@@ -15,7 +16,7 @@ fn invalid(why: &str) -> Unimpacted {
     Unimpacted::Configuration(Unjudged::InvalidConfiguration {
         file: "ordy.toml".to_owned(),
         line: None,
-        why: why.to_owned(),
+        why: Because::words(why),
     })
 }
 

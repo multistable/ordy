@@ -191,7 +191,7 @@ const TABLE: [(&str, Code, &[&str]); 31] = [
     (
         "unread_change",
         Code::InvalidInput,
-        &["folder", "files", "count"],
+        &["folder", "files", "count", "truncated"],
     ),
     ("unwritable_output", Code::Generic, &["folder", "why"]),
     (
@@ -269,7 +269,7 @@ fn each_constructor_gives_its_reason_s_code_texts_and_declared_keys() {
             Reason::TwoConfigurations => Refusal::two_configurations("a"),
             Reason::InvalidConfiguration => Refusal::invalid_configuration("a", "b", Some(3)),
             Reason::UnknownKey => Refusal::unknown_key("a", "b", "c", 3),
-            Reason::UnreadChange => Refusal::unread_change("a", "b", "c"),
+            Reason::UnreadChange => Refusal::unread_change("a", &["b".to_owned()], 3),
             Reason::UnwritableOutput => Refusal::unwritable_output("a", "b"),
             Reason::OutsideSuite => Refusal::outside_suite("a", "b", "c"),
         };

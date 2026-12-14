@@ -10,6 +10,7 @@ use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 use super::asked::Asked;
 use super::building::{Building, through};
 use super::contracts::contracts;
+use crate::Because;
 use crate::build;
 use crate::check::{self, Judged, Misdeclared, Unjudged, Wrong};
 use crate::impact;
@@ -105,7 +106,7 @@ where
             return Err(Unjudged::InvalidConfiguration {
                 file: file.clone(),
                 line: None,
-                why,
+                why: Because::of(why),
             });
         }
         let file = configuration.as_ref().map(|it| it.file.as_str());

@@ -253,8 +253,8 @@ pub enum Unjudged {
         /// The line of the file at which it is at fault, from 1; none where
         /// the fault is the file's own, as a link's.
         line: Option<u32>,
-        /// Why, in the reader's words.
-        why: String,
+        /// Why, in the reader's words, which quote the file's texts.
+        why: crate::Because,
     },
     /// The configuration holds a key that its table does not.
     UnknownKey {

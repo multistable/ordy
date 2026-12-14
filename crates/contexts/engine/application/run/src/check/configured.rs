@@ -2,6 +2,8 @@
 //! The configuration of a check, looked for at the top alone: `ordy.toml`, or the table `[tool.ordy]` of the top's `pyproject.toml`, each read as the tree reads a file through its links, with the rules that it declares (section 3 of `docs/spec/check.md`, `docs/spec/documents.md`).
 
 use declarations::{Declarations, Reason, Table as Document};
+
+use crate::Because;
 use ports::{NotThrough, Projects, ReadThrough, Tool, Tree, TreeError, TreePath};
 
 use super::answer::{Configured, Unjudged};
@@ -68,7 +70,7 @@ fn at_top(
     let invalid = |why: String| Unjudged::InvalidConfiguration {
         file: name.to_owned(),
         line: None,
-        why,
+        why: Because::of(why),
     };
     if let Ok(at) = through.files.binary_search_by(|file| file.path.cmp(&path)) {
         let of = through.files.get(at).map(|file| file.bytes_of);
@@ -97,7 +99,7 @@ fn own_at_top(
         return Err(Unjudged::InvalidConfiguration {
             file: OWN.to_owned(),
             line: None,
-            why: format!("`{OWN}` is a folder, not a file"),
+            why: Because::words(format!("`{OWN}` is a folder, not a file")),
         });
     }
     Ok(bytes)
@@ -121,7 +123,7 @@ fn document(
         .map_err(|fault| Unjudged::InvalidConfiguration {
             file: file.to_owned(),
             line: Some(fault.line),
-            why: fault.why,
+            why: Because::of(fault.why),
         })
 }
 
@@ -247,7 +249,7 @@ pub(crate) fn configuration(
     let invalid = |why: String| Unjudged::InvalidConfiguration {
         file: file.to_owned(),
         line: None,
-        why,
+        why: Because::of(why),
     };
     let shaped = match document.entry(impact::KEY) {
         Some(_) => self::document(projects, (file, &bytes), &at).map(|read| read.is_some()),
@@ -268,7 +270,7 @@ pub(crate) fn configuration(
     let declared = declared.map_err(|fault| Unjudged::InvalidConfiguration {
         file: file.to_owned(),
         line: Some(fault.line),
-        why: fault.reason.to_string(),
+        why: Because::of(fault.reason),
     });
     let declarations = match (shaped, declared) {
         (Ok(_), Ok(declarations)) => declarations,
