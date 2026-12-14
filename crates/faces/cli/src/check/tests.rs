@@ -367,3 +367,47 @@ fn a_check_against_a_branch_is_offered_only_where_the_line_names_no_folder_and_n
     assert_eq!(offered(&["check", "--at", "HEAD"]), described);
     assert_eq!(offered(&["check", "pkg"]), described);
 }
+
+/// Each next action that runs `check` again keeps `--exit-zero` where the line gives it, since without it the check would exit otherwise.
+///
+/// Scenario: a stand-in judges the current folder's change against `main`, kept, at a top that holds import-linter's contracts, and refuses it with no base for no default branch, with `origin/main` held; the leaf is asked `check --base main --exit-zero`, `check --exit-zero` and `check --base main`.
+///
+/// Expected behavior:
+/// - the first offers `ordy check --compat --exit-zero`, and the second `ordy check --base origin/main --exit-zero`, each then describing the leaf and listing the tree;
+/// - the third offers `ordy check --compat`.
+#[test]
+fn each_next_action_that_runs_check_again_keeps_exit_zero() {
+    let no_base = Unjudged::Unresolved(Unresolved::NoDefaultBase {
+        folder: ".".to_owned(),
+        remote: "origin".to_owned(),
+        branches: vec!["origin/main".to_owned()],
+    });
+    let contracted = Judged {
+        contracts: true,
+        ..judged("c2", rule(Some(Judging::Kept), (0, 0), (0, 0)))
+    };
+    let engine = InMemory::new()
+        .with_judged(".", (None, Some("main")), Ok(contracted))
+        .with_judged(".", (None, None), Err(no_base));
+    let tree = Tree::new(vec![command(Arc::new(engine))]);
+    let offered = |line: &[&str]| -> Vec<String> {
+        let words: Vec<String> = line.iter().map(|word| (*word).to_owned()).collect();
+        let answered = answer(&tree, &words, None, "1.2.3");
+        let next = answered.output().next_actions();
+        next.iter().map(|next| next.command.clone()).collect()
+    };
+
+    let (leaf, listed) = ("ordy describe check", "ordy describe");
+    assert_eq!(
+        offered(&["check", "--base", "main", "--exit-zero"]),
+        ["ordy check --compat --exit-zero", leaf, listed]
+    );
+    assert_eq!(
+        offered(&["check", "--exit-zero"]),
+        ["ordy check --base origin/main --exit-zero", leaf, listed]
+    );
+    assert_eq!(
+        offered(&["check", "--base", "main"]),
+        ["ordy check --compat", leaf, listed]
+    );
+}

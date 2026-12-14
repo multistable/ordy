@@ -5,7 +5,9 @@ use ::run::Engine;
 use formats::{ExitClass, NextAction, Outcome, PROGRAM, Refusal};
 use serde_json::{Map, Value};
 
-use crate::check::args::{AT, COMPAT, asked, base, compatible, file, here, misread, valued};
+use crate::check::args::{
+    AT, COMPAT, EXIT_ZERO, asked, base, compatible, file, here, misread, valued,
+};
 use crate::check::leaf::PATH;
 use crate::{Asking, Ran, Tree};
 
@@ -56,10 +58,10 @@ pub(crate) fn against(path: &str, what: &str, branch: &str) -> Option<NextAction
     })
 }
 
-/// Returns the next action that checks the contracts in the compatible reading.
-fn compat() -> NextAction {
+/// Returns the next action that checks the contracts in the compatible reading, followed by `kept`, the switches of the line that it keeps.
+fn compat(kept: &str) -> NextAction {
     NextAction::new(
-        format!("{PROGRAM} {PATH} {COMPAT}"),
+        format!("{PROGRAM} {PATH} {COMPAT}{kept}"),
         "Check the repository's import-linter contracts, as import-linter judges them.",
     )
 }
@@ -72,7 +74,7 @@ const fn refused(args: Map<String, Value>, refusal: Refusal) -> Outcome {
     }
 }
 
-/// Returns the check that `engine` answers of the change that the words of `asking` name, in the native reading, against the base that `--base` names or the remote's default branch, or of the contracts in the compatible reading that `--compat` chooses, with the file that `--config` names, as an outcome with `args`, and the next actions: after a native result, the compatible reading where the top holds contracts; after `no_default_base`, a check against each branch that the history offers; then the leaf's description and the list of the tree. A next action names no word of the caller's, so neither is offered where the line names a folder, and no check against a branch where it names `--at`, which the check would leave out to ask another question (8.5 of `docs/spec/output.md`, 3.5 of `docs/spec/impact.md`). An option that the reading chosen does not take is refused first.
+/// Returns the check that `engine` answers of the change that the words of `asking` name, in the native reading, against the base that `--base` names or the remote's default branch, or of the contracts in the compatible reading that `--compat` chooses, with the file that `--config` names, as an outcome with `args`, and the next actions: after a native result, the compatible reading where the top holds contracts; after `no_default_base`, a check against each branch that the history offers; each with `--exit-zero` where the line gives it, without which it would exit otherwise; then the leaf's description and the list of the tree. A next action names no word of the caller's, so neither is offered where the line names a folder, and no check against a branch where it names `--at`, which the check would leave out to ask another question (8.5 of `docs/spec/output.md`, 3.5 of `docs/spec/impact.md`). An option that the reading chosen does not take is refused first.
 pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Value>) -> Ran {
     let mut next = vec![Tree::describing(PATH), Tree::listing()];
     if let Some(refusal) = misread(asking.options) {
@@ -81,6 +83,13 @@ pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Val
     let asked = asked(asking.words, asking.options);
     let here = here(asking.words);
     let at = valued(asking.options, AT).is_some();
+    // An action that ran the check without `--exit-zero` would exit otherwise, and so ask another question.
+    let zero = asking.options.iter().any(|(name, _)| name == EXIT_ZERO);
+    let kept = if zero {
+        format!(" {EXIT_ZERO}")
+    } else {
+        String::new()
+    };
     if compatible(asking.options) {
         let outcome = match ::run::check(engine, &asked, file(asking.options), asking.version) {
             Ok(checked) => Outcome::Result {
@@ -94,7 +103,7 @@ pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Val
     let outcome = match ::run::native(engine, &asked, base(asking.options), asking.version) {
         Ok(native) => {
             if native.contracts && here {
-                next.insert(0, compat());
+                next.insert(0, compat(&kept));
             }
             Outcome::Result {
                 args,
@@ -105,6 +114,9 @@ pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Val
             let offered = refused.offered.iter().filter(|_| here && !at);
             let offered: Vec<NextAction> = offered
                 .filter_map(|branch| against(PATH, "Check the change", branch))
+                .map(|action| {
+                    NextAction::new(format!("{}{kept}", action.command), action.description)
+                })
                 .collect();
             next.splice(0..0, offered);
             self::refused(args, refused.refusal)
