@@ -22,7 +22,7 @@ workspace = true
 # from; the graph, which a build links the codebase into and reads its
 # cycles, missing imports, sets and chains from; the impact, which decides
 # which tests a change owes; the spelling, by which a
-# set that names nothing offers the files nearest to it; and the writer and
+# name that names nothing offers the names nearest to it; and the writer and
 # cursor of numbers and runs of bytes, through which its kept record is
 # written and read.
 [dependencies]

@@ -136,8 +136,9 @@ impl Selector {
     }
 
     /// Returns the path from the codebase's top that the selector is,
-    /// where it is one path that is no glob, and nothing otherwise: what a
-    /// question that names nothing offers the nearest files to.
+    /// where it is one path that is no glob, and nothing otherwise: a name
+    /// of a set that, where it names nothing, a question offers the nearest
+    /// files in place of.
     #[must_use]
     pub fn path(&self) -> Option<&str> {
         match &self.0 {
@@ -176,8 +177,8 @@ impl Selector {
 
     /// Returns the dotted name of the external package that the selector
     /// is, where it is one written `ext:` and its name, and nothing
-    /// otherwise: what a question that names nothing offers the nearest
-    /// packages to.
+    /// otherwise: a name of a set that, where it names nothing, a question
+    /// offers the nearest packages in place of.
     #[must_use]
     pub fn package(&self) -> Option<&str> {
         match &self.0 {

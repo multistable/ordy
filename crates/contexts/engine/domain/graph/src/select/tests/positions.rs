@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The positions of a selector, each with the sign of its place, and whether it names the member in hand (4.4 of `docs/spec/rules.md`, 4.3 of `docs/spec/selector.md`).
+//! The positions of a selector, each with the sign of its place, whether it names the member in hand, and the selector with one atom replaced (4.4 of `docs/spec/rules.md`, 4.3 of `docs/spec/selector.md`, 5.5 of `docs/spec/questions.md`).
 
 use crate::{Kind, Position, Selector, Sign};
 
@@ -106,4 +106,41 @@ fn a_selector_names_a_member_where_it_holds_one_and_an_atom_is_its_own_selector(
             None,
         ]
     );
+}
+
+/// A selector with one atom replaced keeps every other part as it was, wherever the atom stands, and is none where the position is no atom's or what replaces it is no atom.
+///
+/// Scenario: in `reach(//a, avoiding=//b) except importers(units(//c)) except self`, whose positions are a walk, `//a`, `//b`, a walk, `//c` and the member, the atoms at 1, 2 and 4 are replaced by a path or a package; then a walk's position, the member's, a position past the last and an atom's position given a walk to put in its place are asked.
+///
+/// Expected behavior:
+/// - replacing 1 by `//x` gives `reach(//x, avoiding=//b) except importers(units(//c)) except self`;
+/// - replacing 2, inside the set to avoid, by `ext:y` gives `reach(//a, avoiding=ext:y) except importers(units(//c)) except self`;
+/// - replacing 4, inside `units` inside `importers`, by `//x` gives `reach(//a, avoiding=//b) except importers(units(//x)) except self`;
+/// - replacing 0, a walk, 5, the member, or 6, past the last, gives none, and so does replacing 1 by a walk.
+#[test]
+fn a_selector_with_one_atom_replaced_keeps_the_rest_as_it_was() {
+    let selector = read("reach(//a, avoiding=//b) except importers(units(//c)) except self");
+
+    assert_eq!(
+        selector.replaced(1, Position::Path("x")),
+        Some(read(
+            "reach(//x, avoiding=//b) except importers(units(//c)) except self"
+        ))
+    );
+    assert_eq!(
+        selector.replaced(2, Position::External("y")),
+        Some(read(
+            "reach(//a, avoiding=ext:y) except importers(units(//c)) except self"
+        ))
+    );
+    assert_eq!(
+        selector.replaced(4, Position::Path("x")),
+        Some(read(
+            "reach(//a, avoiding=//b) except importers(units(//x)) except self"
+        ))
+    );
+    for at in [0, 5, 6] {
+        assert_eq!(selector.replaced(at, Position::Path("x")), None, "{at}");
+    }
+    assert_eq!(selector.replaced(1, Position::Walk), None);
 }

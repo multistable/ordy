@@ -140,7 +140,11 @@ const TABLE: [(&str, Code, &[&str]); 30] = [
         Code::InvalidInput,
         &["option", "at", "why"],
     ),
-    ("names_nothing", Code::InvalidInput, &["option", "selector"]),
+    (
+        "names_nothing",
+        Code::InvalidInput,
+        &["option", "selector", "name"],
+    ),
     (
         "no_such_revision",
         Code::NotFound,
@@ -248,7 +252,7 @@ fn each_constructor_gives_its_reason_s_code_texts_and_declared_keys() {
             Reason::MissingOption => Refusal::missing_option("a"),
             Reason::InvalidPoint => Refusal::invalid_point("a", "b"),
             Reason::InvalidSelector => Refusal::invalid_selector("a", "b", "c"),
-            Reason::NamesNothing => Refusal::names_nothing("a", "b"),
+            Reason::NamesNothing => Refusal::names_nothing("a", "b", "c"),
             Reason::NoSuchRevision => Refusal::no_such_revision("a", "b", "c"),
             Reason::ShallowHistory => Refusal::shallow_history("a", "b", "c"),
             Reason::MissingObjects => Refusal::missing_objects("a", "b", "c", "d"),
