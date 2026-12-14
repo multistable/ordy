@@ -266,3 +266,73 @@ fn what_an_exhaustive_unit_s_findings_say_to_write_is_what_the_table_takes() {
         "{last_human}"
     );
 }
+
+/// Units that share a name give each of their rules once, judged on no graph, and `same_name` says why: the record carries each rule's id once, the program's own reader takes it, and it is rendered for people.
+///
+/// Scenario: `shop/sales` and `lib/sales` each hold `web` and `domain`. One configuration matches both, `["shop/*", "lib/*"]`, in one `[[units]]` that reads `..`; another matches each in an open `[[units]]` of its own, with the layers `web` over `domain`.
+///
+/// Expected behavior:
+/// - each record is read back, and names each rule once: `sales/publishes` and `sales/reads` of the first, `sales/layers/domain` of the second, each not judged;
+/// - each tells `same_name` of `unit:sales`;
+/// - each `--human` rendering names `same_name`, and is no dump of the record.
+#[test]
+fn units_that_share_a_name_give_each_rule_once() {
+    let tree = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/web/__init__.py", ""),
+        ("shop/sales/domain/__init__.py", ""),
+        ("lib/__init__.py", ""),
+        ("lib/sales/__init__.py", ""),
+        ("lib/sales/web/__init__.py", ""),
+        ("lib/sales/domain/__init__.py", ""),
+    ];
+    let room = Room::changed("declared-same-name", &tree).unwrap();
+    let one = "[[units]]\nmatch = [\"shop/*\", \"lib/*\"]\nreads = [\"..\"]\n";
+    let two = "[[units]]\nmatch = \"shop/*\"\nopen = true\nlayers = [\"web\", \"domain\"]\n\n[[units]]\nmatch = \"lib/*\"\nopen = true\nlayers = [\"web\", \"domain\"]\n";
+    let judged = |configuration: &str| {
+        let record = recorded(&room.under(configuration).unwrap()).unwrap();
+        let human = asked(
+            &room.folder,
+            &room.home,
+            &["check", "--base", "HEAD", "--human"],
+        )
+        .unwrap();
+        (record, String::from_utf8_lossy(&human.stdout).into_owned())
+    };
+
+    let (first, first_human) = judged(one);
+    let (second, second_human) = judged(two);
+
+    let sales = |record: &formats::Record| -> Vec<(String, Verdict)> {
+        let rules = record.rules.items().iter();
+        let rules = rules.filter(|rule| rule.id.starts_with("sales/"));
+        rules.map(|rule| (rule.id.clone(), rule.verdict)).collect()
+    };
+    let same_name = |record: &formats::Record| -> Vec<Option<String>> {
+        let found = record.declarations.iter();
+        let found = found.filter(|found| found.says == "same_name");
+        found.map(|found| found.name.clone()).collect()
+    };
+    assert_eq!(
+        sales(&first),
+        [
+            ("sales/publishes".to_owned(), Verdict::NotJudged),
+            ("sales/reads".to_owned(), Verdict::NotJudged),
+        ]
+    );
+    assert_eq!(
+        sales(&second),
+        [("sales/layers/domain".to_owned(), Verdict::NotJudged)]
+    );
+    assert!(
+        same_name(&first)
+            .iter()
+            .all(|name| name.as_deref() == Some("unit:sales"))
+    );
+    assert!(!same_name(&first).is_empty() && !same_name(&second).is_empty());
+    for rendered in [&first_human, &second_human] {
+        assert!(rendered.contains("same_name at ordy.toml"), "{rendered}");
+        assert!(!rendered.contains("format_version"), "{rendered}");
+    }
+}

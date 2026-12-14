@@ -6,7 +6,8 @@ use serde_json::{Value, json};
 use super::example::{edited, example, planted};
 use super::schema::validator;
 use crate::{
-    Configuration, DeclarationFinding, MATCHES_NOTHING, Place, Record, RecordError, Shown, UNUSED,
+    Configuration, DeclarationFinding, MATCHES_NOTHING, NOT_EXHAUSTIVE, OVERRIDDEN, Place, Record,
+    RecordError, SAME_NAME, Shown, UNITS_NEST, UNUSED,
 };
 
 /// Returns the place at `line` of `ordy.toml`.
@@ -154,11 +155,11 @@ fn each_fault_of_a_declared_rule_is_refused_at_its_field() {
 
 /// What a record says of declared rules holds together (6.9): only a held rule holds its possible breaches, a finding is declared where its rule is, and a finding of the declarations names a rule at its place.
 ///
-/// Scenario: the record of two declared rules is planted with one fault at a time: its second rule, in `report`, says `possible`; its finding is declared at another line than its rule, and nowhere; its finding of the declarations names no rule, then stands above its rule's line, in another file, and, a `matches_nothing`, below its rule's line. And the example record, whose rule no file declares, has its finding declared. Last, the record's `rules` counts a third rule that it does not name, of which its finding of the declarations is; with every rule named, the finding's code is a match, `//shop/*`; and the finding, an `unused`, stands at line 12, below its rule's line 9.
+/// Scenario: the record of two declared rules is planted with one fault at a time: its second rule, in `report`, says `possible`; its finding is declared at another line than its rule, and nowhere; its finding of the declarations names no rule, then stands above its rule's line, in another file, and, as a `matches_nothing`, a `units_nest`, a `not_exhaustive` and a `same_name`, below its rule's line. And the example record, whose rule no file declares, has its finding declared. Last, the record's `rules` counts a third rule that it does not name, of which its finding of the declarations is; with every rule named, the finding's code is a match, `//shop/*`; and the finding, an `unused`, an `overridden` or a later word, stands at line 12, below its rule's line 9.
 ///
 /// Expected behavior:
 /// - each is refused for 6.9, naming the rule;
-/// - an `unused` below its rule's line, at the line of the entry that it is about, is read;
+/// - an `unused` or an `overridden` below its rule's line, at the line of the entry that it is about, is read, and so is a word that the reader does not know;
 /// - the record whose `rules` counts a rule that it does not name is read, since that rule is declared where its findings say;
 /// - so is the record whose finding of the declarations is of a `[[units]]`, its code the table's match, `//shop/*`, which no rule's id can be, though `rules` names every rule.
 #[test]
@@ -185,6 +186,9 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
         faulty(|record| record.declarations[0].declared = place(2)),
         faulty(|record| "other.toml".clone_into(&mut record.declarations[0].declared.file)),
         faulty(|record| record.declarations[0].declared = place(12)),
+        faulty(|record| below_as(record, UNITS_NEST)),
+        faulty(|record| below_as(record, NOT_EXHAUSTIVE)),
+        faulty(|record| below_as(record, SAME_NAME)),
     ];
     let undeclared = planted(|value| {
         value["findings"]["findings"][0]["declared"] = json!({ "file": "ordy.toml", "line": 3 });
@@ -195,8 +199,11 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
     let mut of_units = declared();
     "//shop/*".clone_into(&mut of_units.declarations[0].code);
     let mut below = declared();
-    below.declarations[0].declared = place(12);
-    UNUSED.clone_into(&mut below.declarations[0].says);
+    below_as(&mut below, UNUSED);
+    let mut overridden = declared();
+    below_as(&mut overridden, OVERRIDDEN);
+    let mut unknown = declared();
+    below_as(&mut unknown, "a_later_word");
 
     let named = |name: &str| ("6.9", name.to_owned());
     assert_eq!(
@@ -206,6 +213,9 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
             named("billing/ledger-stays-pure"),
             named("billing/ledger-stays-pure"),
             named("gone"),
+            named("billing/no-cycles"),
+            named("billing/no-cycles"),
+            named("billing/no-cycles"),
             named("billing/no-cycles"),
             named("billing/no-cycles"),
             named("billing/no-cycles"),
@@ -221,4 +231,18 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
     assert_eq!(Record::read(&unnamed.value().to_string()), Ok(unnamed));
     assert_eq!(Record::read(&of_units.value().to_string()), Ok(of_units));
     assert_eq!(Record::read(&below.value().to_string()), Ok(below));
+    assert_eq!(
+        Record::read(&overridden.value().to_string()),
+        Ok(overridden)
+    );
+    assert_eq!(Record::read(&unknown.value().to_string()), Ok(unknown));
+}
+
+/// Makes the first finding of the declarations of `record` say `says`, at
+/// line 12, below its rule's line 9.
+fn below_as(record: &mut Record, says: &str) {
+    if let Some(found) = record.declarations.first_mut() {
+        found.declared = place(12);
+        says.clone_into(&mut found.says);
+    }
 }

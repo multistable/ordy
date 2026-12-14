@@ -142,6 +142,9 @@ fn naming_nothing(code: &str, of: Of, pattern: &str) -> Told {
         Of::Match => {
             "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take it out of `match`."
         }
+        Of::MatchAlone => {
+            "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take the `[[units]]` out, since its `match` holds this path alone."
+        }
         Of::Layer => {
             "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take it out of `layers`."
         }
@@ -154,6 +157,9 @@ fn naming_nothing(code: &str, of: Of, pattern: &str) -> Told {
         Of::To => {
             "Name a folder, or `unit:` and a unit's name, never a file, or take it out of the `to`."
         }
+        Of::ToAlone => {
+            "Name a folder, or `unit:` and a unit's name, never a file, or take its entry out of `publishes`, since its `to` holds this text alone, and `publishes` too where that leaves it empty."
+        }
         Of::Except => {
             "Name a child as `layers` names it, a folder by its name and a module without `.py`, or take it out of `exhaustive.except`."
         }
@@ -164,7 +170,7 @@ fn naming_nothing(code: &str, of: Of, pattern: &str) -> Told {
                 "`{pattern}`, of the `exhaustive.except` of `{code}`, names no child of a unit."
             )
         }
-        Of::Match | Of::Layer | Of::Level | Of::Text | Of::To => {
+        Of::Match | Of::MatchAlone | Of::Layer | Of::Level | Of::Text | Of::To | Of::ToAlone => {
             format!("`{pattern}`, declared of `{code}`, names nothing of the codebase.")
         }
     };

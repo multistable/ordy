@@ -14,8 +14,8 @@ const TREE: [(&str, &str); 5] = [
     ("shop/util.py", "x = 1\n"),
 ];
 
-/// The fix of a `match` that names nothing.
-const MATCH_FIX: &str = "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take it out of `match`.";
+/// The fix of a `match` of one path that names nothing.
+const MATCH_FIX: &str = "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take the `[[units]]` out, since its `match` holds this path alone.";
 
 /// The fix of a layer that names nothing.
 const LAYERS_FIX: &str = "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take it out of `layers`.";
@@ -236,8 +236,7 @@ fn a_to_is_told_to_name_a_folder_or_a_unit() {
     let wrong = told(&room, &published("../util")).unwrap();
     let right = told(&room, &published("unit:util")).unwrap();
 
-    let fix =
-        "Name a folder, or `unit:` and a unit's name, never a file, or take it out of the `to`.";
+    let fix = "Name a folder, or `unit:` and a unit's name, never a file, or take its entry out of `publishes`, since its `to` holds this text alone, and `publishes` too where that leaves it empty.";
     let nothing = wrong
         .0
         .iter()
@@ -288,4 +287,53 @@ fn a_reads_or_publishes_text_is_told_at_its_line() {
             ("sales/publishes", "//shop/*/api", 9),
         ]
     );
+}
+
+/// What a finding of a `match` or a `to` says to take out leaves the key with a text, so that following it is read: a path of a `match` of two, or a text of a `to` of two, is taken out of its key, and the one text of either takes its table or its entry out.
+///
+/// Scenario: open units of `shop/*`; first `match` holds `shop/util.py` and `shop/sales`; then `shop/sales` alone, as its fix says; then `match` holds `shop/util.py` alone, and the configuration is left with no `[[units]]`, as its fix says. Then `shop/*` publishes `domain.py` to `../util` and `../sales`, and then to `../sales`; and to `../util` alone, and then publishes nothing.
+///
+/// Expected behavior:
+/// - a path of two and a text of two are told to be taken out of their key, and one alone to take out its table or its entry, and `publishes` where that leaves it empty;
+/// - each configuration that follows a fix gives no finding, and the check exits `0`.
+#[test]
+fn taking_out_what_a_fix_says_leaves_a_configuration_that_is_read() {
+    let room = Room::changed("spelled-taken", &TREE).unwrap();
+    let matched = |paths: &str| format!("[[units]]\nmatch = [{paths}]\nopen = true\n");
+    let published = |to: &str| {
+        format!(
+            "[[units]]\nmatch = \"shop/*\"\nopen = true\npublishes = [{{ path = \"domain.py\", to = [{to}] }}]\n"
+        )
+    };
+    let fix = |told: &Told| {
+        told.0
+            .first()
+            .map_or_else(String::new, |(_, _, fix)| fix.clone())
+    };
+
+    let of_two = told(&room, &matched("\"shop/util.py\", \"shop/sales\"")).unwrap();
+    let one_left = told(&room, &matched("\"shop/sales\"")).unwrap();
+    let alone = told(&room, &matched("\"shop/util.py\"")).unwrap();
+    let none_left = told(&room, "").unwrap();
+    let to_of_two = told(&room, &published("\"../util\", \"../sales\"")).unwrap();
+    let to_left = told(&room, &published("\"../sales\"")).unwrap();
+    let to_alone = told(&room, &published("\"../util\"")).unwrap();
+    let entry_out = told(&room, "[[units]]\nmatch = \"shop/*\"\nopen = true\n").unwrap();
+
+    assert!(
+        fix(&of_two).ends_with("or take it out of `match`."),
+        "{of_two:?}"
+    );
+    assert_eq!(fix(&alone), MATCH_FIX);
+    assert!(
+        fix(&to_of_two).ends_with("or take it out of the `to`."),
+        "{to_of_two:?}"
+    );
+    assert!(
+        fix(&to_alone).ends_with("and `publishes` too where that leaves it empty."),
+        "{to_alone:?}"
+    );
+    for followed in [one_left, none_left, to_left, entry_out] {
+        assert_eq!(followed, (Vec::new(), Some(0)));
+    }
 }

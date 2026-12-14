@@ -44,6 +44,11 @@ pub(crate) fn matched(
     found: &mut Vec<Found>,
 ) -> Vec<(String, Vec<String>)> {
     let mut matched: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let of = if units.matched.len() == 1 {
+        Of::MatchAlone
+    } else {
+        Of::Match
+    };
     for glob in &units.matched {
         let mut any = false;
         if glob.contains('*') {
@@ -70,7 +75,7 @@ pub(crate) fn matched(
         if !any {
             found.push(Found::of(
                 units,
-                Says::MatchesNothing(Of::Match, Selector::written_path(glob)),
+                Says::MatchesNothing(of, Selector::written_path(glob)),
             ));
         }
     }
@@ -241,7 +246,14 @@ impl Unmatched<'_> {
         if !self.matched.is_empty() {
             let entries = units.publishes_to.iter();
             let path = entries.clone().map(|entry| (Of::Text, &entry.path));
-            let to = entries.flat_map(|entry| entry.to.iter().map(|text| (Of::To, text)));
+            let to = entries.flat_map(|entry| {
+                let of = if entry.to.len() == 1 {
+                    Of::ToAlone
+                } else {
+                    Of::To
+                };
+                entry.to.iter().map(move |text| (of, text))
+            });
             let texts = units.reads.iter().chain(&units.publishes);
             for (of, text) in texts.map(|text| (Of::Text, text)).chain(path).chain(to) {
                 let any_file = self.matched.iter().any(|(home, _)| {

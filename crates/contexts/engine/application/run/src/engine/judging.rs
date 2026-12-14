@@ -137,9 +137,10 @@ where
         let graphs: Vec<(Graph<'_, Base>, &check::Moves)> =
             base_graphs.into_iter().zip(&moved).collect();
         let outside = (said.installers.as_slice(), linked.ignored.as_slice());
+        let refused = once_each(&made.refused);
         let ruling = (
             (rules.as_slice(), made.rules.as_slice()),
-            made.refused.as_slice(),
+            refused.as_slice(),
             findings(&head, &made, &weighed),
         );
         let checked = check::ruled_with(&head, &graphs, ruling, outside);
@@ -214,6 +215,27 @@ fn misdeclared(found: &Found) -> Misdeclared {
             } => Wrong::Overridden((key(grant), echoed.clone()), to.clone(), by.clone()),
         },
     }
+}
+
+/// Returns `refused`, the rules judged on no graph with why, each id once:
+/// units that share a name make each of their rules alike, and the record
+/// carries a rule's id once (6.1 of `docs/spec/record.md`). Of those of one
+/// id, the first by mode, words and place is kept, whatever the order of
+/// the `[[units]]`.
+fn once_each(refused: &[(rules::Declaration, String)]) -> Vec<(rules::Declaration, String)> {
+    let mut kept: Vec<(rules::Declaration, String)> = refused.to_vec();
+    let key = |(declared, _): &(rules::Declaration, String)| {
+        (
+            declared.rule.id.clone(),
+            declared.mode,
+            declared.why.clone(),
+            declared.fix.clone(),
+            declared.place.clone(),
+        )
+    };
+    kept.sort_by_key(key);
+    kept.dedup_by(|one, other| one.0.rule.id == other.0.rule.id);
+    kept
 }
 
 /// Returns the findings of the declarations that `made`, what they make

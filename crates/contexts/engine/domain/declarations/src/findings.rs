@@ -49,6 +49,8 @@ pub enum Of {
     /// `match`: a folder or a module from the top, a package by its folder
     /// and a module without `.py`.
     Match,
+    /// A `match` of one path, which the table cannot hold without.
+    MatchAlone,
     /// `layers`: a folder or a module inside the unit, a package by its
     /// folder and a module without `.py`.
     Layer,
@@ -58,6 +60,8 @@ pub enum Of {
     Text,
     /// A `to`: a folder, or `unit:` and a unit's name, never a file.
     To,
+    /// A `to` of one text, which its entry cannot hold without.
+    ToAlone,
     /// `exhaustive.except`: a child of a unit, as `layers` names it.
     Except,
 }
