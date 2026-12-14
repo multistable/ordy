@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Followed, Point, Selector};
-use rules::{Declaration, Forbids, Form, Grain, Place, Rule, Subject, Universe};
+use rules::{Declaration, Forbids, Form, Grain, Grant, Place, Rule, Subject, Universe};
 
 use crate::places::{Unmatched, candidates, children, matched, names_any, units_of_match};
 use crate::read::Declarations;
@@ -35,6 +35,17 @@ pub enum Says {
     NotExhaustive(String),
     /// Two units of one name.
     SameName,
+    /// An entry of `publishes` with a `to` through which no file names
+    /// another: its path, as written.
+    Unused(String),
+    /// A grant whose every pair another rule forbids: the entry, and that
+    /// rule's id.
+    Overridden {
+        /// The entry.
+        grant: Grants,
+        /// The id of the rule that forbids its pairs.
+        by: String,
+    },
 }
 
 /// A finding of the declarations about units: what it is about, by a
@@ -47,6 +58,40 @@ pub struct Found {
     pub code: String,
     /// What it says.
     pub says: Says,
+}
+
+/// An entry of a `[[units]]` that grants, as written: of its `reads`, of
+/// its `publishes`, or a path that its `publishes` gives a `to`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Grants {
+    /// A text of `reads`.
+    Reads(String),
+    /// A text of `publishes`.
+    Publishes(String),
+    /// The path of an entry of `publishes` with a `to`.
+    PublishesTo(String),
+}
+
+/// A grant that a `[[units]]` makes for one of its units: an entry, the
+/// closure rule that it takes pairs out of, and those pairs, each a source
+/// file of `from` that may name a source file of `to` (13.4, 13.5 and
+/// 13.12 of `docs/spec/rules.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Granted {
+    /// Where the `[[units]]` is declared.
+    pub place: Place,
+    /// The match, as a finding of its declaration names it.
+    pub code: String,
+    /// The entry.
+    pub entry: Grants,
+    /// The unit, by its name.
+    pub unit: String,
+    /// The id of the rule that the entry takes pairs out of.
+    pub rule: String,
+    /// The files that may name.
+    pub from: Selector,
+    /// The files that they may name.
+    pub to: Selector,
 }
 
 /// What declarations make on a head.
@@ -62,6 +107,9 @@ pub struct Resolved {
     pub refused: Vec<(Declaration, String)>,
     /// The findings of the declarations, in the order of their places.
     pub found: Vec<Found>,
+    /// The grants of the units whose rules are judged, by their places,
+    /// entries and units.
+    pub grants: Vec<Granted>,
 }
 
 /// Why a rule of a unit whose name another unit has is judged on no graph.
@@ -115,12 +163,17 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
         }
         let mine = by_declaration.get(at).cloned().unwrap_or_default();
         let named = (&mine, &every);
-        for rule in structural(units, unit, named, (&places, paths), &mut found) {
+        let mut grants = Vec::new();
+        let raised = (&mut found, &mut grants);
+        for rule in structural(units, unit, named, (&places, paths), raised) {
             if tangled {
                 resolved.refused.push((rule, SAME_NAME.to_owned()));
             } else {
                 resolved.rules.push(rule);
             }
+        }
+        if !tangled {
+            resolved.grants.extend(grants);
         }
     }
     let mut units: Vec<Unit> = made
@@ -139,6 +192,10 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
     found.sort();
     found.dedup();
     resolved.found = found;
+    resolved.grants.sort_by(|one, other| {
+        let key = |grant: &Granted| (grant.place.line, grant.entry.clone(), grant.unit.clone());
+        key(one).cmp(&key(other))
+    });
     resolved
 }
 
@@ -169,7 +226,7 @@ fn structural(
     unit: &Unit,
     (mine, every): (&BTreeSet<&str>, &BTreeSet<&str>),
     (places, paths): (&BTreeMap<String, Vec<usize>>, &[&str]),
-    found: &mut Vec<Found>,
+    (found, grants): (&mut Vec<Found>, &mut Vec<Granted>),
 ) -> Vec<Declaration> {
     let declared = |id: String,
                     form: Form,
@@ -218,7 +275,9 @@ fn structural(
     }
     if !units.open {
         let names_any = |selector: &Selector| names_any(selector, places, paths);
-        rules.extend(closure(units, unit, &names_any, &declared));
+        let (closed, granted) = closure(units, unit, &names_any, &declared);
+        rules.extend(closed);
+        grants.extend(granted);
     }
     if let Some(except) = &units.exhaustive {
         found.extend(not_exhaustive(units, unit, except, places));
@@ -330,6 +389,7 @@ fn ordered(levels: &[Level], names: &[Vec<String>]) -> Vec<(Form, String)> {
                 to,
                 forbids: Forbids::Reaching,
                 avoiding,
+                granted: Vec::new(),
             };
             forms.push((form, member.clone()));
         }
@@ -337,93 +397,182 @@ fn ordered(levels: &[Level], names: &[Vec<String>]) -> Vec<(Form, String)> {
     forms
 }
 
+/// Returns `set` less each of `granted`; none where the text so written is
+/// no selector.
+fn outside(set: &Selector, granted: &[&Selector]) -> Option<Selector> {
+    let text = granted.iter().fold(format!("({set})"), |text, grant| {
+        text + " except (" + &grant.to_string() + ")"
+    });
+    read(&text, "")
+}
+
+/// Returns the source files of `set` outside `own`.
+fn sources_outside(set: &Selector, own: &Selector) -> Option<Selector> {
+    let outside = outside(set, &[own])?;
+    read(&format!("({outside}) intersect kind:source"), "")
+}
+
+/// What the entries of a unit's `reads` and `publishes` grant: the sets of
+/// its `reads` and of its `publishes`, the grants of its rule of
+/// `publishes`, one for each entry with a `to`, and the grant of each entry.
+struct Entries {
+    /// The sets of `reads` that name a file.
+    reads: Vec<Selector>,
+    /// The sets of `publishes` that name a file.
+    publishes: Vec<Selector>,
+    /// The grants of the entries with a `to`.
+    granted: Vec<Grant>,
+    /// The grant of each entry.
+    grants: Vec<Granted>,
+}
+
+/// Returns what the entries of `unit`, which `units` declares, grant, each
+/// read from the unit's folder where it names a file, as `names_any` says:
+/// its own files being `files`, of the unit `own`, and the source files
+/// outside it `everyone` (13.4, 13.5, 13.12 of `docs/spec/rules.md`).
+fn entries(
+    units: &Units,
+    unit: &Unit,
+    names_any: &impl Fn(&Selector) -> bool,
+    (own, files, everyone): (&Selector, &Selector, Option<&Selector>),
+) -> Entries {
+    let mut made = Entries {
+        reads: Vec::new(),
+        publishes: Vec::new(),
+        granted: Vec::new(),
+        grants: Vec::new(),
+    };
+    let mut grant = |entry: Grants, rule: &str, from: Option<Selector>, to: Selector| {
+        if let Some(from) = from {
+            made.grants.push(Granted {
+                place: units.place.clone(),
+                code: units.matched.join(", "),
+                entry,
+                unit: unit.name.clone(),
+                rule: format!("{}/{rule}", unit.name),
+                from,
+                to,
+            });
+        }
+    };
+    let read_here = |text: &String| read(text, &unit.path).filter(names_any);
+    let mut reads = Vec::new();
+    for text in &units.reads {
+        if let Some(set) = read_here(text) {
+            if let Some(to) = sources_outside(&set, own) {
+                grant(
+                    Grants::Reads(text.clone()),
+                    "reads",
+                    Some(files.clone()),
+                    to,
+                );
+            }
+            reads.push(set);
+        }
+    }
+    let mut publishes = Vec::new();
+    for text in &units.publishes {
+        if let Some(set) = read_here(text).map(|set| skipping(set, names_any)) {
+            let from = everyone.cloned();
+            grant(
+                Grants::Publishes(text.clone()),
+                "publishes",
+                from,
+                set.clone(),
+            );
+            publishes.push(set);
+        }
+    }
+    let mut granted = Vec::new();
+    for entry in &units.publishes_to {
+        let path = read_here(&entry.path).map(|set| skipping(set, names_any));
+        let to = entry.to.iter().filter_map(read_here).reduce(Selector::or);
+        if let (Some(path), Some(to)) = (path, to) {
+            let from = sources_outside(&to, own);
+            grant(
+                Grants::PublishesTo(entry.path.clone()),
+                "publishes",
+                from,
+                path.clone(),
+            );
+            granted.push(Grant { path, to });
+        }
+    }
+    made.reads = reads;
+    made.publishes = publishes;
+    made.granted = granted;
+    made
+}
+
 /// Returns the two rules that close `unit`, which `units` declares: what
 /// it names outside it, but what its `reads` name, and what outsiders name
 /// of it, but what its `publishes` name, a glob of which names no path
-/// whose last part opens with `_` (13.4, 13.5 of `docs/spec/rules.md`).
+/// whose last part opens with `_`, and what an entry with `to` names for
+/// the files of its `to` (13.4, 13.5 of `docs/spec/rules.md`); and the
+/// grants of each entry, each the pairs that it takes out of its rule
+/// (13.12).
 fn closure(
     units: &Units,
     unit: &Unit,
     names_any: &impl Fn(&Selector) -> bool,
     declared: &impl Fn(String, Form, Followed, (&Option<String>, &Option<String>)) -> Declaration,
-) -> Vec<Declaration> {
-    let Some(own) = units_of([&unit.name]) else {
-        return Vec::new();
+) -> (Vec<Declaration>, Vec<Granted>) {
+    let (Some(own), Some(sources)) = (units_of([&unit.name]), read("kind:source", "")) else {
+        return (Vec::new(), Vec::new());
     };
-    let Some(sources) = read("kind:source", "") else {
-        return Vec::new();
+    let files = files_of(&unit.name).unwrap_or_else(|| own.clone());
+    let everyone = outside(&sources, &[&own]);
+    let made = entries(units, unit, names_any, (&own, &files, everyone.as_ref()));
+    let forbid = |set, to, granted| Form::Forbid {
+        subject: Subject {
+            set,
+            grain: Grain::Files,
+        },
+        to,
+        forbids: Forbids::Naming,
+        avoiding: None,
+        granted,
     };
-    let outside = |set: Selector, granted: &[Selector]| {
-        let text = granted.iter().fold(format!("({set})"), |text, grant| {
-            text + " except (" + &grant.to_string() + ")"
-        });
-        read(&text, "")
-    };
-    let reads: Vec<Selector> = units
-        .reads
-        .iter()
-        .filter_map(|text| read(text, &unit.path))
-        .filter(names_any)
-        .collect();
-    let publishes: Vec<Selector> = units
-        .publishes
-        .iter()
-        .filter_map(|text| read(text, &unit.path))
-        .filter(names_any)
-        .map(|selector| {
-            let skipped = selector.glob().and_then(|glob| {
-                let (folder, last) = glob.rsplit_once('/').unwrap_or(("", glob));
-                let skipped = if folder.is_empty() {
-                    format!("_{last}")
-                } else {
-                    format!("{folder}/_{last}")
-                };
-                let underscored = read(&format!("//{skipped}"), "").filter(names_any)?;
-                last.starts_with('*')
-                    .then(|| read(&format!("({selector}) except ({underscored})"), ""))
-                    .flatten()
-            });
-            skipped.unwrap_or(selector)
-        })
-        .collect();
-    let everyone = outside(sources, std::slice::from_ref(&own));
     let mut rules = Vec::new();
+    let reads: Vec<&Selector> = made.reads.iter().collect();
     if let Some(to) = everyone
         .as_ref()
-        .and_then(|everyone| outside(everyone.clone(), &reads))
+        .and_then(|everyone| outside(everyone, &reads))
     {
-        let form = Form::Forbid {
-            subject: Subject {
-                set: files_of(&unit.name).unwrap_or_else(|| own.clone()),
-                grain: Grain::Files,
-            },
-            to,
-            forbids: Forbids::Naming,
-            avoiding: None,
-        };
         rules.push(declared(
             format!("{}/reads", unit.name),
-            form,
+            forbid(files, to, Vec::new()),
             Followed::naming(Point::Mentioned, &units.mechanisms.reads),
             (&units.why.reads, &units.fix.reads),
         ));
     }
-    if let (Some(from), Some(to)) = (everyone, outside(own, &publishes)) {
-        let form = Form::Forbid {
-            subject: Subject {
-                set: from,
-                grain: Grain::Files,
-            },
-            to,
-            forbids: Forbids::Naming,
-            avoiding: None,
-        };
+    let publishes: Vec<&Selector> = made.publishes.iter().collect();
+    if let (Some(from), Some(to)) = (everyone, outside(&own, &publishes)) {
         rules.push(declared(
             format!("{}/publishes", unit.name),
-            form,
+            forbid(from, to, made.granted),
             Followed::naming(Point::Mentioned, &units.mechanisms.publishes),
             (&units.why.publishes, &units.fix.publishes),
         ));
     }
-    rules
+    (rules, made.grants)
+}
+
+/// Returns `selector`, a path of `publishes`, less the modules whose name
+/// opens with `_` where it is a glob whose last part opens with `*` (13.5
+/// of `docs/spec/rules.md`), of those that `names_any` says are named.
+fn skipping(selector: Selector, names_any: &impl Fn(&Selector) -> bool) -> Selector {
+    let skipped = selector.glob().and_then(|glob| {
+        let (folder, last) = glob.rsplit_once('/').unwrap_or(("", glob));
+        let skipped = if folder.is_empty() {
+            format!("_{last}")
+        } else {
+            format!("{folder}/_{last}")
+        };
+        let underscored = read(&format!("//{skipped}"), "").filter(names_any)?;
+        last.starts_with('*')
+            .then(|| read(&format!("({selector}) except ({underscored})"), ""))
+            .flatten()
+    });
+    skipped.unwrap_or(selector)
 }

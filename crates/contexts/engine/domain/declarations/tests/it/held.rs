@@ -7,7 +7,7 @@ use model::laws::{Mix, Model, Random, document, graph as drawn_graph, misdeclare
 use model::rules as given;
 use ordy_declarations::{Declarations, Entry, Reason, Table, Value, read};
 use rules::{
-    Declaration, Forbids, Form, Grain, Mode, Named, Place, Rule, Subject, Universe, defaults,
+    Declaration, Forbids, Form, Grain, Grant, Mode, Named, Place, Rule, Subject, Universe, defaults,
 };
 
 mod units;
@@ -49,7 +49,7 @@ fn value(given: &drawn::Value) -> Value {
 }
 
 /// Returns the selector of the model's `set`, read from its canonical text; none where no text writes it.
-fn selector(set: &model::Selector) -> Option<Selector> {
+pub(super) fn selector(set: &model::Selector) -> Option<Selector> {
     Selector::read(&model::selector::canonical(set)?, "").ok()
 }
 
@@ -67,6 +67,15 @@ fn plain(plain: &given::Plain) -> model::Selector {
         given::Plain::Units(of) => Set::Units(part(of)),
         given::Plain::Files(of) => Set::Files(part(of)),
     }
+}
+
+/// Returns the model's `grant` as the engine holds it; none where a set of
+/// it is one that no configuration writes.
+fn grant(grant: &given::Grant) -> Option<Grant> {
+    Some(Grant {
+        path: selector(&grant.path)?,
+        to: selector(&grant.to)?,
+    })
 }
 
 /// Returns the rule that the model's `declared` declares in `ordy.toml`; none where it is of a form, or holds a set, that no configuration declares.
@@ -87,6 +96,7 @@ pub(super) fn declaration(declared: &drawn::Declaration) -> Option<Declaration> 
             to,
             forbids,
             avoiding,
+            granted,
         } => Form::Forbid {
             subject: files(subject)?,
             to: selector(to)?,
@@ -98,6 +108,7 @@ pub(super) fn declaration(declared: &drawn::Declaration) -> Option<Declaration> 
                 Some(set) => Some(selector(set)?),
                 None => None,
             },
+            granted: granted.iter().map(grant).collect::<Option<_>>()?,
         },
         given::Form::Acyclic { subject, avoiding } => Form::Acyclic {
             subject: files(subject)?,
@@ -164,6 +175,7 @@ pub(super) const fn wrong(reason: &Reason) -> drawn::Wrong {
         Reason::Match { .. } => drawn::Wrong::Match,
         Reason::Name { .. } => drawn::Wrong::Name,
         Reason::Layer { .. } => drawn::Wrong::Layer,
+        Reason::Consumer { .. } => drawn::Wrong::Consumer,
     }
 }
 

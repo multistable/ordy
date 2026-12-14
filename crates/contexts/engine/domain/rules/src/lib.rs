@@ -76,6 +76,7 @@
 //!         to: Selector::read("//billing/client.py", "")?,
 //!         forbids: Forbids::Reaching,
 //!         avoiding: None,
+//!         granted: Vec::new(),
 //!     },
 //!     followed: Followed::up_to(Point::Mentioned),
 //!     universe: Universe::Sources,
@@ -109,7 +110,7 @@ pub use declared::{Declared, Unmatched, declared};
 pub use defaults::{AT_AN_IGNORED_PATH, NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT, defaults};
 pub use finding::{Finding, Span, finding, findings};
 pub use judge::{OnUnits, judge, judge_all, judge_all_without, on_units, universe_files};
-pub use rule::{Forbids, Form, Grain, Misplaced, Named, Rule, Subject, Universe};
+pub use rule::{Forbids, Form, Grain, Grant, Misplaced, Named, Rule, Subject, Universe};
 pub use sign::{Holds, holds};
 pub use undecided::{Undecided, undecided};
 pub use verdict::{Judgment, Verdict};

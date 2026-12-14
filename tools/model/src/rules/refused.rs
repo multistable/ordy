@@ -56,6 +56,7 @@ impl Rule {
                 to,
                 forbids,
                 avoiding,
+                ..
             } => {
                 let reaching = matches!(forbids, Forbids::Reaching).then_some(to);
                 (Some(&subject.set), reaching, avoiding.as_ref(), None)

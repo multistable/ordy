@@ -163,7 +163,9 @@ pub(super) fn matched(
     }
     let code = units.matched.join(", ");
     if !paths.is_empty() {
-        for text in units.reads.iter().chain(&units.publishes) {
+        let to = units.publishes_to.iter();
+        let to = to.flat_map(|(path, to)| std::iter::once(path).chain(to));
+        for text in units.reads.iter().chain(&units.publishes).chain(to) {
             let any = paths.keys().any(|path| {
                 selector::read(text, path)
                     .is_ok_and(|set| names_any(&set, &head.places, head.paths))

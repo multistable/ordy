@@ -49,6 +49,7 @@ fn forbid(subject: &[&str], to: Selector, forbids: Forbids) -> Rule {
         to,
         forbids,
         avoiding: None,
+        granted: Vec::new(),
     })
 }
 

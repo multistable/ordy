@@ -30,6 +30,9 @@ pub enum Keyed {
     Layers,
     /// A level of the `levels` of a `[[units]]`, where it is a table.
     Levels,
+    /// An entry of the `publishes` of a `[[units]]`, where it is a table:
+    /// a path published to the units or folders of its `to` alone.
+    Publishes,
 }
 
 /// The keys of a unit's `why` and `fix`, one for each of its structural
@@ -98,6 +101,7 @@ impl Keyed {
             Self::Why | Self::Fix => WORDS,
             Self::Exhaustive => &["except"],
             Self::Layers | Self::Levels => &["open"],
+            Self::Publishes => &["path", "to"],
         }
     }
 
@@ -110,6 +114,7 @@ impl Keyed {
             Self::Units => &["match"],
             Self::Exhaustive => &["except"],
             Self::Layers | Self::Levels => &["open"],
+            Self::Publishes => &["path", "to"],
         }
     }
 
@@ -127,6 +132,7 @@ impl Keyed {
             Self::Exhaustive => "a unit's `exhaustive`",
             Self::Layers => "a level of a unit's `layers`",
             Self::Levels => "a level of a unit's `levels`",
+            Self::Publishes => "an entry of a unit's `publishes`",
         }
     }
 
@@ -150,6 +156,7 @@ impl Keyed {
             Self::Exhaustive => format!("units[{place}].exhaustive.{key}"),
             Self::Layers => format!("units[{place}].layers.{key}"),
             Self::Levels => format!("units[{place}].levels.{key}"),
+            Self::Publishes => format!("units[{place}].publishes.{key}"),
         }
     }
 

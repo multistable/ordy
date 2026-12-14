@@ -178,6 +178,7 @@ fn a_rule_that_holds_missing_names_where_they_are_refused_is_judged_on_no_graph(
                 to: Selector::of_kind(Kind::Source),
                 forbids: Forbids::Naming,
                 avoiding: None,
+                granted: Vec::new(),
             },
             followed: Followed::up_to(Point::Mentioned),
             universe: Universe::Sources,

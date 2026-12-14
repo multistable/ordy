@@ -80,6 +80,7 @@ pub struct Compared<'j> {
 ///         to: Selector::read("//store/db.py", "")?,
 ///         forbids: Forbids::Reaching,
 ///         avoiding: None,
+///         granted: Vec::new(),
 ///     },
 ///     followed: Followed::up_to(Point::Mentioned),
 ///     universe: Universe::Sources,

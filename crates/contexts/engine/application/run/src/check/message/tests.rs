@@ -54,6 +54,7 @@ fn the_line_of_a_breach_says_what_its_rule_judges_and_now_where_the_change_makes
             to: Selector::of_kind(Kind::Source),
             forbids,
             avoiding: None,
+            granted: Vec::new(),
         };
         declared(form, point)
     };

@@ -54,6 +54,8 @@ pub enum Wrong {
     /// A layer, or a path that needs no layer, that is no path inside its
     /// unit.
     Layer,
+    /// A text of a `to` of `publishes` that names no unit and no folder.
+    Consumer,
 }
 
 /// Returns the fault for which a configuration whose faults are `found` is
@@ -135,28 +137,33 @@ fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
         | (Holds::Flag | Holds::Exhaustive, Value::Boolean(_))
         | (Holds::EachOf(_, true), Value::List(_)) => None,
         (Holds::Version, Value::Whole(_)) => Some(Wrong::Version),
-        (Holds::Words | Holds::Set | Holds::Universe | Holds::Paths, Value::Text(text))
-            if text.is_empty() =>
-        {
-            Some(Wrong::Empty)
-        }
+        (
+            Holds::Words | Holds::Set | Holds::Universe | Holds::Paths | Holds::Published,
+            Value::Text(text),
+        ) if text.is_empty() => Some(Wrong::Empty),
         (Holds::Id, Value::Text(text)) => of_id(text),
         (Holds::OneOf(takes), Value::Text(text)) => {
             (!takes.contains(&text.as_str())).then_some(Wrong::Unknown)
         }
         (Holds::Set | Holds::Universe, Value::Text(text)) => of_set(text),
         (
-            Holds::EachOf(_, false) | Holds::Set | Holds::Universe | Holds::Paths | Holds::Levels,
+            Holds::EachOf(_, false)
+            | Holds::Set
+            | Holds::Universe
+            | Holds::Paths
+            | Holds::Levels
+            | Holds::Published,
             Value::List(items),
         ) if items.is_empty() => Some(Wrong::Empty),
-        (Holds::Words | Holds::Paths, Value::Text(_))
+        (Holds::Words | Holds::Paths | Holds::Published, Value::Text(_))
         | (
             Holds::EachOf(..)
             | Holds::Set
             | Holds::Universe
             | Holds::Tables
             | Holds::Paths
-            | Holds::Levels,
+            | Holds::Levels
+            | Holds::Published,
             Value::List(_),
         ) => None,
         (
@@ -172,7 +179,8 @@ fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
             | Holds::Paths
             | Holds::Table(_)
             | Holds::Levels
-            | Holds::Exhaustive,
+            | Holds::Exhaustive
+            | Holds::Published,
             _,
         ) => Some(Wrong::Shape),
     };
@@ -196,6 +204,9 @@ fn of_items(value: &Value, holds: Holds) -> Vec<Fault> {
         found.extend(of_item(item, holds).map(|wrong| Fault { line: *line, wrong }));
         match (holds, item) {
             (Holds::Levels, Value::Table(level)) => found.extend(of_table("units.level", level)),
+            (Holds::Published, Value::Table(entry)) => {
+                found.extend(of_table("units.publishes", entry));
+            }
             (Holds::Levels, Value::List(peers)) => {
                 let shaped = peers
                     .iter()
@@ -219,8 +230,10 @@ fn of_item(item: &Value, holds: Holds) -> Option<Wrong> {
             (!takes.contains(&text.as_str())).then_some(Wrong::Unknown)
         }
         (Holds::Set | Holds::Universe, Value::Text(text)) => of_set(text),
-        (Holds::Paths, Value::Text(text)) => text.is_empty().then_some(Wrong::Empty),
-        (Holds::Tables, Value::Table(_))
+        (Holds::Paths | Holds::Published, Value::Text(text)) => {
+            text.is_empty().then_some(Wrong::Empty)
+        }
+        (Holds::Tables | Holds::Published, Value::Table(_))
         | (Holds::Levels, Value::Text(_) | Value::Table(_) | Value::List(_))
         | (
             Holds::Version
@@ -239,7 +252,8 @@ fn of_item(item: &Value, holds: Holds) -> Option<Wrong> {
             | Holds::Universe
             | Holds::Tables
             | Holds::Paths
-            | Holds::Levels,
+            | Holds::Levels
+            | Holds::Published,
             _,
         ) => Some(Wrong::Shape),
     }

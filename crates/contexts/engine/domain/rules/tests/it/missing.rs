@@ -58,6 +58,7 @@ fn forbid(subject: &str, to: &str, point: Point) -> Result<Rule, Fault> {
             to: Selector::read(to, "")?,
             forbids: Forbids::Naming,
             avoiding: None,
+            granted: Vec::new(),
         },
         followed: Followed::up_to(point),
         universe: Universe::Sources,

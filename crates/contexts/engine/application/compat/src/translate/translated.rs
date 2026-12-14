@@ -122,6 +122,7 @@ pub(crate) fn forbid(
             to: selector(to)?,
             forbids,
             avoiding: avoiding.map(selector).transpose()?,
+            granted: Vec::new(),
         },
         followed: session.followed.clone(),
         universe: session.universe.clone(),

@@ -63,6 +63,7 @@ fn a_head_s_breach_is_owed_by_its_identity_in_the_same_reading_and_new_otherwise
             to: Selector::paths(&["c", "d"]),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         },
         followed: Followed::default(),
         universe: Universe::Sources,

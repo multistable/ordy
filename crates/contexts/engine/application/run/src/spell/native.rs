@@ -3,8 +3,8 @@
 
 use formats::{
     Base, BaseFrom, Configuration, Counts, DeclarationFinding, Lines, MATCHES_NOTHING, Mode,
-    NOT_EXHAUSTIVE, PROGRAM, Place, Record, RuleRecord, SAME_NAME, Shown, Span, State, UNITS_NEST,
-    Verdict,
+    NOT_EXHAUSTIVE, OVERRIDDEN, PROGRAM, Place, Record, RuleRecord, SAME_NAME, Shown, Span, State,
+    UNITS_NEST, UNUSED, Verdict,
 };
 use rules::{Split, Unmatched};
 
@@ -189,6 +189,22 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
                 "The rule `{code}` judges units, and `{outer}` holds `{inner}`, so the rule is not judged."
             ),
             "Name units that do not hold one another, or name their files instead.",
+        ),
+        Wrong::Unused(path) => (
+            UNUSED,
+            Some(path.clone()),
+            format!(
+                "`publishes` gives `{path}`, declared of `{code}`, to a `to` of which no file names it."
+            ),
+            "Take the entry out, or name in its `to` the units or folders whose files name its path.",
+        ),
+        Wrong::Overridden((key, text), by) => (
+            OVERRIDDEN,
+            Some(text.clone()),
+            format!(
+                "The `{key}` entry `{text}`, declared of `{code}`, grants only what the rule `{by}` forbids, which wins."
+            ),
+            "Take the entry out, or change the rule that forbids what it grants.",
         ),
     };
     DeclarationFinding {

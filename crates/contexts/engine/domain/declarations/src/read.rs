@@ -190,7 +190,8 @@ fn rule(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Declaration> {
         | Keyed::Fix
         | Keyed::Exhaustive
         | Keyed::Layers
-        | Keyed::Levels => None,
+        | Keyed::Levels
+        | Keyed::Publishes => None,
         Keyed::Forbid => forbid(faults, at, forbids),
         Keyed::Acyclic => {
             let avoiding = key("avoiding").and_then(|key| faults.selector(&key));
@@ -233,6 +234,7 @@ fn forbid(faults: &mut Faults, at: At<'_>, forbids: Forbids) -> Option<Form> {
         to: to?,
         forbids,
         avoiding,
+        granted: Vec::new(),
     })
 }
 

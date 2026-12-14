@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{
     Certainty, Cut, Edge, External, ExternalId, FileId, Followed, Hop, IMPORT_STATEMENT, MissingAt,
-    Point, Role, View,
+    Point, Role, Set, View,
 };
 
 use super::Reading;
@@ -36,8 +36,12 @@ pub(super) fn found<R: Role>(
     let view = asked
         .view(ask.universe, reading.positive(), &followed)
         .without(cut);
+    let granted = Granted::of(asked, ask);
     let mut named: BTreeMap<(usize, FileId<R>), Edge<R>> = BTreeMap::new();
     let mut keep = |member: usize, edge: Edge<R>| {
+        if granted.lets(&edge) {
+            return;
+        }
         let first = named.entry((member, edge.to)).or_insert(edge);
         if order(&edge) < order(first) {
             *first = edge;
@@ -45,7 +49,7 @@ pub(super) fn found<R: Role>(
     };
     let graph = asked.graph();
     if let (true, Target::Static(set)) = (ask.by_set, &ask.target) {
-        return by_set(asked, rule, &view, ask.subject.0, *set);
+        return by_set(asked, rule, (&view, &granted), ask.subject.0, *set);
     }
     match &ask.target {
         Target::Static(set) => statically(asked, &view, ask, *set, &mut keep),
@@ -149,7 +153,7 @@ fn statically<R: Role>(
 fn by_set<R: Role>(
     asked: &Asked<'_, R>,
     rule: &Rule,
-    view: &View<'_, R>,
+    (view, granted): (&View<'_, R>, &Granted<'_, '_, R>),
     subject: usize,
     second: usize,
 ) -> Found<R> {
@@ -159,6 +163,9 @@ fn by_set<R: Role>(
     };
     let mut named: BTreeMap<(FileId<R>, FileId<R>), Edge<R>> = BTreeMap::new();
     let mut keep = |edge: Edge<R>| {
+        if granted.lets(&edge) {
+            return;
+        }
         let first = named.entry((edge.from, edge.to)).or_insert(edge);
         if order(&edge) < order(first) {
             *first = edge;
@@ -312,6 +319,36 @@ fn packages<R: Role>(
         }
     }
     named
+}
+
+/// What the grants of a forbid with `direct = true` let through, each the
+/// sets of its path and of its `to` (13.5 of `docs/spec/rules.md`).
+struct Granted<'a, 'bytes, R: Role> {
+    /// What is asked of the graph.
+    asked: &'a Asked<'bytes, R>,
+    /// Each grant's sets: of its path, and of its `to`.
+    sets: Vec<(&'a Set<R>, &'a Set<R>)>,
+}
+
+impl<'a, 'bytes, R: Role> Granted<'a, 'bytes, R> {
+    /// Returns the grants of `ask`, each by its sets as `asked` holds them.
+    fn of(asked: &'a Asked<'bytes, R>, ask: &Ask<R>) -> Self {
+        let sets = ask.granted.iter();
+        let sets = sets.filter_map(|(path, to)| Some((asked.get(*path)?, asked.get(*to)?)));
+        Self {
+            asked,
+            sets: sets.collect(),
+        }
+    }
+
+    /// Returns whether a grant lets `edge` through: one whose path holds
+    /// the file that it goes to, and whose `to` the file that it leaves.
+    fn lets(&self, edge: &Edge<R>) -> bool {
+        let graph = self.asked.graph();
+        self.sets
+            .iter()
+            .any(|(path, to)| path.holds_file(graph, edge.to) && to.holds_file(graph, edge.from))
+    }
 }
 
 /// Returns what orders the edges of one member to one file: the file that

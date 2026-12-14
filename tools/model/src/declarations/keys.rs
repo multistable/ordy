@@ -33,6 +33,9 @@ pub(super) enum Holds {
     Levels,
     /// A boolean, or a table whose keys are those of `units.exhaustive`.
     Exhaustive,
+    /// A text, or a list, one item at least, of texts and of tables whose
+    /// keys are those of `units.publishes`: what a unit publishes.
+    Published,
     /// A table that another page reads: the policy of `docs/spec/impact.md`.
     Elsewhere,
 }
@@ -69,7 +72,7 @@ const WORDS: [&str; 5] = ["reads", "publishes", "layers", "levels", "exhaustive"
 pub(super) const DEFAULTS: &[&str] = &["ordy/no-cycle-at-import", "ordy/no-missing-import"];
 
 /// Every key of every table.
-pub(super) const KEYS: [Key; 62] = [
+pub(super) const KEYS: [Key; 64] = [
     (TOP, "format_version", false, Holds::Version),
     (TOP, "decline", false, Holds::EachOf(DEFAULTS, true)),
     (TOP, "forbid", false, Holds::Tables),
@@ -122,7 +125,7 @@ pub(super) const KEYS: [Key; 62] = [
         Holds::Table("units.mechanisms"),
     ),
     ("units", "reads", false, Holds::Paths),
-    ("units", "publishes", false, Holds::Paths),
+    ("units", "publishes", false, Holds::Published),
     ("units", "open", false, Holds::Flag),
     ("units", "exhaustive", false, Holds::Exhaustive),
     ("units", "mode", false, Holds::OneOf(MODES)),
@@ -167,4 +170,6 @@ pub(super) const KEYS: [Key; 62] = [
     ("units.fix", WORDS[4], false, Holds::Words),
     ("units.exhaustive", "except", true, Holds::Paths),
     ("units.level", "open", true, Holds::Paths),
+    ("units.publishes", "path", true, Holds::Words),
+    ("units.publishes", "to", true, Holds::Paths),
 ];

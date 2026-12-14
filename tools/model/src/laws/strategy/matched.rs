@@ -250,6 +250,23 @@ fn units(random: &mut Random) -> Table {
             entries.push((key, some(random, &choices)));
         }
     }
+    if random.one_in(2) {
+        let mut items = match entries.iter().position(|(key, _)| *key == "publishes") {
+            Some(at) => match entries.remove(at).1 {
+                Value::List(items) => items,
+                value @ (Value::Text(_)
+                | Value::Whole(_)
+                | Value::Boolean(_)
+                | Value::Table(_)
+                | Value::Other) => vec![(0, value)],
+            },
+            None => Vec::new(),
+        };
+        for _ in 0..=random.below(2) {
+            items.push((0, Value::Table(published_to(random))));
+        }
+        entries.push(("publishes", Value::List(items)));
+    }
     if random.one_in(4) {
         entries.push(("open", Value::Boolean(true)));
     }
@@ -266,6 +283,41 @@ fn units(random: &mut Random) -> Table {
         0..=2 => entries.push(("mode", one(random, &["hold", "report"]))),
         3 | 4 => entries.push(("possible", text("hold"))),
         _ => {}
+    }
+    table(entries)
+}
+
+/// Returns an entry of `publishes` with a `to`: a path of the unit and
+/// one to three units or folders that may name it, read from it; once in a
+/// while a `to` that names a file or no unit or folder, an empty or a
+/// shapeless `to`, one lacking, or a key that the entry does not hold.
+fn published_to(random: &mut Random) -> Table {
+    let paths = ["api", "domain", "*", "ghost", "domain/*"];
+    let to = [
+        "../*/api",
+        "..",
+        "//lib",
+        "unit:sales",
+        "unit:*",
+        "../ghost",
+        "../*",
+    ];
+    let mut to: Vec<Value> = to.iter().map(|choice| text(choice)).collect();
+    if random.one_in(24) {
+        to = vec![one(
+            random,
+            &["../billing.py", "kind:source", "../*/api.pyi"],
+        )];
+    }
+    let to = match random.below(80) {
+        0 => return table(vec![("path", one(random, &paths))]),
+        1 => Value::Whole(3),
+        2 => Value::List(Vec::new()),
+        _ => some(random, &to),
+    };
+    let mut entries = vec![("path", one(random, &paths)), ("to", to)];
+    if random.one_in(80) {
+        entries.push(("from", text("..")));
     }
     table(entries)
 }

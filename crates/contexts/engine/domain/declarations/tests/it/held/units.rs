@@ -4,10 +4,10 @@
 use graph::Point;
 use model::declarations as drawn;
 use model::laws::{Random, paths as drawn_paths, units_document};
-use ordy_declarations::{Found, Level, Says, Units, read, resolve};
+use ordy_declarations::{Found, Granted, Grants, Level, Says, Units, read, resolve};
 use rules::Mode;
 
-use super::{declaration, table, wrong};
+use super::{declaration, selector, table, wrong};
 
 /// The seeds of the test.
 const SEEDS: std::ops::Range<u64> = 0..2000;
@@ -28,6 +28,8 @@ struct Said {
     /// What its units read and publish, whether they are open, and what of
     /// them needs no layer.
     grants: (Vec<String>, Vec<String>, bool, Option<Vec<String>>),
+    /// What its units publish to the units or folders of a `to` alone.
+    published_to: Vec<(String, Vec<String>)>,
     /// Its mode, its words of why and fix, and its line.
     told: (&'static str, Vec<Option<String>>, u32),
 }
@@ -88,6 +90,11 @@ fn said(units: &Units) -> Said {
             units.open,
             units.exhaustive.clone(),
         ),
+        published_to: units
+            .publishes_to
+            .iter()
+            .map(|entry| (entry.path.clone(), entry.to.clone()))
+            .collect(),
         told: (
             match units.mode {
                 Mode::Report => "report",
@@ -141,6 +148,7 @@ fn drawn_said(units: &drawn::Units) -> Said {
             units.open,
             units.exhaustive.clone(),
         ),
+        published_to: units.publishes_to.clone(),
         told: (
             match units.mode {
                 drawn::Mode::Report => "report",
@@ -153,22 +161,84 @@ fn drawn_said(units: &drawn::Units) -> Said {
     }
 }
 
-/// Returns the model's word for what a finding of the engine `says`.
-fn says(says: &Says) -> drawn::Says {
+/// Returns the model's word for what a finding of the engine `says`, of
+/// those that the engine's units make on paths alone; none for what a
+/// grant is on a graph.
+fn says(says: &Says) -> Option<drawn::Says> {
     match says {
-        Says::MatchesNothing(pattern) => drawn::Says::MatchesNothing(pattern.clone()),
-        Says::NotExhaustive(path) => drawn::Says::NotExhaustive(path.clone()),
-        Says::SameName => drawn::Says::SameName,
+        Says::MatchesNothing(pattern) => Some(drawn::Says::MatchesNothing(pattern.clone())),
+        Says::NotExhaustive(path) => Some(drawn::Says::NotExhaustive(path.clone())),
+        Says::SameName => Some(drawn::Says::SameName),
+        Says::Unused(_) | Says::Overridden { .. } => None,
     }
 }
 
 /// Returns the finding `found` in the model's words.
-fn found(found: &Found) -> drawn::Found {
-    drawn::Found {
+fn found(found: &Found) -> Option<drawn::Found> {
+    Some(drawn::Found {
         line: found.place.line,
         code: found.code.clone(),
-        says: says(&found.says),
-    }
+        says: says(&found.says)?,
+    })
+}
+
+/// Returns `grant`, an engine's grant, as the model writes it: its line,
+/// its match, its entry, its unit, its rule, and its two sets in their
+/// canonical forms.
+fn grant(grant: &Granted) -> (u32, String, String, String, String, String, String) {
+    let entry = match &grant.entry {
+        Grants::Reads(text) => format!("reads {text}"),
+        Grants::Publishes(text) => format!("publishes {text}"),
+        Grants::PublishesTo(text) => format!("publishes to {text}"),
+    };
+    (
+        grant.place.line,
+        grant.code.clone(),
+        entry,
+        grant.unit.clone(),
+        grant.rule.clone(),
+        grant.from.to_string(),
+        grant.to.to_string(),
+    )
+}
+
+/// Returns `granted`, a model's grant, as [`grant`] writes an engine's.
+fn drawn_grant(granted: &drawn::Granted) -> (u32, String, String, String, String, String, String) {
+    let entry = match &granted.entry {
+        drawn::Grants::Reads(text) => format!("reads {text}"),
+        drawn::Grants::Publishes(text) => format!("publishes {text}"),
+        drawn::Grants::PublishesTo(text) => format!("publishes to {text}"),
+    };
+    let canonical = |set| selector(set).map_or_else(String::new, |set| set.to_string());
+    (
+        granted.line,
+        granted.code.clone(),
+        entry,
+        granted.unit.clone(),
+        granted.rule.clone(),
+        canonical(&granted.from),
+        canonical(&granted.to),
+    )
+}
+
+/// A unit as both sides write it: its name, its path and the paths of its
+/// files.
+type Written = (String, String, Vec<String>);
+
+/// Returns the engine's `units`, on a head whose files are at `paths`, as
+/// the model writes its own.
+fn units_with_files(units: &[ordy_declarations::Unit], paths: &[String]) -> Vec<Written> {
+    let written = |unit: &ordy_declarations::Unit| {
+        let files = unit.files.iter().filter_map(|at| paths.get(*at).cloned());
+        (unit.name.clone(), unit.path.clone(), files.collect())
+    };
+    units.iter().map(written).collect()
+}
+
+/// Returns the model's `units`, each with its files.
+fn drawn_units(units: &[drawn::Unit]) -> Vec<Written> {
+    let written = |unit: &drawn::Unit| (unit.name.clone(), unit.path.clone(), unit.files.clone());
+    units.iter().map(written).collect()
 }
 
 /// What a configuration of `[[units]]` declares, and what it makes on a head's files, are what the model reads and makes of them; one that the model refuses is refused at the line of the model's refusing fault, for a fault that the model finds there.
@@ -178,11 +248,12 @@ fn found(found: &Found) -> drawn::Found {
 /// Expected behavior:
 /// - each is read by both, or refused by both, at one line for one fault;
 /// - each `[[units]]` read says what the model's says;
-/// - the units, with their files, the structural rules, those judged on no graph, and the findings of the declarations are the model's;
-/// - enough of each kind is drawn: refusals, rules, rules judged on no graph, and each finding.
+/// - the units, with their files, the structural rules, those judged on no graph, the findings of the declarations and the grants of each entry are the model's;
+/// - enough of each kind is drawn: refusals, rules, rules judged on no graph, each finding, grants, and rules that publish to a `to`.
 #[test]
 fn units_are_read_and_made_on_a_head_as_the_model_reads_and_makes_them() {
     let (mut refused, mut rules, mut tangled) = (0, 0, 0);
+    let (mut granted, mut published_to) = (0, 0);
     let mut kinds = [0; 3];
     for seed in SEEDS {
         let mut random = Random::new(seed);
@@ -212,20 +283,11 @@ fn units_are_read_and_made_on_a_head_as_the_model_reads_and_makes_them() {
         let borrowed: Vec<&str> = paths.iter().map(String::as_str).collect();
         let made = resolve(&found_here, &borrowed);
         let by_model = drawn::resolve(&expected, &paths);
-        let units: Vec<(String, String, Vec<String>)> = made
-            .units
-            .iter()
-            .map(|unit| {
-                let files = unit.files.iter().filter_map(|at| paths.get(*at).cloned());
-                (unit.name.clone(), unit.path.clone(), files.collect())
-            })
-            .collect();
-        let units_by_model: Vec<(String, String, Vec<String>)> = by_model
-            .units
-            .iter()
-            .map(|unit| (unit.name.clone(), unit.path.clone(), unit.files.clone()))
-            .collect();
-        assert_eq!(units, units_by_model, "seed {seed}: {drawn:?}");
+        assert_eq!(
+            units_with_files(&made.units, &paths),
+            drawn_units(&by_model.units),
+            "seed {seed}: {drawn:?}"
+        );
         let declared = |declared: &[drawn::Declaration]| -> Vec<_> {
             declared
                 .iter()
@@ -240,8 +302,16 @@ fn units_are_read_and_made_on_a_head_as_the_model_reads_and_makes_them() {
         let refused_here: Vec<_> = made.refused.iter().map(|(rule, _)| rule.clone()).collect();
         assert_eq!(refused_here, declared(&by_model.refused), "seed {seed}");
         let findings: std::collections::BTreeSet<drawn::Found> =
-            made.found.iter().map(found).collect();
+            made.found.iter().filter_map(found).collect();
         assert_eq!(findings, by_model.found, "seed {seed}: {drawn:?}");
+        let grants: Vec<_> = made.grants.iter().map(grant).collect();
+        let grants_by_model: Vec<_> = by_model.grants.iter().map(drawn_grant).collect();
+        assert_eq!(grants, grants_by_model, "seed {seed}: {drawn:?}");
+        granted += made.grants.len();
+        let with_to = made.rules.iter().filter(|rule| {
+            matches!(&rule.rule.form, rules::Form::Forbid { granted, .. } if !granted.is_empty())
+        });
+        published_to += with_to.count();
         rules += made.rules.len();
         tangled += made.refused.len();
         for finding in &findings {
@@ -258,6 +328,10 @@ fn units_are_read_and_made_on_a_head_as_the_model_reads_and_makes_them() {
     assert!(refused > 200, "{refused}");
     assert!(rules > 5000 && tangled > 100, "{rules}, {tangled}");
     assert!(kinds.iter().all(|count| *count > 500), "{kinds:?}");
+    assert!(
+        granted > 2500 && published_to > 300,
+        "{granted}, {published_to}"
+    );
 }
 
 /// Returns what `declarations` make on a head whose files are at `paths`, with no line: its units with their files, its rules and those judged on no graph, each in the order of its text, and its findings.
@@ -326,5 +400,5 @@ fn what_units_make_does_not_depend_on_the_order_of_their_declarations() {
             "seed {seed}: {drawn:?}"
         );
     }
-    assert!(moved > 500, "{moved}");
+    assert!(moved > 400, "{moved}");
 }

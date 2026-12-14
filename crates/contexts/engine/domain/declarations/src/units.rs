@@ -75,6 +75,9 @@ pub struct Units {
     /// What of each unit outsiders may name, as written, read from the
     /// unit.
     pub publishes: Vec<String>,
+    /// What of each unit the units or folders of a `to` alone may name, as
+    /// written, read from the unit.
+    pub publishes_to: Vec<PublishedTo>,
     /// Whether each unit is open: it has no rule of what it reads and
     /// publishes.
     pub open: bool,
@@ -108,7 +111,9 @@ pub(crate) fn units(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Units
     let (when_layers, when_levels) = whens(faults, at);
     let mechanisms = mechanisms(faults, at);
     let reads = key("reads").map_or_else(Vec::new, |key| read_from(faults, &key, &homes));
-    let publishes = key("publishes").map_or_else(Vec::new, |key| read_from(faults, &key, &homes));
+    let (publishes, publishes_to) = key("publishes").map_or_else(Default::default, |key| {
+        published(faults, &key, at.place, &homes)
+    });
     let open = key("open")
         .and_then(|key| faults.boolean(&key))
         .unwrap_or(false);
@@ -136,6 +141,7 @@ pub(crate) fn units(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Units
         mechanisms,
         reads,
         publishes,
+        publishes_to,
         open,
         exhaustive,
         mode,
@@ -321,6 +327,16 @@ fn words(faults: &mut Faults, at: At<'_>, name: &str, keyed: Keyed) -> Words {
     }
 }
 
+/// A path of a unit published to the units or folders of a `to` alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PublishedTo {
+    /// The path, as written, read from the unit.
+    pub path: String,
+    /// The units and folders that may name it, as written, read from the
+    /// unit.
+    pub to: Vec<String>,
+}
+
 /// Returns the folder of the shallowest unit that `home`, a path or a glob
 /// of a match, may name: each part that holds `*` one part, and `**` none.
 fn shallowest(home: &str) -> String {
@@ -336,24 +352,112 @@ fn read_from(faults: &mut Faults, key: &Key<'_>, homes: &[String]) -> Vec<String
     let Some(texts) = faults.paths(key) else {
         return Vec::new();
     };
-    let mut read = Vec::new();
-    for (line, text) in texts {
-        let refused = homes
-            .iter()
-            .find_map(|home| Selector::read(text, &shallowest(home)).err());
-        match refused {
-            Some(refusal) => {
-                let reason = Reason::Selector {
-                    key: key.path(),
-                    text: text.to_owned(),
-                    refusal,
-                };
-                faults.push(reason.at(line));
+    let read = texts
+        .into_iter()
+        .filter(|(line, text)| read_one(faults, (key.path(), *line, text), homes));
+    read.map(|(_, text)| text.to_owned()).collect()
+}
+
+/// Returns what `key`, a `publishes`, writes: its paths published to every
+/// outsider, and those published to the units or folders of a `to` alone,
+/// each a table of `path` and `to`; each text a set read from a unit of
+/// the match whose paths are `homes`, and each of a `to` a folder's path
+/// or a set of units.
+fn published(
+    faults: &mut Faults,
+    key: &Key<'_>,
+    place: usize,
+    homes: &[String],
+) -> (Vec<String>, Vec<PublishedTo>) {
+    const WANTS: &str =
+        "a string, or an array whose items are strings or tables with `path` and `to`";
+    let Value::List(items) = &key.entry.value else {
+        return (read_from(faults, key, homes), Vec::new());
+    };
+    if items.is_empty() {
+        faults.push(Reason::Empty { key: key.path() }.at(key.entry.line));
+    }
+    let (mut publishes, mut publishes_to) = (Vec::new(), Vec::new());
+    for (line, item) in items {
+        match item {
+            Value::Text(text) => {
+                if text.is_empty() {
+                    faults.push(Reason::Empty { key: key.path() }.at(*line));
+                } else if read_one(faults, (key.path(), *line, text), homes) {
+                    publishes.push(text.clone());
+                }
             }
-            None => read.push(text.to_owned()),
+            Value::Table(table) => {
+                let at = At {
+                    keyed: Keyed::Publishes,
+                    place,
+                    table,
+                };
+                crate::read::held(faults, at);
+                let path = at.key("path").and_then(|path| {
+                    let text = faults.words(&path)?;
+                    read_one(faults, (path.path(), path.entry.line, &text), homes).then_some(text)
+                });
+                let to = at.key("to").map(|to| {
+                    let texts = read_from(faults, &to, homes);
+                    for text in &texts {
+                        if !consumers(text, homes) {
+                            let reason = Reason::Consumer { text: text.clone() };
+                            faults.add(Some(to), reason);
+                        }
+                    }
+                    texts
+                });
+                if let (Some(path), Some(to)) = (path, to) {
+                    publishes_to.push(PublishedTo { path, to });
+                }
+            }
+            Value::Whole(_) | Value::Boolean(_) | Value::List(_) | Value::Other(_) => {
+                faults.shape_of(key, (*line, item), WANTS);
+            }
         }
     }
-    read
+    (publishes, publishes_to)
+}
+
+/// Returns whether `text`, read from each of `homes`, writes the units or
+/// folders that a `to` may name: a path or a glob none of whose last parts
+/// is a module's file, or a set of units.
+fn consumers(text: &str, homes: &[String]) -> bool {
+    homes.iter().all(|home| {
+        Selector::read(text, &shallowest(home)).is_ok_and(|set| {
+            let file = |path: &str| {
+                let ending = std::path::Path::new(path).extension();
+                ending.is_some_and(|ending| {
+                    ending.eq_ignore_ascii_case("py") || ending.eq_ignore_ascii_case("pyi")
+                })
+            };
+            set.names_units() || set.glob().is_some_and(|path| !file(path))
+        })
+    })
+}
+
+/// Returns whether `text`, at `line` of the key at `path`, writes a set
+/// read from the shallowest unit of each of `homes`; adds why where it
+/// does not.
+fn read_one(
+    faults: &mut Faults,
+    (path, line, text): (String, u32, &str),
+    homes: &[String],
+) -> bool {
+    let refused = homes
+        .iter()
+        .find_map(|home| Selector::read(text, &shallowest(home)).err());
+    let Some(refusal) = refused else {
+        return true;
+    };
+    let reason = Reason::Selector {
+        key: path,
+        text: text.to_owned(),
+        refusal,
+    };
+    faults.push(reason.at(line));
+    false
 }
 
 /// Returns what `key`, an `exhaustive`, says: none for `false`, no path for

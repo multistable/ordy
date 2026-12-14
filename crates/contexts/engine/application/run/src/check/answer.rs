@@ -168,10 +168,17 @@ pub enum Wrong {
     /// A unit of a rule's subject that holds another of them: the two, the
     /// outer first, by their names.
     UnitsNest(String, String),
+    /// An entry of `publishes` with a `to` through which no file names
+    /// another, by its path.
+    Unused(String),
+    /// A grant whose every pair another rule forbids: its key and its text,
+    /// and that rule's id.
+    Overridden((&'static str, String), String),
 }
 
 impl Wrong {
-    /// Returns whether the finding makes the check fail: each does.
+    /// Returns whether the finding makes the check fail: each does but
+    /// what a grant is, `unused` and `overridden`.
     #[must_use]
     pub const fn refuses(&self) -> bool {
         match self {
@@ -180,6 +187,7 @@ impl Wrong {
             | Self::NotExhaustive(_)
             | Self::SameName
             | Self::UnitsNest(..) => true,
+            Self::Unused(_) | Self::Overridden(..) => false,
         }
     }
 }

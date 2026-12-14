@@ -62,6 +62,7 @@ pub fn defaults() -> [Declaration; 2] {
                     to: Selector::every_missing(),
                     forbids: Forbids::Naming,
                     avoiding: None,
+                    granted: Vec::new(),
                 },
                 followed: Followed::up_to(Point::Mentioned),
                 universe: Universe::Sources,

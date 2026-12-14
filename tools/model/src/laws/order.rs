@@ -3,7 +3,7 @@
 
 use crate::graph::{Edges, File, Graph};
 use crate::rules::{
-    Breach, Forbids, Form, Identity, Member, Moves, Plain, Proof, Rule, Subject, Universe,
+    Breach, Forbids, Form, Grant, Identity, Member, Moves, Plain, Proof, Rule, Subject, Universe,
 };
 use crate::selector::{Node, Own, Selector};
 
@@ -236,6 +236,7 @@ pub fn shuffled_rule(random: &mut Random, rule: &Rule) -> Rule {
             to,
             forbids,
             avoiding,
+            granted,
         } => Form::Forbid {
             subject: Subject {
                 set: shuffle(&subject.set),
@@ -244,6 +245,13 @@ pub fn shuffled_rule(random: &mut Random, rule: &Rule) -> Rule {
             to: shuffle(to),
             forbids: *forbids,
             avoiding: avoiding.as_ref().map(&mut shuffle),
+            granted: granted
+                .iter()
+                .map(|grant| Grant {
+                    path: shuffle(&grant.path),
+                    to: shuffle(&grant.to),
+                })
+                .collect(),
         },
         Form::Acyclic { subject, avoiding } => Form::Acyclic {
             subject: Subject {

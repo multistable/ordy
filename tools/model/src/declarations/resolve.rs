@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::graph::{Followed, Kind, Point};
-use crate::rules::{Forbids, Form, Grain, Rule, Subject, Universe};
+use crate::rules::{Forbids, Form, Grain, Grant, Rule, Subject, Universe};
 use crate::selector::{self, Selector};
 
 use super::places::{Head, matched, names_any, places};
@@ -48,6 +48,39 @@ pub struct Found {
     pub says: Says,
 }
 
+/// An entry of a `[[units]]` that grants, as written: of its `reads`, of
+/// its `publishes`, or the path of an entry of `publishes` with a `to`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Grants {
+    /// A text of `reads`.
+    Reads(String),
+    /// A text of `publishes`.
+    Publishes(String),
+    /// The path of an entry of `publishes` with a `to`.
+    PublishesTo(String),
+}
+
+/// A grant that a `[[units]]` makes for one of its units: its entry, the
+/// closure rule that it takes pairs out of, and those pairs, each a source
+/// file of `from` that may name a source file of `to` (13.12, 13.13).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Granted {
+    /// The line of its `[[units]]`.
+    pub line: u32,
+    /// The match, by its paths.
+    pub code: String,
+    /// The entry.
+    pub entry: Grants,
+    /// The unit, by its name.
+    pub unit: String,
+    /// The id of the rule that it takes pairs out of.
+    pub rule: String,
+    /// The files that may name.
+    pub from: Selector,
+    /// The files that they may name.
+    pub to: Selector,
+}
+
 /// What declarations make on a head.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Resolved {
@@ -61,6 +94,9 @@ pub struct Resolved {
     pub refused: Vec<Declaration>,
     /// The findings of the declarations.
     pub found: BTreeSet<Found>,
+    /// The grants of the units whose rules are judged, by their lines,
+    /// entries and units.
+    pub grants: Vec<Granted>,
 }
 
 /// Returns the union of the units named `names`, in order; none where
@@ -94,6 +130,7 @@ fn ordered(levels: &[Level], names: &[Vec<String>]) -> Vec<(Form, String)> {
                 to,
                 forbids: Forbids::Reaching,
                 avoiding: units_of(others),
+                granted: Vec::new(),
             };
             forms.push((form, member.clone()));
         }
@@ -142,12 +179,17 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
             .filter(|(_, of)| *of == Some(at))
             .map(|(unit, _)| unit.name.as_str())
             .collect();
-        for rule in structural(units, unit, (&mine, &every), &head, &mut found) {
+        let mut grants = Vec::new();
+        let raised = (&mut found, &mut grants);
+        for rule in structural(units, unit, (&mine, &every), &head, raised) {
             if tangled {
                 resolved.refused.push(rule);
             } else {
                 resolved.rules.push(rule);
             }
+        }
+        if !tangled {
+            resolved.grants.extend(grants);
         }
     }
     let mut units: Vec<Unit> = made
@@ -164,6 +206,10 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
         .refused
         .sort_by(|one, other| one.rule.id.cmp(&other.rule.id));
     resolved.found = found;
+    resolved.grants.sort_by(|one, other| {
+        let key = |grant: &Granted| (grant.line, grant.entry.clone(), grant.unit.clone());
+        key(one).cmp(&key(other))
+    });
     resolved
 }
 
@@ -199,7 +245,7 @@ fn structural(
     unit: &Unit,
     (mine, every): (&BTreeSet<&str>, &BTreeSet<&str>),
     head: &Head<'_>,
-    found: &mut BTreeSet<Found>,
+    (found, grants): (&mut BTreeSet<Found>, &mut Vec<Granted>),
 ) -> Vec<Declaration> {
     let names: Vec<Vec<String>> = units
         .layers
@@ -228,7 +274,9 @@ fn structural(
         rules.extend(levelled(units, unit, mine, found));
     }
     if !units.open {
-        rules.extend(closure(units, unit, head));
+        let (closed, granted) = closure(units, unit, head);
+        rules.extend(closed);
+        grants.extend(granted);
     }
     if let Some(except) = &units.exhaustive {
         found.extend(not_exhaustive(units, unit, except, head));
@@ -278,52 +326,102 @@ fn levelled(
     rules
 }
 
-/// Returns the two rules that close `unit`, which `units` declares: what
-/// its files name outside it but what its
-/// `reads` name, and what outsiders name of it but what its `publishes`
-/// name, a glob of which names no module of its folder whose name opens
-/// with `_`; a path that names nothing on the head is left out (13.4,
-/// 13.5).
-fn closure(units: &Units, unit: &Unit, head: &Head<'_>) -> Vec<Declaration> {
+/// What the entries of a unit grant: the sets of its `reads` and of its
+/// `publishes`, the grants of its rule of `publishes`, one for each entry
+/// with a `to`, and the grant of each entry.
+struct Entries {
+    /// The sets of `reads` that name a file.
+    reads: Vec<Selector>,
+    /// The sets of `publishes` that name a file.
+    publishes: Vec<Selector>,
+    /// The grants of the entries with a `to`.
+    granted: Vec<Grant>,
+    /// The grant of each entry.
+    grants: Vec<Granted>,
+}
+
+/// Returns what the entries of `unit`, which `units` declares, grant on
+/// `head`, each read from the unit's folder where it names a file: of
+/// `reads`, from the unit's files to the source files that it names
+/// outside it; of `publishes`, from every source file outside the unit to
+/// what it names; of an entry with a `to`, from the source files of its
+/// `to` outside the unit to its path (13.12).
+fn entries(units: &Units, unit: &Unit, head: &Head<'_>) -> Entries {
     let names_any = |set: &Selector| names_any(set, &head.places, head.paths);
     let read = |text: &String| selector::read(text, &unit.path).ok().filter(names_any);
+    let own = Selector::Unit(unit.name.clone());
+    let outside = |set: Selector| {
+        let sources = Selector::Kind(Kind::Source);
+        Selector::intersection(Selector::difference(set, own.clone()), sources)
+    };
+    let mut made = Entries {
+        reads: Vec::new(),
+        publishes: Vec::new(),
+        granted: Vec::new(),
+        grants: Vec::new(),
+    };
+    let grant = |entry: Grants, rule: &str, from: Selector, to: Selector| Granted {
+        line: units.line,
+        code: units.matched.join(", "),
+        entry,
+        unit: unit.name.clone(),
+        rule: format!("{}/{rule}", unit.name),
+        from,
+        to,
+    };
+    let files = Selector::files_of(own.clone());
+    let everyone = Selector::difference(Selector::Kind(Kind::Source), own.clone());
+    for text in &units.reads {
+        if let Some(set) = read(text) {
+            let entry = Grants::Reads(text.clone());
+            made.grants
+                .push(grant(entry, "reads", files.clone(), outside(set.clone())));
+            made.reads.push(set);
+        }
+    }
+    for text in &units.publishes {
+        if let Some(set) = read(text).map(|set| skipping(set, &names_any)) {
+            let entry = Grants::Publishes(text.clone());
+            made.grants
+                .push(grant(entry, "publishes", everyone.clone(), set.clone()));
+            made.publishes.push(set);
+        }
+    }
+    for (path, to) in &units.publishes_to {
+        let path_set = read(path).map(|set| skipping(set, &names_any));
+        let to = to.iter().filter_map(read).reduce(Selector::union);
+        if let (Some(path_set), Some(to)) = (path_set, to) {
+            let entry = Grants::PublishesTo(path.clone());
+            made.grants.push(grant(
+                entry,
+                "publishes",
+                outside(to.clone()),
+                path_set.clone(),
+            ));
+            made.granted.push(Grant { path: path_set, to });
+        }
+    }
+    made
+}
+
+/// Returns the two rules that close `unit`, which `units` declares, each
+/// a forbid with `direct = true` judged file by file: of its files, to every
+/// source file outside it but those that its `reads` name; and of every
+/// source file outside it, to its files but those that its `publishes`
+/// name, a glob of which names no module whose name opens with `_`, and,
+/// for the files of an entry's `to`, those of its path (13.4, 13.5); with
+/// the grants of each entry, each the pairs that it takes out of its rule
+/// (13.12).
+fn closure(units: &Units, unit: &Unit, head: &Head<'_>) -> (Vec<Declaration>, Vec<Granted>) {
+    let made = entries(units, unit, head);
     let own = Selector::Unit(unit.name.clone());
     let outside = |set: Selector, granted: &[Selector]| {
         granted
             .iter()
             .fold(set, |set, grant| Selector::difference(set, grant.clone()))
     };
-    let reads: Vec<Selector> = units.reads.iter().filter_map(read).collect();
-    let publishes: Vec<Selector> = units
-        .publishes
-        .iter()
-        .filter_map(read)
-        .map(|set| {
-            let Selector::Paths(globs) = &set else {
-                return set;
-            };
-            let [glob] = globs.as_slice() else {
-                return set;
-            };
-            let (folder, last) = glob.rsplit_once('/').unwrap_or(("", glob));
-            let skipped = if folder.is_empty() {
-                format!("_{last}")
-            } else {
-                format!("{folder}/_{last}")
-            };
-            let underscored = selector::read(&format!("//{skipped}"), "")
-                .ok()
-                .filter(names_any);
-            match underscored {
-                Some(underscored) if last.starts_with('*') => {
-                    Selector::difference(set.clone(), underscored)
-                }
-                Some(_) | None => set,
-            }
-        })
-        .collect();
     let everyone = Selector::difference(Selector::Kind(Kind::Source), own.clone());
-    let forbid = |subject, to| Form::Forbid {
+    let forbid = |subject, to, granted| Form::Forbid {
         subject: Subject {
             set: subject,
             grain: Grain::Files,
@@ -331,16 +429,18 @@ fn closure(units: &Units, unit: &Unit, head: &Head<'_>) -> Vec<Declaration> {
         to,
         forbids: Forbids::Naming,
         avoiding: None,
+        granted,
     };
     let (labels, why, fix) = (&units.mechanisms, &units.why, &units.fix);
-    vec![
+    let rules = vec![
         declared(
             units,
             (
                 format!("{}/reads", unit.name),
                 forbid(
                     Selector::files_of(own.clone()),
-                    outside(everyone.clone(), &reads),
+                    outside(everyone.clone(), &made.reads),
+                    Vec::new(),
                 ),
             ),
             (Point::Mentioned, &labels.reads),
@@ -350,12 +450,40 @@ fn closure(units: &Units, unit: &Unit, head: &Head<'_>) -> Vec<Declaration> {
             units,
             (
                 format!("{}/publishes", unit.name),
-                forbid(everyone, outside(own, &publishes)),
+                forbid(everyone, outside(own, &made.publishes), made.granted),
             ),
             (Point::Mentioned, &labels.publishes),
             (&why.publishes, &fix.publishes),
         ),
-    ]
+    ];
+    (rules, made.grants)
+}
+
+/// Returns `set`, a path of `publishes`, less the modules whose name opens
+/// with `_` where it is one glob whose last part opens with `*` and some
+/// such module is named, as `names_any` says (13.5).
+fn skipping(set: Selector, names_any: &impl Fn(&Selector) -> bool) -> Selector {
+    let Selector::Paths(globs) = &set else {
+        return set;
+    };
+    let [glob] = globs.as_slice() else {
+        return set;
+    };
+    let (folder, last) = glob.rsplit_once('/').unwrap_or(("", glob));
+    let skipped = if folder.is_empty() {
+        format!("_{last}")
+    } else {
+        format!("{folder}/_{last}")
+    };
+    let underscored = selector::read(&format!("//{skipped}"), "")
+        .ok()
+        .filter(names_any);
+    match underscored {
+        Some(underscored) if last.starts_with('*') => {
+            Selector::difference(set.clone(), underscored)
+        }
+        Some(_) | None => set,
+    }
 }
 
 /// Returns the findings of each child of `unit`, an exhaustive unit of

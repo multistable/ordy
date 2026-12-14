@@ -60,6 +60,7 @@
 
 mod document;
 mod fault;
+mod grants;
 mod keys;
 mod places;
 mod read;
@@ -70,8 +71,9 @@ mod why;
 
 pub use document::{Entry, Table, Value};
 pub use fault::{Fault, QUOTED, Reason, quoted, unwritten};
+pub use grants::weighed;
 pub use keys::Keyed;
 pub use read::{Declarations, VERSION, read};
-pub use resolve::{Found, Resolved, Says, Unit, resolve};
-pub use units::{Level, Mechanisms, Units, Words};
+pub use resolve::{Found, Granted, Grants, Resolved, Says, Unit, resolve};
+pub use units::{Level, Mechanisms, PublishedTo, Units, Words};
 pub use why::Why;

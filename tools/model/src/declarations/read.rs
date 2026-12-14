@@ -113,6 +113,7 @@ pub fn defaults() -> Vec<Declaration> {
                 to: Selector::missing(None),
                 forbids: Forbids::Naming,
                 avoiding: None,
+                granted: Vec::new(),
             },
             Followed::up_to(Point::Mentioned),
         ),
@@ -159,6 +160,7 @@ fn declared(table: &Table) -> Option<Declaration> {
                 Forbids::Reaching
             },
             avoiding: named("avoiding"),
+            granted: Vec::new(),
         },
         (_, _, members) => Form::Acyclic {
             subject: files(members?),

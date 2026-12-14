@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 use crate::graph::{Certainty, File, Files, Graph, Kind, Point};
 use crate::laws::{Case, Implementation, Mix, Random, graph, rule};
 use crate::rules::{
-    Breach, Forbids, Form, Grain, Identity, Judgment, Member, Proof, Rule, Side, Subject, Universe,
-    Verdict,
+    Breach, Forbids, Form, Grain, Grant, Identity, Judgment, Member, Proof, Rule, Side, Subject,
+    Universe, Verdict,
 };
 use crate::selector::{Node, Selector};
 
@@ -124,7 +124,13 @@ fn in_hand(subject: &Subject, graph: &Graph, reading: Reading<'_>) -> Option<Vec
 /// path (1.37).
 fn forbidden(
     id: &str,
-    (subject, to, forbids, avoiding): (&Subject, &Selector, Forbids, Option<&Selector>),
+    (subject, to, forbids, avoiding, granted): (
+        &Subject,
+        &Selector,
+        Forbids,
+        Option<&Selector>,
+        &[Grant],
+    ),
     graph: &Graph,
     reading: Reading<'_>,
     found: &mut Found,
@@ -133,6 +139,12 @@ fn forbidden(
         Some(set) => nodes(set, graph, flipped(reading), None)?.0,
         None => Files::new(),
     };
+    let mut grants = Vec::new();
+    for grant in granted {
+        let path = nodes(&grant.path, graph, flipped(reading), None)?.0;
+        let to = nodes(&grant.to, graph, flipped(reading), None)?.0;
+        grants.push((path, to));
+    }
     let every = edges(graph, reading.0, reading.2, reading.3);
     let routes = (&every, &avoided);
     let names = named(graph, reading.0, reading.3, reading.2.up_to);
@@ -144,7 +156,18 @@ fn forbidden(
         for reached in files {
             let proof = match forbids {
                 Forbids::Reaching => chain(routes, own, &Files::from([reached.clone()])),
-                Forbids::Naming => hop(&names, own, &reached),
+                Forbids::Naming => {
+                    let own: Files = own
+                        .iter()
+                        .filter(|file| {
+                            !grants
+                                .iter()
+                                .any(|(path, to)| path.contains(&reached) && to.contains(*file))
+                        })
+                        .cloned()
+                        .collect();
+                    hop(&names, &own, &reached)
+                }
             };
             add(found, (id, &hand.member, Node::File(reached)), proof);
         }
@@ -295,9 +318,10 @@ fn read(rule: &Rule, graph: &Graph, (positive, negative): (Certainty, Certainty)
             to,
             forbids,
             avoiding,
+            granted,
         } => forbidden(
             &rule.id,
-            (subject, to, *forbids, avoiding.as_ref()),
+            (subject, to, *forbids, avoiding.as_ref(), granted),
             graph,
             reading,
             &mut found,

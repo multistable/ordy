@@ -73,6 +73,7 @@ pub fn what_a_file_names_it_reaches(
                 to,
                 forbids: Forbids::Reaching,
                 avoiding: None,
+                granted: Vec::new(),
             },
             other @ (Form::Acyclic { .. } | Form::Bound { .. }) => other,
         },
@@ -116,6 +117,7 @@ fn direct(random: &mut Random, graph: &crate::graph::Graph) -> Rule {
             to,
             forbids: Forbids::Naming,
             avoiding: None,
+            granted: Vec::new(),
         },
         followed: Followed {
             up_to: drawn.up_to,

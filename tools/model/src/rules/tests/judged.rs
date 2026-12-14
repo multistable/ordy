@@ -75,6 +75,7 @@ fn a_rule_that_says_nothing_of_tests_judges_its_source_files_alone() {
             to: Selector::paths(&["b"]),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         },
         Form::Acyclic {
             subject: of_files(&["a", "b", "t"]),
@@ -159,6 +160,7 @@ fn a_forbid_with_direct_judges_what_its_members_name_by_one_hop_up_to_its_point(
                 to: Selector::paths(&["b", "c", "d", "p"]),
                 forbids,
                 avoiding: None,
+                granted: Vec::new(),
             },
             Followed::up_to(point),
             Universe::Sources,
@@ -204,6 +206,7 @@ fn a_rule_with_no_member_in_its_universe_is_kept_and_a_bound_with_no_subject_cou
         to,
         forbids: Forbids::Reaching,
         avoiding: None,
+        granted: Vec::new(),
     };
     let lower = |subject, count, limit| Form::Bound {
         subject,
@@ -275,6 +278,7 @@ fn a_forbid_with_direct_finds_nothing_that_the_forbid_on_loads_finds_not_at_its_
                 to: Selector::paths(&["x"]),
                 forbids,
                 avoiding: None,
+                granted: Vec::new(),
             },
             Followed::up_to(point),
             Universe::Sources,
@@ -307,6 +311,7 @@ fn a_forbid_with_direct_of_units_is_proved_by_the_first_file_that_names() {
             to: Selector::paths(&["x", "a3"]),
             forbids: Forbids::Naming,
             avoiding: None,
+            granted: Vec::new(),
         },
         EVERY.clone(),
         Universe::Sources,

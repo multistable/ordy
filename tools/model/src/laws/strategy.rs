@@ -7,7 +7,7 @@ use crate::graph::{
     Certainty, Edge, External, Followed, Graph, IMPORT_STATEMENT, Kind, Loads, Mechanism, Missing,
     Point, Unit,
 };
-use crate::rules::{Forbids, Form, Grain, Rule, Side, Subject};
+use crate::rules::{Forbids, Form, Grain, Grant, Rule, Side, Subject, Universe};
 use crate::selector::{Own, Selector};
 
 use super::random::Random;
@@ -311,6 +311,32 @@ pub fn subject(random: &mut Random, graph: &Graph) -> Subject {
     Subject { set, grain }
 }
 
+/// Returns the grants of `form` judged on `universe` of `graph`, drawn
+/// from a stream of their own: of a forbid with `direct = true`, once in
+/// two, one or two, each a path and a `to` that name no member; of another
+/// rule, none.
+fn grants(form: &Form, universe: &Universe, graph: &Graph) -> Vec<Grant> {
+    let Form::Forbid {
+        forbids: Forbids::Naming,
+        ..
+    } = form
+    else {
+        return Vec::new();
+    };
+    let random = &mut missing::stream_of(&(form, universe, graph, "granted"));
+    let many = if random.one_in(2) {
+        0
+    } else {
+        1 + random.below(2)
+    };
+    (0..many)
+        .map(|_| Grant {
+            path: selector(random, graph, 1, Hand::Nothing),
+            to: selector(random, graph, 1, Hand::Nothing),
+        })
+        .collect()
+}
+
 /// Returns a rule named `rule`: once in three a rule whose member in hand
 /// stands at a negative place, of [`at_a_negative_place`]; otherwise a
 /// forbid, an acyclic rule or one side of a bound, each as likely. A bound
@@ -320,7 +346,8 @@ pub fn subject(random: &mut Random, graph: &Graph) -> Subject {
 /// The rule follows the edges that [`followed`] draws; a forbid then says
 /// `direct = true` once in three; the rule's universe is that of
 /// [`universe`]; and a forbid has, once in three, a set to avoid that names
-/// no member, and so has an acyclic rule, drawn from a stream of its own.
+/// no member, and so has an acyclic rule, drawn from a stream of its own,
+/// as are a forbid's grants where it says `direct = true`.
 #[must_use]
 pub fn rule(random: &mut Random, graph: &Graph) -> Rule {
     let mut form = if random.one_in(3) {
@@ -335,6 +362,7 @@ pub fn rule(random: &mut Random, graph: &Graph) -> Rule {
                 },
                 forbids: Forbids::Reaching,
                 avoiding: None,
+                granted: Vec::new(),
             },
             1 => Form::Acyclic {
                 subject: subject(random, graph),
@@ -379,6 +407,12 @@ pub fn rule(random: &mut Random, graph: &Graph) -> Rule {
         && random.one_in(3)
     {
         *avoiding = Some(selector(random, graph, 1, Hand::Nothing));
+    }
+    // A forbid with `direct = true` draws its grants from a stream of its
+    // own, so that every other draw stays as it was.
+    let drawn = grants(&form, &universe, graph);
+    if let Form::Forbid { granted, .. } = &mut form {
+        *granted = drawn;
     }
     // An acyclic rule draws its set to avoid from a stream of its own, so
     // that every other draw stays as it was.
@@ -463,6 +497,7 @@ pub fn at_a_negative_place(random: &mut Random, graph: &Graph) -> Form {
             to: Selector::difference(other, named),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         },
         1 => Form::Bound {
             subject: Some(subject),

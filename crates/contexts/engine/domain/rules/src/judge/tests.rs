@@ -89,6 +89,7 @@ fn rules() -> Vec<Rule> {
             to: read(to),
             forbids,
             avoiding: None,
+            granted: Vec::new(),
         })
         .collect();
     for grain in [Grain::Files, Grain::Units] {
@@ -134,6 +135,7 @@ fn avoiding() -> Vec<Rule> {
             to: read(to),
             forbids: Forbids::Reaching,
             avoiding: Some(read(avoiding)),
+            granted: Vec::new(),
         })
         .collect();
     let mut rules = rules();

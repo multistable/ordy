@@ -110,6 +110,11 @@ pub enum Reason {
         /// The text.
         text: String,
     },
+    /// A text of a `to` of `publishes` that names no unit and no folder.
+    Consumer {
+        /// The text.
+        text: String,
+    },
     /// A version of the format that this version does not read.
     Version {
         /// The version that the file states.
@@ -169,6 +174,37 @@ fn listed(formatter: &mut Formatter<'_>, words: &[&str]) -> fmt::Result {
         write!(formatter, "{between}`{word}`")?;
     }
     Ok(())
+}
+
+/// The words of a `match` that is no path, before and after its text.
+const MATCH: [&str; 2] = [
+    "`match` holds `",
+    "`, which is no path. Write the folders or the modules of the units by their paths, with `*` for any part.",
+];
+
+/// The words of a `name` at fault, before and after its text.
+const NAME: [&str; 2] = [
+    "`name` holds `",
+    "`, which has more `*` than its match or an empty part. Write a `*` for each `*` of the match that the name takes, in their order.",
+];
+
+/// The words of a path that is no path inside its unit, before and after
+/// it.
+const LAYER: [&str; 2] = [
+    "`",
+    "` is no path inside its unit. Write a path from the unit's folder, with no `//`, `..` or `*`.",
+];
+
+/// The words of a text of a `to` that names no unit and no folder, before
+/// and after it.
+const CONSUMER: [&str; 2] = [
+    "`to` holds `",
+    "`, which names no unit and no folder. Write a folder's path or `unit:` and a name, never a file's path.",
+];
+
+/// Writes `text` between the two halves of `words`.
+fn around(formatter: &mut Formatter<'_>, [before, after]: [&str; 2], text: &str) -> fmt::Result {
+    write!(formatter, "{before}{text}{after}")
 }
 
 /// Writes the fault's words, each text of the file that they quote by its
@@ -234,21 +270,10 @@ impl Display for Reason {
             Self::PossibleUnderReport => formatter.write_str(
                 "The rule states `possible = \"hold\"` under `mode = \"report\"`, which would refuse a possible breach and let a certain one through. Keep one of the two."
             ),
-            Self::Match { text } => write!(
-                formatter,
-                "`match` holds `{}`, which is no path. Write the folders or the modules of the units by their paths, with `*` for any part.",
-                quoted(text, most)
-            ),
-            Self::Name { name } => write!(
-                formatter,
-                "`name` holds `{}`, which has more `*` than its match or an empty part. Write a `*` for each `*` of the match that the name takes, in their order.",
-                quoted(name, most)
-            ),
-            Self::Layer { text } => write!(
-                formatter,
-                "`{}` is no path inside its unit. Write a path from the unit's folder, with no `//`, `..` or `*`.",
-                quoted(text, most)
-            ),
+            Self::Match { text } => around(formatter, MATCH, &quoted(text, most)),
+            Self::Name { name } => around(formatter, NAME, &quoted(name, most)),
+            Self::Layer { text } => around(formatter, LAYER, &quoted(text, most)),
+            Self::Consumer { text } => around(formatter, CONSUMER, &quoted(text, most)),
             Self::Version { stated } => write!(
                 formatter,
                 "The file states `format_version = {stated}`, and this version reads `{VERSION}`."

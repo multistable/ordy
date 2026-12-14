@@ -182,3 +182,136 @@ fn a_level_that_names_no_unit_refuses_and_every_other_rule_is_judged() {
         ]
     );
 }
+
+/// Returns the entry of `publishes` at `line` that publishes `path` to the
+/// units or folders `to`.
+fn published_to(line: u32, path: &str, to: &[&str]) -> (u32, Value) {
+    let table = Table {
+        line,
+        entries: vec![text("path", line, path), texts("to", line, to)],
+    };
+    (line, Value::Table(table))
+}
+
+/// The files of three units of `shop/*`: `sales`, whose `api/quote.py` the
+/// files `importer` give import, `billing` and `store`.
+fn shop(importers: &[(&'static str, &'static str)]) -> Vec<(&'static str, &'static str)> {
+    let files = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/api/__init__.py", ""),
+        ("shop/sales/api/quote.py", "x = 1\n"),
+        ("shop/billing/__init__.py", ""),
+        ("shop/store/__init__.py", ""),
+    ];
+    [files.as_slice(), importers].concat()
+}
+
+/// The closed units of `shop/*`, which read each other and publish their
+/// `api` to `billing` alone.
+fn published(line: u32) -> (&'static str, Table) {
+    let publishes = Entry {
+        key: "publishes".to_owned(),
+        line: line + 3,
+        value: Value::List(vec![published_to(line + 3, "api", &["../billing"])]),
+    };
+    let entries = vec![
+        text("match", line + 1, "shop/*"),
+        texts("reads", line + 2, &[".."]),
+        publishes,
+    ];
+    rule("units", line, entries)
+}
+
+/// An entry of `publishes` with a `to` lets the files of its `to` name its path, and no other file outside the unit.
+///
+/// Scenario: the units of `shop/*` read each other and publish `api` to `../billing` alone; `billing/ledger.py` and `store/shelf.py` each import `sales/api/quote.py`, new on the head.
+///
+/// Expected behavior:
+/// - `sales/publishes` is broken by one new breach, of `store/shelf.py`;
+/// - no finding of the declarations is told, the entry being used.
+#[test]
+fn an_entry_with_a_to_lets_its_consumers_name_its_path_and_no_other_file() {
+    let ledger = ("shop/billing/ledger.py", "import shop.sales.api.quote\n");
+    let shelf = ("shop/store/shelf.py", "import shop.sales.api.quote\n");
+    let base = shop(&[]);
+    let head = shop(&[ledger, shelf]);
+
+    let judged = judged(&asked((&base, &head), declaring(vec![published(3)]))).unwrap();
+
+    let breaches: Vec<(&str, &str)> = judged
+        .new
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.span.0.as_str()))
+        .collect();
+    assert_eq!(breaches, [("sales/publishes", "shop/store/shelf.py")]);
+    assert!(judged.declarations.is_empty(), "{:?}", judged.declarations);
+}
+
+/// An entry of `publishes` with a `to` through which no file of its `to` names its path is told as `unused`, and refuses nothing.
+///
+/// Scenario: the units of `shop/*` read each other and publish `api` to `../billing` alone, and no file imports `sales/api/quote.py`.
+///
+/// Expected behavior:
+/// - the findings of the declarations hold one, `api` unused, at the line of the `[[units]]`, which refuses nothing;
+/// - the check refuses nothing, no rule being broken.
+#[test]
+fn an_entry_with_a_to_that_no_consumer_uses_is_told_and_refuses_nothing() {
+    let files = shop(&[("shop/billing/ledger.py", "x = 1\n")]);
+
+    let judged = judged(&asked((&files, &files), declaring(vec![published(3)]))).unwrap();
+
+    let found: Vec<(&str, u32, &Wrong, bool)> = judged
+        .declarations
+        .iter()
+        .map(|found| {
+            let refuses = found.what.refuses();
+            (found.code.as_str(), found.place.line, &found.what, refuses)
+        })
+        .collect();
+    let unused = Wrong::Unused("api".to_owned());
+    assert_eq!(found, [("shop/*", 3, &unused, false)]);
+    assert!(!judged.refuses);
+}
+
+/// A grant whose every pair, in each unit where it takes one out of its rule, another rule forbids is told as `overridden`, and refuses nothing; one that another rule forbids in some units alone is no finding.
+///
+/// Scenario: the units of `shop/*` stand on the levels `sales` over `billing`, and read `..` and `../sales`: for `billing`, `../sales` names the unit above it, which its level forbids it, and `..` names `sales` alone too; for `sales`, `../sales` names nothing outside it, and `..` names `billing`, below it. No file imports another.
+///
+/// Expected behavior:
+/// - the findings of the declarations hold one, `reads` of `../sales` overridden by `billing/levels`, which refuses nothing;
+/// - `..`, overridden for `billing` and not for `sales`, is no finding;
+/// - the check refuses nothing.
+#[test]
+fn a_grant_that_another_rule_wholly_forbids_is_overridden_and_refuses_nothing() {
+    let files = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/order.py", "x = 1\n"),
+        ("shop/billing/__init__.py", ""),
+        ("shop/billing/ledger.py", "x = 1\n"),
+    ];
+    let units = rule(
+        "units",
+        1,
+        vec![
+            text("match", 2, "shop/*"),
+            texts("levels", 3, &["sales", "billing"]),
+            texts("reads", 4, &["..", "../sales"]),
+        ],
+    );
+
+    let judged = judged(&asked((&files, &files), declaring(vec![units]))).unwrap();
+
+    let found: Vec<(&str, &Wrong, bool)> = judged
+        .declarations
+        .iter()
+        .map(|found| (found.code.as_str(), &found.what, found.what.refuses()))
+        .collect();
+    let overridden = Wrong::Overridden(
+        ("reads", "../sales".to_owned()),
+        "billing/levels".to_owned(),
+    );
+    assert_eq!(found, [("shop/*", &overridden, false)]);
+    assert!(!judged.refuses);
+}

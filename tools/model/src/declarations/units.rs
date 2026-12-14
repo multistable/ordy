@@ -58,6 +58,9 @@ pub struct Units {
     pub reads: Vec<String>,
     /// What of each unit outsiders may name, as written, read from the unit.
     pub publishes: Vec<String>,
+    /// What of each unit the units or folders of a `to` alone may name,
+    /// each its path and its `to`, as written, read from the unit.
+    pub publishes_to: Vec<(String, Vec<String>)>,
     /// Whether each unit is open.
     pub open: bool,
     /// The paths inside each unit that need no layer, where it is
@@ -94,6 +97,67 @@ fn texts(value: &Value, line: u32) -> Vec<(u32, &str)> {
     .into_iter()
     .filter(|(_, text)| !text.is_empty())
     .collect()
+}
+
+/// An entry of `publishes` with a `to`: its path, with its line; the texts
+/// of its `to`, each with its line; and the line of its `to`.
+type PublishedTo<'t> = ((u32, &'t str), Vec<(u32, &'t str)>, u32);
+
+/// Returns the entries of the `publishes` of `table` that are tables: none
+/// of one whose path is no text.
+fn published_to(table: &Table) -> Vec<PublishedTo<'_>> {
+    let Some(Value::List(items)) = table.entry("publishes").map(|entry| &entry.value) else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|(_, item)| {
+            let Value::Table(entry) = item else {
+                return None;
+            };
+            let path = entry.entry("path")?;
+            let Value::Text(text) = &path.value else {
+                return None;
+            };
+            let to = entry.entry("to");
+            let texts = to.map_or_else(Vec::new, |to| texts(&to.value, to.line));
+            Some((
+                (path.line, text.as_str()),
+                texts,
+                to.map_or(entry.line, |to| to.line),
+            ))
+        })
+        .collect()
+}
+
+/// Returns `entry`, an entry of `publishes` with a `to`, as [`Units`]
+/// holds it: its path and the texts of its `to`, with no line.
+fn owned(((_, path), to, _): PublishedTo<'_>) -> (String, Vec<String>) {
+    let to = to.into_iter().map(|(_, text)| text.to_owned());
+    (path.to_owned(), to.collect())
+}
+
+/// Returns whether `text`, read from each of `homes`, writes the units or
+/// folders that a `to` may name: a path or a glob whose last part is no
+/// module's file, or a set of units.
+fn consumers(text: &str, homes: &[String]) -> bool {
+    homes.iter().all(|home| {
+        selector::read(text, &shallowest(home)).is_ok_and(|set| {
+            let file = |path: &str| {
+                let ending = std::path::Path::new(path).extension();
+                ending.is_some_and(|ending| {
+                    ending.eq_ignore_ascii_case("py") || ending.eq_ignore_ascii_case("pyi")
+                })
+            };
+            if let selector::Selector::Paths(paths) = &set
+                && let [path] = paths.as_slice()
+            {
+                !file(path)
+            } else {
+                set.names_units()
+            }
+        })
+    })
 }
 
 /// Returns the texts of `key` in `table`, as [`texts`] gives them.
@@ -243,6 +307,16 @@ pub(super) fn faults(table: &Table) -> Vec<Fault> {
                 .filter_map(|(line, text)| read_from(line, text)),
         );
     }
+    for ((line, path), to, at_to) in published_to(table) {
+        found.extend(read_from(line, path));
+        for (line, text) in to {
+            match read_from(line, text) {
+                Some(fault) => found.push(fault),
+                None if !consumers(text, &homes) => found.push(at(at_to, Wrong::Consumer)),
+                None => {}
+            }
+        }
+    }
     if let Some(Value::Table(exhaustive)) = table.entry("exhaustive").map(|entry| &entry.value)
         && let Some(except) = exhaustive.entry("except")
     {
@@ -340,6 +414,7 @@ pub(super) fn units(table: &Table) -> Units {
         },
         reads: paths("reads"),
         publishes: paths("publishes"),
+        publishes_to: published_to(table).into_iter().map(owned).collect(),
         open: table.says("open"),
         exhaustive: exhaustive(table),
         mode: match (table.text("mode"), table.text("possible")) {

@@ -94,6 +94,7 @@ fn each_key_of_a_rule_says_what_it_is_named_for_and_one_left_out_says_the_defaul
         to: Selector::paths(&["b.py"]),
         forbids,
         avoiding,
+        granted: Vec::new(),
     };
     assert_eq!(plain.rule.form, form(Forbids::Reaching, None));
     assert_eq!(plain.rule.followed, Followed::naming(Point::Loaded, &[]));

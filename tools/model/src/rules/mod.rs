@@ -40,7 +40,7 @@ pub use cut::Cut;
 pub use declared::{Declared, Unmatched, declared};
 pub use read::{read, read_without};
 pub use refused::Misplaced;
-pub use rule::{Forbids, Form, Grain, Rule, Side, Subject};
+pub use rule::{Forbids, Form, Grain, Grant, Rule, Side, Subject};
 pub use sign::{Holds, Sign, holds};
 pub use units::{OnUnits, on_units};
 pub use universe::{Plain, Universe};

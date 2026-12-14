@@ -14,10 +14,14 @@ const MISSING: [&str; 3] = ["pkg.gone", "pkg.gone.sub", ".rel"];
 
 /// Returns a stream of draws of its own, seeded by what `drawn` is: so that
 /// what is drawn from it leaves the stream of every other draw as it was,
-/// and each law's cases stay those they were before missing names.
+/// and each law's cases stay those they were before missing names and
+/// before a forbid's grants, a forbid that holds none seeding it as it did
+/// before they were.
 pub(super) fn stream_of(drawn: &impl std::fmt::Debug) -> Random {
     let mut hasher = DefaultHasher::new();
-    format!("{drawn:?}").hash(&mut hasher);
+    format!("{drawn:?}")
+        .replace(", granted: []", "")
+        .hash(&mut hasher);
     Random::new(hasher.finish())
 }
 

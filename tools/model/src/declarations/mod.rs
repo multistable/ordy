@@ -26,5 +26,5 @@ mod tests;
 pub use document::{Entry, Table, Value};
 pub use faults::{Fault, Wrong, refusing};
 pub use read::{Declaration, Declarations, Mode, defaults, judged, read};
-pub use resolve::{Found, Resolved, Says, Unit, resolve};
+pub use resolve::{Found, Granted, Grants, Resolved, Says, Unit, resolve};
 pub use units::{Each, Level, Units};

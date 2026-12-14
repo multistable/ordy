@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use declarations::{Declarations, Found, Resolved, Says, Why, resolve};
+use declarations::{Declarations, Found, Grants, Resolved, Says, Why, resolve};
 use graph::{Alignment, Base, Builder, Forest, Graph, Head};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
@@ -139,7 +139,7 @@ where
         let ruling = (
             (rules.as_slice(), made.rules.as_slice()),
             made.refused.as_slice(),
-            made.found.iter().map(misdeclared).collect(),
+            findings(&head, &made, &weighed),
         );
         let checked = check::ruled_with(&head, &graphs, ruling, outside);
         Ok(Judged {
@@ -197,7 +197,34 @@ fn misdeclared(found: &Found) -> Misdeclared {
             Says::MatchesNothing(pattern) => Wrong::NoUnit(pattern.clone()),
             Says::NotExhaustive(child) => Wrong::NotExhaustive(child.clone()),
             Says::SameName => Wrong::SameName,
+            Says::Unused(path) => Wrong::Unused(path.clone()),
+            Says::Overridden { grant, by } => Wrong::Overridden(granted(grant), by.clone()),
         },
+    }
+}
+
+/// Returns the findings of the declarations that `made`, what they make
+/// on the head `head`, tells beside the rules `weighed` that the check
+/// judges: those of the units, and those of their grants (13.12, 13.13 of
+/// `docs/spec/rules.md`).
+fn findings(
+    head: &Graph<'_, Head>,
+    made: &Resolved,
+    weighed: &[rules::Declaration],
+) -> Vec<Misdeclared> {
+    let of_grants = declarations::weighed(head, &made.grants, weighed);
+    made.found
+        .iter()
+        .chain(&of_grants)
+        .map(misdeclared)
+        .collect()
+}
+
+/// Returns the key and the text of `grant`, an entry that grants.
+fn granted(grant: &Grants) -> (&'static str, String) {
+    match grant {
+        Grants::Reads(text) => ("reads", text.clone()),
+        Grants::Publishes(text) | Grants::PublishesTo(text) => ("publishes", text.clone()),
     }
 }
 

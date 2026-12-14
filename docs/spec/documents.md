@@ -83,7 +83,7 @@ A `[[units]]`:
 | `when` | a table of `layers` and `levels`, each a point: what the rules of each count (13.8 of [`rules.md`](rules.md)) | `loaded` |
 | `mechanisms` | a table of `layers`, `levels`, `reads` and `publishes`, each an array of the labels that a forbid's `mechanisms` takes: the mechanisms that the rules of each follow (13.8 of [`rules.md`](rules.md)) | every mechanism |
 | `reads` | a set, or an array of them, each read from the unit's folder: what the unit may name outside it (13.4 of [`rules.md`](rules.md)) | nothing outside it |
-| `publishes` | a set, or an array of them, each read from the unit's folder: what of the unit outsiders may name (13.5 of [`rules.md`](rules.md)) | nothing of it |
+| `publishes` | a set, or an array of sets and of tables of `path` and `to`, each read from the unit's folder: what of the unit outsiders may name, and, of a table, what of it, `path`, the units or folders of `to` alone may name (13.5, 13.12 of [`rules.md`](rules.md)) | nothing of it |
 | `open` | `true` or `false`: whether the unit has no rule of what it reads and publishes | `false` |
 | `exhaustive` | `true`, `false`, or a table whose `except` holds paths inside the unit that need no layer (13.9 of [`rules.md`](rules.md)) | `false` |
 | `mode`, `possible` | as a rule's: what the unit's rules do with a new breach | `hold`, `report` |
@@ -119,7 +119,8 @@ A configuration with a fault is refused before any graph is asked, and no rule o
 | a word that `decline`, `when`, `mechanisms`, `mode` or `possible` does not take | `invalid_configuration` |
 | a rule with `mode = "report"` and `possible = "hold"`, which would refuse a possible breach and let a certain one through | `invalid_configuration` |
 | a `format_version` other than `0` | `invalid_configuration` |
-| a `match` that is no path or glob, a `name` with more `*` than its match, a layer, or a path of `exhaustive.except`, that is no path inside its unit, and a text of `reads`, `publishes` or `exhaustive.except` that writes no selector from the shallowest unit that a path of the match may name, each part with a `*` standing for one part and `**` for none | `invalid_configuration` |
+| a `match` that is no path or glob, a `name` with more `*` than its match, a layer, or a path of `exhaustive.except`, that is no path inside its unit, and a text of `reads`, `publishes`, a `path` or a `to` of `publishes`, or `exhaustive.except` that writes no selector from the shallowest unit that a path of the match may name, each part with a `*` standing for one part and `**` for none | `invalid_configuration` |
+| an entry of `publishes` that is a table without `path` or `to`, and a text of a `to` that names no unit and no folder: a path or a glob whose last part names a module's file, by `.py` or `.pyi`, or a set that is no path and does not name units | `invalid_configuration` |
 
 1. Each refusal names the file, the line of the fault, and what to write. An unknown key's names the key by its path, its line, and the key of its table spelled **nearest** to it, by its path: of the table's keys that differ from it by the fewest changes of one character, the first in the order of section 3, or of 7.3 of [`impact.md`](impact.md) in `impact`. There is always one. A text of the file that the refusal quotes is cut after its first 48 characters, with `…` in place of the rest, so that what to write stands whole.
 2. Every key is closed before any value is read. Where a configuration has several faults, the refusal is of its first unknown key, of the top, of a rule or of `impact`, in the order in which the file writes the keys; where it has none, of the fault of the top or of a rule on the first line that holds one, an `impact` that is no table among them; and then of the policy's, as 7.8 of [`impact.md`](impact.md) orders them.
@@ -127,7 +128,7 @@ A configuration with a fault is refused before any graph is asked, and no rule o
 ## 6. What is not promised
 
 - The words of a refusal's `why`.
-- The tables and the keys that a later version reads: templates, files beneath the top, a `publishes` that names to whom (a table of `path` and `to`, refused here as a value of another shape), exceptions, accepted breaches, bounds and doors. A key that this version refuses may be one of them.
+- The tables and the keys that a later version reads: templates, files beneath the top, exceptions, accepted breaches, bounds and doors. A key that this version refuses may be one of them.
 - What a later version says of a `format_version` that this one refuses.
 - Which version of TOML the reader reads, past what TOML 1.0 states.
 

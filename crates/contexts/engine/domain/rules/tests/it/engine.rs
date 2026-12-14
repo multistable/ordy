@@ -98,6 +98,7 @@ pub(crate) fn rule(rule: &Rule) -> Option<engine::Rule> {
             to,
             forbids,
             avoiding,
+            granted,
         } => engine::Form::Forbid {
             subject: subject(of)?,
             to: selector(to)?,
@@ -109,6 +110,15 @@ pub(crate) fn rule(rule: &Rule) -> Option<engine::Rule> {
                 Some(set) => Some(selector(set)?),
                 None => None,
             },
+            granted: granted
+                .iter()
+                .map(|grant| {
+                    Some(engine::Grant {
+                        path: selector(&grant.path)?,
+                        to: selector(&grant.to)?,
+                    })
+                })
+                .collect::<Option<_>>()?,
         },
         rules::Form::Acyclic {
             subject: of,

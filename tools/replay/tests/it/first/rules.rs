@@ -204,6 +204,7 @@ pub(crate) fn rule(
                 to: selector(at, fields.required("to")?, known)?,
                 forbids,
                 avoiding: None,
+                granted: Vec::new(),
             },
             followed: Followed::default(),
             universe: Universe::Sources,

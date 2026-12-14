@@ -31,6 +31,9 @@ pub(super) struct Ask<R: Role> {
     pub(super) by_set: bool,
     /// What its members are judged against.
     pub(super) target: Target<R>,
+    /// The grants of a forbid with `direct = true`, each the numbers of
+    /// the sets asked of its path and of its `to`.
+    pub(super) granted: Vec<(usize, usize)>,
 }
 
 /// What a rule's members are judged against.
@@ -209,7 +212,36 @@ pub(super) fn ask<R: Role>(
         members,
         by_set: false,
         target,
+        granted: granted(asked, rule, universe, reading)?,
     })
+}
+
+/// Returns the grants of `rule`, a forbid with `direct = true`, each the
+/// numbers of the sets of its path and of its `to`, asked within the
+/// universe numbered `universe` at the place of the other sign, as a
+/// second set's part after `except` is; none for another rule (13.5 of
+/// `docs/spec/rules.md`).
+///
+/// # Errors
+///
+/// Returns [`Unbound`] where a set of a grant names the member in hand.
+fn granted<R: Role>(
+    asked: &mut Asked<'_, R>,
+    rule: &Rule,
+    universe: usize,
+    reading: Reading,
+) -> Result<Vec<(usize, usize)>, Unbound> {
+    let Form::Forbid { granted, .. } = &rule.form else {
+        return Ok(Vec::new());
+    };
+    let (flipped, followed) = (reading.flipped(), &rule.followed);
+    granted
+        .iter()
+        .map(|grant| {
+            let path = asked.set(&grant.path, universe, flipped, followed)?;
+            Ok((path, asked.set(&grant.to, universe, flipped, followed)?))
+        })
+        .collect()
 }
 
 /// Returns what [`ask`] returns, for the rules judged together; of a
@@ -250,6 +282,7 @@ fn planned<R: Role>(
                 members: Rc::from(Vec::new()),
                 by_set: true,
                 target: Target::Static(second),
+                granted: granted(asked, rule, universe, reading)?,
             });
         }
     }

@@ -388,6 +388,7 @@ fn written(grain: Grain) -> Rule {
             to: Selector::read("missing:", "").unwrap(),
             forbids: Forbids::Naming,
             avoiding: None,
+            granted: Vec::new(),
         },
         followed: Followed::up_to(Point::Mentioned),
         universe: Universe::Sources,

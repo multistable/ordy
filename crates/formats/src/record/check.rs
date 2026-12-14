@@ -102,6 +102,14 @@ pub const SAME_NAME: &str = "same_name";
 /// units that nest.
 pub const UNITS_NEST: &str = "units_nest";
 
+/// The finding of the declarations of an entry of `publishes` with a `to`
+/// through which no file names another: a grant that nothing uses.
+pub const UNUSED: &str = "unused";
+
+/// The finding of the declarations of a grant whose every pair another rule
+/// forbids: a grant that a constraint overrides.
+pub const OVERRIDDEN: &str = "overridden";
+
 /// How many breaches of one standing a rule has: certain and possible.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Split {

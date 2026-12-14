@@ -43,6 +43,7 @@ fn forbid(subject: &[&str], to: Selector, forbids: Forbids, avoiding: Option<Sel
             to,
             forbids,
             avoiding,
+            granted: Vec::new(),
         },
         followed: Followed::up_to(EVERY.up_to),
         universe: Universe::Sources,

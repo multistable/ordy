@@ -61,6 +61,7 @@ fn forbid(to: Selector, forbids: Forbids, up_to: Point) -> Rule {
             to,
             forbids,
             avoiding: None,
+            granted: Vec::new(),
         },
         followed: Followed::up_to(up_to),
         universe: Universe::Sources,

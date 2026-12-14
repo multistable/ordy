@@ -102,6 +102,7 @@ fn written(random: &mut Random, rule: &Rule, number: usize) -> Option<(&'static 
             to,
             forbids,
             avoiding,
+            ..
         } if subject.grain == Grain::Files => {
             entries.push(entry("from", listed(random, &subject.set)?));
             entries.push(entry("to", listed(random, to)?));

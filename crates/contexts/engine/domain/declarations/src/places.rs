@@ -155,7 +155,7 @@ pub(crate) struct Unmatched<'m> {
 impl Unmatched<'_> {
     /// Returns what of `units` names nothing on a head whose files are at
     /// `paths`, folders and modules at `places`: a path of `reads` or
-    /// `publishes` in every unit, a layer in every unit, and a level's
+    /// `publishes`, or of a `to`, in every unit, a layer in every unit, and a level's
     /// name (13.9 of `docs/spec/rules.md`).
     pub(crate) fn found(
         &self,
@@ -171,7 +171,9 @@ impl Unmatched<'_> {
         let code = units.matched.join(", ");
         let mut found = Vec::new();
         if !self.matched.is_empty() {
-            for text in units.reads.iter().chain(&units.publishes) {
+            let to = units.publishes_to.iter();
+            let to = to.flat_map(|entry| std::iter::once(&entry.path).chain(&entry.to));
+            for text in units.reads.iter().chain(&units.publishes).chain(to) {
                 let any_file = self.matched.iter().any(|(path, _)| {
                     Selector::read(text, path).is_ok_and(|set| names_any(&set, places, paths))
                 });
