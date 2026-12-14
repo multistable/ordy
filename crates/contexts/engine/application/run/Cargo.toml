@@ -2,7 +2,7 @@
 [package]
 name = "ordy-run"
 description = "A run: it builds the graph asked, applies the domain's decisions, and spells the answers in the published language."
-version = "0.0.5"
+version = "0.0.4"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
