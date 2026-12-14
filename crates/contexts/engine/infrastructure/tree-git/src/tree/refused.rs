@@ -61,10 +61,7 @@ pub(super) fn refused(folder: &Path, named: &str, error: &gix::Error) -> TreeErr
     }
     match dot_git(folder, &named) {
         DotGit::Closed(refusal) => refusal,
-        DotGit::NoRepository => {
-            let whole = std::path::absolute(folder).unwrap_or_else(|_| folder.to_path_buf());
-            above(&whole, named)
-        }
+        DotGit::NoRepository => above(folder, named),
         DotGit::Repository => {
             let why = other_format(folder).map_or_else(
                 || in_no_words_of_a_file(error, UNOPENED),
@@ -135,10 +132,8 @@ fn dot_git(place: &Path, said_as: &str) -> DotGit {
 /// where only a `gitdir` states it, as [`of_a_linked_tree`] says; or
 /// it is, or lies inside, a repository that has no working tree; or
 /// neither it nor a folder above it is a repository. The search goes up
-/// folder by folder on the folder's own disk, from `folder` written from
-/// the system's root, since the folders above one that was given from
-/// where the process stands are above that place too; it reads no
-/// variable of the process, and opens nothing that it finds.
+/// folder by folder on the folder's own disk, reads no variable of the
+/// process, and opens nothing that it finds.
 fn above(folder: &Path, named: String) -> TreeError {
     for place in folder.ancestors().skip(1) {
         match dot_git(place, &written(place)) {

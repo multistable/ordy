@@ -146,8 +146,8 @@ enum Look {
 /// asked of the disk once in a tree's life, and finds each path through
 /// what they listed.
 pub(super) struct Disk {
-    /// The folder that the working tree stands in, as the repository was
-    /// given it.
+    /// The folder that the working tree stands in, as the repository holds
+    /// its top.
     pub(super) top: PathBuf,
     /// Which spellings of a name the repository holds to be one.
     pub(super) fold: Fold,

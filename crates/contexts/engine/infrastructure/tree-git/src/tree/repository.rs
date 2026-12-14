@@ -2,6 +2,7 @@
 //! A repository, opened by its top folder, and the working tree that it
 //! gives.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use gix::bstr::BString;
@@ -99,8 +100,9 @@ pub struct Repository {
     inner: gix::Repository,
     /// The folder as it was given, which a refusal names.
     named: String,
-    /// The top of the working tree, as the folder was given, or nothing
-    /// where the repository has no working tree.
+    /// The top of the working tree, as an absolute path, or as the folder
+    /// was given where the system refuses that path as too long; or
+    /// nothing where the repository has no working tree.
     top: Option<PathBuf>,
     /// Which spellings of a name the repository holds to be one.
     fold: Fold,
@@ -117,10 +119,11 @@ impl Repository {
     /// Returns the repository whose top `folder` is, whose working tree
     /// ignores what the repository's own files name, and no file of a
     /// user's. A folder that is not absolute is read from where the
-    /// process stands, as it was given: no path is made of it from the
-    /// system's root, so a folder reached from there by a path longer
-    /// than the system reads is read all the same. The process is not
-    /// to move while the repository is read. A repository with
+    /// process stands now, and from there ever after, by the path that it
+    /// is written from the system's root, as [`whole`] gives it; only where
+    /// the system refuses that path as too long, as for a short path from
+    /// a deep folder, is it read as it was given, and the process is not to
+    /// move while the repository is read. A repository with
     /// no working tree, as a bare one, is opened by its own folder, and
     /// gives none.
     ///
@@ -168,7 +171,7 @@ impl Repository {
         if folder.as_ref().as_os_str().is_empty() {
             return Err(TreeError::NoSuchFolder { folder: named });
         }
-        let folder = folder.as_ref().to_path_buf();
+        let folder = whole(folder.as_ref());
         let what = || format!("The repository `{named}`");
         if let Some(stands) = judged(&folder)?.and_then(|taken| taken.names_its_tree) {
             return Err(of_a_linked_tree(&what(), stands));
@@ -269,14 +272,25 @@ impl Revisions for Repository {
 
 /// Returns whether `stands`, the working tree of the repository that was
 /// opened at `folder`, is the folder above it, as the folders give the
-/// working tree of a repository's own folder that is named `.git`: where
-/// `folder` is that name alone, the folder where the process stands.
+/// working tree of a repository's own folder that is named `.git`.
 fn above_its_own(folder: &Path, stands: &Path) -> bool {
-    let here = |above: &Path| above.as_os_str().is_empty();
-    let above = folder
-        .parent()
-        .map(|above| if here(above) { Path::new(".") } else { above });
-    folder.ends_with(DOT_GIT) && above.is_some_and(|above| same(stands, above))
+    folder.ends_with(DOT_GIT) && folder.parent().is_some_and(|above| same(stands, above))
+}
+
+/// Returns `folder` written from the system's root, from where the
+/// process stands, as the library and the judgment of the repository's
+/// files take it; and `folder` as it was given where the system refuses
+/// that path as too long, as a short path from a folder deep in the
+/// system's limit, or where the process stands nowhere that the system
+/// writes out.
+fn whole(folder: &Path) -> PathBuf {
+    let too_long = |whole: &Path| {
+        std::fs::metadata(whole).is_err_and(|error| error.kind() == ErrorKind::InvalidFilename)
+    };
+    match std::path::absolute(folder) {
+        Ok(whole) if !too_long(&whole) => whole,
+        Ok(_) | Err(_) => folder.to_path_buf(),
+    }
 }
 
 /// Returns the file that states the working tree of `repository`, whose

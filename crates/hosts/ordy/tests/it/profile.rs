@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The program over a working tree: `ordy profile` of a repository that `git` made, read by the engine that the program composes, which no file of the user whom its variables name changes, a folder word that is not text, and a folder given from where it runs, judged as from its whole path; and, in `limit.rs`, every path that a caller gives and that every system refuses as too long, answered alike, and a folder given from a working folder from which its whole path passes the limit.
+//! The program over a working tree: `ordy profile` of a repository that `git` made, read by the engine that the program composes, which no file of the user whom its variables name changes, and a folder word that is not text; in `given.rs`, a folder given from where it runs, judged as from its whole path, and a repository's own folder asked from inside it; and, in `limit.rs`, every path that a caller gives and that every system refuses as too long, answered alike, and a folder given from a working folder from which its whole path passes the limit.
 //!
 //! Each test makes its repository in a folder of its own under cargo's
 //! folder for a test's files, as a user whose home the test made beside
@@ -12,6 +12,7 @@ use std::process::{Command, Output, Stdio};
 
 use formats::{Listed, Outcome, Profile};
 
+mod given;
 mod limit;
 
 /// The files of the shop, each with its text: a project's `pyproject.toml`; a package whose `invoice.py` and `ledger.py` import each other; `app.py`, which imports a module that the package does not hold; a test, which imports `app`; and a file that the grammar refuses.
@@ -313,69 +314,6 @@ fn the_next_action_after_inside_repository_names_the_top_as_the_system_gives_it(
             "{next:?}"
         );
     }
-}
-
-/// Holds a folder at the mode `000` while it lives, and gives it the mode `755` back when it is let go, whether the test passes or panics.
-struct Closed(PathBuf);
-
-impl Closed {
-    /// Sets `folder` to the mode `000`.
-    fn at(folder: &Path) -> std::io::Result<Self> {
-        std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o000))?;
-        Ok(Self(folder.to_path_buf()))
-    }
-}
-
-impl Drop for Closed {
-    fn drop(&mut self) {
-        let _ =
-            std::fs::set_permissions(&self.0, std::os::unix::fs::PermissionsExt::from_mode(0o755));
-    }
-}
-
-/// Returns the reason of the refusal that `printed` carries as its one line, and its `details.top`, where it has one; or what it printed where it carries no refusal.
-fn refused_with_top(printed: &Output) -> Result<(String, Option<String>), String> {
-    let line = String::from_utf8_lossy(&printed.stdout).into_owned();
-    let output = formats::Output::read(&line).map_err(|_| line.clone())?;
-    let Outcome::Refusal { refusal, .. } = output.outcome() else {
-        return Err(line);
-    };
-    let top = refusal.details().get("top").and_then(|top| top.as_str());
-    Ok((refusal.reason().to_owned(), top.map(str::to_owned)))
-}
-
-/// A folder given from where the program runs, by a path that is not absolute, is judged as from its whole path: a repository's own folder asked from the top names the top as the system gives it, and a folder beneath a `.git` that cannot be read is refused as unreadable.
-///
-/// Scenario: a repository that `git init` made holds `billing/ledger.py`; beside it, a folder `closed` holds a folder `a` and a repository's own folder, `.git`, that `git init` made, which is set to the mode `000` while the program runs. The program is run as the user whose home the test made: in the repository's top, and asked `profile .git`; and in `closed/a`, and asked `profile` with no folder.
-///
-/// Expected behavior:
-/// - the two repositories are made;
-/// - `.git` is refused `inside_repository`, whose `top` is the repository's folder as the system gives it;
-/// - `closed/a` is refused `unreadable_folder`.
-#[test]
-fn a_folder_given_from_where_the_program_runs_is_judged_as_from_its_whole_path() {
-    let (room, home) = fresh("given-from-here").unwrap();
-    let (shop, closed) = (room.join("shop"), room.join("closed"));
-    placed(&shop, "billing/ledger.py", "x = 1\n").unwrap();
-    std::fs::create_dir_all(closed.join("a")).unwrap();
-    let variables = [("HOME", home.as_path())];
-    let made = [&shop, &closed].map(|folder| {
-        ran("git", &["init", "--quiet"], folder, &variables).is_ok_and(|ran| ran.status.success())
-    });
-    let ordy = env!("CARGO_BIN_EXE_ordy");
-
-    let inside = ran(ordy, &["profile", ".git"], &shop, &variables).unwrap();
-    let beneath = {
-        let _closed = Closed::at(&closed.join(".git")).unwrap();
-        ran(ordy, &["profile"], &closed.join("a"), &variables).unwrap()
-    };
-
-    assert_eq!(made, [true, true]);
-    let top = std::fs::canonicalize(&shop).unwrap().display().to_string();
-    let inside_at_the_top = ("inside_repository".to_owned(), Some(top));
-    assert_eq!(refused_with_top(&inside), Ok(inside_at_the_top));
-    let unreadable = ("unreadable_folder".to_owned(), None);
-    assert_eq!(refused_with_top(&beneath), Ok(unreadable));
 }
 
 /// Holds the folders that a test made, and removes each, with all that it holds, when the test ends, whether it passes or panics, so that nothing of them stays in cargo's folder for a test's files, which a build cache keeps and copies.
