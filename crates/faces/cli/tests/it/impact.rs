@@ -162,7 +162,7 @@ fn long() -> Impacted {
     impacted
 }
 
-/// Returns `engine`, answering too what the leaf's examples and refusing lines ask: the current folder's change against `HEAD~1`, which reaches no test of a suite of one, as it is and asked about that test; each refusal of a revision; `tag:core`, which names no path; `nope.py`, at which no test stands; `suited`'s `tests/slow/test_slow.py`, which its suite `//tests/unit` leaves out; and the three configurations that are refused, as `check`'s are.
+/// Returns `engine`, answering too what the leaf's examples and refusing lines ask: the current folder's change against `HEAD~1`, which reaches no test of a suite of one, as it is and asked about that test; each refusal of a revision; `tag:core`, which names no path; `nope.py`, at which no test stands; `lone`'s `tests/slow/test_slow.py`, which its suite `//tests/unit` leaves out; and the three configurations that are refused, as `check`'s are.
 pub(crate) fn planted(engine: InMemory) -> InMemory {
     let before = Some("HEAD~1");
     let quiet = || idle("HEAD~1", 1);
@@ -186,10 +186,10 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
         suite: "//tests/unit".to_owned(),
         nearest: vec!["tests/unit/test_app.py".to_owned()],
     };
-    let suited = (Some("HEAD"), Some("HEAD"), Some("tests/slow/test_slow.py"));
+    let lone = (Some("HEAD"), Some("HEAD"), Some("tests/slow/test_slow.py"));
     let engine = engine
         .with_impact(".", (None, before, None), Ok(quiet()))
-        .with_impact("suited", suited, Err(outside))
+        .with_impact("lone", lone, Err(outside))
         .with_impact(".", (None, before, Some("test_app.py")), Ok(asked))
         .with_impact(".", (None, None, Some("tag:core")), Err(no_path))
         .with_impact(".", (None, before, Some("nope.py")), Err(no_test));
