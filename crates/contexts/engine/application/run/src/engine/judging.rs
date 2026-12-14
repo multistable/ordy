@@ -105,7 +105,7 @@ where
             return Err(Unjudged::InvalidConfiguration {
                 file: file.clone(),
                 line: None,
-                why,
+                why: why.into(),
             });
         }
         let base_graphs: Vec<Graph<'_, Base>> = snapshots.iter().map(Graph::of).collect();

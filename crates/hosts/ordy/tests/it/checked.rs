@@ -256,16 +256,16 @@ fn a_clone_whose_remote_records_no_default_branch_is_refused_and_offered_its_mai
     );
 }
 
-/// An unread change of files at long paths names as many as the line's bound lets, each cut as a caller's text is, and counts the rest (4.3 of `docs/spec/check.md`, 8.4 and 8.8 of `docs/spec/output.md`).
+/// An unread change of files at long paths names each, cut as far as the line's bound needs, as a text of the tree gives way (4.3 of `docs/spec/check.md`, 8.4 and 8.7 of `docs/spec/output.md`).
 ///
-/// Scenario: a repository whose one revision holds `a.py`; its working tree adds ten files that are not UTF-8, each at a path of 247 characters and 727 bytes: a folder of `m`, a digit and 80 characters U+6F22, one of 80 U+5B57, then 80 U+8A9E and `.py`, each a name of Python's grammar of three bytes. Cut at 128 characters, each is 381 bytes, and ten of them pass the bound with the rest of the line. The program is asked `check --base HEAD`.
+/// Scenario: a repository whose one revision holds `a.py`; its working tree adds ten files that are not UTF-8, each at a path of 247 characters and 727 bytes: a folder of `m`, a digit and 80 characters U+6F22, one of 80 U+5B57, then 80 U+8A9E and `.py`, each a name of Python's grammar of three bytes. Cut at 128 characters, each is 387 bytes, and ten of them pass the bound with the rest of the line; at 64, 195. The program is asked `check --base HEAD`.
 ///
 /// Expected behavior:
 /// - the check exits `6`, refused `unread_change`, its `count` `10`;
-/// - `files` names the first of the ten in the order of their paths, one at least and fewer than ten, each its first 128 characters and `…`, joined by `, `, and `left_out` counts the rest;
+/// - `files` names the ten in the order of their paths, each its first 64 characters and `…`, joined by `, `, and `truncated` is `false`;
 /// - the line that the program prints holds at most 4,096 bytes.
 #[test]
-fn an_unread_change_of_long_paths_names_what_the_bound_lets_and_counts_the_rest() {
+fn an_unread_change_of_long_paths_names_each_cut_as_far_as_the_bound_needs() {
     let (folder, home) = fresh("checked-long-paths").unwrap();
     let made = committed(&folder, &home, &[("a.py", "")]).unwrap();
     let [first, second, third] =
@@ -294,14 +294,12 @@ fn an_unread_change_of_long_paths_names_what_the_bound_lets_and_counts_the_rest(
             .unwrap_or_default()
             .to_owned()
     };
-    let left_out: usize = detail("left_out").parse().unwrap();
     let named: Vec<String> = paths
         .iter()
-        .take(10 - left_out)
-        .map(|path| format!("{}…", path.chars().take(128).collect::<String>()))
+        .map(|path| format!("{}…", path.chars().take(64).collect::<String>()))
         .collect();
-    assert!(0 < left_out && left_out < 10, "{left_out}");
     assert_eq!(detail("files"), named.join(", "));
+    assert_eq!(refusal.details()["truncated"], false);
     assert_eq!(detail("count"), "10");
     assert!(printed.stdout.len() <= 4096, "{}", printed.stdout.len());
 }

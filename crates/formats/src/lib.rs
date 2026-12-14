@@ -81,8 +81,8 @@ pub use impact::{
 };
 pub use output::{
     Code, DESCRIPTION_SCHEMA, Description, ECHO, Effect, ExitClass, FORMAT_VERSION, Generated,
-    LINE, Leaf, NextAction, OUTPUT_SCHEMA, Outcome, Output, Owed, PROGRAM, REGISTRY,
-    REGISTRY_SCHEMA, ReadError, Reason, Refusal, Tree, TreeEntry, TreeOption, breaks,
+    LINE, Leaf, NextAction, OUTPUT_SCHEMA, Outcome, Output, Owed, PROGRAM, QUOTE, Quoting,
+    REGISTRY, REGISTRY_SCHEMA, ReadError, Reason, Refusal, Tree, TreeEntry, TreeOption, breaks,
     description_schema, echo, generated, output_schema, owed, plain, published, registry,
     registry_schema,
 };

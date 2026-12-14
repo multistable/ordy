@@ -63,8 +63,10 @@ mod fault;
 mod keys;
 mod read;
 mod values;
+mod why;
 
 pub use document::{Entry, Table, Value};
-pub use fault::{Fault, Reason, quoted, unwritten};
+pub use fault::{Fault, QUOTED, Reason, quoted, unwritten};
 pub use keys::Keyed;
 pub use read::{Declarations, VERSION, read};
+pub use why::Why;

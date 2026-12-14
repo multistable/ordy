@@ -297,8 +297,9 @@ pub enum Unimpacted {
     NoPath {
         /// The byte of the text at which it is refused, counted from 0.
         at: usize,
-        /// Why.
-        why: String,
+        /// Why, the words of the text that it quotes cut and its own words
+        /// whole.
+        why: declarations::Why,
     },
     /// The configuration, or the policy that it holds, is refused, as
     /// [`Unjudged`] says.

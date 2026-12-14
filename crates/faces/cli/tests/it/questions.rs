@@ -171,7 +171,7 @@ fn kept(part: Part) -> Unasked {
     Unasked::NoSelector {
         part,
         at: 0,
-        why: "the prefix `tag:` is kept for a later version".to_owned(),
+        why: "the prefix `tag:` is kept for a later version".into(),
     }
 }
 

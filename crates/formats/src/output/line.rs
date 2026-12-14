@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::output::bound::{ECHO, LINE, cut};
+use crate::output::bound::{ECHO, LINE, QUOTE, cut, halved};
 use crate::output::text::shield;
 use crate::{ExitClass, Refusal};
 
@@ -179,9 +179,12 @@ impl Output {
     ///
     /// A refusal's line, with its line feed, holds at most [`LINE`] bytes,
     /// each counted as the line writes it: where it would hold more, the
-    /// texts of its `args` give way first, then the tail of the list that its
-    /// details hold, then its next actions, from the last; the program's own
-    /// words stay whole. A result's line is written as it is.
+    /// texts of its `args` give way first, then those of its details and of
+    /// its `command` where no leaf answered, each text that the caller, the
+    /// tree or the system gave and each that the program's words quote, then
+    /// the tail of the list that its details hold, then its next actions,
+    /// each whole, from the last; the program's own words stay whole (8.4
+    /// and 8.7 to 8.9 of `docs/spec/output.md`).
     #[must_use]
     pub fn line(&self) -> String {
         match &self.outcome {
@@ -197,22 +200,37 @@ impl Output {
 
     /// Returns the line of this refusal within its bound: the first, in the
     /// order of [`Output::line`], that fits of the lines whose texts give way
-    /// one step further each time, or the last of them, which no reason's
-    /// refusal passes the bound in.
+    /// one step further each time, or the last of them, where only the
+    /// program's own words are left whole.
     fn fitted(&self) -> String {
         let fits = |line: &String| line.len() < LINE;
         let line = self.written();
+        let Outcome::Refusal { refusal, .. } = &self.outcome else {
+            return line;
+        };
         if fits(&line) {
             return line;
         }
         let mut output = self.clone();
-        let mut most = ECHO;
-        while most > 0 {
-            most /= 2;
-            output.cut_args(most);
+        for step in 1.. {
+            output.cut_args(halved(ECHO, step));
             let line = output.written();
             if fits(&line) {
                 return line;
+            }
+            if halved(ECHO, step) == 0 {
+                break;
+            }
+        }
+        for step in 1.. {
+            output.refused(refusal.given_way(step));
+            output.command = self.command_given_way(step);
+            let line = output.written();
+            if fits(&line) {
+                return line;
+            }
+            if halved(ECHO, step) == 0 && halved(QUOTE, step) == 0 {
+                break;
             }
         }
         while output.fewer() {
@@ -228,6 +246,25 @@ impl Output {
             }
         }
         output.written()
+    }
+
+    /// Returns `command` given way `step` times, as a text of the caller's in the details is: where no leaf answered, the words read as a path, after the program's name, cut to [`ECHO`] characters halved `step` times; and else whole, the path of the leaf that answered.
+    fn command_given_way(&self, step: u32) -> String {
+        let read = match &self.outcome {
+            Outcome::Refusal { args: None, .. } => self.command.strip_prefix(PROGRAM),
+            Outcome::Refusal { args: Some(_), .. } | Outcome::Result { .. } => None,
+        };
+        match read.and_then(|words| words.strip_prefix(' ')) {
+            Some(words) => format!("{PROGRAM} {}", cut(words, halved(ECHO, step))),
+            None => self.command.clone(),
+        }
+    }
+
+    /// Puts `refusal` in place of the refusal that this output carries.
+    fn refused(&mut self, given: Refusal) {
+        if let Outcome::Refusal { refusal, .. } = &mut self.outcome {
+            *refusal = given;
+        }
     }
 
     /// Cuts each text of a refusal's `args` to its first `most` characters, as [`cut`] does; a switch's `true` stays.

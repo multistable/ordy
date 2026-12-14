@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use declarations::Why;
 use graph::{Graph, Head, Selector};
 use impact::{Declared, Group, Owes, Paths, Policy, Stand, StandsFor};
 use ports::{Tool, Value};
@@ -184,11 +185,11 @@ pub(crate) fn unknown(
 
 impl Reading<'_> {
     /// Returns the refusal of the value at `key`, as `why` says.
-    fn invalid(&self, key: &str, why: &str) -> Unjudged {
+    fn invalid(&self, key: &str, why: impl Into<Why>) -> Unjudged {
         Unjudged::InvalidConfiguration {
             file: self.file.to_owned(),
             line: None,
-            why: format!("`{key}` {why}"),
+            why: Why::words(format!("`{key}` ")).and(why.into()),
         }
     }
 
@@ -209,12 +210,12 @@ impl Reading<'_> {
         };
         let named = format!("{at}.{key}");
         let read = Selector::read(text, "").map_err(|refusal| {
-            let why = declarations::unwritten(&refusal.reason);
-            self.invalid(&named, &format!("writes no selector: {why}"))
+            let why = Why::selector(refusal.reason);
+            self.invalid(&named, Why::words("writes no selector: ").and(why))
         })?;
         let followed = graph::Followed::up_to(graph::Point::Mentioned);
         read.set(self.empty, strict(&followed), None)
-            .map_err(|unbound| self.invalid(&named, &format!("writes no selector: {unbound}")))?;
+            .map_err(|unbound| self.invalid(&named, format!("writes no selector: {unbound}")))?;
         Ok(Some(read))
     }
 
@@ -244,10 +245,9 @@ impl Reading<'_> {
                 .ok_or_else(|| {
                     self.invalid(
                         &named,
-                        &format!(
-                            "holds `{}`, which is no path, folder or glob",
-                            declarations::quoted(text)
-                        ),
+                        Why::words("holds `")
+                            .quoting(text)
+                            .then("`, which is no path, folder or glob"),
                     )
                 })?;
             paths.push(read);
@@ -447,10 +447,9 @@ pub(crate) fn policy(
                 Value::Text(name) => Group::named(name).ok_or_else(|| {
                     reading.invalid(
                         "impact.decline",
-                        &format!(
-                            "holds `{}`, which is no group of the default inputs",
-                            declarations::quoted(name)
-                        ),
+                        Why::words("holds `")
+                            .quoting(name)
+                            .then("`, which is no group of the default inputs"),
                     )
                 }),
                 Value::Boolean(_) | Value::Written(_) | Value::List(_) | Value::Table(_) => {

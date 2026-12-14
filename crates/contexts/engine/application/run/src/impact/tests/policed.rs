@@ -15,7 +15,7 @@ fn invalid(why: &str) -> Unimpacted {
     Unimpacted::Configuration(Unjudged::InvalidConfiguration {
         file: "ordy.toml".to_owned(),
         line: None,
-        why: why.to_owned(),
+        why: why.into(),
     })
 }
 

@@ -3,7 +3,8 @@
 
 use serde_json::{Map, Value};
 
-use crate::{Code, Reason};
+use crate::output::bound::{ECHO, cut, halved};
+use crate::{Code, Quoting, Reason};
 
 /// What an output carries when it refuses: its `error`, with the code, the reason, the message and the details, and its `fix`.
 ///
@@ -21,13 +22,17 @@ pub struct Refusal {
     details: Map<String, Value>,
     fix: String,
     listed: Option<Listed>,
+    quoting: Option<(&'static str, Quoting)>,
 }
 
 /// The key of `unread_change`'s details that names its files, joined by `, `.
 const FILES: &str = "files";
 
-/// The key of `unread_change`'s details that counts the files that `files` does not name.
-const LEFT_OUT: &str = "left_out";
+/// The key of `unread_change`'s details that says whether `files` names fewer files than there are.
+const TRUNCATED: &str = "truncated";
+
+/// The key of the details of `invalid_selector` and `invalid_configuration` whose words quote texts.
+const WHY: &str = "why";
 
 /// The names of the list that a refusal's details hold, each that the list may name, in its order, and how many there are, so that a line too long for its bound can name fewer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,10 +44,9 @@ struct Listed {
 }
 
 impl Listed {
-    /// Returns the list as the details write it: its names joined by `, `, and how many it does not name, in digits.
-    fn written(&self) -> (String, String) {
-        let left_out = self.total.saturating_sub(self.names.len());
-        (self.names.join(", "), left_out.to_string())
+    /// Returns the list as the details write it: its names joined by `, `, and whether it names fewer than there are.
+    fn written(&self) -> (String, bool) {
+        (self.names.join(", "), self.names.len() < self.total)
     }
 }
 
@@ -61,7 +65,26 @@ impl Refusal {
                 .collect(),
             fix: reason.fix().to_owned(),
             listed: None,
+            quoting: None,
         }
+    }
+
+    /// Returns the refusal with `listed` written in its details, as `files` and `truncated`.
+    fn listing(mut self, listed: Listed) -> Self {
+        let (files, truncated) = listed.written();
+        self.details.insert(FILES.to_owned(), Value::from(files));
+        self.details
+            .insert(TRUNCATED.to_owned(), Value::from(truncated));
+        self.listed = Some(listed);
+        self
+    }
+
+    /// Returns the refusal whose detail `why` is `why`, as written where nothing gives way.
+    fn quoting(mut self, why: Quoting) -> Self {
+        self.details
+            .insert(WHY.to_owned(), Value::from(why.as_written()));
+        self.quoting = Some((WHY, why));
+        self
     }
 
     /// Returns the refusal as a line carried it, part by part.
@@ -79,29 +102,41 @@ impl Refusal {
             details,
             fix,
             listed: None,
+            quoting: None,
         }
     }
 
-    /// Returns the refusal with the last name of the list that its details hold left out, and counted as left out; `None` where it holds no list, or one of one name.
+    /// Returns the refusal with each text of its details given way `step` times, as 8.7 of `docs/spec/output.md` says: each text that the caller, the tree or the system gave, the names of its list among them, cut to its first [`ECHO`] characters halved `step` times, and each text that its words quote to its first 48 halved as often; the step 0 is the refusal as it is.
+    pub(crate) fn given_way(&self, step: u32) -> Self {
+        let most = halved(ECHO, step);
+        let mut given = self.clone();
+        for key in self.known().map_or(&[][..], Reason::texts) {
+            if let Some(Value::String(text)) = given.details.get_mut(*key) {
+                *text = cut(text, most);
+            }
+        }
+        if let Some((key, quoting)) = &self.quoting {
+            given
+                .details
+                .insert((*key).to_owned(), Value::from(quoting.at(step)));
+        }
+        match &self.listed {
+            Some(listed) => given.listing(Listed {
+                names: listed.names.iter().map(|name| cut(name, most)).collect(),
+                total: listed.total,
+            }),
+            None => given,
+        }
+    }
+
+    /// Returns the refusal with the last name of the list that its details hold left out; `None` where it holds no list, or names none.
     pub(crate) fn fewer(&self) -> Option<Self> {
         let listed = self.listed.as_ref()?;
-        let (_, kept) = listed
-            .names
-            .split_last()
-            .filter(|(_, kept)| !kept.is_empty())?;
-        let listed = Listed {
+        let (_, kept) = listed.names.split_last()?;
+        Some(self.clone().listing(Listed {
             names: kept.to_vec(),
             total: listed.total,
-        };
-        let (files, left_out) = listed.written();
-        let mut details = self.details.clone();
-        details.insert(FILES.to_owned(), Value::from(files));
-        details.insert(LEFT_OUT.to_owned(), Value::from(left_out));
-        Some(Self {
-            details,
-            listed: Some(listed),
-            ..self.clone()
-        })
+        }))
     }
 
     /// Returns the code, which sets the exit class.
@@ -194,10 +229,10 @@ impl Refusal {
         Self::of(Reason::InvalidPoint, &[option, value])
     }
 
-    /// Returns the refusal of a selector given at `option` that does not read, refused at the byte `at` for the reason `why`.
+    /// Returns the refusal of a selector given at `option` that does not read, refused at the byte `at` for the reason `why`, whose words quote the selector's texts.
     #[must_use]
-    pub fn invalid_selector(option: &str, at: &str, why: &str) -> Self {
-        Self::of(Reason::InvalidSelector, &[option, at, why])
+    pub fn invalid_selector(option: &str, at: &str, why: impl Into<Quoting>) -> Self {
+        Self::of(Reason::InvalidSelector, &[option, at]).quoting(why.into())
     }
 
     /// Returns the refusal of a set given at `option`, whose canonical form is `selector`, one of whose names, whose canonical form is `name`, names nothing of the graph.
@@ -278,13 +313,15 @@ impl Refusal {
         Self::of(Reason::TwoConfigurations, &[folder])
     }
 
-    /// Returns the refusal of a configuration, `file`, that does not read, for the reason `why`, at the line `line` where the fault stands at one.
+    /// Returns the refusal of a configuration, `file`, that does not read, for the reason `why`, whose words quote the file's texts, at the line `line` where the fault stands at one.
     #[must_use]
-    pub fn invalid_configuration(file: &str, why: &str, line: Option<u32>) -> Self {
+    pub fn invalid_configuration(file: &str, why: impl Into<Quoting>, line: Option<u32>) -> Self {
+        let why = why.into();
         let line = line.map(|line| line.to_string());
-        let mut values = vec![file, why];
+        let mut values = vec![file, why.as_written()];
         values.extend(line.as_deref());
-        Self::of(Reason::InvalidConfiguration, &values)
+        let refusal = Self::of(Reason::InvalidConfiguration, &values);
+        refusal.quoting(why)
     }
 
     /// Returns the refusal of a configuration, `file`, that holds at the line `line` the key `key`, which this version does not know, `nearest` the known key nearest to it.
@@ -293,19 +330,14 @@ impl Refusal {
         Self::of(Reason::UnknownKey, &[file, key, nearest, &line.to_string()])
     }
 
-    /// Returns the refusal of a check of the repository at `folder`, `count` files of whose change were not read whole: `files` are the first of them, which its details name, all of them or as many as the line's bound lets, and count the rest as left out.
+    /// Returns the refusal of a check of the repository at `folder`, `count` files of whose change were not read whole: `files` are the first of them, which its details name, all of them or as many as the line's bound lets, and say whether they are fewer than `count`.
     #[must_use]
     pub fn unread_change(folder: &str, files: &[String], count: usize) -> Self {
-        let listed = Listed {
+        let refusal = Self::of(Reason::UnreadChange, &[folder, "", &count.to_string()]);
+        refusal.listing(Listed {
             names: files.to_vec(),
             total: count,
-        };
-        let (named, left_out) = listed.written();
-        let values = [folder, &named, &count.to_string(), &left_out];
-        Self {
-            listed: Some(listed),
-            ..Self::of(Reason::UnreadChange, &values)
-        }
+        })
     }
 
     /// Returns the refusal of the files that `--out` asks for, which cannot

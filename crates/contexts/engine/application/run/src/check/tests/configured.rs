@@ -109,7 +109,7 @@ fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
             "[",
             Err(NoDocument {
                 line: 1,
-                why: "expected a table".to_owned(),
+                why: "expected a table".into(),
             }),
         ),
     );
@@ -149,7 +149,7 @@ fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
         Err(Unjudged::InvalidConfiguration {
             file: "ordy.toml".to_owned(),
             line: Some(1),
-            why: "expected a table".to_owned(),
+            why: "expected a table".into(),
         })
     );
     assert_eq!(
@@ -244,7 +244,7 @@ fn a_policy_that_names_no_test_refuses_the_check() {
         Err(Unjudged::InvalidConfiguration {
             file: "ordy.toml".to_owned(),
             line: None,
-            why: why.to_owned(),
+            why: why.into(),
         })
     };
     assert_eq!(
@@ -328,7 +328,7 @@ fn a_configuration_that_is_a_link_left_out_or_a_folder_refuses_the_check() {
         Err(Unjudged::InvalidConfiguration {
             file: file.to_owned(),
             line: None,
-            why: why.to_owned(),
+            why: why.into(),
         })
     };
     assert_eq!(

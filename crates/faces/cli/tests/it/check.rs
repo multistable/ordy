@@ -324,7 +324,7 @@ pub(crate) fn unreadable() -> Vec<(Asked, Unjudged)> {
             Unjudged::InvalidConfiguration {
                 file: "ordy.toml".to_owned(),
                 line: Some(1),
-                why: "invalid table header".to_owned(),
+                why: "invalid table header".into(),
             },
         ),
         (

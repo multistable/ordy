@@ -17,7 +17,7 @@ fn deep() -> String {
 /// Scenario: the base holds `old.py`, which the grammar refuses, and `bad.py` and `nested.py`, plain; the head keeps `old.py` as it is, changes `bad.py` into one that the grammar refuses and `nested.py` into one that nests past the bound, and adds one of each, `new_bad.py` and `new_nested.py`. The check is asked, and its refusal spelled; then of a head that changes nothing but a plain file.
 ///
 /// Expected behavior:
-/// - the first is refused as an unread change of the folder, naming `bad.py`, `nested.py`, `new_bad.py` and `new_nested.py`, and not `old.py`; spelled, its files are joined by `, ` and counted, none left out;
+/// - the first is refused as an unread change of the folder, naming `bad.py`, `nested.py`, `new_bad.py` and `new_nested.py`, and not `old.py`; spelled, its files are joined by `, ` and counted, and `truncated` is `false`;
 /// - the second runs, and its profile counts `old.py` as not admitted.
 #[test]
 fn a_file_that_the_change_touches_and_that_is_not_read_whole_refuses_the_check() {
@@ -55,7 +55,7 @@ fn a_file_that_the_change_touches_and_that_is_not_read_whole_refuses_the_check()
     let spelled = Refused::unjudged(FOLDER, refused).refusal;
     assert_eq!(spelled.details()["files"], files.join(", "));
     assert_eq!(spelled.details()["count"], "4");
-    assert_eq!(spelled.details()["left_out"], "0");
+    assert_eq!(spelled.details()["truncated"], false);
     assert_eq!(profile.unread().not_admitted(), ["shop/old.py"]);
 }
 
@@ -108,13 +108,13 @@ fn a_file_whose_only_edit_is_its_line_ends_is_no_change_and_any_other_edit_is_on
     assert_eq!(lone, refused);
 }
 
-/// The refusal names the first ten files, each cut as a caller's text is, counts them all, and counts the two that it leaves out.
+/// The refusal names the first ten files, each cut as a caller's text is, counts them all, and says that it names fewer than there are.
 ///
 /// Scenario: the head adds twelve files that the grammar refuses, each at a path of 150 characters, past the 128 that a caller's text is cut to. The check is asked, and its refusal spelled.
 ///
 /// Expected behavior:
 /// - it is refused naming all twelve, in the order of the paths;
-/// - spelled, its files are the first ten, each its first 128 characters and `…`, joined by `, `; its count is `12`, and it leaves `2` out.
+/// - spelled, its files are the first ten, each its first 128 characters and `…`, joined by `, `; its count is `12`, and `truncated` is `true`.
 #[test]
 fn the_refusal_names_the_first_ten_files_each_cut_and_counts_them_all() {
     let paths: Vec<String> = (0..12)
@@ -142,7 +142,7 @@ fn the_refusal_names_the_first_ten_files_each_cut_and_counts_them_all() {
         .collect();
     assert_eq!(spelled.details()["files"], cut.join(", "));
     assert_eq!(spelled.details()["count"], "12");
-    assert_eq!(spelled.details()["left_out"], "2");
+    assert_eq!(spelled.details()["truncated"], true);
 }
 
 /// A file that the change touches and that is not read whole refuses the check only where a held rule could judge it: a file with a module name, for the two default rules. One with no module name, such as a template whose folder's name holds braces, can be in no cycle and writes no missing name, so it refuses nothing, and the profile counts it as not admitted.

@@ -191,7 +191,7 @@ const TABLE: [(&str, Code, &[&str]); 31] = [
     (
         "unread_change",
         Code::InvalidInput,
-        &["folder", "files", "count", "left_out"],
+        &["folder", "files", "count", "truncated"],
     ),
     ("unwritable_output", Code::Generic, &["folder", "why"]),
     (

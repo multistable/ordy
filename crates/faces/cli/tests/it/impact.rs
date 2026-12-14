@@ -175,7 +175,7 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
     };
     let no_path = Unimpacted::NoPath {
         at: 0,
-        why: "the prefix `tag:` is kept for a later version".to_owned(),
+        why: "the prefix `tag:` is kept for a later version".into(),
     };
     let no_test = Unimpacted::NoTest {
         selector: "//nope.py".to_owned(),

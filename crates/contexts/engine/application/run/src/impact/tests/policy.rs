@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use declarations::Why;
 use impact::{Actor, Ran};
 use ports::{MemoryProjects, MemoryRevisions, Tool, Value};
 
@@ -305,7 +306,7 @@ fn the_policy_s_keys_are_closed_and_each_entry_says_why() {
         Unimpacted::Configuration(Unjudged::InvalidConfiguration {
             file: "ordy.toml".to_owned(),
             line: None,
-            why: why.to_owned(),
+            why: why.into(),
         })
     };
 
@@ -335,11 +336,16 @@ fn the_policy_s_keys_are_closed_and_each_entry_says_why() {
         past,
         invalid("`impact.ceiling` is no share from 0 to one half, 0.5")
     );
+    let quoting = Why::words("`impact.everything[1].change` holds `")
+        .quoting("kind:test")
+        .then("`, which is no path, folder or glob");
     assert_eq!(
         kind,
-        invalid(
-            "`impact.everything[1].change` holds `kind:test`, which is no path, folder or glob"
-        )
+        Unimpacted::Configuration(Unjudged::InvalidConfiguration {
+            file: "ordy.toml".to_owned(),
+            line: None,
+            why: quoting,
+        })
     );
 }
 

@@ -342,7 +342,7 @@ fn narrowed(
             Part::Only
         },
         at: refusal.at,
-        why: declarations::unwritten(&refusal.reason),
+        why: declarations::Why::selector(refusal.reason),
     })
 }
 
@@ -360,7 +360,7 @@ pub(crate) fn why(graph: &Graph<'_, Head>, read: &Read) -> Result<Chain, Unasked
         return Err(Unasked::NoSelector {
             part: Part::To,
             at: 0,
-            why: "`why` asks for a second set.".to_owned(),
+            why: "`why` asks for a second set.".into(),
         });
     };
     let from_set = on.named(&read.asked, Part::Asked, Place::Kept)?;

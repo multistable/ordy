@@ -123,7 +123,7 @@ where
             return Err(Unimpacted::Configuration(Unjudged::InvalidConfiguration {
                 file: file.clone(),
                 line: None,
-                why,
+                why: why.into(),
             }));
         }
         let bases: Vec<impact::Against<'_, '_>> = snapshots

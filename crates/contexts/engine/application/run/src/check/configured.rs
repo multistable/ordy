@@ -68,7 +68,7 @@ fn at_top(
     let invalid = |why: String| Unjudged::InvalidConfiguration {
         file: name.to_owned(),
         line: None,
-        why,
+        why: why.into(),
     };
     if let Ok(at) = through.files.binary_search_by(|file| file.path.cmp(&path)) {
         let of = through.files.get(at).map(|file| file.bytes_of);
@@ -97,7 +97,7 @@ fn own_at_top(
         return Err(Unjudged::InvalidConfiguration {
             file: OWN.to_owned(),
             line: None,
-            why: format!("`{OWN}` is a folder, not a file"),
+            why: format!("`{OWN}` is a folder, not a file").into(),
         });
     }
     Ok(bytes)
@@ -121,7 +121,7 @@ fn document(
         .map_err(|fault| Unjudged::InvalidConfiguration {
             file: file.to_owned(),
             line: Some(fault.line),
-            why: fault.why,
+            why: fault.why.into(),
         })
 }
 
@@ -247,7 +247,7 @@ pub(crate) fn configuration(
     let invalid = |why: String| Unjudged::InvalidConfiguration {
         file: file.to_owned(),
         line: None,
-        why,
+        why: why.into(),
     };
     let shaped = match document.entry(impact::KEY) {
         Some(_) => self::document(projects, (file, &bytes), &at).map(|read| read.is_some()),
@@ -268,7 +268,7 @@ pub(crate) fn configuration(
     let declared = declared.map_err(|fault| Unjudged::InvalidConfiguration {
         file: file.to_owned(),
         line: Some(fault.line),
-        why: fault.reason.to_string(),
+        why: fault.reason.into(),
     });
     let declarations = match (shaped, declared) {
         (Ok(_), Ok(declarations)) => declarations,

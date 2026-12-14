@@ -132,7 +132,7 @@ fn each_refusal_of_a_question_names_the_part_as_its_template_writes_it() {
             Err(Unasked::NoSelector {
                 part: Part::To,
                 at: 4,
-                why: "A `)` is missing.".to_owned(),
+                why: "A `)` is missing.".into(),
             }),
         )
         .with_reach(".", asking("a.py"), Err(nothing(Part::Avoiding, &[])))
