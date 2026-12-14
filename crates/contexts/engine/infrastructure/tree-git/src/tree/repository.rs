@@ -120,12 +120,11 @@ impl Repository {
     /// ignores what the repository's own files name, and no file of a
     /// user's. A folder that is not absolute is read from where the
     /// process stands now, and from there ever after, by the path that it
-    /// is written from the system's root, as [`whole`] gives it; only where
-    /// the system refuses that path as too long, as for a short path from
-    /// a deep folder, is it read as it was given, and the process is not to
-    /// move while the repository is read. A repository with
-    /// no working tree, as a bare one, is opened by its own folder, and
-    /// gives none.
+    /// is written from the system's root; only where the system refuses
+    /// that path as too long, as for a short path from a deep folder, is it
+    /// read as it was given, and the process is not to move while the
+    /// repository is read. A repository with no working tree, as a bare
+    /// one, is opened by its own folder, and gives none.
     ///
     /// # Errors
     ///
