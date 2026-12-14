@@ -292,3 +292,31 @@ fn an_impact_selector_s_word_is_cut_and_the_words_around_it_are_whole() {
     assert!(why.ends_with("`siblings`."), "{why}");
     assert!(printed.stdout.len() <= 4096, "{}", printed.stdout.len());
 }
+
+/// Operators side by side in a selector of a root file are refused with each of their two readings quoted by its first 48 characters and the program's words whole, so that the line stays within its bound (8.3 and 8.4 of `docs/spec/output.md`).
+///
+/// Scenario: an `ordy.toml` holds, one at a time, a forbid whose `from` is a path of 3,000 `p`s and then `union shop intersect shop/a.py`, and `[impact]` whose `suite` is the same text.
+///
+/// Expected behavior:
+/// - each exits `6`, refused `invalid_configuration`, and its `why` says that two operators stand side by side and ends whole, with what to write;
+/// - each reading is cut, so that the line that the program prints holds at most 4,096 bytes.
+#[test]
+fn operators_side_by_side_are_refused_with_each_reading_cut() {
+    let room = Room::changed("declared-mixed", &[("shop/a.py", "")]).unwrap();
+    let text = format!("{} union shop intersect shop/a.py", "p".repeat(3000));
+    let rows = [
+        format!("[[forbid]]\nid = \"one\"\nfrom = \"{text}\"\nto = \"shop/a.py\"\n"),
+        format!("[impact]\nsuite = \"{text}\"\n"),
+    ];
+
+    for row in &rows {
+        let printed = room.under(row).unwrap();
+        let (reason, _, _, why) = said(&printed).unwrap();
+
+        assert_eq!(printed.status.code(), Some(6), "{why}");
+        assert_eq!(reason, "invalid_configuration", "{why}");
+        assert!(why.contains("side by side"), "{why}");
+        assert!(why.ends_with("`."), "{why}");
+        assert!(printed.stdout.len() <= 4096, "{}", printed.stdout.len());
+    }
+}

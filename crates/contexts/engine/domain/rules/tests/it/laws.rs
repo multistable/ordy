@@ -8,10 +8,11 @@ use model::laws::{
     a_rule_judges_no_file_outside_the_universe_that_it_names,
     a_rule_that_says_nothing_never_judges_a_test,
     a_wider_universe_is_stricter_or_looser_as_the_form_says, check,
-    lists_every_breach_as_the_model_does, names_each_breach_in_its_canonical_form,
-    no_answer_depends_on_order, no_answer_depends_on_the_order_of_a_configuration,
-    paid_and_caused_breaches_balance, the_default_rules_stay_held_beside_a_configuration,
-    the_unit_graph_proves_kept_alone, verdicts_are_three_valued, what_a_file_names_it_reaches,
+    finds_what_matches_nothing_as_the_model_does, lists_every_breach_as_the_model_does,
+    names_each_breach_in_its_canonical_form, no_answer_depends_on_order,
+    no_answer_depends_on_the_order_of_a_configuration, paid_and_caused_breaches_balance,
+    the_default_rules_stay_held_beside_a_configuration, the_unit_graph_proves_kept_alone,
+    verdicts_are_three_valued, what_a_file_names_it_reaches,
     what_matches_nothing_is_read_from_the_head_and_no_edge,
 };
 use model::rules::Form;
@@ -271,6 +272,21 @@ fn a_wider_universe_makes_the_engine_s_rule_stricter_or_looser_as_its_form_says(
 fn what_matches_nothing_the_engine_reads_from_the_head_and_no_edge() {
     let outcome = check(0..4000, |random| {
         what_matches_nothing_is_read_from_the_head_and_no_edge(&Engine, random)
+    });
+
+    assert!(held(&outcome), "{outcome:?}");
+}
+
+/// What of a declaration matches nothing the engine finds as the model does, on rules whose subject may hold an external package or missing names at either sign.
+///
+/// Scenario: `finds_what_matches_nothing_as_the_model_does` runs on the engine over the seeds 0 to 3999, each case a rule of `strategy::beside_outside` on a graph and on a head that lacks some of its files.
+///
+/// Expected behavior:
+/// - the law holds, on enough met cases able to fail.
+#[test]
+fn what_matches_nothing_the_engine_finds_as_the_model_does() {
+    let outcome = check(0..4000, |random| {
+        finds_what_matches_nothing_as_the_model_does(&Engine, random)
     });
 
     assert!(held(&outcome), "{outcome:?}");

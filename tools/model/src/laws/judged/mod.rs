@@ -13,7 +13,10 @@ pub use configured::{
     the_default_rules_stay_held_beside_a_configuration,
 };
 pub use cuts::{a_cut_leaves_out_its_edges_alone, cut};
-pub use declared::what_matches_nothing_is_read_from_the_head_and_no_edge;
+pub use declared::{
+    finds_what_matches_nothing_as_the_model_does,
+    what_matches_nothing_is_read_from_the_head_and_no_edge,
+};
 pub use names::what_a_file_names_it_reaches;
 pub use universe::{
     a_rule_judges_no_file_outside_the_universe_that_it_names,

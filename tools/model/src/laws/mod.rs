@@ -81,6 +81,7 @@ pub use judged::{
     a_rule_judges_no_file_outside_the_universe_that_it_names,
     a_rule_that_says_nothing_never_judges_a_test,
     a_wider_universe_is_stricter_or_looser_as_the_form_says, cut,
+    finds_what_matches_nothing_as_the_model_does,
     no_answer_depends_on_the_order_of_a_configuration,
     the_default_rules_stay_held_beside_a_configuration, what_a_file_names_it_reaches,
     what_matches_nothing_is_read_from_the_head_and_no_edge,

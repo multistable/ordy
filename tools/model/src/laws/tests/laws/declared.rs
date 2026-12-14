@@ -4,7 +4,8 @@
 use crate::graph::Graph;
 use crate::laws::tests::wrong::declared::{Raised, WrongDeclared};
 use crate::laws::{
-    Implementation, Mix, Model, Outcome, Random, check, graph, lacking,
+    Implementation, Mix, Model, Outcome, Random, check,
+    finds_what_matches_nothing_as_the_model_does, graph, lacking,
     lists_every_breach_as_the_model_does, no_answer_depends_on_order, rule,
     what_matches_nothing_is_read_from_the_head_and_no_edge,
 };
@@ -77,6 +78,32 @@ fn listing_and_order_fail_on_what_matches_nothing_found_otherwise() {
         "{wrong:?}"
     );
     assert_eq!(wrong.map(Outcome::exit), [1, 1, 1]);
+}
+
+/// The law that an implementation finds what matches nothing as the model does, on rules whose subject may hold an external package or missing names at either sign, holds on the model and fails on an implementation that reads a kind as naming no file.
+///
+/// Scenario: `finds_what_matches_nothing_as_the_model_does` runs over the seeds 0 to 1999 on the model, and on the implementation of `wrong/declared.rs` that reads a kind as naming no file.
+///
+/// Expected behavior:
+/// - on the model it holds, enough of its met cases able to fail, and exits `0`;
+/// - on the other it is broken at rules 1.23 and 1.24, and exits `1`.
+#[test]
+fn what_matches_nothing_is_found_as_the_model_finds_it_beside_an_outside_set() {
+    let model = check(SEEDS, |random| {
+        finds_what_matches_nothing_as_the_model_does(&Model, random)
+    });
+    let wrong = check(SEEDS, |random| {
+        finds_what_matches_nothing_as_the_model_does(&WrongDeclared(Raised::KindsUnread), random)
+    });
+
+    assert!(met(&model), "{model:?}");
+    assert_eq!(model.exit(), 0);
+    assert_eq!(
+        broken_statement(&wrong),
+        Some("rules 1.23 and 1.24"),
+        "{wrong:?}"
+    );
+    assert_eq!(wrong.exit(), 1);
 }
 
 /// The strategy of a tree that lacks files leaves out a file once in four, and the rules drawn then match nothing, or hold a pattern that does, often enough for the law to meet its cases.
