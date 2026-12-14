@@ -263,6 +263,6 @@ fn what_to_write_is_printed_whole_however_long_the_text_quoted() {
         assert!(why.ends_with(end), "{text}{why}");
         assert!(!why.ends_with('…'), "{text}{why}");
     }
-    let cut = format!("`{}…`", &long[..48]);
+    let cut = format!("`{}…`", long.chars().take(48).collect::<String>());
     assert!(whys[2].contains(&cut), "{}", whys[2]);
 }

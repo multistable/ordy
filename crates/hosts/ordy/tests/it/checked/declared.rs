@@ -314,9 +314,8 @@ fn the_record_names_its_rules_by_id_and_its_findings_of_the_declarations_by_plac
     let line = String::from_utf8_lossy(&printed.stdout).into_owned();
     let output = formats::Output::read(&line).unwrap();
 
-    let result = match output.outcome() {
-        formats::Outcome::Result { result, .. } => result.clone(),
-        formats::Outcome::Refusal { .. } => Default::default(),
+    let formats::Outcome::Result { result, .. } = output.outcome() else {
+        panic!("the check is refused: {line}");
     };
     let rules = result["rules"]["rules"]
         .as_array()
