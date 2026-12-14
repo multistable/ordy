@@ -77,7 +77,7 @@ fn a_selector_that_a_question_or_impact_cannot_read_is_cut_within_the_line_s_bou
 
 /// Every text of the caller's that a refusal carries gives way as the page says, so that the line keeps its bound, however many escapes the texts hold (8.3, 8.4 and 8.7 of `docs/spec/output.md`).
 ///
-/// Scenario: in a repository of the shop, with X 200 characters U+0085, each of which the line writes as an escape of six bytes, the program is asked `why X --to X --when X --avoiding X --only X --exclude X`, then `why` of X followed by `union shop intersect app.py` with the same options but `--when`, then `impact X --base X --at X --test X --out X`.
+/// Scenario: in a repository of the shop, with X 200 characters U+0085, each of which the line writes as an escape of six bytes, the program is asked `why X --to X --when X --avoiding X --only X --exclude X`, then `why` of X followed by `union shop intersect app.py` with the same options but `--when`, then `impact F --base X --at X --test X --out X`, with F a folder of 100 such characters in another of 100, as no system names a folder of more than 255 bytes.
 ///
 /// Expected behavior:
 /// - the first is refused `invalid_point`, its `value` 128 characters of X and `…`, as 8.3 cuts it;
@@ -99,6 +99,8 @@ fn every_text_of_the_caller_s_gives_way_so_that_a_refusal_keeps_its_bound() {
     .unwrap();
     let x = "\u{85}".repeat(200);
     let mixed = format!("{x} union shop intersect app.py");
+    let half = "\u{85}".repeat(100);
+    let folder = format!("{half}/{half}");
     let options = |when: bool| {
         let mut words = vec!["--to", &x, "--avoiding", &x, "--only", &x, "--exclude", &x];
         if when {
@@ -110,7 +112,7 @@ fn every_text_of_the_caller_s_gives_way_so_that_a_refusal_keeps_its_bound() {
         [vec!["why", x.as_str()], options(true)].concat(),
         [vec!["why", mixed.as_str()], options(false)].concat(),
         vec![
-            "impact", &x, "--base", &x, "--at", &x, "--test", &x, "--out", &x,
+            "impact", &folder, "--base", &x, "--at", &x, "--test", &x, "--out", &x,
         ],
     ];
 
