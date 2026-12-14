@@ -152,6 +152,28 @@ pub(super) fn an_atom_names(set: &Selector, graph: &Graph, file: &File) -> bool 
     }
 }
 
+/// Returns whether `set` holds a path, a unit or a kind, at any depth
+/// (1.24 of the rules page).
+pub(super) fn holds_an_atom(set: &Selector) -> bool {
+    match set {
+        Selector::Paths(paths) => !paths.is_empty(),
+        Selector::Unit(_) | Selector::Kind(_) => true,
+        Selector::External(_) | Selector::Missing(_) | Selector::Member | Selector::Siblings => {
+            false
+        }
+        Selector::Union(one, other)
+        | Selector::Intersection(one, other)
+        | Selector::Difference(one, other) => holds_an_atom(one) || holds_an_atom(other),
+        Selector::Reach(part, own) | Selector::Dependents(part, own) => {
+            holds_an_atom(part) || own.avoiding.as_deref().is_some_and(holds_an_atom)
+        }
+        Selector::Imports(part, _)
+        | Selector::Importers(part, _)
+        | Selector::Units(part)
+        | Selector::Files(part) => holds_an_atom(part),
+    }
+}
+
 /// The external packages of a set, by their dotted names.
 pub(super) type Packages = BTreeSet<String>;
 

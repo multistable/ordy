@@ -377,6 +377,59 @@ fn a_rule_judged_on_no_graph_weighs_no_unread_file() {
     }
 }
 
+/// A rule whose subject holds no path, unit or kind does not match nothing, whatever its members; and a pattern that matches nothing is named in its canonical form (1.24 of `docs/spec/rules.md`, 12.11).
+///
+/// Scenario: `shop/clients/http.py` imports `httpx`, and nothing imports `shop/web.py`. `ordy.toml` declines both default rules and declares, one at a time, a forbid from `importers(ext:httpx)` to `shop/web.py`, one from `dependents(ext:httpx)`, and then one from `shop/clients` to `//shop/nothing/`, which is not there, in `mode = "report"`.
+///
+/// Expected behavior:
+/// - the first two exit `0` with no finding of the declarations, each rule judged and kept;
+/// - the third exits `4` with one finding, of the path, named `shop/nothing`.
+#[test]
+fn a_subject_of_no_path_unit_or_kind_never_matches_nothing() {
+    let room = Room::changed(
+        "declared-external",
+        &[
+            ("shop/__init__.py", ""),
+            ("shop/web.py", ""),
+            ("shop/clients/__init__.py", ""),
+            ("shop/clients/http.py", "import httpx\n"),
+        ],
+    )
+    .unwrap();
+    let declined = "decline = [\"ordy/no-cycle-at-import\", \"ordy/no-missing-import\"]\n";
+    let rule = |from: &str, to: &str| {
+        format!(
+            "{declined}[[forbid]]\nid = \"stated\"\nfrom = \"{from}\"\nto = \"{to}\"\nmode = \"report\"\n"
+        )
+    };
+
+    for from in ["importers(ext:httpx)", "dependents(ext:httpx)"] {
+        let printed = room.under(&rule(from, "shop/web.py")).unwrap();
+        let record = recorded(&printed).unwrap();
+
+        let verdicts: Vec<Verdict> = record
+            .rules
+            .items()
+            .iter()
+            .map(|rule| rule.verdict)
+            .collect();
+        assert_eq!(printed.status.code(), Some(0), "{from}");
+        assert_eq!(record.declarations.len(), 0, "{from}");
+        assert_eq!(verdicts, [Verdict::Kept], "{from}");
+    }
+    let printed = room
+        .under(&rule("shop/clients", "//shop/nothing/"))
+        .unwrap();
+    let record = recorded(&printed).unwrap();
+    let names: Vec<Option<String>> = record
+        .declarations
+        .iter()
+        .map(|found| found.name.clone())
+        .collect();
+    assert_eq!(printed.status.code(), Some(4));
+    assert_eq!(names, [Some("shop/nothing".to_owned())]);
+}
+
 /// A held rule that the change keeps refuses nothing: the check exits `0`, the rule kept.
 ///
 /// Scenario: a change makes `shop/sure.py` import `shop.b`; `ordy.toml` declines the cycle rule and declares a forbid, with no mode, from `shop/sure.py` to `shop/c.py`, which nothing imports.
@@ -419,7 +472,7 @@ fn a_held_rule_that_the_change_keeps_exits_0() {
 ///
 /// Expected behavior:
 /// - the first check exits `4`; its findings of the declarations are one of the path `shop/gone.py` at line 1, and one each of the path `shop/lost`, of the unit `shop` and of the rule with no member at line 7, each `matches_nothing`, with a message that names it and a fix, and each refusing;
-/// - each names its pattern as the rule writes it, `shop/gone.py`, `shop/lost` and `unit:shop`, and the rule's own names none;
+/// - each names its pattern in its canonical form, `shop/gone.py`, `shop/lost` and `unit:shop`, and the rule's own names none;
 /// - both its rules are judged, the first broken by the import;
 /// - the second check exits `0` with no such finding.
 #[test]

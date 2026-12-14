@@ -163,10 +163,11 @@ pub fn declared(rule: &Rule, head: &Graph) -> Result<Declared, Unbound> {
     .filter(|atom| atom.files(whole).is_empty())
     .filter_map(|atom| atom.pattern())
     .collect();
-    let nothing = members.is_some_and(|atoms| {
-        atoms
-            .iter()
-            .all(|atom| atom.files(head).is_disjoint(&judged))
+    let nothing = members.as_ref().is_some_and(|atoms| {
+        !atoms.is_empty()
+            && atoms
+                .iter()
+                .all(|atom| atom.files(head).is_disjoint(&judged))
     });
     #[cfg(test)]
     let nothing = nothing || super::fault::emptied(rule, head);

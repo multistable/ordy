@@ -75,7 +75,7 @@ pub struct DeclarationFinding {
     pub code: String,
     /// The word of what is wrong, such as [`MATCHES_NOTHING`]: the words may grow.
     pub says: String,
-    /// The pattern that is wrong, as the rule writes it: a path, or a unit
+    /// The pattern that is wrong, in its canonical form: a path, or a unit
     /// as `unit:<name>`; none where the rule itself is.
     pub name: Option<String>,
     /// Where the rule is declared.

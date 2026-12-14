@@ -29,9 +29,9 @@ pub type Declared = BTreeSet<Unmatched>;
 
 /// Returns what of the declaration of `rule` matches nothing on `head`:
 /// each path and each unit of its sets that names no file of the graph,
-/// whatever the rule's universe (1.23), and the rule itself, where none of
-/// the paths, units and kinds of its subject's set names a file of its
-/// universe (1.24). It reads the head's files, their kinds and its units,
+/// whatever the rule's universe (1.23), and the rule itself, where its
+/// subject's set holds a path, a unit or a kind and none of them names a
+/// file of its universe (1.24). It reads the head's files, their kinds and its units,
 /// and no edge (1.25); a base is never read (7.5).
 ///
 /// # Errors
@@ -73,16 +73,21 @@ pub fn declared<R: Role>(rule: &Rule, head: &Graph<'_, R>) -> Result<Declared, U
         .filter(|(position, _)| named(head, *position).next().is_none())
         .map(|(_, unmatched)| unmatched)
         .collect();
-    let nothing = subject
+    let held: Vec<Position<'_>> = subject
         .positions()
         .into_iter()
-        .filter(|(position, _)| {
+        .map(|(position, _)| position)
+        .filter(|position| {
             matches!(
                 position,
                 Position::Path(_) | Position::Unit(_) | Position::Kind(_)
             )
         })
-        .all(|(position, _)| named(head, position).all(|file| !judged.contains(&file)));
+        .collect();
+    let nothing = !held.is_empty()
+        && held
+            .into_iter()
+            .all(|position| named(head, position).all(|file| !judged.contains(&file)));
     if nothing {
         found.insert(Unmatched::Rule);
     }
