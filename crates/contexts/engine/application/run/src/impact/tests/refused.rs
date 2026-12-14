@@ -73,7 +73,7 @@ fn a_change_is_refused_as_a_check_is_for_its_folder_and_its_revisions() {
 ///
 /// Expected behavior:
 /// - the first two are refused `invalid_selector`, with the option `--test`;
-/// - the other four `names_nothing`, with the option `--test` and the selector's canonical form, the one test of the head offered.
+/// - the other four `names_nothing`, with the option `--test`, and the selector's canonical form both as its `selector` and as its `name`, the one test of the head offered.
 #[test]
 fn a_test_that_is_no_path_or_no_test_is_refused() {
     let removed = super::without(&SHOP, "tests/test_alone.py");
@@ -96,7 +96,7 @@ fn a_test_that_is_no_path_or_no_test_is_refused() {
         (
             refused.refusal.reason().to_owned(),
             detail("option"),
-            detail("selector"),
+            detail("selector").filter(|selector| detail("name").as_ref() == Some(selector)),
             refused.nearest,
         )
     };

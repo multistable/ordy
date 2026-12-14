@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The questions asked of small graphs written out: the witness and its hops, a set that names nothing, the narrowing, the members with how surely, and the words that read nothing (sections 1 to 4 of `docs/spec/questions.md`).
+//! The questions asked of small graphs written out: the witness and its hops, a set a name of which names nothing, the narrowing, the members with how surely, and the words that read nothing (sections 1 to 4 of `docs/spec/questions.md`); a name within a set, and a set empty by its operators, in `named`.
 
 use std::num::NonZeroU32;
 
 use graph::{Builder, Certainty, Direction, Graph, Head, Kind, Loads, Snapshot};
 
+mod named;
 mod narrowing;
 
 use super::{
@@ -216,13 +217,13 @@ fn a_question_with_no_route_answers_no_witness() {
     assert_eq!(excluded.to, "//shop/*.py except //shop/price.py");
 }
 
-/// A set that names nothing is refused, by its part, with the nearest files where it is one path.
+/// A set that is one name that names nothing is refused, by its part, offering the set of each nearest file where it is one path.
 ///
 /// Scenario: on the shop, `why shop/cart.py --to shop/prise.py`; `reach shop/kart.py`; and `why "nothing/*.py" --to shop/cart.py`.
 ///
 /// Expected behavior:
-/// - the first is refused for its second set, `//shop/prise.py`, offering `shop/price.py`, `shop/cart.py` and `shop/tax.py`;
-/// - the second for its set, offering `shop/cart.py` first;
+/// - the first is refused for its second set, `//shop/prise.py`, offering `//shop/price.py`, `//shop/cart.py` and `//shop/tax.py`;
+/// - the second for its set, offering `//shop/cart.py` first;
 /// - the third for its first set, a glob, offering none.
 #[test]
 fn a_set_that_names_nothing_is_refused_with_the_nearest_files() {
@@ -235,10 +236,11 @@ fn a_set_that_names_nothing_is_refused_with_the_nearest_files() {
         Err(Unasked::NamesNothing {
             part: Part::To,
             selector: "//shop/prise.py".to_owned(),
+            name: "//shop/prise.py".to_owned(),
             nearest: vec![
-                "shop/price.py".to_owned(),
-                "shop/cart.py".to_owned(),
-                "shop/tax.py".to_owned()
+                "//shop/price.py".to_owned(),
+                "//shop/cart.py".to_owned(),
+                "//shop/tax.py".to_owned()
             ],
             posed: Box::new(Posed {
                 asked: "//shop/cart.py".to_owned(),
@@ -254,12 +256,16 @@ fn a_set_that_names_nothing_is_refused_with_the_nearest_files() {
             None
         }
     });
-    assert_eq!(first, Some((Part::Asked, Some("shop/cart.py".to_owned()))));
+    assert_eq!(
+        first,
+        Some((Part::Asked, Some("//shop/cart.py".to_owned())))
+    );
     assert_eq!(
         glob,
         Err(Unasked::NamesNothing {
             part: Part::Asked,
             selector: "//nothing/*.py".to_owned(),
+            name: "//nothing/*.py".to_owned(),
             nearest: Vec::new(),
             posed: Box::new(Posed {
                 asked: "//nothing/*.py".to_owned(),

@@ -34,14 +34,17 @@ pub struct Refused {
     /// is `inside_repository` and the engine gave the top as the system
     /// gives it, every link resolved; nothing otherwise.
     pub found: Option<String>,
-    /// Where a question's set names nothing: where it is one path, the
-    /// paths of the graph's files nearest to it, each from the top; where
-    /// it is one package, `ext:` and the names of the graph's packages
-    /// nearest to it; at most three, the nearest first; none otherwise.
+    /// Where a name of a question's set names nothing: where the name is
+    /// one path that is no glob, or one package, the set's canonical form
+    /// with the name replaced, wherever the set writes it, by each of the
+    /// graph's files, or packages, nearest to it, each set none of whose
+    /// names names nothing; where `impact`'s test names none, the paths of
+    /// the tests nearest to it, each from the top; at most three, the
+    /// nearest first; none otherwise.
     pub nearest: Vec<String>,
-    /// Where a question's set names nothing, the question as the program
-    /// wrote it, which a next action asks again of a name nearest to that
-    /// set; nothing otherwise.
+    /// Where a name of a question's set names nothing, the question as the
+    /// program wrote it, which a next action asks again with a set of
+    /// `nearest` in place of that set; nothing otherwise.
     pub posed: Option<Posed>,
     /// Where a check names no base and the history records no default
     /// branch, the branches of its remote named `main`, `master` or `dev`

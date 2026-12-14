@@ -40,7 +40,7 @@ pub trait Engine: Send + Sync {
     /// [`Unasked::Unanswered`], save that a folder inside one is asked
     /// from; [`Unasked::NoSelector`], where a part writes no selector; the
     /// refusals of reading and building the graph; and
-    /// [`Unasked::NamesNothing`], where its set or its second set names
+    /// [`Unasked::NamesNothing`], where a name of one of its sets names
     /// nothing of the graph: in this order.
     fn why(&self, asked: &Asked, question: &Question) -> Result<Chain, Unasked>;
 

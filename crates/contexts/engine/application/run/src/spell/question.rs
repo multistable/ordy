@@ -155,10 +155,11 @@ fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
         Unasked::NamesNothing {
             part,
             selector,
+            name,
             nearest,
             posed,
         } => (
-            Refusal::names_nothing(of.part(part), &echo(&selector)),
+            Refusal::names_nothing(of.part(part), &echo(&selector), &echo(&name)),
             nearest,
             Some(*posed),
         ),
@@ -182,7 +183,8 @@ fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
 /// of 4.7 of `docs/spec/questions.md`: `invalid_point`; the refusals of
 /// `profile` that finding the repository gives; `invalid_selector`; the
 /// refusals of reading and building the graph; `names_nothing`, with the
-/// nearest files where its set is one path. A refusal is handed in a box.
+/// set's name replaced by each nearest name where it is one path or one
+/// package. A refusal is handed in a box.
 pub fn why(
     engine: &dyn Engine,
     asked: &Asked,

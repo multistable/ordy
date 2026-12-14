@@ -48,7 +48,7 @@ pub enum Reason {
     InvalidPoint,
     /// A selector that a question is given does not read.
     InvalidSelector,
-    /// A set that a question is asked with names nothing of the graph.
+    /// A name in a set that a question is asked with names nothing of the graph.
     NamesNothing,
     /// The repository's history, which is whole, holds no revision of the name asked.
     NoSuchRevision,
@@ -237,7 +237,7 @@ impl Reason {
             Self::InvalidPoint => "The value of `--when` is no point.",
             Self::InvalidSelector => "A selector that the command was given does not read.",
             Self::NamesNothing => {
-                "A set that the question is asked with names nothing of the graph."
+                "A name in a set that the question is asked with names nothing of the graph."
             }
             Self::NoContractFile => {
                 "No file of import-linter's contracts was found where the command looked."
