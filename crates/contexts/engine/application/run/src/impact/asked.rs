@@ -24,7 +24,7 @@ const NOT_ONE: &str =
 pub(crate) fn path(text: &str) -> Result<Selector, Unimpacted> {
     let read = Selector::read(text, "").map_err(|refusal| Unimpacted::NoPath {
         at: refusal.at,
-        why: refusal.reason.to_string(),
+        why: declarations::unwritten(&refusal.reason),
     })?;
     if read.path().is_none() {
         return Err(Unimpacted::NoPath {

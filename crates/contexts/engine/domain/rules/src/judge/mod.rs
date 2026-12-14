@@ -25,7 +25,8 @@ mod whole;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use asked::{Asked, universe_files};
+pub(crate) use asked::Asked;
+pub use asked::universe_files;
 pub(crate) use cycles::cycle;
 pub(crate) use reading::Reading;
 pub use units::{OnUnits, on_units};

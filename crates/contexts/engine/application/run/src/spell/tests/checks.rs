@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The spelling of a check in its native reading: a breach's hops and its span, each with a line where its edge keeps one.
 
+use rules::Mode;
+
 use crate::check::{Finding, Judged, Totals};
 use crate::engine::{Asked, InMemory};
 use crate::profile::{Files, Profile, Unread};
@@ -25,6 +27,7 @@ fn judged(finding: Finding) -> Judged {
             ..Totals::default()
         },
         rules: Vec::new(),
+        declarations: Vec::new(),
         new: vec![finding],
         owed: Vec::new(),
         paid: Vec::new(),
@@ -57,6 +60,8 @@ fn a_hop_and_a_span_are_spelled_with_a_line_where_the_edge_keeps_one() {
             (None, None),
             Ok(judged(Finding {
                 code: "ordy/no-cycle-at-import".to_owned(),
+                mode: Mode::Hold,
+                place: None,
                 sure: Sure::Certain,
                 new: true,
                 message: "A test loads the shop.".to_owned(),
@@ -66,8 +71,8 @@ fn a_hop_and_a_span_are_spelled_with_a_line_where_the_edge_keeps_one() {
                     hop(conftest, Some(3), "shop/a.py", "import statement"),
                 ],
                 cause: Some(vec![0]),
-                why: "Tests stand apart.".to_owned(),
-                fix: "Move it.".to_owned(),
+                why: Some("Tests stand apart.".to_owned()),
+                fix: Some("Move it.".to_owned()),
                 fingerprint: [test.to_owned(), "shop/a.py".to_owned()],
                 ignored: None,
             })),

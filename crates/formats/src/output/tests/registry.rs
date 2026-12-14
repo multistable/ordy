@@ -181,12 +181,12 @@ const TABLE: [(&str, Code, &[&str]); 31] = [
     (
         "invalid_configuration",
         Code::InvalidInput,
-        &["file", "why"],
+        &["file", "why", "line"],
     ),
     (
         "unknown_key",
         Code::InvalidInput,
-        &["file", "key", "nearest"],
+        &["file", "key", "nearest", "line"],
     ),
     (
         "unread_change",
@@ -267,8 +267,8 @@ fn each_constructor_gives_its_reason_s_code_texts_and_declared_keys() {
             Reason::NoContractFile => Refusal::no_contract_file("a", "b"),
             Reason::InvalidContractFile => Refusal::invalid_contract_file("a", "b"),
             Reason::TwoConfigurations => Refusal::two_configurations("a"),
-            Reason::InvalidConfiguration => Refusal::invalid_configuration("a", "b"),
-            Reason::UnknownKey => Refusal::unknown_key("a", "b", "c"),
+            Reason::InvalidConfiguration => Refusal::invalid_configuration("a", "b", Some(3)),
+            Reason::UnknownKey => Refusal::unknown_key("a", "b", "c", 3),
             Reason::UnreadChange => Refusal::unread_change("a", "b", "c"),
             Reason::UnwritableOutput => Refusal::unwritable_output("a", "b"),
             Reason::OutsideSuite => Refusal::outside_suite("a", "b", "c"),

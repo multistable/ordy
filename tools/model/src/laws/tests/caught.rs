@@ -3,7 +3,7 @@
 
 use crate::laws::{
     Case, Implementation, Model, Outcome, Random, a_head_is_compared_with_its_base_by_identity,
-    a_rule_holds_where_its_sign_says, check, lists_every_breach_as_the_model_does,
+    a_rule_holds_where_its_sign_says, beside_outside, check, lists_every_breach_as_the_model_does,
     names_each_breach_in_its_canonical_form, the_unit_graph_proves_kept_alone,
     verdicts_are_three_valued, wide_rule,
 };
@@ -171,6 +171,25 @@ fn the_model_lists_the_breaches_that_the_pages_define() {
 fn the_model_lists_the_breaches_of_a_rule_of_wider_sets_that_the_pages_define() {
     let outcome = check(0..1000, |random| {
         lists_what_the_pages_define_of(wide_rule, &Model, random)
+    });
+
+    assert!(
+        matches!(outcome, Outcome::Held { met, telling, .. } if telling * 10 >= met && met > 0),
+        "{outcome:?}"
+    );
+    assert_eq!(outcome.exit(), 0);
+}
+
+/// The model lists every breach of a rule whose subject holds an external package or missing names, at either sign, as the pages' definitions give them by brute force, and what of it matches nothing.
+///
+/// Scenario: `lists_what_the_pages_define_of` runs over the seeds 0 to 999 on the model, as the tests above run it, each case a rule of `strategy::beside_outside`.
+///
+/// Expected behavior:
+/// - it holds, at least one in ten of the cases that met its premise able to fail, and exits `0`.
+#[test]
+fn the_model_lists_the_breaches_of_a_rule_beside_an_outside_set_that_the_pages_define() {
+    let outcome = check(0..1000, |random| {
+        lists_what_the_pages_define_of(beside_outside, &Model, random)
     });
 
     assert!(

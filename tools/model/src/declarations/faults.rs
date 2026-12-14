@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! What the text of a configuration alone shows to be wrong: every fault, by each statement of section 5 of `docs/spec/documents.md` asked of every table and every key.
+
+use std::collections::BTreeSet;
+
+use crate::rules::Plain;
+use crate::selector::{self, Selector};
+
+use super::document::{Entry, Table, Value};
+use super::keys::{Holds, KEYS, TOP};
+
+/// A fault of a configuration, at its line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Fault {
+    /// The line at which it stands.
+    pub line: u32,
+    /// What it is.
+    pub wrong: Wrong,
+}
+
+/// What a fault of a configuration is, one for each row of section 5.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Wrong {
+    /// A key that its table does not hold.
+    UnknownKey,
+    /// A value of another shape than its key's.
+    Shape,
+    /// A table that lacks a key that it must hold.
+    Lacks,
+    /// An id that is no id.
+    Id,
+    /// An id that a later version gives.
+    Reserved,
+    /// An id that an earlier rule has.
+    SameId,
+    /// A text that writes no selector.
+    Selector,
+    /// A list, or a text, that holds nothing where it must hold something.
+    Empty,
+    /// A universe that follows edges or names no file.
+    Universe,
+    /// A rule with both `tests` and `universe`.
+    TwoUniverses,
+    /// A text that is none of those that its key takes.
+    Unknown,
+    /// A rule that reports certain breaches and holds possible ones.
+    PossibleUnderReport,
+    /// Another version of the format.
+    Version,
+}
+
+/// Returns the fault for which a configuration whose faults are `found` is
+/// refused: its first unknown key, by line, since every key is closed
+/// before any value is read; else its fault of the first line.
+#[must_use]
+pub fn refusing(found: &BTreeSet<Fault>) -> Option<Fault> {
+    let unknown = found.iter().find(|fault| fault.wrong == Wrong::UnknownKey);
+    unknown.or_else(|| found.first()).copied()
+}
+
+/// The ids that a later version gives to rules of its own.
+const RESERVED: [&str; 4] = ["reads", "publishes", "layers", "levels"];
+
+/// Returns every fault of `document`, a configuration's top.
+pub(super) fn faults(document: &Table) -> BTreeSet<Fault> {
+    let mut tables = vec![(TOP, document)];
+    for name in ["forbid", "acyclic"] {
+        tables.extend(document.tables(name).into_iter().map(|rule| (name, rule)));
+    }
+    let mut found: BTreeSet<Fault> = tables
+        .iter()
+        .flat_map(|(name, table)| of_table(name, table))
+        .collect();
+    found.extend(same_ids(&tables));
+    found
+}
+
+/// Returns the faults of `table`, a table named `name`.
+fn of_table(name: &str, table: &Table) -> Vec<Fault> {
+    let at = |line, wrong| Fault { line, wrong };
+    let mut found = Vec::new();
+    for entry in &table.entries {
+        let key = KEYS
+            .iter()
+            .find(|(of, key, ..)| *of == name && *key == entry.key);
+        match key {
+            Some((_, _, _, holds)) => found.extend(of_value(entry, *holds)),
+            None => found.push(at(entry.line, Wrong::UnknownKey)),
+        }
+    }
+    let lacking = KEYS
+        .iter()
+        .filter(|(of, key, must, _)| *of == name && *must && table.entry(key).is_none());
+    found.extend(lacking.map(|_| at(table.line, Wrong::Lacks)));
+    if let (Some(tests), Some(universe)) = (table.entry("tests"), table.entry("universe")) {
+        found.push(at(tests.line.max(universe.line), Wrong::TwoUniverses));
+    }
+    if let Some(possible) = table.entry("possible")
+        && table.text("possible") == Some("hold")
+        && table.text("mode") == Some("report")
+    {
+        found.push(at(possible.line, Wrong::PossibleUnderReport));
+    }
+    found
+}
+
+/// Returns the faults of the value of `entry`, whose key `holds` so.
+fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
+    let at = |wrong| Fault {
+        line: entry.line,
+        wrong,
+    };
+    let wrong = match (holds, &entry.value) {
+        (Holds::Elsewhere, _) => return Vec::new(),
+        (Holds::Version, Value::Whole(0))
+        | (Holds::Flag, Value::Boolean(_))
+        | (Holds::EachOf(_, true), Value::List(_)) => None,
+        (Holds::Version, Value::Whole(_)) => Some(Wrong::Version),
+        (Holds::Words | Holds::Set | Holds::Universe, Value::Text(text)) if text.is_empty() => {
+            Some(Wrong::Empty)
+        }
+        (Holds::Id, Value::Text(text)) => of_id(text),
+        (Holds::OneOf(takes), Value::Text(text)) => {
+            (!takes.contains(&text.as_str())).then_some(Wrong::Unknown)
+        }
+        (Holds::Set | Holds::Universe, Value::Text(text)) => of_set(text),
+        (Holds::EachOf(_, false) | Holds::Set | Holds::Universe, Value::List(items))
+            if items.is_empty() =>
+        {
+            Some(Wrong::Empty)
+        }
+        (Holds::Words, Value::Text(_))
+        | (Holds::EachOf(..) | Holds::Set | Holds::Universe | Holds::Tables, Value::List(_)) => {
+            None
+        }
+        (
+            Holds::Version
+            | Holds::Flag
+            | Holds::Words
+            | Holds::Id
+            | Holds::OneOf(_)
+            | Holds::EachOf(..)
+            | Holds::Set
+            | Holds::Universe
+            | Holds::Tables,
+            _,
+        ) => Some(Wrong::Shape),
+    };
+    let mut found: Vec<Fault> = wrong.map(at).into_iter().collect();
+    if let Value::List(items) = &entry.value {
+        let items = items.iter().filter_map(|(line, item)| {
+            of_item(item, holds).map(|wrong| Fault { line: *line, wrong })
+        });
+        found.extend(items);
+    }
+    if found.is_empty() && holds == Holds::Universe && universe(&entry.value).is_none() {
+        found.push(at(Wrong::Universe));
+    }
+    found
+}
+
+/// Returns what is wrong with `item`, a value of the list of a key that
+/// `holds` so.
+fn of_item(item: &Value, holds: Holds) -> Option<Wrong> {
+    match (holds, item) {
+        (Holds::EachOf(takes, _), Value::Text(text)) => {
+            (!takes.contains(&text.as_str())).then_some(Wrong::Unknown)
+        }
+        (Holds::Set | Holds::Universe, Value::Text(text)) => of_set(text),
+        (Holds::Tables, Value::Table(_))
+        | (
+            Holds::Version
+            | Holds::Flag
+            | Holds::Words
+            | Holds::Id
+            | Holds::OneOf(_)
+            | Holds::Elsewhere,
+            _,
+        ) => None,
+        (Holds::EachOf(..) | Holds::Set | Holds::Universe | Holds::Tables, _) => Some(Wrong::Shape),
+    }
+}
+
+/// Returns what is wrong with `text` as a selector, its paths read from the
+/// top.
+fn of_set(text: &str) -> Option<Wrong> {
+    selector::read(text, "").err().map(|_| Wrong::Selector)
+}
+
+/// Returns what is wrong with `id` as a rule's id: one part of lower-case
+/// letters, digits and `-`, whose first is none of the last, and none of
+/// those kept for a later version.
+fn of_id(id: &str) -> Option<Wrong> {
+    let part = |letter: char| "abcdefghijklmnopqrstuvwxyz0123456789-".contains(letter);
+    if id.is_empty() || id.starts_with('-') || !id.chars().all(part) {
+        return Some(Wrong::Id);
+    }
+    RESERVED.contains(&id).then_some(Wrong::Reserved)
+}
+
+/// Returns the set that `value`, a selector's text or a list of them,
+/// names: their union, in their order.
+pub(super) fn set(value: &Value) -> Option<Selector> {
+    let texts = match value {
+        Value::Text(text) => vec![text.as_str()],
+        Value::List(items) => items
+            .iter()
+            .map(|(_, item)| match item {
+                Value::Text(text) => Some(text.as_str()),
+                Value::Whole(_)
+                | Value::Boolean(_)
+                | Value::List(_)
+                | Value::Table(_)
+                | Value::Other => None,
+            })
+            .collect::<Option<_>>()?,
+        Value::Whole(_) | Value::Boolean(_) | Value::Table(_) | Value::Other => return None,
+    };
+    let sets: Vec<Selector> = texts
+        .into_iter()
+        .map(|text| selector::read(text, "").ok())
+        .collect::<Option<_>>()?;
+    sets.into_iter().reduce(Selector::union)
+}
+
+/// Returns the universe that `value` names.
+pub(super) fn universe(value: &Value) -> Option<Plain> {
+    Plain::of(&set(value)?)
+}
+
+/// Returns the fault of each rule of `tables` whose id a rule of an earlier
+/// line has.
+fn same_ids(tables: &[(&str, &Table)]) -> Vec<Fault> {
+    let ids = || {
+        tables
+            .iter()
+            .filter(|(name, _)| *name != TOP)
+            .filter_map(|(_, table)| Some((table.line, table.entry("id")?, table.text("id")?)))
+    };
+    ids()
+        .filter(|(line, _, id)| ids().any(|(first, _, other)| first < *line && other == *id))
+        .map(|(_, entry, _)| Fault {
+            line: entry.line,
+            wrong: Wrong::SameId,
+        })
+        .collect()
+}

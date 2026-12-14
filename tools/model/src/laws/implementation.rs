@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What an implementation of the pages answers, which each law is asked of, and the model's own answers.
 
+use std::collections::BTreeSet;
+
+use crate::declarations::{self, Declarations, Fault, Table};
 use crate::graph::{Files, Followed, Graph};
 use crate::rules::{
     self, Breach, Compared, Cut, Declared, Holds, Judgment, Moves, OnUnits, Rule, State,
@@ -142,6 +145,16 @@ pub trait Implementation {
         moves: &Moves,
     ) -> Result<Compared, Unbound> {
         rules::compared(rule, base, head, moves)
+    }
+
+    /// Returns what `document`, a configuration's top, declares; the model's,
+    /// unless the implementation reads documents itself.
+    ///
+    /// # Errors
+    ///
+    /// Returns the faults of its text, where it has one.
+    fn declarations(&self, document: &Table) -> Result<Declarations, BTreeSet<Fault>> {
+        declarations::read(document)
     }
 
     /// Returns what of the declaration of `rule`, the head's rule, matches

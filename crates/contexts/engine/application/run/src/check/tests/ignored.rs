@@ -5,6 +5,7 @@ use std::num::NonZeroU32;
 
 use ports::{MemoryProjects, MemoryRevisions, MemoryTree, Revision, TreePath};
 
+use super::declared::{OWN, declaring, rule, set, text};
 use super::{commit, engine_of, history, judged, tree};
 use crate::check::{IgnoredPath, Verdict};
 use crate::question::Sure;
@@ -68,7 +69,7 @@ fn a_missing_import_at_an_ignored_path_is_a_possible_breach_that_names_the_rule(
             line: 1,
         })
     );
-    assert_eq!(missing.fix, rules::AT_AN_IGNORED_PATH);
+    assert_eq!(missing.fix.as_deref(), Some(rules::AT_AN_IGNORED_PATH));
     let rule = &judged.rules[1];
     assert_eq!(
         (rule.verdict, rule.new.certain, rule.new.possible),
@@ -148,4 +149,59 @@ fn a_missing_import_whose_ignoring_rule_the_head_drops_is_caused_by_its_hop() {
         (Sure::Certain, None, Some(vec![0]))
     );
     assert_eq!(judged.rules[1].verdict, Some(Verdict::Broken));
+}
+
+/// A missing import at a path that the repository ignores is told of a declared rule with the path and the rule that ignores it, and with the declared rule's own fix.
+///
+/// Scenario: the change adds `shop/__init__.py`, which imports `shop.version`, a module that no file holds and that the ignore rules leave out by line 1 of `.gitignore`. `ordy.toml` declares a forbid of `shop` naming `missing:` with a fix.
+///
+/// Expected behavior:
+/// - the declared rule and the default rule each find the one breach, possible, at `shop/version.py`;
+/// - the first says its author's fix, and the second the program's for such a breach.
+#[test]
+fn a_declared_rule_keeps_its_own_fix_of_a_missing_import_at_an_ignored_path() {
+    let entries = vec![
+        text("id", 2, "shop-names-what-is-there"),
+        text("from", 3, "shop"),
+        text("to", 4, "missing:"),
+        set("direct", 5),
+        text("fix", 6, "Build the package first."),
+    ];
+    let document = declaring(vec![rule("forbid", 1, entries)]);
+    let head = [
+        ("shop/__init__.py", "import shop.version\n"),
+        (".gitignore", "version.py\n"),
+        ("ordy.toml", OWN),
+    ];
+    let path = TreePath::new("shop/version.py").unwrap();
+    let working = tree(Revision::Working, &head).ignoring(path, ".gitignore", NonZeroU32::MIN);
+    let projects = MemoryProjects::new().with_document(OWN.as_bytes(), &[], Ok(Some(document)));
+    let engine = engine_of(working, history(&[("README.md", "")], &head), projects);
+
+    let judged = judged(&engine).unwrap();
+
+    let told: Vec<(&str, Option<&str>, Option<&str>)> = judged
+        .new
+        .iter()
+        .map(|breach| {
+            let at = breach.ignored.as_ref().map(|ignored| ignored.path.as_str());
+            (breach.code.as_str(), at, breach.fix.as_deref())
+        })
+        .collect();
+    let at = Some("shop/version.py");
+    assert_eq!(
+        told,
+        [
+            (
+                "ordy/no-missing-import",
+                at,
+                Some(rules::AT_AN_IGNORED_PATH)
+            ),
+            (
+                "shop-names-what-is-there",
+                at,
+                Some("Build the package first.")
+            ),
+        ]
+    );
 }

@@ -14,17 +14,21 @@ use super::random::Random;
 
 mod change;
 mod derived;
+mod documents;
 mod judged;
 mod missing;
 mod moving;
+mod outside;
 mod sets;
 mod spelled;
 mod universes;
 
 pub use change::change;
 pub use derived::{between, changed, lacking, larger, learnt, renamed, rewired, shuffled, smaller};
+pub use documents::{document, lined, misdeclared, reordered};
 pub use judged::{judged, until};
 pub use moving::moved;
+pub use outside::beside_outside;
 pub use sets::{grown, set, tree, wide_rule};
 pub use spelled::{broken, spelled};
 pub use universes::{named, nested, universe};

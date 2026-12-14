@@ -11,6 +11,7 @@ use crate::rules::{
 use crate::selector::{Node, Reading, Selector, Unbound};
 
 pub(super) mod chains;
+pub(super) mod configured;
 pub(super) mod cuts;
 pub(super) mod declared;
 pub(super) mod names;

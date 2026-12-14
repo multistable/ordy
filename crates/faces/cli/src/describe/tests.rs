@@ -136,7 +136,7 @@ fn with_no_name_describe_returns_the_tree_and_the_next_actions_describe_each_lea
                         { "path": "reach", "description": "List every file and external package that a set of files can load, each certain where certain edges reach it and possible otherwise, so that nothing that the code could load is missed." },
                         { "path": "dependents", "description": "List every file that can load a set of files or external packages, each certain where certain edges reach the set from it and possible otherwise, so that nothing that could load it is missed." },
                         { "path": "impact", "description": "Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks." },
-                        { "path": "check", "description": "Check a change: hold the default rules on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them." }
+                        { "path": "check", "description": "Check a change: hold the default rules, and the rules that the repository declares, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them." }
                     ],
                     "options": [
                         {

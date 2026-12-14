@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A finding: one breach as one diagnostic, with what a record of it needs that the domain knows: its code, its mode, its verdict, its fingerprint, where the author acts, and its chain (section 4 of `docs/spec/record.md`).
+//! A finding: one breach as one diagnostic, with what a record of it needs that the domain knows: its code, its verdict, its fingerprint, where the author acts, and its chain (section 4 of `docs/spec/record.md`).
 
 use std::num::NonZeroU32;
 
@@ -7,16 +7,6 @@ use graph::{Certainty, FileId, Graph, Hop, Node, Role, Witness};
 
 use crate::breach::{Breach, Proof};
 use crate::verdict::{Judgment, Verdict};
-
-/// What a rule does with its breaches (3.1 of `docs/spec/record.md`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Mode {
-    /// It records them, and refuses nothing.
-    Report,
-    /// It records them, and refuses the change where 5.1 of
-    /// `docs/spec/check.md` says: a new possible breach refuses nothing.
-    Hold,
-}
 
 /// Where the author acts on a breach: a file, and the line that states the
 /// first edge of its chain, where the chain has one that keeps a line.
@@ -29,15 +19,13 @@ pub struct Span<R: Role> {
 }
 
 /// One breach as one diagnostic: what a record's finding needs that the
-/// domain knows. Its message, and a rule's `why` and `fix`, are spelled
-/// where it is written; its state needs a base.
+/// domain knows. Its message is spelled where it is written, and its rule's
+/// mode, `why` and `fix` are its [`Declaration`](crate::Declaration)'s; its
+/// state needs a base.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding<'j, R: Role> {
     /// The id of the rule that the breach breaks.
     pub code: &'j str,
-    /// The rule's mode: `Hold` for every rule until a declaration can state
-    /// another.
-    pub mode: Mode,
     /// `Broken` for a certain breach, `PossiblyBroken` for a possible one.
     pub verdict: Verdict,
     /// With `code`, the breach's identity: a forbid's member and the file
@@ -100,7 +88,6 @@ pub fn finding<'j, R: Role>(graph: &Graph<'_, R>, breach: &'j Breach<R>) -> Opti
     };
     Some(Finding {
         code: breach.identity.rule(),
-        mode: Mode::Hold,
         verdict,
         fingerprint: breach.identity.fingerprint(),
         span,

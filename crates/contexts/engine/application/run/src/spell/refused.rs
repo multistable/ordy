@@ -175,12 +175,15 @@ impl Refused {
         let refusal = match unjudged {
             Unjudged::Unresolved(unresolved) => return Self::unresolved(folder, unresolved),
             Unjudged::TwoConfigurations { .. } => Refusal::two_configurations(&echo(folder)),
-            Unjudged::InvalidConfiguration { file, why } => {
-                Refusal::invalid_configuration(&echo(&file), &echo(&why))
+            Unjudged::InvalidConfiguration { file, line, why } => {
+                Refusal::invalid_configuration(&echo(&file), &why, line)
             }
-            Unjudged::UnknownKey { file, key, nearest } => {
-                Refusal::unknown_key(&echo(&file), &echo(&key), &echo(&nearest))
-            }
+            Unjudged::UnknownKey {
+                file,
+                key,
+                nearest,
+                line,
+            } => Refusal::unknown_key(&echo(&file), &echo(&key), &nearest, line),
             Unjudged::UnreadChange { files, .. } => {
                 let shown: Vec<&str> = files.iter().take(SHOWN_FILES).map(String::as_str).collect();
                 let count = files.len().to_string();

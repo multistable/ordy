@@ -154,6 +154,8 @@ fn rule_schema(modes: &[&str], verdicts: &[&str]) -> Value {
         "properties": {
             "id": text(),
             "mode": one_of(modes),
+            "possible": { "const": Mode::Hold.name() },
+            "declared": { "$ref": "#/$defs/Place" },
             "verdict": one_of(verdicts),
             "new": split(),
             "owed": split(),
@@ -193,6 +195,49 @@ pub(crate) fn base_schema() -> Value {
     })
 }
 
+/// Returns the schema of a finding of the declarations.
+fn declaration_schema() -> Value {
+    json!({
+        "description": "A finding of the declarations: what of a declared rule is wrong on the head, which no breach says, and whether it refuses the change.",
+        "type": "object",
+        "properties": {
+            "code": text(),
+            "says": text(),
+            "name": text(),
+            "file": text(),
+            "line": line(),
+            "message": text(),
+            "fix": text(),
+            "refuses": { "type": "boolean" }
+        },
+        "required": ["code", "says", "file", "line", "message", "fix", "refuses"]
+    })
+}
+
+/// Returns the schema of a finding.
+fn finding_schema(modes: &[&str], states: &[&str]) -> Value {
+    json!({
+        "description": "A breach that the run found, as one diagnostic.",
+        "type": "object",
+        "properties": {
+            "code": text(),
+            "mode": one_of(modes),
+            "declared": { "$ref": "#/$defs/Place" },
+            "verdict": one_of(&[Verdict::Broken.name(), Verdict::PossiblyBroken.name()]),
+            "state": one_of(states),
+            "message": text(),
+            "span": { "$ref": "#/$defs/Span" },
+            "chain": { "type": "array", "items": { "$ref": "#/$defs/Hop" } },
+            "cause": { "type": "array", "items": whole() },
+            "why": text(),
+            "fix": text(),
+            "fingerprint": { "type": "array", "items": text() },
+            "ignored_path": { "$ref": "#/$defs/IgnoredPath" }
+        },
+        "required": ["code", "mode", "verdict", "state", "message", "span", "chain", "fingerprint"]
+    })
+}
+
 /// Returns the JSON Schema of a record, version 0.
 #[must_use]
 pub fn record_schema() -> Value {
@@ -203,7 +248,7 @@ pub fn record_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("record.v{RECORD_VERSION}"),
         "title": "Record",
-        "description": "What a run judged and what it found: its rules, each with its verdict, its findings, and whether it refuses the change; for a check, its base, the configuration read, the owed and paid breaches and the head's profile in a few lines. Each list is counted whole and named in part. Version 0.",
+        "description": "What a run judged and what it found: its rules, each with its verdict, its findings, and whether it refuses the change; for a check, its base, the configuration read, the findings of the declarations, the owed and paid breaches and the head's profile in a few lines. Each list of rules or breaches is counted whole and named in part. Version 0.",
         "type": "object",
         "properties": {
             "format_version": { "const": RECORD_VERSION },
@@ -216,10 +261,19 @@ pub fn record_schema() -> Value {
             },
             "base": { "$ref": "#/$defs/Base" },
             "configuration": {
-                "description": "The configuration that the run read: its file, and its table where it is one table of the file.",
+                "description": "The configuration that the run read: its file, its table where it is one table of the file, and the default rules that it declines, where it declines one.",
                 "type": "object",
-                "properties": { "file": text(), "table": text() },
+                "properties": {
+                    "file": text(),
+                    "table": text(),
+                    "declined": { "type": "array", "items": text(), "minItems": 1 }
+                },
                 "required": ["file"]
+            },
+            "declarations": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/Declaration" },
+                "minItems": 1
             },
             "rules": shown("rules", &json!({ "$ref": "#/$defs/Rule" })),
             "findings": shown("findings", &json!({ "$ref": "#/$defs/Finding" })),
@@ -235,25 +289,14 @@ pub fn record_schema() -> Value {
         "$defs": {
             "Rule": rule_schema(&modes, &verdicts),
             "Base": base_schema(),
-            "Finding": {
-                "description": "A breach that the run found, as one diagnostic.",
+            "Place": {
+                "description": "Where a rule is declared: the configuration's file and a line of it.",
                 "type": "object",
-                "properties": {
-                    "code": text(),
-                    "mode": one_of(&modes),
-                    "verdict": one_of(&[Verdict::Broken.name(), Verdict::PossiblyBroken.name()]),
-                    "state": one_of(&states),
-                    "message": text(),
-                    "span": { "$ref": "#/$defs/Span" },
-                    "chain": { "type": "array", "items": { "$ref": "#/$defs/Hop" } },
-                    "cause": { "type": "array", "items": whole() },
-                    "why": text(),
-                    "fix": text(),
-                    "fingerprint": { "type": "array", "items": text() },
-                    "ignored_path": { "$ref": "#/$defs/IgnoredPath" }
-                },
-                "required": ["code", "mode", "verdict", "state", "message", "span", "chain", "fingerprint"]
+                "properties": { "file": text(), "line": line() },
+                "required": ["file", "line"]
             },
+            "Declaration": declaration_schema(),
+            "Finding": finding_schema(&modes, &states),
             "IgnoredPath": {
                 "description": "Where the file of a missing import's missing part would stand, at a path that the repository's own ignore rules ignore, and the rule that ignores it.",
                 "type": "object",

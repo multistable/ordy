@@ -96,9 +96,9 @@ pub use question::{
     chain_schema, set_schema,
 };
 pub use record::{
-    Base, BaseFrom, Configuration, Counts, Edge, Finding, Hop, HopWord, IgnoredPath, Lines, Mode,
-    Paid, RECORD_SCHEMA, RECORD_VERSION, Record, RecordError, RuleRecord, SHOWN, Shown, Span,
-    Split, State, Undecided, Verdict, record_schema,
+    Base, BaseFrom, Configuration, Counts, DeclarationFinding, Edge, Finding, Hop, HopWord,
+    IgnoredPath, Lines, MATCHES_NOTHING, Mode, Paid, Place, RECORD_SCHEMA, RECORD_VERSION, Record,
+    RecordError, RuleRecord, SHOWN, Shown, Span, Split, State, Undecided, Verdict, record_schema,
 };
 pub use recording::{
     Actor, RECORDING_SCHEMA, RECORDING_VERSION, Ran, Recording, RecordingError, Use, Used,

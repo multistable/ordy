@@ -335,22 +335,24 @@
     {
       "name": "invalid_configuration",
       "code": "invalid_input",
-      "message": "The file at `file`, `ordy.toml` or the project's file `pyproject.toml` that may hold a `[tool.ordy]` table, cannot be read for a configuration.",
+      "message": "The file at `file`, `ordy.toml` or the project's file `pyproject.toml` that may hold a `[tool.ordy]` table, cannot be read as a configuration.",
       "fix": "Mend the file as `why` says, and check again.",
       "details": {
         "file": "The configuration's file, by its path from the repository's top.",
-        "why": "Why it does not read, as the reader of TOML says it."
+        "why": "Why it does not read: in the words of the reader of TOML, or what the configuration holds and what to write.",
+        "line": "The line of the file at which the fault stands, in digits, from 1; left out where the fault is the file's own, as a link's that leads nowhere."
       }
     },
     {
       "name": "unknown_key",
       "code": "invalid_input",
       "message": "The configuration holds a key that this version does not know.",
-      "fix": "Remove the key, or spell it as one that this version reads: `impact` alone at the configuration's top, and in it the keys that section 7 of `docs/spec/impact.md` lists.",
+      "fix": "Remove the key, or spell it as `nearest` does: the keys that section 3 of `docs/spec/documents.md` lists, and in `impact` those that section 7 of `docs/spec/impact.md` lists.",
       "details": {
         "file": "The configuration's file, by its path from the repository's top.",
-        "key": "The first key that this version does not know, by its path under the configuration's table, as `rules` or `impact.owes[2].test`, in the order in which the file writes the keys.",
-        "nearest": "The key that this version knows nearest to it, by the same path."
+        "key": "The first key that this version does not know, by its path under the configuration's table, as `units`, `forbid[2].form` or `impact.owes[2].test`, in the order in which the file writes the keys.",
+        "nearest": "The key that this version knows nearest to it, by the same path.",
+        "line": "The line of the key, in digits, from 1."
       }
     },
     {

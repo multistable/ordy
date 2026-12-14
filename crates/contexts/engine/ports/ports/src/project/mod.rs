@@ -3,10 +3,12 @@
 //!
 //! `port.rs` holds the trait, `reading.rs` what it answers, `beside.rs`
 //! what it is given of the project's folder, `tool.rs` the table that the
-//! file holds for one tool, and `memory.rs` its in-memory form. A reading refuses nothing, so the folder
-//! holds no error: an invalid file is said in the reading.
+//! file holds for one tool, `document.rs` why a file holds no document
+//! where a configuration is asked of it, and `memory.rs` its in-memory
+//! form. A reading refuses nothing: an invalid file is said in the reading.
 
 mod beside;
+mod document;
 mod memory;
 mod port;
 mod reading;
@@ -16,6 +18,7 @@ mod tool;
 mod tests;
 
 pub use beside::Beside;
+pub use document::NoDocument;
 pub use memory::MemoryProjects;
 pub use port::{Projects, key_written};
 pub use reading::{Reading, StatedRoot};

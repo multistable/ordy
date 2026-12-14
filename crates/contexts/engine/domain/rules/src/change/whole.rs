@@ -13,14 +13,14 @@ use crate::verdict::Verdict;
 
 /// How many breaches of one standing a rule has.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Counted {
+pub struct Split {
     /// The certain ones.
     pub certain: usize,
     /// The possible ones.
     pub possible: usize,
 }
 
-impl Counted {
+impl Split {
     /// Adds `many` breaches of `certainty`.
     pub(super) const fn add(&mut self, certainty: Certainty, many: usize) {
         let counted = match certainty {
@@ -45,17 +45,17 @@ pub struct Standing {
     /// Its verdict on the head.
     pub verdict: Verdict,
     /// The head's breaches that no graph of the base owes.
-    pub new: Counted,
+    pub new: Split,
     /// The head's breaches that some graph of the base owes.
-    pub owed: Counted,
+    pub owed: Split,
     /// The base's breaches that the head pays, each counted once, as
     /// certain where some graph of the base holds it as certain.
-    pub paid: Counted,
+    pub paid: Split,
 }
 
 impl Standing {
     /// Returns the head's breaches of `state`.
-    pub(super) const fn of(&mut self, state: State) -> &mut Counted {
+    pub(super) const fn of(&mut self, state: State) -> &mut Split {
         match state {
             State::New => &mut self.new,
             State::Owed => &mut self.owed,
@@ -236,9 +236,13 @@ impl<'a> Changes<'a> {
 
     /// Returns the **leads** of the rule at `at`, the new breaches that
     /// stand for all of its new ones: each whose own two ends an import
-    /// that the change adds joins, at its certainty; or, where the rule has
-    /// new breaches and none of those, its first. The certain ones come
-    /// before the possible, and then each by its fingerprint.
+    /// that the change adds joins, at its certainty; of a rule other than
+    /// an acyclic rule of files, also each whose chain holds an import that
+    /// the change adds and that no lead before it holds, the certain before
+    /// the possible, then the shorter proof before the longer, then by
+    /// fingerprint; or, where the rule has new breaches and none of those,
+    /// its first. The certain ones come before the possible, and then each
+    /// by its fingerprint.
     #[must_use]
     pub fn leads(&self, at: usize) -> &[Handle] {
         self.leads.get(at).map_or(&[], Vec::as_slice)

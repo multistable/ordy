@@ -2,14 +2,15 @@
 //! The spelling of a check in the native reading: the engine's judgement of a change, as a record (section 4 of `docs/spec/check.md`, `docs/spec/record.md`).
 
 use formats::{
-    Base, BaseFrom, Configuration, Counts, Lines, Mode, PROGRAM, Record, RuleRecord, Shown, Span,
-    State, Verdict,
+    Base, BaseFrom, Configuration, Counts, DeclarationFinding, Lines, MATCHES_NOTHING, Mode,
+    PROGRAM, Place, Record, RuleRecord, Shown, Span, State, Verdict,
 };
+use rules::{Split, Unmatched};
 
 use super::profile::spelled as profiled;
 use super::question::hop;
 use super::refused::Refused;
-use crate::check::{self, Finding, Judged, Judgement, Split};
+use crate::check::{self, Finding, Judged, Judgement, MatchesNothing};
 use crate::engine::{Asked, Engine};
 use crate::question::Sure;
 use crate::resolve::BaseAsked;
@@ -43,8 +44,23 @@ const fn verdict_of(sure: Sure) -> Verdict {
     }
 }
 
-/// Returns a rule's judgement in the published language: every rule of a
-/// check is held.
+/// Returns `mode` in the published language.
+const fn mode(mode: rules::Mode) -> Mode {
+    match mode {
+        rules::Mode::Report => Mode::Report,
+        rules::Mode::Hold | rules::Mode::HoldPossible => Mode::Hold,
+    }
+}
+
+/// Returns `place` in the published language.
+fn place(place: &rules::Place) -> Place {
+    Place {
+        file: place.file.clone(),
+        line: u64::from(place.line),
+    }
+}
+
+/// Returns a rule's judgement in the published language.
 fn rule(judgement: &Judgement) -> RuleRecord {
     let verdict = match judgement.verdict {
         Some(check::Verdict::Kept) => Verdict::Kept,
@@ -55,7 +71,9 @@ fn rule(judgement: &Judgement) -> RuleRecord {
     let counted = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
     RuleRecord {
         id: judgement.id.clone(),
-        mode: Mode::Hold,
+        mode: mode(judgement.mode),
+        holds_possible: judgement.mode == rules::Mode::HoldPossible,
+        declared: judgement.place.as_ref().map(place),
         verdict,
         counts: Some(Counts {
             new: split(judgement.new),
@@ -83,7 +101,8 @@ fn finding(finding: &Finding) -> formats::Finding {
     let (file, line) = &finding.span;
     formats::Finding {
         code: finding.code.clone(),
-        mode: Mode::Hold,
+        mode: mode(finding.mode),
+        declared: finding.place.as_ref().map(place),
         verdict: verdict_of(finding.sure),
         state: if finding.new { State::New } else { State::Owed },
         message: finding.message.clone(),
@@ -92,8 +111,8 @@ fn finding(finding: &Finding) -> formats::Finding {
             line: line.map(u64::from),
         },
         chain: finding.chain.iter().map(hop).collect(),
-        why: Some(finding.why.clone()),
-        fix: Some(finding.fix.clone()),
+        why: finding.why.clone(),
+        fix: finding.fix.clone(),
         fingerprint: finding.fingerprint.to_vec(),
         cause: finding.cause.as_ref().map(|cause| {
             cause
@@ -109,6 +128,42 @@ fn finding(finding: &Finding) -> formats::Finding {
                 file: ignored.file.clone(),
                 line: u64::from(ignored.line),
             }),
+    }
+}
+
+/// Returns `found`, a finding of the declarations, in the published
+/// language: what names nothing, and what to do, which loosens no rule.
+fn declaration(found: &MatchesNothing) -> DeclarationFinding {
+    let code = &found.code;
+    let name = match &found.what {
+        Unmatched::Path(path) => Some(path.clone()),
+        Unmatched::Unit(name) => Some(format!("unit:{name}")),
+        Unmatched::Rule => None,
+    };
+    let (message, fix) = match &found.what {
+        Unmatched::Path(path) => (
+            format!("The path `{path}` of the rule `{code}` names no file of the codebase."),
+            "Name a file or a folder that exists, as it stands now where it moved, or take the path out of the rule.",
+        ),
+        Unmatched::Unit(name) => (
+            format!("The unit `unit:{name}` of the rule `{code}` names no unit of the codebase."),
+            "This version declares no unit: name the files by their paths.",
+        ),
+        Unmatched::Rule => (
+            format!(
+                "The rule `{code}` has no member: its first set names no file that the rule judges."
+            ),
+            "Name files that the rule judges: source files alone, unless it states `tests = true` or a `universe`.",
+        ),
+    };
+    DeclarationFinding {
+        code: code.clone(),
+        says: MATCHES_NOTHING.to_owned(),
+        name,
+        declared: place(&found.place),
+        message,
+        fix: fix.to_owned(),
+        refuses: true,
     }
 }
 
@@ -146,6 +201,7 @@ fn recorded(judged: &Judged, version: &str) -> Record {
             .map(|configured| Configuration {
                 file: configured.file.clone(),
                 table: configured.table.clone(),
+                declined: configured.declined.clone(),
             }),
         rules: shown(judged.totals.rules, &judged.rules, rule),
         findings: shown(judged.totals.new, &judged.new, finding),
@@ -156,6 +212,7 @@ fn recorded(judged: &Judged, version: &str) -> Record {
                 fingerprint: paid.fingerprint.to_vec(),
             }
         })),
+        declarations: judged.declarations.iter().map(declaration).collect(),
         profile: Some(Lines {
             files: profile.files,
             cycles: profile.cycles,

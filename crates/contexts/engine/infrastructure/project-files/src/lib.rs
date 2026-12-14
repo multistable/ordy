@@ -5,7 +5,8 @@
 //! `pyproject.toml` states of its roots, as 1.23 to 1.31 of
 //! `docs/spec/graph.md` read it: [`ProjectFiles`] implements the trait
 //! [`ports::Projects`]. `value.rs` reads a file's TOML into values of the
-//! crate's own, and `layout/` reads what each build backend's keys state,
+//! crate's own, `document.rs` reads one into a document whose every key and
+//! value has its line, as a configuration is read, and `layout/` reads what each build backend's keys state,
 //! a backend to a file. It reads the bytes that it is given, and no file,
 //! variable or program of its own; and it says what a file states, each
 //! root with the path judged for it, never whether the codebase holds a
@@ -27,6 +28,7 @@
 //! assert_eq!(Some(reading), stated.map(|stated| Reading::Roots(vec![stated])));
 //! ```
 
+mod document;
 mod files;
 mod layout;
 mod value;

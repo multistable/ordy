@@ -6,7 +6,7 @@ args:
 result:
   leaf:
     path: check
-    description: Check a change: hold the default rules on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them.
+    description: Check a change: hold the default rules, and the rules that the repository declares, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them.
     template: ordy check [<folder>] [--base <revision>] [--at <revision>] [--exit-zero] [--compat] [--config <file>]
     parameters:
       type: object
@@ -41,7 +41,7 @@ result:
           $schema: https://json-schema.org/draft/2020-12/schema
           $id: record.v0
           title: Record
-          description: What a run judged and what it found: its rules, each with its verdict, its findings, and whether it refuses the change; for a check, its base, the configuration read, the owed and paid breaches and the head's profile in a few lines. Each list is counted whole and named in part. Version 0.
+          description: What a run judged and what it found: its rules, each with its verdict, its findings, and whether it refuses the change; for a check, its base, the configuration read, the findings of the declarations, the owed and paid breaches and the head's profile in a few lines. Each list of rules or breaches is counted whole and named in part. Version 0.
           type: object
           properties:
             format_version:
@@ -60,7 +60,7 @@ result:
             base:
               $ref: #/$defs/Base
             configuration:
-              description: The configuration that the run read: its file, and its table where it is one table of the file.
+              description: The configuration that the run read: its file, its table where it is one table of the file, and the default rules that it declines, where it declines one.
               type: object
               properties:
                 file:
@@ -69,8 +69,19 @@ result:
                 table:
                   type: string
                   minLength: 1
+                declined:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                  minItems: 1
               required:
                 - file
+            declarations:
+              type: array
+              items:
+                $ref: #/$defs/Declaration
+              minItems: 1
             rules:
               type: object
               properties:
@@ -402,6 +413,10 @@ result:
                   enum:
                     - report
                     - hold
+                possible:
+                  const: hold
+                declared:
+                  $ref: #/$defs/Place
                 verdict:
                   enum:
                     - kept
@@ -522,6 +537,54 @@ result:
                 - from
                 - commits
                 - shallow
+            Place:
+              description: Where a rule is declared: the configuration's file and a line of it.
+              type: object
+              properties:
+                file:
+                  type: string
+                  minLength: 1
+                line:
+                  type: integer
+                  minimum: 1
+              required:
+                - file
+                - line
+            Declaration:
+              description: A finding of the declarations: what of a declared rule is wrong on the head, which no breach says, and whether it refuses the change.
+              type: object
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                says:
+                  type: string
+                  minLength: 1
+                name:
+                  type: string
+                  minLength: 1
+                file:
+                  type: string
+                  minLength: 1
+                line:
+                  type: integer
+                  minimum: 1
+                message:
+                  type: string
+                  minLength: 1
+                fix:
+                  type: string
+                  minLength: 1
+                refuses:
+                  type: boolean
+              required:
+                - code
+                - says
+                - file
+                - line
+                - message
+                - fix
+                - refuses
             Finding:
               description: A breach that the run found, as one diagnostic.
               type: object
@@ -533,6 +596,8 @@ result:
                   enum:
                     - report
                     - hold
+                declared:
+                  $ref: #/$defs/Place
                 verdict:
                   enum:
                     - broken
@@ -906,7 +971,7 @@ result:
         reason: unknown_key
         code: invalid_input
         exit_class: 6
-        fix: Remove the key, or spell it as one that this version reads: `impact` alone at the configuration's top, and in it the keys that section 7 of `docs/spec/impact.md` lists.
+        fix: Remove the key, or spell it as `nearest` does: the keys that section 3 of `docs/spec/documents.md` lists, and in `impact` those that section 7 of `docs/spec/impact.md` lists.
       -
         reason: unread_change
         code: invalid_input

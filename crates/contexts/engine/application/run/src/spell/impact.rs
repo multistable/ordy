@@ -425,17 +425,15 @@ fn decision(impacted: &Impacted, version: &str) -> Decision {
 }
 
 /// Returns the refusal of a change of `folder` that has no answer, as
-/// `unimpacted` says why, each text that it carries cut as an output cuts a
-/// caller's text.
+/// `unimpacted` says why, each text of the caller's that it carries cut as an
+/// output cuts one, and the program's own words whole.
 fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
     match unimpacted {
         Unimpacted::Unresolved(unresolved) => Refused::unresolved(folder, unresolved),
         Unimpacted::Configuration(unjudged) => Refused::unjudged(folder, unjudged),
-        Unimpacted::NoPath { at, why } => Refused::alone(Refusal::invalid_selector(
-            TEST,
-            &at.to_string(),
-            &echo(&why),
-        )),
+        Unimpacted::NoPath { at, why } => {
+            Refused::alone(Refusal::invalid_selector(TEST, &at.to_string(), &why))
+        }
         Unimpacted::NoTest { selector, nearest } => Refused {
             nearest,
             ..Refused::alone(Refusal::names_nothing(

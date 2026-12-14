@@ -249,7 +249,7 @@ impl Reason {
                 "The top of the repository holds two configurations: an `ordy.toml` and a `[tool.ordy]` table in `pyproject.toml`."
             }
             Self::InvalidConfiguration => {
-                "The file at `file`, `ordy.toml` or the project's file `pyproject.toml` that may hold a `[tool.ordy]` table, cannot be read for a configuration."
+                "The file at `file`, `ordy.toml` or the project's file `pyproject.toml` that may hold a `[tool.ordy]` table, cannot be read as a configuration."
             }
             Self::UnknownKey => "The configuration holds a key that this version does not know.",
             Self::UnreadChange => {
@@ -353,7 +353,7 @@ impl Reason {
                 "Keep one of the two: remove `ordy.toml`, or the `[tool.ordy]` table of `pyproject.toml`."
             }
             Self::UnknownKey => {
-                "Remove the key, or spell it as one that this version reads: `impact` alone at the configuration's top, and in it the keys that section 7 of `docs/spec/impact.md` lists."
+                "Remove the key, or spell it as `nearest` does: the keys that section 3 of `docs/spec/documents.md` lists, and in `impact` those that section 7 of `docs/spec/impact.md` lists."
             }
             Self::UnreadChange => {
                 "Mend each file that `files` names so that it is read whole: UTF-8 text that Python's grammar reads, within the caps; and check again."

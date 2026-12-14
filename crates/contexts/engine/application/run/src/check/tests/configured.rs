@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The configuration of a check at the top alone, read through a link as the tree reads one, its one key, its refusals, and the next action that the top's contracts allow (3.2 to 3.9 and 4.5 of `docs/spec/check.md`).
+//! The configuration of a check at the top alone, read through a link as the tree reads one, its keys, its refusals, and the next action that the top's contracts allow (3.2 to 3.9 and 4.5 of `docs/spec/check.md`).
 
-use ports::{MemoryProjects, Revision, TreePath};
+use declarations::{Entry, Table, Value};
+use ports::{MemoryProjects, NoDocument, Revision, TreePath};
 
 use super::{Checking, FOLDER, engine, engine_of, history, judged, tree};
 use crate::check::{Configured, Judged, Unjudged};
@@ -15,19 +16,35 @@ const TABLE: &str = "[tool.ordy]\n";
 /// The bytes of a `pyproject.toml` with no `[tool.ordy]`.
 const PROJECT: &str = "[project]\nname = \"shop\"\n";
 
-/// Returns the engine over `CODE` with `files` beside it in the working tree and both commits, whose projects' keys `projects` reads.
+/// Returns the engine over `CODE` with `files` beside it in the working tree and both commits, whose projects' files `projects` reads.
 fn with(files: &[(&'static str, &'static str)], projects: MemoryProjects) -> Checking {
     let mut code = CODE.to_vec();
     code.extend_from_slice(files);
     engine(&code, history(&code, &code), projects)
 }
 
-/// Returns the reader of projects that reads `ordy.toml` of `own` bytes with `keys` at its top, and the `pyproject.toml`s of `TABLE` and of `PROJECT` with no key under `[tool.ordy]`, and none there.
-fn projects(own: &str, keys: Result<Option<Vec<String>>, String>) -> MemoryProjects {
+/// Returns the reader of projects that reads `document` at the top of the `ordy.toml` of `own` bytes, and the `pyproject.toml`s of `TABLE` and of `PROJECT` with an empty `[tool.ordy]`, and none.
+fn projects(own: &str, document: Result<Option<Table>, NoDocument>) -> MemoryProjects {
+    let empty = Ok(Some(Table::default()));
     MemoryProjects::new()
-        .with_keys(own.as_bytes(), &[], keys)
-        .with_keys(TABLE.as_bytes(), &["tool", "ordy"], Ok(Some(Vec::new())))
-        .with_keys(PROJECT.as_bytes(), &["tool", "ordy"], Ok(None))
+        .with_document(own.as_bytes(), &[], document)
+        .with_document(TABLE.as_bytes(), &["tool", "ordy"], empty)
+        .with_document(PROJECT.as_bytes(), &["tool", "ordy"], Ok(None))
+}
+
+/// Returns the table whose keys are `keys`, each with its line, and each of the value 1.
+fn keyed_table(keys: &[(&str, u32)]) -> Table {
+    Table {
+        line: 1,
+        entries: keys
+            .iter()
+            .map(|(key, line)| Entry {
+                key: (*key).to_owned(),
+                line: *line,
+                value: Value::Whole(1),
+            })
+            .collect(),
+    }
 }
 
 /// Returns the configuration that a check read.
@@ -45,7 +62,10 @@ fn read(judged: Result<Judged, Unjudged>) -> Result<Option<Configured>, Unjudged
 /// - each judges the two default rules.
 #[test]
 fn the_configuration_is_one_file_at_the_top_and_an_empty_one_is_read() {
-    let own = with(&[("ordy.toml", "")], projects("", Ok(Some(Vec::new()))));
+    let own = with(
+        &[("ordy.toml", "")],
+        projects("", Ok(Some(Table::default()))),
+    );
     let table = with(&[("pyproject.toml", TABLE)], projects("", Ok(None)));
     let project = with(&[("pyproject.toml", PROJECT)], projects("", Ok(None)));
     let neither = with(&[], projects("", Ok(None)));
@@ -54,6 +74,7 @@ fn the_configuration_is_one_file_at_the_top_and_an_empty_one_is_read() {
         Ok(Some(Configured {
             file: file.to_owned(),
             table: table.map(str::to_owned),
+            declined: Vec::new(),
         }))
     };
     assert_eq!(read(judged(&own)), configured("ordy.toml", None));
@@ -68,45 +89,54 @@ fn the_configuration_is_one_file_at_the_top_and_an_empty_one_is_read() {
     }
 }
 
-/// Both files refuse the check `two_configurations`; a file that is no TOML refuses it `invalid_configuration`; a key refuses it `unknown_key`, the first in the file's order, at each level.
+/// Both files refuse the check `two_configurations`; a file that is no TOML refuses it `invalid_configuration`; a key that the configuration does not hold refuses it `unknown_key`, the first in the file's order, with its line and the key that it may be.
 ///
-/// Scenario: the top holds `ordy.toml` and a `pyproject.toml` with `[tool.ordy]`; then an `ordy.toml` that is no TOML; then an `ordy.toml` whose keys are `rules` and `base`; then a `[tool.ordy]` whose key is `base` with no `ordy.toml`.
+/// Scenario: the top holds `ordy.toml` and a `pyproject.toml` with `[tool.ordy]`; then an `ordy.toml` that is no TOML; then an `ordy.toml` whose keys are `forbit`, on line 1, and `base`; then a `[tool.ordy]` whose key is `units`, on line 2, with no `ordy.toml`.
 ///
 /// Expected behavior:
 /// - the first is refused as two configurations of the folder;
-/// - the second as an invalid configuration, `ordy.toml`, with the reader's words;
-/// - the third as an unknown key `rules` of `ordy.toml`, and the fourth as `base` of `pyproject.toml`.
+/// - the second as an invalid configuration, `ordy.toml`, with the reader's line and words;
+/// - the third as an unknown key `forbit` of line 1 of `ordy.toml`, with `forbid` as the nearest, and the fourth as `units` of line 2 of `pyproject.toml`, a table that this version does not read, with `decline` as the nearest.
 #[test]
 fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
     let both = with(
         &[("ordy.toml", ""), ("pyproject.toml", TABLE)],
-        projects("", Ok(Some(Vec::new()))),
+        projects("", Ok(Some(Table::default()))),
     );
     let broken = with(
         &[("ordy.toml", "[")],
-        projects("[", Err("expected a table".to_owned())),
-    );
-    let keyed = with(
-        &[("ordy.toml", "rules = 1\nbase = 2\n")],
         projects(
-            "rules = 1\nbase = 2\n",
-            Ok(Some(vec!["rules".to_owned(), "base".to_owned()])),
+            "[",
+            Err(NoDocument {
+                line: 1,
+                why: "expected a table".to_owned(),
+            }),
         ),
     );
-    let under = "[tool.ordy]\nbase = 1\n";
+    let keyed = with(
+        &[("ordy.toml", "forbit = 1\nbase = 1\n")],
+        projects(
+            "forbit = 1\nbase = 1\n",
+            Ok(Some(keyed_table(&[("forbit", 1), ("base", 2)]))),
+        ),
+    );
+    let under = "[tool.ordy]\nunits = 1\n";
     let tabled = with(
         &[("pyproject.toml", under)],
-        MemoryProjects::new().with_keys(
+        MemoryProjects::new().with_document(
             under.as_bytes(),
             &["tool", "ordy"],
-            Ok(Some(vec!["base".to_owned()])),
+            Ok(Some(keyed_table(&[("units", 2)]))),
         ),
     );
 
-    let unknown = |file: &str, key: &str| Unjudged::UnknownKey {
-        file: file.to_owned(),
-        key: key.to_owned(),
-        nearest: "impact".to_owned(),
+    let unknown = |file: &str, (key, line): (&str, u32), nearest: &str| {
+        Err(Unjudged::UnknownKey {
+            file: file.to_owned(),
+            key: key.to_owned(),
+            nearest: nearest.to_owned(),
+            line,
+        })
     };
     assert_eq!(
         read(judged(&both)),
@@ -118,13 +148,17 @@ fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
         read(judged(&broken)),
         Err(Unjudged::InvalidConfiguration {
             file: "ordy.toml".to_owned(),
+            line: Some(1),
             why: "expected a table".to_owned(),
         })
     );
-    assert_eq!(read(judged(&keyed)), Err(unknown("ordy.toml", "rules")));
+    assert_eq!(
+        read(judged(&keyed)),
+        unknown("ordy.toml", ("forbit", 1), "forbid")
+    );
     assert_eq!(
         read(judged(&tabled)),
-        Err(unknown("pyproject.toml", "base"))
+        unknown("pyproject.toml", ("units", 2), "decline")
     );
 }
 
@@ -134,17 +168,15 @@ fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
 ///
 /// Expected behavior:
 /// - the first is read as `ordy.toml`, and the two default rules are judged;
-/// - the second is refused as an unknown key `rules`, the nearest known key `impact`.
+/// - the second is refused as an unknown key `rules` of line 1, the nearest known key `decline`, the first of the top's keys at its distance.
 #[test]
 fn the_policy_s_table_is_read_and_a_key_beside_it_is_still_refused() {
     let (own, beside) = ("[impact]\n", "rules = 1\n[impact]\n");
     let read_by = |bytes: &str, keys: &[&str]| {
         let keys = keys.iter().map(|key| (*key).to_owned()).collect();
-        projects(bytes, Ok(Some(keys))).with_keys(
-            bytes.as_bytes(),
-            &["impact"],
-            Ok(Some(Vec::new())),
-        )
+        projects(bytes, Ok(None))
+            .with_keys(bytes.as_bytes(), &[], Ok(Some(keys)))
+            .with_keys(bytes.as_bytes(), &["impact"], Ok(Some(Vec::new())))
     };
     let policed = with(&[("ordy.toml", own)], read_by(own, &["impact"]));
     let keyed = with(
@@ -162,6 +194,7 @@ fn the_policy_s_table_is_read_and_a_key_beside_it_is_still_refused() {
             Some(Configured {
                 file: "ordy.toml".to_owned(),
                 table: None,
+                declined: Vec::new(),
             }),
             2
         ))
@@ -171,7 +204,8 @@ fn the_policy_s_table_is_read_and_a_key_beside_it_is_still_refused() {
         Err(Unjudged::UnknownKey {
             file: "ordy.toml".to_owned(),
             key: "rules".to_owned(),
-            nearest: "impact".to_owned(),
+            nearest: "decline".to_owned(),
+            line: 1,
         })
     );
 }
@@ -187,7 +221,8 @@ fn a_policy_that_names_no_test_refuses_the_check() {
     let own = "[impact]\n";
     let policed = |table: ports::Tool| {
         let keys = table.keys().cloned().collect();
-        let given = projects(own, Ok(Some(vec!["impact".to_owned()])))
+        let given = projects(own, Ok(None))
+            .with_keys(own.as_bytes(), &[], Ok(Some(vec!["impact".to_owned()])))
             .with_keys(own.as_bytes(), &["impact"], Ok(Some(keys)))
             .with_table(own.as_bytes(), &["impact"], table);
         read(judged(&with(&[("ordy.toml", own)], given)))
@@ -208,6 +243,7 @@ fn a_policy_that_names_no_test_refuses_the_check() {
     let invalid = |why: &str| {
         Err(Unjudged::InvalidConfiguration {
             file: "ordy.toml".to_owned(),
+            line: None,
             why: why.to_owned(),
         })
     };
@@ -221,7 +257,7 @@ fn a_policy_that_names_no_test_refuses_the_check() {
 /// The settings that the links of the top's tests lead to.
 const SETTINGS: [(&str, &str); 2] = [("settings/own.toml", ""), ("settings/project.toml", TABLE)];
 
-/// Returns the engine over `CODE` and `SETTINGS`, in both commits and in the working tree, where the working tree holds beside them `files` and the links `links`, each a path and its target, and whose projects' keys `projects` reads.
+/// Returns the engine over `CODE` and `SETTINGS`, in both commits and in the working tree, where the working tree holds beside them `files` and the links `links`, each a path and its target, and whose projects' files `projects` reads.
 fn linked(files: &[(&str, &str)], links: &[(&str, &str)], projects: MemoryProjects) -> Checking {
     let code: Vec<(&str, &str)> = CODE.iter().chain(&SETTINGS).copied().collect();
     let mut working = code.clone();
@@ -246,7 +282,7 @@ fn a_configuration_that_is_a_link_inside_the_tree_is_read_through_it() {
     let own = linked(
         &[],
         &[("ordy.toml", "settings/own.toml")],
-        projects("", Ok(Some(Vec::new()))),
+        projects("", Ok(Some(Table::default()))),
     );
     let project = linked(
         &[],
@@ -258,6 +294,7 @@ fn a_configuration_that_is_a_link_inside_the_tree_is_read_through_it() {
         Ok(Some(Configured {
             file: file.to_owned(),
             table: table.map(str::to_owned),
+            declined: Vec::new(),
         }))
     };
     assert_eq!(read(judged(&own)), configured("ordy.toml", None));
@@ -290,6 +327,7 @@ fn a_configuration_that_is_a_link_left_out_or_a_folder_refuses_the_check() {
     let invalid = |file: &str, why: &str| {
         Err(Unjudged::InvalidConfiguration {
             file: file.to_owned(),
+            line: None,
             why: why.to_owned(),
         })
     };

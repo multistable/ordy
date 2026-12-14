@@ -56,7 +56,7 @@ pub use changed::{
 pub use codebase::{Codebase, LazyMode, TOP, Twice, Written};
 pub use pytest::{BASEDIR, CONFTEST};
 pub use read::{
-    Entering, IMPORT_STATEMENT, LINKER, LINKER_READS, Missed, PARENT_PACKAGE, Relinked, Relinking,
-    Row, Rows, extends_its_path, link, link_ignoring,
+    Entering, IMPORT_STATEMENT, LINKER, LINKER_READS, MECHANISMS, Missed, PARENT_PACKAGE, Relinked,
+    Relinking, Row, Rows, extends_its_path, link, link_ignoring,
 };
 pub use strings::{DECLARED, DISCOVERY, PROGRAM, STRING};

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The in-memory form of what reads a project's file.
 
-use super::{MemoryProjects, Projects, Reading, StatedRoot};
+use declarations::Table;
+
+use super::{MemoryProjects, NoDocument, Projects, Reading, StatedRoot};
 
 /// The in-memory form gives the reading that a test gave for a file's bytes, nothing for any other, and reads bytes that are not UTF-8 as an invalid file.
 ///
@@ -80,34 +82,36 @@ fn a_stated_root_is_made_only_with_a_path_judged_at_or_under_it() {
     }
 }
 
-/// The in-memory form gives the keys that a test gave for a table of a file's bytes, none for any other table, and refuses bytes that are not UTF-8.
+/// The in-memory form gives the document that a test gave for a table of a file's bytes, none for any other table, and refuses bytes that are not UTF-8.
 ///
-/// Scenario: a form is given the keys `b` then `a` for the top of one file, and why it is invalid for another; the first is asked at its top and at `tool` and `ordy`, the second at its top, and bytes whose second byte is `0xff` at their top.
+/// Scenario: a form is given, for the top of one file, a table that starts at line 1 and holds nothing, and for the top of another the fault "the file is no TOML" at line 1; it is asked of the first file's top, of its table `[tool.ordy]`, of the second file's top, and of bytes whose second byte is `0xff`.
 ///
 /// Expected behavior:
-/// - the first file's top gives `b` then `a`, in the order given, and `tool` and `ordy` give none;
-/// - the second gives why it is invalid;
-/// - the bytes that are not UTF-8 are refused from their byte at offset 1.
+/// - the first file's top gives the table, and its `[tool.ordy]` none;
+/// - the second file's top gives the fault;
+/// - the bytes that are not UTF-8 give why, from their byte at offset 1.
 #[test]
-fn the_form_in_memory_gives_the_keys_given_for_a_table_of_a_file() {
+fn the_form_in_memory_gives_the_document_given_for_a_table_of_a_file() {
+    let table = Table {
+        line: 1,
+        entries: Vec::new(),
+    };
+    let fault = |why: &str| NoDocument {
+        line: 1,
+        why: why.to_owned(),
+    };
     let form = MemoryProjects::new()
-        .with_keys(
-            b"b = 1\na = 2\n",
-            &[],
-            Ok(Some(vec!["b".to_owned(), "a".to_owned()])),
-        )
-        .with_keys(b"[open", &[], Err("the file is no TOML".to_owned()));
+        .with_document(b"# none\n", &[], Ok(Some(table.clone())))
+        .with_document(b"[open", &[], Err(fault("the file is no TOML")));
 
-    let top = form.keys(b"b = 1\na = 2\n", &[]);
-
-    assert_eq!(top, Ok(Some(vec!["b".to_owned(), "a".to_owned()])));
-    assert_eq!(form.keys(b"b = 1\na = 2\n", &["tool", "ordy"]), Ok(None));
+    assert_eq!(form.document(b"# none\n", &[]), Ok(Some(table)));
+    assert_eq!(form.document(b"# none\n", &["tool", "ordy"]), Ok(None));
     assert_eq!(
-        form.keys(b"[open", &[]),
-        Err("the file is no TOML".to_owned())
+        form.document(b"[open", &[]),
+        Err(fault("the file is no TOML"))
     );
     assert_eq!(
-        form.keys(b"a\xff", &[]),
-        Err("the file is not UTF-8 from its byte at offset 1".to_owned())
+        form.document(b"a\xff", &[]),
+        Err(fault("the file is not UTF-8 from its byte at offset 1"))
     );
 }

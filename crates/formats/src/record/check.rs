@@ -55,7 +55,41 @@ pub struct Configuration {
     pub file: String,
     /// The table, where the configuration is one table of the file, as `tool.ordy` of `pyproject.toml`.
     pub table: Option<String>,
+    /// The ids of the default rules that it declines, in their order.
+    pub declined: Vec<String>,
 }
+
+/// Where a rule is declared: the configuration's file and a line of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The file, by its path from the repository's top.
+    pub file: String,
+    /// The line, from 1.
+    pub line: u64,
+}
+
+/// A finding of the declarations: what of a declared rule is wrong on the head, which no breach says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclarationFinding {
+    /// The id of the rule.
+    pub code: String,
+    /// The word of what is wrong, such as [`MATCHES_NOTHING`]: the words may grow.
+    pub says: String,
+    /// The pattern that is wrong, in its canonical form: a path, or a unit
+    /// as `unit:<name>`; none where the rule itself is.
+    pub name: Option<String>,
+    /// Where the rule is declared.
+    pub declared: Place,
+    /// What was found, as one line that stands alone.
+    pub message: String,
+    /// What to do.
+    pub fix: String,
+    /// Whether the finding refuses the change.
+    pub refuses: bool,
+}
+
+/// The word of a finding of the declarations where a pattern of a rule, or the rule, matches nothing on the head.
+pub const MATCHES_NOTHING: &str = "matches_nothing";
 
 /// How many breaches of one standing a rule has: certain and possible.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -27,6 +27,7 @@ workspace = true
 # written and read.
 [dependencies]
 compat.workspace = true
+declarations.workspace = true
 encoded.workspace = true
 facts.workspace = true
 formats.workspace = true

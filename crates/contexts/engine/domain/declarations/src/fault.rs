@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A fault of a configuration that its text alone shows, with its line: why the configuration is refused before any graph is asked (section 5 of `docs/spec/documents.md`).
+
+use std::fmt::{self, Display, Formatter};
+
+use crate::keys::Keyed;
+use crate::read::VERSION;
+
+/// How many characters of a text of the file a fault's words quote, at most.
+const QUOTED: usize = 48;
+
+/// A fault of a configuration, at its line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fault {
+    /// The line at which the fault stands, from 1.
+    pub line: u32,
+    /// What the fault is.
+    pub reason: Reason,
+}
+
+/// What a fault of a configuration is. Its text says what the file holds,
+/// and then what to write; a long text of the file is cut where the words
+/// quote it, so that what to write stands whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reason {
+    /// A key that its table does not hold.
+    UnknownKey {
+        /// The table.
+        table: Keyed,
+        /// The key, by its path under the configuration's top.
+        path: String,
+        /// The key of the table spelled nearest to it, by its path.
+        nearest: String,
+    },
+    /// A key whose value is of another shape than the key's.
+    Shape {
+        /// The key, after the name of its table.
+        key: String,
+        /// What the key holds.
+        wants: &'static str,
+        /// The shape of the value written.
+        holds: &'static str,
+    },
+    /// A table that lacks a key that it must hold.
+    Lacks {
+        /// The table.
+        table: Keyed,
+        /// The key.
+        key: &'static str,
+    },
+    /// An id that is not one part of lower-case letters, digits and `-`.
+    Id {
+        /// The id.
+        id: String,
+    },
+    /// An id that a later version gives to rules of its own.
+    Reserved {
+        /// The id.
+        id: String,
+    },
+    /// An id that an earlier rule of the configuration has.
+    SameId {
+        /// The id.
+        id: String,
+        /// The line of the earlier rule's id.
+        first: u32,
+    },
+    /// A text that writes no selector.
+    Selector {
+        /// The key, after the name of its table.
+        key: String,
+        /// The text.
+        text: String,
+        /// Why it writes none, and at which byte.
+        refusal: graph::Refusal,
+    },
+    /// A list or a text that holds nothing, where it must hold something.
+    Empty {
+        /// The key, after the name of its table.
+        key: String,
+    },
+    /// A universe that follows edges, or names no file.
+    Universe,
+    /// A rule that says both `tests` and `universe`.
+    TwoUniverses,
+    /// A value that is none of those that its key takes.
+    Unknown {
+        /// The key, after the name of its table.
+        key: String,
+        /// The value.
+        value: String,
+        /// The values that the key takes.
+        takes: &'static [&'static str],
+    },
+    /// A rule that holds its possible breaches and reports its certain ones.
+    PossibleUnderReport,
+    /// A version of the format that this version does not read.
+    Version {
+        /// The version that the file states.
+        stated: i64,
+    },
+}
+
+impl Display for Fault {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Line {}: {}", self.line, self.reason)
+    }
+}
+
+impl std::error::Error for Fault {}
+
+impl Reason {
+    /// Returns the fault of this reason at `line`.
+    pub(crate) const fn at(self, line: u32) -> Fault {
+        Fault { line, reason: self }
+    }
+}
+
+/// Returns `text`, a text of the file, as the words of a fault quote it:
+/// its first 48 characters, and `…` after them where it holds more;
+/// the words around it are never cut.
+#[must_use]
+pub fn quoted(text: &str) -> String {
+    let mut characters = text.chars();
+    let mut quoted: String = characters.by_ref().take(QUOTED).collect();
+    if characters.next().is_some() {
+        quoted.push('…');
+    }
+    quoted
+}
+
+/// Returns why a selector is refused, each text of it that `reason`
+/// quotes, a word that is not known or the two readings of operators side
+/// by side, quoted as [`quoted`] quotes it, and the words around them whole.
+#[must_use]
+pub fn unwritten(reason: &graph::Reason) -> String {
+    let mut reason = reason.clone();
+    if let graph::Reason::Unknown { word, .. } = &mut reason {
+        *word = quoted(word);
+    }
+    if let graph::Reason::Mixed { left, right } = &mut reason {
+        *left = quoted(left);
+        *right = quoted(right);
+    }
+    reason.to_string()
+}
+
+/// Writes `words`, each in backticks, one `, ` between each two.
+fn listed(formatter: &mut Formatter<'_>, words: &[&str]) -> fmt::Result {
+    for (place, word) in words.iter().enumerate() {
+        let between = if place == 0 { "" } else { ", " };
+        write!(formatter, "{between}`{word}`")?;
+    }
+    Ok(())
+}
+
+impl Display for Reason {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownKey {
+                table,
+                path,
+                nearest,
+            } => write!(
+                formatter,
+                "No key of {} is `{}`. The nearest is `{nearest}`.",
+                table.named(),
+                quoted(path)
+            ),
+            Self::Shape { key, wants, holds } => {
+                write!(formatter, "`{key}` is {holds}. It holds {wants}.")
+            }
+            Self::Lacks { table, key } => {
+                write!(formatter, "{} states no `{key}`, which it must hold.", table.named())
+            }
+            Self::Id { id } => write!(
+                formatter,
+                "`{}` is no rule's id. Write one part of lower-case letters, digits and `-`, that opens with a letter or a digit.",
+                quoted(id)
+            ),
+            Self::Reserved { id } => write!(
+                formatter,
+                "The id `{id}` is kept for a later version. Give the rule another."
+            ),
+            Self::SameId { id, first } => write!(
+                formatter,
+                "The id `{}` is the one of the rule at line {first} too. Give each rule an id of its own.",
+                quoted(id)
+            ),
+            Self::Selector { key, text, refusal } => write!(
+                formatter,
+                "`{key}` holds `{}`, which is refused at its byte {}: {}",
+                quoted(text),
+                refusal.at,
+                unwritten(&refusal.reason)
+            ),
+            Self::Empty { key } => write!(
+                formatter,
+                "`{key}` holds nothing. Write one at least, or leave the key out where it may be."
+            ),
+            Self::Universe => formatter.write_str(
+                "`universe` names a set that follows edges, or that holds no file. Name it by paths, units and kinds alone."
+            ),
+            Self::TwoUniverses => formatter.write_str(
+                "The rule states both `tests` and `universe`. Keep one of the two."
+            ),
+            Self::Unknown { key, value, takes } => {
+                write!(formatter, "`{key}` holds `{}`. It takes ", quoted(value))?;
+                listed(formatter, takes)?;
+                formatter.write_str(".")
+            }
+            Self::PossibleUnderReport => formatter.write_str(
+                "The rule states `possible = \"hold\"` under `mode = \"report\"`, which would refuse a possible breach and let a certain one through. Keep one of the two."
+            ),
+            Self::Version { stated } => write!(
+                formatter,
+                "The file states `format_version = {stated}`, and this version reads `{VERSION}`."
+            ),
+        }
+    }
+}

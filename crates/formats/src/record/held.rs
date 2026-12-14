@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a record holds together, section 6 of `docs/spec/record.md`: a reader refuses a record that does not hold each statement, the first in their order.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Finding, Record, RecordError, RuleRecord, Shown, Split, State, Verdict};
+use crate::{Finding, Mode, Place, Record, RecordError, RuleRecord, Shown, Split, State, Verdict};
 
 /// Returns the refusal of statement `statement` at `name`.
 fn unheld(statement: &'static str, name: &str) -> RecordError {
@@ -160,5 +160,33 @@ pub(super) fn held(record: &Record) -> Result<(), RecordError> {
     {
         return Err(unheld("6.8", &rule.id));
     }
-    Ok(())
+    declared_once(record)
+}
+
+/// Refuses `record` where a rule that refuses possible breaches is not held, or where a finding, or a finding of the declarations, is declared elsewhere than the rule of its code, which `rules` names unless it names fewer than it counts (6.9).
+fn declared_once(record: &Record) -> Result<(), RecordError> {
+    let rules = record.rules.items();
+    if let Some(rule) = rules
+        .iter()
+        .find(|rule| rule.holds_possible && rule.mode != Mode::Hold)
+    {
+        return Err(unheld("6.9", &rule.id));
+    }
+    let places: BTreeMap<&str, Option<&Place>> = rules
+        .iter()
+        .map(|rule| (rule.id.as_str(), rule.declared.as_ref()))
+        .collect();
+    let cut = record.rules.truncated();
+    let of_findings = named(record).map(|found| (found.code.as_str(), found.declared.as_ref()));
+    let of_declarations = record
+        .declarations
+        .iter()
+        .map(|found| (found.code.as_str(), Some(&found.declared)));
+    match of_findings
+        .chain(of_declarations)
+        .find(|(code, place)| places.get(code).map_or(!cut, |declared| declared != place))
+    {
+        Some((code, _)) => Err(unheld("6.9", code)),
+        None => Ok(()),
+    }
 }

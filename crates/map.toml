@@ -149,8 +149,15 @@ says = "What the engine asks of the outside: a tree of files at a revision, a ca
 says = "What every adapter of a port must do."
 
 # The domain's crates depend in one order: `facts`, then `graph`, then
-# `measures`, then `rules`, each on those before it; `impact` on `graph` and
-# `facts` alone. So `rules` and `impact` never depend on each other.
+# `measures`, then `rules`, then `declarations`, each on those before it;
+# `impact` on `graph` and `facts` alone. So `rules` and `impact` never depend
+# on each other, and neither depends on `declarations`.
+
+[crate."engine.domain.declarations"]
+says = "What a root file declares: its keys, closed, and their reading into rules, with no file access."
+# Plumbing with no policy, by which the refusal of a key names the key of its
+# table nearest to the one written.
+may_also_depend_on = ["engine.domain.rules", "engine.domain.graph", "utils.spelling"]
 
 [crate."engine.domain.facts"]
 says = "What one file says, from its bytes alone, and nothing of where the file stands or of any other file."

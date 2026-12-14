@@ -115,14 +115,51 @@ fn known(steps: &[Step]) -> Option<(&'static [&'static str], String)> {
     }
 }
 
+/// The key of a configuration that holds the policy.
+pub(crate) const KEY: &str = "impact";
+
+/// Returns the line at which `document`, the configuration's table, writes
+/// the key at `steps` beneath its table `impact`: the line of the deepest
+/// key of them that it holds, or the table's own where it holds none.
+fn written_at(document: &declarations::Table, steps: &[Step]) -> u32 {
+    let Some(entry) = document.entry(KEY) else {
+        return document.line;
+    };
+    let mut line = entry.line;
+    let mut value = &entry.value;
+    for step in steps {
+        let declarations::Value::Table(table) = value else {
+            return line;
+        };
+        let Some(entry) = table.entry(&step.name) else {
+            return line;
+        };
+        line = entry.line;
+        value = &entry.value;
+        if let Some(place) = step.place {
+            let declarations::Value::List(items) = value else {
+                return line;
+            };
+            let Some((at, item)) = place.checked_sub(1).and_then(|at| items.get(at)) else {
+                return line;
+            };
+            line = *at;
+            value = item;
+        }
+    }
+    line
+}
+
 /// Returns the refusal of the first key of `paths`, the keys beneath the
 /// table `impact` in the order that they come in, each named apart from its
-/// path, that this version does not know, with the known key nearest to it.
-///
-/// # Errors
-///
-/// [`Unjudged::UnknownKey`], at that key.
-fn closed(file: &str, paths: &[String]) -> Result<(), Unjudged> {
+/// path, that this version does not know, with the known key nearest to it
+/// and its line in `document`, the configuration's table; none where it
+/// knows each.
+pub(crate) fn unknown(
+    file: &str,
+    paths: &[String],
+    document: &declarations::Table,
+) -> Option<Unjudged> {
     for path in paths {
         let Some(steps) = steps(path) else {
             continue;
@@ -135,13 +172,14 @@ fn closed(file: &str, paths: &[String]) -> Result<(), Unjudged> {
         }
         let nearest = keys.iter().min_by_key(|key| distance(&last.name, key));
         let nearest = nearest.map_or_else(String::new, |key| format!("{above}.{key}"));
-        return Err(Unjudged::UnknownKey {
+        return Some(Unjudged::UnknownKey {
             file: file.to_owned(),
-            key: format!("impact.{path}"),
+            key: format!("{KEY}.{path}"),
             nearest,
+            line: written_at(document, &steps),
         });
     }
-    Ok(())
+    None
 }
 
 impl Reading<'_> {
@@ -149,6 +187,7 @@ impl Reading<'_> {
     fn invalid(&self, key: &str, why: &str) -> Unjudged {
         Unjudged::InvalidConfiguration {
             file: self.file.to_owned(),
+            line: None,
             why: format!("`{key}` {why}"),
         }
     }
@@ -170,7 +209,8 @@ impl Reading<'_> {
         };
         let named = format!("{at}.{key}");
         let read = Selector::read(text, "").map_err(|refusal| {
-            self.invalid(&named, &format!("writes no selector: {}", refusal.reason))
+            let why = declarations::unwritten(&refusal.reason);
+            self.invalid(&named, &format!("writes no selector: {why}"))
         })?;
         let followed = graph::Followed::up_to(graph::Point::Mentioned);
         read.set(self.empty, strict(&followed), None)
@@ -204,7 +244,10 @@ impl Reading<'_> {
                 .ok_or_else(|| {
                     self.invalid(
                         &named,
-                        &format!("holds `{text}`, which is no path, folder or glob"),
+                        &format!(
+                            "holds `{}`, which is no path, folder or glob",
+                            declarations::quoted(text)
+                        ),
                     )
                 })?;
             paths.push(read);
@@ -356,26 +399,23 @@ fn span(written: &str) -> Option<i64> {
 }
 
 /// Returns the policy that `table`, the table `impact` of the configuration
-/// at `file`, states, its keys `paths` in the order that the file writes
-/// them, each selector refused where it names the member in hand, as
-/// `empty`, a graph of nothing, shows. Every key is closed before any value
-/// is read.
+/// at `file`, states, each selector refused where it names the member in
+/// hand, as `empty`, a graph of nothing, shows. Its keys, which the file
+/// writes in the order of the paths beside it, are closed with the
+/// configuration's before any value is read ([`unknown`]).
 ///
 /// # Errors
 ///
-/// [`Unjudged::UnknownKey`], with the first key that this version does not
-/// know, of the table or of an entry, in the order of `paths`, and the
-/// known key nearest to it; [`Unjudged::InvalidConfiguration`], where a
-/// value is not what its key takes, a `ceiling` is above one half or a
-/// `fresh_for` above 72 hours, a selector writes none, a path is no path,
-/// an entry holds no `why` or a blank one, or one of `everything`,
-/// `stands_for` and `inert` holds no `change`.
+/// [`Unjudged::InvalidConfiguration`], where a value is not what its key
+/// takes, a `ceiling` is above one half or a `fresh_for` above 72 hours, a
+/// selector writes none, a path is no path, an entry holds no `why` or a
+/// blank one, or one of `everything`, `stands_for` and `inert` holds no
+/// `change`.
 pub(crate) fn policy(
     file: &str,
-    (table, paths): (&Tool, &[String]),
+    (table, _): (&Tool, &[String]),
     empty: &Graph<'_, Head>,
 ) -> Result<Policy, Unjudged> {
-    closed(file, paths)?;
     let reading = Reading { file, empty };
     let ceiling = match table.get("ceiling") {
         None => None,

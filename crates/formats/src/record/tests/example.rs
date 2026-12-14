@@ -27,6 +27,8 @@ pub(super) fn example() -> Record {
             RuleRecord {
                 id: "billing/ledger-stays-pure".to_owned(),
                 mode: Mode::Hold,
+                holds_possible: false,
+                declared: None,
                 verdict: Verdict::Broken,
                 counts: Some(Counts {
                     new: Split {
@@ -45,6 +47,8 @@ pub(super) fn example() -> Record {
             RuleRecord {
                 id: "billing/no-cycles".to_owned(),
                 mode: Mode::Report,
+                holds_possible: false,
+                declared: None,
                 verdict: Verdict::Kept,
                 counts: Some(Counts::default()),
                 undecided: None,
@@ -54,6 +58,7 @@ pub(super) fn example() -> Record {
         findings: Shown::of(vec![Finding {
             code: "billing/ledger-stays-pure".to_owned(),
             mode: Mode::Hold,
+            declared: None,
             verdict: Verdict::Broken,
             state: State::New,
             message: "billing/ledger can now load billing/client.".to_owned(),
@@ -81,6 +86,7 @@ pub(super) fn example() -> Record {
             fingerprint: vec!["billing/ledger".to_owned(), "billing/http.py".to_owned()],
         }])),
         profile: None,
+        declarations: Vec::new(),
     }
 }
 

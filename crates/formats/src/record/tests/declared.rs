@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! What a record says of declared rules: a rule and its finding with where they are declared, the findings of the declarations, a default rule declined, and each fault of them refused (sections 2 to 4 and 6.9 of `docs/spec/record.md`).
+
+use serde_json::{Value, json};
+
+use super::example::{edited, example, planted};
+use super::schema::validator;
+use crate::{
+    Configuration, DeclarationFinding, MATCHES_NOTHING, Place, Record, RecordError, Shown,
+};
+
+/// Returns the place at `line` of `ordy.toml`.
+fn place(line: u64) -> Place {
+    Place {
+        file: "ordy.toml".to_owned(),
+        line,
+    }
+}
+
+/// Returns the example record, whose first rule a configuration declares at line 3, holding its possible breaches too, and whose second it declares at line 9, with one path that matches nothing; the configuration declines a default rule.
+fn declared() -> Record {
+    let mut record = example();
+    record.configuration = Some(Configuration {
+        file: "ordy.toml".to_owned(),
+        table: None,
+        declined: vec!["ordy/no-missing-import".to_owned()],
+    });
+    edited(&mut record.rules, 0, |rule| {
+        rule.declared = Some(place(3));
+        rule.holds_possible = true;
+    });
+    edited(&mut record.findings, 0, |found| {
+        found.declared = Some(place(3));
+    });
+    edited(&mut record.rules, 1, |rule| rule.declared = Some(place(9)));
+    record.declarations = vec![DeclarationFinding {
+        code: "billing/no-cycles".to_owned(),
+        says: MATCHES_NOTHING.to_owned(),
+        name: Some("billing/gone".to_owned()),
+        declared: place(9),
+        message: "The path `billing/gone` names no file.".to_owned(),
+        fix: "Take it out.".to_owned(),
+        refuses: true,
+    }];
+    record
+}
+
+/// A record of declared rules is written with where each is declared, read back as the same record, and meets the committed schema; one with none writes no field of them.
+///
+/// Scenario: the record of two declared rules, one of which holds its possible breaches, with a finding of the declarations and a default rule declined, is written and read back; and the example record, of rules that no file declares, is written.
+///
+/// Expected behavior:
+/// - the first is read back as it was, and meets `record.v0`;
+/// - its first rule says `possible` and `declared`, its finding `declared`, its configuration `declined`, and its one finding of the declarations its eight fields, `name` the path that matches nothing;
+/// - the second holds no `declarations`, no `possible` and no `declared`.
+#[test]
+fn a_record_of_declared_rules_says_where_each_is_declared_and_is_read_back() {
+    let record = declared();
+
+    let written = record.value();
+    let read = Record::read(&written.to_string());
+    let plain = example().value();
+
+    assert_eq!(read, Ok(record));
+    assert!(validator().is_valid(&written));
+    let at = |line: u64| json!({ "file": "ordy.toml", "line": line });
+    assert_eq!(written["rules"]["rules"][0]["possible"], json!("hold"));
+    assert_eq!(written["rules"]["rules"][0]["declared"], at(3));
+    assert_eq!(written["findings"]["findings"][0]["declared"], at(3));
+    assert_eq!(
+        written["configuration"]["declined"],
+        json!(["ordy/no-missing-import"])
+    );
+    assert_eq!(
+        written["declarations"],
+        json!([{
+            "code": "billing/no-cycles",
+            "says": "matches_nothing",
+            "name": "billing/gone",
+            "file": "ordy.toml",
+            "line": 9,
+            "message": "The path `billing/gone` names no file.",
+            "fix": "Take it out.",
+            "refuses": true,
+        }])
+    );
+    assert!(plain.get("declarations").is_none());
+    for key in ["possible", "declared"] {
+        assert!(plain["rules"]["rules"][0].get(key).is_none(), "{key}");
+        assert!(plain["findings"]["findings"][0].get(key).is_none(), "{key}");
+    }
+}
+
+/// Each field of a declared rule that holds another value than the page gives it refuses the record at that field.
+///
+/// Scenario: the record of two declared rules is planted with one fault at a time: a `possible` that says `report`; a rule's `declared` that is a text, and one at line 0; a finding's with no file; an empty `declined`; an empty `declarations`; and a finding of the declarations with no `code`, no `says`, an empty `name`, no `line`, no `message`, no `fix`, and a `refuses` that is a text.
+///
+/// Expected behavior:
+/// - each is refused at its field, named by its path, with what the reader expected there.
+#[test]
+fn each_fault_of_a_declared_rule_is_refused_at_its_field() {
+    let plant = |pointer: &str, value: Option<Value>| {
+        let mut record = declared().value();
+        let (parent, key) = pointer.rsplit_once('/').unwrap();
+        let parent = record.pointer_mut(parent).unwrap().as_object_mut().unwrap();
+        match value {
+            Some(value) => drop(parent.insert(key.to_owned(), value)),
+            None => drop(parent.remove(key)),
+        }
+        match Record::read(&record.to_string()) {
+            Err(RecordError::Field { field, .. }) => field,
+            other => panic!("{pointer}: {other:?}"),
+        }
+    };
+
+    let refused = [
+        plant("/rules/rules/0/possible", Some(json!("report"))),
+        plant("/rules/rules/0/declared", Some(json!("ordy.toml:3"))),
+        plant(
+            "/rules/rules/0/declared",
+            Some(json!({ "file": "ordy.toml", "line": 0 })),
+        ),
+        plant("/findings/findings/0/declared/file", None),
+        plant("/configuration/declined", Some(json!([]))),
+        plant("/declarations", Some(json!([]))),
+        plant("/declarations/0/code", None),
+        plant("/declarations/0/says", None),
+        plant("/declarations/0/name", Some(json!(""))),
+        plant("/declarations/0/line", None),
+        plant("/declarations/0/message", None),
+        plant("/declarations/0/fix", None),
+        plant("/declarations/0/refuses", Some(json!("true"))),
+    ];
+
+    assert_eq!(
+        refused,
+        [
+            "rules.possible",
+            "rules.declared",
+            "rules.declared",
+            "findings.declared",
+            "configuration.declined",
+            "declarations",
+            "declarations.code",
+            "declarations.says",
+            "declarations.name",
+            "declarations",
+            "declarations.message",
+            "declarations.fix",
+            "declarations.refuses",
+        ]
+    );
+}
+
+/// What a record says of declared rules holds together (6.9): only a held rule holds its possible breaches, a finding is declared where its rule is, and a finding of the declarations names a rule at its place.
+///
+/// Scenario: the record of two declared rules is planted with one fault at a time: its second rule, in `report`, says `possible`; its finding is declared at another line than its rule, and nowhere; its finding of the declarations names no rule, and then the first rule, which is declared elsewhere. And the example record, whose rule no file declares, has its finding declared. Last, the record's `rules` counts a third rule that it does not name, of which its finding of the declarations is.
+///
+/// Expected behavior:
+/// - each is refused for 6.9, naming the rule;
+/// - the last is read, since a rule that `rules` does not name is declared where its findings say.
+#[test]
+fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
+    let unheld = |record: &Record| match Record::read(&record.value().to_string()) {
+        Err(RecordError::Unheld { statement, name }) => (statement, name),
+        other => panic!("{other:?}"),
+    };
+    let faulty = |fault: fn(&mut Record)| {
+        let mut record = declared();
+        fault(&mut record);
+        unheld(&record)
+    };
+
+    let refused = [
+        faulty(|record| edited(&mut record.rules, 1, |rule| rule.holds_possible = true)),
+        faulty(|record| {
+            edited(&mut record.findings, 0, |found| {
+                found.declared = Some(place(4));
+            });
+        }),
+        faulty(|record| edited(&mut record.findings, 0, |found| found.declared = None)),
+        faulty(|record| "gone".clone_into(&mut record.declarations[0].code)),
+        faulty(|record| "billing/ledger-stays-pure".clone_into(&mut record.declarations[0].code)),
+    ];
+    let undeclared = planted(|value| {
+        value["findings"]["findings"][0]["declared"] = json!({ "file": "ordy.toml", "line": 3 });
+    });
+    let mut unnamed = declared();
+    "billing/unnamed".clone_into(&mut unnamed.declarations[0].code);
+    unnamed.rules = Shown::naming(3, unnamed.rules.items().to_vec());
+
+    let named = |name: &str| ("6.9", name.to_owned());
+    assert_eq!(
+        refused,
+        [
+            named("billing/no-cycles"),
+            named("billing/ledger-stays-pure"),
+            named("billing/ledger-stays-pure"),
+            named("gone"),
+            named("billing/ledger-stays-pure"),
+        ]
+    );
+    assert_eq!(
+        Record::read(&undeclared),
+        Err(RecordError::Unheld {
+            statement: "6.9",
+            name: "billing/ledger-stays-pure".to_owned(),
+        })
+    );
+    assert_eq!(Record::read(&unnamed.value().to_string()), Ok(unnamed));
+}

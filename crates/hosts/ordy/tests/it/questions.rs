@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The program's questions over a working tree: `ordy why`, `ordy reach` and `ordy dependents` of a repository that `git` made, asked from its top and from a folder below it, read by the engine that the program composes, and following the edges by a string and by a declaration; and the reach of tests that import their helpers by bare names, held to what pytest ran, and of programs that load modules by calls that name them, held to what `CPython` loaded.
+//! The program's questions over a working tree: `ordy why`, `ordy reach` and `ordy dependents` of a repository that `git` made, asked from its top and from a folder below it, read by the engine that the program composes, and following the edges by a string and by a declaration; a selector that a question cannot read, refused in the program's words, and, in `unread.rs`, cut within the line's bound; and the reach of tests that import their helpers by bare names, held to what pytest ran, and of programs that load modules by calls that name them, held to what `CPython` loaded.
 
 use std::path::Path;
 
@@ -9,6 +9,7 @@ use crate::profile::{fresh, placed, ran};
 
 mod looped;
 mod ran;
+mod unread;
 
 /// The files of the shop, each with its text: a project's `pyproject.toml`; a package `shop` whose `cart.py` imports the package `httpx`, which the codebase does not hold; `app.py`, which imports `shop.cart`; and a test, which imports `app`.
 const SHOP: [(&str, &str); 5] = [
@@ -170,6 +171,59 @@ const LOADED: [(&str, &str); 6] = [
         "import importlib\n\nimportlib.import_module(\"shop.plugins.a\")\n",
     ),
 ];
+
+/// A question whose selector the program cannot read is refused with the program's own words whole, and the word of the caller's that they quote cut by its first 48 characters (8.3 of `docs/spec/output.md`).
+///
+/// Scenario: a repository of the shop is asked `ordy why 'abcdefghijklmnopqrstuvwxyzabcdefghij(shop)' --to app.py`, whose call is no word that a selector knows, and then the same with a word of 60 characters.
+///
+/// Expected behavior:
+/// - each is refused `invalid_selector`;
+/// - the first `why` is printed whole: it ends with the last call known, `siblings`, and holds no `…`;
+/// - the second quotes its word by its first 48 characters and `…`, and ends as the first.
+#[test]
+fn a_selector_that_a_question_cannot_read_is_refused_in_the_program_s_words_whole() {
+    let (top, home) = fresh("questions-unread").unwrap();
+    for (path, text) in SHOP {
+        placed(&top, path, text).unwrap();
+    }
+    ran(
+        "git",
+        &["init", "--quiet"],
+        &top,
+        &[("HOME", home.as_path())],
+    )
+    .unwrap();
+    let short = "abcdefghijklmnopqrstuvwxyzabcdefghij";
+    let long = "abcdefghij".repeat(6);
+
+    let whys: Vec<(Option<String>, String)> = [short, long.as_str()]
+        .into_iter()
+        .map(|word| {
+            let asked_of = format!("{word}(shop)");
+            let (output, _) = asked(&["why", &asked_of, "--to", "app.py"], &top, &home).unwrap();
+            let output = output.unwrap();
+            let why = match output.outcome() {
+                Outcome::Refusal { refusal, .. } => refusal
+                    .details()
+                    .get("why")
+                    .and_then(|why| why.as_str())
+                    .unwrap_or_default()
+                    .to_owned(),
+                Outcome::Result { .. } => String::new(),
+            };
+            (reason(&output), why)
+        })
+        .collect();
+
+    let cut = format!("`{}…`", long.chars().take(48).collect::<String>());
+    for (reason, why) in &whys {
+        assert_eq!(reason.as_deref(), Some("invalid_selector"), "{why}");
+        assert!(why.ends_with("`siblings`."), "{why}");
+    }
+    assert!(whys[0].1.contains(&format!("`{short}`")), "{}", whys[0].1);
+    assert!(!whys[0].1.contains('…'), "{}", whys[0].1);
+    assert!(whys[1].1.contains(&cut), "{}", whys[1].1);
+}
 
 /// The questions follow the edges by a string and by a declaration, which the default rules and the compatible reading leave out.
 ///

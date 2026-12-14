@@ -6,7 +6,9 @@ use std::fmt;
 use serde_json::{Map, Value};
 
 use super::held::held;
-use super::parts::{base, configuration, counts, lines, paid, shown, undecided};
+use super::parts::{
+    base, configuration, counts, declaration, declared, lines, paid, shown, undecided,
+};
 use crate::depth::levels;
 use crate::version::reads_as;
 use crate::{
@@ -92,7 +94,7 @@ pub(super) fn text(
 }
 
 /// Returns the text at `key` of `fields` when it is there, which is never empty.
-fn optional(
+pub(super) fn optional(
     fields: &Map<String, Value>,
     key: &str,
     field: &'static str,
@@ -164,6 +166,12 @@ fn rule(fields: &Map<String, Value>) -> Result<RuleRecord, RecordError> {
             "rules.mode",
             (Mode::named, "`report` or `hold`"),
         )?,
+        holds_possible: match fields.get("possible") {
+            None => false,
+            Some(Value::String(word)) if word == Mode::Hold.name() => true,
+            Some(_) => return Err(refuse("rules.possible", "`hold`, or absent")),
+        },
+        declared: declared(fields, "rules.declared")?,
         verdict: member(
             fields,
             "verdict",
@@ -226,6 +234,7 @@ fn finding(fields: &Map<String, Value>) -> Result<Finding, RecordError> {
             "findings.mode",
             (Mode::named, "`report` or `hold`"),
         )?,
+        declared: declared(fields, "findings.declared")?,
         verdict: member(
             fields,
             "verdict",
@@ -336,6 +345,19 @@ impl Record {
         let findings = shown(part(&fields, "findings"), "findings", "findings", |item| {
             object(item, "findings").and_then(finding)
         })?;
+        let mut declarations = match fields.get("declarations") {
+            None => Vec::new(),
+            Some(Value::Array(items)) if !items.is_empty() => items
+                .iter()
+                .map(declaration)
+                .collect::<Result<Vec<_>, _>>()?,
+            Some(_) => {
+                let expected = "a list of one object or more, or absent";
+                return Err(refuse("declarations", expected));
+            }
+        };
+        declarations
+            .sort_by(|one, other| (&one.code, &one.message).cmp(&(&other.code, &other.message)));
         let owed = fields
             .get("owed")
             .map(|part| {
@@ -358,6 +380,7 @@ impl Record {
             configuration,
             rules: rules.ordered(|rule| rule.id.clone()),
             findings: findings.ordered(|found| (found.code.clone(), found.fingerprint.clone())),
+            declarations,
             owed,
             paid,
             profile,

@@ -3,7 +3,7 @@
 
 use graph::{Base, Builder, Followed, Graph, Head, Kind, Point, Selector, Snapshot};
 use ports::MemoryProjects;
-use rules::{DefaultRule, Forbids, Form, Grain, Rule, Subject, Universe, defaults};
+use rules::{Declaration, Forbids, Form, Grain, Mode, Rule, Subject, Universe, defaults};
 
 use super::{engine, history, judged};
 use crate::check::{Undecided, Verdict, ruled};
@@ -167,7 +167,7 @@ fn one_file() -> Snapshot {
 #[test]
 fn a_rule_that_holds_missing_names_where_they_are_refused_is_judged_on_no_graph() {
     let [cycle, _] = defaults();
-    let misplaced = DefaultRule {
+    let misplaced = Declaration {
         rule: Rule {
             id: "shop/no-missing-subject".to_owned(),
             form: Form::Forbid {
@@ -182,8 +182,10 @@ fn a_rule_that_holds_missing_names_where_they_are_refused_is_judged_on_no_graph(
             followed: Followed::up_to(Point::Mentioned),
             universe: Universe::Sources,
         },
-        why: "",
-        fix: "",
+        mode: Mode::Hold,
+        why: None,
+        fix: None,
+        place: None,
     };
     let (head, base) = (one_file(), one_file());
     let (head, base): (Graph<'_, Head>, Graph<'_, Base>) = (Graph::of(&head), Graph::of(&base));

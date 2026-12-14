@@ -16,6 +16,7 @@ fn checked() -> Record {
     record.configuration = Some(Configuration {
         file: "pyproject.toml".to_owned(),
         table: Some("tool.ordy".to_owned()),
+        declined: Vec::new(),
     });
     let owed: Vec<Finding> = (0..21)
         .map(|place| {

@@ -7,8 +7,8 @@
 //! three verdicts, each breach with its identity and its proof; the sign of
 //! each rule; what the unit graph shows of a rule; what of a declaration
 //! matches nothing; each breach as one diagnostic; and two graphs'
-//! judgments compared. It holds no bound, and no declaration read from a
-//! file.
+//! judgments compared. It holds no bound, and reads no declaration from a
+//! file, which `ordy-declarations` does.
 //!
 //! A [`Rule`] has an id, a [`Form`], what it follows, the graph's
 //! [`Followed`](graph::Followed), and a [`Universe`]: the source files, every file, or the
@@ -25,15 +25,15 @@
 //! Each rule has a [`Judgment`]: its [`Verdict`], and each [`Breach`]
 //! with its [`Identity`], text alone, its [`Proof`] and its certainty; or
 //! [`Unbound`](graph::Unbound), where its subject names the member in hand. [`judge`]
-//! judges one rule so.
+//! judges one rule so, and [`universe_files`] gives the files that it judges.
 //!
 //! [`holds`] gives a rule's sign, a [`Holds`]; [`on_units`] what the unit
 //! graph shows of it, [`OnUnits`]; [`declared`] what of its declaration
 //! matches nothing on a head, each an [`Unmatched`] of a [`Declared`];
 //! [`findings`] each breach of a judgment as one [`Finding`], with its
-//! [`Mode`] and its [`Span`]; and [`defaults`] the two rules that the
-//! program declares itself, each a [`DefaultRule`] with why it holds and
-//! what to do with a breach; and [`undecided`] the missing imports that a
+//! [`Span`]; a [`Declaration`] is a rule with what its author says beside
+//! it, its [`Mode`] and its [`Place`] among them, and [`defaults`] the two
+//! that the program declares itself; and [`undecided`] the missing imports that a
 //! rule into missing names leaves [`Undecided`], with why.
 //!
 //! [`compare`] compares a rule set's judgments of a base and a head, the
@@ -91,6 +91,7 @@
 mod breach;
 mod change;
 mod compare;
+mod declaration;
 mod declared;
 mod defaults;
 mod finding;
@@ -101,14 +102,13 @@ mod undecided;
 mod verdict;
 
 pub use breach::{Breach, Forbidden, Identity, Member, Proof};
-pub use change::{Built, Changes, Counted, Handle, Standing};
+pub use change::{Built, Changes, Handle, Split, Standing};
 pub use compare::{Compared, State, Stated, compare};
+pub use declaration::{Declaration, Mode, Place};
 pub use declared::{Declared, Unmatched, declared};
-pub use defaults::{
-    AT_AN_IGNORED_PATH, DefaultRule, NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT, defaults,
-};
-pub use finding::{Finding, Mode, Span, finding, findings};
-pub use judge::{OnUnits, judge, judge_all, judge_all_without, on_units};
+pub use defaults::{AT_AN_IGNORED_PATH, NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT, defaults};
+pub use finding::{Finding, Span, finding, findings};
+pub use judge::{OnUnits, judge, judge_all, judge_all_without, on_units, universe_files};
 pub use rule::{Forbids, Form, Grain, Misplaced, Named, Rule, Subject, Universe};
 pub use sign::{Holds, holds};
 pub use undecided::{Undecided, undecided};

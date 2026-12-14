@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use ::run::compat::{Checked as Contract, Report, Verdict};
-use ::run::judged::{BaseAsked, Judged, Judgement, Split, Totals, Verdict as Judging};
+use ::run::judged::{BaseAsked, Judged, Judgement, Mode, Split, Totals, Verdict as Judging};
 use ::run::{Checked, Files, InMemory, Profile, Unchecked, Unread};
 use formats::Outcome;
 use serde_json::json;
@@ -47,6 +47,8 @@ fn rule(verdict: Option<Judging>, new: (usize, usize), owed: (usize, usize)) -> 
     let split = |(certain, possible)| Split { certain, possible };
     Judgement {
         id: "ordy/no-cycle-at-import".to_owned(),
+        mode: Mode::Hold,
+        place: None,
         verdict,
         new: split(new),
         owed: split(owed),
@@ -75,6 +77,7 @@ fn judged(commit: &str, judgement: Judgement) -> Judged {
             owed: judgement.owed.certain + judgement.owed.possible,
             paid: 0,
         },
+        declarations: Vec::new(),
         rules: vec![judgement],
         new: Vec::new(),
         owed: Vec::new(),

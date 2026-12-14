@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use graph::{Alignment, Base, Certainty, FileId, Head, Hop, Unbound};
 
 use super::groups::{Judged, Two, Walked, breach, holds};
-use super::whole::{Counted, Handle, Standing, Which};
+use super::whole::{Handle, Split, Standing, Which};
 use crate::breach::{Breach, Identity, Member};
 use crate::compare::{Causes, State};
 use crate::judge::cycle;
@@ -132,9 +132,9 @@ impl Tangled {
                 } else {
                     Verdict::Kept
                 },
-                new: Counted::default(),
-                owed: Counted::default(),
-                paid: Counted::default(),
+                new: Split::default(),
+                owed: Split::default(),
+                paid: Split::default(),
             },
             head,
             places,

@@ -11,7 +11,8 @@ use crate::laws::random::Random;
 use crate::laws::strategy::{self, Mix};
 
 /// Holds, on one case, 1.25 and 7.5 of the rules page: a rule of
-/// [`strategy::rule`] drawn on a graph of [`strategy::graph`], a head and a
+/// [`strategy::beside_outside`], whose subject may hold an external package
+/// or missing names at either sign, drawn on a graph of [`strategy::graph`], a head and a
 /// base that [`strategy::lacking`] each make from that graph, so that
 /// either may lack a file or a unit's files that the rule names, and the
 /// head with other edges, of [`strategy::changed`]. What of the rule's
@@ -32,7 +33,7 @@ pub fn what_matches_nothing_is_read_from_the_head_and_no_edge(
 ) -> Result<Case, String> {
     let whole = strategy::graph(random, Mix::Mixed);
     let rule = strategy::judged(random, implementation, |random| {
-        strategy::rule(random, &whole)
+        strategy::beside_outside(random, &whole)
     });
     let head = strategy::lacking(random, &whole);
     let base = strategy::lacking(random, &whole);
@@ -67,4 +68,40 @@ pub fn what_matches_nothing_is_read_from_the_head_and_no_edge(
     Ok(met(
         on_head != on_base || on_head.is_ok_and(|found| !found.is_empty())
     ))
+}
+
+/// Holds, on one case, 1.23 and 1.24 of the rules page against the model's
+/// reading and never the implementation's own: a rule of
+/// [`strategy::beside_outside`], whose subject may hold an external package
+/// or missing names at either sign, drawn on a graph of
+/// [`strategy::graph`], and a head that [`strategy::lacking`] makes from it.
+/// What the implementation finds of the rule's declaration to match
+/// nothing, on the graph and on the head, is what the model finds. Every
+/// case meets the law's premise, and could fail where the model finds that
+/// something matches nothing on either.
+///
+/// # Errors
+///
+/// Returns the statement that the case broke, with the case.
+pub fn finds_what_matches_nothing_as_the_model_does(
+    implementation: &dyn Implementation,
+    random: &mut Random,
+) -> Result<Case, String> {
+    let whole = strategy::graph(random, Mix::Mixed);
+    let rule = strategy::judged(random, implementation, |random| {
+        strategy::beside_outside(random, &whole)
+    });
+    let head = strategy::lacking(random, &whole);
+    let mut found = false;
+    for graph in [&whole, &head] {
+        let told = implementation.declared(&rule, None, graph).ok();
+        let model = Model.declared(&rule, None, graph).ok();
+        law(
+            told == model,
+            "rules 1.23 and 1.24",
+            &(&rule, graph, &told, &model),
+        )?;
+        found |= model.is_some_and(|model| !model.is_empty());
+    }
+    Ok(met(found))
 }

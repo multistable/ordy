@@ -20,5 +20,5 @@ pub use answer::{
 };
 pub(crate) use asked::path;
 pub(crate) use joined::{Against, Given, impacted};
-pub(crate) use policy::{policy, unmatched, unmatched_declarations};
+pub(crate) use policy::{KEY, policy, unknown, unmatched, unmatched_declarations};
 pub(crate) use touched::{touched, touches};

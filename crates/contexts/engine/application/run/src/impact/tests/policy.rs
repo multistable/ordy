@@ -304,6 +304,7 @@ fn the_policy_s_keys_are_closed_and_each_entry_says_why() {
     let invalid = |why: &str| {
         Unimpacted::Configuration(Unjudged::InvalidConfiguration {
             file: "ordy.toml".to_owned(),
+            line: None,
             why: why.to_owned(),
         })
     };
@@ -323,6 +324,7 @@ fn the_policy_s_keys_are_closed_and_each_entry_says_why() {
         file: "ordy.toml".to_owned(),
         key: "impact.celing".to_owned(),
         nearest: "impact.ceiling".to_owned(),
+        line: 1,
     });
     assert_eq!(keyed, unknown);
     assert_eq!(

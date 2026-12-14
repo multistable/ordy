@@ -1730,6 +1730,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ordy-declarations"
+version = "0.0.4"
+dependencies = [
+ "model",
+ "ordy-graph",
+ "ordy-rules",
+ "ordy-spelling",
+]
+
+[[package]]
 name = "ordy-encoded"
 version = "0.0.4"
 
@@ -1796,6 +1806,7 @@ version = "0.0.4"
 dependencies = [
  "fastrand",
  "model",
+ "ordy-declarations",
  "ordy-facts",
  "ordy-impact",
  "ordy-ports-suite",
@@ -1818,6 +1829,7 @@ name = "ordy-project-files"
 version = "0.0.4"
 dependencies = [
  "model",
+ "ordy-declarations",
  "ordy-facts",
  "ordy-graph",
  "ordy-ports",
@@ -1856,6 +1868,7 @@ name = "ordy-run"
 version = "0.0.4"
 dependencies = [
  "ordy-compat",
+ "ordy-declarations",
  "ordy-encoded",
  "ordy-facts",
  "ordy-formats",
