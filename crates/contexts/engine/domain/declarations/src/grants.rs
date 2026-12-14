@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use graph::{Certainty, FileId, Followed, Graph, Point, Role, Selector, Set, Signs};
-use rules::{Declaration, Form, universe_files};
+use rules::{Declaration, Form, Universe, universe_files};
 
 use crate::resolve::{Found, Granted, Grants, Says};
 
@@ -36,6 +36,9 @@ pub fn weighed<R: Role>(
     grants: &[Granted],
     rules: &[Declaration],
 ) -> Vec<Found> {
+    if grants.is_empty() {
+        return Vec::new();
+    }
     let every = Followed::up_to(Point::Mentioned);
     let signs = |followed| Signs {
         positive: Certainty::Certain,
@@ -43,10 +46,20 @@ pub fn weighed<R: Role>(
         followed,
     };
     let read = |selector: &Selector, followed| selector.set(graph, signs(followed), None).ok();
-    let constraints: Vec<Constraint<R>> = rules
-        .iter()
-        .filter_map(|declared| constraint(graph, declared, &read))
-        .collect();
+    let mut universes: Vec<(&Universe, Set<R>)> = Vec::new();
+    let mut constraints: Vec<Constraint<R>> = Vec::new();
+    for declared in rules {
+        let universe = &declared.rule.universe;
+        let within = if let Some((_, files)) = universes.iter().find(|(held, _)| *held == universe)
+        {
+            files.clone()
+        } else {
+            let files = Set::of_files(universe_files(graph, universe), []);
+            universes.push((universe, files.clone()));
+            files
+        };
+        constraints.extend(constraint(graph, declared, &read, within));
+    }
     let mut by_entry: BTreeMap<(u32, &Grants), Vec<&Granted>> = BTreeMap::new();
     for grant in grants {
         by_entry
@@ -79,12 +92,14 @@ pub fn weighed<R: Role>(
     found
 }
 
-/// Returns `declared` as a constraint, read by `read`: a forbid whose sets
-/// name no member; none for another rule.
+/// Returns `declared` as a constraint, read by `read` within the files of
+/// its universe, `universe`: a forbid whose sets name no member; none for
+/// another rule.
 fn constraint<'f, R: Role>(
     graph: &Graph<'_, R>,
     declared: &'f Declaration,
     read: &impl Fn(&Selector, &'f Followed) -> Option<Set<R>>,
+    universe: Set<R>,
 ) -> Option<Constraint<R>> {
     let rule = &declared.rule;
     let Form::Forbid {
@@ -99,7 +114,6 @@ fn constraint<'f, R: Role>(
     if subject.set.names_a_member() || to.names_a_member() {
         return None;
     }
-    let universe = Set::of_files(universe_files(graph, &rule.universe), []);
     let within = |set: Set<R>| set.into_files(graph).intersection(universe.clone(), graph);
     let followed = &rule.followed;
     let granted = granted

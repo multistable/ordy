@@ -122,6 +122,9 @@ pub(crate) fn names_any(
     paths: &[&str],
 ) -> bool {
     selector.glob().is_none_or(|glob| {
+        if !glob.contains('*') {
+            return places.contains_key(glob) || paths.contains(&glob);
+        }
         let named = |path: &&str| Selector::stands_for(glob, path);
         paths.iter().any(named) || places.keys().map(String::as_str).any(|path| named(&path))
     })
