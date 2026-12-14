@@ -243,7 +243,10 @@ impl Reading<'_> {
                 .ok_or_else(|| {
                     self.invalid(
                         &named,
-                        &format!("holds `{text}`, which is no path, folder or glob"),
+                        &format!(
+                            "holds `{}`, which is no path, folder or glob",
+                            declarations::quoted(text)
+                        ),
                     )
                 })?;
             paths.push(read);

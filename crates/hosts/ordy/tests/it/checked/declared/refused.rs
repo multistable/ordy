@@ -223,3 +223,46 @@ fn each_other_fault_of_a_configuration_is_refused_at_its_line_with_what_it_holds
         assert!(why.contains(words), "{text}{why}");
     }
 }
+
+/// A refusal's words are carried whole, whatever the length of the text of the file that they quote: what to write is never cut.
+///
+/// Scenario: an `ordy.toml` holds, one at a time, a forbid whose `mechanisms` hold `imports`; one with `mode = "report"` and `possible = "hold"`; one whose id, 81 characters, opens with a capital; and one whose `from` is `shop/domain union (shop/web`, which no selector reads.
+///
+/// Expected behavior:
+/// - each exits `6`, refused `invalid_configuration`, and the `why` that the program prints ends with what to write, whole: the last of the eight mechanisms, `child program`; `Keep one of the two.`; that an id opens with a letter or a digit; and that each `(` opened is closed;
+/// - the id is quoted by its first 48 characters and `…`.
+#[test]
+fn what_to_write_is_printed_whole_however_long_the_text_quoted() {
+    let room = Room::changed("declared-whole", &[("shop/a.py", "")]).unwrap();
+    let long = format!("A{}", "b".repeat(80));
+    let rows = [
+        (forbid("mechanisms = [\"imports\"]"), "`child program`."),
+        (
+            forbid("mode = \"report\"\npossible = \"hold\""),
+            "Keep one of the two.",
+        ),
+        (
+            format!("[[forbid]]\nid = \"{long}\"\n{SETS}"),
+            "that opens with a letter or a digit.",
+        ),
+        (
+            "[[forbid]]\nid = \"one\"\nfrom = \"shop/domain union (shop/web\"\nto = \"shop/b.py\"\n"
+                .to_owned(),
+            "Close each `(` that is opened.",
+        ),
+    ];
+
+    let mut whys = Vec::new();
+    for (text, end) in &rows {
+        let printed = room.under(text).unwrap();
+        let (reason, _, _, why) = said(&printed).unwrap();
+        whys.push(why.clone());
+
+        assert_eq!(printed.status.code(), Some(6), "{text}");
+        assert_eq!(reason, "invalid_configuration", "{text}");
+        assert!(why.ends_with(end), "{text}{why}");
+        assert!(!why.ends_with('…'), "{text}{why}");
+    }
+    let cut = format!("`{}…`", &long[..48]);
+    assert!(whys[2].contains(&cut), "{}", whys[2]);
+}
