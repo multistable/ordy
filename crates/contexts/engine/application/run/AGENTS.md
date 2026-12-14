@@ -37,7 +37,7 @@ Owns:
 - **witness**: the chain that `why` answers, `Witness`, of `Hop`s, and how surely, `Sure`.
 - **members**: what `reach` and `dependents` answer, `Members`, each with how surely.
 - **refused**: a question that is not answered, as a face is handed it, `Refused`: the refusal, and the folder that a next action may name.
-- **found**: what a next action may name, no word of the caller's: `found` of `Refused`, a repository's top as the system gives it, every link resolved; `test` of `Refused`, the test that `impact` asks about, in its canonical form; and the one file or package that a question's set names, `Found`.
+- **found**: what a next action may name, no word of the caller's: `found` of `Refused`, a repository's top as the system gives it, every link resolved; and the one file or package that a question's set names, `Found`.
 - **counted**: the members of one sort that an answer lists, `Counted`: how many, how many certain, and the first 100 by name.
 - **posed**: a question as the program wrote it, `Posed`: its sets' canonical forms and its other parts, `Given`, which an action asking it again carries.
 - **building**: the engine that builds the graph asked from the outside, `Building`.
