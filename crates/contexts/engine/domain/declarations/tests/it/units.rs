@@ -241,11 +241,12 @@ fn peers_in_an_array_are_forbidden_each_other_and_an_excepted_child_needs_no_lay
     let forbidden: Vec<(&str, String)> = made
         .rules
         .iter()
-        .filter_map(|rule| match &rule.rule.form {
-            Form::Forbid { to, .. } if rule.rule.id.contains("/layers/") => {
-                Some((rule.rule.id.as_str(), to.to_string()))
-            }
-            _ => None,
+        .filter(|rule| rule.rule.id.contains("/layers/"))
+        .filter_map(|rule| {
+            let Form::Forbid { to, .. } = &rule.rule.form else {
+                return None;
+            };
+            Some((rule.rule.id.as_str(), to.to_string()))
         })
         .collect();
     assert_eq!(
