@@ -271,9 +271,15 @@ impl Revisions for Repository {
 
 /// Returns whether `stands`, the working tree of the repository that was
 /// opened at `folder`, is the folder above it, as the folders give the
-/// working tree of a repository's own folder that is named `.git`.
+/// working tree of a repository's own folder that is named `.git`: where
+/// `folder` is that name alone, kept as it was given, the folder where the
+/// process stands.
 fn above_its_own(folder: &Path, stands: &Path) -> bool {
-    folder.ends_with(DOT_GIT) && folder.parent().is_some_and(|above| same(stands, above))
+    let here = |above: &Path| above.as_os_str().is_empty();
+    let above = folder
+        .parent()
+        .map(|above| if here(above) { Path::new(".") } else { above });
+    folder.ends_with(DOT_GIT) && above.is_some_and(|above| same(stands, above))
 }
 
 /// Returns `folder` written from the system's root, from where the

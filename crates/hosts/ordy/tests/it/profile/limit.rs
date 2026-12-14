@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use formats::Outcome;
 
+use super::given::refused_with_top;
 use super::{Made, SHOP, fresh, placed, profiled, ran};
 use crate::lines::git;
 
@@ -155,4 +156,51 @@ fn a_folder_given_from_a_working_folder_deep_in_the_system_s_limit_is_profiled()
     );
     let files = profiled(&printed).map(|profile| (profile.files.source, profile.files.test));
     assert_eq!(files, Ok((5, 1)));
+}
+
+/// A repository's own folder asked as `.git` alone from a top deep in the system's limit, where the folder is read as it was given, is answered as `./.git` is: inside the repository, whose top the system gives.
+///
+/// Scenario: a repository that `git init` made holds the shop's seven files, none of them recorded. It is moved to the end of a chain of folders, each named with 250 letters, under a name of 16 letters, so that its top's path as the system resolves it is 3 bytes shorter than the system's limit, and its `.git`'s passes it; it is reached by a short path through a link named with the marker `zq` in each folder of the chain. The program is run in its top, as the user whose home the test made, and asked `profile .git` and `profile ./.git`. What the test made is removed when it ends, whether it passes or panics.
+///
+/// Expected behavior:
+/// - the repository is made; its top's path as the system resolves it is 3 bytes shorter than the limit, and the system refuses its `.git`'s path from the system's root as too long;
+/// - `./.git` is refused `inside_repository`, with a `top`, and `.git` is refused with the same reason and the same `top`.
+#[test]
+fn a_repository_s_own_folder_asked_alone_from_a_deep_top_is_answered_as_by_its_path() {
+    let (room, home) = fresh("deep-own-folder").unwrap();
+    let _made = Made(vec![room.clone(), home.clone()]);
+    let shop = room.join("shop");
+    for (path, text) in SHOP {
+        placed(&shop, path, text).unwrap();
+    }
+    let made = git(&shop, &home, &["init", "--quiet"]).unwrap();
+    let top = working_folder(&room, 20).unwrap().join("t".repeat(16));
+    std::fs::rename(&shop, &top).unwrap();
+    let resolved = std::fs::canonicalize(&top).unwrap();
+    let own = std::fs::metadata(resolved.join(".git")).map(|_| ());
+    let asked = |folder: &str| {
+        let variables = [("HOME", home.as_path())];
+        ran(
+            env!("CARGO_BIN_EXE_ordy"),
+            &["profile", folder],
+            &top,
+            &variables,
+        )
+        .unwrap()
+    };
+
+    let (alone, by_its_path) = (asked(".git"), asked("./.git"));
+
+    assert!(made);
+    assert_eq!(resolved.as_os_str().len(), LIMIT - 3);
+    assert_eq!(
+        own.map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::InvalidFilename)
+    );
+    let by_its_path = refused_with_top(&by_its_path);
+    let reason = by_its_path
+        .as_ref()
+        .map(|(reason, top)| (reason.as_str(), top.is_some()));
+    assert_eq!(reason, Ok(("inside_repository", true)));
+    assert_eq!(refused_with_top(&alone), by_its_path);
 }

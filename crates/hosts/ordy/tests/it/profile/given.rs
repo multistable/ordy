@@ -28,7 +28,7 @@ impl Drop for Closed {
 }
 
 /// Returns the reason of the refusal that `printed` carries as its one line, and its `details.top`, where it has one; or what it printed where it carries no refusal.
-fn refused_with_top(printed: &Output) -> Result<(String, Option<String>), String> {
+pub(super) fn refused_with_top(printed: &Output) -> Result<(String, Option<String>), String> {
     let line = String::from_utf8_lossy(&printed.stdout).into_owned();
     let output = formats::Output::read(&line).map_err(|_| line.clone())?;
     let Outcome::Refusal { refusal, .. } = output.outcome() else {
