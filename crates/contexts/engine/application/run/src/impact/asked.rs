@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The one test that `--test` asks about: its words read, and its chain (section 4 of `docs/spec/impact.md`).
 
+use std::collections::BTreeSet;
+
 use graph::{Graph, Head, Selector};
 use impact::{Change, Selection};
 
@@ -33,25 +35,43 @@ pub(crate) fn path(text: &str) -> Result<Selector, Unimpacted> {
     Ok(read)
 }
 
+/// The tests that the command chooses among, by their paths, and the
+/// policy's `suite` that chose them, where it states one.
+pub(crate) struct Chosen<'a> {
+    /// The paths of the tests chosen among.
+    pub(crate) tests: &'a BTreeSet<String>,
+    /// The policy's `suite`, where it states one.
+    pub(crate) by: Option<&'a Selector>,
+}
+
 /// Returns the test module of `head` at the path that `asked` names, with
 /// its chain where `selection` owes it by one against a base of `changes`.
 ///
 /// # Errors
 ///
-/// [`Unimpacted::NoTest`], where no test module stands there.
+/// [`Unimpacted::NoTest`], where no test module stands there; and
+/// [`Unimpacted::OutsideSuite`], where one stands there that the tests
+/// `chosen` leave out (4.3 of `docs/spec/impact.md`). Each gives the tests
+/// chosen among that are nearest to the path.
 pub(crate) fn sought(
     asked: &Selector,
-    head: &Graph<'_, Head>,
+    (head, chosen): (&Graph<'_, Head>, Chosen<'_>),
     changes: &[Change<'_, '_, '_>],
     selection: &Selection,
 ) -> Result<Sought, Unimpacted> {
     let path = asked.path().unwrap_or_default();
+    let offered = || nearest(chosen.tests.iter().map(String::as_str), path);
     if !graph::test_module(path) || head.file(path).is_none() {
-        let suite = head.files().filter_map(|file| head.path(file));
-        let suite = suite.filter(|path| graph::test_module(path));
         return Err(Unimpacted::NoTest {
             selector: asked.to_string(),
-            nearest: nearest(suite, path),
+            nearest: offered(),
+        });
+    }
+    if let Some(suite) = chosen.by.filter(|_| !chosen.tests.contains(path)) {
+        return Err(Unimpacted::OutsideSuite {
+            selector: asked.to_string(),
+            suite: suite.to_string(),
+            nearest: offered(),
         });
     }
     let owed = selection.tests.iter().find(|test| test.path == path);

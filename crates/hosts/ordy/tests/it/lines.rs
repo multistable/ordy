@@ -81,7 +81,15 @@ pub(crate) fn git(folder: &Path, home: &Path, words: &[&str]) -> std::io::Result
         .success())
 }
 
-/// Makes at `room`, as the user whose home is `home`, the tree over which every stated line runs, and returns whether `git` made each of its repositories and revisions: `room` is a repository whose project holds `app.py`, the package `lib` and `test_app.py`, a test that loads `app.py`, whose `.importlinter` holds one contract that is kept, which records them and then records nothing changed, lets a clone filter its objects, holds the branch `orphan`, which shares none of its history, and whose own files ignore the repositories in it; in it the repository `shop` holds `billing/ledger.py`, `shop.git` is a repository with no working tree, `cut` is a clone of `room` cut to its last revision, `thin` a clone of `room` with no file's bytes and no checkout, `hand` a repository whose one revision, written by hand, records a file named `.GIT`, `lone` a repository of one revision with no remote, whose revision is `orphan`'s, `twofold`, `garbled` and `keyed` repositories that record no revision, whose working trees hold an `ordy.toml` and a `[tool.ordy]` table, an `ordy.toml` that is no TOML and one that holds a key, `unread` one whose working tree adds a file that the grammar refuses, and `locked` is a folder. Nothing stands at `nope`.
+/// The files of `lone`: `app.py`, a policy whose `suite` holds the tests under `tests/unit`, a test there and one under `tests/slow`, each loading `app.py`.
+const LONE: &[(&str, &str)] = &[
+    ("ordy.toml", "[impact]\nsuite = \"tests/unit\"\n"),
+    ("app.py", "x = 1\n"),
+    ("tests/unit/test_app.py", "import app\n"),
+    ("tests/slow/test_slow.py", "import app\n"),
+];
+
+/// Makes at `room`, as the user whose home is `home`, the tree over which every stated line runs, and returns whether `git` made each of its repositories and revisions: `room` is a repository whose project holds `app.py`, the package `lib` and `test_app.py`, a test that loads `app.py`, whose `.importlinter` holds one contract that is kept, which records them and then records nothing changed, lets a clone filter its objects, holds the branch `orphan`, which shares none of its history, and whose own files ignore the repositories in it; in it the repository `shop` holds `billing/ledger.py`, `shop.git` is a repository with no working tree, `cut` is a clone of `room` cut to its last revision, `thin` a clone of `room` with no file's bytes and no checkout, `hand` a repository whose one revision, written by hand, records a file named `.GIT`, `lone` a repository of one revision with no remote, whose revision is `orphan`'s and whose policy's `suite` holds `tests/unit` and leaves out the test `tests/slow/test_slow.py`, `twofold`, `garbled` and `keyed` repositories that record no revision, whose working trees hold an `ordy.toml` and a `[tool.ordy]` table, an `ordy.toml` that is no TOML and one that holds a key, `unread` one whose working tree adds a file that the grammar refuses, and `locked` is a folder. Nothing stands at `nope`.
 fn prepared(room: &Path, home: &Path) -> std::io::Result<Vec<bool>> {
     let top = [
         ("pyproject.toml", "[project]\nname = \"room\"\n"),
@@ -136,7 +144,7 @@ fn prepared(room: &Path, home: &Path) -> std::io::Result<Vec<bool>> {
         repository(&room.join("shop"), home, &[("billing/ledger.py", "")])?,
         git(room, home, &["init", "--quiet", "--bare", "shop.git"])?,
         handmade(room, home)?,
-        committed(&room.join("lone"), home, &[("app.py", "x = 1\n")])?,
+        committed(&room.join("lone"), home, LONE)?,
         git(
             room,
             home,

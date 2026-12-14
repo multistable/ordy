@@ -126,6 +126,7 @@ The reasons:
 | `unknown_key` | `invalid_input` | the configuration that `check` or `impact` reads holds a key that this version does not know, beside `impact` or in it, the first in the order in which the file writes the keys (3.5 of [`check.md`](check.md), 7.8 of [`impact.md`](impact.md)) | `file`, `key`, `nearest` |
 | `unread_change` | `invalid_input` | a file that the change that `check` judges touches, by its bytes or by the module name that the base gives it, is not read whole, and a held rule could judge it: for the default rules, it has a module name on the head (4.3 of [`check.md`](check.md)) | `folder`, `files`, `count` |
 | `unwritable_output` | `generic` | the files that `--out` of `impact` asks for cannot be written in the folder that it names; an earlier list of tests there is taken away, or emptied in place where it cannot be, and stays as it was only where the system lets it be neither (1.6 of [`impact.md`](impact.md)) | `folder`, `why` |
+| `outside_suite` | `invalid_input` | a test of the head stands at the path that `impact`'s `--test` gives, and the policy's `suite` leaves it out, so that no change owes it (4.3 of [`impact.md`](impact.md)) | `option`, `selector`, `suite` |
 
 How a command line's words are read, which decides the reason:
 
@@ -147,6 +148,7 @@ The next actions of each refusal:
 | `inside_repository` | for `profile`, the profile of the repository's top, `ordy profile` and `details.top`, where the system resolved the top (8.5) and it is written whole and holds only letters and digits of ASCII, `/`, `.`, `_` and `-`, with no part that opens with `-`; then the description of the leaf; then the list of every leaf |
 | `invalid_setting` | none: the mend is in the caller's environment, and `fix` says it |
 | `invalid_word` | the list of every leaf |
+| `outside_suite` | the same leaf of each of the tests of the suite nearest to the test asked about, at most three, the nearest first, where 8.5 lets a command line carry it (4.3 of [`impact.md`](impact.md)); then the description of the leaf; then the list of every leaf |
 
 The nearest leaf is the one whose path is the fewest single-character insertions, removals and replacements from what was asked; leaves equally near keep the order of the tree.
 

@@ -15,8 +15,8 @@ use crate::line::ECHO;
 /// The path of the leaf in the tree.
 pub(crate) const PATH: &str = "impact";
 
-/// The command lines that the leaf states will be refused, each with its reason: of the folders and the histories that `check`'s lines name; `tag:core`, a prefix that this version keeps for a later one; `nope.py`, at which no test stands; `--test` with no path; `--nope`, an option that the leaf does not take; `ORDY_OUTPUT=loud`, a value that the variable does not take; the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, which is no text; and `/dev/null`, which is no folder and cannot be made one; and the configurations of `twofold`, `garbled` and `keyed`, two of them, one that is no TOML and one that holds a key that this version does not know.
-const REFUSING: [(Reason, &str); 23] = [
+/// The command lines that the leaf states will be refused, each with its reason: of the folders and the histories that `check`'s lines name; `tag:core`, a prefix that this version keeps for a later one; `nope.py`, at which no test stands; `tests/slow/test_slow.py`, a test that the suite of `lone` leaves out; `--test` with no path; `--nope`, an option that the leaf does not take; `ORDY_OUTPUT=loud`, a value that the variable does not take; the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, which is no text; and `/dev/null`, which is no folder and cannot be made one; and the configurations of `twofold`, `garbled` and `keyed`, two of them, one that is no TOML and one that holds a key that this version does not know.
+const REFUSING: [(Reason, &str); 24] = [
     (Reason::InvalidSelector, "ordy impact --test tag:core"),
     (Reason::UnknownFolder, "ordy impact nope"),
     (Reason::NoRepository, "ordy impact /tmp"),
@@ -43,6 +43,10 @@ const REFUSING: [(Reason, &str); 23] = [
     (
         Reason::NamesNothing,
         "ordy impact --base HEAD~1 --test nope.py",
+    ),
+    (
+        Reason::OutsideSuite,
+        "ordy impact lone --at HEAD --base HEAD --test tests/slow/test_slow.py",
     ),
     (Reason::InvalidOptionUse, "ordy impact --test"),
     (Reason::UnknownOption, "ordy impact --nope"),

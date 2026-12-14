@@ -107,7 +107,9 @@ pub trait Engine: Send + Sync {
     ///
     /// [`Unimpacted::NoPath`], where the test writes no one path; the
     /// refusals of [`Engine::judge`] that the folder, the head and the base
-    /// give, as [`Unimpacted::Unresolved`]; and [`Unimpacted::NoTest`],
-    /// where no test module of the head stands at that path: in this order.
+    /// give, as [`Unimpacted::Unresolved`]; [`Unimpacted::NoTest`], where
+    /// no test module of the head stands at that path; and
+    /// [`Unimpacted::OutsideSuite`], where the policy's `suite` leaves out
+    /// the one that stands there: in this order.
     fn impact(&self, asked: &Asked, asking: &Asking<'_>) -> Result<Impacted, Unimpacted>;
 }
