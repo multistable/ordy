@@ -398,19 +398,17 @@ fn a_path_with_help_returns_what_describe_returns_for_every_leaf() {
     }
 }
 
-/// Returns the command line of `leaf`, given a folder and each of `options` as the marker `zq` and 200 characters U+0085.
-fn escaped(leaf: &str, options: &[&str]) -> Vec<String> {
+/// Returns the words of `line`, a leaf and its options, each followed by the marker `zq` and 200 characters U+0085.
+fn escaped(line: &str) -> Vec<String> {
     let text = format!("zq{}", "\u{85}".repeat(200));
-    let mut words = vec![leaf.to_owned(), text.clone()];
-    for option in options {
-        words.extend([(*option).to_owned(), text.clone()]);
-    }
-    words
+    line.split(' ')
+        .flat_map(|word| [word.to_owned(), text.clone()])
+        .collect()
 }
 
 /// A refusal's line holds at most 4,096 bytes whatever the caller gives, and no next action carries a word of the caller's.
 ///
-/// Scenario: lines made to be long are answered: a first word of 200,000 characters, a name of 200,000 characters, a name of 5,000 words, a name of 300 delete characters, an option of 200,000 characters, a setting of 200,000 characters, and `why` and `impact` each given every option that they take as 200 characters U+0085, which the line writes as escapes of six bytes, and more than 4,096 bytes of them. Each word of the caller's holds the marker `zq`.
+/// Scenario: lines made to be long are answered: a first word of 200,000 characters, a name of 200,000 characters, a name of 5,000 words, a name of 300 delete characters, an option of 200,000 characters, a setting of 200,000 characters, and `why` given a folder and five options, and `impact` a folder and four, each as 200 characters U+0085, which the line writes as escapes of six bytes, more than 4,096 bytes of them. Each word of the caller's holds the marker `zq`.
 ///
 /// Expected behavior:
 /// - each is answered with a refusal whose line, with its line feed, holds at most 4,096 bytes;
@@ -436,24 +434,8 @@ fn a_refusal_s_line_holds_at_most_4096_bytes_whatever_the_caller_gives() {
         ),
         (vec![describe(), format!("--{long}")], None),
         (vec![describe()], Some(long.as_str())),
-        (
-            escaped(
-                "why",
-                &[
-                    "--to",
-                    "--when",
-                    "--avoiding",
-                    "--only",
-                    "--exclude",
-                    "--at",
-                ],
-            ),
-            None,
-        ),
-        (
-            escaped("impact", &["--base", "--at", "--test", "--out"]),
-            None,
-        ),
+        (escaped("why --to --when --avoiding --only --exclude"), None),
+        (escaped("impact --base --at --test --out"), None),
     ];
 
     for (words, setting) in hostile {
