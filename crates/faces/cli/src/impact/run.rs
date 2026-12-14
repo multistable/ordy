@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use ::run::{Engine, Reaching, Refused};
-use formats::{NextAction, Outcome, PROGRAM, Reachable, ReachableBy, Refusal, echo};
+use formats::{NextAction, Outcome, PROGRAM, Reachable, ReachableBy, Reason, Refusal, echo};
 use serde_json::{Map, Value};
 
 use crate::check::args::{AT, BASE, asked, base, here, valued};
@@ -57,16 +57,19 @@ fn pulling(reaching: &Reaching) -> Option<NextAction> {
     )
 }
 
-/// Returns the next actions after the refusal `refused`: the change asked against each branch that the history offers, or of each test nearest to one at which none stands.
+/// Returns the next actions after the refusal `refused`: the change asked against each branch that the history offers, or of each test of the suite nearest to one at which none stands, or to one that the suite leaves out.
 fn instead(refused: &Refused) -> Vec<NextAction> {
     let offered = refused.offered.iter();
     let offered = offered.filter_map(|branch| against(PATH, "Ask about the change", branch));
-    let nearest = refused.nearest.iter().filter_map(|path| {
-        chain_of(
-            path,
-            "Ask about this test, among those nearest to the path at which none stands.",
-        )
-    });
+    let description = if refused.refusal.known() == Some(Reason::OutsideSuite) {
+        "Ask about this test of the suite, among those nearest to the test that it leaves out."
+    } else {
+        "Ask about this test, among those nearest to the path at which none stands."
+    };
+    let nearest = refused
+        .nearest
+        .iter()
+        .filter_map(|path| chain_of(path, description));
     offered.chain(nearest).collect()
 }
 

@@ -255,6 +255,12 @@ impl Refusal {
         Self::of(Reason::UnwritableOutput, &[folder, why])
     }
 
+    /// Returns the refusal of a test given at `option`, whose canonical form is `selector`, that the policy's suite, whose canonical form is `suite`, leaves out.
+    #[must_use]
+    pub fn outside_suite(option: &str, selector: &str, suite: &str) -> Self {
+        Self::of(Reason::OutsideSuite, &[option, selector, suite])
+    }
+
     /// Returns the refusal of a graph that could not be built from the files of `folder`, for the reason `why`.
     #[must_use]
     pub fn unbuilt_graph(folder: &str, why: &str) -> Self {

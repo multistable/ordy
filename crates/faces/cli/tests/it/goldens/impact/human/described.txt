@@ -419,6 +419,11 @@ result:
         exit_class: 6
         fix: Name a file or a package of the codebase: the next actions ask the same question of the names nearest to it.
       -
+        reason: outside_suite
+        code: invalid_input
+        exit_class: 6
+        fix: Ask about a test of the suite, as the next actions do, or widen the policy's `suite` so that it holds the test.
+      -
         reason: invalid_option_use
         code: usage
         exit_class: 2

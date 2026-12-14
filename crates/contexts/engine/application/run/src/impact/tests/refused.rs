@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Why a change has no answer: those of a check for its folder, its head and its base, the two of the test asked about, and which comes first (1.3, 1.4 and 4.3 of `docs/spec/impact.md`).
+//! Why a change has no answer: those of a check for its folder, its head and its base, the three of the test asked about, and which comes first (1.3, 1.4 and 4.3 of `docs/spec/impact.md`).
 
 use ports::{MemoryProjects, MemoryRevisions};
 
-use super::{SHOP, with};
+use super::policy::{OWN, projects, table, text};
+use super::{SHOP, owed, these, with};
 use crate::check::tests::{FOLDER, commit, engine, history};
 use crate::engine::{Asked, Engine, Unanswered};
 use crate::impact::{Asking, Unimpacted};
@@ -158,5 +159,93 @@ fn a_test_s_words_are_refused_first_and_a_test_not_there_last() {
     assert!(
         matches!(untested, Unimpacted::NoTest { .. }),
         "{untested:?}"
+    );
+}
+
+/// A test of the head that the policy's suite leaves out is refused with the suite and the nearest tests of the suite, and a path at which no test stands is offered those tests alone; where the change moves the policy, every test is chosen among and the same test is answered.
+///
+/// Scenario: the shop and `ordy.toml`, whose suite is `tests/test_orders.py` alone; the change edits `shop/rates.py`. It is asked about `tests/test_alone.py`, a test outside the suite; `tests/test_orders.py`; and `tests/test_order.py`, at which nothing stands. Then a head that adds that policy, where the base holds none, and edits `tests/test_alone.py`, is asked about `tests/test_alone.py`.
+///
+/// Expected behavior:
+/// - the first is refused as outside the suite, spelled `outside_suite` with the option `--test`, the test `//tests/test_alone.py` and the suite `//tests/test_orders.py`, `tests/test_orders.py` offered;
+/// - the second is answered, the test owed by its chain;
+/// - the third is refused as no test, `tests/test_orders.py` alone offered;
+/// - where the policy moves, `tests/test_alone.py` is answered, owed as changed.
+#[test]
+fn a_test_that_the_suite_leaves_out_is_refused_with_the_suite_and_the_tests_of_it_nearest() {
+    let policy = table(&[("suite", text("//tests/test_orders.py"))]);
+    let base = with(&SHOP, "ordy.toml", OWN);
+    let head = with(&base, "shop/rates.py", "RATE = 2\n");
+    let moved_head = with(
+        &base,
+        "tests/test_alone.py",
+        "def test_one():\n    assert 2\n",
+    );
+    let moved = engine(
+        &moved_head,
+        history(&SHOP, &moved_head),
+        projects(&[(OWN, &policy)]),
+    );
+    let suited = engine(&head, history(&base, &head), projects(&[(OWN, &policy)]));
+    let ask = |test: &str| suited.impact(&Asked::at(FOLDER), &Asking::of(None, Some(test)));
+
+    let outside = ask("tests/test_alone.py");
+    let spelled = impact(
+        &suited,
+        &Asked::at(FOLDER),
+        &Asking::of(None, Some("tests/test_alone.py")),
+        "0.0.1",
+    );
+    let inside = ask("tests/test_orders.py");
+    let absent = ask("tests/test_order.py");
+    let chosen = moved.impact(
+        &Asked::at(FOLDER),
+        &Asking::of(None, Some("tests/test_alone.py")),
+    );
+
+    let nearest = vec!["tests/test_orders.py".to_owned()];
+    assert_eq!(
+        outside.unwrap_err(),
+        Unimpacted::OutsideSuite {
+            selector: "//tests/test_alone.py".to_owned(),
+            suite: "//tests/test_orders.py".to_owned(),
+            nearest: nearest.clone(),
+        }
+    );
+    let spelled = *spelled.unwrap_err();
+    let details = spelled.refusal.details();
+    let detail = |key: &str| details.get(key).and_then(|value| value.as_str());
+    assert_eq!(
+        (
+            spelled.refusal.reason(),
+            details.len(),
+            [detail("option"), detail("selector"), detail("suite")],
+            &spelled.nearest,
+        ),
+        (
+            "outside_suite",
+            3,
+            [
+                Some("--test"),
+                Some("//tests/test_alone.py"),
+                Some("//tests/test_orders.py")
+            ],
+            &nearest,
+        )
+    );
+    assert_eq!(
+        owed(&inside.unwrap()),
+        these(&[("tests/test_orders.py", "2 shop/rates.py")])
+    );
+    assert_eq!(
+        absent.unwrap_err(),
+        Unimpacted::NoTest {
+            selector: "//tests/test_order.py".to_owned(),
+            nearest,
+        }
+    );
+    assert_eq!(
+        owed(&chosen.unwrap()),
+        these(&[("tests/test_alone.py", "changed")])
     );
 }

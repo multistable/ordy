@@ -269,7 +269,8 @@ fn owed(
 /// # Errors
 ///
 /// [`Unimpacted::NoTest`], where no test module stands at the path asked
-/// about.
+/// about; [`Unimpacted::OutsideSuite`], where one stands there that the
+/// policy's `suite` leaves out.
 pub(crate) fn impacted(
     (head, said): (&Graph<'_, Head>, &Said),
     bases: &[Against<'_, '_>],
@@ -306,7 +307,13 @@ pub(crate) fn impacted(
         .staged(&staged)
         .chosen(&suite);
     let asked = test
-        .map(|test| asked::sought(test, head, &changes, &selection))
+        .map(|test| {
+            let chosen = asked::Chosen {
+                tests: &suite,
+                by: policy.suite.as_ref(),
+            };
+            asked::sought(test, (head, chosen), &changes, &selection)
+        })
         .transpose()?;
     let policed = Policed {
         policy,

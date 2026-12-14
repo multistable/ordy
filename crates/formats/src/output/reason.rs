@@ -76,6 +76,8 @@ pub enum Reason {
     UnreadChange,
     /// The files that an option asked for cannot be written where it says.
     UnwritableOutput,
+    /// The test asked about is one that the policy's suite leaves out, so the command never judges whether a change owes it.
+    OutsideSuite,
 }
 
 /// The fix of `shallow_history`: how to fetch the history that a check needs.
@@ -85,9 +87,12 @@ const FETCH_THE_HISTORY: &str = "Fetch the whole history: `git fetch --unshallow
 const WRITABLE_FOLDER: &str =
     "Give `--out` a folder that the program may make and write in, and ask again.";
 
+/// The fix of `outside_suite`: a test of the suite, or a wider suite.
+const A_TEST_OF_THE_SUITE: &str = "Ask about a test of the suite, as the next actions do, or widen the policy's `suite` so that it holds the test.";
+
 impl Reason {
     /// Every member of the registry, in the order of the sum.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::UnknownCommand,
         Self::UnknownOption,
         Self::UnknownName,
@@ -118,6 +123,7 @@ impl Reason {
         Self::UnknownKey,
         Self::UnreadChange,
         Self::UnwritableOutput,
+        Self::OutsideSuite,
     ];
 
     /// Returns the reason's name, which is how the line spells it.
@@ -154,6 +160,7 @@ impl Reason {
             Self::UnknownKey => "unknown_key",
             Self::UnreadChange => "unread_change",
             Self::UnwritableOutput => "unwritable_output",
+            Self::OutsideSuite => "outside_suite",
         }
     }
 
@@ -191,7 +198,8 @@ impl Reason {
             | Self::TwoConfigurations
             | Self::InvalidConfiguration
             | Self::UnknownKey
-            | Self::UnreadChange => Code::InvalidInput,
+            | Self::UnreadChange
+            | Self::OutsideSuite => Code::InvalidInput,
             Self::UnreadableFolder
             | Self::NotATree
             | Self::UnbuiltGraph
@@ -249,6 +257,9 @@ impl Reason {
             }
             Self::UnwritableOutput => {
                 "The files that `--out` asks for cannot be written in its folder: an earlier list of tests there is taken away, or emptied where it cannot be, and stays only where the system lets it be neither."
+            }
+            Self::OutsideSuite => {
+                "The test asked about is one that the policy's `suite` leaves out, so the command never judges whether a change owes it."
             }
             Self::NoDefaultBase => {
                 "No base was named, and the history records no default branch for its remote."
@@ -348,6 +359,7 @@ impl Reason {
                 "Mend each file that `files` names so that it is read whole: UTF-8 text that Python's grammar reads, within the caps; and check again."
             }
             Self::UnwritableOutput => WRITABLE_FOLDER,
+            Self::OutsideSuite => A_TEST_OF_THE_SUITE,
         }
     }
 
@@ -419,7 +431,8 @@ impl Reason {
             | Self::InvalidConfiguration
             | Self::UnknownKey
             | Self::UnreadChange
-            | Self::UnwritableOutput => self.asked_details(),
+            | Self::UnwritableOutput
+            | Self::OutsideSuite => self.asked_details(),
         }
     }
 }

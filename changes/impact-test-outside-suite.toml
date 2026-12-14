@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["registry.v1", "ordy impact"]
+text = "`ordy impact --test` that names a test of the head that the policy's `suite` leaves out is refused with the new reason `outside_suite`, naming the test and the suite, where it answered that the change owes no test; its next actions, and those of `names_nothing`, offer the tests of the suite nearest to the path asked about."

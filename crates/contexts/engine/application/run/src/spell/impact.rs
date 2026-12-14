@@ -440,6 +440,18 @@ fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
             nearest,
             ..Refused::alone(Refusal::names_nothing(TEST, &echo(&selector)))
         },
+        Unimpacted::OutsideSuite {
+            selector,
+            suite,
+            nearest,
+        } => Refused {
+            nearest,
+            ..Refused::alone(Refusal::outside_suite(
+                TEST,
+                &echo(&selector),
+                &echo(&suite),
+            ))
+        },
     }
 }
 

@@ -234,3 +234,58 @@ fn a_refusal_offers_the_change_against_a_branch_or_of_a_test_near() {
         none
     );
 }
+
+/// A test that the policy's suite leaves out is refused `outside_suite`, with the suite, and offers each test of the suite nearest to it, where the line names no revision.
+///
+/// Scenario: a stand-in refuses `tests/slow/test_b.py` as outside the suite `//tests/unit`, with the two tests of the suite `tests/unit/test_a.py` and `tests/unit/test_b.py` nearest, against the default branch and against `main`.
+///
+/// Expected behavior:
+/// - it is refused `outside_suite`, exiting `6`, with the option `--test`, the test `//tests/slow/test_b.py` and the suite `//tests/unit`;
+/// - its next actions ask about each of the two, each described as a test of the suite near the one that it leaves out, then describe the leaf and list the tree;
+/// - against `main` it offers none.
+#[test]
+fn a_test_outside_the_suite_is_refused_with_the_suite_and_offers_the_tests_of_it_near() {
+    let outside = || {
+        Err(Unimpacted::OutsideSuite {
+            selector: "//tests/slow/test_b.py".to_owned(),
+            suite: "//tests/unit".to_owned(),
+            nearest: vec![
+                "tests/unit/test_b.py".to_owned(),
+                "tests/unit/test_a.py".to_owned(),
+            ],
+        })
+    };
+    let test = Some("tests/slow/test_b.py");
+    let engine = InMemory::new()
+        .with_impact(".", (None, None, test), outside())
+        .with_impact(".", (None, Some("main"), test), outside());
+
+    let refused = told(&engine, "impact --test tests/slow/test_b.py");
+    let against = told(&engine, "impact --base main --test tests/slow/test_b.py");
+
+    let Outcome::Refusal { refusal, .. } = refused.output().outcome() else {
+        panic!("{:?}", refused.output().outcome());
+    };
+    let details =
+        json!({"option": "--test", "selector": "//tests/slow/test_b.py", "suite": "//tests/unit"});
+    assert_eq!(
+        (refusal.reason(), Some(refusal.details()), refused.exit()),
+        ("outside_suite", details.as_object(), 6)
+    );
+    assert_eq!(
+        offered(&refused),
+        [
+            "ordy impact --test //tests/unit/test_b.py",
+            "ordy impact --test //tests/unit/test_a.py"
+        ]
+    );
+    let next = refused.output().next_actions();
+    assert_eq!(
+        next.first().map(|next| next.description.as_str()),
+        Some(
+            "Ask about this test of the suite, among those nearest to the test that it leaves out."
+        )
+    );
+    let none: [&str; 0] = [];
+    assert_eq!(offered(&against), none);
+}

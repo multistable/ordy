@@ -176,6 +176,14 @@ impl Reason {
             Self::UnknownKey => OF_A_KEY,
             Self::UnreadChange => OF_A_CHANGE,
             Self::UnwritableOutput => OF_AN_OUTPUT,
+            Self::OutsideSuite => &[
+                ("option", "The option that named the test, `--test`."),
+                ("selector", "The test's canonical form."),
+                (
+                    "suite",
+                    "The canonical form of the policy's `suite`, which chooses the tests that the command chooses among.",
+                ),
+            ],
             Self::UnknownCommand
             | Self::UnknownOption
             | Self::UnknownName

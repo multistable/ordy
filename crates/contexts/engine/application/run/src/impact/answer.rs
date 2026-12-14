@@ -307,7 +307,18 @@ pub enum Unimpacted {
     NoTest {
         /// The path's canonical form.
         selector: String,
-        /// The paths of the head's test modules nearest to it, three at
+        /// The paths of the tests chosen among nearest to it, three at
+        /// most, the nearest first.
+        nearest: Vec<String>,
+    },
+    /// A test module of the head stands at the path asked about, and the
+    /// policy's `suite` leaves it out, so that no change owes it.
+    OutsideSuite {
+        /// The path's canonical form.
+        selector: String,
+        /// The canonical form of the policy's `suite`.
+        suite: String,
+        /// The paths of the tests chosen among nearest to it, three at
         /// most, the nearest first.
         nearest: Vec<String>,
     },
