@@ -258,19 +258,20 @@ fn a_clone_whose_remote_records_no_default_branch_is_refused_and_offered_its_mai
 
 /// An unread change of files at long paths names as many as the line's bound lets, each cut as a caller's text is, and counts the rest (4.3 of `docs/spec/check.md`, 8.4 and 8.8 of `docs/spec/output.md`).
 ///
-/// Scenario: a repository whose one revision holds `a.py`; its working tree adds ten files that are not UTF-8, each at a path of 557 bytes, a folder of 200 `a`s, one of 200 `b`s, then `m`, a digit and 150 `c`s; the program is asked `check --base HEAD`.
+/// Scenario: a repository whose one revision holds `a.py`; its working tree adds ten files that are not UTF-8, each at a path of 247 characters and 727 bytes: a folder of `m`, a digit and 80 characters U+6F22, one of 80 U+5B57, then 80 U+8A9E and `.py`, each a name of Python's grammar of three bytes. Cut at 128 characters, each is 381 bytes, and ten of them pass the bound with the rest of the line. The program is asked `check --base HEAD`.
 ///
 /// Expected behavior:
 /// - the check exits `6`, refused `unread_change`, its `count` `10`;
-/// - `files` names the first of the ten in the order of their paths, one at least, each its first 128 characters and `…`, joined by `, `, and `left_out` counts the rest;
+/// - `files` names the first of the ten in the order of their paths, one at least and fewer than ten, each its first 128 characters and `…`, joined by `, `, and `left_out` counts the rest;
 /// - the line that the program prints holds at most 4,096 bytes.
 #[test]
 fn an_unread_change_of_long_paths_names_what_the_bound_lets_and_counts_the_rest() {
     let (folder, home) = fresh("checked-long-paths").unwrap();
     let made = committed(&folder, &home, &[("a.py", "")]).unwrap();
-    let above = format!("{}/{}", "a".repeat(200), "b".repeat(200));
+    let [first, second, third] =
+        ['\u{6f22}', '\u{5b57}', '\u{8a9e}'].map(|letter| letter.to_string().repeat(80));
     let paths: Vec<String> = (0..10)
-        .map(|digit| format!("{above}/m{digit}{}.py", "c".repeat(150)))
+        .map(|digit| format!("m{digit}{first}/{second}/{third}.py"))
         .collect();
     for path in &paths {
         let file = placed(&folder, path, "").unwrap();
@@ -281,7 +282,7 @@ fn an_unread_change_of_long_paths_names_what_the_bound_lets_and_counts_the_rest(
     let line = String::from_utf8_lossy(&printed.stdout).into_owned();
     let output = formats::Output::read(&line).unwrap();
 
-    assert!(made && paths.iter().all(|path| path.len() == 557));
+    assert!(made && paths.iter().all(|path| path.len() == 727));
     assert_eq!(printed.status.code(), Some(6));
     let Outcome::Refusal { refusal, .. } = output.outcome() else {
         panic!("a result where the refusal was expected: {line}");
@@ -299,7 +300,7 @@ fn an_unread_change_of_long_paths_names_what_the_bound_lets_and_counts_the_rest(
         .take(10 - left_out)
         .map(|path| format!("{}…", path.chars().take(128).collect::<String>()))
         .collect();
-    assert!(left_out < 10, "{left_out}");
+    assert!(0 < left_out && left_out < 10, "{left_out}");
     assert_eq!(detail("files"), named.join(", "));
     assert_eq!(detail("count"), "10");
     assert!(printed.stdout.len() <= 4096, "{}", printed.stdout.len());
