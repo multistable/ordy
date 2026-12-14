@@ -7,8 +7,9 @@ use graph::{Followed, Point, Selector};
 use rules::{Declaration, Forbids, Form, Grain, Place, Rule, Subject, Universe};
 
 use crate::closure::closure;
+pub use crate::findings::{Found, Of, Says};
 use crate::places::{
-    Unmatched, candidates, children, echoed_child, matched, matched_code, names_any, units_of_match,
+    Unmatched, candidates, children, echoed_child, matched, names_any, units_of_match,
 };
 use crate::read::Declarations;
 use crate::units::{Level, Units};
@@ -23,91 +24,6 @@ pub struct Unit {
     pub path: String,
     /// Its files, by their places among the paths given, in their order.
     pub files: Vec<usize>,
-}
-
-/// What a finding of the declarations about units says (13.9 of
-/// `docs/spec/rules.md`).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Says {
-    /// A text of the key `of` names nothing on the head: the pattern, in its
-    /// canonical form.
-    MatchesNothing(Of, String),
-    /// A child of an exhaustive unit that is no layer and holds none, or a
-    /// unit of an exhaustive match on no level: its path, from the top with
-    /// `//`, or `unit:` and its name.
-    NotExhaustive(String),
-    /// Two units of one name: the unit, as `unit:` and its name.
-    SameName(String),
-    /// An entry of `publishes` with a `to` through which no file names
-    /// another: its path and its `to`, each in its canonical form.
-    Unused {
-        /// The path.
-        path: String,
-        /// The `to`.
-        to: String,
-    },
-    /// A grant whose every pair another rule forbids, in this unit: the
-    /// entry, its text in its canonical form, and that rule's id.
-    Overridden {
-        /// The entry, as written.
-        grant: Grants,
-        /// Its text in its canonical form, read from the match.
-        echoed: String,
-        /// Its `to`, in its canonical form, where it has one.
-        to: Option<String>,
-        /// The id of the rule that forbids its pairs.
-        by: String,
-    },
-}
-
-/// The key of a `[[units]]` whose text names nothing, each spelled as it
-/// takes its texts (13.9 of `docs/spec/rules.md`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Of {
-    /// `match`: a folder or a module from the top, a module without `.py`.
-    Match,
-    /// `layers`: a folder or a module inside the unit, a module without
-    /// `.py`.
-    Layer,
-    /// `levels`: a unit of the match, by its name.
-    Level,
-    /// `reads`, `publishes`, a `path` or a `to`: a selector, a module by its
-    /// file.
-    Text,
-    /// `exhaustive.except`: a child of a unit, as `layers` names it.
-    Except,
-}
-
-/// A finding of the declarations about units: what it is about, what it
-/// says, where it is declared, and the words that its declaration gives it.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Found {
-    /// Where it is declared.
-    pub place: Place,
-    /// The id of the rule that is its subject; or, where no rule is, the
-    /// table's match, each path from the top with `//` (6.9 of
-    /// `docs/spec/record.md`).
-    pub code: String,
-    /// What it says.
-    pub says: Says,
-    /// Why it matters, where the declaration says it.
-    pub why: Option<String>,
-    /// What to do, where the declaration says it.
-    pub fix: Option<String>,
-}
-
-impl Found {
-    /// Returns the finding of `units` that says `says`, of no rule: its
-    /// code is the table's match, and it has no words of its own.
-    pub(crate) fn of(units: &Units, says: Says) -> Self {
-        Self {
-            place: units.place.clone(),
-            code: matched_code(units),
-            says,
-            why: None,
-            fix: None,
-        }
-    }
 }
 
 /// An entry of a `[[units]]` that grants, as written: of its `reads`, of

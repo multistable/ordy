@@ -61,9 +61,11 @@
 mod closure;
 mod document;
 mod fault;
+mod findings;
 mod grants;
 mod keys;
 mod places;
+mod published;
 mod read;
 mod resolve;
 mod units;
