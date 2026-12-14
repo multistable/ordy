@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! What the `[[units]]` of a configuration make on a head's files, held equal to what the reference model makes of them, on drawn heads and configurations.
+
+use graph::Point;
+use model::declarations as drawn;
+use model::laws::{Random, paths as drawn_paths, units_document};
+use ordy_declarations::{Found, Level, Says, Units, read, resolve};
+use rules::Mode;
+
+use super::{declaration, table, wrong};
+
+/// The seeds of the test.
+const SEEDS: std::ops::Range<u64> = 0..2000;
+
+/// Levels, each its members and whether they may load each other.
+type Levels = Vec<(Vec<String>, bool)>;
+
+/// A `[[units]]` as both readings say it: its keys, each as a text where
+/// the two readings' types differ.
+#[derive(Debug, PartialEq, Eq)]
+struct Said {
+    /// The match, the name, the layers and the levels.
+    shape: (Vec<String>, Option<String>, Levels, Levels),
+    /// The points of layers and of levels.
+    when: (Option<&'static str>, Option<&'static str>),
+    /// The mechanisms of layers, levels, reads and publishes.
+    mechanisms: [Vec<String>; 4],
+    /// What its units read and publish, whether they are open, and what of
+    /// them needs no layer.
+    grants: (Vec<String>, Vec<String>, bool, Option<Vec<String>>),
+    /// Its mode, its words of why and fix, and its line.
+    told: (&'static str, Vec<Option<String>>, u32),
+}
+
+/// Returns the name of `point`.
+const fn point(point: Point) -> &'static str {
+    match point {
+        Point::AtImport => "at-import",
+        Point::Loaded => "loaded",
+        Point::Mentioned => "mentioned",
+    }
+}
+
+/// Returns the name of the model's `point`.
+const fn drawn_point(given: model::Point) -> &'static str {
+    match given {
+        model::Point::AtImport => "at-import",
+        model::Point::Loaded => "loaded",
+        model::Point::Mentioned => "mentioned",
+    }
+}
+
+/// Returns what the engine reads of a `[[units]]`.
+fn said(units: &Units) -> Said {
+    let level = |level: &Level| (level.members.clone(), level.open);
+    let labels = |labels: &[&str]| labels.iter().map(|label| (*label).to_owned()).collect();
+    let words = |words: &ordy_declarations::Words| {
+        [
+            &words.reads,
+            &words.publishes,
+            &words.layers,
+            &words.levels,
+            &words.exhaustive,
+        ]
+        .into_iter()
+        .cloned()
+        .collect::<Vec<_>>()
+    };
+    let mut told = words(&units.why);
+    told.extend(words(&units.fix));
+    Said {
+        shape: (
+            units.matched.clone(),
+            units.name.clone(),
+            units.layers.iter().map(level).collect(),
+            units.levels.iter().map(level).collect(),
+        ),
+        when: (units.when_layers.map(point), units.when_levels.map(point)),
+        mechanisms: [
+            labels(&units.mechanisms.layers),
+            labels(&units.mechanisms.levels),
+            labels(&units.mechanisms.reads),
+            labels(&units.mechanisms.publishes),
+        ],
+        grants: (
+            units.reads.clone(),
+            units.publishes.clone(),
+            units.open,
+            units.exhaustive.clone(),
+        ),
+        told: (
+            match units.mode {
+                Mode::Report => "report",
+                Mode::Hold => "hold",
+                Mode::HoldPossible => "hold possible",
+            },
+            told,
+            units.place.line,
+        ),
+    }
+}
+
+/// Returns what the model reads of a `[[units]]`.
+fn drawn_said(units: &drawn::Units) -> Said {
+    let level = |level: &drawn::Level| (level.members.clone(), level.open);
+    let words = |words: &drawn::Each<Option<String>>| {
+        [
+            &words.reads,
+            &words.publishes,
+            &words.layers,
+            &words.levels,
+            &words.exhaustive,
+        ]
+        .into_iter()
+        .cloned()
+        .collect::<Vec<_>>()
+    };
+    let mut told = words(&units.why);
+    told.extend(words(&units.fix));
+    let labels = &units.mechanisms;
+    Said {
+        shape: (
+            units.matched.clone(),
+            units.name.clone(),
+            units.layers.iter().map(level).collect(),
+            units.levels.iter().map(level).collect(),
+        ),
+        when: (
+            units.when_layers.map(drawn_point),
+            units.when_levels.map(drawn_point),
+        ),
+        mechanisms: [
+            labels.layers.clone(),
+            labels.levels.clone(),
+            labels.reads.clone(),
+            labels.publishes.clone(),
+        ],
+        grants: (
+            units.reads.clone(),
+            units.publishes.clone(),
+            units.open,
+            units.exhaustive.clone(),
+        ),
+        told: (
+            match units.mode {
+                drawn::Mode::Report => "report",
+                drawn::Mode::Hold => "hold",
+                drawn::Mode::HoldPossible => "hold possible",
+            },
+            told,
+            units.line,
+        ),
+    }
+}
+
+/// Returns the model's word for what a finding of the engine `says`.
+fn says(says: &Says) -> drawn::Says {
+    match says {
+        Says::MatchesNothing(pattern) => drawn::Says::MatchesNothing(pattern.clone()),
+        Says::NotExhaustive(path) => drawn::Says::NotExhaustive(path.clone()),
+        Says::SameName => drawn::Says::SameName,
+    }
+}
+
+/// Returns the finding `found` in the model's words.
+fn found(found: &Found) -> drawn::Found {
+    drawn::Found {
+        line: found.place.line,
+        code: found.code.clone(),
+        says: says(&found.says),
+    }
+}
+
+/// What a configuration of `[[units]]` declares, and what it makes on a head's files, are what the model reads and makes of them; one that the model refuses is refused at the line of the model's refusing fault, for a fault that the model finds there.
+///
+/// Scenario: over the seeds 0 to 1999, a head of `strategy::paths` and a configuration of `strategy::units_document` are drawn, and both readings are given them.
+///
+/// Expected behavior:
+/// - each is read by both, or refused by both, at one line for one fault;
+/// - each `[[units]]` read says what the model's says;
+/// - the units, with their files, the structural rules, those judged on no graph, and the findings of the declarations are the model's;
+/// - enough of each kind is drawn: refusals, rules, rules judged on no graph, and each finding.
+#[test]
+fn units_are_read_and_made_on_a_head_as_the_model_reads_and_makes_them() {
+    let (mut refused, mut rules, mut tangled) = (0, 0, 0);
+    let mut kinds = [0; 3];
+    for seed in SEEDS {
+        let mut random = Random::new(seed);
+        let paths = drawn_paths(&mut random);
+        let drawn = units_document(&mut random);
+
+        let read_here = read(&table(&drawn), "ordy.toml");
+
+        let (found_here, expected) = match (read_here, drawn::read(&drawn)) {
+            (Ok(here), Ok(expected)) => (here, expected),
+            (Err(fault), Err(faults)) => {
+                refused += 1;
+                let first = drawn::refusing(&faults).unwrap().line;
+                let told = drawn::Fault {
+                    line: fault.line,
+                    wrong: wrong(&fault.reason),
+                };
+                assert_eq!(fault.line, first, "seed {seed}: {drawn:?}, {faults:?}");
+                assert!(faults.contains(&told), "seed {seed}: {told:?}, {faults:?}");
+                continue;
+            }
+            (here, expected) => panic!("seed {seed}: {drawn:?}: {here:?}, {expected:?}"),
+        };
+        let here: Vec<Said> = found_here.units.iter().map(said).collect();
+        let by_model: Vec<Said> = expected.units.iter().map(drawn_said).collect();
+        assert_eq!(here, by_model, "seed {seed}");
+        let borrowed: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let made = resolve(&found_here, &borrowed);
+        let by_model = drawn::resolve(&expected, &paths);
+        let units: Vec<(String, String, Vec<String>)> = made
+            .units
+            .iter()
+            .map(|unit| {
+                let files = unit.files.iter().filter_map(|at| paths.get(*at).cloned());
+                (unit.name.clone(), unit.path.clone(), files.collect())
+            })
+            .collect();
+        let units_by_model: Vec<(String, String, Vec<String>)> = by_model
+            .units
+            .iter()
+            .map(|unit| (unit.name.clone(), unit.path.clone(), unit.files.clone()))
+            .collect();
+        assert_eq!(units, units_by_model, "seed {seed}: {drawn:?}");
+        let declared = |declared: &[drawn::Declaration]| -> Vec<_> {
+            declared
+                .iter()
+                .map(|one| declaration(one).unwrap())
+                .collect()
+        };
+        assert_eq!(
+            made.rules,
+            declared(&by_model.rules),
+            "seed {seed}: {drawn:?}"
+        );
+        let refused_here: Vec<_> = made.refused.iter().map(|(rule, _)| rule.clone()).collect();
+        assert_eq!(refused_here, declared(&by_model.refused), "seed {seed}");
+        let findings: std::collections::BTreeSet<drawn::Found> =
+            made.found.iter().map(found).collect();
+        assert_eq!(findings, by_model.found, "seed {seed}: {drawn:?}");
+        rules += made.rules.len();
+        tangled += made.refused.len();
+        for finding in &findings {
+            let kind = match finding.says {
+                drawn::Says::MatchesNothing(_) => 0,
+                drawn::Says::NotExhaustive(_) => 1,
+                drawn::Says::SameName => 2,
+            };
+            if let Some(count) = kinds.get_mut(kind) {
+                *count += 1;
+            }
+        }
+    }
+    assert!(refused > 200, "{refused}");
+    assert!(rules > 5000 && tangled > 100, "{rules}, {tangled}");
+    assert!(kinds.iter().all(|count| *count > 500), "{kinds:?}");
+}
+
+/// Returns what `declarations` make on a head whose files are at `paths`, with no line: its units with their files, its rules and those judged on no graph, each in the order of its text, and its findings.
+fn made_unlined(
+    declarations: &ordy_declarations::Declarations,
+    paths: &[&str],
+) -> Vec<Vec<String>> {
+    let made = resolve(declarations, paths);
+    let unlined = |rule: &rules::Declaration| {
+        let mut rule = rule.clone();
+        rule.place = None;
+        format!("{rule:?}")
+    };
+    let mut parts: Vec<Vec<String>> = vec![
+        made.units.iter().map(|unit| format!("{unit:?}")).collect(),
+        made.rules.iter().map(unlined).collect(),
+        made.refused.iter().map(|(rule, _)| unlined(rule)).collect(),
+        made.found
+            .iter()
+            .map(|found| format!("{} {:?}", found.code, found.says))
+            .collect(),
+    ];
+    for part in &mut parts {
+        part.sort();
+        part.dedup();
+    }
+    parts
+}
+
+/// The units, the rules and the findings that a configuration's `[[units]]` make do not depend on the order in which it writes them (13.11 of `docs/spec/rules.md`).
+///
+/// Scenario: over the seeds 0 to 1999, a head of `strategy::paths` and a configuration of `strategy::units_document` are drawn, and the configuration is read again with its `[[units]]` in another order, each on the line of its new place.
+///
+/// Expected behavior:
+/// - each is read, or refused, as the other is;
+/// - read, both make the same units with the same files, the same rules, the same rules judged on no graph and the same findings, but for their lines.
+#[test]
+fn what_units_make_does_not_depend_on_the_order_of_their_declarations() {
+    let mut moved = 0;
+    for seed in SEEDS {
+        let mut random = Random::new(seed);
+        let paths = drawn_paths(&mut random);
+        let drawn = units_document(&mut random);
+        let mut shuffled = drawn.clone();
+        for entry in &mut shuffled.entries {
+            if let drawn::Value::List(items) = &mut entry.value {
+                random.shuffle(items);
+            }
+        }
+        let shuffled = model::laws::lined(&shuffled);
+        let borrowed: Vec<&str> = paths.iter().map(String::as_str).collect();
+
+        let (first, again) = (
+            read(&table(&drawn), "ordy.toml"),
+            read(&table(&shuffled), "ordy.toml"),
+        );
+
+        let (Ok(first), Ok(again)) = (first.as_ref(), again.as_ref()) else {
+            assert_eq!(first.is_ok(), again.is_ok(), "seed {seed}: {drawn:?}");
+            continue;
+        };
+        moved += usize::from(drawn != shuffled);
+        assert_eq!(
+            made_unlined(first, &borrowed),
+            made_unlined(again, &borrowed),
+            "seed {seed}: {drawn:?}"
+        );
+    }
+    assert!(moved > 500, "{moved}");
+}

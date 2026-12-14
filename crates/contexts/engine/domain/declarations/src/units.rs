@@ -321,9 +321,17 @@ fn words(faults: &mut Faults, at: At<'_>, name: &str, keyed: Keyed) -> Words {
     }
 }
 
+/// Returns the folder of the shallowest unit that `home`, a path or a glob
+/// of a match, may name: each part that holds `*` one part, and `**` none.
+fn shallowest(home: &str) -> String {
+    let parts = home.split('/').filter(|part| *part != "**");
+    let parts = parts.map(|part| if part.contains('*') { "unit" } else { part });
+    parts.collect::<Vec<_>>().join("/")
+}
+
 /// Returns the texts that `key` holds, each a set read from a unit of the
 /// match whose paths are `homes`: a text or an array of texts, each of
-/// which writes a selector from each home.
+/// which writes a selector from the shallowest unit of each home.
 fn read_from(faults: &mut Faults, key: &Key<'_>, homes: &[String]) -> Vec<String> {
     let Some(texts) = faults.paths(key) else {
         return Vec::new();
@@ -332,7 +340,7 @@ fn read_from(faults: &mut Faults, key: &Key<'_>, homes: &[String]) -> Vec<String
     for (line, text) in texts {
         let refused = homes
             .iter()
-            .find_map(|home| Selector::read(text, home).err());
+            .find_map(|home| Selector::read(text, &shallowest(home)).err());
         match refused {
             Some(refusal) => {
                 let reason = Reason::Selector {

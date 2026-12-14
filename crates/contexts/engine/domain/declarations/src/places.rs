@@ -23,13 +23,9 @@ pub(crate) fn candidates(paths: &[&str]) -> BTreeMap<String, Vec<usize>> {
         let module = path
             .strip_suffix(".py")
             .or_else(|| path.strip_suffix(".pyi"));
-        if let Some(module) =
-            module.filter(|module| !module.ends_with("__init__") || module.contains('.'))
+        if let Some(module) = module.filter(|module| module.rsplit('/').next() != Some("__init__"))
         {
-            let last = module.rsplit('/').next().unwrap_or(module);
-            if last != "__init__" {
-                places.entry(module.to_owned()).or_default().push(place);
-            }
+            places.entry(module.to_owned()).or_default().push(place);
         }
     }
     for files in places.values_mut() {

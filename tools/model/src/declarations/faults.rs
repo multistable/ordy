@@ -71,7 +71,7 @@ const RESERVED: [&str; 4] = ["reads", "publishes", "layers", "levels"];
 /// Returns every fault of `document`, a configuration's top.
 pub(super) fn faults(document: &Table) -> BTreeSet<Fault> {
     let mut tables = vec![(TOP, document)];
-    for name in ["forbid", "acyclic"] {
+    for name in ["forbid", "acyclic", "units"] {
         tables.extend(document.tables(name).into_iter().map(|rule| (name, rule)));
     }
     let mut found: BTreeSet<Fault> = tables
@@ -79,6 +79,8 @@ pub(super) fn faults(document: &Table) -> BTreeSet<Fault> {
         .flat_map(|(name, table)| of_table(name, table))
         .collect();
     found.extend(same_ids(&tables));
+    let units = document.tables("units").into_iter();
+    found.extend(units.flat_map(super::units::faults));
     found
 }
 
@@ -111,19 +113,31 @@ fn of_table(name: &str, table: &Table) -> Vec<Fault> {
     found
 }
 
-/// Returns the faults of the value of `entry`, whose key `holds` so.
+/// Returns the faults of the value of `entry`, whose key `holds` so, and of
+/// a table that it holds.
 fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
     let at = |wrong| Fault {
         line: entry.line,
         wrong,
     };
+    let mut found: Vec<Fault> = Vec::new();
     let wrong = match (holds, &entry.value) {
         (Holds::Elsewhere, _) => return Vec::new(),
+        (Holds::Table(name), Value::Table(table)) => {
+            found.extend(of_table(name, table));
+            None
+        }
+        (Holds::Exhaustive, Value::Table(table)) => {
+            found.extend(of_table("units.exhaustive", table));
+            None
+        }
         (Holds::Version, Value::Whole(0))
-        | (Holds::Flag, Value::Boolean(_))
+        | (Holds::Flag | Holds::Exhaustive, Value::Boolean(_))
         | (Holds::EachOf(_, true), Value::List(_)) => None,
         (Holds::Version, Value::Whole(_)) => Some(Wrong::Version),
-        (Holds::Words | Holds::Set | Holds::Universe, Value::Text(text)) if text.is_empty() => {
+        (Holds::Words | Holds::Set | Holds::Universe | Holds::Paths, Value::Text(text))
+            if text.is_empty() =>
+        {
             Some(Wrong::Empty)
         }
         (Holds::Id, Value::Text(text)) => of_id(text),
@@ -131,15 +145,20 @@ fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
             (!takes.contains(&text.as_str())).then_some(Wrong::Unknown)
         }
         (Holds::Set | Holds::Universe, Value::Text(text)) => of_set(text),
-        (Holds::EachOf(_, false) | Holds::Set | Holds::Universe, Value::List(items))
-            if items.is_empty() =>
-        {
-            Some(Wrong::Empty)
-        }
-        (Holds::Words, Value::Text(_))
-        | (Holds::EachOf(..) | Holds::Set | Holds::Universe | Holds::Tables, Value::List(_)) => {
-            None
-        }
+        (
+            Holds::EachOf(_, false) | Holds::Set | Holds::Universe | Holds::Paths | Holds::Levels,
+            Value::List(items),
+        ) if items.is_empty() => Some(Wrong::Empty),
+        (Holds::Words | Holds::Paths, Value::Text(_))
+        | (
+            Holds::EachOf(..)
+            | Holds::Set
+            | Holds::Universe
+            | Holds::Tables
+            | Holds::Paths
+            | Holds::Levels,
+            Value::List(_),
+        ) => None,
         (
             Holds::Version
             | Holds::Flag
@@ -149,19 +168,45 @@ fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
             | Holds::EachOf(..)
             | Holds::Set
             | Holds::Universe
-            | Holds::Tables,
+            | Holds::Tables
+            | Holds::Paths
+            | Holds::Table(_)
+            | Holds::Levels
+            | Holds::Exhaustive,
             _,
         ) => Some(Wrong::Shape),
     };
-    let mut found: Vec<Fault> = wrong.map(at).into_iter().collect();
-    if let Value::List(items) = &entry.value {
-        let items = items.iter().filter_map(|(line, item)| {
-            of_item(item, holds).map(|wrong| Fault { line: *line, wrong })
-        });
-        found.extend(items);
-    }
+    found.extend(wrong.map(at));
+    found.extend(of_items(&entry.value, holds));
     if found.is_empty() && holds == Holds::Universe && universe(&entry.value).is_none() {
         found.push(at(Wrong::Universe));
+    }
+    found
+}
+
+/// Returns the faults of the items of `value`, the value of a key that
+/// `holds` so, where it is a list: of each item, and of each level's table
+/// or peers.
+fn of_items(value: &Value, holds: Holds) -> Vec<Fault> {
+    let Value::List(items) = value else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for (line, item) in items {
+        found.extend(of_item(item, holds).map(|wrong| Fault { line: *line, wrong }));
+        match (holds, item) {
+            (Holds::Levels, Value::Table(level)) => found.extend(of_table("units.level", level)),
+            (Holds::Levels, Value::List(peers)) => {
+                let shaped = peers
+                    .iter()
+                    .filter(|(_, peer)| !matches!(peer, Value::Text(_)));
+                found.extend(shaped.map(|(line, _)| Fault {
+                    line: *line,
+                    wrong: Wrong::Shape,
+                }));
+            }
+            _ => {}
+        }
     }
     found
 }
@@ -174,17 +219,29 @@ fn of_item(item: &Value, holds: Holds) -> Option<Wrong> {
             (!takes.contains(&text.as_str())).then_some(Wrong::Unknown)
         }
         (Holds::Set | Holds::Universe, Value::Text(text)) => of_set(text),
+        (Holds::Paths, Value::Text(text)) => text.is_empty().then_some(Wrong::Empty),
         (Holds::Tables, Value::Table(_))
+        | (Holds::Levels, Value::Text(_) | Value::Table(_) | Value::List(_))
         | (
             Holds::Version
             | Holds::Flag
             | Holds::Words
             | Holds::Id
             | Holds::OneOf(_)
-            | Holds::Elsewhere,
+            | Holds::Elsewhere
+            | Holds::Table(_)
+            | Holds::Exhaustive,
             _,
         ) => None,
-        (Holds::EachOf(..) | Holds::Set | Holds::Universe | Holds::Tables, _) => Some(Wrong::Shape),
+        (
+            Holds::EachOf(..)
+            | Holds::Set
+            | Holds::Universe
+            | Holds::Tables
+            | Holds::Paths
+            | Holds::Levels,
+            _,
+        ) => Some(Wrong::Shape),
     }
 }
 

@@ -10,6 +10,7 @@ use crate::selector::Selector;
 use super::document::Table;
 use super::faults::{Fault, faults, set, universe};
 use super::keys::DEFAULTS;
+use super::units::Units;
 
 /// What a rule does with its new breaches (12.6 of the rules page).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -44,6 +45,8 @@ pub struct Declarations {
     pub declined: BTreeSet<String>,
     /// Its rules, in the order of their lines.
     pub rules: Vec<Declaration>,
+    /// What it declares of units, in the order of their lines.
+    pub units: Vec<Units>,
 }
 
 /// Returns what `document`, a configuration's top, declares.
@@ -68,6 +71,11 @@ pub fn read(document: &Table) -> Result<Declarations, BTreeSet<Fault>> {
             .map(str::to_owned)
             .collect(),
         rules,
+        units: document
+            .tables("units")
+            .into_iter()
+            .map(super::units::units)
+            .collect(),
     })
 }
 

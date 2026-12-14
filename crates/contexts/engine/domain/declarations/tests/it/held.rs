@@ -10,11 +10,13 @@ use rules::{
     Declaration, Forbids, Form, Grain, Mode, Named, Place, Rule, Subject, Universe, defaults,
 };
 
+mod units;
+
 /// The seeds of each test here.
 const SEEDS: std::ops::Range<u64> = 0..2000;
 
 /// Returns the table of the model's `table`.
-fn table(given: &drawn::Table) -> Table {
+pub(super) fn table(given: &drawn::Table) -> Table {
     Table {
         line: given.line,
         entries: given
@@ -68,7 +70,7 @@ fn plain(plain: &given::Plain) -> model::Selector {
 }
 
 /// Returns the rule that the model's `declared` declares in `ordy.toml`; none where it is of a form, or holds a set, that no configuration declares.
-fn declaration(declared: &drawn::Declaration) -> Option<Declaration> {
+pub(super) fn declaration(declared: &drawn::Declaration) -> Option<Declaration> {
     let files = |subject: &given::Subject| {
         Some(Subject {
             set: selector(&subject.set)?,
@@ -144,7 +146,7 @@ fn declaration(declared: &drawn::Declaration) -> Option<Declaration> {
 }
 
 /// Returns the model's word for `reason`.
-const fn wrong(reason: &Reason) -> drawn::Wrong {
+pub(super) const fn wrong(reason: &Reason) -> drawn::Wrong {
     match reason {
         Reason::UnknownKey { .. } => drawn::Wrong::UnknownKey,
         Reason::Shape { .. } => drawn::Wrong::Shape,
