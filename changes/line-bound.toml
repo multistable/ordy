@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["registry.v1", "ordy check", "ordy impact", "ordy why"]
+text = "A refusal's line now holds at most 4,096 bytes as it is written, a `\\u` escape counted as six bytes, whatever its texts hold, where texts of many escapes, a group that `[impact]`'s `decline` names, or long paths of an unread change could pass it. Where it would hold more, the texts of `args` are cut further; then each text of the details that the caller, the tree or the system gave, each path of `unread_change` among them, now cut at 128 characters, each text that a detail's words quote, and the words of `command` where they name no command, as in `unknown_command`; then `unread_change` names fewer files, the new key `details.truncated` saying whether it names fewer than `count`; then the next actions, each whole, from the last. The program's own words stay whole."
