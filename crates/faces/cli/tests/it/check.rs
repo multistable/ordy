@@ -11,8 +11,8 @@ use run::judged::{
     Unresolved, Verdict as Judging,
 };
 use run::{
-    Checked, Cycle, Files, Hop, HopWord, InMemory, Profile, Root, Roots, Source, Sure, Unanswered,
-    Unchecked, Unread,
+    Because, Checked, Cycle, Files, Hop, HopWord, InMemory, Profile, Root, Roots, Source, Sure,
+    Unanswered, Unchecked, Unread,
 };
 
 /// The page of the check, whose two example lines are goldens.
@@ -324,7 +324,7 @@ pub(crate) fn unreadable() -> Vec<(Asked, Unjudged)> {
             Unjudged::InvalidConfiguration {
                 file: "ordy.toml".to_owned(),
                 line: Some(1),
-                why: "invalid table header".into(),
+                why: Because::words("invalid table header"),
             },
         ),
         (

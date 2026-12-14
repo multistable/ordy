@@ -10,6 +10,7 @@ use ports::{Tool, Value};
 
 use spelling::distance;
 
+use crate::Because;
 use crate::check::Unjudged;
 use crate::question::strict;
 
@@ -189,7 +190,7 @@ impl Reading<'_> {
         Unjudged::InvalidConfiguration {
             file: self.file.to_owned(),
             line: None,
-            why: Why::words(format!("`{key}` ")).and(why.into()),
+            why: Because::of(Why::words(format!("`{key}` ")).and(why.into())),
         }
     }
 

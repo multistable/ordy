@@ -299,7 +299,7 @@ pub enum Unimpacted {
         at: usize,
         /// Why, the words of the text that it quotes cut and its own words
         /// whole.
-        why: declarations::Why,
+        why: crate::Because,
     },
     /// The configuration, or the policy that it holds, is refused, as
     /// [`Unjudged`] says.

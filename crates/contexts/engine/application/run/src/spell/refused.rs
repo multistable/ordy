@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A question refused: the refusal in the published language, and the folder that a next action may name.
 
-use declarations::Why;
 use formats::{Quoting, Refusal, echo};
 
+use crate::Because;
 use crate::check::Unjudged;
 use crate::compatible::Unchecked;
 use crate::engine::Unanswered;
@@ -20,7 +20,7 @@ pub(crate) const BASE: &str = "--base";
 const SHOWN_FILES: usize = 10;
 
 /// Returns `why` as a refusal's detail carries it, written again with fewer characters of each text that it quotes at each step that a line gives way.
-pub(crate) fn quoting(why: &Why) -> Quoting {
+pub(crate) fn quoting(why: &Because) -> Quoting {
     Quoting::new(|most| why.written(most))
 }
 

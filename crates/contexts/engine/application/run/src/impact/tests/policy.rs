@@ -9,6 +9,7 @@ use ports::{MemoryProjects, MemoryRevisions, Tool, Value};
 
 use super::recorded::{Given, HOUR, recording};
 use super::{SHOP, owed, these, with};
+use crate::Because;
 use crate::check::Unjudged;
 use crate::check::tests::{FOLDER, commit, engine, history};
 use crate::engine::{Asked, Engine};
@@ -306,7 +307,7 @@ fn the_policy_s_keys_are_closed_and_each_entry_says_why() {
         Unimpacted::Configuration(Unjudged::InvalidConfiguration {
             file: "ordy.toml".to_owned(),
             line: None,
-            why: why.into(),
+            why: Because::words(why),
         })
     };
 
@@ -344,7 +345,7 @@ fn the_policy_s_keys_are_closed_and_each_entry_says_why() {
         Unimpacted::Configuration(Unjudged::InvalidConfiguration {
             file: "ordy.toml".to_owned(),
             line: None,
-            why: quoting,
+            why: Because::of(quoting),
         })
     );
 }

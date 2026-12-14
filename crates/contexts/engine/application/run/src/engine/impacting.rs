@@ -13,6 +13,7 @@ use ports::{
 
 use super::asked::Asked;
 use super::building::{Building, through};
+use crate::Because;
 use crate::check::{self, Unjudged};
 use crate::impact::{self, Asking, Given, Impacted, Unimpacted, Unrecorded};
 use crate::question::Unanswered;
@@ -123,7 +124,7 @@ where
             return Err(Unimpacted::Configuration(Unjudged::InvalidConfiguration {
                 file: file.clone(),
                 line: None,
-                why: why.into(),
+                why: Because::of(why),
             }));
         }
         let bases: Vec<impact::Against<'_, '_>> = snapshots

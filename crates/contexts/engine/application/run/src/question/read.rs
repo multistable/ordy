@@ -4,6 +4,7 @@
 use graph::{Certainty, Followed, Graph, Head, Point, Selector, Signs};
 
 use super::asked::{Part, Question, Unasked};
+use crate::Because;
 
 /// The point of a question that gives none.
 const MENTIONED: &str = "mentioned";
@@ -73,7 +74,7 @@ fn selector(
     let read = Selector::read(text, home).map_err(|refusal| Unasked::NoSelector {
         part,
         at: refusal.at,
-        why: declarations::Why::selector(refusal.reason),
+        why: Because::of(declarations::Why::selector(refusal.reason)),
     })?;
     let followed = Followed::up_to(Point::Mentioned);
     match read.set(empty, strict(&followed), None) {
@@ -81,7 +82,7 @@ fn selector(
         Err(unbound) => Err(Unasked::NoSelector {
             part,
             at: 0,
-            why: unbound.to_string().into(),
+            why: Because::words(unbound.to_string()),
         }),
     }
 }

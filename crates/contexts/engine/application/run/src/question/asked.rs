@@ -60,7 +60,7 @@ pub enum Unasked {
         at: usize,
         /// Why, as the reading says it, the words of the text that it
         /// quotes cut and its own words whole.
-        why: declarations::Why,
+        why: crate::Because,
     },
     /// A name of a set of the question, a path, a glob, a unit or an
     /// external package, names no file and no external package of the

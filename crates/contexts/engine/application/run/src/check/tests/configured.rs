@@ -5,6 +5,7 @@ use declarations::{Entry, Table, Value};
 use ports::{MemoryProjects, NoDocument, Revision, TreePath};
 
 use super::{Checking, FOLDER, engine, engine_of, history, judged, tree};
+use crate::Because;
 use crate::check::{Configured, Judged, Unjudged};
 
 /// A package of one file, beside which each test sets its configuration.
@@ -109,7 +110,7 @@ fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
             "[",
             Err(NoDocument {
                 line: 1,
-                why: "expected a table".into(),
+                why: "expected a table".to_owned(),
             }),
         ),
     );
@@ -149,7 +150,7 @@ fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
         Err(Unjudged::InvalidConfiguration {
             file: "ordy.toml".to_owned(),
             line: Some(1),
-            why: "expected a table".into(),
+            why: Because::words("expected a table"),
         })
     );
     assert_eq!(
@@ -244,7 +245,7 @@ fn a_policy_that_names_no_test_refuses_the_check() {
         Err(Unjudged::InvalidConfiguration {
             file: "ordy.toml".to_owned(),
             line: None,
-            why: why.into(),
+            why: Because::words(why),
         })
     };
     assert_eq!(
@@ -328,7 +329,7 @@ fn a_configuration_that_is_a_link_left_out_or_a_folder_refuses_the_check() {
         Err(Unjudged::InvalidConfiguration {
             file: file.to_owned(),
             line: None,
-            why: why.into(),
+            why: Because::words(why),
         })
     };
     assert_eq!(

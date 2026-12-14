@@ -4,6 +4,7 @@
 use formats::{Code, Reason};
 
 use super::AT;
+use crate::Because;
 use crate::engine::{Asked, InMemory, Unanswered};
 use crate::question::{
     Chain, Counted, Found, Hop, HopWord, Members, Part, Question, Sure, Unasked, Witness,
@@ -132,7 +133,7 @@ fn each_refusal_of_a_question_names_the_part_as_its_template_writes_it() {
             Err(Unasked::NoSelector {
                 part: Part::To,
                 at: 4,
-                why: "A `)` is missing.".into(),
+                why: Because::words("A `)` is missing."),
             }),
         )
         .with_reach(".", asking("a.py"), Err(nothing(Part::Avoiding, &[])))

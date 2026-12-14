@@ -220,7 +220,7 @@ pub enum Unjudged {
         /// the fault is the file's own, as a link's.
         line: Option<u32>,
         /// Why, in the reader's words, which quote the file's texts.
-        why: declarations::Why,
+        why: crate::Because,
     },
     /// The configuration holds a key that its table does not.
     UnknownKey {

@@ -8,6 +8,7 @@ use impact::{Change, Selection};
 
 use super::answer::{Sought, Unimpacted};
 use super::joined::link;
+use crate::Because;
 use crate::question::nearest;
 
 /// Why a selector that names more than one path, or a package, is no test.
@@ -24,12 +25,12 @@ const NOT_ONE: &str =
 pub(crate) fn path(text: &str) -> Result<Selector, Unimpacted> {
     let read = Selector::read(text, "").map_err(|refusal| Unimpacted::NoPath {
         at: refusal.at,
-        why: declarations::Why::selector(refusal.reason),
+        why: Because::of(declarations::Why::selector(refusal.reason)),
     })?;
     if read.path().is_none() {
         return Err(Unimpacted::NoPath {
             at: 0,
-            why: NOT_ONE.into(),
+            why: Because::words(NOT_ONE),
         });
     }
     Ok(read)

@@ -11,8 +11,8 @@ use std::path::PathBuf;
 use formats::{CHAIN_SCHEMA, SET_SCHEMA};
 use ordy_cli::{Form, Stream, answer};
 use run::{
-    Chain, Counted, Found, Given, Hop, HopWord, InMemory, Members, Part, Posed, Question, Sure,
-    Unasked, Witness,
+    Because, Chain, Counted, Found, Given, Hop, HopWord, InMemory, Members, Part, Posed, Question,
+    Sure, Unasked, Witness,
 };
 use serde_json::Value;
 
@@ -171,7 +171,7 @@ fn kept(part: Part) -> Unasked {
     Unasked::NoSelector {
         part,
         at: 0,
-        why: "the prefix `tag:` is kept for a later version".into(),
+        why: Because::words("the prefix `tag:` is kept for a later version"),
     }
 }
 

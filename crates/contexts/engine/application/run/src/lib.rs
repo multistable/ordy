@@ -45,6 +45,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod because;
 mod build;
 mod check;
 mod compatible;
@@ -57,6 +58,7 @@ mod question;
 mod resolve;
 mod spell;
 
+pub use because::Because;
 pub use build::Threads;
 /// The compatible reading's own words, which a check's report is given in.
 pub use compat;
