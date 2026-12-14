@@ -124,15 +124,28 @@ fn a_test_that_is_no_path_or_no_test_is_refused() {
     }
 }
 
-/// A test that writes no path is refused before the folder is opened, and a path at which no test stands after every refusal of the folder and the revisions.
+/// A test that writes no path is refused before the folder is opened, and a path at which no test stands, or a test that the suite leaves out, after every refusal of the folder and the revisions.
 ///
-/// Scenario: a folder that is not there is asked about `tag:core` and about `tests/test_nope.py`; and the folder there, against the base `nope`, about `tests/test_nope.py`.
+/// Scenario: a folder that is not there is asked about `tag:core` and about `tests/test_nope.py`; and the folder there, against the base `nope`, about `tests/test_nope.py`. Then, where the policy's suite is `tests/test_orders.py` alone, a folder that is not there, and the folder there against the base `nope`, are asked about `tests/test_alone.py`, which the suite leaves out.
 ///
 /// Expected behavior:
 /// - the first is refused as no path, the second as no such folder, and the third as no such revision;
-/// - with a base that stands, the third is refused as no test.
+/// - with a base that stands, the third is refused as no test;
+/// - the test outside the suite is refused as no such folder, then as no such revision, and with a base that stands as outside the suite.
 #[test]
 fn a_test_s_words_are_refused_first_and_a_test_not_there_last() {
+    let policy = table(&[("suite", text("//tests/test_orders.py"))]);
+    let base = with(&SHOP, "ordy.toml", OWN);
+    let suited = with(&base, "shop/rates.py", "RATE = 2\n");
+    let suited = engine(
+        &suited,
+        history(&base, &suited),
+        projects(&[(OWN, &policy)]),
+    );
+    let outside = |folder: &str, base: Option<&str>| {
+        let asking = Asking::of(base, Some("tests/test_alone.py"));
+        suited.impact(&Asked::at(folder), &asking).unwrap_err()
+    };
     let head = with(&SHOP, "shop/rates.py", "RATE = 2\n");
     let engine = engine(&head, history(&SHOP, &head), MemoryProjects::new());
     let ask = |folder: &str, base: Option<&str>, test: &str| {
@@ -145,6 +158,11 @@ fn a_test_s_words_are_refused_first_and_a_test_not_there_last() {
     let absent = ask("nope", None, nope);
     let unbased = ask(FOLDER, Some("nope"), nope);
     let untested = ask(FOLDER, None, nope);
+    let outside = [
+        outside("nope", None),
+        outside(FOLDER, Some("nope")),
+        outside(FOLDER, None),
+    ];
 
     assert!(matches!(worded, Unimpacted::NoPath { .. }), "{worded:?}");
     for (refused, missing) in [(absent, "NoSuchFolder"), (unbased, "NoSuchRevision")] {
@@ -159,6 +177,20 @@ fn a_test_s_words_are_refused_first_and_a_test_not_there_last() {
     assert!(
         matches!(untested, Unimpacted::NoTest { .. }),
         "{untested:?}"
+    );
+    let [absent, unbased, left_out] = outside;
+    for (refused, missing) in [(absent, "NoSuchFolder"), (unbased, "NoSuchRevision")] {
+        let Unimpacted::Unresolved(Unresolved::Unanswered { unanswered, .. }) = &refused else {
+            panic!("{refused:?}");
+        };
+        assert!(
+            format!("{unanswered:?}").starts_with(missing),
+            "{refused:?}"
+        );
+    }
+    assert!(
+        matches!(left_out, Unimpacted::OutsideSuite { .. }),
+        "{left_out:?}"
     );
 }
 
