@@ -71,7 +71,7 @@ pub(crate) fn matched(
             found.push(Found {
                 place: units.place.clone(),
                 code: units.name.clone().unwrap_or_else(|| glob.clone()),
-                says: Says::MatchesNothing(glob.clone()),
+                says: Says::MatchesNothing(Selector::written_path(glob)),
             });
         }
     }
@@ -181,21 +181,66 @@ impl Unmatched<'_> {
                     Selector::read(text, path).is_ok_and(|set| names_any(&set, places, paths))
                 });
                 if !any_file {
-                    found.push(at(code.clone(), text.clone()));
+                    found.push(at(code.clone(), echoed(text, &units.matched)));
                 }
             }
             for layer in units.layers.iter().flat_map(|level| &level.members) {
                 if !self.held.contains(layer) {
-                    found.push(at(code.clone(), layer.clone()));
+                    found.push(at(code.clone(), echoed(layer, &units.matched)));
                 }
             }
         }
         for member in units.levels.iter().flat_map(|level| &level.members) {
             if !self.names.contains(member) {
-                found.push(at(member.clone(), format!("unit:{member}")));
+                found.push(at(member.clone(), Selector::written_unit(member)));
             }
         }
         found
+    }
+}
+
+/// A part of a match's path that stands in for a part with a `*` while a
+/// text is read from that path, so that `..` may climb above it.
+const STANDS: char = '\u{e000}';
+
+/// Returns `text`, a set read from the folder of each unit of a match whose
+/// paths are `homes`, as a finding echoes it: in its canonical form from
+/// the top, read from each path, each part with a `*` standing for one part
+/// of its own; the forms that the paths give, each once, joined by `, `
+/// (2.4 of `docs/spec/record.md`). So `api` of `shop/*` is `//shop/*/api`,
+/// and `../kernel` is `//shop/kernel`.
+pub(crate) fn echoed(text: &str, homes: &[String]) -> String {
+    let mut echoes: Vec<String> = Vec::new();
+    for home in homes {
+        let parts: Vec<&str> = home.split('/').collect();
+        let stand = |at: usize| format!("{STANDS}{at}{STANDS}");
+        let held: Vec<String> = parts
+            .iter()
+            .enumerate()
+            .map(|(at, part)| {
+                if part.contains('*') {
+                    stand(at)
+                } else {
+                    (*part).to_owned()
+                }
+            })
+            .collect();
+        let Ok(set) = Selector::read(text, &held.join("/")) else {
+            continue;
+        };
+        let mut written = set.to_string();
+        for (at, part) in parts.iter().enumerate() {
+            written = written.replace(&stand(at), part);
+        }
+        let written = Selector::read(&written, "").map_or(written, |set| set.to_string());
+        if !echoes.contains(&written) {
+            echoes.push(written);
+        }
+    }
+    if echoes.is_empty() {
+        text.to_owned()
+    } else {
+        echoes.join(", ")
     }
 }
 

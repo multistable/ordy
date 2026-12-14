@@ -4,6 +4,8 @@
 use ordy_declarations::{Entry, Found, Says, Table, Value, read, resolve};
 use rules::Form;
 
+mod published;
+
 /// Returns the text `text` as a value.
 fn text(text: &str) -> Value {
     Value::Text(text.to_owned())
@@ -167,9 +169,9 @@ fn names_layers_and_exhaustive_units_are_found_wrong_where_they_are() {
         .iter()
         .map(|Found { place, code, says }| (place.line, code.as_str(), says))
         .collect();
-    let not_exhaustive = Says::NotExhaustive("shop/billing/extra".to_owned());
-    let jobs = Says::MatchesNothing("jobs".to_owned());
-    let api = Says::NotExhaustive("shop/sales/api".to_owned());
+    let not_exhaustive = Says::NotExhaustive("//shop/billing/extra".to_owned());
+    let jobs = Says::MatchesNothing("//shop/*/jobs".to_owned());
+    let api = Says::NotExhaustive("//shop/sales/api".to_owned());
     assert_eq!(
         found,
         [
@@ -187,6 +189,56 @@ fn names_layers_and_exhaustive_units_are_found_wrong_where_they_are() {
         .collect();
     assert_eq!(refused, ["team-sales/publishes", "team-sales/reads"]);
     assert!(made.units.iter().all(|unit| unit.name != "team-sales"));
+}
+
+/// What a finding of a `[[units]]` echoes is written in its canonical form, from the top with `//`: a match as it is, a text read from each unit's folder from the match's path, each part with a `*` standing for one part, and a level's name as a unit (2.4 of `docs/spec/record.md`).
+///
+/// Scenario: on the head of `PATHS`, `shop/*` has the layer `jobs`, reads `../kernel` and `ghost`, and stands on the levels `sales` and `ghost`; a second `[[units]]` matches `nowhere/*`, written from the top with `//`.
+///
+/// Expected behavior:
+/// - in the order of their places, the level `unit:ghost`, the reads `//shop/*/ghost`, the layer `//shop/*/jobs`, the reads `//shop/kernel`, which climbs above the part that `*` stands for, and the match that names nothing, `//nowhere/*`.
+#[test]
+fn what_a_units_finding_echoes_is_written_from_the_top() {
+    let shop = table(
+        2,
+        &[
+            ("match", text("shop/*")),
+            ("layers", texts(4, &["jobs"])),
+            ("reads", texts(5, &["../kernel", "ghost"])),
+            ("levels", texts(6, &["sales", "ghost"])),
+        ],
+    );
+    let nowhere = table(
+        9,
+        &[
+            ("match", text("//nowhere/*")),
+            ("open", Value::Boolean(true)),
+        ],
+    );
+    let declarations = read(&top(vec![shop, nowhere]), "ordy.toml").unwrap();
+
+    let made = resolve(&declarations, &PATHS);
+
+    let echoed: Vec<&str> = made
+        .found
+        .iter()
+        .filter_map(|found| match &found.says {
+            Says::MatchesNothing(pattern) => Some(pattern.as_str()),
+            Says::NotExhaustive(_) | Says::SameName | Says::Unused(_) | Says::Overridden { .. } => {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(
+        echoed,
+        [
+            "unit:ghost",
+            "//shop/*/ghost",
+            "//shop/*/jobs",
+            "//shop/kernel",
+            "//nowhere/*",
+        ]
+    );
 }
 
 /// Peers written as an array may not load each other, peers in a table's `open` may; and an exhaustive unit's child named by its `except` needs no layer.
@@ -274,7 +326,7 @@ fn peers_in_an_array_are_forbidden_each_other_and_an_excepted_child_needs_no_lay
         .collect();
     assert_eq!(
         found,
-        [("app", &Says::NotExhaustive("app/extra".to_owned()))]
+        [("app", &Says::NotExhaustive("//app/extra".to_owned()))]
     );
 }
 
@@ -358,104 +410,6 @@ fn a_units_table_at_fault_is_refused_at_its_line() {
             "Line 4: `../kernel` is no path inside its unit. Write a path from the unit's folder, with no `//`, `..` or `*`.",
             "Line 5: No key of a unit's `when` is `units[1].when.layer`. The nearest is `units[1].when.layers`.",
             "Line 4: `units[1].reads` holds `../../..`, which is refused at its byte 0: a path climbs above the codebase's top. Write a path of the codebase, from its top with `//`.",
-        ]
-    );
-}
-
-/// An entry of `publishes` that is a table of `path` and `to` is read as a grant of its path to its `to` alone, and one whose `to` names a file, or lacks, is refused at its line.
-///
-/// Scenario: `shop/*` publishes `domain` to `../billing`, on the head of `PATHS`; then one entry's `to` is `../util.py`, a set of no units, or missing, and another entry holds a key that it does not hold.
-///
-/// Expected behavior:
-/// - read, `sales/publishes` grants the files of `sales/domain` to those of `billing`, and the entry's grants are, for `billing` and `sales`, which hold a `domain`, its `to`'s source files outside the unit to its `path`; `util` holds none, and has none;
-/// - a `to` of a module's file, and a `to` of `kind:source`, are refused at the line of the `to`, with what to write;
-/// - an entry without `to` is refused for it, and a key that it does not hold by its path, with the nearest.
-#[test]
-fn an_entry_of_publishes_with_a_to_is_a_grant_and_a_to_of_a_file_is_refused() {
-    let entry = |to: Option<Value>, line: u32| {
-        let mut keys = vec![("path", text("domain"))];
-        keys.extend(to.map(|to| ("to", to)));
-        Value::Table(table(line, &keys))
-    };
-    let units = |value: Value| {
-        top(vec![table(
-            2,
-            &[
-                ("match", text("shop/*")),
-                ("publishes", Value::List(vec![(4, value)])),
-            ],
-        )])
-    };
-
-    let declarations = read(
-        &units(entry(Some(texts(6, &["../billing"])), 4)),
-        "ordy.toml",
-    )
-    .unwrap();
-    let made = resolve(&declarations, &PATHS);
-    let refused = |value: Value| {
-        read(&units(value), "ordy.toml").map_or_else(|fault| fault.to_string(), |_| String::new())
-    };
-    let faults = [
-        refused(entry(Some(text("../util.py")), 4)),
-        refused(entry(Some(text("kind:source")), 4)),
-        refused(entry(None, 4)),
-        refused(Value::Table(table(
-            4,
-            &[
-                ("path", text("domain")),
-                ("to", text("..")),
-                ("tos", text("..")),
-            ],
-        ))),
-    ];
-
-    let publishes = made
-        .rules
-        .iter()
-        .find(|rule| rule.rule.id == "sales/publishes")
-        .unwrap();
-    let Form::Forbid { granted, .. } = &publishes.rule.form else {
-        panic!("{publishes:?}");
-    };
-    let granted: Vec<(String, String)> = granted
-        .iter()
-        .map(|grant| (grant.path.to_string(), grant.to.to_string()))
-        .collect();
-    assert_eq!(
-        granted,
-        [(
-            "//shop/sales/domain".to_owned(),
-            "//shop/billing".to_owned()
-        )]
-    );
-    let grants: Vec<(&str, String, String)> = made
-        .grants
-        .iter()
-        .map(|grant| {
-            (
-                grant.unit.as_str(),
-                grant.from.to_string(),
-                grant.to.to_string(),
-            )
-        })
-        .collect();
-    assert_eq!(grants.len(), 2, "{grants:?}");
-    assert_eq!(
-        grants[1],
-        (
-            "sales",
-            "(//shop/billing except unit:sales) intersect kind:source".to_owned(),
-            "//shop/sales/domain".to_owned()
-        )
-    );
-    assert_eq!(
-        faults,
-        [
-            "Line 6: `to` holds `../util.py`, which names no unit and no folder. Write a folder's path or `unit:` and a name, never a file's path.",
-            "Line 6: `to` holds `kind:source`, which names no unit and no folder. Write a folder's path or `unit:` and a name, never a file's path.",
-            "Line 4: an entry of a unit's `publishes` states no `to`, which it must hold.",
-            "Line 7: No key of an entry of a unit's `publishes` is `units[1].publishes.tos`. The nearest is `units[1].publishes.to`.",
         ]
     );
 }

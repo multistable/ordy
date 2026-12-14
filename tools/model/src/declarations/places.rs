@@ -128,7 +128,10 @@ pub(super) fn matched(
             })
             .collect();
         if named.is_empty() {
-            found.insert(nothing(units.name.as_deref().unwrap_or(glob), glob.clone()));
+            found.insert(nothing(
+                units.name.as_deref().unwrap_or(glob),
+                written_path(glob),
+            ));
         }
         for path in named {
             paths.entry(path).or_insert_with(|| captures(glob, path));
@@ -171,17 +174,74 @@ pub(super) fn matched(
                     .is_ok_and(|set| names_any(&set, &head.places, head.paths))
             });
             if !any {
-                found.insert(nothing(&code, text.clone()));
+                found.insert(nothing(&code, echoed(text, &units.matched)));
             }
         }
         for layer in layers.iter().filter(|layer| !present.contains(*layer)) {
-            found.insert(nothing(&code, (*layer).clone()));
+            found.insert(nothing(&code, echoed(layer, &units.matched)));
         }
     }
     for member in units.levels.iter().flat_map(|level| &level.members) {
         if !names.contains(member) {
-            found.insert(nothing(member, format!("unit:{member}")));
+            found.insert(nothing(member, written_unit(member)));
         }
     }
     made
+}
+
+/// Returns the path from the top `path` in its canonical form, as an answer
+/// echoes it: `//` and the path.
+pub(super) fn written_path(path: &str) -> String {
+    selector::canonical(&Selector::Paths(vec![path.to_owned()]))
+        .unwrap_or_else(|| format!("//{path}"))
+}
+
+/// Returns the unit named `name` in its canonical form: `unit:` and its name.
+pub(super) fn written_unit(name: &str) -> String {
+    selector::canonical(&Selector::Unit(name.to_owned())).unwrap_or_else(|| format!("unit:{name}"))
+}
+
+/// Returns `text`, a set read from the folder of each unit of a match whose
+/// paths are `homes`, as a finding echoes it: in its canonical form from
+/// the top, read from each path, each part with a `*` standing for one part
+/// of its own; the forms that the paths give, each once, joined by `, `
+/// (2.4 of `docs/spec/record.md`).
+fn echoed(text: &str, homes: &[String]) -> String {
+    let stand = |at: usize| format!("\u{e000}{at}\u{e000}");
+    let mut echoes: Vec<String> = Vec::new();
+    for home in homes {
+        let parts: Vec<&str> = home.split('/').collect();
+        let held: Vec<String> = parts
+            .iter()
+            .enumerate()
+            .map(|(at, part)| {
+                if part.contains('*') {
+                    stand(at)
+                } else {
+                    (*part).to_owned()
+                }
+            })
+            .collect();
+        let Some(mut written) = selector::read(text, &held.join("/"))
+            .ok()
+            .and_then(|set| selector::canonical(&set))
+        else {
+            continue;
+        };
+        for (at, part) in parts.iter().enumerate() {
+            written = written.replace(&stand(at), part);
+        }
+        let again = selector::read(&written, "").ok();
+        let written = again
+            .and_then(|set| selector::canonical(&set))
+            .unwrap_or(written);
+        if !echoes.contains(&written) {
+            echoes.push(written);
+        }
+    }
+    if echoes.is_empty() {
+        text.to_owned()
+    } else {
+        echoes.join(", ")
+    }
 }

@@ -8,7 +8,7 @@ use crate::rules::{Forbids, Form, Grain, Rule, Subject, Universe};
 use crate::selector::Selector;
 
 use super::closure::closure;
-use super::places::{Head, matched, places};
+use super::places::{Head, matched, places, written_path, written_unit};
 use super::read::{Declaration, Declarations};
 use super::units::{Level, Units};
 
@@ -321,7 +321,7 @@ fn levelled(
         found.insert(Found {
             line: units.line,
             code: unit.name.clone(),
-            says: Says::NotExhaustive(format!("unit:{}", unit.name)),
+            says: Says::NotExhaustive(written_unit(&unit.name)),
         });
     }
     rules
@@ -350,7 +350,7 @@ fn not_exhaustive(units: &Units, unit: &Unit, except: &[String], head: &Head<'_>
             (!layered && !excepted).then(|| Found {
                 line: units.line,
                 code: unit.name.clone(),
-                says: Says::NotExhaustive(path.clone()),
+                says: Says::NotExhaustive(written_path(path)),
             })
         })
         .collect()

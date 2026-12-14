@@ -324,7 +324,7 @@ fn levelled(
         found.push(Found {
             place: units.place.clone(),
             code: unit.name.clone(),
-            says: Says::NotExhaustive(format!("unit:{}", unit.name)),
+            says: Says::NotExhaustive(Selector::written_unit(&unit.name)),
         });
     }
     rules
@@ -349,7 +349,7 @@ fn not_exhaustive(
             found.push(Found {
                 place: units.place.clone(),
                 code: unit.name.clone(),
-                says: Says::NotExhaustive(child.clone()),
+                says: Says::NotExhaustive(Selector::written_path(&child)),
             });
         }
     }
