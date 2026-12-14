@@ -355,13 +355,13 @@ fn refusing() -> InMemory {
 
 /// A set one of whose names names nothing is refused with the engine's refusal, and its next actions ask the same question with each set that the engine gives in its place, each one word of a shell.
 ///
-/// Scenario: an engine refuses `why a.py --to b.py --when at-import` as its second set's name naming nothing, `why b.py --to a.py` as its first's, each with the sets of the nearest files `a.py`, `a b.py` and one that holds a tab; `reach b.py` likewise; `reach a.py --only b.py` as its kept set's name naming nothing; `reach a.py --only 'importers(b.py) intersect src'` with the set `importers(//a.py) intersect //src`; `dependents ext:httpz` with the nearest package `ext:httpx`; and `dependents b.py` with `soon`, no point.
+/// Scenario: an engine refuses `why a.py --to b.py --when at-import` as its second set's name naming nothing, `why b.py --to a.py` as its first's, each with the sets of the nearest files `a.py`, `a b.py` and one that holds a tab; `reach b.py` likewise; `reach a.py --only b.py` as its kept set's name naming nothing; `dependents ext:httpz` with the nearest package `ext:httpx`; and `dependents b.py` with `soon`, no point.
 ///
 /// Expected behavior:
 /// - each is refused `names_nothing`, exiting `6`, with its option and the canonical form of the name;
 /// - for the second set of `why`: `why //a.py --to //a.py --when at-import`, the same question with the second set each set given, `"//a b.py"` as `'"//a b.py"'`, the word in single quotes, and none for the path that holds a tab, then the description of `why` and the list of every leaf; for the first set: `why //a.py --to //a.py`, the same of `a b.py`, and the same two;
 /// - for `reach`: `reach //a.py` and the same of `a b.py`, then the description of `reach` and the list;
-/// - for the kept set: `reach //a.py --only //a.py` and the same of `a b.py`; for the name within a kept set: `reach //a.py --only 'importers(//a.py) intersect //src'`; for the package: `dependents ext:httpx`; each then the description and the list;
+/// - for the kept set: `reach //a.py --only //a.py` and the same of `a b.py`; for the package: `dependents ext:httpx`; each then the description and the list;
 /// - the point refused is `invalid_point`, exiting `6`, with the description of `dependents` and the list as its next actions.
 #[test]
 fn a_set_that_names_nothing_is_refused_and_the_nearest_names_are_offered() {
@@ -372,8 +372,6 @@ fn a_set_that_names_nothing_is_refused_and_the_nearest_names_are_offered() {
     let first = asked(engine(), "why b.py --to a.py");
     let reach = asked(engine(), "reach b.py");
     let only = asked(engine(), "reach a.py --only b.py");
-    let words = ["reach", "a.py", "--only", "importers(b.py) intersect src"].map(str::to_owned);
-    let within = answer(&tree(Arc::new(engine())), &words, None, AT);
     let package = asked(engine(), "dependents ext:httpz");
     let point = asked(engine(), "dependents b.py --when soon");
 
@@ -388,7 +386,6 @@ fn a_set_that_names_nothing_is_refused_and_the_nearest_names_are_offered() {
     assert_eq!(told(&first), names("<from>", "//b.py"));
     assert_eq!(told(&reach), names("<from>", "//b.py"));
     assert_eq!(told(&only), names("--only", "//b.py"));
-    assert_eq!(told(&within), names("--only", "//b.py"));
     assert_eq!(told(&package), names("<to>", "ext:httpz"));
     let with = |actions: &[&str], leaf: &str| {
         let actions = actions.iter().map(|action| (*action).to_owned());
@@ -433,13 +430,6 @@ fn a_set_that_names_nothing_is_refused_and_the_nearest_names_are_offered() {
         )
     );
     assert_eq!(
-        next(&within),
-        with(
-            &["ordy reach //a.py --only 'importers(//a.py) intersect //src'"],
-            "reach"
-        )
-    );
-    assert_eq!(
         next(&package),
         with(&["ordy dependents ext:httpx"], "dependents")
     );
@@ -449,5 +439,36 @@ fn a_set_that_names_nothing_is_refused_and_the_nearest_names_are_offered() {
     assert_eq!(
         serde_json::from_str::<Value>(&refused.1).ok(),
         Some(serde_json::json!({"option": "--when", "value": "soon"}))
+    );
+}
+
+/// A name within a set of several operands that names nothing is refused, and the next action asks the same question with the set that the engine gives in its place, as one word of a shell.
+///
+/// Scenario: an engine refuses `reach a.py --only 'importers(b.py) intersect src'` as its kept set's name `//b.py` naming nothing, with the set `importers(//a.py) intersect //src` in its place.
+///
+/// Expected behavior:
+/// - it is refused `names_nothing`, exiting `6`, with the option `--only` and the name `//b.py`;
+/// - its next actions are `reach //a.py --only 'importers(//a.py) intersect //src'`, then the description of `reach` and the list of every leaf.
+#[test]
+fn a_name_within_a_set_of_several_operands_is_offered_again_in_the_set_that_the_engine_gives() {
+    let words = ["reach", "a.py", "--only", "importers(b.py) intersect src"].map(str::to_owned);
+
+    let within = answer(&tree(Arc::new(refusing())), &words, None, AT);
+
+    assert_eq!(
+        told(&within),
+        (
+            "names_nothing".to_owned(),
+            r#"{"option":"--only","selector":"//b.py"}"#.to_owned(),
+            6
+        )
+    );
+    assert_eq!(
+        next(&within),
+        [
+            "ordy reach //a.py --only 'importers(//a.py) intersect //src'",
+            "ordy describe reach",
+            "ordy describe"
+        ]
     );
 }
