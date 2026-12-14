@@ -22,11 +22,12 @@
 //!
 //! The judgment has three answers, and passes no failure of its own on
 //! as one of them. **Inside**: the way ends, under its start, at what
-//! stands there. **Nowhere**: nothing stands at the end, or a part of the
-//! way is no folder. **Outside**: a `..` would go above the start, or the
-//! way, or a link on it, is written from the system's root, whatever
-//! stands where that leads. Where the system will not say what stands at
-//! a step, that is the answer, and a caller refuses.
+//! stands there. **Nowhere**: nothing stands at the end, a part of the
+//! way is no folder, or a name on it is longer than the system names.
+//! **Outside**: a `..` would go above the start, or the way, or a link on
+//! it, is written from the system's root, whatever stands where that
+//! leads. Where the system will not say what stands at a step, that is
+//! the answer, and a caller refuses.
 //!
 //! So an answer is a function of the repository alone. Nothing is asked
 //! about anything outside it: a path written from the system's root means
@@ -72,7 +73,8 @@ const LINKS: usize = 40;
 /// Says where a way from a folder of the repository's ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Stood {
-    /// Nowhere: nothing stands at its end, or a part of it is no folder.
+    /// Nowhere: nothing stands at its end, a part of it is no folder, or a
+    /// name on it is longer than the system names.
     Nowhere,
     /// Outside its start: a `..` goes above the start, or the way or a
     /// link on it is written from the system's root.

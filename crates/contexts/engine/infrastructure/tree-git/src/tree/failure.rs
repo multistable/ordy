@@ -17,9 +17,15 @@ pub(super) fn unreadable(what: &str, why: &dyn std::fmt::Display) -> TreeError {
 }
 
 /// Returns whether `error` says that nothing stands at a place: no entry
-/// of that name, or a part of the path that is no folder.
+/// of that name; a part of the path that is no folder; or a name of the
+/// path, or the whole path, longer than the system names, which names
+/// nothing, as it would on a system whose limit is larger, so that a path
+/// past one system's limit and within another's is answered alike.
 pub(super) fn absent(error: &std::io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+    matches!(
+        error.kind(),
+        ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::InvalidFilename
+    )
 }
 
 /// Returns why the library failed with `error`, in words that hold

@@ -131,3 +131,40 @@ pub fn assert_refuses_folders<W: WorkingTrees>(
         "where a folder cannot be read: {refused:?}"
     );
 }
+
+/// Asserts that `trees` refuses as no such folder, with the folder asked,
+/// each path that names nothing because a name of it, or the whole of it,
+/// is longer than a system names, as it refuses a place where nothing
+/// stands, on whichever system it runs: in or beneath `room`, a folder
+/// that stands. It checks that each of these is refused so:
+///
+/// - in `room`, a name of 300 letters, longer than any system names;
+/// - in `room`, a name of 200 characters U+0085, 400 bytes: longer than a
+///   system names that counts a name's bytes, 255 at most, as Linux does,
+///   and a name at which nothing stands on one that counts its characters,
+///   as macOS does;
+/// - beneath `room`, a path of 2,100 folders of one letter, longer than
+///   4,096 bytes, the most that a system names whole.
+///
+/// # Panics
+///
+/// Where a tree is given, or a refusal is another.
+pub fn assert_refuses_past_the_limit<W: WorkingTrees>(trees: &W, room: &Path) {
+    let refusal = |folder: &Path| trees.working_tree(folder).map(|tree| tree.revision());
+    let named = |folder: &Path| Written(folder.as_os_str().as_encoded_bytes()).to_string();
+    let members = [
+        ("n".repeat(300), "a name of 300 letters"),
+        ("\u{85}".repeat(200), "a name of 400 bytes"),
+        ("a/".repeat(2_100), "a path of more than 4,096 bytes"),
+    ];
+    for (beneath, what) in members {
+        let folder = room.join(beneath);
+        assert_eq!(
+            refusal(&folder),
+            Err(TreeError::NoSuchFolder {
+                folder: named(&folder)
+            }),
+            "{what} names nothing"
+        );
+    }
+}

@@ -18,6 +18,9 @@ enum Stands {
     Nothing,
     /// A link that leads to a place where nothing stands.
     LeadsNowhere,
+    /// A link that leads to a name of 300 letters, longer than any system
+    /// names, which names nothing.
+    LeadsPastTheLimit,
     /// A link that leads to the folder above, which holds no repository's
     /// own folder: inside a repository, its top.
     LeadsAbove,
@@ -49,6 +52,9 @@ enum Stands {
     HeadAlone,
     /// A file that names a folder that is not there.
     NamesNothing,
+    /// A file that names a folder of 300 letters, longer than any system
+    /// names, which names nothing.
+    NamesPastTheLimit,
     /// A file that names a file.
     NamesAFile,
     /// A file that names nothing, in no form that git reads.
@@ -71,9 +77,10 @@ enum Answer {
 
 impl Stands {
     /// Every way, with a name for its folder.
-    const ALL: [(Self, &'static str); 17] = [
+    const ALL: [(Self, &'static str); 19] = [
         (Self::Nothing, "nothing"),
         (Self::LeadsNowhere, "leads-nowhere"),
+        (Self::LeadsPastTheLimit, "leads-past-the-limit"),
         (Self::LeadsAbove, "leads-above"),
         (Self::ReadAndNotListed, "read-and-not-listed"),
         (Self::Closed, "closed"),
@@ -87,6 +94,7 @@ impl Stands {
         (Self::Empty, "empty"),
         (Self::HeadAlone, "head-alone"),
         (Self::NamesNothing, "names-nothing"),
+        (Self::NamesPastTheLimit, "names-past-the-limit"),
         (Self::NamesAFile, "names-a-file"),
         (Self::NotAGitFile, "not-a-git-file"),
     ];
@@ -98,10 +106,12 @@ impl Stands {
         match self {
             Self::Nothing
             | Self::LeadsNowhere
+            | Self::LeadsPastTheLimit
             | Self::LeadsAbove
             | Self::Empty
             | Self::HeadAlone
             | Self::NamesNothing
+            | Self::NamesPastTheLimit
             | Self::NamesAFile
             | Self::NotAGitFile
             | Self::CommonClosed => Answer::Above,
@@ -128,6 +138,9 @@ impl Stands {
         match self {
             Self::Nothing => Ok(None),
             Self::LeadsNowhere => std::os::unix::fs::symlink("/no/such/place", own).map(|()| None),
+            Self::LeadsPastTheLimit => {
+                std::os::unix::fs::symlink("n".repeat(300), own).map(|()| None)
+            }
             Self::LeadsAbove => std::os::unix::fs::symlink("..", own).map(|()| None),
             Self::ReadAndNotListed => of_a_repository(own, 0o100),
             Self::Closed => of_a_repository(own, 0o000),
@@ -166,6 +179,10 @@ impl Stands {
                 std::fs::write(own.join("HEAD"), "ref: refs/heads/main\n").map(|()| None)
             }
             Self::NamesNothing => std::fs::write(own, "gitdir: /no/such/folder\n").map(|()| None),
+            Self::NamesPastTheLimit => {
+                let named = subject.join("n".repeat(300));
+                std::fs::write(own, format!("gitdir: {}\n", named.display())).map(|()| None)
+            }
             Self::NamesAFile => {
                 let named = subject.join("named");
                 std::fs::write(&named, "a file\n")?;
@@ -216,11 +233,11 @@ fn by_what_stands_above(above: Option<&Path>) -> Told {
 
 /// A folder is answered by what git reads of its `.git`, at the folder and beneath it, inside a repository and inside none that the test made.
 ///
-/// Scenario: the members are seventeen ways in which a `.git` stands in a folder, each made twice: in a folder inside a repository that the test made, and in a folder inside none that it made, above which stands whatever holds cargo's folder for a test's files, the checkout that the tests run in where there is one. The ways: no `.git`; a link that leads nowhere; a link to the folder above, which is the top of the repository that the test made where the folder stands inside it; a repository's own folder at the mode `100`, which git reads and which cannot be listed; one at the mode `000`; one at each of the modes `600`, `400` and `644`, which can be listed and not entered; one whose `HEAD` is at the mode `000`; a file that names a folder at the mode `000`; a repository's own folder whose `objects` is at the mode `000`; a file that names a linked working tree's own folder, whose `commondir` is at the mode `000`; an empty folder; a folder that holds a `HEAD` and nothing else of a repository; a file that names a folder that is not there; a file that names a file; and a file that names nothing in a form that git reads. Each folder is asked for its working tree, and so are the folder one beneath it and the folder two beneath it.
+/// Scenario: the members are nineteen ways in which a `.git` stands in a folder, each made twice: in a folder inside a repository that the test made, and in a folder inside none that it made, above which stands whatever holds cargo's folder for a test's files, the checkout that the tests run in where there is one. The ways: no `.git`; a link that leads nowhere; a link that leads to a name of 300 letters, longer than any system names; a link to the folder above, which is the top of the repository that the test made where the folder stands inside it; a repository's own folder at the mode `100`, which git reads and which cannot be listed; one at the mode `000`; one at each of the modes `600`, `400` and `644`, which can be listed and not entered; one whose `HEAD` is at the mode `000`; a file that names a folder at the mode `000`; a repository's own folder whose `objects` is at the mode `000`; a file that names a linked working tree's own folder, whose `commondir` is at the mode `000`; an empty folder; a folder that holds a `HEAD` and nothing else of a repository; a file that names a folder that is not there; a file that names a folder of 300 letters; a file that names a file; and a file that names nothing in a form that git reads. Each folder is asked for its working tree, and so are the folder one beneath it and the folder two beneath it.
 ///
 /// Expected behavior:
 /// - a folder at the mode `000` is one that the test's user cannot list;
-/// - with no `.git`, a link that leads nowhere, a link to the folder above, an empty folder, a folder with a `HEAD` alone, a file that names nothing, a file or no folder in git's form, or a file that names a linked working tree's folder whose `commondir` cannot be read, which git refuses, the folder and the two beneath it are answered by what stands above: as inside the repository that the test made, with its top, or, in the folder inside none, as inside the nearest repository above cargo's folder, or as inside no repository where none stands there;
+/// - with no `.git`, a link that leads nowhere or to a name of 300 letters, a link to the folder above, an empty folder, a folder with a `HEAD` alone, a file that names nothing or a folder of 300 letters, a file or no folder in git's form, or a file that names a linked working tree's folder whose `commondir` cannot be read, which git refuses, the folder and the two beneath it are answered by what stands above: as inside the repository that the test made, with its top, or, in the folder inside none, as inside the nearest repository above cargo's folder, or as inside no repository where none stands there;
 /// - with the folder at the mode `100`, the folder's working tree is given, and the two beneath it are refused as inside a repository, with that folder as its top;
 /// - with the folder at the mode `000`, `600`, `400` or `644`, the `HEAD` at the mode `000`, or the file that names a folder at the mode `000`, the folder and the two beneath it are refused as unreadable, and the refusal names the repository by that folder;
 /// - with `objects` at the mode `000`, the folder is refused as unreadable, and the refusal names the repository by that folder, and the two beneath it are refused as inside a repository, with that folder as its top.

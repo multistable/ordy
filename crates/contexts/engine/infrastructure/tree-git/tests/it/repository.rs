@@ -8,7 +8,8 @@ use std::path::{Component, Path, PathBuf};
 use ordy_tree_git::{Repositories, Repository};
 use ports::{Tree as _, TreeError, WorkingTrees as _};
 use ports_suite::tree::{
-    Folder, Prepared, assert_holds, assert_holds_from, assert_refuses_folders, assert_stands_at,
+    Folder, Prepared, assert_holds, assert_holds_from, assert_refuses_folders,
+    assert_refuses_past_the_limit, assert_stands_at,
 };
 
 use crate::git::{SETTINGS, checkout, commit, git, repository, states};
@@ -47,6 +48,38 @@ fn the_working_tree_at_a_folder_is_given_and_what_is_no_readable_folder_is_refus
         &folder.path().join("README.md"),
         other.path(),
     );
+}
+
+/// A path past the system's limit names no folder, on every system, as a place where nothing stands.
+///
+/// Scenario: in a folder made empty, the system is asked what stands at a name of 300 letters, at a name of 200 characters U+0085, 400 bytes, and at a path of 2,100 folders of one letter beneath the folder; then the suite's check of the paths past the limit is asked there of the working trees.
+///
+/// Expected behavior:
+/// - the system names neither the name of 300 letters nor the long path, as too long, and names the name of 400 bytes too long where it counts a name's bytes, and finds nothing there where it counts its characters, as macOS does;
+/// - each of the three is refused as no such folder, with the folder asked.
+#[test]
+fn a_path_past_the_system_s_limit_names_no_folder_on_every_system() {
+    let folder = Folder::fresh(room(), "folders-past-the-limit");
+    let said = |beneath: &str| {
+        std::fs::metadata(folder.path().join(beneath))
+            .map(|_| ())
+            .map_err(|error| error.kind())
+    };
+    let bytes = if cfg!(target_os = "macos") {
+        std::io::ErrorKind::NotFound
+    } else {
+        std::io::ErrorKind::InvalidFilename
+    };
+
+    let told = [
+        said(&"n".repeat(300)),
+        said(&"\u{85}".repeat(200)),
+        said(&"a/".repeat(2_100)),
+    ];
+
+    let too_long = Err(std::io::ErrorKind::InvalidFilename);
+    assert_eq!(told, [too_long, Err(bytes), too_long]);
+    assert_refuses_past_the_limit(&Repositories, folder.path());
 }
 
 /// A folder inside no repository is refused as such.

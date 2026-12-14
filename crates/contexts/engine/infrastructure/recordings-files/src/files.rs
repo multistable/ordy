@@ -62,9 +62,12 @@ impl Recordings for RecordingFiles {
     }
 }
 
-/// Returns why the file at `file` was not read, as the system said: absent where nothing stands there.
+/// Returns why the file at `file` was not read, as the system said: absent where nothing stands there, as where a name of the path, or the whole path, is longer than the system names, which names nothing on every system.
 fn failed(file: &Path, error: &std::io::Error) -> RecordingsError {
-    if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) {
+    if matches!(
+        error.kind(),
+        ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::InvalidFilename
+    ) {
         RecordingsError::Absent {
             file: file.to_path_buf(),
         }

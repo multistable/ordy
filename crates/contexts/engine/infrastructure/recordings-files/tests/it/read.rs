@@ -130,6 +130,42 @@ fn each_reason_that_a_file_is_not_read_is_said_apart() {
     );
 }
 
+/// A path past the system's limit is absent, on every system, as a path where nothing stands.
+///
+/// Scenario: in a folder made empty, the reader is asked for the file at a name of 300 letters, at a name of 200 characters U+0085, 400 bytes, and at a path of 2,100 folders of one letter and a file beneath the folder; the system is asked what stands at each.
+///
+/// Expected behavior:
+/// - the system names neither the name of 300 letters nor the long path, as too long, and names the name of 400 bytes too long where it counts a name's bytes, and finds nothing there where it counts its characters, as macOS does;
+/// - each is absent, with no stamp.
+#[test]
+fn a_path_past_the_system_s_limit_is_absent_on_every_system() {
+    let folder = fresh("past-the-limit");
+    let paths = [
+        folder.join("n".repeat(300)),
+        folder.join("\u{85}".repeat(200)),
+        folder.join("a/".repeat(2_100)).join("r.jsonl"),
+    ];
+    let bytes = if cfg!(target_os = "macos") {
+        std::io::ErrorKind::NotFound
+    } else {
+        std::io::ErrorKind::InvalidFilename
+    };
+
+    let told = paths
+        .each_ref()
+        .map(|file| fs::metadata(file).map(|_| ()).map_err(|error| error.kind()));
+    let read = paths
+        .each_ref()
+        .map(|file| (RecordingFiles.stamp(file), RecordingFiles.read(file)));
+
+    let too_long = Err(std::io::ErrorKind::InvalidFilename);
+    assert_eq!(told, [too_long, Err(bytes), too_long]);
+    assert_eq!(
+        read,
+        paths.map(|file| (None, Err(RecordingsError::Absent { file })))
+    );
+}
+
 /// A file that the system does not let the run read is refused with the system's words, apart from a path where nothing stands.
 ///
 /// Scenario: a file that holds a recording is set to the mode `000`, so that its owner may not read it, and is read; its mode is given back at the end.

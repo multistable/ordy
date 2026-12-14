@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The disk that lies, a disk in memory behind one lie at a time, and the
-//! lies that the checks of folders, and of what holds a folder, must find. Each disk holds the suite's
+//! lies that the checks of folders, of what holds a folder and of the paths
+//! past a system's limit must find. Each disk holds the suite's
 //! head at `/srv/code`, a file at `/srv/code/README.md`, and a folder
 //! `/srv/locked` that cannot be read.
 
@@ -8,7 +9,10 @@ use std::path::Path;
 
 use ports::{MemoryFolders, MemoryTree, Revision, TreeError, WorkingTrees};
 
-use crate::tree::{Prepared, assert_holds_from, assert_refuses_folders, assert_stands_at};
+use crate::tree::{
+    Prepared, assert_holds_from, assert_refuses_folders, assert_refuses_past_the_limit,
+    assert_stands_at,
+};
 
 /// Names the one way in which a planted disk lies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +40,16 @@ enum Lie {
     /// It refuses a folder beneath a top, as an adapter that finds no top
     /// does.
     TopOnly,
+    /// It refuses a place whose name holds more than 255 characters as
+    /// unreadable, as a system says that it names none so long.
+    LongNameAsUnreadable,
+    /// It refuses a place whose name holds more than 255 bytes, and 255
+    /// characters at most, as unreadable, as a system that counts a name's
+    /// bytes says that it names none so long.
+    ByteLongNameAsUnreadable,
+    /// It refuses a place whose path holds more than 4,096 bytes as
+    /// unreadable, as a system says that it names no path so long.
+    LongPathAsUnreadable,
 }
 
 /// A disk in memory that lies in one way.
@@ -63,6 +77,9 @@ impl WorkingTrees for Planted {
             what: named.clone(),
             why: "a lie".to_owned(),
         };
+        let name = folder.file_name().map(|name| name.to_string_lossy());
+        let characters = name.as_ref().map_or(0, |name| name.chars().count());
+        let bytes = name.as_ref().map_or(0, |name| name.len());
         let above_is_a_file = folder.parent().is_some_and(|above| {
             matches!(
                 self.0.working_tree(above),
@@ -76,6 +93,21 @@ impl WorkingTrees for Planted {
                 Err(TreeError::NotAFolder { folder: named })
             }
             (Err(TreeError::NoSuchFolder { .. }), Lie::AbsentAsUnreadable) => Err(unreadable()),
+            (Err(TreeError::NoSuchFolder { .. }), Lie::LongNameAsUnreadable)
+                if characters > 255 =>
+            {
+                Err(unreadable())
+            }
+            (Err(TreeError::NoSuchFolder { .. }), Lie::ByteLongNameAsUnreadable)
+                if bytes > 255 && characters <= 255 =>
+            {
+                Err(unreadable())
+            }
+            (Err(TreeError::NoSuchFolder { .. }), Lie::LongPathAsUnreadable)
+                if folder.as_os_str().len() > 4096 =>
+            {
+                Err(unreadable())
+            }
             (Err(TreeError::NotAFolder { .. }), Lie::FileAsNoSuchFolder)
             | (Ok(_), Lie::RefusesWhatStands) => Err(TreeError::NoSuchFolder { folder: named }),
             (Err(TreeError::Unreadable { .. }), Lie::UnreadableAsNoSuchFolder) => {
@@ -101,7 +133,10 @@ impl WorkingTrees for Planted {
             | Lie::UnreadableAsNoSuchFolder
             | Lie::RefusesWhatStands
             | Lie::SaysAFixedRevision
-            | Lie::AnEmptyTree => self.0.holding(folder),
+            | Lie::AnEmptyTree
+            | Lie::LongNameAsUnreadable
+            | Lie::ByteLongNameAsUnreadable
+            | Lie::LongPathAsUnreadable => self.0.holding(folder),
         }
     }
 }
@@ -126,6 +161,53 @@ fn assert_refused(lie: Lie) {
 #[should_panic(expected = "where nothing stands")]
 fn a_disk_that_refuses_an_absent_folder_as_unreadable_fails_the_check_of_the_refusals() {
     assert_refused(Lie::AbsentAsUnreadable);
+}
+
+/// A disk that refuses a name longer than any system names as unreadable fails the check of the paths past the limit.
+///
+/// Scenario: a disk that answers a place whose name holds more than 255 characters as it answers a folder that cannot be read is held to the check of the paths past the limit, in `/srv`.
+///
+/// Expected behavior:
+/// - the check panics at the name of 300 letters.
+#[test]
+#[should_panic(expected = "a name of 300 letters names nothing")]
+fn a_disk_that_refuses_a_name_longer_than_any_system_names_fails_the_check_of_the_limit() {
+    assert_refuses_past_the_limit(&planted(Lie::LongNameAsUnreadable), Path::new("/srv"));
+}
+
+/// A disk that refuses a name past the limit of a system that counts its bytes as unreadable fails the check of the paths past the limit.
+///
+/// Scenario: a disk that answers a place whose name holds more than 255 bytes and 255 characters at most as it answers a folder that cannot be read is held to the check of the paths past the limit, in `/srv`.
+///
+/// Expected behavior:
+/// - the check panics at the name of 400 bytes.
+#[test]
+#[should_panic(expected = "a name of 400 bytes names nothing")]
+fn a_disk_that_refuses_a_name_past_a_limit_of_bytes_fails_the_check_of_the_limit() {
+    assert_refuses_past_the_limit(&planted(Lie::ByteLongNameAsUnreadable), Path::new("/srv"));
+}
+
+/// A disk that refuses a path longer than any system names whole as unreadable fails the check of the paths past the limit.
+///
+/// Scenario: a disk that answers a place whose path holds more than 4,096 bytes as it answers a folder that cannot be read is held to the check of the paths past the limit, beneath `/srv`.
+///
+/// Expected behavior:
+/// - the check panics at the path of more than 4,096 bytes.
+#[test]
+#[should_panic(expected = "a path of more than 4,096 bytes names nothing")]
+fn a_disk_that_refuses_a_path_longer_than_any_system_names_fails_the_check_of_the_limit() {
+    assert_refuses_past_the_limit(&planted(Lie::LongPathAsUnreadable), Path::new("/srv"));
+}
+
+/// A disk that does not lie passes the check of the paths past the limit.
+///
+/// Scenario: the disk with no lie is held to the check of the paths past the limit, in and beneath `/srv`.
+///
+/// Expected behavior:
+/// - the name of 300 letters, the name of 400 bytes and the path of more than 4,096 bytes are each refused as no such folder, with the folder asked.
+#[test]
+fn a_disk_that_does_not_lie_passes_the_check_of_the_paths_past_the_limit() {
+    assert_refuses_past_the_limit(&planted(Lie::None), Path::new("/srv"));
 }
 
 /// A disk that refuses a file as no such folder fails the check of the refusals.

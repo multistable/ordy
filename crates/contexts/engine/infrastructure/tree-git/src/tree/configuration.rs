@@ -153,7 +153,9 @@ fn read(holder: &Path, name: &str) -> Result<Option<bool>, TreeError> {
     let refused =
         |why: &dyn std::fmt::Display| unreadable(&format!("The repository's own `{name}`"), why);
     let place = match stood(holder, Path::new(name)) {
-        Ok(Stood::Nowhere) => return Ok(None),
+        Ok(Stood::Nowhere) => {
+            return past_the_limit(holder, name).map_or(Ok(None), |error| Err(refused(&error)));
+        }
         Ok(Stood::Inside(place)) => place,
         Ok(Stood::Outside) => {
             return Err(refused(
@@ -172,4 +174,17 @@ fn read(holder: &Path, name: &str) -> Result<Option<bool>, TreeError> {
     };
     let of_its_own = stated.boolean("extensions.worktreeConfig");
     Ok(Some(matches!(of_its_own, Ok(Some(true)))))
+}
+
+/// Returns what the system says where the library opens the file `name`
+/// of the folder `holder` through its links, and the way to it ends
+/// nowhere, where that is that a name on the way is longer than the
+/// system names: the library refuses the repository then, as for a file
+/// that it cannot read, where it takes a file that is not there for none,
+/// so here too the repository is refused, by the file's name. Nothing
+/// otherwise.
+fn past_the_limit(holder: &Path, name: &str) -> Option<std::io::Error> {
+    std::fs::metadata(holder.join(name))
+        .err()
+        .filter(|error| error.kind() == std::io::ErrorKind::InvalidFilename)
 }
