@@ -2,7 +2,7 @@
 [package]
 name = "ordy-graph"
 description = "How code loads: files, module names and the edges between them, how a name resolves, the names of Python's standard library, the frozen graph, its layout and its overlays, two graphs aligned, and the sets and chains asked of a graph."
-version = "0.0.5"
+version = "0.0.4"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -30,4 +30,4 @@ zerocopy = { version = "0.8.63", default-features = false }
 # seed that each test states.
 [dev-dependencies]
 fastrand = { version = "2.5.0", default-features = false }
-model = { path = "../../../../../tools/model", version = "0.0.5" }
+model = { path = "../../../../../tools/model", version = "0.0.4" }
