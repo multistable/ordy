@@ -12,7 +12,7 @@ use crate::checked::recorded;
 ///
 /// Expected behavior:
 /// - the first check exits `4`; its findings of the declarations are one of the path `shop/gone.py` at line 1, and one each of the path `shop/lost`, of the unit `shop` and of the rule with no member at line 7, each `matches_nothing`, with a message that names it and a fix, and each refusing;
-/// - each names its pattern in its canonical form, `shop/gone.py`, `shop/lost` and `unit:shop`, and the rule's own names none;
+/// - each names its pattern in its canonical form, a path from the top with `//`, `//shop/gone.py` and `//shop/lost`, and `unit:shop`, and the rule's own names none;
 /// - both its rules are judged, the first broken by the import;
 /// - the second check exits `0` with no such finding.
 #[test]
@@ -57,7 +57,12 @@ fn what_of_a_declared_rule_matches_nothing_fails_the_check_and_every_rule_is_jud
         assert!(found.refuses);
         assert_ne!(found.fix, "");
     }
-    let nothing = ["`shop/gone.py`", "`shop/lost`", "`unit:shop`", "no member"];
+    let nothing = [
+        "`//shop/gone.py`",
+        "`//shop/lost`",
+        "`unit:shop`",
+        "no member",
+    ];
     let told = nothing.map(|words| {
         let told = record.declarations.iter();
         told.filter(|found| found.message.contains(words)).count()
@@ -73,8 +78,8 @@ fn what_of_a_declared_rule_matches_nothing_fails_the_check_and_every_rule_is_jud
         named,
         [
             None,
-            Some("shop/gone.py"),
-            Some("shop/lost"),
+            Some("//shop/gone.py"),
+            Some("//shop/lost"),
             Some("unit:shop")
         ]
     );
@@ -92,11 +97,11 @@ fn what_of_a_declared_rule_matches_nothing_fails_the_check_and_every_rule_is_jud
 
 /// A rule whose subject holds `ext:` at a place of its own sign does not match nothing, whatever else it holds, and is judged; a pattern of it that matches nothing is still a finding, named in its canonical form (1.24 of `docs/spec/rules.md`, 12.11).
 ///
-/// Scenario: `shop/clients/http.py` imports `httpx` and `shop.web`, and `tests/test_http.py` is a test file. `ordy.toml` declines both default rules and declares, one at a time, in `mode = "report"`, a forbid to `shop/web.py` from each of: `importers(ext:httpx)`; `dependents(ext:httpx)`; `importers(ext:httpx) except kind:test`; `importers(ext:httpx) except //tests`; and `importers(ext:httpx) union //shop/gone/`, a path that is not there.
+/// Scenario: `shop/clients/http.py` imports `httpx` and `shop.web`, and `tests/test_http.py` is a test file. `ordy.toml` declines both default rules and declares, one at a time, in `mode = "report"`, a forbid to `shop/web.py` from each of: `importers(ext:httpx)`; `dependents(ext:httpx)`; `importers(ext:httpx) except kind:test`; `importers(ext:httpx) except //tests`; and `importers(ext:httpx) union shop/gone/`, a path that is not there, written without `//` and with the `/` of a folder.
 ///
 /// Expected behavior:
 /// - the first four exit `0` with no finding of the declarations;
-/// - the fifth exits `4` with one finding, of the path, named `shop/gone`, and none of the rule;
+/// - the fifth exits `4` with one finding, of the path, named in its canonical form, `//shop/gone`, and none of the rule;
 /// - each rule is judged and broken, by `shop/clients/http.py` loading `shop/web.py`.
 #[test]
 fn a_subject_with_ext_on_its_own_side_never_matches_nothing() {
@@ -123,7 +128,7 @@ fn a_subject_with_ext_on_its_own_side_never_matches_nothing() {
         ("dependents(ext:httpx)", 0, &[]),
         ("importers(ext:httpx) except kind:test", 0, &[]),
         ("importers(ext:httpx) except //tests", 0, &[]),
-        ("importers(ext:httpx) union //shop/gone/", 4, &["shop/gone"]),
+        ("importers(ext:httpx) union shop/gone/", 4, &["//shop/gone"]),
     ];
 
     for (from, exit, named) in subjects {

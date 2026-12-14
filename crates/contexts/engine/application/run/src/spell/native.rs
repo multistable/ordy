@@ -6,6 +6,7 @@ use formats::{
     NOT_EXHAUSTIVE, OVERRIDDEN, PROGRAM, Place, Record, RuleRecord, SAME_NAME, Shown, Span, State,
     UNITS_NEST, UNUSED, Verdict,
 };
+use graph::Selector;
 use rules::{Split, Unmatched};
 
 use super::profile::spelled as profiled;
@@ -138,18 +139,24 @@ fn finding(finding: &Finding) -> formats::Finding {
 fn declaration(found: &Misdeclared) -> DeclarationFinding {
     let code = &found.code;
     let (says, name, message, fix) = match &found.what {
-        Wrong::Unmatched(Unmatched::Path(path)) => (
-            MATCHES_NOTHING,
-            Some(path.clone()),
-            format!("The path `{path}` of the rule `{code}` names no file of the codebase."),
-            "Name a file or a folder that exists, as it stands now where it moved, or take the path out of the rule.",
-        ),
-        Wrong::Unmatched(Unmatched::Unit(name)) => (
-            MATCHES_NOTHING,
-            Some(format!("unit:{name}")),
-            format!("The unit `unit:{name}` of the rule `{code}` names no unit of the codebase."),
-            "Name a unit that a `[[units]]` declares, by its name, or take it out of the rule.",
-        ),
+        Wrong::Unmatched(Unmatched::Path(path)) => {
+            let path = Selector::written_path(path);
+            (
+                MATCHES_NOTHING,
+                Some(path.clone()),
+                format!("The path `{path}` of the rule `{code}` names no file of the codebase."),
+                "Name a file or a folder that exists, as it stands now where it moved, or take the path out of the rule.",
+            )
+        }
+        Wrong::Unmatched(Unmatched::Unit(name)) => {
+            let unit = Selector::written_unit(name);
+            (
+                MATCHES_NOTHING,
+                Some(unit.clone()),
+                format!("The unit `{unit}` of the rule `{code}` names no unit of the codebase."),
+                "Name a unit that a `[[units]]` declares, by its name, or take it out of the rule.",
+            )
+        }
         Wrong::Unmatched(Unmatched::Rule) => (
             MATCHES_NOTHING,
             None,

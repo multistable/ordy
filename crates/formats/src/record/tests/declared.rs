@@ -36,9 +36,9 @@ fn declared() -> Record {
     record.declarations = vec![DeclarationFinding {
         code: "billing/no-cycles".to_owned(),
         says: MATCHES_NOTHING.to_owned(),
-        name: Some("billing/gone".to_owned()),
+        name: Some("//billing/gone".to_owned()),
         declared: place(9),
-        message: "The path `billing/gone` names no file.".to_owned(),
+        message: "The path `//billing/gone` names no file.".to_owned(),
         fix: "Take it out.".to_owned(),
         refuses: true,
     }];
@@ -76,10 +76,10 @@ fn a_record_of_declared_rules_says_where_each_is_declared_and_is_read_back() {
         json!([{
             "code": "billing/no-cycles",
             "says": "matches_nothing",
-            "name": "billing/gone",
+            "name": "//billing/gone",
             "file": "ordy.toml",
             "line": 9,
-            "message": "The path `billing/gone` names no file.",
+            "message": "The path `//billing/gone` names no file.",
             "fix": "Take it out.",
             "refuses": true,
         }])

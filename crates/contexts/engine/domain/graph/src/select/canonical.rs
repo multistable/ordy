@@ -14,6 +14,23 @@ impl Display for Selector {
     }
 }
 
+impl Selector {
+    /// Returns the canonical form of the path `path`, from the codebase's
+    /// top: `//` and the path, in double quotes where a character of it ends
+    /// a word, as an answer echoes it (8.25 of `docs/spec/selector.md`).
+    #[must_use]
+    pub fn written_path(path: &str) -> String {
+        Node::Path(path.to_owned()).to_string()
+    }
+
+    /// Returns the canonical form of the unit named `name`: `unit:` and its
+    /// name, in double quotes where a character of it ends a word.
+    #[must_use]
+    pub fn written_unit(name: &str) -> String {
+        Node::Unit(name.to_owned()).to_string()
+    }
+}
+
 impl Display for Node {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
