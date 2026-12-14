@@ -195,7 +195,7 @@ fn a_rule_is_read_from_either_of_the_two_files_and_is_declared_at_its_line_there
 ///
 /// Expected behavior:
 /// - the held rule exits `4` on its certain breach, and the reported one `0`;
-/// - the possible breach exits `0` by default and where the rule reports, and `4` where the rule holds it, and stands in the record each time;
+/// - the possible breach exits `0` by default and where the rule reports, and `4` where the rule holds it, and stands in the record each time; the record says of the rule that holds it, alone, that it holds its possible breaches;
 /// - with the cycle rule not declined the check exits `4`, beside a rule that reports as with no rule; declined, it exits `0`, and the record names it as declined and judges it no more.
 #[test]
 fn each_mode_refuses_what_it_says_and_the_defaults_stay_held() {
@@ -255,6 +255,15 @@ fn each_mode_refuses_what_it_says_and_the_defaults_stay_held() {
     for unsure in [&left, &possible, &unheld] {
         assert_eq!(verdicts(unsure), stated(Verdict::PossiblyBroken));
     }
+    let holds = |(_, record): &(Option<i32>, Record)| {
+        let rules = record.rules.items().iter();
+        let stated = rules.filter(|rule| rule.id == "stated");
+        stated.map(|rule| rule.holds_possible).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        [&left, &possible, &unheld].map(holds),
+        [vec![false], vec![true], vec![false]]
+    );
     let cycle = || ("ordy/no-cycle-at-import".to_owned(), Verdict::Broken);
     assert_eq!(beside.0, Some(4));
     assert!(verdicts(&beside).contains(&cycle()));

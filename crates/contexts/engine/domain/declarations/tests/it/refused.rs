@@ -278,3 +278,38 @@ fn mechanisms_take_each_label_that_the_graph_reads_and_no_other() {
         .collect();
     assert_eq!(unnamed, Vec::<&str>::new(), "{magic}");
 }
+
+/// Two rules of one id are refused at the later one's id, naming the earlier's line, whatever the order of their tables' names.
+///
+/// Scenario: the top holds, at line 1, an acyclic rule whose id `a` is on line 2, and at line 5 a forbid whose id `a` is on line 6.
+///
+/// Expected behavior:
+/// - the configuration is refused at line 6, the forbid's id, as the id of the rule at line 2 too.
+#[test]
+fn two_rules_of_one_id_are_refused_at_the_later_whatever_their_tables() {
+    let acyclic = Table {
+        line: 1,
+        entries: entries(2, &[("id", text("a")), ("members", text("a.py"))]),
+    };
+    let forbid = Table {
+        line: 5,
+        entries: entries(
+            6,
+            &[
+                ("id", text("a")),
+                ("from", text("a.py")),
+                ("to", text("b.py")),
+            ],
+        ),
+    };
+
+    let refused = top(&[
+        ("acyclic", Value::List(vec![(1, Value::Table(acyclic))])),
+        ("forbid", Value::List(vec![(5, Value::Table(forbid))])),
+    ]);
+
+    assert_eq!(
+        refused,
+        "Line 6: The id `a` is the one of the rule at line 2 too. Give each rule an id of its own."
+    );
+}
