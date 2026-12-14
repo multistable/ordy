@@ -46,16 +46,18 @@ pub enum Says {
 /// takes its texts (13.9 of `docs/spec/rules.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Of {
-    /// `match`: a folder or a module from the top, a module without `.py`.
+    /// `match`: a folder or a module from the top, a package by its folder
+    /// and a module without `.py`.
     Match,
-    /// `layers`: a folder or a module inside the unit, a module without
-    /// `.py`.
+    /// `layers`: a folder or a module inside the unit, a package by its
+    /// folder and a module without `.py`.
     Layer,
     /// `levels`: a unit of the match, by its name.
     Level,
-    /// `reads`, `publishes`, a `path` or a `to`: a selector, a module by its
-    /// file.
+    /// `reads`, `publishes` or a `path`: a selector, a module by its file.
     Text,
+    /// A `to`: a folder, or `unit:` and a unit's name, never a file.
+    To,
     /// `exhaustive.except`: a child of a unit, as `layers` names it.
     Except,
 }

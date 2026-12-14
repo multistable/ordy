@@ -3,7 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Finding, Mode, Place, Record, RecordError, RuleRecord, Shown, Split, State, Verdict};
+use crate::{
+    DeclarationFinding, Finding, MATCHES_NOTHING, Mode, NOT_EXHAUSTIVE, Place, Record, RecordError,
+    RuleRecord, SAME_NAME, Shown, Split, State, UNITS_NEST, Verdict,
+};
 
 /// Returns the refusal of statement `statement` at `name`.
 fn unheld(statement: &'static str, name: &str) -> RecordError {
@@ -163,11 +166,19 @@ pub(super) fn held(record: &Record) -> Result<(), RecordError> {
     declared_once(record)
 }
 
-/// Returns whether a finding of the declarations at `place` stands where
-/// its rule, declared at `declared`, lets it: in the rule's file, at its
-/// line or below it, at the line of the entry that it is about (6.9).
-fn holds_its_place(declared: Option<&Place>, place: &Place) -> bool {
-    declared.is_some_and(|declared| declared.file == place.file && declared.line <= place.line)
+/// Returns whether `found`, a finding of the declarations, stands where its
+/// rule, declared at `declared`, lets it: where the rule is, or, of a word
+/// that tells of an entry, `unused` or `overridden`, or one that this
+/// reader does not know, in the rule's file at its line or below it, at
+/// the line of the entry (6.9).
+fn holds_its_place(declared: Option<&Place>, found: &DeclarationFinding) -> bool {
+    let place = &found.declared;
+    let known = [MATCHES_NOTHING, NOT_EXHAUSTIVE, SAME_NAME, UNITS_NEST];
+    let of_an_entry = !known.contains(&found.says.as_str());
+    declared.is_some_and(|declared| {
+        declared == place
+            || (of_an_entry && declared.file == place.file && declared.line <= place.line)
+    })
 }
 
 /// Refuses `record` where a rule that refuses possible breaches is not held, or where a finding, or a finding of the declarations, is declared elsewhere than the rule of its code, which `rules` names unless it names fewer than it counts; a finding of the declarations whose code is a match from the top, `//` and its path, which no rule's id can be, is about a `[[units]]` and no rule (6.9).
@@ -194,9 +205,7 @@ fn declared_once(record: &Record) -> Result<(), RecordError> {
         .filter(|found| !found.code.starts_with("//"))
         .find(|found| {
             let declared = places.get(found.code.as_str());
-            declared.map_or(!cut, |declared| {
-                !holds_its_place(*declared, &found.declared)
-            })
+            declared.map_or(!cut, |declared| !holds_its_place(*declared, found))
         })
         .map(|found| (found.code.as_str(), Some(&found.declared)));
     match unheld_finding.or(unheld_declaration) {

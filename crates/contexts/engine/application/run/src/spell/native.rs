@@ -140,16 +140,19 @@ fn finding(finding: &Finding) -> formats::Finding {
 fn naming_nothing(code: &str, of: Of, pattern: &str) -> Told {
     let fix = match of {
         Of::Match => {
-            "Name a folder, or a module without `.py`, from the top, with `*` for any part, or take it out of `match`."
+            "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take it out of `match`."
         }
         Of::Layer => {
-            "Name a folder or a module inside the unit as `layers` names it, a module without `.py`, or take it out of `layers`."
+            "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take it out of `layers`."
         }
         Of::Level => {
             "Name a unit of the match by its name, a module's without `.py`, or take it out of `levels`."
         }
         Of::Text => {
             "Name folders, files or units that exist, a module by its file, or take the pattern out of the declaration."
+        }
+        Of::To => {
+            "Name a folder, or `unit:` and a unit's name, never a file, or take it out of the `to`."
         }
         Of::Except => {
             "Name a child as `layers` names it, a folder by its name and a module without `.py`, or take it out of `exhaustive.except`."
@@ -161,7 +164,7 @@ fn naming_nothing(code: &str, of: Of, pattern: &str) -> Told {
                 "`{pattern}`, of the `exhaustive.except` of `{code}`, names no child of a unit."
             )
         }
-        Of::Match | Of::Layer | Of::Level | Of::Text => {
+        Of::Match | Of::Layer | Of::Level | Of::Text | Of::To => {
             format!("`{pattern}`, declared of `{code}`, names nothing of the codebase.")
         }
     };

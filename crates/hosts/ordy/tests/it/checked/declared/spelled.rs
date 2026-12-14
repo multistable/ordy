@@ -14,6 +14,12 @@ const TREE: [(&str, &str); 5] = [
     ("shop/util.py", "x = 1\n"),
 ];
 
+/// The fix of a `match` that names nothing.
+const MATCH_FIX: &str = "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take it out of `match`.";
+
+/// The fix of a layer that names nothing.
+const LAYERS_FIX: &str = "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take it out of `layers`.";
+
 /// The findings of the declarations, each its word, its name and its fix, and the check's exit.
 type Told = (Vec<(String, Option<String>, String)>, Option<i32>);
 
@@ -47,7 +53,7 @@ fn a_match_is_told_to_name_a_module_without_its_file_ending() {
     let wrong = told(&room, &units("shop/util.py")).unwrap();
     let right = told(&room, &units("shop/util")).unwrap();
 
-    let fix = "Name a folder, or a module without `.py`, from the top, with `*` for any part, or take it out of `match`.";
+    let fix = MATCH_FIX;
     assert_eq!(
         wrong.0,
         [(
@@ -76,7 +82,7 @@ fn a_layer_is_told_to_name_a_module_without_its_file_ending() {
     let wrong = told(&room, &units("domain.py")).unwrap();
     let right = told(&room, &units("domain")).unwrap();
 
-    let fix = "Name a folder or a module inside the unit as `layers` names it, a module without `.py`, or take it out of `layers`.";
+    let fix = LAYERS_FIX;
     assert_eq!(
         wrong.0,
         [(
@@ -163,6 +169,123 @@ fn a_finding_about_an_entry_stands_at_its_line_and_names_its_to() {
         [
             ("x/publishes".to_owned(), 5, true, false),
             ("x/publishes".to_owned(), 6, false, true),
+        ]
+    );
+}
+
+/// A match or a layer that names a package by its `__init__.py` is told to name the package by its folder, and that is read.
+///
+/// Scenario: a `[[units]]`, open, matches `shop/sales/__init__.py`; then `shop/sales`; then `shop/sales`, open, has the layer `web/__init__.py` over `domain`; then `web` over `domain`.
+///
+/// Expected behavior:
+/// - the first and the third are `matches_nothing`, of `//shop/sales/__init__.py` and `//shop/sales/web/__init__.py`, whose fixes name a package by its folder;
+/// - the second and the fourth give no finding, and the check exits `0`.
+#[test]
+fn a_package_is_told_to_be_named_by_its_folder() {
+    let room = Room::changed("spelled-package", &TREE).unwrap();
+    let matched = |matched: &str| format!("[[units]]\nmatch = \"{matched}\"\nopen = true\n");
+    let layered = |upper: &str| {
+        format!(
+            "[[units]]\nmatch = \"shop/sales\"\nopen = true\nlayers = [\"{upper}\", \"domain\"]\n"
+        )
+    };
+
+    let by_file = told(&room, &matched("shop/sales/__init__.py")).unwrap();
+    let by_folder = told(&room, &matched("shop/sales")).unwrap();
+    let layer_by_file = told(&room, &layered("web/__init__.py")).unwrap();
+    let layer_by_folder = told(&room, &layered("web")).unwrap();
+
+    let nothing = |name: &str, fix: &str| {
+        vec![(
+            "matches_nothing".to_owned(),
+            Some(name.to_owned()),
+            fix.to_owned(),
+        )]
+    };
+    assert_eq!(by_file.0, nothing("//shop/sales/__init__.py", MATCH_FIX));
+    assert_eq!(by_folder, (Vec::new(), Some(0)));
+    assert_eq!(
+        layer_by_file.0,
+        nothing("//shop/sales/web/__init__.py", LAYERS_FIX)
+    );
+    assert_eq!(layer_by_folder, (Vec::new(), Some(0)));
+}
+
+/// A `to` that names a module by its path is told to name a folder or a unit, and `unit:` and the module's unit is read.
+///
+/// Scenario: the units of `shop/*` read `..`, and `sales` publishes `domain.py` to `../util`, where `shop/util.py`, which imports it, is a module; then to `unit:util`, as the fix says.
+///
+/// Expected behavior:
+/// - the first is `matches_nothing` of `//shop/util`, whose fix names a folder or `unit:` and a unit's name, never a file;
+/// - the second gives no finding, and the check exits `0`.
+#[test]
+fn a_to_is_told_to_name_a_folder_or_a_unit() {
+    let tree = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/domain.py", "x = 1\n"),
+        ("shop/util.py", "import shop.sales.domain\n"),
+    ];
+    let room = Room::changed("spelled-to", &tree).unwrap();
+    let published = |to: &str| {
+        format!(
+            "[[units]]\nmatch = \"shop/*\"\nreads = [\"..\"]\npublishes = [{{ path = \"domain.py\", to = [\"{to}\"] }}]\n"
+        )
+    };
+
+    let wrong = told(&room, &published("../util")).unwrap();
+    let right = told(&room, &published("unit:util")).unwrap();
+
+    let fix =
+        "Name a folder, or `unit:` and a unit's name, never a file, or take it out of the `to`.";
+    let nothing = wrong
+        .0
+        .iter()
+        .filter(|(says, ..)| says == "matches_nothing");
+    assert_eq!(
+        nothing.cloned().collect::<Vec<_>>(),
+        [(
+            "matches_nothing".to_owned(),
+            Some("//shop/util".to_owned()),
+            fix.to_owned()
+        )]
+    );
+    assert_eq!(right, (Vec::new(), Some(0)));
+}
+
+/// A text of a multi-line `reads` or `publishes` that is overridden is told at its own line.
+///
+/// Scenario: `shop/*` stands on the levels `sales` over `billing`; its `reads` holds `..` and `../sales`, at lines 5 and 6, and its `publishes` holds `api`, at line 9; a declared rule, `no-api`, forbids every file outside `sales`, `shop/__init__.py` and `billing`'s, to reach `shop/sales/api`, in `report`.
+///
+/// Expected behavior:
+/// - `billing/reads`'s `//shop/sales`, overridden by `billing/levels`, stands at line 6, and `sales/publishes`'s `//shop/*/api`, overridden by `no-api`, at line 9.
+#[test]
+fn a_reads_or_publishes_text_is_told_at_its_line() {
+    let tree = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/api/__init__.py", ""),
+        ("shop/billing/__init__.py", ""),
+    ];
+    let room = Room::changed("spelled-lines", &tree).unwrap();
+    let configuration = "[[units]]\nmatch = \"shop/*\"\nlevels = [\"sales\", \"billing\"]\nreads = [\n  \"..\",\n  \"../sales\",\n]\npublishes = [\n  \"api\",\n]\n\n[[forbid]]\nid = \"no-api\"\nfrom = \"shop/__init__.py union shop/billing\"\nto = \"shop/sales/api\"\nmode = \"report\"\n";
+
+    let record = recorded(&room.under(configuration).unwrap()).unwrap();
+
+    let overridden: Vec<(&str, &str, u64)> = record
+        .declarations
+        .iter()
+        .filter(|found| found.says == "overridden")
+        .map(|found| {
+            let name = found.name.as_deref().unwrap_or_default();
+            (found.code.as_str(), name, found.declared.line)
+        })
+        .collect();
+    assert_eq!(
+        overridden,
+        [
+            ("billing/reads", "//shop/sales", 6),
+            ("sales/publishes", "//shop/*/api", 9),
         ]
     );
 }

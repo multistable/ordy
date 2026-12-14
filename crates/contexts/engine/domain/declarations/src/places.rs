@@ -239,14 +239,16 @@ impl Unmatched<'_> {
         let at = |of, pattern: String| Found::of(units, Says::MatchesNothing(of, pattern));
         let mut found = Vec::new();
         if !self.matched.is_empty() {
-            let to = units.publishes_to.iter();
-            let to = to.flat_map(|entry| std::iter::once(&entry.path).chain(&entry.to));
-            for text in units.reads.iter().chain(&units.publishes).chain(to) {
-                let any_file = self.matched.iter().any(|(path, _)| {
-                    Selector::read(text, path).is_ok_and(|set| names_any(&set, paths, every))
+            let entries = units.publishes_to.iter();
+            let path = entries.clone().map(|entry| (Of::Text, &entry.path));
+            let to = entries.flat_map(|entry| entry.to.iter().map(|text| (Of::To, text)));
+            let texts = units.reads.iter().chain(&units.publishes);
+            for (of, text) in texts.map(|text| (Of::Text, text)).chain(path).chain(to) {
+                let any_file = self.matched.iter().any(|(home, _)| {
+                    Selector::read(text, home).is_ok_and(|set| names_any(&set, paths, every))
                 });
                 if !any_file {
-                    found.push(at(Of::Text, echoed(text, &units.matched)));
+                    found.push(at(of, echoed(text, &units.matched)));
                 }
             }
             for layer in units.layers.iter().flat_map(|level| &level.members) {
