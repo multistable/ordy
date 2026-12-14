@@ -289,3 +289,99 @@ fn a_test_outside_the_suite_is_refused_with_the_suite_and_offers_the_tests_of_it
     let none: [&str; 0] = [];
     assert_eq!(offered(&against), none);
 }
+
+/// An action that asks `impact` again is not offered where the line gives `--recording`, after a result or a refusal, since one without the recording would ask another question and one with it would carry the caller's word; the tests that can load the file that pulls the most are offered still.
+///
+/// Scenario: a stand-in answers the current folder's change, whose second test reaches `shop/rates.py`, the file that pulls the most; refuses `tests/test_z.py` as no test, with `tests/test_a.py` near; and refuses `tests/slow/test_b.py` as outside the suite, with `tests/unit/test_a.py` near. Another refuses the current folder's change for no default branch, with `origin/main` held. Each is asked with `--recording run.jsonl`, and the last without it too.
+///
+/// Expected behavior:
+/// - the result offers `ordy dependents //shop/rates.py --only kind:test` alone, and not the chain of its first test;
+/// - neither refusal of `--test` nor `no_default_base` offers anything before the leaf's description and the list of the tree;
+/// - without the recording, `no_default_base` offers `ordy impact --base origin/main`.
+#[test]
+fn an_action_that_asks_impact_again_is_not_offered_where_the_line_gives_a_recording() {
+    let no_test = Unimpacted::NoTest {
+        selector: "//tests/test_z.py".to_owned(),
+        nearest: vec!["tests/test_a.py".to_owned()],
+    };
+    let outside = Unimpacted::OutsideSuite {
+        selector: "//tests/slow/test_b.py".to_owned(),
+        suite: "//tests/unit".to_owned(),
+        nearest: vec!["tests/unit/test_a.py".to_owned()],
+    };
+    let engine = InMemory::new()
+        .with_impact(
+            ".",
+            (None, None, None),
+            Ok(reaching("c2", "shop/rates.py", Some("shop/rates.py"))),
+        )
+        .with_impact(".", (None, None, Some("tests/test_z.py")), Err(no_test))
+        .with_impact(
+            ".",
+            (None, None, Some("tests/slow/test_b.py")),
+            Err(outside),
+        );
+    let no_base = Unresolved::NoDefaultBase {
+        folder: ".".to_owned(),
+        remote: "origin".to_owned(),
+        branches: vec!["origin/main".to_owned()],
+    };
+    let unbased = InMemory::new().with_impact(".", (None, None, None), Err(no_base.into()));
+
+    let recorded = |engine: &InMemory, line: &str| -> Vec<String> {
+        let answered = told(engine, &format!("{line} --recording run.jsonl"));
+        offered(&answered).into_iter().map(str::to_owned).collect()
+    };
+
+    assert_eq!(
+        recorded(&engine, "impact"),
+        ["ordy dependents //shop/rates.py --only kind:test"]
+    );
+    let none: [&str; 0] = [];
+    for line in [
+        "impact --test tests/test_z.py",
+        "impact --test tests/slow/test_b.py",
+    ] {
+        assert_eq!(recorded(&engine, line), none, "{line}");
+    }
+    assert_eq!(recorded(&unbased, "impact"), none);
+    assert_eq!(
+        offered(&told(&unbased, "impact")),
+        ["ordy impact --base origin/main"]
+    );
+}
+
+/// After `no_default_base`, the change asked against a branch asks about the same test as the line, written as the program found it, and is offered on the same terms as any action that asks `impact` again.
+///
+/// Scenario: a stand-in refuses the current folder's change for no default branch, with `origin/main` held, asked about `./tests/test_app.py`; and refuses it so asked about `tests/test_app.py` at `v2`.
+///
+/// Expected behavior:
+/// - the first offers `ordy impact --base origin/main --test //tests/test_app.py`, the test's canonical form and not the caller's words;
+/// - at `v2` none is offered.
+#[test]
+fn a_change_asked_against_a_branch_asks_about_the_same_test() {
+    let no_base = || {
+        Err(Unimpacted::from(Unresolved::NoDefaultBase {
+            folder: ".".to_owned(),
+            remote: "origin".to_owned(),
+            branches: vec!["origin/main".to_owned()],
+        }))
+    };
+    let engine = InMemory::new()
+        .with_impact(".", (None, None, Some("./tests/test_app.py")), no_base())
+        .with_impact(
+            ".",
+            (Some("v2"), None, Some("tests/test_app.py")),
+            no_base(),
+        );
+
+    let asked = told(&engine, "impact --test ./tests/test_app.py");
+    let at = told(&engine, "impact --at v2 --test tests/test_app.py");
+
+    assert_eq!(
+        offered(&asked),
+        ["ordy impact --base origin/main --test //tests/test_app.py"]
+    );
+    let none: [&str; 0] = [];
+    assert_eq!(offered(&at), none);
+}

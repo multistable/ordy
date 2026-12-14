@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The positions of a selector, each with the sign of its place, whether it names the member in hand, and the selector with one atom replaced (4.4 of `docs/spec/rules.md`, 4.3 of `docs/spec/selector.md`, 5.5 of `docs/spec/questions.md`).
+//! The positions of a selector, each with the sign of its place, whether it names the member in hand, the selector with one atom replaced, and the selector with each operand that repeats another dropped (4.4 of `docs/spec/rules.md`, 4.3 of `docs/spec/selector.md`, 5.5 of `docs/spec/questions.md`).
 
 use crate::{Kind, Position, Selector, Sign};
 
@@ -143,4 +143,78 @@ fn a_selector_with_one_atom_replaced_keeps_the_rest_as_it_was() {
         assert_eq!(selector.replaced(at, Position::Path("x")), None, "{at}");
     }
     assert_eq!(selector.replaced(1, Position::Walk), None);
+}
+
+/// A selector collapsed writes once each operand that repeats another of its operation, at any depth, and names the same set: of `union` and `intersect` any, of `except` one after the first, never the first.
+///
+/// Scenario: `//a union //b union //a`; `//a intersect //a`; `//a except //b except //b` and `//a except //a`; a union of a reach whose set and set to avoid each repeat an operand and the importers of the units of a union that does; `((//a union //b) intersect (//a union //b)) union //c`, whose first operand is left a union; and `//a union (//a intersect //b)`, whose operands differ, are each collapsed.
+///
+/// Expected behavior:
+/// - the first gives `//a union //b`, and the second `//a`;
+/// - the third gives `//a except //b`, and the fourth stays `//a except //a`;
+/// - the fifth gives `reach(//a, avoiding=//b) union importers(units(//c))`;
+/// - the sixth gives the selector that `//a union //b union //c` reads as;
+/// - the last stays as it was.
+#[test]
+fn a_selector_collapsed_writes_once_each_operand_that_repeats_another() {
+    let collapsed = |text: &str| read(text).collapsed();
+
+    assert_eq!(collapsed("//a union //b union //a"), read("//a union //b"));
+    assert_eq!(collapsed("//a intersect //a"), read("//a"));
+    assert_eq!(
+        collapsed("//a except //b except //b"),
+        read("//a except //b")
+    );
+    assert_eq!(collapsed("//a except //a"), read("//a except //a"));
+    assert_eq!(
+        collapsed(
+            "reach(//a union //a, avoiding=//b intersect //b) union importers(units(//c union //c))"
+        ),
+        read("reach(//a, avoiding=//b) union importers(units(//c))")
+    );
+    assert_eq!(
+        collapsed("((//a union //b) intersect (//a union //b)) union //c"),
+        read("//a union //b union //c")
+    );
+    assert_eq!(
+        collapsed("//a union (//a intersect //b)"),
+        read("//a union (//a intersect //b)")
+    );
+}
+
+/// A selector collapsed counts the operands of a grouped `union` or `intersect` within one of the same operator as its own, keeps a repeat that only a later operand makes, and keeps each walk's point.
+///
+/// Scenario: `//a union //b union //c union //c`, whose repeat stands past the second place; `(//a union //b) union (//c union //b)` and `(//a intersect //b) intersect (//c intersect //b)`, each of whose groups repeats `//b`; `//a except (//b except //c)`, a difference grouped in a difference; and `reach(//a union //a, when=at-import) union dependents(//b, when=loaded, avoiding=//c union //c)`, are each collapsed.
+///
+/// Expected behavior:
+/// - the first gives `//a union //b union //c`;
+/// - the second gives `//a union //b union //c`, and the third `//a intersect //b intersect //c`;
+/// - the fourth stays as it was, since a difference is not read alike however it is grouped;
+/// - the last gives `reach(//a, when=at-import) union dependents(//b, when=loaded, avoiding=//c)`, each point kept.
+#[test]
+fn a_selector_collapsed_counts_a_group_of_the_same_operator_and_keeps_each_point() {
+    let collapsed = |text: &str| read(text).collapsed();
+
+    assert_eq!(
+        collapsed("//a union //b union //c union //c"),
+        read("//a union //b union //c")
+    );
+    assert_eq!(
+        collapsed("(//a union //b) union (//c union //b)"),
+        read("//a union //b union //c")
+    );
+    assert_eq!(
+        collapsed("(//a intersect //b) intersect (//c intersect //b)"),
+        read("//a intersect //b intersect //c")
+    );
+    assert_eq!(
+        collapsed("//a except (//b except //c)"),
+        read("//a except (//b except //c)")
+    );
+    assert_eq!(
+        collapsed(
+            "reach(//a union //a, when=at-import) union dependents(//b, when=loaded, avoiding=//c union //c)"
+        ),
+        read("reach(//a, when=at-import) union dependents(//b, when=loaded, avoiding=//c)")
+    );
 }

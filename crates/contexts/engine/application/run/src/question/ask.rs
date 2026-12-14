@@ -240,9 +240,10 @@ impl<'g, 'bytes> On<'g, 'bytes> {
     /// Returns the sets that a question offers in place of `selector`, one
     /// of whose names, `name`, names nothing: `selector` with every place
     /// that writes `name` given each of the graph's names [`near`] it, in
-    /// canonical form, each set that still holds a name that names nothing
-    /// passed over, so that no offer is refused again (5.5 of
-    /// `docs/spec/questions.md`).
+    /// canonical form, each operand that then repeats another of its
+    /// operation written once, and each set once; each set that still holds
+    /// a name that names nothing passed over, so that no offer is refused
+    /// again (5.5 of `docs/spec/questions.md`).
     fn instead(&self, selector: &Selector, name: &Selector) -> Vec<String> {
         let positions = selector.positions();
         let places: Vec<usize> = positions
@@ -252,14 +253,21 @@ impl<'g, 'bytes> On<'g, 'bytes> {
             .map(|(at, _)| at)
             .collect();
         let (near, atom) = near(self.graph, name);
-        near.iter()
+        let sets = near
+            .iter()
             .filter_map(|each| {
                 let mut places = places.iter();
                 places.try_fold(selector.clone(), |set, at| set.replaced(*at, atom(each)))
             })
+            .map(|set| set.collapsed())
             .filter(|set| self.unnamed(set).is_none())
-            .map(|set| set.to_string())
-            .collect()
+            .map(|set| set.to_string());
+        sets.fold(Vec::new(), |mut offered, set| {
+            if !offered.contains(&set) {
+                offered.push(set);
+            }
+            offered
+        })
     }
 
     /// Returns the set that `selector`, the part `part`, names at `place`,
