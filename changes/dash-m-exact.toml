@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "changed"
-breaks = false
-surfaces = ["ordy check", "ordy profile", "ordy impact", "ordy why", "ordy reach", "ordy dependents"]
-text = "A program run by `-m` of a name that is no dotted name, one of whose parts is no identifier, a keyword or empty, as `my-tool` or a selector of pytest's markers such as `not slow` after an interpreter not worked out, no longer makes its file one that may load any file: the name is looked up as the import system looks it up, each part the file or the folder that bears exactly that part, and the program loads each file so found up to the first part that none bears, and nothing past it; a name that starts with a dot, which Python refuses, and the empty name load nothing."
