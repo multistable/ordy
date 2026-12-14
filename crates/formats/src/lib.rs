@@ -97,8 +97,9 @@ pub use question::{
 };
 pub use record::{
     Base, BaseFrom, Configuration, Counts, DeclarationFinding, Edge, Finding, Hop, HopWord,
-    IgnoredPath, Lines, MATCHES_NOTHING, Mode, Paid, Place, RECORD_SCHEMA, RECORD_VERSION, Record,
-    RecordError, RuleRecord, SHOWN, Shown, Span, Split, State, Undecided, Verdict, record_schema,
+    IgnoredPath, Lines, MATCHES_NOTHING, Mode, NOT_EXHAUSTIVE, Paid, Place, RECORD_SCHEMA,
+    RECORD_VERSION, Record, RecordError, RuleRecord, SAME_NAME, SHOWN, Shown, Span, Split, State,
+    UNITS_NEST, Undecided, Verdict, record_schema,
 };
 pub use recording::{
     Actor, RECORDING_SCHEMA, RECORDING_VERSION, Ran, Recording, RecordingError, Use, Used,

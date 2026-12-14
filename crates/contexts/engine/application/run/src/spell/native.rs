@@ -3,14 +3,15 @@
 
 use formats::{
     Base, BaseFrom, Configuration, Counts, DeclarationFinding, Lines, MATCHES_NOTHING, Mode,
-    PROGRAM, Place, Record, RuleRecord, Shown, Span, State, Verdict,
+    NOT_EXHAUSTIVE, PROGRAM, Place, Record, RuleRecord, SAME_NAME, Shown, Span, State, UNITS_NEST,
+    Verdict,
 };
 use rules::{Split, Unmatched};
 
 use super::profile::spelled as profiled;
 use super::question::hop;
 use super::refused::Refused;
-use crate::check::{self, Finding, Judged, Judgement, MatchesNothing};
+use crate::check::{self, Finding, Judged, Judgement, Misdeclared, Wrong};
 use crate::engine::{Asked, Engine};
 use crate::question::Sure;
 use crate::resolve::BaseAsked;
@@ -132,38 +133,72 @@ fn finding(finding: &Finding) -> formats::Finding {
 }
 
 /// Returns `found`, a finding of the declarations, in the published
-/// language: what names nothing, and what to do, which loosens no rule.
-fn declaration(found: &MatchesNothing) -> DeclarationFinding {
+/// language: what it says, the pattern it is about, and what to do, which
+/// loosens no rule (2.4 of `docs/spec/record.md`).
+fn declaration(found: &Misdeclared) -> DeclarationFinding {
     let code = &found.code;
-    let name = match &found.what {
-        Unmatched::Path(path) => Some(path.clone()),
-        Unmatched::Unit(name) => Some(format!("unit:{name}")),
-        Unmatched::Rule => None,
-    };
-    let (message, fix) = match &found.what {
-        Unmatched::Path(path) => (
+    let (says, name, message, fix) = match &found.what {
+        Wrong::Unmatched(Unmatched::Path(path)) => (
+            MATCHES_NOTHING,
+            Some(path.clone()),
             format!("The path `{path}` of the rule `{code}` names no file of the codebase."),
             "Name a file or a folder that exists, as it stands now where it moved, or take the path out of the rule.",
         ),
-        Unmatched::Unit(name) => (
+        Wrong::Unmatched(Unmatched::Unit(name)) => (
+            MATCHES_NOTHING,
+            Some(format!("unit:{name}")),
             format!("The unit `unit:{name}` of the rule `{code}` names no unit of the codebase."),
-            "This version declares no unit: name the files by their paths.",
+            "Name a unit that a `[[units]]` declares, by its name, or take it out of the rule.",
         ),
-        Unmatched::Rule => (
+        Wrong::Unmatched(Unmatched::Rule) => (
+            MATCHES_NOTHING,
+            None,
             format!(
                 "The rule `{code}` has no member: its first set names no file that the rule judges."
             ),
             "Name files that the rule judges: source files alone, unless it states `tests = true` or a `universe`.",
         ),
+        Wrong::NoUnit(pattern) => (
+            MATCHES_NOTHING,
+            Some(pattern.clone()),
+            format!(
+                "`{pattern}`, declared of `{code}`, names no folder or module of the codebase."
+            ),
+            "Name folders or modules that exist, or take the pattern out of the declaration.",
+        ),
+        Wrong::NotExhaustive(child) => (
+            NOT_EXHAUSTIVE,
+            Some(child.clone()),
+            format!(
+                "The unit `{code}` is exhaustive, and `{child}` is in it on no layer or level."
+            ),
+            "Put it on a layer or a level, or name it in the unit's `exhaustive.except`.",
+        ),
+        Wrong::SameName => (
+            SAME_NAME,
+            Some(format!("unit:{code}")),
+            format!(
+                "Two units have the name `{code}`, so their rules name no one unit and are not judged."
+            ),
+            "Give each unit a name of its own, with the `name` of its `[[units]]`.",
+        ),
+        Wrong::UnitsNest(outer, inner) => (
+            UNITS_NEST,
+            Some(format!("unit:{inner}")),
+            format!(
+                "The rule `{code}` judges units, and `{outer}` holds `{inner}`, so the rule is not judged."
+            ),
+            "Name units that do not hold one another, or name their files instead.",
+        ),
     };
     DeclarationFinding {
         code: code.clone(),
-        says: MATCHES_NOTHING.to_owned(),
+        says: says.to_owned(),
         name,
         declared: place(&found.place),
         message,
         fix: fix.to_owned(),
-        refuses: true,
+        refuses: found.what.refuses(),
     }
 }
 

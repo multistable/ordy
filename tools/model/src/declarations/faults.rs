@@ -47,6 +47,13 @@ pub enum Wrong {
     PossibleUnderReport,
     /// Another version of the format.
     Version,
+    /// A match that writes no path.
+    Match,
+    /// A unit's name with more `*` than its match, or an empty part.
+    Name,
+    /// A layer, or a path that needs no layer, that is no path inside its
+    /// unit.
+    Layer,
 }
 
 /// Returns the fault for which a configuration whose faults are `found` is

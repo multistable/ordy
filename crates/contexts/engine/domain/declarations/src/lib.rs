@@ -61,10 +61,15 @@
 mod document;
 mod fault;
 mod keys;
+mod places;
 mod read;
+mod resolve;
+mod units;
 mod values;
 
 pub use document::{Entry, Table, Value};
 pub use fault::{Fault, Reason, quoted, unwritten};
 pub use keys::Keyed;
 pub use read::{Declarations, VERSION, read};
+pub use resolve::{Found, Resolved, Says, Unit, resolve};
+pub use units::{Level, Units, Words};

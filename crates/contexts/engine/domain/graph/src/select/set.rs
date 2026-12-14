@@ -150,14 +150,12 @@ impl<R: Role> Set<R> {
     }
 
     /// Returns the units of the set on `graph`, in the order of their names:
-    /// its own, or those that hold a file of it.
+    /// its own, or each that holds a file of it, the units that hold those
+    /// among them (7.1 of `docs/spec/selector.md`).
     pub fn units(&self, graph: &Graph<'_, R>) -> impl Iterator<Item = UnitId<R>> {
         let row: Row<UnitId<R>> = match &self.0 {
             Sort::Units(units) => units.clone(),
-            Sort::Files(files, ..) => files
-                .iter()
-                .filter_map(|file| graph.unit_of(file))
-                .collect(),
+            Sort::Files(files, ..) => files.iter().flat_map(|file| graph.units_of(file)).collect(),
         };
         row.iter().collect::<Vec<_>>().into_iter()
     }
@@ -167,7 +165,7 @@ impl<R: Role> Set<R> {
     pub fn holds_file(&self, graph: &Graph<'_, R>, file: FileId<R>) -> bool {
         match &self.0 {
             Sort::Files(files, ..) => files.contains(file),
-            Sort::Units(units) => graph.unit_of(file).is_some_and(|unit| units.contains(unit)),
+            Sort::Units(units) => graph.units_of(file).any(|unit| units.contains(unit)),
         }
     }
 

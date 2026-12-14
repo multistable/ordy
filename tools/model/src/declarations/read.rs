@@ -129,9 +129,13 @@ pub fn defaults() -> Vec<Declaration> {
 /// reach, and an acyclic rule where it names its members.
 fn declared(table: &Table) -> Option<Declaration> {
     let named = |key: &str| table.entry(key).and_then(|entry| set(&entry.value));
-    let files = |set| Subject {
+    let files = |set: Selector| Subject {
+        grain: if set.names_units() {
+            Grain::Units
+        } else {
+            Grain::Files
+        },
         set,
-        grain: Grain::Files,
     };
     let direct = table.says("direct");
     let form = match (named("from"), named("to"), named("members")) {

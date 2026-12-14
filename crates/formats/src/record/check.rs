@@ -91,6 +91,17 @@ pub struct DeclarationFinding {
 /// The word of a finding of the declarations where a pattern of a rule, or the rule, matches nothing on the head.
 pub const MATCHES_NOTHING: &str = "matches_nothing";
 
+/// What a finding of the declarations says where a child of an exhaustive
+/// unit is on no layer, or a unit of an exhaustive match on no level.
+pub const NOT_EXHAUSTIVE: &str = "not_exhaustive";
+
+/// What a finding of the declarations says where two units have one name.
+pub const SAME_NAME: &str = "same_name";
+
+/// What a finding of the declarations says where a rule's members are
+/// units that nest.
+pub const UNITS_NEST: &str = "units_nest";
+
 /// How many breaches of one standing a rule has: certain and possible.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Split {

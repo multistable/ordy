@@ -51,6 +51,30 @@ pub enum Selector {
 }
 
 impl Selector {
+    /// Returns whether the set is a set of units: a unit, a `units(…)`, or
+    /// an operation all of whose operands are sets of units (1.3 of
+    /// `docs/spec/rules.md`).
+    #[must_use]
+    pub fn names_units(&self) -> bool {
+        match self {
+            Self::Unit(_) | Self::Units(_) => true,
+            Self::Union(one, two) | Self::Intersection(one, two) | Self::Difference(one, two) => {
+                one.names_units() && two.names_units()
+            }
+            Self::Paths(_)
+            | Self::Kind(_)
+            | Self::External(_)
+            | Self::Missing(_)
+            | Self::Reach(..)
+            | Self::Dependents(..)
+            | Self::Imports(..)
+            | Self::Importers(..)
+            | Self::Files(_)
+            | Self::Member
+            | Self::Siblings => false,
+        }
+    }
+
     /// Returns the selector of the files at `paths`.
     #[must_use]
     pub fn paths(paths: &[&str]) -> Self {

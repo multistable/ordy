@@ -266,7 +266,7 @@ fn broken_once(random: &mut Random, document: &mut Table) {
             table.entries.remove(place);
         }
         1 => {
-            let keys = ["form", "too", "units", "modes", "exceptions", "x"];
+            let keys = ["form", "too", "unit", "modes", "exceptions", "x"];
             let key = random.pick(&keys).copied().unwrap_or_default();
             if let Some(entry) = table.entries.get_mut(place) {
                 key.clone_into(&mut entry.key);

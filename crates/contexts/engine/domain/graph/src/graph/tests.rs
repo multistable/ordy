@@ -4,6 +4,7 @@
 mod lines;
 mod names;
 mod order;
+mod units;
 
 use crate::{Builder, Certainty, Graph, Head, Kind, Loads, MechanismId, Snapshot};
 

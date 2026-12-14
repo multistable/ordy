@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use graph::{
     Binding, Certainty, FileId, Followed, Graph, Kind, Point, Position, Role, Selector, Set, Signs,
-    Unbound, View,
+    Unbound, UnitId, View,
 };
 
 use super::Reading;
@@ -238,13 +238,25 @@ impl<'bytes, R: Role> Asked<'bytes, R> {
         if let Some(members) = self.members.get(&key) {
             return Ok((key, Rc::clone(members)));
         }
-        let members: Rc<[Held<R>]> = self.held(at, subject.grain).into();
+        let named = match subject.grain {
+            Grain::Units if subject.set.names_units() => {
+                let set = subject
+                    .set
+                    .set(&self.graph, reading.signs(followed), None)?;
+                Some(set.units(&self.graph).collect())
+            }
+            Grain::Units | Grain::Files => None,
+        };
+        let members: Rc<[Held<R>]> = self.held(at, subject.grain, named).into();
         self.members.insert(key, Rc::clone(&members));
         Ok((key, members))
     }
 
-    /// Returns the members at `grain` of the set numbered `at`.
-    fn held(&self, at: usize, grain: Grain) -> Vec<Held<R>> {
+    /// Returns the members at `grain` of the set numbered `at`: at the
+    /// grain of units, the units `named` where the set names units, and
+    /// otherwise each unit that holds a file of it, the units that hold
+    /// those among them; each holding the set's files that are in it (1.3).
+    fn held(&self, at: usize, grain: Grain, named: Option<Vec<UnitId<R>>>) -> Vec<Held<R>> {
         let graph = self.graph;
         let files = self.sets.get(at).map(|set| set.files(&graph));
         let path = |file| graph.path(file).unwrap_or_default().to_owned();
@@ -259,10 +271,24 @@ impl<'bytes, R: Role> Asked<'bytes, R> {
                 .collect(),
             Grain::Units => {
                 let mut units: BTreeMap<&str, Vec<FileId<R>>> = BTreeMap::new();
-                for file in files.into_iter().flatten() {
-                    let unit = graph.unit_of(file).and_then(|unit| graph.unit_name(unit));
-                    if let Some(name) = unit {
-                        units.entry(name).or_default().push(file);
+                let set = self.sets.get(at);
+                let subject_named = named.is_some();
+                if let Some(named) = named {
+                    for unit in named {
+                        let held = graph.unit_files(unit);
+                        let held = held
+                            .filter(|file| set.is_some_and(|set| set.holds_file(&graph, *file)));
+                        let held: Vec<FileId<R>> = held.collect();
+                        if let (Some(name), false) = (graph.unit_name(unit), held.is_empty()) {
+                            units.insert(name, held);
+                        }
+                    }
+                }
+                for file in files.into_iter().flatten().filter(|_| !subject_named) {
+                    for unit in graph.units_of(file) {
+                        if let Some(name) = graph.unit_name(unit) {
+                            units.entry(name).or_default().push(file);
+                        }
                     }
                 }
                 units

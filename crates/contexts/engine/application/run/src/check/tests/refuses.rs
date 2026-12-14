@@ -5,6 +5,7 @@ use graph::Certainty;
 use rules::{Declaration, Mode, Place, Unmatched};
 
 use super::named::{changed, forbid};
+use crate::check::Wrong;
 
 /// The three modes that a rule may state.
 const MODES: [Mode; 3] = [Mode::Report, Mode::Hold, Mode::HoldPossible];
@@ -70,12 +71,13 @@ fn what_of_a_declared_rule_matches_nothing_refuses_the_change_in_any_mode() {
     let declared = changed(&[rule(Some(place.clone()))], Certainty::Certain);
     let undeclared = changed(&[rule(None)], Certainty::Certain);
 
-    let found: Vec<(&Unmatched, &Place)> = declared
+    let found: Vec<(&Wrong, &Place)> = declared
         .declarations
         .iter()
         .map(|found| (&found.what, &found.place))
         .collect();
-    assert_eq!(found, [(&Unmatched::Path("z.py".to_owned()), &place)]);
+    let unmatched = Wrong::Unmatched(Unmatched::Path("z.py".to_owned()));
+    assert_eq!(found, [(&unmatched, &place)]);
     assert!(declared.refuses);
     assert_eq!(
         (undeclared.declarations.len(), undeclared.refuses),

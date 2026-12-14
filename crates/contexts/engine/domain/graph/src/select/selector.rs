@@ -107,6 +107,32 @@ impl Node {
     }
 }
 
+impl Node {
+    /// Returns whether the node names a set of units on every graph.
+    fn names_units(&self) -> bool {
+        match self {
+            Self::Unit(_) | Self::Call(Call::Units, _) => true,
+            Self::Operation(_, first, rest) => {
+                first.names_units() && rest.iter().all(Self::names_units)
+            }
+            Self::Path(_)
+            | Self::External(_)
+            | Self::Missing(_)
+            | Self::Kind(_)
+            | Self::Member
+            | Self::Siblings
+            | Self::Call(
+                Call::Reach(_)
+                | Call::Dependents(_)
+                | Call::Imports(_)
+                | Call::Importers(_)
+                | Call::Files,
+                _,
+            ) => false,
+        }
+    }
+}
+
 impl Selector {
     /// Reads the selector that `text` writes, its paths that do not begin
     /// with `//` read from its home, the folder at `home`: a path of the
@@ -143,6 +169,17 @@ impl Selector {
         Self(Node::joined(Operator::Union, self.0, other.0))
     }
 
+    /// Returns whether the selector names a set of units whatever graph it
+    /// is asked of, its **sort** read from its text alone: a unit, the units
+    /// of a set, and an operation each of whose operands names units; and
+    /// whether it names a set of files otherwise (1.1, 2.5, 2.6 and 7 of
+    /// `docs/spec/selector.md`). A rule's grain is its subject's sort (1.3 of
+    /// `docs/spec/rules.md`).
+    #[must_use]
+    pub fn names_units(&self) -> bool {
+        self.0.names_units()
+    }
+
     /// Returns the path from the codebase's top that the selector is,
     /// where it is one path that is no glob, and nothing otherwise: a name
     /// of a set that, where it names nothing, a question offers the nearest
@@ -161,6 +198,33 @@ impl Selector {
             | Node::Operation(..)
             | Node::Call(..) => None,
         }
+    }
+
+    /// Returns the path from the codebase's top that the selector is, a
+    /// glob or not, where it is one path; and nothing otherwise: what a
+    /// match of units is written as.
+    #[must_use]
+    pub fn glob(&self) -> Option<&str> {
+        match &self.0 {
+            Node::Path(path) => Some(path),
+            Node::Unit(_)
+            | Node::External(_)
+            | Node::Missing(_)
+            | Node::Kind(_)
+            | Node::Member
+            | Node::Siblings
+            | Node::Operation(..)
+            | Node::Call(..) => None,
+        }
+    }
+
+    /// Returns whether `glob`, a name or a glob over names, stands for the
+    /// whole of `name`, part by whole part: a `*` for any run of a part's
+    /// characters, and a part `**` for any number of whole parts (1.9,
+    /// 1.10 and 1.13 of `docs/spec/selector.md`).
+    #[must_use]
+    pub fn stands_for(glob: &str, name: &str) -> bool {
+        super::path::is_named(glob, name)
     }
 
     /// Returns whether the selector, where it is a path or a glob, names a

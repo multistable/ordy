@@ -3,15 +3,15 @@
 
 use std::path::Path;
 
-use declarations::Declarations;
-use graph::{Base, Builder, Graph};
+use declarations::{Declarations, Found, Resolved, Says, resolve};
+use graph::{Alignment, Base, Builder, Forest, Graph, Head};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
 use super::asked::Asked;
 use super::building::{Building, through};
 use super::contracts::contracts;
 use crate::build;
-use crate::check::{self, Judged, Unjudged};
+use crate::check::{self, Judged, Misdeclared, Unjudged, Wrong};
 use crate::impact;
 use crate::resolve::{self, Side, refused, unbuilt};
 
@@ -108,14 +108,23 @@ where
                 why,
             });
         }
-        let base_graphs: Vec<Graph<'_, Base>> = snapshots.iter().map(Graph::of).collect();
+        let file = configuration.as_ref().map(|it| it.file.as_str());
+        let plain: Vec<Graph<'_, Base>> = snapshots.iter().map(Graph::of).collect();
+        let (made, forest, carried) = units_on(&head, &declarations, (&plain, &moved), file)?;
+        let head = head.with_units(&forest);
+        let base_graphs: Vec<Graph<'_, Base>> = plain
+            .iter()
+            .zip(&carried)
+            .map(|(base, forest)| base.with_units(forest))
+            .collect();
         // A file with no module name is no member of a default rule and no
         // file of a route of one, so reading it whole could change no breach
         // of either; a rule that the configuration declares may weigh it,
         // named or not; and one that a base names otherwise, or not at all,
         // is moved into what they judge (4.3 of `docs/spec/check.md`).
         let rules = declarations.judged();
-        let unread = check::unread_of(&head, &said, &rules);
+        let weighed: Vec<_> = rules.iter().chain(&made.rules).cloned().collect();
+        let unread = check::unread_of(&head, &said, &weighed);
         let named = |path: &str| head.file(path).and_then(|file| head.module(file));
         let named_at = |at: usize, path: &str| {
             let graph = base_graphs.get(at)?;
@@ -126,7 +135,12 @@ where
         let graphs: Vec<(Graph<'_, Base>, &check::Moves)> =
             base_graphs.into_iter().zip(&moved).collect();
         let outside = (said.installers.as_slice(), linked.ignored.as_slice());
-        let checked = check::ruled(&head, &graphs, &rules, outside);
+        let ruling = (
+            (rules.as_slice(), made.rules.as_slice()),
+            made.refused.as_slice(),
+            made.found.iter().map(misdeclared).collect(),
+        );
+        let checked = check::ruled_with(&head, &graphs, ruling, outside);
         Ok(Judged {
             commit: resolved.head,
             working: asked.revision().is_none(),
@@ -170,4 +184,64 @@ fn policed(
         .map_err(unbuilt(Side::Head))?;
     let policy = impact::policy(&configured.file, (table, paths), &Graph::of(&empty))?;
     Ok(Some((policy, configured.file.clone())))
+}
+
+/// Returns the finding of the declarations that `found` is (13.9 of
+/// `docs/spec/rules.md`).
+fn misdeclared(found: &Found) -> Misdeclared {
+    Misdeclared {
+        code: found.code.clone(),
+        place: found.place.clone(),
+        what: match &found.says {
+            Says::MatchesNothing(pattern) => Wrong::NoUnit(pattern.clone()),
+            Says::NotExhaustive(child) => Wrong::NotExhaustive(child.clone()),
+            Says::SameName => Wrong::SameName,
+        },
+    }
+}
+
+/// The units that declarations make on a head: what they make there, the
+/// head's forest, and each base's, carried by the pairing of its files.
+type Made = (Resolved, Forest<Head>, Vec<Forest<Base>>);
+
+/// Returns what `declarations`, read from the file `file`, make on `head`
+/// and on each of `bases`, whose moves from the head are `moved` (13.1 of
+/// `docs/spec/rules.md`).
+///
+/// # Errors
+///
+/// [`Unjudged::InvalidConfiguration`] where the units make no forest.
+fn units_on(
+    head: &Graph<'_, Head>,
+    declarations: &Declarations,
+    (bases, moved): (&[Graph<'_, Base>], &[check::Moves]),
+    file: Option<&str>,
+) -> Result<Made, Unjudged> {
+    let paths: Vec<&str> = head
+        .files()
+        .map(|file| head.path(file).unwrap_or_default())
+        .collect();
+    let made = resolve(declarations, &paths);
+    let units = made.units.iter().map(|unit| {
+        let files = unit
+            .files
+            .iter()
+            .filter_map(|at| head.file(paths.get(*at)?));
+        (unit.name.clone(), files.collect())
+    });
+    let forest = Forest::of(head, units).map_err(|tangled| Unjudged::InvalidConfiguration {
+        file: file.unwrap_or_default().to_owned(),
+        line: None,
+        why: format!("The units make no forest: {tangled:?}."),
+    })?;
+    let carried = bases
+        .iter()
+        .zip(moved)
+        .map(|(base, moves)| {
+            let pairs = moves.iter().map(|(from, to)| (from.as_str(), to.as_str()));
+            let aligned = Alignment::of(*base, *head).moved(pairs);
+            Forest::carried(&forest, base, |file| aligned.base_file(file))
+        })
+        .collect();
+    Ok((made, forest, carried))
 }

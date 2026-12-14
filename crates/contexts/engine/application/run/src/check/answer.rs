@@ -138,16 +138,50 @@ pub struct IgnoredPath {
     pub line: u32,
 }
 
-/// A finding of the declarations: what of a declared rule matches nothing on
-/// the head (1.26 of `docs/spec/rules.md`).
+/// A finding of the declarations: what of a declaration is wrong on the
+/// head, which no breach says (1.26 and 13.9 of `docs/spec/rules.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MatchesNothing {
-    /// The id of the rule.
+pub struct Misdeclared {
+    /// The id of the rule, or the name of the unit, that it is about.
     pub code: String,
-    /// Where the rule is declared.
+    /// Where it is declared.
     pub place: Place,
-    /// What matches nothing.
-    pub what: Unmatched,
+    /// What is wrong.
+    pub what: Wrong,
+}
+
+/// What a finding of the declarations says is wrong (1.26 and 13.9 of
+/// `docs/spec/rules.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Wrong {
+    /// A pattern of a rule, or the rule, matches nothing.
+    Unmatched(Unmatched),
+    /// A match, or a name of a level, that names no unit: the pattern, in
+    /// its canonical form.
+    NoUnit(String),
+    /// A child of an exhaustive unit that no layer declares, by its path,
+    /// or a unit of an exhaustive match on no level, as `unit:` and its
+    /// name.
+    NotExhaustive(String),
+    /// A name that two units have.
+    SameName,
+    /// A unit of a rule's subject that holds another of them: the two, the
+    /// outer first, by their names.
+    UnitsNest(String, String),
+}
+
+impl Wrong {
+    /// Returns whether the finding makes the check fail: each does.
+    #[must_use]
+    pub const fn refuses(&self) -> bool {
+        match self {
+            Self::Unmatched(_)
+            | Self::NoUnit(_)
+            | Self::NotExhaustive(_)
+            | Self::SameName
+            | Self::UnitsNest(..) => true,
+        }
+    }
 }
 
 /// A base's breach that the head pays, by its identity.
@@ -182,7 +216,7 @@ pub struct Judged {
     pub rules: Vec<Judgement>,
     /// The findings of the declarations, in the order of the rules, and of
     /// one rule its patterns before the rule itself.
-    pub declarations: Vec<MatchesNothing>,
+    pub declarations: Vec<Misdeclared>,
     /// The new breaches named, in the order of their codes and then their
     /// fingerprints.
     pub new: Vec<Finding>,

@@ -94,6 +94,22 @@ pub enum Reason {
     },
     /// A rule that holds its possible breaches and reports its certain ones.
     PossibleUnderReport,
+    /// A match that writes no path: a text that is no path or glob.
+    Match {
+        /// The text.
+        text: String,
+    },
+    /// A `name` with more `*` than its match, or an empty part.
+    Name {
+        /// The name.
+        name: String,
+    },
+    /// A layer, or a path that needs no layer, that is no path inside its
+    /// unit.
+    Layer {
+        /// The text.
+        text: String,
+    },
     /// A version of the format that this version does not read.
     Version {
         /// The version that the file states.
@@ -211,6 +227,21 @@ impl Display for Reason {
             }
             Self::PossibleUnderReport => formatter.write_str(
                 "The rule states `possible = \"hold\"` under `mode = \"report\"`, which would refuse a possible breach and let a certain one through. Keep one of the two."
+            ),
+            Self::Match { text } => write!(
+                formatter,
+                "`match` holds `{}`, which is no path. Write the folders or the modules of the units by their paths, with `*` for any part.",
+                quoted(text)
+            ),
+            Self::Name { name } => write!(
+                formatter,
+                "`name` holds `{}`, which has more `*` than its match or an empty part. Write a `*` for each `*` of the match that the name takes, in their order.",
+                quoted(name)
+            ),
+            Self::Layer { text } => write!(
+                formatter,
+                "`{}` is no path inside its unit. Write a path from the unit's folder, with no `//`, `..` or `*`.",
+                quoted(text)
             ),
             Self::Version { stated } => write!(
                 formatter,

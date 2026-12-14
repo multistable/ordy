@@ -6,7 +6,7 @@ use ports::MemoryProjects;
 use rules::{Mode, Place, Unmatched};
 
 use super::{Checking, engine, history, judged};
-use crate::check::{Judged, MatchesNothing, Unjudged};
+use crate::check::{Judged, Misdeclared, Unjudged, Wrong};
 
 /// The bytes of the `ordy.toml` of these tests, whose document each test gives.
 pub(super) const OWN: &str = "# the rules\n";
@@ -53,10 +53,10 @@ pub(super) fn declaring(rules: Vec<(&'static str, Table)>) -> Table {
 }
 
 /// The files of a tree, each with its text.
-type Files<'files> = &'files [(&'static str, &'static str)];
+pub(super) type Files<'files> = &'files [(&'static str, &'static str)];
 
 /// Returns the engine whose base holds `base` and whose head `head`, each beside an `ordy.toml` whose document is `document`.
-fn asked((base, head): (Files<'_>, Files<'_>), document: Table) -> Checking {
+pub(super) fn asked((base, head): (Files<'_>, Files<'_>), document: Table) -> Checking {
     let beside = |files: Files<'_>| [files, &[("ordy.toml", OWN)]].concat();
     let (base, head) = (beside(base), beside(head));
     let projects = MemoryProjects::new().with_document(OWN.as_bytes(), &[], Ok(Some(document)));
@@ -306,13 +306,13 @@ fn what_of_a_declared_rule_names_nothing_is_a_finding_and_every_rule_is_judged()
 
     let judged = judged(&asked((&base, &head), document)).unwrap();
 
-    let found = |code: &str, line, what| MatchesNothing {
+    let found = |code: &str, line, what| Misdeclared {
         code: code.to_owned(),
         place: Place {
             file: "ordy.toml".to_owned(),
             line,
         },
-        what,
+        what: Wrong::Unmatched(what),
     };
     assert_eq!(
         judged.declarations,

@@ -48,12 +48,12 @@ fn said(printed: &Output) -> Result<Said, String> {
 
 /// A configuration that holds a key that its table does not is refused `unknown_key`, with the key by its path, its line, and the known key nearest to it; the first in the file's order, of the rules or of `impact`, before any other fault.
 ///
-/// Scenario: an `ordy.toml` holds, one at a time: `decine` at the top; `modes` in a forbid, at its line 5; `members` in a forbid; each of `units`, `templates`, `exceptions`, `accept`, `bound` and `doors` at the top, as an array of tables or as a table of them; `celing` in `[impact]`, on line 2, before a forbid's `modes`; the same forbid before that `[impact]`; and a forbid's `modes`, on line 6, after `format_version = 1` on line 1.
+/// Scenario: an `ordy.toml` holds, one at a time: `decine` at the top; `modes` in a forbid, at its line 5; `members` in a forbid; `layer` in a `[[units]]`, at its line 4; each of `templates`, `exceptions`, `accept`, `bound` and `doors` at the top, as an array of tables or as a table of them; `celing` in `[impact]`, on line 2, before a forbid's `modes`; the same forbid before that `[impact]`; and a forbid's `modes`, on line 6, after `format_version = 1` on line 1.
 ///
 /// Expected behavior:
 /// - each exits `6`, refused `unknown_key` for `ordy.toml` at the key's line;
 /// - a key of the top is named alone, and a forbid's after `forbid[1].`, the nearest by the same path: `decline`, `forbid[1].mode` and `forbid[1].tests`, the first of the forbid's keys at its distance;
-/// - the six tables of a later version are each the key itself, nearest `decline`, `decline`, `decline`, `acyclic`, `forbid` and `forbid`;
+/// - a `[[units]]`'s key is named after `units[1].`, nearest `units[1].layers`; the five tables of a later version are each the key itself, nearest `decline`, `decline`, `acyclic`, `forbid` and `units`;
 /// - the key of `impact` is `impact.celing`, nearest `impact.ceiling`, where it comes first, and the forbid's where that comes first;
 /// - the unknown key of line 6 refuses the file before the version of line 1.
 #[test]
@@ -64,7 +64,7 @@ fn a_key_that_its_table_does_not_hold_is_refused_at_its_line_with_the_nearest() 
         "decine = []\n".to_owned(),
         forbid("modes = \"hold\""),
         forbid("members = \"shop\""),
-        "\n[[units]]\nmatch = \"shop/*\"\n".to_owned(),
+        "\n[[units]]\nmatch = \"shop/*\"\nlayer = [\"a\"]\n".to_owned(),
         "[templates.context]\nlayers = []\n".to_owned(),
         "[[exceptions]]\nrule = \"one\"\n".to_owned(),
         "[[accept]]\nrule = \"one\"\n".to_owned(),
@@ -94,12 +94,12 @@ fn a_key_that_its_table_does_not_hold_is_refused_at_its_line_with_the_nearest() 
             unknown("1", "decine", "decline"),
             unknown("5", "forbid[1].modes", "forbid[1].mode"),
             unknown("5", "forbid[1].members", "forbid[1].tests"),
-            unknown("2", "units", "decline"),
+            unknown("4", "units[1].layer", "units[1].layers"),
             unknown("1", "templates", "decline"),
             unknown("1", "exceptions", "decline"),
             unknown("1", "accept", "acyclic"),
             unknown("1", "bound", "forbid"),
-            unknown("1", "doors", "forbid"),
+            unknown("1", "doors", "units"),
             unknown("2", "impact.celing", "impact.ceiling"),
             unknown("5", "forbid[1].modes", "forbid[1].mode"),
             unknown("6", "forbid[1].modes", "forbid[1].mode"),

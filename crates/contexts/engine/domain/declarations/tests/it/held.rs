@@ -72,7 +72,10 @@ fn declaration(declared: &drawn::Declaration) -> Option<Declaration> {
     let files = |subject: &given::Subject| {
         Some(Subject {
             set: selector(&subject.set)?,
-            grain: Grain::Files,
+            grain: match subject.grain {
+                given::Grain::Files => Grain::Files,
+                given::Grain::Units => Grain::Units,
+            },
         })
     };
     let rule = &declared.rule;
@@ -152,6 +155,9 @@ const fn wrong(reason: &Reason) -> drawn::Wrong {
         Reason::Unknown { .. } => drawn::Wrong::Unknown,
         Reason::PossibleUnderReport => drawn::Wrong::PossibleUnderReport,
         Reason::Version { .. } => drawn::Wrong::Version,
+        Reason::Match { .. } => drawn::Wrong::Match,
+        Reason::Name { .. } => drawn::Wrong::Name,
+        Reason::Layer { .. } => drawn::Wrong::Layer,
     }
 }
 
@@ -180,6 +186,7 @@ fn a_configuration_declares_the_rules_that_the_model_reads_of_it() {
                 .map(declaration)
                 .collect::<Option<_>>()
                 .unwrap(),
+            units: Vec::new(),
         };
         assert_eq!(found, by_model, "seed {seed}: {drawn:?}");
         let ids: Vec<String> = found.judged().into_iter().map(|one| one.rule.id).collect();
