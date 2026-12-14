@@ -3,13 +3,15 @@
 
 use model::laws::{
     self, Implementation, Mix, Outcome, Random, a_cut_leaves_out_its_edges_alone,
-    a_head_is_compared_with_its_base_by_identity, a_later_point_never_follows_fewer_edges,
-    a_rule_holds_where_its_sign_says, a_rule_judges_no_file_outside_the_universe_that_it_names,
+    a_grant_of_a_configuration_adds_no_breach, a_head_is_compared_with_its_base_by_identity,
+    a_later_point_never_follows_fewer_edges, a_rule_holds_where_its_sign_says,
+    a_rule_judges_no_file_outside_the_universe_that_it_names,
     a_rule_that_says_nothing_never_judges_a_test,
     a_wider_universe_is_stricter_or_looser_as_the_form_says, check,
     lists_every_breach_as_the_model_does, names_each_breach_in_its_canonical_form,
-    no_answer_depends_on_order, paid_and_caused_breaches_balance, the_unit_graph_proves_kept_alone,
-    verdicts_are_three_valued, what_a_file_names_it_reaches,
+    no_answer_depends_on_order, no_answer_depends_on_the_order_of_a_configuration,
+    paid_and_caused_breaches_balance, the_default_rules_stay_held_beside_a_configuration,
+    the_unit_graph_proves_kept_alone, verdicts_are_three_valued, what_a_file_names_it_reaches,
     what_matches_nothing_is_read_from_the_head_and_no_edge,
 };
 use model::rules::Form;
@@ -272,4 +274,27 @@ fn what_matches_nothing_the_engine_reads_from_the_head_and_no_edge() {
     });
 
     assert!(held(&outcome), "{outcome:?}");
+}
+
+/// The rules that a root file declares the engine judges as the laws of a configuration say: no answer depends on the order in which the file is written, a grant adds no breach, and the default rules stay held beside it.
+///
+/// Scenario: the three laws of a configuration run on the engine over the seeds 0 to 999, on root files of `laws::document` and graphs of `laws::graph`: each file judged again with its keys, its rules and the values of its lists in another order; with one grant more; and beside no file.
+///
+/// Expected behavior:
+/// - each law holds, on enough met cases able to fail.
+#[test]
+fn the_engine_judges_a_root_file_as_the_laws_of_a_configuration_say() {
+    let outcomes = [
+        check(SEEDS, |random| {
+            no_answer_depends_on_the_order_of_a_configuration(&Engine, random)
+        }),
+        check(SEEDS, |random| {
+            a_grant_of_a_configuration_adds_no_breach(&Engine, random)
+        }),
+        check(SEEDS, |random| {
+            the_default_rules_stay_held_beside_a_configuration(&Engine, random)
+        }),
+    ];
+
+    assert!(outcomes.iter().all(held), "{outcomes:?}");
 }

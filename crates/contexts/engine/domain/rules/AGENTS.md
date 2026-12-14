@@ -1,5 +1,5 @@
 What may depend on what: an adopter's declarations, drafted and judged on the graph, their breaches and verdicts, and what the base already owes.
-A crate of the engine's `domain`. Of what its line names it holds the forbid and the acyclic rule, judged on one graph with their three verdicts, each breach with its identity and proof, a rule's sign, what the unit graph shows of it, what of a declaration matches nothing, each breach as one finding, two graphs' judgments compared, and a change's breaches counted whole and built where named; no bound, no declaration read from a file. It depends on `graph` alone, and its tests on the reference model.
+A crate of the engine's `domain`. Of what its line names it holds the forbid and the acyclic rule, judged on one graph with their three verdicts, each breach with its identity and proof, a rule's sign, what the unit graph shows of it, what of a declaration matches nothing, each breach as one finding, two graphs' judgments compared, and a change's breaches counted whole and built where named; no bound, and no declaration read from a configuration, which [`declarations`](../declarations/AGENTS.md) reads. It depends on `graph` alone, and its tests on the reference model.
 
 ## Rules
 
@@ -8,7 +8,7 @@ A crate of the engine's `domain`. Of what its line names it holds the forbid and
 - **The unit graph is asked first only where a closure on files would take more than `UNIT_GRAPH_PAYS`, and it settles a rule only as kept,** so that it changes no judgment. Held by `the_unit_graph_asked_first_gives_the_judgment_of_the_closure_on_files` and by the law `the_unit_graph_proves_kept_alone`.
 - **Two graphs are compared as the reference model compares them: each breach of the head new or owed, the base's breaches paid, each new breach's cause read on the base through the `Alignment`, a file through its pairing by path or move, and external packages through its pairing by name,** so that `--base` says what section 7 of `docs/spec/rules.md` says. Held by the law `paid_and_caused_breaches_balance` in `tests/it/laws.rs`, on heads changed from their base, drawn apart and with files moved, and by `tests/it/moved.rs`.
 - **A change's breaches are counted whole and built in part: `Changes` counts each rule's breaches new, owed and paid, an acyclic rule of files by its components in both readings, and builds a breach's identity, proof and cause only where it is named, a new one led by each import that the change added between its own two ends,** so that one import closing a cycle of many files costs its components, not its pairs. Held by `tests/it/changes.rs`, which holds it to the comparison on drawn changes, and by `tests/it/leads.rs`.
-- **A breach's identity is text alone, a file or an external package by its name, a proof is read on the graph of the reading that found it, and each breach is one finding, in hold mode until a declaration can state another.** Held by the laws of identity and listing, and by `each_breach_of_a_forbid_is_one_finding_at_the_first_edge_of_its_chain` and `the_breach_of_an_acyclic_rule_is_one_finding_with_its_chain_there_and_back`.
+- **A breach's identity is text alone, a file or an external package by its name, a proof is read on the graph of the reading that found it, and each breach is one finding.** Held by the laws of identity and listing, and by `each_breach_of_a_forbid_is_one_finding_at_the_first_edge_of_its_chain` and `the_breach_of_an_acyclic_rule_is_one_finding_with_its_chain_there_and_back`.
 
 ## Language
 
@@ -16,6 +16,7 @@ Owns:
 
 - **judgment**: a rule's verdict and its breaches on one graph, `Judgment`.
 - **compared**: one rule's breaches of a head against its base's, `Compared`, each `Stated` with its `State`.
+- **declaration**: a rule with its mode, its why, its fix and its place, `Declaration`; a default rule's is declared by no file.
 - **unmatched**: what of a declaration names nothing on a head, `Unmatched`, gathered as `Declared`.
 - **on units**: what the unit graph shows of a rule, `OnUnits`.
 - **forbidden**: what a forbid's breach reaches or names beside its member, a file by its path, an external package by its dotted name or a missing name, `Forbidden`.

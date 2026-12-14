@@ -3,35 +3,97 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use graph::{Certainty, FileId, Graph, Head, Position, Selector, Signs};
 use ports::{Tree, TreePath};
+use rules::{Declaration, Form, Mode, Rule, universe_files};
 
 use super::answer::Unjudged;
 use crate::build::Said;
 use crate::resolve::edited;
 
-/// Returns the head's files that are not read whole and that the change
-/// touches, in the order of their paths: each file not admitted or capped on
-/// the head, `tree` and what `said` says of its codebase, to which `named`
-/// gives a module name on the head, so that a held rule could judge it, and
-/// that a graph of `bases`, each a base's tree with what is said of its
-/// codebase, lacks at its path, holds other bytes there once each CRLF of
-/// either side is read as LF, as Python reads it, or gives another module
-/// name or none, as `named_at` gives it for the base at its place among
-/// `bases`. A file whose bytes either tree cannot give is taken as changed,
-/// so that a check never passes a file that it could not compare.
-pub(crate) fn changed<'head, 'base, T: Tree, B: Tree>(
-    (tree, said): (&T, &Said),
-    bases: &[(B, Said)],
-    named: impl Fn(&str) -> Option<&'head str>,
-    named_at: impl Fn(usize, &str) -> Option<&'base str>,
-) -> Vec<String> {
-    let unread: BTreeSet<&str> = said
+/// Returns the files of `rule`'s universe on `head` whose own imports could
+/// make a breach of it: those that an edge goes to, which a route may pass,
+/// and, of a forbid, its members, at which a route starts, or every file
+/// where the set of its members follows edges, since a file not read whole
+/// could be one for an edge that the graph lacks. A file that no edge goes
+/// to is in no cycle, so it is none of an acyclic rule; and a rule whose
+/// subject names the member in hand is judged on no graph, and has none.
+fn weighed(head: &Graph<'_, Head>, rule: &Rule) -> BTreeSet<FileId<Head>> {
+    let signs = Signs {
+        positive: Certainty::Possible,
+        negative: Certainty::Certain,
+        followed: &rule.followed,
+    };
+    let members: BTreeSet<FileId<Head>> = match &rule.form {
+        Form::Forbid { subject, .. } if follows_edges(&subject.set) => head.files().collect(),
+        Form::Forbid { subject, .. } => subject
+            .set
+            .set(head, signs, None)
+            .map_or_else(|_| BTreeSet::new(), |set| set.files(head).collect()),
+        Form::Acyclic { .. } => BTreeSet::new(),
+    };
+    universe_files(head, &rule.universe)
+        .filter(|file| members.contains(file) || head.edges_to(*file).next().is_some())
+        .collect()
+}
+
+/// Returns whether `set` holds a reach, a dependents, an imports or an
+/// importers, whose files are those that edges lead to or from.
+fn follows_edges(set: &Selector) -> bool {
+    set.positions()
+        .iter()
+        .any(|(position, _)| matches!(position, Position::Walk))
+}
+
+/// Returns the files of `head` that are not read whole, as `said` says, and
+/// that a held rule of `rules` could judge: of a rule that a file declares,
+/// those that it [weighs](weighed), with a module name or none; of a default
+/// rule, each that bears a module name.
+pub(crate) fn unread_of<'g>(
+    head: &Graph<'g, Head>,
+    said: &Said,
+    rules: &[Declaration],
+) -> BTreeSet<&'g str> {
+    let unread: BTreeSet<FileId<Head>> = said
         .not_admitted
         .iter()
         .chain(&said.capped)
-        .map(String::as_str)
-        .filter(|path| named(path).is_some())
+        .filter_map(|path| head.file(path))
         .collect();
+    if unread.is_empty() {
+        return BTreeSet::new();
+    }
+    let mut judged: BTreeSet<FileId<Head>> = BTreeSet::new();
+    for rule in rules.iter().filter(|rule| rule.mode != Mode::Report) {
+        if rule.place.is_some() {
+            judged.extend(weighed(head, &rule.rule).intersection(&unread));
+        } else {
+            judged.extend(unread.iter().filter(|file| head.module(**file).is_some()));
+        }
+    }
+    judged
+        .into_iter()
+        .filter_map(|file| head.path(file))
+        .collect()
+}
+
+/// Returns the files of `unread`, the head's files that are not read whole
+/// and that a held rule could judge, that the change touches, in the order
+/// of their paths: `tree` is the head, with what `said` says of its
+/// codebase, and each of `bases` a base's tree with what is said of its
+/// codebase, whose graph lacks the file at its path, holds other bytes there
+/// once each CRLF of either side is read as LF, as Python reads it, or gives
+/// another module name or none, as `named_at` gives it for the base at its
+/// place among `bases`, and `named` for the head. A file whose bytes either
+/// tree cannot give is taken as changed, so that a check never passes a file
+/// that it could not compare.
+pub(crate) fn changed<'head, 'base, T: Tree, B: Tree>(
+    (tree, said): (&T, &Said),
+    bases: &[(B, Said)],
+    unread: &BTreeSet<&str>,
+    named: impl Fn(&str) -> Option<&'head str>,
+    named_at: impl Fn(usize, &str) -> Option<&'base str>,
+) -> Vec<String> {
     if unread.is_empty() {
         return Vec::new();
     }
@@ -41,7 +103,8 @@ pub(crate) fn changed<'head, 'base, T: Tree, B: Tree>(
         .map(|(tree, said)| (tree, said.files()))
         .collect();
     unread
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|path| {
             let ours = head.get(path);
             bases.iter().enumerate().any(|(at, (base, theirs))| {

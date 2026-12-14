@@ -35,14 +35,10 @@ pub(crate) struct Read {
 ///
 /// [`Unasked::NoPoint`], where it gives one that is none of the three.
 pub(crate) fn point(question: &Question) -> Result<Point, Unasked> {
-    match question.when.as_deref().unwrap_or(MENTIONED) {
-        "at-import" => Ok(Point::AtImport),
-        "loaded" => Ok(Point::Loaded),
-        MENTIONED => Ok(Point::Mentioned),
-        other => Err(Unasked::NoPoint {
-            value: other.to_owned(),
-        }),
-    }
+    let word = question.when.as_deref().unwrap_or(MENTIONED);
+    Point::named(word).ok_or_else(|| Unasked::NoPoint {
+        value: word.to_owned(),
+    })
 }
 
 /// Returns the word of `point`, as a selector writes it.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A check's answer and its refusals, in the engine's own words (`docs/spec/check.md`).
 
+use rules::{Mode, Place, Split, Unmatched};
+
 use crate::profile::Profile;
 use crate::question::{Hop, Sure};
 use crate::resolve::{BaseAsked, Unresolved};
@@ -12,15 +14,8 @@ pub struct Configured {
     pub file: String,
     /// The table of it, where the configuration is one table of the file.
     pub table: Option<String>,
-}
-
-/// How many breaches of one standing a rule has, certain and possible.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Split {
-    /// The certain ones.
-    pub certain: usize,
-    /// The possible ones.
-    pub possible: usize,
+    /// The ids of the default rules that it declines, in their order.
+    pub declined: Vec<String>,
 }
 
 /// How many rules a check judged, and how many breaches of each standing
@@ -63,6 +58,10 @@ pub struct Undecided {
 pub struct Judgement {
     /// The rule's id.
     pub id: String,
+    /// What it does with its new breaches.
+    pub mode: Mode,
+    /// Where it is declared; none for a default rule.
+    pub place: Option<Place>,
     /// Its verdict on the head; none where it was refused, judged on no
     /// graph.
     pub verdict: Option<Verdict>,
@@ -96,6 +95,10 @@ pub enum Verdict {
 pub struct Finding {
     /// The id of the rule that it breaks.
     pub code: String,
+    /// What that rule does with its new breaches.
+    pub mode: Mode,
+    /// Where that rule is declared; none for a default rule.
+    pub place: Option<Place>,
     /// Whether it is certain.
     pub sure: Sure,
     /// Whether it is new; owed where it is not.
@@ -110,10 +113,10 @@ pub struct Finding {
     /// The places in `chain` of its cause's hops, in order, for a new
     /// breach.
     pub cause: Option<Vec<usize>>,
-    /// Why the rule holds.
-    pub why: String,
-    /// What to do with a breach.
-    pub fix: String,
+    /// Why the rule holds, where its author says it.
+    pub why: Option<String>,
+    /// What to do with a breach, where the rule's author says it.
+    pub fix: Option<String>,
     /// With `code`, its identity.
     pub fingerprint: [String; 2],
     /// Of a possible breach of a missing name, where the file of its
@@ -135,6 +138,18 @@ pub struct IgnoredPath {
     pub line: u32,
 }
 
+/// A finding of the declarations: what of a declared rule matches nothing on
+/// the head (1.26 of `docs/spec/rules.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchesNothing {
+    /// The id of the rule.
+    pub code: String,
+    /// Where the rule is declared.
+    pub place: Place,
+    /// What matches nothing.
+    pub what: Unmatched,
+}
+
 /// A base's breach that the head pays, by its identity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Paid {
@@ -146,8 +161,9 @@ pub struct Paid {
 
 /// What a check answers: the head's commit and whether its working tree was
 /// read, the base, the configuration read, whether it refuses the change,
-/// how many rules and breaches there are, those that it names, the head's
-/// profile, and whether the top holds import-linter's contracts.
+/// how many rules and breaches there are, those that it names, the
+/// findings of the declarations, the head's profile, and whether the top
+/// holds import-linter's contracts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Judged {
     /// The head's commit.
@@ -164,6 +180,9 @@ pub struct Judged {
     pub totals: Totals,
     /// The judgements of the rules named, in the order of their ids.
     pub rules: Vec<Judgement>,
+    /// The findings of the declarations, in the order of the rules, and of
+    /// one rule its patterns before the rule itself.
+    pub declarations: Vec<MatchesNothing>,
     /// The new breaches named, in the order of their codes and then their
     /// fingerprints.
     pub new: Vec<Finding>,
@@ -192,14 +211,18 @@ pub enum Unjudged {
     /// The file that may hold the configuration, `ordy.toml` or
     /// `pyproject.toml`, cannot be read for one: it is no TOML, holds
     /// `tool.ordy` in another shape than a table, is a link left out, or,
-    /// `ordy.toml`, a folder.
+    /// `ordy.toml`, a folder; or the configuration holds what no rule can
+    /// be read from (section 5 of `docs/spec/documents.md`).
     InvalidConfiguration {
         /// The file, by its path from the top.
         file: String,
+        /// The line of the file at which it is at fault, from 1; none where
+        /// the fault is the file's own, as a link's.
+        line: Option<u32>,
         /// Why, in the reader's words.
         why: String,
     },
-    /// The configuration holds a key that this version does not know.
+    /// The configuration holds a key that its table does not.
     UnknownKey {
         /// The file, by its path from the top.
         file: String,
@@ -208,6 +231,8 @@ pub enum Unjudged {
         key: String,
         /// The key that this version knows nearest to it, by the same path.
         nearest: String,
+        /// The line of the key, from 1.
+        line: u32,
     },
     /// A file that the change adds or changes, and that a held rule could
     /// judge, is not read whole.

@@ -77,7 +77,7 @@ fn each_fault_of_the_lists_and_the_rows_read_whole_is_one_finding_at_its_section
 ///
 /// Expected behavior:
 /// - the text that the scenario replaces stands in the tree's map;
-/// - the reading gives a finding for the two rows, at the line of `rows`; one for the list of `graph` that names `utils.spelling`, at its section; and one for each of the two crates' sections.
+/// - the reading gives a finding for the two rows, at the line of `rows`; one for each list, of `declarations` and of `graph`, that names `utils.spelling`, at its section; and one for each of the two crates' sections.
 #[test]
 fn a_second_row_that_holds_the_contexts_is_a_finding_at_the_list_of_rows() {
     let place = "`may_also_depend_on` names `utils.spelling`, which is no crate's place.";
@@ -91,6 +91,10 @@ fn a_second_row_that_holds_the_contexts_is_a_finding_at_the_list_of_rows() {
             format!(
                 "{}: 2 rows hold the contexts, and the contexts need one.",
                 line_of("rows = [")
+            ),
+            format!(
+                "{}: {place}",
+                line_of("[crate.\"engine.domain.declarations\"]")
             ),
             format!("{}: {place}", line_of("[crate.\"engine.domain.graph\"]")),
             format!(
@@ -191,26 +195,26 @@ const SECTION_FAULTS: [(&str, &str, (&str, &str)); 17] = [
         ),
     ),
     (
-        "[crate.\"engine.domain.rules\"]",
+        "[crate.\"engine.domain.declarations\"]",
         "[crate.\"engine.domain\"]",
         (
-            "[crate.\"engine.domain.rules\"]",
+            "[crate.\"engine.domain.declarations\"]",
             "`[crate.engine.domain]` is at no crate's place.",
         ),
     ),
     (
-        "[crate.\"engine.domain.rules\"]",
-        "[crate.\"engin.domain.rules\"]",
+        "[crate.\"engine.domain.declarations\"]",
+        "[crate.\"engin.domain.declarations\"]",
         (
-            "[crate.\"engine.domain.rules\"]",
-            "`[crate.engin.domain.rules]` is at no crate's place.",
+            "[crate.\"engine.domain.declarations\"]",
+            "`[crate.engin.domain.declarations]` is at no crate's place.",
         ),
     ),
     (
-        "[crate.\"engine.domain.rules\"]",
+        "[crate.\"engine.domain.declarations\"]",
         "[crate.\"faces\"]",
         (
-            "[crate.\"engine.domain.rules\"]",
+            "[crate.\"engine.domain.declarations\"]",
             "`[crate.faces]` is at no crate's place.",
         ),
     ),

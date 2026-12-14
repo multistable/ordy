@@ -68,24 +68,21 @@ breaches = [
 
 ## Layer 2: the terminal
 
-The answers are sketches:
-
-- **Sketch, [`rules.md`](../rules.md) 9:** the two forbids as tables of a rule file at the repository's top.
-- **Sketch, [`output.md`](../output.md) 6.1:** each answer below, and each command below but `ordy why`, which section 1 of [`questions.md`](../questions.md) states; no other leaf of the output page's tree is a command below.
+The two forbids stand as tables of `ordy.toml` at the repository's top (section 3 of [`documents.md`](../documents.md)), each set an array of paths, which names their union (4.1 there). A declared rule's id is one part (3.2 there), so each id is the first layer's with `-` for `/`. The history records the two projects' files alone, and the working tree adds the package's five files and the configuration, so that every breach of the head is new. `ordy check` and `ordy why` are leaves of the tree of [`output.md`](../output.md) 6.1, and `ordy describe check` gives the first.
 
 ```toml layer-2
-waits_for = ["rules.md 9", "output.md 6.1"]
+waits_for = []
 
 [tree]
 "ordy.toml" = '''
 [[forbid]]
-id = "core/loads-no-billing"
-from = "core/src/acme/ledger.py | core/src/acme/rates.py"
+id = "core-loads-no-billing"
+from = ["core/src/acme/ledger.py", "core/src/acme/rates.py"]
 to = "billing/src/acme/invoice.py"
 
 [[forbid]]
-id = "billing/loads-no-ledger"
-from = "billing/src/acme/__init__.py | billing/src/acme/invoice.py"
+id = "billing-loads-no-ledger"
+from = ["billing/src/acme/__init__.py", "billing/src/acme/invoice.py"]
 to = "core/src/acme/ledger.py"
 '''
 "billing/pyproject.toml" = "[project]\nname = \"acme-billing\"\nversion = \"1.0.0\"\n"
@@ -96,15 +93,29 @@ to = "core/src/acme/ledger.py"
 "core/src/acme/ledger.py" = "from acme import rates\n"
 "core/src/acme/rates.py" = "import acme.tax.vat\n"
 
+[history]
+remote = "origin"
+branch = "main"
+
+[history.commit]
+"billing/pyproject.toml" = "[project]\nname = \"acme-billing\"\nversion = \"1.0.0\"\n"
+"core/pyproject.toml" = "[project]\nname = \"acme-core\"\nversion = \"1.0.0\"\n"
+
 [[commands]]
 line = "ordy check"
 words = ["check"]
 exit = 4
-answer = "Sketch: a result whose findings hold the two certain breaches of `billing/loads-no-ledger`, with `core/loads-no-billing` possibly broken, by two possible breaches through `billing/src/acme/__init__.py`."
+answer = "One line, a result: the configuration `ordy.toml`; `billing-loads-no-ledger` broken, by the first layer's two certain breaches, each new and declared at its line; `core-loads-no-billing` possibly broken, by its two possible breaches through `billing/src/acme/__init__.py`, new, which refuse nothing; and the change refused, for the certain ones."
+
+[[commands]]
+line = "ordy describe check"
+words = ["describe", "check"]
+exit = 0
+answer = "The leaf `check`, which holds the default rules and the rules that the repository declares."
 
 [[commands]]
 line = "ordy why core/src/acme/ledger.py --to billing/src/acme/invoice.py"
 words = ["why", "core/src/acme/ledger.py", "--to", "billing/src/acme/invoice.py"]
 exit = 0
-answer = "Sketch: the chain `core/src/acme/ledger.py`, `billing/src/acme/__init__.py`, `billing/src/acme/invoice.py`, its first edge possible and by a parent package."
+answer = "The chain `core/src/acme/ledger.py`, `billing/src/acme/__init__.py`, `billing/src/acme/invoice.py`, its first edge possible and by a parent package."
 ```

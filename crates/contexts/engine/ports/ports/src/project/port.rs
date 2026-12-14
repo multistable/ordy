@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The trait of what reads a project's file.
 
+use declarations::Table;
+
 use super::beside::Beside;
+use super::document::NoDocument;
 use super::reading::Reading;
 use super::tool::{Tool, Value};
 
@@ -37,19 +40,20 @@ pub trait Projects {
         self.table(file, &["tool", name])
     }
 
-    /// Returns the keys of the table that `file`, the bytes of a TOML
-    /// file, holds at the keys `at`, each table under the one before, the
-    /// file's own top where `at` is empty: each key as TOML gives its name,
-    /// in the order in which the file writes them; or none where the file
-    /// holds nothing there, or a value that is no table under a key before
-    /// the last. A reader that reads no TOML answers none.
+    /// Returns the table that `file`, the bytes of a TOML file, holds at
+    /// the keys `at`, each table under the one before, the file's own top
+    /// where `at` is empty: each key as TOML gives its name, in the order
+    /// in which the file writes them, and each value, each with its line;
+    /// or none where the file holds nothing there, or a value that is no
+    /// table under a key before the last. A reader that reads no TOML
+    /// answers none.
     ///
     /// # Errors
     ///
-    /// Why the file is invalid, as a text, as [`Projects::tool`] says; and,
-    /// where the last key holds a value that is no table, that value's
-    /// shape, as `` `tool.ordy` is an integer, not a table `` says it.
-    fn keys(&self, file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, String> {
+    /// [`NoDocument`], where the file is invalid, as [`Projects::tool`]
+    /// says, or where the last key holds a value that is no table, whose
+    /// shape it names, as `` `tool.ordy` is an integer, not a table `` does.
+    fn document(&self, file: &[u8], at: &[&str]) -> Result<Option<Table>, NoDocument> {
         let _ = (file, at);
         Ok(None)
     }

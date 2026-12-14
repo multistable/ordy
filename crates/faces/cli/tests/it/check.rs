@@ -7,8 +7,8 @@ use std::sync::Arc;
 use ordy_cli::{Form, Stream, Tree, answer, tree};
 use run::compat::{Checked as Contract, Nominated, Pair, Report, Verdict};
 use run::judged::{
-    BaseAsked, Finding, Judged, Judgement, Side, Split, Totals, Undecided, Unjudged, Unresolved,
-    Verdict as Judging,
+    BaseAsked, Finding, Judged, Judgement, Mode, Side, Split, Totals, Undecided, Unjudged,
+    Unresolved, Verdict as Judging,
 };
 use run::{
     Checked, Cycle, Files, Hop, HopWord, InMemory, Profile, Root, Roots, Source, Sure, Unanswered,
@@ -115,6 +115,8 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
 fn rule(id: &str, verdict: Judging, new: usize, undecided: Option<Undecided>) -> Judgement {
     Judgement {
         id: id.to_owned(),
+        mode: Mode::Hold,
+        place: None,
         verdict: Some(verdict),
         new: Split {
             certain: new,
@@ -141,14 +143,16 @@ fn example() -> Judged {
     let [cycle, missing] = rules_defaults();
     let finding = Finding {
         code: cycle.0.to_owned(),
+        mode: Mode::Hold,
+        place: None,
         sure: Sure::Certain,
         new: true,
         message: format!("{vouchers} and {wallet} now load each other at import."),
         span: (vouchers.to_owned(), Some(1)),
         chain: vec![hop(vouchers, wallet), hop(wallet, vouchers)],
         cause: Some(vec![0]),
-        why: cycle.1.to_owned(),
-        fix: cycle.2.to_owned(),
+        why: Some(cycle.1.to_owned()),
+        fix: Some(cycle.2.to_owned()),
         fingerprint: [vouchers.to_owned(), wallet.to_owned()],
         ignored: None,
     };
@@ -184,6 +188,7 @@ fn example() -> Judged {
             owed: 0,
             paid: 0,
         },
+        declarations: Vec::new(),
         rules: vec![
             rule(cycle.0, Judging::Broken, 1, None),
             rule(missing.0, Judging::Kept, 0, Some(Undecided::default())),
@@ -318,6 +323,7 @@ pub(crate) fn unreadable() -> Vec<(Asked, Unjudged)> {
             ("garbled", (None, None)),
             Unjudged::InvalidConfiguration {
                 file: "ordy.toml".to_owned(),
+                line: Some(1),
                 why: "invalid table header".to_owned(),
             },
         ),
@@ -325,8 +331,9 @@ pub(crate) fn unreadable() -> Vec<(Asked, Unjudged)> {
             ("keyed", (None, None)),
             Unjudged::UnknownKey {
                 file: "ordy.toml".to_owned(),
+                line: 2,
                 key: "rules".to_owned(),
-                nearest: "impact".to_owned(),
+                nearest: "decline".to_owned(),
             },
         ),
         (

@@ -7,7 +7,7 @@ use graph::{
     Builder, Certainty, Followed, Graph, Head, Hop, Kind, Loads, Point, Selector, Snapshot, Unbound,
 };
 use ordy_rules::{
-    Finding, Forbids, Form, Grain, Mode, Named, Rule, Subject, Universe, Verdict, findings, judge,
+    Finding, Forbids, Form, Grain, Named, Rule, Subject, Universe, Verdict, findings, judge,
 };
 
 /// Why a case could not be written: a selector, a freeze or an open
@@ -73,12 +73,11 @@ fn forbid(id: &str, subject: &str, to: &str, forbids: Forbids) -> Result<Rule, F
     ))
 }
 
-/// What a finding says, written by paths: its code, mode, verdict,
-/// fingerprint, its span's path and line, and each hop's two ends, a
+/// What a finding says, written by paths: its code, verdict, fingerprint,
+/// its span's path and line, and each hop's two ends, a
 /// package by its dotted name.
 type Said = (
     String,
-    Mode,
     Verdict,
     [String; 2],
     (String, Option<u32>),
@@ -104,7 +103,6 @@ fn said(graph: &Graph<'_, Head>, rule: &Rule) -> Result<(Verdict, Vec<Said>), Un
             });
             (
                 finding.code.to_owned(),
-                finding.mode,
                 finding.verdict,
                 finding.fingerprint.map(str::to_owned),
                 (
@@ -123,7 +121,7 @@ fn hop(from: &str, to: &str) -> (String, String) {
     (from.to_owned(), to.to_owned())
 }
 
-/// Returns what a rule `id` of `verdict` says with one finding in hold mode
+/// Returns what a rule `id` of `verdict` says with one finding
 /// of `verdict`, fingerprinted by `print`, at the line `line` of `file`,
 /// with `hops`.
 fn one(
@@ -134,18 +132,11 @@ fn one(
     hops: Vec<(String, String)>,
 ) -> (Verdict, Vec<Said>) {
     let span = (file.to_owned(), line);
-    let said = (
-        id.to_owned(),
-        Mode::Hold,
-        verdict,
-        print.map(str::to_owned),
-        span,
-        hops,
-    );
+    let said = (id.to_owned(), verdict, print.map(str::to_owned), span, hops);
     (verdict, vec![said])
 }
 
-/// Each breach of a forbid is one finding in hold mode, of its rule's code, its breach's certainty and its fingerprint, at the first edge of its chain, with its chain's hops.
+/// Each breach of a forbid is one finding, of its rule's code, its breach's certainty and its fingerprint, at the first edge of its chain, with its chain's hops.
 ///
 /// Scenario: on the graph written by hand, four forbids are judged: of `app/a.py` on what reaches `lib/c.py` by a possible edge, of `lib/c.py` on what reaches `lib/d.py` by certain ones, of `app` on what names `lib`, and of `app` on `app/a.py`, its own member. Each judgment's breaches are written as findings.
 ///
@@ -154,7 +145,7 @@ fn one(
 /// - the forbid by certain edges is broken, its finding `Broken` at `lib/c.py` line 7 with its one hop;
 /// - the forbid on what `app` names is possibly broken by the one edge from `app/b.py`, its finding at line 5;
 /// - a member of the second set breaks the forbid with no hop, its finding at its own file with no line;
-/// - every finding is in hold mode, of its rule's id.
+/// - every finding is of its rule's id.
 #[test]
 fn each_breach_of_a_forbid_is_one_finding_at_the_first_edge_of_its_chain() -> Result<(), Fault> {
     let snapshot = written()?;
@@ -274,7 +265,7 @@ fn of_a_unit_s_files_that_name_a_package_the_first_by_its_path_proves_the_breach
 /// Scenario: on the graph written by hand, an acyclic rule on `lib`, whose two files import each other certainly, is judged, and its breaches written as findings.
 ///
 /// Expected behavior:
-/// - the rule is broken, with one finding in hold mode, of its id, `Broken`;
+/// - the rule is broken, with one finding, of its id, `Broken`;
 /// - the finding is fingerprinted by `lib/c.py` then `lib/d.py`, at `lib/c.py` line 7;
 /// - its chain is the hop from `lib/c.py` to `lib/d.py`, then the hop back.
 #[test]

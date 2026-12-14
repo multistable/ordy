@@ -14,16 +14,18 @@ use crate::impact::{Asking, Ground, Unimpacted, Unrecorded};
 fn invalid(why: &str) -> Unimpacted {
     Unimpacted::Configuration(Unjudged::InvalidConfiguration {
         file: "ordy.toml".to_owned(),
+        line: None,
         why: why.to_owned(),
     })
 }
 
-/// Returns the refusal of the key `key` of `ordy.toml`, `nearest` the known key nearest to it.
+/// Returns the refusal of the key `key` of `ordy.toml`, `nearest` the known key nearest to it, at the line of `impact`, the first, where the reader of these tests writes it.
 fn unknown(key: &str, nearest: &str) -> Unimpacted {
     Unimpacted::Configuration(Unjudged::UnknownKey {
         file: "ordy.toml".to_owned(),
         key: key.to_owned(),
         nearest: nearest.to_owned(),
+        line: 1,
     })
 }
 
@@ -164,6 +166,7 @@ fn a_name_that_holds_a_dot_is_one_key_closed_as_any_other() {
         file: "pyproject.toml".to_owned(),
         key: "impact.\"fresh.for\"".to_owned(),
         nearest: "impact.fresh_for".to_owned(),
+        line: 1,
     };
     assert_eq!(tool, Unimpacted::Configuration(fresh));
 }

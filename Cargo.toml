@@ -20,6 +20,7 @@ members = [
     "crates/contexts/engine/infrastructure/tree-git",
     "crates/contexts/engine/ports/ports",
     "crates/contexts/engine/ports/ports-suite",
+    "crates/contexts/engine/domain/declarations",
     "crates/contexts/engine/domain/facts",
     "crates/contexts/engine/domain/graph",
     "crates/contexts/engine/domain/impact",
@@ -52,6 +53,7 @@ repository = "https://github.com/raufer/ordy"
 cache-disk = { package = "ordy-cache-disk", path = "crates/contexts/engine/infrastructure/cache-disk", version = "0.0.4" }
 compat = { package = "ordy-compat", path = "crates/contexts/engine/application/compat", version = "0.0.4" }
 cli = { package = "ordy-cli", path = "crates/faces/cli", version = "0.0.4" }
+declarations = { package = "ordy-declarations", path = "crates/contexts/engine/domain/declarations", version = "0.0.4" }
 encoded = { package = "ordy-encoded", path = "crates/utils/encoded", version = "0.0.4" }
 facts = { package = "ordy-facts", path = "crates/contexts/engine/domain/facts", version = "0.0.4" }
 fold = { package = "ordy-fold", path = "crates/mechanisms/fold", version = "0.0.4" }

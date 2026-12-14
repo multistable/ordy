@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The check that the building engine answers in the native reading: the head's tree and the history, the configuration at the head's top, the head's commit and the base, both graphs built, the files that the change touches and the head does not read whole, and the default rules judged on both (`docs/spec/check.md`).
+//! The check that the building engine answers in the native reading: the head's tree and the history, the configuration at the head's top, the head's commit and the base, both graphs built, the files that the change touches and the head does not read whole, and the default rules, with those that the configuration declares, judged on both (`docs/spec/check.md`).
 
 use std::path::Path;
 
+use declarations::Declarations;
 use graph::{Base, Builder, Graph};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
@@ -79,7 +80,10 @@ where
             refused(folder, Side::Head)(error).into()
         })?;
         let policy = policed(folder, read.as_ref())?;
-        let configuration = read.map(|(configured, _)| configured);
+        let (configuration, declarations) = match read {
+            Some((configured, _, declarations)) => (Some(configured), declarations),
+            None => (None, Declarations::default()),
+        };
         let resolved = resolve::resolved(history, folder, asked.revision(), base)?;
         let (snapshot, said, linked) = self
             .built_through(folder, tree, (&entries, &listed), asked.roots())
@@ -100,36 +104,41 @@ where
         {
             return Err(Unjudged::InvalidConfiguration {
                 file: file.clone(),
+                line: None,
                 why,
             });
         }
         let base_graphs: Vec<Graph<'_, Base>> = snapshots.iter().map(Graph::of).collect();
         // A file with no module name is no member of a default rule and no
-        // file of a route, so reading it whole could change no breach of
-        // either; one that a base names otherwise, or not at all, is moved
-        // into what they judge (4.3 of `docs/spec/check.md`).
+        // file of a route of one, so reading it whole could change no breach
+        // of either; a rule that the configuration declares may weigh it,
+        // named or not; and one that a base names otherwise, or not at all,
+        // is moved into what they judge (4.3 of `docs/spec/check.md`).
+        let rules = declarations.judged();
+        let unread = check::unread_of(&head, &said, &rules);
         let named = |path: &str| head.file(path).and_then(|file| head.module(file));
         let named_at = |at: usize, path: &str| {
             let graph = base_graphs.get(at)?;
             graph.file(path).and_then(|file| graph.module(file))
         };
-        let changed = check::changed((tree, &said), &bases, named, named_at);
+        let changed = check::changed((tree, &said), &bases, &unread, named, named_at);
         check::unread_refused(folder, changed)?;
         let graphs: Vec<(Graph<'_, Base>, &check::Moves)> =
             base_graphs.into_iter().zip(&moved).collect();
         let outside = (said.installers.as_slice(), linked.ignored.as_slice());
-        let ruled = check::ruled(&head, &graphs, &rules::defaults(), outside);
+        let checked = check::ruled(&head, &graphs, &rules, outside);
         Ok(Judged {
             commit: resolved.head,
             working: asked.revision().is_none(),
             base: resolved.base,
             configuration,
-            refuses: ruled.refuses,
-            totals: ruled.totals,
-            rules: ruled.rules,
-            new: ruled.new,
-            owed: ruled.owed,
-            paid: ruled.paid,
+            refuses: checked.refuses,
+            totals: checked.totals,
+            rules: checked.rules,
+            declarations: checked.declarations,
+            new: checked.new,
+            owed: checked.owed,
+            paid: checked.paid,
             profile: build::profiled(&snapshot, &said, &linked, tree.revision()),
             contracts: contracts(tree, projects, folder, None).is_ok(),
         })
@@ -147,9 +156,9 @@ where
 /// policy's reading gives them.
 fn policed(
     folder: &str,
-    read: Option<&(check::Configured, Option<check::Table>)>,
+    read: Option<&check::Read>,
 ) -> Result<Option<(::impact::Policy, String)>, Unjudged> {
-    let Some((configured, Some((table, paths)))) = read else {
+    let Some((configured, Some((table, paths)), _)) = read else {
         return Ok(None);
     };
     let empty = Builder::default()

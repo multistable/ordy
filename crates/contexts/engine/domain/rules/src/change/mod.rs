@@ -16,4 +16,4 @@ mod listed;
 mod tangled;
 mod whole;
 
-pub use whole::{Built, Changes, Counted, Handle, Standing};
+pub use whole::{Built, Changes, Handle, Split, Standing};

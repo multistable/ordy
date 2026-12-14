@@ -54,6 +54,19 @@ pub const IMPORT_STATEMENT: &str = "import statement";
 /// module that a statement names.
 pub const PARENT_PACKAGE: &str = "parent package";
 
+/// The label of every mechanism by which this version reads an edge (2.7 of
+/// `docs/spec/graph.md`), which a rule's key `mechanisms` may name.
+pub const MECHANISMS: [&str; 8] = [
+    IMPORT_STATEMENT,
+    PARENT_PACKAGE,
+    pytest::CONFTEST,
+    strings::STRING,
+    strings::DECLARED,
+    pytest::BASEDIR,
+    strings::DISCOVERY,
+    strings::PROGRAM,
+];
+
 /// Returns the content of the graph of `codebase`, in a builder that is
 /// ready to freeze: each file with its kind; each file's module name, and
 /// every file that each dotted name that a statement can write gives a

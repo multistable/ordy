@@ -14,9 +14,11 @@ publish = false
 workspace = true
 
 # What a parser gives: the facts of one file, which the domain states; a
-# recording as the impact asks it, which a reader of recordings gives; and
+# recording as the impact asks it, which a reader of recordings gives; the
+# document that a configuration's file holds, which the domain reads; and
 # the one way in which bytes are written as text, a path's among them.
 [dependencies]
+declarations.workspace = true
 facts.workspace = true
 impact.workspace = true
 written.workspace = true

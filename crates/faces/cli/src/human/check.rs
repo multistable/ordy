@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering of a check in the native reading: the base and the configuration, the head's profile in a few lines, each new breach that the record names with its chain and its cause, how many more there are and of which rules, each rule's counts, and the exit's word (section 6 of `docs/spec/check.md`), made from the output alone.
+//! The rendering of a check in the native reading: the base and the configuration, the head's profile in a few lines, each new breach that the record names with its chain and its cause, how many more there are and of which rules, each finding of the declarations, each rule's counts, and the exit's word (section 6 of `docs/spec/check.md`), made from the output alone.
 
 use std::fmt::Write as _;
 
-use formats::{Edge, Finding, Outcome, Output, PROGRAM, Record, RuleRecord, State, Verdict, plain};
+use formats::{
+    DeclarationFinding, Edge, Finding, Outcome, Output, PROGRAM, Record, RuleRecord, State,
+    Verdict, plain,
+};
 use serde_json::Value;
 
 /// How many characters of a commit's id the rendering shows.
@@ -103,7 +106,7 @@ fn profiled(text: &mut String, record: &Record) {
     );
 }
 
-/// Writes one new breach to `text`: its verdict, its rule and its message, each hop of its chain on a line, the hops of its cause marked, the path that the repository's ignore rules ignore and the rule that ignores it, where it names one, and its fix.
+/// Writes one new breach to `text`: its verdict, its rule and its message, each hop of its chain on a line, the hops of its cause marked, the path that the repository's ignore rules ignore and the rule that ignores it, where it names one, where its rule is declared and why, where a file declares it, and its fix.
 fn breach(text: &mut String, finding: &Finding) {
     let verdict = match finding.verdict {
         Verdict::PossiblyBroken => "POSSIBLY BROKEN",
@@ -141,6 +144,13 @@ fn breach(text: &mut String, finding: &Finding) {
             plain(&ignored.file),
             ignored.line,
         );
+    }
+    if let Some(declared) = &finding.declared {
+        let (file, line) = (plain(&declared.file), declared.line);
+        let _ = writeln!(text, "  declared: {file}:{line}");
+        if let Some(why) = &finding.why {
+            let _ = writeln!(text, "  why: {}", plain(why));
+        }
     }
     if let Some(fix) = &finding.fix {
         let _ = writeln!(text, "  fix: {}", plain(fix));
@@ -207,7 +217,40 @@ fn counts(text: &mut String, rule: &RuleRecord) {
     }
 }
 
-/// Returns the rendering of `output` when it is a check's record in the native reading, and `None` for any other output: the first line, the profile's lines, each new breach that it names, how many more there are and of which rules, each rule's counts, and the exit's word, `refused` where the record says that the run refuses the change and `--exit-zero` was not given, and `passed` otherwise; then the commands that may follow.
+/// Writes onto `text` a finding of the declarations: where the rule is declared and what was found, and then what to do.
+fn misdeclared(text: &mut String, found: &DeclarationFinding) {
+    let _ = writeln!(
+        text,
+        "{} at {}:{}\n  {}\n  fix: {}",
+        plain(&found.says),
+        plain(&found.declared.file),
+        found.declared.line,
+        plain(&found.message),
+        plain(&found.fix),
+    );
+}
+
+/// Returns why the check of `record` refuses the change, in the exit's words, where the record says that it refuses it, and `None` where it refuses nothing (5.1 of `docs/spec/check.md`). The record decides: the words name the first cause that the rules and the declarations that it names show, a held rule's new certain breach or its not being judged, a new possible breach of a rule that holds them too, or a declaration that names what is not in the codebase, and else say that a rule that it does not name refuses.
+fn why(record: &Record) -> Option<&'static str> {
+    if !record.refuses {
+        return None;
+    }
+    let held = |rule: &&RuleRecord| rule.mode == formats::Mode::Hold;
+    let new = |rule: &RuleRecord| rule.counts.map_or_default(|counts| counts.new);
+    let rules = || record.rules.items().iter().filter(held);
+    if rules().any(|rule| new(rule).certain > 0 || rule.verdict == Verdict::NotJudged) {
+        return Some("a held rule has a new certain breach, or was not judged");
+    }
+    if rules().any(|rule| rule.holds_possible && new(rule).possible > 0) {
+        return Some("a rule that holds possible breaches too has a new one");
+    }
+    if record.declarations.iter().any(|found| found.refuses) {
+        return Some("a declared rule names what is not in the codebase");
+    }
+    Some("a rule that the record does not name refuses the change")
+}
+
+/// Returns the rendering of `output` when it is a check's record in the native reading, and `None` for any other output: the first line, the profile's lines, each new breach that it names, how many more there are and of which rules, each finding of the declarations, each rule's counts, and the exit's word, `refused` and why where the record says that the run refuses the change and `--exit-zero` was not given, and `passed` otherwise; then the commands that may follow.
 pub(crate) fn rendering(output: &Output) -> Option<String> {
     let Outcome::Result { args, result } = output.outcome() else {
         return None;
@@ -227,16 +270,17 @@ pub(crate) fn rendering(output: &Output) -> Option<String> {
         breach(&mut text, finding);
     }
     rest(&mut text, &record);
+    for found in &record.declarations {
+        misdeclared(&mut text, found);
+    }
     for rule in record.rules.items() {
         counts(&mut text, rule);
     }
     let zero = args.get("exit_zero").and_then(Value::as_bool) == Some(true);
-    let word = if record.refuses && !zero {
-        "refused: a held rule has a new certain breach, or was not judged"
-    } else {
-        "passed"
+    let _ = match why(&record) {
+        Some(why) if !zero => writeln!(text, "refused: {why}"),
+        Some(_) | None => writeln!(text, "passed"),
     };
-    let _ = writeln!(text, "{word}");
     following(&mut text, output);
     Some(text)
 }

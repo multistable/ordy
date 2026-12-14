@@ -104,6 +104,19 @@ pub enum Universe {
 pub struct Named(Selector);
 
 impl Rule {
+    /// Returns whether the rule judges what its members name: a forbid with
+    /// `direct = true` (1.13).
+    #[must_use]
+    pub const fn names(&self) -> bool {
+        match &self.form {
+            Form::Forbid { forbids, .. } => match forbids {
+                Forbids::Naming => true,
+                Forbids::Reaching => false,
+            },
+            Form::Acyclic { .. } => false,
+        }
+    }
+
     /// Returns whether the rule holds missing names in any of its sets.
     #[must_use]
     pub fn holds_missing(&self) -> bool {

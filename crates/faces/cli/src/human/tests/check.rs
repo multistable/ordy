@@ -133,6 +133,103 @@ fn a_hop_that_keeps_no_line_is_rendered_by_its_file_alone() {
     );
 }
 
+/// Returns `result`, the result of `ordy check`, as it is rendered.
+fn rendered_check(result: Value) -> String {
+    let outcome = Outcome::Result {
+        args: Map::new(),
+        result,
+    };
+    render(&Output::new("ordy check", outcome, Vec::new()))
+}
+
+/// A breach of a declared rule is rendered with where the rule is declared and why it holds, what of a declared rule matches nothing is rendered after the breaches, and the exit's word says why the check refuses the change.
+///
+/// Scenario: the page's example result, its rule declared at line 3 of `ordy.toml`, with a finding of the declarations at line 9, and the record saying that the run refuses the change, is rendered; then the same with its one breach possible, and its rule holding possible breaches; then with no new breach, so that the finding of the declarations alone refuses; and last with neither a breach nor a finding of the declarations, the record naming two of three rules.
+///
+/// Expected behavior:
+/// - the breach's lines end with where its rule is declared, its why and its fix;
+/// - the finding of the declarations stands with its word, its place, its message and its fix;
+/// - the first says that a held rule has a new certain breach, the second that a rule that holds possible breaches has a new one, the third that a declared rule names what is not in the codebase, and the last that a rule that the record does not name refuses the change.
+#[test]
+fn a_declared_rule_is_rendered_with_its_place_and_the_exit_s_word_says_why() {
+    let rendered = |certain: u64, possible: u64| {
+        let mut result = example();
+        let place = json!({ "file": "ordy.toml", "line": 3 });
+        let verdict = match (certain, possible) {
+            (0, 0) => "kept",
+            (0, _) => "possibly_broken",
+            (_, _) => "broken",
+        };
+        result["refuses"] = json!(true);
+        let rule = &mut result["rules"]["rules"][0];
+        rule["declared"] = place.clone();
+        rule["possible"] = json!("hold");
+        rule["verdict"] = json!(verdict);
+        rule["new"] = json!({ "certain": certain, "possible": possible });
+        let finding = &mut result["findings"]["findings"][0];
+        finding["declared"] = place;
+        finding["why"] = json!("Packages stand apart.");
+        finding["verdict"] = json!(verdict);
+        if verdict == "kept" {
+            let none: [Value; 0] = [];
+            result["findings"] =
+                json!({ "count": 0, "total": 0, "truncated": false, "findings": none });
+        }
+        result["rules"]["rules"][1]["declared"] = json!({ "file": "ordy.toml", "line": 9 });
+        result["declarations"] = json!([{
+            "code": "ordy/no-missing-import",
+            "says": "matches_nothing",
+            "file": "ordy.toml",
+            "line": 9,
+            "message": "The path `gone` names no file.",
+            "fix": "Take it out.",
+            "refuses": true,
+        }]);
+        rendered_check(result)
+    };
+
+    let [certain, possible, neither] =
+        [(1, 0), (0, 1), (0, 0)].map(|(one, two)| rendered(one, two));
+    let unnamed = {
+        let mut result = example();
+        let none: [Value; 0] = [];
+        result["refuses"] = json!(true);
+        result["rules"]["total"] = json!(3);
+        result["rules"]["truncated"] = json!(true);
+        result["rules"]["rules"][0]["verdict"] = json!("kept");
+        result["rules"]["rules"][0]["new"] = json!({ "certain": 0, "possible": 0 });
+        result["findings"] =
+            json!({ "count": 0, "total": 0, "truncated": false, "findings": none });
+        rendered_check(result)
+    };
+
+    let place = "
+  declared: ordy.toml:3
+  why: Packages stand apart.
+  fix: Move what both files need into a module that imports neither, or import it where it is used.
+matches_nothing at ordy.toml:9
+  The path `gone` names no file.
+  fix: Take it out.
+";
+    assert!(certain.contains(place), "{certain}");
+    assert!(
+        certain.ends_with("refused: a held rule has a new certain breach, or was not judged\n"),
+        "{certain}"
+    );
+    assert!(
+        possible.ends_with("refused: a rule that holds possible breaches too has a new one\n"),
+        "{possible}"
+    );
+    assert!(
+        neither.ends_with("refused: a declared rule names what is not in the codebase\n"),
+        "{neither}"
+    );
+    assert!(
+        unnamed.ends_with("refused: a rule that the record does not name refuses the change\n"),
+        "{unnamed}"
+    );
+}
+
 /// The fix that the program says of a possible breach of a missing name at an ignored path.
 const FIX: &str = "Commit the file that the name names, which the repository's ignore rules leave out of its history, or import a module that exists.";
 

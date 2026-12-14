@@ -7,7 +7,7 @@ use graph::{
     Base, Builder, Certainty, Followed, Graph, Head, Kind, Loads, Point, Selector, Snapshot,
 };
 use ports::MemoryProjects;
-use rules::{DefaultRule, Forbids, Form, Grain, Rule, Subject, Universe};
+use rules::{Declaration, Forbids, Form, Grain, Mode, Rule, Subject, Universe};
 
 use super::{engine, history, judged};
 use crate::check::judging::{NAMED, Ruled, ruled};
@@ -258,11 +258,11 @@ fn the_owed_and_the_paid_breaches_are_named_from_the_first_and_all_counted() {
     assert!(!kept.refuses && !opened.refuses);
 }
 
-/// Returns a rule `id` that forbids a file at `from` to import one at `to`, or, where `judged` is none, one whose subject holds missing names, which is judged on no graph.
-fn forbid(id: String, from: &str, to: Option<&str>) -> DefaultRule {
+/// Returns a held rule `id`, declared by no file, that forbids a file at `from` to import one at `to`, or, where `to` is none, one whose subject holds missing names, which is judged on no graph.
+pub(super) fn forbid(id: String, from: &str, to: Option<&str>) -> Declaration {
     let named = |path: &str| Selector::read(path, "").unwrap();
     let set = to.map_or_else(Selector::every_missing, |_| named(from));
-    DefaultRule {
+    Declaration {
         rule: Rule {
             id,
             form: Form::Forbid {
@@ -277,8 +277,10 @@ fn forbid(id: String, from: &str, to: Option<&str>) -> DefaultRule {
             followed: Followed::up_to(Point::Mentioned),
             universe: Universe::Sources,
         },
-        why: "It is so.",
-        fix: "Take it out.",
+        mode: Mode::Hold,
+        why: Some("It is so.".to_owned()),
+        fix: Some("Take it out.".to_owned()),
+        place: None,
     }
 }
 
@@ -296,7 +298,7 @@ fn frozen(edges: &[(&str, &str, Certainty)]) -> Snapshot {
 }
 
 /// Returns what `rules` say of a change that adds to `a.py`'s import of `b.py` one of `c.py`, of the certainty `added`, and a certain one of `c.py` by `b.py`.
-fn changed(rules: &[DefaultRule], added: Certainty) -> Ruled {
+pub(super) fn changed(rules: &[Declaration], added: Certainty) -> Ruled {
     let owed = ("a.py", "b.py", Certainty::Certain);
     let more = ("b.py", "c.py", Certainty::Certain);
     let (base, head) = (
@@ -305,6 +307,29 @@ fn changed(rules: &[DefaultRule], added: Certainty) -> Ruled {
     );
     let (base, head): (Graph<'_, Base>, Graph<'_, Head>) = (Graph::of(&base), Graph::of(&head));
     ruled(&head, &[(base, &Vec::new())], rules, (&[], &[]))
+}
+
+/// A breach named for the import that the change adds stands at that import, though the import that the base holds comes first in its chain.
+///
+/// Scenario: on the base `a` imports `b`; the head's `b` imports `a`, at its one line.
+///
+/// Expected behavior:
+/// - one breach is named, of `a` and `b`, at `b`'s line, and its cause is the second hop of its chain, the import that the change adds.
+#[test]
+fn a_breach_named_for_an_import_stands_at_it_though_the_base_s_import_comes_first() {
+    let judged = checked(
+        &[file("a", &["b"]), file("b", &[])],
+        &[file("a", &["b"]), file("b", &["a"])],
+    );
+
+    let ends = ["shop/a.py", "shop/b.py"];
+    assert_eq!(said(&judged.new), [("import", ends, (ends[1], Some(1)))]);
+    let causes: Vec<_> = judged
+        .new
+        .iter()
+        .map(|found| found.cause.as_deref())
+        .collect();
+    assert_eq!(causes, [Some(&[1][..])]);
 }
 
 /// The rules that a check names are those with a new breach, then those that were not judged, then those with any other breach, then the rest; and a rule that it does not name refuses the change all the same.
@@ -326,7 +351,7 @@ fn the_rules_that_a_check_names_are_those_with_the_most_to_say() {
             _ => forbid(id, "a.py", Some("c.py")),
         }
     };
-    let rules = |letters: &[&str], many: usize| -> Vec<DefaultRule> {
+    let rules = |letters: &[&str], many: usize| -> Vec<Declaration> {
         let each = (0..many).flat_map(|at| letters.iter().map(move |letter| of(letter, at)));
         each.collect()
     };
@@ -378,7 +403,7 @@ fn a_new_certain_breach_and_a_rule_not_judged_refuse_the_change_and_no_other() {
     };
     assert_eq!(found.span, ("a.py".to_owned(), None));
     assert_eq!(possible.rules[0].verdict, Some(Verdict::PossiblyBroken));
-    let mut many: Vec<DefaultRule> = (0..25)
+    let mut many: Vec<Declaration> = (0..25)
         .map(|at| forbid(format!("r{at}"), "a.py", Some("c.py")))
         .collect();
     let without = changed(&many, Certainty::Possible);
@@ -395,7 +420,7 @@ type Spanned = ((String, Option<u32>), Option<Vec<usize>>);
 /// Returns what a forbid that `a.py` reach `c.py` says of a change that adds the chain from `a.py` through `b.py` to `c.py`, each edge at the line given or at none.
 fn reached(lines: [Option<u32>; 2]) -> Ruled {
     let named = |path: &str| Selector::read(path, "").unwrap();
-    let rule = DefaultRule {
+    let rule = Declaration {
         rule: Rule {
             id: "shop/no-reach".to_owned(),
             form: Form::Forbid {
@@ -410,8 +435,10 @@ fn reached(lines: [Option<u32>; 2]) -> Ruled {
             followed: Followed::up_to(Point::Loaded),
             universe: Universe::Sources,
         },
-        why: "It is so.",
-        fix: "Take it out.",
+        mode: Mode::Hold,
+        why: Some("It is so.".to_owned()),
+        fix: Some("Take it out.".to_owned()),
+        place: None,
     };
     let graph = |edges: &[(&str, &str, Option<u32>)]| {
         let mut builder = Builder::default();

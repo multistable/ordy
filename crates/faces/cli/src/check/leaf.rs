@@ -15,7 +15,7 @@ use crate::line::ECHO;
 /// The path of the leaf in the tree.
 pub(crate) const PATH: &str = "check";
 
-/// The command lines that the leaf states will be refused, each with its reason: of the folders that `profile`'s lines name, `nope`, `/tmp`, `shop/billing`, `shop.git`, `locked`, `torn` and `odd`; `lone`, a repository whose history records no default branch; the current folder, whose history holds no revision `nope` and a branch `orphan` that shares none of its history; `cut`, a clone cut to its last revision; `thin`, which holds its last revision and not the objects beneath it; `hand`, whose last revision records a folder named `.GIT`; `twofold`, which holds an `ordy.toml` and a `[tool.ordy]` table; `garbled`, whose `ordy.toml` is no TOML; `keyed`, whose `ordy.toml` holds a key; `unread`, whose working tree adds a file that the grammar refuses; in the compatible reading, `shop`, which holds no file of contracts, and `app.py`, which `--config` names, a file that does not read as one; `--config` with no file; `--nope`, an option that the leaf does not take; `ORDY_OUTPUT=loud`, a value that the variable does not take; and the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, which is no text.
+/// The command lines that the leaf states will be refused, each with its reason: of the folders that `profile`'s lines name, `nope`, `/tmp`, `shop/billing`, `shop.git`, `locked`, `torn` and `odd`; `lone`, a repository whose history records no default branch; the current folder, whose history holds no revision `nope` and a branch `orphan` that shares none of its history; `cut`, a clone cut to its last revision; `thin`, which holds its last revision and not the objects beneath it; `hand`, whose last revision records a folder named `.GIT`; `twofold`, which holds an `ordy.toml` and a `[tool.ordy]` table; `garbled`, whose `ordy.toml` is no TOML; `keyed`, whose `ordy.toml` holds a key that no table holds; `unread`, whose working tree adds a file that the grammar refuses; in the compatible reading, `shop`, which holds no file of contracts, and `app.py`, which `--config` names, a file that does not read as one; `--config` with no file; `--nope`, an option that the leaf does not take; `ORDY_OUTPUT=loud`, a value that the variable does not take; and the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, which is no text.
 const REFUSING: [(Reason, &str); 23] = [
     (Reason::UnknownFolder, "ordy check nope"),
     (Reason::NoRepository, "ordy check /tmp"),
@@ -89,7 +89,7 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
     let result = json!({ "anyOf": [record_schema(), compatible_schema()] });
     let leaf = Leaf {
         path: PATH.to_owned(),
-        description: "Check a change: hold the default rules on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them.".to_owned(),
+        description: "Check a change: hold the default rules, and the rules that the repository declares, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them.".to_owned(),
         template: "ordy check [<folder>] [--base <revision>] [--at <revision>] [--exit-zero] [--compat] [--config <file>]".to_owned(),
         parameters: serde_json::from_value(parameters).unwrap_or_default(),
         result: serde_json::from_value(result).unwrap_or_default(),

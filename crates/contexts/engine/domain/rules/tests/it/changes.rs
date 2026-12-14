@@ -7,8 +7,8 @@ use std::ops::Range;
 use graph::{Alignment, Base, Certainty, Graph, Head, Hop, Unbound};
 use model::laws::{self, Case, Mix, Outcome, Random, check};
 use ordy_rules::{
-    Breach, Built, Changes, Counted, Handle, Identity, Judgment, Rule, Standing, State, compare,
-    defaults, judge_all,
+    Breach, Built, Changes, Form, Grain, Handle, Identity, Judgment, Rule, Split, Standing, State,
+    compare, defaults, judge_all,
 };
 
 use crate::components::{acyclic, tangled};
@@ -35,8 +35,8 @@ struct Whole {
 type Against = (State, Vec<Hop<Head>>);
 
 /// Returns how many of `breaches` are of each certainty.
-fn counted(breaches: impl Iterator<Item = Certainty>) -> Counted {
-    let mut counted = Counted::default();
+fn counted(breaches: impl Iterator<Item = Certainty>) -> Split {
+    let mut counted = Split::default();
     for certainty in breaches {
         match certainty {
             Certainty::Certain => counted.certain += 1,
@@ -112,11 +112,23 @@ fn whole(
     })
 }
 
-/// Returns the breaches of `new` that stand for the others, as the page of
-/// `Changes::leads` says: each one route of whose proof is one import of
-/// its cause, or, where none is, the first, the certain ones before the
-/// possible.
-fn leading(new: &[Caused]) -> Vec<Caused> {
+/// Returns how many hops the proof of `breach` holds.
+fn length(breach: &Breach<Head>) -> usize {
+    match &breach.proof {
+        ordy_rules::Proof::Chain(chain) => chain.hops.len(),
+        ordy_rules::Proof::Hop(_) => 1,
+        ordy_rules::Proof::Cycle { there, back } => there.hops.len() + back.hops.len(),
+    }
+}
+
+/// Returns the breaches of `new`, of `rule`, that stand for the others, as the page
+/// of `Changes::leads` says: of that rule, each one route of whose proof is
+/// one import of its cause; of any other, taken the certain before the
+/// possible, then the shorter proof before the longer, each whose cause
+/// holds a hop that the cause of none taken before it holds; or, where none
+/// is, the first; the certain ones before the possible.
+fn leading(new: &[Caused], rule: &Rule) -> Vec<Caused> {
+    let tangled = matches!(&rule.form, Form::Acyclic { subject } if subject.grain == Grain::Files);
     let direct = |(breach, cause): &&Caused| {
         let alone = |hops: &[Hop<Head>]| matches!(hops, [hop] if cause.contains(hop));
         match &breach.proof {
@@ -127,7 +139,30 @@ fn leading(new: &[Caused]) -> Vec<Caused> {
     };
     let mut ordered: Vec<_> = new.iter().collect();
     ordered.sort_by_key(|(breach, _)| breach.certainty);
-    let leads: Vec<_> = ordered.iter().copied().filter(direct).cloned().collect();
+    let mut taken: Vec<&Caused> = Vec::new();
+    if !tangled {
+        let mut shortest = ordered.clone();
+        shortest.sort_by_key(|(breach, _)| (breach.certainty, length(breach)));
+        let mut held: Vec<Hop<Head>> = Vec::new();
+        for caused in shortest {
+            if caused.1.iter().any(|hop| !held.contains(hop)) {
+                held.extend(caused.1.iter().copied());
+                taken.push(caused);
+            }
+        }
+    }
+    let leads: Vec<_> = ordered
+        .iter()
+        .copied()
+        .filter(|caused| {
+            if tangled {
+                direct(caused)
+            } else {
+                taken.contains(caused)
+            }
+        })
+        .cloned()
+        .collect();
     if leads.is_empty() {
         ordered.first().copied().cloned().into_iter().collect()
     } else {
@@ -141,9 +176,9 @@ fn pairs(built: Vec<Built>) -> Vec<Caused> {
     pairs.collect()
 }
 
-/// Returns what differs between `changes` at the place `at` and `whole`;
-/// none where they say the same.
-fn differs(changes: &Changes<'_>, at: usize, whole: &Whole) -> Option<String> {
+/// Returns what differs between `changes` at the place `at`, of `rule`, and
+/// `whole`; none where they say the same.
+fn differs(changes: &Changes<'_>, (at, rule): (usize, &Rule), whole: &Whole) -> Option<String> {
     let every = usize::MAX;
     if changes.standing(at) != Some(whole.standing) {
         return Some(format!(
@@ -167,7 +202,7 @@ fn differs(changes: &Changes<'_>, at: usize, whole: &Whole) -> Option<String> {
     }
     let leads = changes.leads(at);
     let new = leads.iter().all(|lead: &Handle| lead.state == State::New);
-    let (built, leading) = (pairs(changes.built(leads)), leading(&whole.new));
+    let (built, leading) = (pairs(changes.built(leads)), leading(&whole.new, rule));
     (built != leading || !new).then(|| format!("the leads {built:?} are not {leading:?}"))
 }
 
@@ -211,7 +246,7 @@ fn holds_over(seeds: Range<u64>) -> Outcome {
                 }
                 continue;
             };
-            if let Some(differs) = differs(&changes, at, &whole) {
+            if let Some(differs) = differs(&changes, (at, rule), &whole) {
                 return Err(format!("{differs}: {rule:?} on {bases:?}, {moves:?}"));
             }
             let breaches = whole.new.len() + whole.owed.len() + whole.paid.len();

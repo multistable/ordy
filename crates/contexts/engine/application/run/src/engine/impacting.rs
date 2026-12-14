@@ -13,7 +13,7 @@ use ports::{
 
 use super::asked::Asked;
 use super::building::{Building, through};
-use crate::check::{self, Configured, Table, Unjudged};
+use crate::check::{self, Unjudged};
 use crate::impact::{self, Asking, Given, Impacted, Unimpacted, Unrecorded};
 use crate::question::Unanswered;
 use crate::resolve::{self, Side, Unresolved, refused, unbuilt};
@@ -122,6 +122,7 @@ where
         {
             return Err(Unimpacted::Configuration(Unjudged::InvalidConfiguration {
                 file: file.clone(),
+                line: None,
                 why,
             }));
         }
@@ -167,12 +168,12 @@ where
                 read.map_err(|refused| file_of(&refused))
             });
         let was: Result<Stated, Option<String>> = read.and_then(|read| match read {
-            Some((configured, Some(table))) => {
+            Some((configured, Some(table), _)) => {
                 let read = impact::policy(&configured.file, (&table.0, &table.1), empty);
                 read.map(|policy| Some((configured.file.clone(), policy)))
                     .map_err(|refused| file_of(&refused).or(Some(configured.file)))
             }
-            Some((_, None)) | None => Ok(None),
+            Some((_, None, _)) | None => Ok(None),
         });
         let refused = match was {
             Ok(was) if was == *stated => return None,
@@ -340,10 +341,10 @@ fn file_of(refused: &Unjudged) -> Option<String> {
 ///
 /// [`Unimpacted::Configuration`], where the policy is refused.
 fn policied(
-    configured: Option<&(Configured, Option<Table>)>,
+    configured: Option<&check::Read>,
     empty: &Graph<'_, Head>,
 ) -> Result<(Policy, Stated), Unimpacted> {
-    let Some((configured, Some((table, paths)))) = configured else {
+    let Some((configured, Some((table, paths)), _)) = configured else {
         return Ok((Policy::default(), None));
     };
     let policy = impact::policy(&configured.file, (table, paths), empty)

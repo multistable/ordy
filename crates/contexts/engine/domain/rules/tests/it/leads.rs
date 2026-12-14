@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Which new breaches of a rule stand for the others, on changes written by hand: one for each import that closes a cycle, and none for an import between two files that were in one cycle already.
+//! Which new breaches of a rule stand for the others, on changes written by hand: one for each import that closes a cycle, none for an import between two files that were in one cycle already, and of a forbid one for each import that the change adds on its chains.
 
-use graph::{Alignment, Base, Builder, Certainty, Graph, Head, Hop, Kind, Loads, Snapshot};
-use ordy_rules::{Changes, defaults};
+use graph::{
+    Alignment, Base, Builder, Certainty, Followed, Graph, Head, Hop, Kind, Loads, Point, Selector,
+    Snapshot,
+};
+use ordy_rules::{Changes, Forbids, Form, Grain, Rule, Subject, Universe, defaults};
 
 /// Returns a graph of the source files `a.py` to `f.py`, each of `edges` a certain import, as two of their letters.
 #[expect(
@@ -38,11 +41,39 @@ type Lead = (String, Vec<String>, Option<String>);
 
 /// Returns what the change from `base` to `head`, each the edges of a graph of `frozen`, says of the rule of cycles.
 fn said(base: &[&str], head: &[&str]) -> Said {
+    let rules: Vec<_> = defaults().into_iter().map(|default| default.rule).collect();
+    said_by(&rules, base, head)
+}
+
+/// Returns a forbid that the files that `from` names load none that `to` names.
+#[expect(
+    clippy::unwrap_used,
+    reason = "what prepares a test fails as an assertion does, by a panic: only tests call it"
+)]
+fn forbid(from: &str, to: &str) -> Rule {
+    let set = |text: &str| Selector::read(text, "").unwrap();
+    Rule {
+        id: "shop/no-reach".to_owned(),
+        form: Form::Forbid {
+            subject: Subject {
+                set: set(from),
+                grain: Grain::Files,
+            },
+            to: set(to),
+            forbids: Forbids::Reaching,
+            avoiding: None,
+        },
+        followed: Followed::up_to(Point::Loaded),
+        universe: Universe::Sources,
+    }
+}
+
+/// Returns what the change from `base` to `head`, each the edges of a graph of `frozen`, says of the first of `rules`.
+fn said_by(rules: &[Rule], base: &[&str], head: &[&str]) -> Said {
     let (old, new) = (frozen(base), frozen(head));
     let (base, head): (Graph<'_, Base>, Graph<'_, Head>) = (Graph::of(&old), Graph::of(&new));
-    let rules: Vec<_> = defaults().into_iter().map(|default| default.rule).collect();
     let aligned = [Alignment::of(base, head)];
-    let changes = Changes::of(&head, &aligned, &rules);
+    let changes = Changes::of(&head, &aligned, rules);
     let letter = |path: &str| path.trim_end_matches(".py").to_owned();
     let hop = |hop: &Hop<Head>| match hop {
         Hop::File(edge) => {
@@ -62,7 +93,7 @@ fn said(base: &[&str], head: &[&str]) -> Said {
     });
     let leads = leads.collect();
     let standing = changes.standing(0);
-    let counted = |pick: fn(ordy_rules::Standing) -> ordy_rules::Counted| {
+    let counted = |pick: fn(ordy_rules::Standing) -> ordy_rules::Split| {
         standing.map_or(0, |standing| pick(standing).total())
     };
     (
@@ -158,4 +189,41 @@ fn a_change_that_adds_no_breach_leads_nothing() {
         lead("ce", &["be", "ec"], Some("ec")),
     ];
     assert_eq!(closed, (15, 0, both));
+}
+
+/// A forbid's new breaches whose chains hold imports that the change adds are told once for each such import, by the first breach whose cause holds it, the shorter chain before the longer, and the rest are counted; a breach that an import joins the two ends of is told for it.
+///
+/// Scenario: a forbid that `a` and `b` load none of `e` and `f`. On the base `a` and `b` import `c`, and `d` imports `e` and `f`; the change adds an import from `c` to `d`. Then, on a base where `a` imports `c` and `b` imports `d`, the change adds an import from `c` to `e` and one from `d` to `f`. Then a forbid that `a` load neither `c` nor `d`: on the base `b` imports `d`, and the change adds imports from `a` to `b` and to `c`. Last, a forbid that `a` load neither `b` nor `c`, on a base of no import, and a change that adds an import from `a` to `c` and one from `c` to `b`.
+///
+/// Expected behavior:
+/// - in the first, four breaches are new, and one leads, `a` and `e`, whose cause is the one import;
+/// - in the second, two are new, and each leads with its own import as its cause;
+/// - in the third, two are new, and both lead: `a` and `c` for the import that joins them, and `a` and `d` for the import from `a` to `b`, which no other lead holds;
+/// - in the last, both lead too: `a` and `c` for the import that joins them, though `a` and `b`, before it by fingerprint, hold that import on a longer chain, and `a` and `b` for the import from `c` to `b`.
+#[test]
+fn a_forbid_leads_once_for_each_import_that_the_change_adds_on_its_chains() {
+    let rule = [forbid("a.py union b.py", "e.py union f.py")];
+    let funnel = said_by(
+        &rule,
+        &["ac", "bc", "de", "df"],
+        &["ac", "bc", "cd", "de", "df"],
+    );
+    let apart = said_by(&rule, &["ac", "bd"], &["ac", "bd", "ce", "df"]);
+    let beside = said_by(
+        &[forbid("a.py", "c.py union d.py")],
+        &["bd"],
+        &["ab", "ac", "bd"],
+    );
+    let shorter = said_by(&[forbid("a.py", "b.py union c.py")], &[], &["ac", "cb"]);
+
+    assert_eq!(funnel, (4, 0, vec![lead("ae", &["cd"], None)]));
+    let own = vec![lead("ae", &["ce"], None), lead("bf", &["df"], None)];
+    assert_eq!(apart, (2, 0, own));
+    let both = vec![lead("ac", &["ac"], Some("ac")), lead("ad", &["ab"], None)];
+    assert_eq!(beside, (2, 0, both));
+    let first = vec![
+        lead("ab", &["ac", "cb"], None),
+        lead("ac", &["ac"], Some("ac")),
+    ];
+    assert_eq!(shorter, (2, 0, first));
 }

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+[package]
+name = "ordy-declarations"
+description = "What a root file declares: its keys, closed, and their reading into rules, with no file access."
+version = "0.0.4"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+# A release alone publishes this crate, and no release exists.
+publish = false
+
+[lints]
+workspace = true
+
+# The selectors, the points and the mechanisms that a key's value names; the
+# rules that a document is read into; and the distance by which a refusal
+# names the key nearest to the one written.
+[dependencies]
+graph.workspace = true
+rules.workspace = true
+spelling.workspace = true
+
+# The reference model, which the reading is held equal to on drawn documents.
+[dev-dependencies]
+model = { path = "../../../../../tools/model", version = "0.0.4" }

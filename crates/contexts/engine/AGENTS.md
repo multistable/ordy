@@ -42,5 +42,6 @@ Owns:
 - **reader of recordings**: what the engine asks for a recording of a run, from a file that a caller names: the file's stamp, and the impact's recording read from it whole, under its number, `reader`, `Recordings`; `RecordingFiles` of `recordings-files` implements it, and a cache keeps the recording laid out beside a tree's facts, `Caches::recording` and `Caches::keep_recording`.
 - **beside**: said of a file or a link that stands in a project's own folder with its `pyproject.toml`, by its name, `Beside`: a link is one that is left out there; one read through is what stands there.
 - **reading**: what a project's file states of its roots, as the reader of projects' files gives it, `Reading`: the roots that it states (`Roots`), each with the path judged for it (`StatedRoot`), which the graph judges and the reader never does, nothing that is read (`Nothing`), a form that is not read, with which thing makes it one (`NotRead`), or an invalid file, with why (`Invalid`).
+- **document**: a configuration as the reader of projects' files gives it, `Projects::document`: a `Table` of the crate `declarations`, each `Entry` with its line and its `Value`, which that crate reads into `Declarations`, the rules declared and the default rules declined.
 
 Never says: commit, blob or rename, which are git's and stay inside its adapter.

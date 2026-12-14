@@ -230,16 +230,19 @@ impl Refusal {
         Self::of(Reason::TwoConfigurations, &[folder])
     }
 
-    /// Returns the refusal of a configuration, `file`, that does not read as TOML, for the reason `why`.
+    /// Returns the refusal of a configuration, `file`, that does not read, for the reason `why`, at the line `line` where the fault stands at one.
     #[must_use]
-    pub fn invalid_configuration(file: &str, why: &str) -> Self {
-        Self::of(Reason::InvalidConfiguration, &[file, why])
+    pub fn invalid_configuration(file: &str, why: &str, line: Option<u32>) -> Self {
+        let line = line.map(|line| line.to_string());
+        let mut values = vec![file, why];
+        values.extend(line.as_deref());
+        Self::of(Reason::InvalidConfiguration, &values)
     }
 
-    /// Returns the refusal of a configuration, `file`, that holds the key `key`, which this version does not know, `nearest` the known key nearest to it.
+    /// Returns the refusal of a configuration, `file`, that holds at the line `line` the key `key`, which this version does not know, `nearest` the known key nearest to it.
     #[must_use]
-    pub fn unknown_key(file: &str, key: &str, nearest: &str) -> Self {
-        Self::of(Reason::UnknownKey, &[file, key, nearest])
+    pub fn unknown_key(file: &str, key: &str, nearest: &str, line: u32) -> Self {
+        Self::of(Reason::UnknownKey, &[file, key, nearest, &line.to_string()])
     }
 
     /// Returns the refusal of a check of the repository at `folder`, a file of whose change was not read whole: `files` names the first ten such files, and `count` how many there are.

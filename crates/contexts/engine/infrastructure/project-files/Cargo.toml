@@ -13,10 +13,11 @@ publish = false
 [lints]
 workspace = true
 
-# The trait that this crate implements, the domain's name of the tree's
-# top, and the reader of TOML, at the line that the repository's own tool
-# reads TOML with.
+# The trait that this crate implements, the document that a configuration's
+# file holds, the domain's name of the tree's top, and the reader of TOML, at
+# the line that the repository's own tool reads TOML with.
 [dependencies]
+declarations.workspace = true
 graph.workspace = true
 ports.workspace = true
 toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }

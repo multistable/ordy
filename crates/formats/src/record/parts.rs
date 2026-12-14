@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The reader of the parts that a check writes in a record: the base, the configuration, a rule's counts and what it left undecided, a bounded part, and the head's profile in a few lines.
+//! The reader of the parts that a check writes in a record: the base, the configuration, where a rule is declared, a finding of the declarations, a rule's counts and what it left undecided, a bounded part, and the head's profile in a few lines.
 
 use serde_json::{Map, Value};
 
-use super::read::{refuse, text};
+use super::read::{optional, refuse, text};
 use crate::profile::{bounded, count, cycles, listed, object, used_root};
 use crate::{
-    Base, BaseFrom, Configuration, Counts, Files, Lines, Missing, Paid, RecordError, Shown, Split,
-    Undecided,
+    Base, BaseFrom, Configuration, Counts, DeclarationFinding, Files, Lines, Missing, Paid, Place,
+    RecordError, Shown, Split, Undecided,
 };
 
 /// What a bounded part of a record must hold, said once for each.
@@ -88,9 +88,71 @@ pub(super) fn configuration(part: &Value) -> Result<Configuration, RecordError> 
         None => None,
         Some(_) => Some(text(fields, "table", "configuration.table")?),
     };
+    let refused = || {
+        refuse(
+            "configuration.declined",
+            "a list of one text or more, or absent",
+        )
+    };
+    let declined = match fields.get("declined") {
+        None => Vec::new(),
+        Some(Value::Array(ids)) if !ids.is_empty() => ids
+            .iter()
+            .map(|id| {
+                let id = id.as_str().filter(|id| !id.is_empty());
+                id.map(str::to_owned).ok_or_else(refused)
+            })
+            .collect::<Result<Vec<String>, RecordError>>()?,
+        Some(_) => return Err(refused()),
+    };
     Ok(Configuration {
         file: text(fields, "file", "configuration.file")?,
         table,
+        declined,
+    })
+}
+
+/// Returns where a rule is declared, as `part`, the value of `field`, states it.
+fn place(part: &Value, field: &'static str) -> Result<Place, RecordError> {
+    let refused = || refuse(field, "an object with `file`, a text, and `line`, from 1");
+    let fields = part.as_object().ok_or_else(refused)?;
+    Ok(Place {
+        file: text(fields, "file", field).map_err(|_| refused())?,
+        line: fields
+            .get("line")
+            .and_then(Value::as_u64)
+            .filter(|line| *line >= 1)
+            .ok_or_else(refused)?,
+    })
+}
+
+/// Returns where the rule of `fields`, a rule's record or a finding's, is declared, where `declared` says it, which `field` names.
+pub(super) fn declared(
+    fields: &Map<String, Value>,
+    field: &'static str,
+) -> Result<Option<Place>, RecordError> {
+    fields
+        .get("declared")
+        .map(|part| place(part, field))
+        .transpose()
+}
+
+/// Returns the finding of the declarations that `part` states.
+pub(super) fn declaration(part: &Value) -> Result<DeclarationFinding, RecordError> {
+    let fields = part
+        .as_object()
+        .ok_or(refuse("declarations", "a list of objects"))?;
+    Ok(DeclarationFinding {
+        code: text(fields, "code", "declarations.code")?,
+        says: text(fields, "says", "declarations.says")?,
+        name: optional(fields, "name", "declarations.name")?,
+        declared: place(part, "declarations")?,
+        message: text(fields, "message", "declarations.message")?,
+        fix: text(fields, "fix", "declarations.fix")?,
+        refuses: fields
+            .get("refuses")
+            .and_then(Value::as_bool)
+            .ok_or(refuse("declarations.refuses", "`true` or `false`"))?,
     })
 }
 

@@ -71,7 +71,7 @@ fn the_example_record_of_the_page_is_read_and_meets_the_schema() {
 }
 
 /// Each table of the page, by its place in the schema: its fields, in the page's order, and those always present.
-const TABLES: [(&str, &[&str], &[&str]); 6] = [
+const TABLES: [(&str, &[&str], &[&str]); 8] = [
     (
         "",
         &[
@@ -82,6 +82,7 @@ const TABLES: [(&str, &[&str], &[&str]); 6] = [
             "refuses",
             "base",
             "configuration",
+            "declarations",
             "rules",
             "findings",
             "owed",
@@ -102,6 +103,8 @@ const TABLES: [(&str, &[&str], &[&str]); 6] = [
         &[
             "id",
             "mode",
+            "possible",
+            "declared",
             "verdict",
             "new",
             "owed",
@@ -110,6 +113,14 @@ const TABLES: [(&str, &[&str], &[&str]); 6] = [
             "refused",
         ],
         &["id", "mode", "verdict"],
+    ),
+    ("/$defs/Place", &["file", "line"], &["file", "line"]),
+    (
+        "/$defs/Declaration",
+        &[
+            "code", "says", "name", "file", "line", "message", "fix", "refuses",
+        ],
+        &["code", "says", "file", "line", "message", "fix", "refuses"],
     ),
     (
         "/$defs/Base",
@@ -121,6 +132,7 @@ const TABLES: [(&str, &[&str], &[&str]); 6] = [
         &[
             "code",
             "mode",
+            "declared",
             "verdict",
             "state",
             "message",
@@ -153,13 +165,14 @@ const TABLES: [(&str, &[&str], &[&str]); 6] = [
 
 /// The schema gives each table of the page its fields, and lists as required those that the page gives as always present.
 ///
-/// Scenario: the committed schema is read for the names of the properties and the required names of a record, a rule's record, a base, a finding's, a span and a hop.
+/// Scenario: the committed schema is read for the names of the properties and the required names of a record, a rule's record, where a rule is declared, a finding of the declarations, a base, a finding's, a span and a hop.
 ///
 /// Expected behavior:
-/// - a record's fields are those of section 2, all required but `working`, `base`, `configuration`, `owed`, `paid` and `profile`;
+/// - a record's fields are those of section 2, all required but `working`, `base`, `configuration`, `declarations`, `owed`, `paid` and `profile`;
 /// - a rule's record holds the fields of section 3, `id`, `mode` and `verdict` required;
+/// - where a rule is declared, and a finding of the declarations, hold the fields of 2.4, all required but the finding's `name`;
 /// - a base holds `asked`, `from`, `commits` and `shallow`, all required;
-/// - a finding's fields are those of section 4, all required but `cause`, `why`, `fix` and `ignored_path`;
+/// - a finding's fields are those of section 4, all required but `declared`, `cause`, `why`, `fix` and `ignored_path`;
 /// - a span holds `file` and `line`, and a hop `file`, `line`, `imports`, `edge`, `when` and `mechanism`, all required;
 /// - the line of a span and of a hop is a whole number from 1;
 /// - each bounded part, `rules`, `findings`, `owed` and `paid`, and a rule's `installers`, requires its `count`, its `total`, its `truncated` and its items, and bounds neither `count` nor the items by a number.

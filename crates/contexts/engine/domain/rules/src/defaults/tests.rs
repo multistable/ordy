@@ -8,6 +8,7 @@ use graph::{
 };
 
 use super::{NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT, defaults};
+use crate::declaration::Mode;
 use crate::judge::judge_all;
 use crate::verdict::Verdict;
 
@@ -118,7 +119,7 @@ fn codebase() -> Snapshot {
 /// Scenario: the default rules are judged on a codebase whose pairs load each other at import, later, for types, by the parent package's edge and with a test file, and whose missing imports are plain, caught, looked up in a module, installed, written by a test file and written by a file with no module name.
 ///
 /// Expected behavior:
-/// - the rules are `ordy/no-cycle-at-import` and `ordy/no-missing-import`, in that order, each with why and a fix;
+/// - the rules are `ordy/no-cycle-at-import` and `ordy/no-missing-import`, in that order, each held, with why and a fix, and declared by no file;
 /// - the cycle rule is broken by one breach, `shop/a.py` and `shop/b.py`: the later, the for-types, the parent package's and the test file's pairs take no part;
 /// - the missing rule is broken by one breach, `shop/a.py` writing `shop.nope`: the caught, looked-up, installed, test file's and unnamed file's missing imports take no part.
 #[test]
@@ -138,7 +139,12 @@ fn the_default_rules_find_a_cycle_at_import_and_a_missing_name_of_source_files()
     assert!(
         declared
             .iter()
-            .all(|default| !default.why.is_empty() && !default.fix.is_empty())
+            .all(|default| default.why.is_some() && default.fix.is_some())
+    );
+    assert!(
+        declared
+            .iter()
+            .all(|default| default.mode == Mode::Hold && default.place.is_none())
     );
     let breaches: Vec<(Verdict, Vec<[&str; 2]>)> = judged
         .iter()

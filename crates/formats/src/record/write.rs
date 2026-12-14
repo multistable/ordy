@@ -5,8 +5,8 @@ use serde_json::{Map, Value, json};
 
 use crate::profile::used_value;
 use crate::{
-    Base, Configuration, Counts, Finding, IgnoredPath, Lines, Paid, RECORD_VERSION, Record,
-    RuleRecord, Shown, Split, Undecided,
+    Base, Configuration, Counts, DeclarationFinding, Finding, IgnoredPath, Lines, Mode, Paid,
+    Place, RECORD_VERSION, Record, RuleRecord, Shown, Split, Undecided,
 };
 
 /// Returns `shown`, a bounded part of a record, as a JSON value: `count`, `total`, `truncated`, and its items under `key`, each written by `item`.
@@ -46,11 +46,39 @@ fn undecided(undecided: &Undecided) -> Value {
     })
 }
 
+/// Returns `place` as a JSON value: its `file` and its `line`.
+fn place(place: &Place) -> Value {
+    json!({ "file": place.file, "line": place.line })
+}
+
+/// Returns `found`, a finding of the declarations, as a JSON value.
+fn declaration(found: &DeclarationFinding) -> Value {
+    let mut fields = json!({
+        "code": found.code,
+        "says": found.says,
+        "file": found.declared.file,
+        "line": found.declared.line,
+        "message": found.message,
+        "fix": found.fix,
+        "refuses": found.refuses,
+    });
+    if let (Some(name), Some(fields)) = (&found.name, fields.as_object_mut()) {
+        fields.insert("name".to_owned(), json!(name));
+    }
+    fields
+}
+
 /// Returns `rule`'s record as a JSON value.
 fn rule(rule: &RuleRecord) -> Value {
     let mut fields = Map::new();
     fields.insert("id".to_owned(), json!(rule.id));
     fields.insert("mode".to_owned(), json!(rule.mode.name()));
+    if rule.holds_possible {
+        fields.insert("possible".to_owned(), json!(Mode::Hold.name()));
+    }
+    if let Some(declared) = &rule.declared {
+        fields.insert("declared".to_owned(), place(declared));
+    }
     fields.insert("verdict".to_owned(), json!(rule.verdict.name()));
     if let Some(counts) = rule.counts {
         counts_into(&mut fields, counts);
@@ -69,6 +97,9 @@ pub(crate) fn finding(finding: &Finding) -> Value {
     let mut fields = Map::new();
     fields.insert("code".to_owned(), json!(finding.code));
     fields.insert("mode".to_owned(), json!(finding.mode.name()));
+    if let Some(declared) = &finding.declared {
+        fields.insert("declared".to_owned(), place(declared));
+    }
     fields.insert("verdict".to_owned(), json!(finding.verdict.name()));
     fields.insert("state".to_owned(), json!(finding.state.name()));
     fields.insert("message".to_owned(), json!(finding.message));
@@ -110,12 +141,15 @@ pub(crate) fn base(base: &Base) -> Value {
     })
 }
 
-/// Returns `configuration` as a JSON value: its `file`, and its `table` where it is one.
+/// Returns `configuration` as a JSON value: its `file`, its `table` where it is one, and the default rules that it declines, where it declines one.
 fn configuration(configuration: &Configuration) -> Value {
     let mut fields = Map::new();
     fields.insert("file".to_owned(), json!(configuration.file));
     if let Some(table) = &configuration.table {
         fields.insert("table".to_owned(), json!(table));
+    }
+    if !configuration.declined.is_empty() {
+        fields.insert("declined".to_owned(), json!(configuration.declined));
     }
     Value::Object(fields)
 }
@@ -163,6 +197,12 @@ impl Record {
         }
         if let Some(read) = &self.configuration {
             fields.insert("configuration".to_owned(), configuration(read));
+        }
+        if !self.declarations.is_empty() {
+            fields.insert(
+                "declarations".to_owned(),
+                Value::Array(self.declarations.iter().map(declaration).collect()),
+            );
         }
         fields.insert("rules".to_owned(), shown(&self.rules, "rules", rule));
         let found = shown(&self.findings, "findings", finding);

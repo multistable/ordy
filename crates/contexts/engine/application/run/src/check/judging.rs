@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rules judged on a head and on each graph of its base: each rule's verdict on the head and its counts, whether the check refuses the change, and the breaches that it names, each of the head's with its state and, where it is new, its cause (section 7 of `docs/spec/rules.md`: 7.11 and 7.12 for the files that a move pairs, 7.13 for several bases). No more than the named ones are built: every other is counted (4.1 of `docs/spec/check.md`).
+//! The rules judged on a head and on each graph of its base: each rule's verdict on the head and its counts, whether the check refuses the change, what of each declaration matches nothing, and the breaches that it names, each of the head's with its state and, where it is new, its cause (section 7 of `docs/spec/rules.md`: 7.11 and 7.12 for the files that a move pairs, 7.13 for several bases). No more than the named ones are built: every other is counted (4.1 of `docs/spec/check.md`).
 
 use graph::{Alignment, Base, Certainty, Graph, Head, Hop as Hopped};
 use rules::{
-    Built, Changes, Counted, DefaultRule, Handle, Identity, Rule, Standing, State,
-    Verdict as Judged, undecided,
+    Built, Changes, Declaration, Handle, Mode, Rule, Split, Standing, State, Verdict as Judged,
+    declared, undecided,
 };
 
-use super::answer::{Finding, IgnoredPath, Judgement, Paid, Split, Totals, Undecided, Verdict};
+use super::answer::{
+    Finding, IgnoredPath, Judgement, MatchesNothing, Paid, Totals, Undecided, Verdict,
+};
+use super::message::message;
 use crate::build::IgnoredAt;
 use crate::question::{Sure, hop, word};
 
 /// Why a rule that names the member in hand where none is given is judged
-/// on no graph; no rule of a check is such a rule.
-const UNBOUND: &str = "The rule names the member in hand, which a rule's own sets alone are given.";
+/// on no graph (1.33 of `docs/spec/rules.md`, 4.3 of
+/// `docs/spec/selector.md`).
+const UNBOUND: &str = "The rule holds `self` or `siblings(self)` where no member is in hand: in the set that gives its members, or in the set to avoid. Name that set by its paths, units and kinds, and keep the two for the second set.";
 
 /// How many rules, new breaches, owed breaches and paid breaches a check
 /// names at most, of each: it counts the rest.
@@ -22,14 +26,18 @@ pub(super) const NAMED: usize = 20;
 /// What the rules of a check say of its head and its bases.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Ruled {
-    /// Whether the check refuses the change: a rule has a new certain
-    /// breach, or was judged on no graph (5.1 of `docs/spec/check.md`).
+    /// Whether the check refuses the change: a rule refuses it as its mode
+    /// says, or a declaration matches nothing (5.1 of
+    /// `docs/spec/check.md`).
     pub(crate) refuses: bool,
     /// How many rules and breaches there are, named or not.
     pub(crate) totals: Totals,
     /// The judgements of the rules that are named, in the order of their
     /// ids.
     pub(crate) rules: Vec<Judgement>,
+    /// The findings of the declarations, in the order of the rules' ids,
+    /// and of one rule its patterns before the rule itself.
+    pub(crate) declarations: Vec<MatchesNothing>,
     /// The new breaches that are named, in the order of their codes and
     /// then their fingerprints.
     pub(crate) new: Vec<Finding>,
@@ -48,17 +56,22 @@ pub(crate) type Moves = Vec<(String, String)>;
 /// or why it was judged on no graph.
 struct Each<'r> {
     /// The rule.
-    rule: &'r DefaultRule,
+    rule: &'r Declaration,
     /// What it counts, or why it counts nothing.
     stands: Result<(usize, Standing), String>,
 }
 
 impl Each<'_> {
-    /// Returns whether the rule refuses the change.
+    /// Returns whether the rule refuses the change, as its mode says: in
+    /// `report`, never; in `hold`, where it was judged on no graph or has a
+    /// new certain breach, and, where it holds possible breaches too, a new
+    /// possible one (5.1 of `docs/spec/check.md`).
     const fn refuses(&self) -> bool {
-        match &self.stands {
-            Ok((_, standing)) => standing.new.certain > 0,
-            Err(_) => true,
+        match (self.rule.mode, &self.stands) {
+            (Mode::Report, _) => false,
+            (Mode::Hold | Mode::HoldPossible, Err(_)) => true,
+            (Mode::Hold, Ok((_, standing))) => standing.new.certain > 0,
+            (Mode::HoldPossible, Ok((_, standing))) => standing.new.total() > 0,
         }
     }
 
@@ -79,13 +92,16 @@ impl Each<'_> {
     /// names are `installers`.
     fn judgement(&self, head: &Graph<'_, Head>, installers: &[String]) -> Judgement {
         let id = self.rule.rule.id.clone();
+        let (mode, place) = (self.rule.mode, self.rule.place.clone());
         match &self.stands {
             Ok((_, standing)) => Judgement {
                 id,
+                mode,
+                place,
                 verdict: Some(verdict(standing.verdict)),
-                new: split(standing.new),
-                owed: split(standing.owed),
-                paid: split(standing.paid),
+                new: standing.new,
+                owed: standing.owed,
+                paid: standing.paid,
                 undecided: undecided(head, &self.rule.rule).map(|counted| Undecided {
                     total: counted.total,
                     installed: counted.installed,
@@ -98,6 +114,8 @@ impl Each<'_> {
             },
             Err(why) => Judgement {
                 id,
+                mode,
+                place,
                 verdict: None,
                 new: Split::default(),
                 owed: Split::default(),
@@ -117,36 +135,12 @@ const fn sure(certainty: Certainty) -> Sure {
     }
 }
 
-/// Returns the certain and the possible ones of `counted`.
-const fn split(counted: Counted) -> Split {
-    Split {
-        certain: counted.certain,
-        possible: counted.possible,
-    }
-}
-
 /// Returns the verdict of a judgment.
 const fn verdict(judged: Judged) -> Verdict {
     match judged {
         Judged::Kept => Verdict::Kept,
         Judged::PossiblyBroken => Verdict::PossiblyBroken,
         Judged::Broken => Verdict::Broken,
-    }
-}
-
-/// Returns the line that says what `identity` is, a breach in `state`.
-fn message(identity: &Identity, state: State) -> String {
-    let [first, second] = identity.fingerprint();
-    match (identity, state) {
-        (Identity::Acyclic { .. }, State::New) => {
-            format!("{first} and {second} now load each other at import.")
-        }
-        (Identity::Acyclic { .. }, State::Owed) => {
-            format!("{first} and {second} load each other at import.")
-        }
-        (Identity::Forbid { .. }, _) => {
-            format!("{first} imports {second}, which names nothing in the codebase.")
-        }
     }
 }
 
@@ -173,7 +167,7 @@ fn span(head: &Graph<'_, Head>, built: &Built, chain: &[Hopped<Head>]) -> (Strin
 /// `state`; none where its chain starts at no file.
 fn found(
     head: &Graph<'_, Head>,
-    rule: &DefaultRule,
+    rule: &Declaration,
     (built, state): (&Built, State),
 ) -> Option<Finding> {
     let finding = rules::finding(head, &built.breach)?;
@@ -185,24 +179,26 @@ fn found(
     });
     Some(Finding {
         code: rule.rule.id.clone(),
+        mode: rule.mode,
+        place: rule.place.clone(),
         sure: sure(built.breach.certainty),
         new: state == State::New,
-        message: message(&built.breach.identity, state),
+        message: message(rule, &built.breach.identity, state),
         span: span(head, built, &finding.chain),
         chain: finding.chain.iter().map(|each| hop(head, each)).collect(),
         cause,
-        why: rule.why.to_owned(),
-        fix: rule.fix.to_owned(),
+        why: rule.why.clone(),
+        fix: rule.fix.clone(),
         fingerprint: finding.fingerprint.map(str::to_owned),
         ignored: None,
     })
 }
 
 /// Returns `finding` with the path at which the file of its missing part
-/// would stand, the rule that ignores it and the fix that the program says
-/// of such a breach, where it is a possible breach
+/// would stand and the rule that ignores it, where it is a possible breach
 /// of a missing name whose missing import `ignored` holds (2.68 of
-/// `docs/spec/graph.md`); as it is otherwise.
+/// `docs/spec/graph.md`), and, where its rule is a default rule, with the
+/// fix that the program says of such a breach; as it is otherwise.
 fn at_an_ignored_path(mut finding: Finding, ignored: &[IgnoredAt]) -> Finding {
     let [hop] = finding.chain.as_slice() else {
         return finding;
@@ -217,7 +213,9 @@ fn at_an_ignored_path(mut finding: Finding, ignored: &[IgnoredAt]) -> Finding {
         .iter()
         .find(|each| each.file == hop.file && each.name == name && word(each.loads) == hop.when);
     if let Some(each) = held {
-        rules::AT_AN_IGNORED_PATH.clone_into(&mut finding.fix);
+        if finding.place.is_none() {
+            finding.fix = Some(rules::AT_AN_IGNORED_PATH.to_owned());
+        }
         finding.ignored = Some(IgnoredPath {
             path: each.at.clone(),
             file: each.by.file.clone(),
@@ -252,6 +250,24 @@ fn first<T>(places: &[usize], of: impl Fn(usize, usize) -> Vec<T>) -> Vec<T> {
     named
 }
 
+/// Returns the findings of the declaration of `rule` on `head`: each of its
+/// patterns that matches nothing, and then the rule, where it does (1.23 to
+/// 1.26 of `docs/spec/rules.md`); none of a default rule, which holds no
+/// pattern and is declared by no file (11.6 there).
+fn nothing(head: &Graph<'_, Head>, rule: &Declaration) -> Vec<MatchesNothing> {
+    let (Some(place), Ok(unmatched)) = (&rule.place, declared(&rule.rule, head)) else {
+        return Vec::new();
+    };
+    unmatched
+        .into_iter()
+        .map(|what| MatchesNothing {
+            code: rule.rule.id.clone(),
+            place: place.clone(),
+            what,
+        })
+        .collect()
+}
+
 /// Returns what `rules` say of `head` compared with each of `bases`, one
 /// at least, each with the moves that take its files to the head's (7.11
 /// and 7.12 of `docs/spec/rules.md`): a rule that holds missing names where 1.38 of
@@ -263,14 +279,15 @@ fn first<T>(places: &[usize], of: impl Fn(usize, usize) -> Vec<T>) -> Vec<T> {
 /// imports that it leaves undecided, with the first of `outside`, the
 /// head's files that install names; each finding of a missing import whose
 /// file would stand at an ignored path with the rule that ignores it, as
-/// the second of `outside` says.
+/// the second of `outside` says; and what of the declaration of each
+/// rule judged matches nothing.
 pub(crate) fn ruled(
     head: &Graph<'_, Head>,
     bases: &[(Graph<'_, Base>, &Moves)],
-    rules: &[DefaultRule],
+    rules: &[Declaration],
     (installers, ignored): (&[String], &[IgnoredAt]),
 ) -> Ruled {
-    let (judged, misplaced): (Vec<&DefaultRule>, Vec<&DefaultRule>) = rules
+    let (judged, misplaced): (Vec<&Declaration>, Vec<&Declaration>) = rules
         .iter()
         .partition(|rule| rule.rule.misplaced().is_none());
     let asked: Vec<Rule> = judged.iter().map(|rule| rule.rule.clone()).collect();
@@ -313,7 +330,7 @@ pub(crate) fn ruled(
     let found = |handles: &[Handle]| -> Vec<Finding> {
         let built = changes.built(handles);
         let found = handles.iter().zip(&built).filter_map(|(handle, built)| {
-            let of = |rule: &&&DefaultRule| rule.rule.id == built.breach.identity.rule();
+            let of = |rule: &&&Declaration| rule.rule.id == built.breach.identity.rule();
             let finding = found(head, judged.iter().find(of)?, (built, handle.state))?;
             Some(at_an_ignored_path(finding, ignored))
         });
@@ -323,18 +340,24 @@ pub(crate) fn ruled(
         });
         found
     };
+    let declarations: Vec<MatchesNothing> = each
+        .iter()
+        .filter(|each| each.stands.is_ok())
+        .flat_map(|each| nothing(head, each.rule))
+        .collect();
     let paid = first(&places, |place, many| changes.paid(place, many));
     let mut named: Vec<&Each<'_>> = each.iter().collect();
     named.sort_by_key(|each| each.group());
     named.truncate(NAMED);
     named.sort_by(|one, other| one.rule.rule.id.cmp(&other.rule.rule.id));
     Ruled {
-        refuses: each.iter().any(Each::refuses),
+        refuses: each.iter().any(Each::refuses) || !declarations.is_empty(),
         totals,
         rules: named
             .into_iter()
             .map(|each| each.judgement(head, installers))
             .collect(),
+        declarations,
         new: found(&in_turn(&changes, &places)),
         owed: found(&first(&places, |place, many| changes.owed(place, many))),
         paid: paid

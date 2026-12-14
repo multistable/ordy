@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use declarations::{Table, Value};
 use parse_ruff::Ruff;
 use ports::{
     Entry, MemoryCaches, MemoryProjects, MemoryRevisions, Revision, Token, Tree, TreeError,
@@ -106,9 +107,17 @@ fn the_configuration_refuses_before_the_history_and_the_history_before_a_file() 
     let keyed = [HEAD.as_slice(), &[("ordy.toml", "rules = 1\n")]].concat();
     let empty = [HEAD.as_slice(), &[("ordy.toml", "")]].concat();
     let base = &HEAD[..2];
+    let rules = Table {
+        line: 1,
+        entries: vec![declarations::Entry {
+            key: "rules".to_owned(),
+            line: 1,
+            value: Value::Whole(1),
+        }],
+    };
     let projects = MemoryProjects::new()
-        .with_keys(b"rules = 1\n", &[], Ok(Some(vec!["rules".to_owned()])))
-        .with_keys(b"", &[], Ok(Some(Vec::new())));
+        .with_document(b"rules = 1\n", &[], Ok(Some(rules)))
+        .with_document(b"", &[], Ok(Some(Table::default())));
     let undefaulted = |head: &[(&str, &str)]| {
         MemoryRevisions::new()
             .with("c1", commit("c1", base))

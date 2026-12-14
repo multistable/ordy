@@ -11,7 +11,9 @@
 //! `docs/spec/rules.md`: the three forms, their breaches and proofs, the
 //! sign of each rule, the three verdicts, the files that a rule judges, the
 //! unit graph, the comparison of a base and a head, and what of a rule's
-//! declaration matches nothing. [`written`] reads
+//! declaration matches nothing. [`declarations`] reads
+//! `docs/spec/documents.md`: a configuration's document, its faults, and
+//! the rules that it declares. [`written`] reads
 //! a codebase as written, its files, its roots and each file's imports,
 //! into those edges, as `docs/spec/graph.md` states what an import
 //! statement names. [`laws`] holds each law of those pages
@@ -31,6 +33,7 @@
 //! list, so that no answer depends on the order in which anything was
 //! given. A crate depends on it in its tests alone.
 
+pub mod declarations;
 pub mod graph;
 pub mod impact;
 pub mod laws;

@@ -99,7 +99,11 @@ const OF_A_CONFIGURATION: &[(&str, &str)] = &[
     ),
     (
         "why",
-        "Why it does not read, as the reader of TOML says it.",
+        "Why it does not read: in the words of the reader of TOML, or what the configuration holds and what to write.",
+    ),
+    (
+        "line",
+        "The line of the file at which the fault stands, in digits, from 1; left out where the fault is the file's own, as a link's that leads nowhere.",
     ),
 ];
 
@@ -111,12 +115,13 @@ const OF_A_KEY: &[(&str, &str)] = &[
     ),
     (
         "key",
-        "The first key that this version does not know, by its path under the configuration's table, as `rules` or `impact.owes[2].test`, in the order in which the file writes the keys.",
+        "The first key that this version does not know, by its path under the configuration's table, as `units`, `forbid[2].form` or `impact.owes[2].test`, in the order in which the file writes the keys.",
     ),
     (
         "nearest",
         "The key that this version knows nearest to it, by the same path.",
     ),
+    ("line", "The line of the key, in digits, from 1."),
 ];
 
 /// The keys of the details of `unwritable_output`.

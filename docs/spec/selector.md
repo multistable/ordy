@@ -76,7 +76,7 @@ What a selector names, the law of each of its operators, and the text that a sel
 2. Given a set of units, it names that set.
 3. The operator **files**, given a set of units, names the files of those units.
 4. Given a set of files, it names the set's files, and none of its external packages or missing names.
-5. A set of units **stands for its files**, the files of its units, wherever files are asked for: where it is the argument of reach, dependents, imports or importers, or a set to avoid (3.21); beside a set of files in a union, an intersection or a difference (2.6); and wherever a rule asks for a set.
+5. A set of units **stands for its files**, the files of its units, wherever files are asked for: where it is the argument of reach, dependents, imports or importers, or a set to avoid (3.21); beside a set of files in a union, an intersection or a difference (2.6), whose set is a set of files; and wherever a rule asks for a set, but as the subject of a rule that a configuration declares, whose sort is the rule's grain (1.3 of [`rules.md`](rules.md)). So a declared rule whose subject is a union of units and files is judged file by file.
 6. Each of units and files grows with what it is given, and is the union of its parts, as reach is (3.4, 3.5).
 7. Neither reads an edge.
 8. The units of the files of a set of units are the units of the set that hold a file. The files of the units of a set hold each file of the set that is in a unit.

@@ -135,6 +135,14 @@ impl Selector {
         Self(Node::Missing(None))
     }
 
+    /// Returns the selector of what this one or `other` names, as `union`
+    /// between their texts writes it: what a rule's key that holds a list
+    /// of texts names.
+    #[must_use]
+    pub fn or(self, other: Self) -> Self {
+        Self(Node::joined(Operator::Union, self.0, other.0))
+    }
+
     /// Returns the path from the codebase's top that the selector is,
     /// where it is one path that is no glob, and nothing otherwise: a name
     /// of a set that, where it names nothing, a question offers the nearest

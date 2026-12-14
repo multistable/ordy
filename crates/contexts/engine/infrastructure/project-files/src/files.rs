@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The reader of a project's file, as the engine asks for one.
 
-use ports::{Beside, Projects, Reading};
+use declarations::Table;
+use ports::{Beside, NoDocument, Projects, Reading};
 
+use crate::document::document;
 use crate::layout::stated;
-use crate::value::{keys, paths_at, read, table_at};
+use crate::value::{paths_at, read, table_at};
 
 /// The number of what the reader gives: raised with every change to what
 /// [`ProjectFiles`] reads from the same folder, bytes, paths and entries
@@ -25,8 +27,8 @@ impl Projects for ProjectFiles {
         }
     }
 
-    fn keys(&self, file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, String> {
-        keys(file, at)
+    fn document(&self, file: &[u8], at: &[&str]) -> Result<Option<Table>, NoDocument> {
+        document(file, at)
     }
 
     fn table(&self, file: &[u8], at: &[&str]) -> Result<Option<ports::Tool>, String> {

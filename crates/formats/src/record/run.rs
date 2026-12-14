@@ -4,7 +4,8 @@
 use serde_json::{Map, Value};
 
 use crate::{
-    Base, Configuration, Counts, Edge, HopWord, Lines, Mode, Paid, Shown, State, Undecided, Verdict,
+    Base, Configuration, Counts, DeclarationFinding, Edge, HopWord, Lines, Mode, Paid, Place,
+    Shown, State, Undecided, Verdict,
 };
 
 /// The version of the record's format, which every record carries as `format_version`.
@@ -29,6 +30,8 @@ pub struct Record {
     pub base: Option<Base>,
     /// The configuration that the run read, where it read one.
     pub configuration: Option<Configuration>,
+    /// Each finding of the declarations, in the order of their codes and then their messages.
+    pub declarations: Vec<DeclarationFinding>,
     /// The rules that the run was asked to judge, those that it names in the order of their ids.
     pub rules: Shown<RuleRecord>,
     /// The breaches that the run found and that are not owed, those that it names in the order of their codes and then their fingerprints.
@@ -48,6 +51,10 @@ pub struct RuleRecord {
     pub id: String,
     /// What the rule does with its breaches.
     pub mode: Mode,
+    /// Whether the rule, whose mode is then [`Mode::Hold`], refuses a change by a new possible breach too.
+    pub holds_possible: bool,
+    /// Where the rule is declared, where a file declares it.
+    pub declared: Option<Place>,
     /// Whether the rule held, or that the run could not judge it.
     pub verdict: Verdict,
     /// The rule's breaches counted against the base, where the run compared its head with one.
@@ -65,6 +72,8 @@ pub struct Finding {
     pub code: String,
     /// That rule's mode.
     pub mode: Mode,
+    /// Where that rule is declared, where a file declares it.
+    pub declared: Option<Place>,
     /// [`Verdict::Broken`] for a certain breach, [`Verdict::PossiblyBroken`] for a possible one.
     pub verdict: Verdict,
     /// Where the breach stands against the base.

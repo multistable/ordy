@@ -64,7 +64,7 @@ pub(crate) struct Asked<'bytes, R: Role> {
 
 /// Returns the files of `graph` that `universe` holds, in the order of
 /// their paths (1.10, 1.11, 1.18).
-pub(crate) fn universe_files<'g, R: Role>(
+pub fn universe_files<'g, R: Role>(
     graph: &'g Graph<'_, R>,
     universe: &Universe,
 ) -> Box<dyn Iterator<Item = FileId<R>> + 'g> {

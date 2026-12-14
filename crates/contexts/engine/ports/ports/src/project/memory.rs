@@ -3,9 +3,11 @@
 
 use std::collections::BTreeMap;
 
+use declarations::{Entry, Table, Value};
 use facts::ContentId;
 
 use super::beside::Beside;
+use super::document::NoDocument;
 use super::port::{Projects, named_paths};
 use super::reading::Reading;
 use super::tool::Tool;
@@ -23,10 +25,10 @@ pub struct MemoryProjects {
     given: BTreeMap<ContentId, Reading>,
     /// The number that it states as its reader's.
     reader: u32,
-    /// The keys given for each file, by the content id of its bytes, each
-    /// by the keys of its table: none where no table stands there, or why
-    /// the file is invalid.
-    keys: BTreeMap<ContentId, KeysOf>,
+    /// The documents given for each file, by the content id of its bytes,
+    /// each by the keys of its table: none where no table stands there, or
+    /// why the file holds none.
+    documents: BTreeMap<ContentId, DocumentsOf>,
     /// The tables given for each file, by the content id of its bytes,
     /// each by the keys that lead to it.
     tables: BTreeMap<ContentId, BTreeMap<Vec<String>, Tool>>,
@@ -36,10 +38,9 @@ pub struct MemoryProjects {
     paths: BTreeMap<ContentId, BTreeMap<Vec<String>, Vec<String>>>,
 }
 
-/// What a file holds for the keys of its tables, by the keys of each
-/// table: its keys in order, none where no table stands there, or why the
-/// file is invalid, as [`Projects::keys`] answers.
-type KeysOf = BTreeMap<Vec<String>, Result<Option<Vec<String>>, String>>;
+/// What a file holds at the keys of its tables, by those keys, as
+/// [`Projects::document`] answers.
+type DocumentsOf = BTreeMap<Vec<String>, Result<Option<Table>, NoDocument>>;
 
 impl MemoryProjects {
     /// Returns a form that reads every file as stating nothing.
@@ -48,7 +49,7 @@ impl MemoryProjects {
         Self {
             given: BTreeMap::new(),
             reader: 0,
-            keys: BTreeMap::new(),
+            documents: BTreeMap::new(),
             tables: BTreeMap::new(),
             paths: BTreeMap::new(),
         }
@@ -79,22 +80,56 @@ impl MemoryProjects {
 }
 
 impl MemoryProjects {
-    /// Returns the form with `keys` as what the file of `bytes` answers for
-    /// the keys of its table at `at`, as [`Projects::keys`] answers: a table
+    /// Returns the form with `document` as what the file of `bytes` answers
+    /// for its table at `at`, as [`Projects::document`] answers: a table
     /// that the test gave nothing for stands nowhere.
     #[must_use]
-    pub fn with_keys(
+    pub fn with_document(
         mut self,
+        bytes: &[u8],
+        at: &[&str],
+        document: Result<Option<Table>, NoDocument>,
+    ) -> Self {
+        let at = at.iter().map(|key| (*key).to_owned()).collect();
+        self.documents
+            .entry(ContentId::of(bytes))
+            .or_default()
+            .insert(at, document);
+        self
+    }
+}
+
+impl MemoryProjects {
+    /// Returns the form with what the file of `bytes` answers for its table
+    /// at `at`, as [`MemoryProjects::with_document`] gives it, written as
+    /// its keys alone: each key, in the order given, on its own line from
+    /// the table's first, 1, and holding an empty table; or, where `keys` is
+    /// why the file is invalid, that fault, at its first line.
+    #[must_use]
+    pub fn with_keys(
+        self,
         bytes: &[u8],
         at: &[&str],
         keys: Result<Option<Vec<String>>, String>,
     ) -> Self {
-        let at = at.iter().map(|key| (*key).to_owned()).collect();
-        self.keys
-            .entry(ContentId::of(bytes))
-            .or_default()
-            .insert(at, keys);
-        self
+        let document = match keys {
+            Ok(keys) => Ok(keys.map(|keys| Table {
+                line: 1,
+                entries: (1..)
+                    .zip(keys)
+                    .map(|(line, key)| Entry {
+                        key,
+                        line,
+                        value: Value::Table(Table {
+                            line,
+                            entries: Vec::new(),
+                        }),
+                    })
+                    .collect(),
+            })),
+            Err(why) => Err(NoDocument { line: 1, why }),
+        };
+        self.with_document(bytes, at, document)
     }
 }
 
@@ -145,15 +180,18 @@ impl Projects for MemoryProjects {
             .unwrap_or(Reading::Nothing)
     }
 
-    fn keys(&self, file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, String> {
+    fn document(&self, file: &[u8], at: &[&str]) -> Result<Option<Table>, NoDocument> {
         if let Err(refused) = std::str::from_utf8(file) {
-            return Err(format!(
-                "the file is not UTF-8 from its byte at offset {}",
-                refused.valid_up_to()
-            ));
+            return Err(NoDocument {
+                line: 1,
+                why: format!(
+                    "the file is not UTF-8 from its byte at offset {}",
+                    refused.valid_up_to()
+                ),
+            });
         }
         let at: Vec<String> = at.iter().map(|key| (*key).to_owned()).collect();
-        self.keys
+        self.documents
             .get(&ContentId::of(file))
             .and_then(|tables| tables.get(&at))
             .cloned()

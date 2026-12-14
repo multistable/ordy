@@ -335,11 +335,8 @@ impl<'text> Reader<'text> {
         let Word::Plain(word) = self.next.word else {
             return Err(self.refused(Reason::NoValue));
         };
-        let point = match word {
-            "at-import" => Point::AtImport,
-            "loaded" => Point::Loaded,
-            "mentioned" => Point::Mentioned,
-            other => return Err(self.refused(Reason::unknown(Place::Point, other))),
+        let Some(point) = Point::named(word) else {
+            return Err(self.refused(Reason::unknown(Place::Point, word)));
         };
         self.take();
         Ok(point)
