@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A check's answer and its refusals, in the engine's own words (`docs/spec/check.md`).
 
+use declarations::Of;
 use rules::{Mode, Place, Split, Unmatched};
 
 use crate::profile::Profile;
@@ -157,12 +158,9 @@ pub struct Misdeclared {
 pub enum Wrong {
     /// A pattern of a rule, or the rule, matches nothing.
     Unmatched(Unmatched),
-    /// A pattern of a `[[units]]` that names nothing: the pattern, in its
-    /// canonical form.
-    NoUnit(String),
-    /// A text of `exhaustive.except` that names no child, a child spelled
-    /// as a layer is: the text, in its canonical form.
-    NoChild(String),
+    /// A text of a `[[units]]`'s key `of` that names nothing: the pattern,
+    /// in its canonical form.
+    NoUnit(Of, String),
     /// A child of an exhaustive unit that no layer declares, by its path
     /// from the top, or a unit of an exhaustive match on no level, as
     /// `unit:` and its name; with the words of the declaration's
@@ -182,10 +180,15 @@ pub enum Wrong {
     UnitsNest(String, String),
     /// An entry of `publishes` with a `to` through which no file names
     /// another, by its path in its canonical form.
-    Unused(String),
+    Unused {
+        /// The path.
+        path: String,
+        /// The `to`.
+        to: String,
+    },
     /// A grant whose every pair another rule forbids: its key and its text
     /// in its canonical form, and that rule's id.
-    Overridden((&'static str, String), String),
+    Overridden((&'static str, String), Option<String>, String),
 }
 
 impl Wrong {
@@ -195,12 +198,11 @@ impl Wrong {
     pub const fn refuses(&self) -> bool {
         match self {
             Self::Unmatched(_)
-            | Self::NoUnit(_)
-            | Self::NoChild(_)
+            | Self::NoUnit(..)
             | Self::NotExhaustive { .. }
             | Self::SameName(_)
             | Self::UnitsNest(..) => true,
-            Self::Unused(_) | Self::Overridden(..) => false,
+            Self::Unused { .. } | Self::Overridden(..) => false,
         }
     }
 }

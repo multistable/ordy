@@ -47,12 +47,10 @@ fn a_text_matches_nothing_where_its_selector_names_no_file() {
         .found
         .iter()
         .filter_map(|found| match &found.says {
-            Says::MatchesNothing(pattern) | Says::NamesNoChild(pattern) => {
-                Some((found.place.line, pattern.as_str()))
-            }
+            Says::MatchesNothing(_, pattern) => Some((found.place.line, pattern.as_str())),
             Says::NotExhaustive(_)
             | Says::SameName(_)
-            | Says::Unused(_)
+            | Says::Unused { .. }
             | Says::Overridden { .. } => None,
         })
         .collect();

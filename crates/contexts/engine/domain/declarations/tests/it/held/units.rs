@@ -166,12 +166,10 @@ fn drawn_said(units: &drawn::Units) -> Said {
 /// grant is on a graph.
 fn says(says: &Says) -> Option<drawn::Says> {
     match says {
-        Says::MatchesNothing(pattern) | Says::NamesNoChild(pattern) => {
-            Some(drawn::Says::MatchesNothing(pattern.clone()))
-        }
+        Says::MatchesNothing(_, pattern) => Some(drawn::Says::MatchesNothing(pattern.clone())),
         Says::NotExhaustive(path) => Some(drawn::Says::NotExhaustive(path.clone())),
         Says::SameName(unit) => Some(drawn::Says::SameName(unit.clone())),
-        Says::Unused(_) | Says::Overridden { .. } => None,
+        Says::Unused { .. } | Says::Overridden { .. } => None,
     }
 }
 

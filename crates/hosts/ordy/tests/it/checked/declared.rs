@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rules that a configuration declares, judged by the program over a repository that `git` made: the page's example configuration, one rule in each of the two files, what each mode refuses, and a rule of a set of units; in `nothing.rs`, what matches nothing; in `keys.rs`, what each key of a rule changes, and what a naming rule and a loading rule count; in `refused.rs`, each configuration that is refused; in `layers.rs`, the first layer of the case of a layered monorepo, written as a root file; in `findings.rs`, every kind of finding of units, read back, and a package moved inside a unit; and, in `cases.rs`, the second layers of the cases that a root file declares.
+//! The rules that a configuration declares, judged by the program over a repository that `git` made: the page's example configuration, one rule in each of the two files, what each mode refuses, and a rule of a set of units; in `nothing.rs`, what matches nothing; in `keys.rs`, what each key of a rule changes, and what a naming rule and a loading rule count; in `refused.rs`, each configuration that is refused; in `layers.rs`, the first layer of the case of a layered monorepo, written as a root file; in `findings.rs`, every kind of finding of units, read back, and a package moved inside a unit; in `spelled.rs`, what each key's finding says to write, and a finding at its entry's line; and, in `cases.rs`, the second layers of the cases that a root file declares.
 
 use std::io::Result;
 use std::path::PathBuf;
@@ -17,6 +17,7 @@ mod keys;
 mod layers;
 mod nothing;
 mod refused;
+mod spelled;
 
 /// The page of the configuration, whose example is checked.
 const PAGE: &str = include_str!("../../../../../../docs/spec/documents.md");

@@ -195,18 +195,23 @@ fn misdeclared(found: &Found) -> Misdeclared {
         code: found.code.clone(),
         place: found.place.clone(),
         what: match &found.says {
-            Says::MatchesNothing(pattern) => Wrong::NoUnit(pattern.clone()),
-            Says::NamesNoChild(pattern) => Wrong::NoChild(pattern.clone()),
+            Says::MatchesNothing(of, pattern) => Wrong::NoUnit(*of, pattern.clone()),
             Says::NotExhaustive(child) => Wrong::NotExhaustive {
                 child: child.clone(),
                 why: found.why.clone(),
                 fix: found.fix.clone(),
             },
             Says::SameName(unit) => Wrong::SameName(unit.clone()),
-            Says::Unused(path) => Wrong::Unused(path.clone()),
-            Says::Overridden { grant, echoed, by } => {
-                Wrong::Overridden((key(grant), echoed.clone()), by.clone())
-            }
+            Says::Unused { path, to } => Wrong::Unused {
+                path: path.clone(),
+                to: to.clone(),
+            },
+            Says::Overridden {
+                grant,
+                echoed,
+                to,
+                by,
+            } => Wrong::Overridden((key(grant), echoed.clone()), to.clone(), by.clone()),
         },
     }
 }

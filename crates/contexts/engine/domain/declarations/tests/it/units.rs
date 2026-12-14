@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A `[[units]]` read, and resolved on a head's paths: its units and their names, the module units, the layers, the structural rules and the findings of the declarations (section 13 of `docs/spec/rules.md`, section 3 of `docs/spec/documents.md`).
 
-use ordy_declarations::{Entry, Found, Says, Table, Value, read, resolve};
+use ordy_declarations::{Entry, Found, Of, Says, Table, Value, read, resolve};
 use rules::Form;
 
 mod named;
@@ -175,7 +175,7 @@ fn names_layers_and_exhaustive_units_are_found_wrong_where_they_are() {
         )
         .collect();
     let not_exhaustive = Says::NotExhaustive("//shop/billing/extra".to_owned());
-    let jobs = Says::MatchesNothing("//shop/*/jobs".to_owned());
+    let jobs = Says::MatchesNothing(Of::Layer, "//shop/*/jobs".to_owned());
     let api = Says::NotExhaustive("//shop/sales/api.py".to_owned());
     let same = Says::SameName("unit:team-sales".to_owned());
     assert_eq!(
@@ -202,7 +202,7 @@ fn names_layers_and_exhaustive_units_are_found_wrong_where_they_are() {
 /// Scenario: on the head of `PATHS`, `shop/*` has the layer `jobs`, reads `../kernel` and `ghost`, and stands on the levels `sales` and `ghost`; a second `[[units]]` matches `nowhere/*`, written from the top with `//`.
 ///
 /// Expected behavior:
-/// - in the order of their places, then of their patterns: the reads `//shop/*/ghost`, the layer `//shop/*/jobs`, the reads `//shop/kernel`, which climbs above the part that `*` stands for, the level `unit:ghost`, and the match that names nothing, `//nowhere/*`.
+/// - in the order of their places, then of their keys and patterns: the layer `//shop/*/jobs`, the level `unit:ghost`, the reads `//shop/*/ghost` and `//shop/kernel`, which climbs above the part that `*` stands for, and the match that names nothing, `//nowhere/*`.
 #[test]
 fn what_a_units_finding_echoes_is_written_from_the_top() {
     let shop = table(
@@ -229,20 +229,20 @@ fn what_a_units_finding_echoes_is_written_from_the_top() {
         .found
         .iter()
         .filter_map(|found| match &found.says {
-            Says::MatchesNothing(pattern) | Says::NamesNoChild(pattern) => Some(pattern.as_str()),
+            Says::MatchesNothing(_, pattern) => Some(pattern.as_str()),
             Says::NotExhaustive(_)
             | Says::SameName(_)
-            | Says::Unused(_)
+            | Says::Unused { .. }
             | Says::Overridden { .. } => None,
         })
         .collect();
     assert_eq!(
         echoed,
         [
-            "//shop/*/ghost",
             "//shop/*/jobs",
-            "//shop/kernel",
             "unit:ghost",
+            "//shop/*/ghost",
+            "//shop/kernel",
             "//nowhere/*",
         ]
     );
@@ -456,7 +456,7 @@ fn a_layer_that_a_unit_lacks_is_resolved_within_the_unit_alone() {
         .filter(|id| id.contains("/layers/"))
         .collect();
     assert_eq!(layered, Vec::<&str>::new());
-    let jobs = Says::MatchesNothing("//shop/*/jobs".to_owned());
+    let jobs = Says::MatchesNothing(Of::Layer, "//shop/*/jobs".to_owned());
     assert!(
         made.found.iter().any(|found| found.says == jobs),
         "{:?}",

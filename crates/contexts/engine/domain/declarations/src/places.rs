@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Position, Selector, Sign};
 
-use crate::resolve::{Found, Says, Unit};
+use crate::resolve::{Found, Of, Says, Unit};
 use crate::units::Units;
 
 /// Returns each path that may be a unit, a folder or a module, with the
@@ -70,7 +70,7 @@ pub(crate) fn matched(
         if !any {
             found.push(Found::of(
                 units,
-                Says::MatchesNothing(Selector::written_path(glob)),
+                Says::MatchesNothing(Of::Match, Selector::written_path(glob)),
             ));
         }
     }
@@ -236,7 +236,7 @@ impl Unmatched<'_> {
         paths: &[&str],
         every: &BTreeSet<&str>,
     ) -> Vec<Found> {
-        let at = |pattern: String| Found::of(units, Says::MatchesNothing(pattern));
+        let at = |of, pattern: String| Found::of(units, Says::MatchesNothing(of, pattern));
         let mut found = Vec::new();
         if !self.matched.is_empty() {
             let to = units.publishes_to.iter();
@@ -246,23 +246,22 @@ impl Unmatched<'_> {
                     Selector::read(text, path).is_ok_and(|set| names_any(&set, paths, every))
                 });
                 if !any_file {
-                    found.push(at(echoed(text, &units.matched)));
+                    found.push(at(Of::Text, echoed(text, &units.matched)));
                 }
             }
             for layer in units.layers.iter().flat_map(|level| &level.members) {
                 if !self.held.contains(layer) {
-                    found.push(at(echoed(layer, &units.matched)));
+                    found.push(at(Of::Layer, echoed(layer, &units.matched)));
                 }
             }
             let except = units.exhaustive.iter().flatten();
             for text in except.filter(|text| !self.children.contains(text.trim_matches('/'))) {
-                let pattern = echoed(text, &units.matched);
-                found.push(Found::of(units, Says::NamesNoChild(pattern)));
+                found.push(at(Of::Except, echoed(text, &units.matched)));
             }
         }
         for member in units.levels.iter().flat_map(|level| &level.members) {
             if !self.names.contains(member) {
-                found.push(at(Selector::written_unit(member)));
+                found.push(at(Of::Level, Selector::written_unit(member)));
             }
         }
         found

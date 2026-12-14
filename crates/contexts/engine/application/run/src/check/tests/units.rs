@@ -5,6 +5,8 @@ use declarations::{Entry, Table, Value};
 
 use super::declared::{asked, declaring, rule, set, text};
 use super::judged;
+use declarations::Of;
+
 use crate::check::{Verdict, Wrong};
 
 /// Returns the entry of `key` at `line` with the texts `texts`, in order.
@@ -165,7 +167,7 @@ fn a_level_that_names_no_unit_refuses_and_every_other_rule_is_judged() {
         .iter()
         .map(|found| (found.code.as_str(), found.place.line, &found.what))
         .collect();
-    let ghost = Wrong::NoUnit("unit:ghost".to_owned());
+    let ghost = Wrong::NoUnit(Of::Level, "unit:ghost".to_owned());
     assert_eq!(found, [("//shop/*", 1, &ghost)]);
     assert!(judged.refuses);
     let verdicts: Vec<(&str, Option<Verdict>)> = judged

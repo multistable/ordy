@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use graph::{Certainty, FileId, Followed, Graph, Point, Role, Selector, Set, Signs};
-use rules::{Declaration, Form, Universe, universe_files};
+use rules::{Declaration, Form, Place, Universe, universe_files};
 
 use crate::resolve::{Found, Granted, Grants, Says};
 
@@ -71,7 +71,10 @@ pub fn weighed<R: Role>(
     }
     let mut found = Vec::new();
     let at = |grant: &Granted, says| Found {
-        place: grant.place.clone(),
+        place: Place {
+            file: grant.place.file.clone(),
+            line: grant.line,
+        },
         code: grant.rule.clone(),
         says,
         why: None,
@@ -90,7 +93,11 @@ pub fn weighed<R: Role>(
         if matches!(entry, Grants::PublishesTo(_))
             && !granted.iter().any(|grant| used(graph, grant, &every))
         {
-            found.extend(taking.map(|(grant, _)| at(grant, Says::Unused(grant.echoed.clone()))));
+            let unused = |grant: &Granted| Says::Unused {
+                path: grant.echoed.clone(),
+                to: grant.to_echoed.clone().unwrap_or_default(),
+            };
+            found.extend(taking.map(|(grant, _)| at(grant, unused(grant))));
         }
         for (grant, by) in overridden(graph, &weighed, &constraints) {
             found.push(at(
@@ -98,6 +105,7 @@ pub fn weighed<R: Role>(
                 Says::Overridden {
                     grant: entry.clone(),
                     echoed: grant.echoed.clone(),
+                    to: grant.to_echoed.clone(),
                     by,
                 },
             ));

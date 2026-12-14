@@ -78,7 +78,7 @@ fn an_entry_with_a_to_lets_its_consumers_name_its_path_and_no_other_file() {
 /// Scenario: the units of `shop/*` read each other and publish `api` to `../billing` alone, and no file imports `sales/api/quote.py`.
 ///
 /// Expected behavior:
-/// - the findings of the declarations hold one, of the rule `sales/publishes`, whose unit alone holds an `api`: `//shop/*/api`, the entry's path from the top, unused, at the line of the `[[units]]`, which refuses nothing;
+/// - the findings of the declarations hold one, of the rule `sales/publishes`, whose unit alone holds an `api`: `//shop/*/api`, the entry's path from the top, given to `//shop/billing`, unused, at the line of the entry, 6, which refuses nothing;
 /// - the check refuses nothing, no rule being broken.
 #[test]
 fn an_entry_with_a_to_that_no_consumer_uses_is_told_and_refuses_nothing() {
@@ -94,8 +94,11 @@ fn an_entry_with_a_to_that_no_consumer_uses_is_told_and_refuses_nothing() {
             (found.code.as_str(), found.place.line, &found.what, refuses)
         })
         .collect();
-    let unused = Wrong::Unused("//shop/*/api".to_owned());
-    assert_eq!(found, [("sales/publishes", 3, &unused, false)]);
+    let unused = Wrong::Unused {
+        path: "//shop/*/api".to_owned(),
+        to: "//shop/billing".to_owned(),
+    };
+    assert_eq!(found, [("sales/publishes", 6, &unused, false)]);
     assert!(!judged.refuses);
 }
 
@@ -142,6 +145,7 @@ fn a_grant_that_another_rule_wholly_forbids_is_overridden_and_refuses_nothing() 
 
     let overridden = Wrong::Overridden(
         ("reads", "//shop/sales".to_owned()),
+        None,
         "billing/levels".to_owned(),
     );
     assert_eq!(found, [("billing/reads".to_owned(), overridden, false)]);
@@ -165,6 +169,7 @@ fn a_test_file_of_a_unit_leaves_its_grant_overridden() {
 
     let overridden = Wrong::Overridden(
         ("reads", "//shop/sales".to_owned()),
+        None,
         "billing/levels".to_owned(),
     );
     assert_eq!(found, [("billing/reads".to_owned(), overridden, false)]);
@@ -245,7 +250,7 @@ fn a_grant_that_takes_no_pair_is_never_unused_and_each_entry_is_weighed_alone() 
         );
         let judged = judged(&asked((files, files), declaring(vec![units]))).unwrap();
         let found = judged.declarations.iter();
-        let found = found.filter(|found| matches!(found.what, Wrong::Unused(_)));
+        let found = found.filter(|found| matches!(found.what, Wrong::Unused { .. }));
         found.map(|found| found.code.clone()).collect::<Vec<_>>()
     };
 
@@ -296,6 +301,7 @@ fn a_test_file_in_a_published_path_leaves_its_grant_overridden() {
 
     let overridden = Wrong::Overridden(
         ("publishes", "//shop/*/api".to_owned()),
+        Some("//shop/billing".to_owned()),
         "billing/levels".to_owned(),
     );
     let found: Vec<(&str, &Wrong)> = judged

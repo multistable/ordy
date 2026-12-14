@@ -29,12 +29,9 @@ pub struct Unit {
 /// `docs/spec/rules.md`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Says {
-    /// A match, a layer, a level, or a path of `reads`, `publishes` or a
-    /// `to`, names nothing on the head: the pattern, in its canonical form.
-    MatchesNothing(String),
-    /// A text of `exhaustive.except` names no child of a unit of the match,
-    /// a child spelled as a layer is: the text, in its canonical form.
-    NamesNoChild(String),
+    /// A text of the key `of` names nothing on the head: the pattern, in its
+    /// canonical form.
+    MatchesNothing(Of, String),
     /// A child of an exhaustive unit that is no layer and holds none, or a
     /// unit of an exhaustive match on no level: its path, from the top with
     /// `//`, or `unit:` and its name.
@@ -42,8 +39,13 @@ pub enum Says {
     /// Two units of one name: the unit, as `unit:` and its name.
     SameName(String),
     /// An entry of `publishes` with a `to` through which no file names
-    /// another: its path, in its canonical form.
-    Unused(String),
+    /// another: its path and its `to`, each in its canonical form.
+    Unused {
+        /// The path.
+        path: String,
+        /// The `to`.
+        to: String,
+    },
     /// A grant whose every pair another rule forbids, in this unit: the
     /// entry, its text in its canonical form, and that rule's id.
     Overridden {
@@ -51,9 +53,29 @@ pub enum Says {
         grant: Grants,
         /// Its text in its canonical form, read from the match.
         echoed: String,
+        /// Its `to`, in its canonical form, where it has one.
+        to: Option<String>,
         /// The id of the rule that forbids its pairs.
         by: String,
     },
+}
+
+/// The key of a `[[units]]` whose text names nothing, each spelled as it
+/// takes its texts (13.9 of `docs/spec/rules.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Of {
+    /// `match`: a folder or a module from the top, a module without `.py`.
+    Match,
+    /// `layers`: a folder or a module inside the unit, a module without
+    /// `.py`.
+    Layer,
+    /// `levels`: a unit of the match, by its name.
+    Level,
+    /// `reads`, `publishes`, a `path` or a `to`: a selector, a module by its
+    /// file.
+    Text,
+    /// `exhaustive.except`: a child of a unit, as `layers` names it.
+    Except,
 }
 
 /// A finding of the declarations about units: what it is about, what it
@@ -116,6 +138,11 @@ pub struct Granted {
     /// The entry's place among the entries of its key, from 0, so that two
     /// entries that write the same text are two grants.
     pub slot: usize,
+    /// The line of the entry, where a finding about it stands.
+    pub line: u32,
+    /// The texts of the entry's `to`, each in its canonical form read from
+    /// the match, joined by `, `; none for an entry with no `to`.
+    pub to_echoed: Option<String>,
     /// The unit, by its name.
     pub unit: String,
     /// The id of the rule that the entry takes pairs out of.

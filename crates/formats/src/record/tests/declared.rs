@@ -154,10 +154,11 @@ fn each_fault_of_a_declared_rule_is_refused_at_its_field() {
 
 /// What a record says of declared rules holds together (6.9): only a held rule holds its possible breaches, a finding is declared where its rule is, and a finding of the declarations names a rule at its place.
 ///
-/// Scenario: the record of two declared rules is planted with one fault at a time: its second rule, in `report`, says `possible`; its finding is declared at another line than its rule, and nowhere; its finding of the declarations names no rule, and then the first rule, which is declared elsewhere. And the example record, whose rule no file declares, has its finding declared. Last, the record's `rules` counts a third rule that it does not name, of which its finding of the declarations is; and, with every rule named, the finding's code is a match, `//shop/*`.
+/// Scenario: the record of two declared rules is planted with one fault at a time: its second rule, in `report`, says `possible`; its finding is declared at another line than its rule, and nowhere; its finding of the declarations names no rule, then stands above its rule's line, then in another file. And the example record, whose rule no file declares, has its finding declared. Last, the record's `rules` counts a third rule that it does not name, of which its finding of the declarations is; with every rule named, the finding's code is a match, `//shop/*`; and the finding stands at line 12, below its rule's line 9.
 ///
 /// Expected behavior:
 /// - each is refused for 6.9, naming the rule;
+/// - a finding of the declarations below its rule's line, at the line of the entry that it is about, is read;
 /// - the record whose `rules` counts a rule that it does not name is read, since that rule is declared where its findings say;
 /// - so is the record whose finding of the declarations is of a `[[units]]`, its code the table's match, `//shop/*`, which no rule's id can be, though `rules` names every rule.
 #[test]
@@ -181,7 +182,8 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
         }),
         faulty(|record| edited(&mut record.findings, 0, |found| found.declared = None)),
         faulty(|record| "gone".clone_into(&mut record.declarations[0].code)),
-        faulty(|record| "billing/ledger-stays-pure".clone_into(&mut record.declarations[0].code)),
+        faulty(|record| record.declarations[0].declared = place(2)),
+        faulty(|record| "other.toml".clone_into(&mut record.declarations[0].declared.file)),
     ];
     let undeclared = planted(|value| {
         value["findings"]["findings"][0]["declared"] = json!({ "file": "ordy.toml", "line": 3 });
@@ -191,6 +193,8 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
     unnamed.rules = Shown::naming(3, unnamed.rules.items().to_vec());
     let mut of_units = declared();
     "//shop/*".clone_into(&mut of_units.declarations[0].code);
+    let mut below = declared();
+    below.declarations[0].declared = place(12);
 
     let named = |name: &str| ("6.9", name.to_owned());
     assert_eq!(
@@ -200,7 +204,8 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
             named("billing/ledger-stays-pure"),
             named("billing/ledger-stays-pure"),
             named("gone"),
-            named("billing/ledger-stays-pure"),
+            named("billing/no-cycles"),
+            named("billing/no-cycles"),
         ]
     );
     assert_eq!(
@@ -212,4 +217,5 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
     );
     assert_eq!(Record::read(&unnamed.value().to_string()), Ok(unnamed));
     assert_eq!(Record::read(&of_units.value().to_string()), Ok(of_units));
+    assert_eq!(Record::read(&below.value().to_string()), Ok(below));
 }

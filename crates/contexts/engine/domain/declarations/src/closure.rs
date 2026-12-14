@@ -15,6 +15,10 @@ fn outside(set: &Selector, granted: &[&Selector]) -> Selector {
         .fold(set.clone(), |set, grant| set.except((*grant).clone()))
 }
 
+/// An entry that grants: what it is, its place among the entries of its
+/// key, its line, and its `to` as a finding echoes it, where it has one.
+type Entry = (Grants, usize, u32, Option<String>);
+
 /// Returns the source files of `set` outside `own`.
 fn sources_outside(set: &Selector, own: &Selector) -> Selector {
     outside(set, &[own]).and(Selector::of_kind(Kind::Source))
@@ -50,24 +54,32 @@ fn entries(
         granted: Vec::new(),
         grants: Vec::new(),
     };
-    let mut grant = |(entry, slot): (Grants, usize), rule: &str, from: Selector, to: Selector| {
-        made.grants.push(Granted {
-            place: units.place.clone(),
-            echoed: echoed(entry.text(), &units.matched),
-            entry,
-            slot,
-            unit: unit.name.clone(),
-            rule: format!("{}/{rule}", unit.name),
-            from,
-            to,
-        });
-    };
+    let mut grant =
+        |(entry, slot, line, to_echoed): Entry, rule: &str, from: Selector, to: Selector| {
+            made.grants.push(Granted {
+                place: units.place.clone(),
+                echoed: echoed(entry.text(), &units.matched),
+                entry,
+                slot,
+                line,
+                to_echoed,
+                unit: unit.name.clone(),
+                rule: format!("{}/{rule}", unit.name),
+                from,
+                to,
+            });
+        };
     let read_here = |text: &String| read(text, &unit.path).filter(names_any);
     let mut reads = Vec::new();
     for (slot, text) in units.reads.iter().enumerate() {
         if let Some(set) = read_here(text) {
             let to = sources_outside(&set, own);
-            let entry = (Grants::Reads(text.clone()), slot);
+            let line = units
+                .reads_at
+                .get(slot)
+                .copied()
+                .unwrap_or(units.place.line);
+            let entry = (Grants::Reads(text.clone()), slot, line, None);
             grant(entry, "reads", files.clone(), to);
             reads.push(set);
         }
@@ -75,7 +87,12 @@ fn entries(
     let mut publishes = Vec::new();
     for (slot, text) in units.publishes.iter().enumerate() {
         if let Some(set) = read_here(text).map(|set| skipping(set, names_any)) {
-            let entry = (Grants::Publishes(text.clone()), slot);
+            let line = units
+                .publishes_at
+                .get(slot)
+                .copied()
+                .unwrap_or(units.place.line);
+            let entry = (Grants::Publishes(text.clone()), slot, line, None);
             grant(entry, "publishes", everyone.clone(), set.clone());
             publishes.push(set);
         }
@@ -86,7 +103,14 @@ fn entries(
         let to = entry.to.iter().filter_map(read_here).reduce(Selector::or);
         if let (Some(path), Some(to)) = (path, to) {
             let from = sources_outside(&to, own);
-            let granted_entry = (Grants::PublishesTo(entry.path.clone()), slot);
+            let echoes = entry.to.iter().map(|text| echoed(text, &units.matched));
+            let to_echoed = Some(echoes.collect::<Vec<_>>().join(", "));
+            let granted_entry = (
+                Grants::PublishesTo(entry.path.clone()),
+                slot,
+                entry.line,
+                to_echoed,
+            );
             grant(granted_entry, "publishes", from, path.clone());
             granted.push(Grant { path, to });
         }

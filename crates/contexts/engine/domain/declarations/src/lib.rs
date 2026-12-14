@@ -75,6 +75,6 @@ pub use fault::{Fault, QUOTED, Reason, quoted, unwritten};
 pub use grants::weighed;
 pub use keys::Keyed;
 pub use read::{Declarations, VERSION, read};
-pub use resolve::{Found, Granted, Grants, Resolved, Says, Unit, resolve};
+pub use resolve::{Found, Granted, Grants, Of, Resolved, Says, Unit, resolve};
 pub use units::{Level, Mechanisms, PublishedTo, Units, Words};
 pub use why::Why;

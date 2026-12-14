@@ -78,6 +78,10 @@ pub struct Units {
     /// What of each unit the units or folders of a `to` alone may name, as
     /// written, read from the unit.
     pub publishes_to: Vec<PublishedTo>,
+    /// The line of each text of `reads`, in their order.
+    pub reads_at: Vec<u32>,
+    /// The line of each text of `publishes`, in their order.
+    pub publishes_at: Vec<u32>,
     /// Whether each unit is open: it has no rule of what it reads and
     /// publishes.
     pub open: bool,
@@ -110,10 +114,12 @@ pub(crate) fn units(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Units
     });
     let (when_layers, when_levels) = whens(faults, at);
     let mechanisms = mechanisms(faults, at);
-    let reads = key("reads").map_or_else(Vec::new, |key| read_from(faults, &key, &homes));
+    let reads = key("reads").map_or_else(Vec::new, |key| read_lined(faults, &key, &homes));
     let (publishes, publishes_to) = key("publishes").map_or_else(Default::default, |key| {
         published(faults, &key, at.place, &homes)
     });
+    let (reads_at, reads) = reads.into_iter().unzip();
+    let (publishes_at, publishes) = publishes.into_iter().unzip();
     let open = key("open")
         .and_then(|key| faults.boolean(&key))
         .unwrap_or(false);
@@ -142,6 +148,8 @@ pub(crate) fn units(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Units
         reads,
         publishes,
         publishes_to,
+        reads_at,
+        publishes_at,
         open,
         exhaustive,
         mode,
@@ -335,6 +343,8 @@ pub struct PublishedTo {
     /// The units and folders that may name it, as written, read from the
     /// unit.
     pub to: Vec<String>,
+    /// The line of the entry.
+    pub line: u32,
 }
 
 /// Returns the folder of the shallowest unit that `home`, a path or a glob
@@ -349,13 +359,19 @@ fn shallowest(home: &str) -> String {
 /// match whose paths are `homes`: a text or an array of texts, each of
 /// which writes a selector from the shallowest unit of each home.
 fn read_from(faults: &mut Faults, key: &Key<'_>, homes: &[String]) -> Vec<String> {
+    let read = read_lined(faults, key, homes).into_iter();
+    read.map(|(_, text)| text).collect()
+}
+
+/// Returns what [`read_from`] returns, each text with its line.
+fn read_lined(faults: &mut Faults, key: &Key<'_>, homes: &[String]) -> Vec<(u32, String)> {
     let Some(texts) = faults.paths(key) else {
         return Vec::new();
     };
     let read = texts
         .into_iter()
         .filter(|(line, text)| read_one(faults, (key.path(), *line, text), homes));
-    read.map(|(_, text)| text.to_owned()).collect()
+    read.map(|(line, text)| (line, text.to_owned())).collect()
 }
 
 /// Returns what `key`, a `publishes`, writes: its paths published to every
@@ -368,11 +384,11 @@ fn published(
     key: &Key<'_>,
     place: usize,
     homes: &[String],
-) -> (Vec<String>, Vec<PublishedTo>) {
+) -> (Vec<(u32, String)>, Vec<PublishedTo>) {
     const WANTS: &str =
         "a string, or an array whose items are strings or tables with `path` and `to`";
     let Value::List(items) = &key.entry.value else {
-        return (read_from(faults, key, homes), Vec::new());
+        return (read_lined(faults, key, homes), Vec::new());
     };
     if items.is_empty() {
         faults.push(Reason::Empty { key: key.path() }.at(key.entry.line));
@@ -384,7 +400,7 @@ fn published(
                 if text.is_empty() {
                     faults.push(Reason::Empty { key: key.path() }.at(*line));
                 } else if read_one(faults, (key.path(), *line, text), homes) {
-                    publishes.push(text.clone());
+                    publishes.push((*line, text.clone()));
                 }
             }
             Value::Table(table) => {
@@ -409,7 +425,11 @@ fn published(
                     texts
                 });
                 if let (Some(path), Some(to)) = (path, to) {
-                    publishes_to.push(PublishedTo { path, to });
+                    publishes_to.push(PublishedTo {
+                        path,
+                        to,
+                        line: *line,
+                    });
                 }
             }
             Value::Whole(_) | Value::Boolean(_) | Value::List(_) | Value::Other(_) => {
