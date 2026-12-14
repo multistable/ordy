@@ -241,7 +241,7 @@ Parts of this page describe what the tools do not do yet:
 - the Python package states its version and nothing else, and has no plugin: what this page says of its hooks binds from the release that brings them;
 - the program takes no `--preview`: no behaviour is in preview, and each of the fifteen surfaces that are, `record.v0`, `import ordy`, `profile.v0`, `ordy profile`, `chain.v0`, `set.v0`, `ordy why`, `ordy reach`, `ordy dependents`, `impact.v0`, `ordy impact`, `decision.v0`, `recording.v0`, `compatible.v0` and `ordy check`, is so as a whole;
 - nothing is deprecated, and no command writes a warning of removal;
-- ordy knows one key of a configuration, `impact`, and so no `required-version`;
+- ordy knows the keys of a configuration's top that section 3 of [`spec/documents.md`](spec/documents.md) lists, `format_version`, `decline`, `forbid` and `acyclic` beside `impact`, and so no `required-version`;
 - each format has one version, and no option offers another;
 - nothing yet holds that today's output still reads under the last release's schema, so a field removed with `breaks = false` passes; that check is planned, to fail a field that is removed or renamed, and this page promises nothing of it;
 - the Python package's tests run on one version of CPython, not on each that is supported;
