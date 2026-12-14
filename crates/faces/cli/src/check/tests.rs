@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The leaf `check`: the native reading by default, `--base` and `--at` reaching the engine whole; the compatible reading that `--compat` chooses, the file that `--config` names reaching the engine whole; each reading's own options; and each reading's exits, with `--exit-zero`.
+//! The leaf `check`: the native reading by default, `--base` and `--at` reaching the engine whole, and a check against a branch offered only where the line names neither a folder nor `--at`; the compatible reading that `--compat` chooses, the file that `--config` names reaching the engine whole; each reading's own options; and each reading's exits, with `--exit-zero`.
 
 use std::sync::Arc;
 
 use ::run::compat::{Checked as Contract, Report, Verdict};
-use ::run::judged::{BaseAsked, Judged, Judgement, Mode, Split, Totals, Verdict as Judging};
+use ::run::judged::{
+    BaseAsked, Judged, Judgement, Mode, Split, Totals, Unjudged, Unresolved, Verdict as Judging,
+};
 use ::run::{Checked, Files, InMemory, Profile, Unchecked, Unread};
 use formats::Outcome;
 use serde_json::json;
@@ -327,4 +329,41 @@ fn a_check_refuses_the_change_exactly_where_its_record_says_so() {
     let refused = records.map(|record| refusing(&record));
 
     assert_eq!(refused, [true, false, false]);
+}
+
+/// After `no_default_base`, a check against each branch is offered only where the line names no folder and no `--at`, since an action that left either out would check another change.
+///
+/// Scenario: a stand-in refuses the current folder's change for no default branch, with `origin/main` held, as it stands, at `HEAD`, and of `pkg`; the leaf is asked `check`, `check --at HEAD` and `check pkg`.
+///
+/// Expected behavior:
+/// - the first offers `ordy check --base origin/main`, then describes the leaf and lists the tree;
+/// - the other two offer only the description of the leaf and the list of the tree.
+#[test]
+fn a_check_against_a_branch_is_offered_only_where_the_line_names_no_folder_and_no_at() {
+    let no_base = || {
+        Err(Unjudged::Unresolved(Unresolved::NoDefaultBase {
+            folder: ".".to_owned(),
+            remote: "origin".to_owned(),
+            branches: vec!["origin/main".to_owned()],
+        }))
+    };
+    let engine = InMemory::new()
+        .with_judged(".", (None, None), no_base())
+        .with_judged(".", (Some("HEAD"), None), no_base())
+        .with_judged("pkg", (None, None), no_base());
+    let tree = Tree::new(vec![command(Arc::new(engine))]);
+    let offered = |line: &[&str]| -> Vec<String> {
+        let words: Vec<String> = line.iter().map(|word| (*word).to_owned()).collect();
+        let answered = answer(&tree, &words, None, "1.2.3");
+        let next = answered.output().next_actions();
+        next.iter().map(|next| next.command.clone()).collect()
+    };
+
+    let described = ["ordy describe check", "ordy describe"];
+    assert_eq!(
+        offered(&["check"]),
+        ["ordy check --base origin/main", described[0], described[1]]
+    );
+    assert_eq!(offered(&["check", "--at", "HEAD"]), described);
+    assert_eq!(offered(&["check", "pkg"]), described);
 }

@@ -350,3 +350,38 @@ fn an_action_that_asks_impact_again_is_not_offered_where_the_line_gives_a_record
         ["ordy impact --base origin/main"]
     );
 }
+
+/// After `no_default_base`, the change asked against a branch asks about the same test as the line, written as the program found it, and is offered on the same terms as any action that asks `impact` again.
+///
+/// Scenario: a stand-in refuses the current folder's change for no default branch, with `origin/main` held, asked about `./tests/test_app.py`; and refuses it so asked about `tests/test_app.py` at `v2`.
+///
+/// Expected behavior:
+/// - the first offers `ordy impact --base origin/main --test //tests/test_app.py`, the test's canonical form and not the caller's words;
+/// - at `v2` none is offered.
+#[test]
+fn a_change_asked_against_a_branch_asks_about_the_same_test() {
+    let no_base = || {
+        Err(Unimpacted::from(Unresolved::NoDefaultBase {
+            folder: ".".to_owned(),
+            remote: "origin".to_owned(),
+            branches: vec!["origin/main".to_owned()],
+        }))
+    };
+    let engine = InMemory::new()
+        .with_impact(".", (None, None, Some("./tests/test_app.py")), no_base())
+        .with_impact(
+            ".",
+            (Some("v2"), None, Some("tests/test_app.py")),
+            no_base(),
+        );
+
+    let asked = told(&engine, "impact --test ./tests/test_app.py");
+    let at = told(&engine, "impact --at v2 --test tests/test_app.py");
+
+    assert_eq!(
+        offered(&asked),
+        ["ordy impact --base origin/main --test //tests/test_app.py"]
+    );
+    let none: [&str; 0] = [];
+    assert_eq!(offered(&at), none);
+}

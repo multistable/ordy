@@ -181,3 +181,40 @@ fn a_selector_collapsed_writes_once_each_operand_that_repeats_another() {
         read("//a union (//a intersect //b)")
     );
 }
+
+/// A selector collapsed counts the operands of a grouped `union` or `intersect` within one of the same operator as its own, keeps a repeat that only a later operand makes, and keeps each walk's point.
+///
+/// Scenario: `//a union //b union //c union //c`, whose repeat stands past the second place; `(//a union //b) union (//c union //b)` and `(//a intersect //b) intersect (//c intersect //b)`, each of whose groups repeats `//b`; `//a except (//b except //c)`, a difference grouped in a difference; and `reach(//a union //a, when=at-import) union dependents(//b, when=loaded, avoiding=//c union //c)`, are each collapsed.
+///
+/// Expected behavior:
+/// - the first gives `//a union //b union //c`;
+/// - the second gives `//a union //b union //c`, and the third `//a intersect //b intersect //c`;
+/// - the fourth stays as it was, since a difference is not read alike however it is grouped;
+/// - the last gives `reach(//a, when=at-import) union dependents(//b, when=loaded, avoiding=//c)`, each point kept.
+#[test]
+fn a_selector_collapsed_counts_a_group_of_the_same_operator_and_keeps_each_point() {
+    let collapsed = |text: &str| read(text).collapsed();
+
+    assert_eq!(
+        collapsed("//a union //b union //c union //c"),
+        read("//a union //b union //c")
+    );
+    assert_eq!(
+        collapsed("(//a union //b) union (//c union //b)"),
+        read("//a union //b union //c")
+    );
+    assert_eq!(
+        collapsed("(//a intersect //b) intersect (//c intersect //b)"),
+        read("//a intersect //b intersect //c")
+    );
+    assert_eq!(
+        collapsed("//a except (//b except //c)"),
+        read("//a except (//b except //c)")
+    );
+    assert_eq!(
+        collapsed(
+            "reach(//a union //a, when=at-import) union dependents(//b, when=loaded, avoiding=//c union //c)"
+        ),
+        read("reach(//a, when=at-import) union dependents(//b, when=loaded, avoiding=//c)")
+    );
+}

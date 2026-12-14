@@ -473,7 +473,8 @@ fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
 /// the head, the base, the configuration and a graph give; `names_nothing`,
 /// where no test stands at that path; and `outside_suite`, where one stands
 /// there that the policy's `suite` leaves out; each of the last two with the
-/// tests chosen among that are nearest to it. A refusal is handed in a box.
+/// tests chosen among that are nearest to it. A refusal is handed in a box,
+/// with the test's canonical form where `test` reads as one path.
 pub fn impact(
     engine: &dyn Engine,
     asked: &Asked,
@@ -487,5 +488,11 @@ pub fn impact(
             decided: asking.chained.then(|| Written::of(&impacted, version)),
             standing: impacted.standing,
         })
-        .map_err(|unimpacted| Box::new(refused(asked.folder(), unimpacted)))
+        .map_err(|unimpacted| {
+            let test = asking.test.and_then(|test| impact::path(test).ok());
+            Box::new(Refused {
+                test: test.map(|test| test.to_string()),
+                ..refused(asked.folder(), unimpacted)
+            })
+        })
 }

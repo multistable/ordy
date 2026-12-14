@@ -94,10 +94,12 @@ impl Selector {
 
     /// Returns the selector with each operand that repeats another of its
     /// operation dropped, at any depth: of `union` and of `intersect`, one
-    /// equal to an operand before it, and of `except`, one after the first
-    /// equal to another after the first, which the first is never compared
-    /// with; an operation left with one operand is that operand. It names
-    /// the same set on every graph.
+    /// equal to an operand before it, the operands of an operand of the
+    /// same operator counted as its own, since either reads alike however
+    /// it is grouped; and of `except`, one after the first equal to another
+    /// after the first, which the first is never compared with. An
+    /// operation left with one operand is that operand. It names the same
+    /// set on every graph.
     #[must_use]
     pub fn collapsed(&self) -> Self {
         Self::of_node(collapse(self.node()))
@@ -216,7 +218,8 @@ fn collapse(node: &Node) -> Node {
         | Node::Siblings => node.clone(),
         Node::Operation(operator, first, rest) => {
             let mut collapsed = collapse(first);
-            for one in rest.iter().map(collapse) {
+            let operands = rest.iter().flat_map(|one| spread(*operator, collapse(one)));
+            for one in operands {
                 if !repeats(*operator, &collapsed, &one) {
                     collapsed = Node::joined(*operator, collapsed, one);
                 }
@@ -238,6 +241,30 @@ fn collapse(node: &Node) -> Node {
             };
             Node::Call(call, Box::new(collapse(set)))
         }
+    }
+}
+
+/// Returns the operands that `node` gives an operation of `operator`: its
+/// own, where both are of `union` or both of `intersect`, which read alike
+/// however they are grouped; else `node` alone.
+fn spread(operator: Operator, node: Node) -> Vec<Node> {
+    let grouped = match operator {
+        Operator::Union | Operator::Intersect => true,
+        Operator::Except => false,
+    };
+    match node {
+        Node::Operation(inner, first, rest) if grouped && inner == operator => {
+            std::iter::once(*first).chain(rest).collect()
+        }
+        Node::Operation(..)
+        | Node::Path(_)
+        | Node::Unit(_)
+        | Node::External(_)
+        | Node::Missing(_)
+        | Node::Kind(_)
+        | Node::Member
+        | Node::Siblings
+        | Node::Call(..) => vec![node],
     }
 }
 

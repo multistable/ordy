@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The next actions of the questions run as written by the program over a repository that `git` made: each the same question as asked, narrowed or moved on (section 5 of `docs/spec/questions.md`).
+//! The next actions of the questions run as written by the program over a repository that `git` made: each the same question as asked, narrowed or moved on, and the set offered in place of one that names nothing with each walk's point kept (section 5 of `docs/spec/questions.md`).
 
 use std::path::Path;
 
@@ -186,5 +186,51 @@ fn each_next_action_of_a_question_runs_as_written_and_asks_the_same_question() {
         nearest
             .iter()
             .all(|output| total(output).is_some_and(|total| total <= 1))
+    );
+}
+
+/// The set offered in place of one that names nothing keeps the point of each walk that it holds, and runs as written to a result of that walk.
+///
+/// Scenario: in a repository that `git` made, `pkg/a.py` imports `pkg.b`, and `pkg/b.py` imports `pkg.c`. The program is asked `reach 'reach(pkg/b.py union pkg/b.pyx, when=at-import)'`, whose `pkg/b.pyx` names nothing and is nearest to `pkg/b.py`; and its first next action is run as written, by `bash` in the repository.
+///
+/// Expected behavior:
+/// - the question is refused, and its first next action is `ordy reach 'reach(//pkg/b.py, when=at-import)'`, the repeated operand written once and the point kept;
+/// - that action runs to a result whose set is `reach(reach(//pkg/b.py, when=at-import))`.
+#[test]
+fn an_offer_keeps_the_point_of_each_walk_that_it_holds() {
+    let (top, home) =
+        fresh("offered-point").unwrap_or_else(|error| panic!("the room is not made: {error}"));
+    let _made = Made(vec![top.clone(), home.clone()]);
+    let files = [
+        ("pyproject.toml", "[project]\nname = \"point\"\n"),
+        ("pkg/__init__.py", ""),
+        ("pkg/a.py", "import pkg.b\n"),
+        ("pkg/b.py", "import pkg.c\n"),
+        ("pkg/c.py", ""),
+    ];
+    for (path, text) in files {
+        placed(&top, path, text).unwrap_or_else(|error| panic!("{path} is not written: {error}"));
+    }
+    let made = ran(
+        "git",
+        &["init", "--quiet"],
+        &top,
+        &[("HOME", home.as_path())],
+    )
+    .unwrap();
+    let ask = |line: &str| answered(line, &top, &home);
+
+    let refused = ask("ordy reach 'reach(pkg/b.py union pkg/b.pyx, when=at-import)'").unwrap();
+    let first = offered(&refused).first().cloned().unwrap_or_default();
+    let again = ask(&first);
+
+    assert!(made.status.success());
+    assert!(!answers(&refused));
+    assert_eq!(first, "ordy reach 'reach(//pkg/b.py, when=at-import)'");
+    assert_eq!(
+        again
+            .and_then(|output| text(&output, "selector"))
+            .as_deref(),
+        Some("reach(reach(//pkg/b.py, when=at-import))")
     );
 }

@@ -302,6 +302,48 @@ fn an_offer_writes_once_an_operand_that_repeats_another_and_each_set_once() {
     );
 }
 
+/// An offer counts the operands of a grouped `union` or `intersect` within one of the same operator as its own, and keeps the point of a walk.
+///
+/// Scenario: on the shop, where the files nearest to `shop/kart.py` are `shop/cart.py`, `shop/tax.py` and `shop/price.py`, in that order: `reach '(shop/cart.py union shop/tax.py) union (shop/kart.py union shop/tax.py)'`; `reach '(shop/cart.py intersect shop/tax.py) intersect (shop/kart.py intersect shop/tax.py)'`; and `reach 'reach(shop/cart.py union shop/kart.py, when=at-import)'`.
+///
+/// Expected behavior:
+/// - the first offers `//shop/cart.py union //shop/tax.py`, once for its first two nearest names, and `//shop/cart.py union //shop/tax.py union //shop/price.py`;
+/// - the second offers `//shop/cart.py intersect //shop/tax.py`, once, and `//shop/cart.py intersect //shop/tax.py intersect //shop/price.py`;
+/// - the third offers `reach(//shop/cart.py, when=at-import)`, `reach(//shop/cart.py union //shop/tax.py, when=at-import)` and `reach(//shop/cart.py union //shop/price.py, when=at-import)`.
+#[test]
+fn an_offer_counts_a_group_of_the_same_operator_and_keeps_a_walk_s_point() {
+    let offered = |set: &str| {
+        nothing_named(asked_reached(&asking(set, None), Direction::Reach))
+            .map(|(_, _, nearest)| nearest)
+    };
+    let sets = |sets: &[&str]| Some(sets.iter().map(|set| (*set).to_owned()).collect());
+
+    assert_eq!(
+        offered("(shop/cart.py union shop/tax.py) union (shop/kart.py union shop/tax.py)"),
+        sets(&[
+            "//shop/cart.py union //shop/tax.py",
+            "//shop/cart.py union //shop/tax.py union //shop/price.py"
+        ])
+    );
+    assert_eq!(
+        offered(
+            "(shop/cart.py intersect shop/tax.py) intersect (shop/kart.py intersect shop/tax.py)"
+        ),
+        sets(&[
+            "//shop/cart.py intersect //shop/tax.py",
+            "//shop/cart.py intersect //shop/tax.py intersect //shop/price.py"
+        ])
+    );
+    assert_eq!(
+        offered("reach(shop/cart.py union shop/kart.py, when=at-import)"),
+        sets(&[
+            "reach(//shop/cart.py, when=at-import)",
+            "reach(//shop/cart.py union //shop/tax.py, when=at-import)",
+            "reach(//shop/cart.py union //shop/price.py, when=at-import)"
+        ])
+    );
+}
+
 /// A file nearest to a name that names nothing whose path holds a double quote, which no selector writes, is not offered.
 ///
 /// Scenario: a graph of `a"b.py` and `ab.py`, each one step from `a_b.py`: `reach a_b.py`.

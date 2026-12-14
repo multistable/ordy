@@ -58,6 +58,11 @@ pub struct Refused {
     /// that the history holds, as git shows them, which a next action
     /// checks against; none otherwise.
     pub offered: Vec<String>,
+    /// Where `impact` asks about one test, and its words read as one path,
+    /// that path's canonical form, `//` and the path from the top, which a
+    /// next action that asks the same change again carries; nothing
+    /// otherwise.
+    pub test: Option<String>,
 }
 
 impl Refused {
@@ -84,6 +89,7 @@ impl Refused {
             nearest: Vec::new(),
             posed: None,
             offered: Vec::new(),
+            test: None,
         }
     }
 

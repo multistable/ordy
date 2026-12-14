@@ -170,6 +170,7 @@ fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
         nearest,
         posed,
         offered: Vec::new(),
+        test: None,
     })
 }
 
