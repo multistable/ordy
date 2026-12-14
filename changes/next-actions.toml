@@ -2,4 +2,4 @@
 kind = "fixed"
 breaks = false
 surfaces = ["ordy check", "ordy impact", "ordy why", "ordy reach", "ordy dependents"]
-text = "A next action asks the same question as the line, with only what it corrects changed: it carries the line's `--test` as the test's canonical form, as `//tests/test_app.py`, and `--exit-zero` as it is. `ordy impact` offers no action that would need a folder, `--base`, `--at` or `--recording` that the line gives, and `ordy check` offers no check against a branch where the line gives a folder or `--at`. A set offered after `names_nothing` is written as 5.5 of `docs/spec/questions.md` states."
+text = "A next action that runs `ordy check` or `ordy impact` again carries the line's `--test`, where it asks about the same test, as the test's canonical form, as `//tests/test_app.py`, and `--exit-zero` as it is. `ordy impact` offers no action that would need a folder, `--base`, `--at` or `--recording` that the line gives, and `ordy check` offers no check against a branch where the line gives a folder or `--at`. A set offered after `names_nothing` is written as 5.5 of `docs/spec/questions.md` states."
