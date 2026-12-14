@@ -73,7 +73,7 @@ pub fn declared<R: Role>(rule: &Rule, head: &Graph<'_, R>) -> Result<Declared, U
         .filter(|(position, _)| named(head, *position).next().is_none())
         .map(|(_, unmatched)| unmatched)
         .collect();
-    let held: Vec<Position<'_>> = subject
+    let atoms: Vec<Position<'_>> = subject
         .positions()
         .into_iter()
         .map(|(position, _)| position)
@@ -84,8 +84,8 @@ pub fn declared<R: Role>(rule: &Rule, head: &Graph<'_, R>) -> Result<Declared, U
             )
         })
         .collect();
-    let nothing = !held.is_empty()
-        && held
+    let nothing = !atoms.is_empty()
+        && atoms
             .into_iter()
             .all(|position| named(head, position).all(|file| !judged.contains(&file)));
     if nothing {

@@ -110,13 +110,13 @@ fn a_path_or_a_unit_that_names_no_file_of_the_graph_matches_nothing_whatever_the
     assert_eq!(of_members, [(); 4].map(|()| Ok(gone(&["gone.py"]))));
 }
 
-/// A rule matches nothing where it has a subject and no path, unit or kind of its subject's set names a file of its universe, and not where its subject is empty by its operators, where its second set or its count can hold no file, or where it has no subject.
+/// A rule matches nothing where it has a subject and no path, unit or kind of its subject's set names a file of its universe, and not where its subject is empty by its operators or holds no path, unit or kind, where its second set or its count can hold no file, or where it has no subject.
 ///
-/// Scenario: on the same graph, the members are five rules that match nothing and five that do not. The five: a forbid of the subject `kind:test` that says nothing of tests; a forbid of the subject `t.py`, the path of a test file, that says nothing of tests; an acyclic rule of the subject the unit `empty`; a forbid of the subject `a.py` that names its universe as `t.py`; and a forbid of the subject `a.py` that names its universe as the unit `empty`, a universe of no file. The five others: the forbid of the subject `t.py` said to judge the tests too; a forbid whose subject is the intersection of `a.py` and `b.py`; a forbid of `a.py` to `kind:test`, which holds no file that it judges; a bound for each member of `a.py` whose count is `kind:test`; and a bound with no subject whose count is `a.py`, that names its universe as the unit `empty`.
+/// Scenario: on the same graph, the members are five rules that match nothing and six that do not. The five: a forbid of the subject `kind:test` that says nothing of tests; a forbid of the subject `t.py`, the path of a test file, that says nothing of tests; an acyclic rule of the subject the unit `empty`; a forbid of the subject `a.py` that names its universe as `t.py`; and a forbid of the subject `a.py` that names its universe as the unit `empty`, a universe of no file. The six others: the forbid of the subject `t.py` said to judge the tests too; a forbid whose subject is the intersection of `a.py` and `b.py`; a forbid whose subject is `importers(ext:httpx)`, which holds no path, unit or kind; a forbid of `a.py` to `kind:test`, which holds no file that it judges; a bound for each member of `a.py` whose count is `kind:test`; and a bound with no subject whose count is `a.py`, that names its universe as the unit `empty`.
 ///
 /// Expected behavior:
 /// - of each of the first five the rule matches nothing: alone for the first, the second and the fourth, whose paths each name a file of the graph, and with the unit `empty` for the third and the fifth;
-/// - of the next four, nothing matches nothing;
+/// - of the next five, nothing matches nothing;
 /// - of the bound with no subject, the unit `empty` matches nothing, and the rule does not.
 #[test]
 fn a_rule_matches_nothing_where_nothing_of_its_subject_names_a_file_of_its_universe() {
@@ -146,6 +146,10 @@ fn a_rule_matches_nothing_where_nothing_of_its_subject_names_a_file_of_its_unive
             forbid(Selector::intersection(a(), b()), b()),
             Universe::Sources,
         ),
+        rule(
+            forbid(Selector::importers(Selector::external("httpx")), b()),
+            Universe::Sources,
+        ),
         rule(forbid(a(), tests()), Universe::Sources),
         rule(
             at_least_one(Some(of_files(&["a.py"])), tests()),
@@ -167,7 +171,15 @@ fn a_rule_matches_nothing_where_nothing_of_its_subject_names_a_file_of_its_unive
     let none = Declared::new;
     assert_eq!(
         of_something,
-        [none(), none(), none(), none(), Declared::from([unit()])].map(Ok)
+        [
+            none(),
+            none(),
+            none(),
+            none(),
+            none(),
+            Declared::from([unit()])
+        ]
+        .map(Ok)
     );
 }
 
