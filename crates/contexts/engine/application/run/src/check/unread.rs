@@ -17,8 +17,16 @@ use crate::resolve::edited;
 /// where the set of its members follows edges, since a file not read whole
 /// could be one for an edge that the graph lacks. A file that no edge goes
 /// to is in no cycle, so it is none of an acyclic rule; and a rule whose
-/// subject names the member in hand is judged on no graph, and has none.
+/// subject, or a forbid's set to avoid, names the member in hand is judged
+/// on no graph, and weighs no file.
 fn weighed(head: &Graph<'_, Head>, rule: &Rule) -> BTreeSet<FileId<Head>> {
+    let avoiding = match &rule.form {
+        Form::Forbid { avoiding, .. } => avoiding.as_ref(),
+        Form::Acyclic { .. } => None,
+    };
+    if rule.form.subject().set.names_a_member() || avoiding.is_some_and(Selector::names_a_member) {
+        return BTreeSet::new();
+    }
     let signs = Signs {
         positive: Certainty::Possible,
         negative: Certainty::Certain,

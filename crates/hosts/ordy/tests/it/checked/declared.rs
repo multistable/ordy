@@ -339,6 +339,45 @@ fn the_record_names_its_rules_by_id_and_its_findings_of_the_declarations_by_plac
     assert_eq!(places, ["\"zeta\":1", "\"alpha\":6"], "{line}");
 }
 
+/// A rule that names the member in hand, judged on no graph, weighs no file that the change leaves unread: the check answers, the rule not judged.
+///
+/// Scenario: a change makes `shop/clients/http.py` a text that the grammar refuses, which `shop/web.py` imports; `ordy.toml` declines both default rules and declares, one at a time, a forbid from `self` to `shop/web.py`, and an acyclic rule whose members are `self` and `shop`.
+///
+/// Expected behavior:
+/// - each check answers and exits `4`, its one rule not judged.
+#[test]
+fn a_rule_judged_on_no_graph_weighs_no_unread_file() {
+    let room = Room::changed(
+        "declared-unbound",
+        &[
+            ("shop/__init__.py", ""),
+            ("shop/web.py", "import shop.clients.http\n"),
+            ("shop/clients/__init__.py", ""),
+            ("shop/clients/http.py", "def (:\n"),
+        ],
+    )
+    .unwrap();
+    let declined = "decline = [\"ordy/no-cycle-at-import\", \"ordy/no-missing-import\"]\n";
+    let rules = [
+        "[[forbid]]\nid = \"stated\"\nfrom = \"self\"\nto = \"shop/web.py\"\n",
+        "[[acyclic]]\nid = \"stated\"\nmembers = [\"self\", \"shop\"]\n",
+    ];
+
+    for rule in rules {
+        let printed = room.under(&format!("{declined}{rule}")).unwrap();
+        let record = recorded(&printed).unwrap();
+
+        let verdicts: Vec<Verdict> = record
+            .rules
+            .items()
+            .iter()
+            .map(|rule| rule.verdict)
+            .collect();
+        assert_eq!(printed.status.code(), Some(4), "{rule}");
+        assert_eq!(verdicts, [Verdict::NotJudged], "{rule}");
+    }
+}
+
 /// A held rule that the change keeps refuses nothing: the check exits `0`, the rule kept.
 ///
 /// Scenario: a change makes `shop/sure.py` import `shop.b`; `ordy.toml` declines the cycle rule and declares a forbid, with no mode, from `shop/sure.py` to `shop/c.py`, which nothing imports.
