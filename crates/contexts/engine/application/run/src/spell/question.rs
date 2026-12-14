@@ -137,8 +137,8 @@ fn selection(members: &Members, version: &str) -> Selection {
 }
 
 /// Returns the refusal of the question `of` asked from `folder`, as
-/// `unasked` says why it is not answered, each text that it carries cut
-/// as an output cuts a caller's text.
+/// `unasked` says why it is not answered, each text of the caller's that
+/// it carries cut as an output cuts one, and the program's own words whole.
 fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
     let (refusal, nearest, posed) = match unasked {
         Unasked::Unanswered(unanswered) => return Box::new(Refused::of(folder, unanswered)),
@@ -148,7 +148,7 @@ fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
             None,
         ),
         Unasked::NoSelector { part, at, why } => (
-            Refusal::invalid_selector(of.part(part), &at.to_string(), &echo(&why)),
+            Refusal::invalid_selector(of.part(part), &at.to_string(), &why),
             Vec::new(),
             None,
         ),

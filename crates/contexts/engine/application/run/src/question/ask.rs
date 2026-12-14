@@ -342,7 +342,7 @@ fn narrowed(
             Part::Only
         },
         at: refusal.at,
-        why: refusal.reason.to_string(),
+        why: declarations::unwritten(&refusal.reason),
     })
 }
 

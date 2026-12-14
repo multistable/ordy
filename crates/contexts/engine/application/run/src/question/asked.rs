@@ -58,7 +58,8 @@ pub enum Unasked {
         part: Part,
         /// The byte of the text at which it is refused, counted from 0.
         at: usize,
-        /// Why, as the reading says it.
+        /// Why, as the reading says it, the word of the text that it
+        /// names cut at 48 characters and its own words whole.
         why: String,
     },
     /// A name of a set of the question, a path, a glob, a unit or an

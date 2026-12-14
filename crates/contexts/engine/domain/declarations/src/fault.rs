@@ -130,8 +130,9 @@ pub fn quoted(text: &str) -> String {
 }
 
 /// Returns why a selector is refused, the word of it that `reason` names
-/// quoted as [`quoted`] quotes it.
-fn unwritten(reason: &graph::Reason) -> String {
+/// quoted as [`quoted`] quotes it, and the words around it whole.
+#[must_use]
+pub fn unwritten(reason: &graph::Reason) -> String {
     let mut reason = reason.clone();
     if let graph::Reason::Unknown { word, .. } = &mut reason {
         *word = quoted(word);

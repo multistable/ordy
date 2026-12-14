@@ -73,7 +73,7 @@ fn selector(
     let read = Selector::read(text, home).map_err(|refusal| Unasked::NoSelector {
         part,
         at: refusal.at,
-        why: refusal.reason.to_string(),
+        why: declarations::unwritten(&refusal.reason),
     })?;
     let followed = Followed::up_to(Point::Mentioned);
     match read.set(empty, strict(&followed), None) {

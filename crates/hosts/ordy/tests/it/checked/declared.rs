@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rules that a configuration declares, judged by the program over a repository that `git` made: the page's example configuration, one rule in each of the two files, and what each mode refuses; in `nothing.rs`, what matches nothing; in `keys.rs`, what each key of a rule changes, and what a naming rule and a loading rule count; in `refused.rs`, each configuration that is refused; in `layers.rs`, the first layer of the case of a layered monorepo, written as a root file; and, in `cases.rs`, the second layers of two cases whose forbids a root file declares.
+//! The rules that a configuration declares, judged by the program over a repository that `git` made: the page's example configuration, one rule in each of the two files, what each mode refuses, and a rule of a set of units; in `nothing.rs`, what matches nothing; in `keys.rs`, what each key of a rule changes, and what a naming rule and a loading rule count; in `refused.rs`, each configuration that is refused; in `layers.rs`, the first layer of the case of a layered monorepo, written as a root file; and, in `cases.rs`, the second layers of two cases whose forbids a root file declares.
 
 use std::io::Result;
 use std::path::PathBuf;
@@ -412,4 +412,43 @@ fn a_held_rule_that_the_change_keeps_exits_0() {
     assert_eq!(stated, [Verdict::Kept]);
     assert_eq!(verdicts_of(&record), Vec::new());
     assert!(!record.refuses);
+}
+
+/// A rule whose subject is a set of units is judged on no member in this version, which declares no unit: it is kept with no breach, and nothing of it matches nothing (12.1 of `docs/spec/rules.md`).
+///
+/// Scenario: a change makes `shop/clients/http.py` import `shop.web`. `ordy.toml` declines both default rules and declares a forbid from `units(shop/clients)` to `shop/web.py`.
+///
+/// Expected behavior:
+/// - the check exits `0`, with no finding of the declarations and no breach;
+/// - the rule is kept.
+#[test]
+fn a_rule_of_a_set_of_units_is_kept_with_no_member() {
+    let room = Room::changed(
+        "declared-units",
+        &[
+            ("shop/__init__.py", ""),
+            ("shop/web.py", ""),
+            ("shop/clients/__init__.py", ""),
+            ("shop/clients/http.py", "import shop.web\n"),
+        ],
+    )
+    .unwrap();
+
+    let printed = room
+        .under(
+            "decline = [\"ordy/no-cycle-at-import\", \"ordy/no-missing-import\"]\n[[forbid]]\nid = \"units\"\nfrom = \"units(shop/clients)\"\nto = \"shop/web.py\"\n",
+        )
+        .unwrap();
+    let record = recorded(&printed).unwrap();
+
+    let rules: Vec<(String, Verdict)> = record
+        .rules
+        .items()
+        .iter()
+        .map(|rule| (rule.id.clone(), rule.verdict))
+        .collect();
+    assert_eq!(printed.status.code(), Some(0));
+    assert_eq!(record.declarations, []);
+    assert_eq!(verdicts_of(&record), []);
+    assert_eq!(rules, [("units".to_owned(), Verdict::Kept)]);
 }

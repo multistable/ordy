@@ -209,7 +209,13 @@ impl Reading<'_> {
         };
         let named = format!("{at}.{key}");
         let read = Selector::read(text, "").map_err(|refusal| {
-            self.invalid(&named, &format!("writes no selector: {}", refusal.reason))
+            self.invalid(
+                &named,
+                &format!(
+                    "writes no selector: {}",
+                    declarations::unwritten(&refusal.reason)
+                ),
+            )
         })?;
         let followed = graph::Followed::up_to(graph::Point::Mentioned);
         read.set(self.empty, strict(&followed), None)

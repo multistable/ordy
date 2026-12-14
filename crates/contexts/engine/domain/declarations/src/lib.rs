@@ -65,6 +65,6 @@ mod read;
 mod values;
 
 pub use document::{Entry, Table, Value};
-pub use fault::{Fault, Reason, quoted};
+pub use fault::{Fault, Reason, quoted, unwritten};
 pub use keys::Keyed;
 pub use read::{Declarations, VERSION, read};

@@ -266,3 +266,29 @@ fn what_to_write_is_printed_whole_however_long_the_text_quoted() {
     let cut = format!("`{}…`", long.chars().take(48).collect::<String>());
     assert!(whys[2].contains(&cut), "{}", whys[2]);
 }
+
+/// What a refusal of `[impact]` quotes of a selector that it cannot read is cut by its first 48 characters, and the program's own words are carried whole, so that the line stays within its bound (5.1 of `docs/spec/documents.md`, 8.3 and 8.4 of `docs/spec/output.md`).
+///
+/// Scenario: an `ordy.toml` holds `[impact]` whose `suite` is a call, of 5,000 `z`s, that no selector knows, given `shop`.
+///
+/// Expected behavior:
+/// - the check exits `6`, refused `invalid_configuration`;
+/// - its `why` quotes the word by its first 48 characters and `…`, and ends whole, with the calls known;
+/// - the line that the program prints holds at most 4,096 bytes.
+#[test]
+fn an_impact_selector_s_word_is_cut_and_the_words_around_it_are_whole() {
+    let room = Room::changed("declared-impact-word", &[("shop/a.py", "")]).unwrap();
+    let word = "z".repeat(5000);
+
+    let printed = room
+        .under(&format!("[impact]\nsuite = \"{word}(shop)\"\n"))
+        .unwrap();
+    let (reason, _, _, why) = said(&printed).unwrap();
+
+    let cut = format!("`{}…`", "z".repeat(48));
+    assert_eq!(printed.status.code(), Some(6));
+    assert_eq!(reason, "invalid_configuration");
+    assert!(why.contains(&cut), "{why}");
+    assert!(why.ends_with("`siblings`."), "{why}");
+    assert!(printed.stdout.len() <= 4096, "{}", printed.stdout.len());
+}
