@@ -133,18 +133,20 @@ pub fn assert_refuses_folders<W: WorkingTrees>(
 }
 
 /// Asserts that `trees` refuses as no such folder, with the folder asked,
-/// each path that names nothing because a name of it, or the whole of it,
-/// is longer than a system names, as it refuses a place where nothing
-/// stands, on whichever system it runs: in or beneath `room`, a folder
-/// that stands. It checks that each of these is refused so:
+/// each path that names nothing because a name of it is longer than a
+/// system names, as it refuses a place where nothing stands, on whichever
+/// system it runs: in `room`, a folder that stands. It checks that each
+/// of these is refused so:
 ///
-/// - in `room`, a name of 300 letters, longer than any system names;
-/// - in `room`, a name of 200 characters U+0085, 400 bytes: longer than a
-///   system names that counts a name's bytes, 255 at most, as Linux does,
-///   and a name at which nothing stands on one that counts its characters,
-///   as macOS does;
-/// - beneath `room`, a path of 2,100 folders of one letter, longer than
-///   4,096 bytes, the most that a system names whole.
+/// - a name of 300 letters, longer than any system names;
+/// - a name of 200 characters U+0085, 400 bytes: longer than a system
+///   names that counts a name's bytes, 255 at most, as Linux does, and a
+///   name at which nothing stands on one that counts its characters, as
+///   macOS does.
+///
+/// A path too long only as a whole is no member: a system's limit of a
+/// whole path is its own to reach, and a disk with none has nothing to
+/// refuse.
 ///
 /// # Panics
 ///
@@ -155,10 +157,9 @@ pub fn assert_refuses_past_the_limit<W: WorkingTrees>(trees: &W, room: &Path) {
     let members = [
         ("n".repeat(300), "a name of 300 letters"),
         ("\u{85}".repeat(200), "a name of 400 bytes"),
-        ("a/".repeat(2_100), "a path of more than 4,096 bytes"),
     ];
-    for (beneath, what) in members {
-        let folder = room.join(beneath);
+    for (name, what) in members {
+        let folder = room.join(name);
         assert_eq!(
             refusal(&folder),
             Err(TreeError::NoSuchFolder {

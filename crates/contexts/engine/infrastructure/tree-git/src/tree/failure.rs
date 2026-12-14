@@ -2,7 +2,7 @@
 //! The library's and the system's failures, said in the trait's words.
 
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Component, Path};
 
 use ports::{TreeError, TreePath};
 use written::Written;
@@ -16,16 +16,23 @@ pub(super) fn unreadable(what: &str, why: &dyn std::fmt::Display) -> TreeError {
     }
 }
 
-/// Returns whether `error` says that nothing stands at a place: no entry
-/// of that name; a part of the path that is no folder; or a name of the
-/// path, or the whole path, longer than the system names, which names
-/// nothing, as it would on a system whose limit is larger, so that a path
-/// past one system's limit and within another's is answered alike.
-pub(super) fn absent(error: &std::io::Error) -> bool {
-    matches!(
-        error.kind(),
-        ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::InvalidFilename
-    )
+/// The most bytes that a name holds on a system that the crate is built
+/// for: 255, where a system counts a name's bytes, and fewer than the
+/// bytes of 256 characters, where it counts them.
+const NAME: usize = 255;
+
+/// Returns whether `error`, which the system gave where it was asked of
+/// `path`, says that nothing stands there: no entry of that name; a part
+/// of the path that is no folder; or a name too long, where a name of
+/// `path` holds more than 255 bytes, at which nothing can stand on any
+/// system, so that a name past one system's limit and within another's
+/// is answered alike. A path too long only as a whole, each name of it
+/// within the limit, may lead to what stands: the system does not say,
+/// and that is no absence.
+pub(super) fn absent(error: &std::io::Error, path: &Path) -> bool {
+    let too_long = |part: Component| part.as_os_str().len() > NAME;
+    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+        || (error.kind() == ErrorKind::InvalidFilename && path.components().any(too_long))
 }
 
 /// Returns why the library failed with `error`, in words that hold

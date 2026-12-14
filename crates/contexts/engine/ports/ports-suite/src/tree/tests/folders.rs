@@ -47,9 +47,6 @@ enum Lie {
     /// characters at most, as unreadable, as a system that counts a name's
     /// bytes says that it names none so long.
     ByteLongNameAsUnreadable,
-    /// It refuses a place whose path holds more than 4,096 bytes as
-    /// unreadable, as a system says that it names no path so long.
-    LongPathAsUnreadable,
 }
 
 /// A disk in memory that lies in one way.
@@ -103,11 +100,6 @@ impl WorkingTrees for Planted {
             {
                 Err(unreadable())
             }
-            (Err(TreeError::NoSuchFolder { .. }), Lie::LongPathAsUnreadable)
-                if folder.as_os_str().len() > 4096 =>
-            {
-                Err(unreadable())
-            }
             (Err(TreeError::NotAFolder { .. }), Lie::FileAsNoSuchFolder)
             | (Ok(_), Lie::RefusesWhatStands) => Err(TreeError::NoSuchFolder { folder: named }),
             (Err(TreeError::Unreadable { .. }), Lie::UnreadableAsNoSuchFolder) => {
@@ -135,8 +127,7 @@ impl WorkingTrees for Planted {
             | Lie::SaysAFixedRevision
             | Lie::AnEmptyTree
             | Lie::LongNameAsUnreadable
-            | Lie::ByteLongNameAsUnreadable
-            | Lie::LongPathAsUnreadable => self.0.holding(folder),
+            | Lie::ByteLongNameAsUnreadable => self.0.holding(folder),
         }
     }
 }
@@ -187,24 +178,12 @@ fn a_disk_that_refuses_a_name_past_a_limit_of_bytes_fails_the_check_of_the_limit
     assert_refuses_past_the_limit(&planted(Lie::ByteLongNameAsUnreadable), Path::new("/srv"));
 }
 
-/// A disk that refuses a path longer than any system names whole as unreadable fails the check of the paths past the limit.
-///
-/// Scenario: a disk that answers a place whose path holds more than 4,096 bytes as it answers a folder that cannot be read is held to the check of the paths past the limit, beneath `/srv`.
-///
-/// Expected behavior:
-/// - the check panics at the path of more than 4,096 bytes.
-#[test]
-#[should_panic(expected = "a path of more than 4,096 bytes names nothing")]
-fn a_disk_that_refuses_a_path_longer_than_any_system_names_fails_the_check_of_the_limit() {
-    assert_refuses_past_the_limit(&planted(Lie::LongPathAsUnreadable), Path::new("/srv"));
-}
-
 /// A disk that does not lie passes the check of the paths past the limit.
 ///
-/// Scenario: the disk with no lie is held to the check of the paths past the limit, in and beneath `/srv`.
+/// Scenario: the disk with no lie is held to the check of the paths past the limit, in `/srv`.
 ///
 /// Expected behavior:
-/// - the name of 300 letters, the name of 400 bytes and the path of more than 4,096 bytes are each refused as no such folder, with the folder asked.
+/// - the name of 300 letters and the name of 400 bytes are each refused as no such folder, with the folder asked.
 #[test]
 fn a_disk_that_does_not_lie_passes_the_check_of_the_paths_past_the_limit() {
     assert_refuses_past_the_limit(&planted(Lie::None), Path::new("/srv"));

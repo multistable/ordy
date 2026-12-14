@@ -50,21 +50,19 @@ fn the_working_tree_at_a_folder_is_given_and_what_is_no_readable_folder_is_refus
     );
 }
 
-/// A path past the system's limit names no folder, on every system, as a place where nothing stands.
+/// A name past the system's limit names no folder, on every system, as a place where nothing stands; and a path too long only as a whole is a folder that cannot be read.
 ///
-/// Scenario: in a folder made empty, the system is asked what stands at a name of 300 letters, at a name of 200 characters U+0085, 400 bytes, and at a path of 2,100 folders of one letter beneath the folder; then the suite's check of the paths past the limit is asked there of the working trees.
+/// Scenario: in a folder made empty, the system is asked what stands at a name of 300 letters, at a name of 200 characters U+0085, 400 bytes, and at a path of 2,100 folders of one letter beneath the folder, each name of which is within the limit; then the suite's check of the paths past the limit is asked there of the working trees, and the working tree at the long path.
 ///
 /// Expected behavior:
 /// - the system names neither the name of 300 letters nor the long path, as too long, and names the name of 400 bytes too long where it counts a name's bytes, and finds nothing there where it counts its characters, as macOS does;
-/// - each of the three is refused as no such folder, with the folder asked.
+/// - each of the two names is refused as no such folder, with the folder asked;
+/// - the long path is refused as unreadable, by the folder asked, in the words in which the system refuses the test.
 #[test]
-fn a_path_past_the_system_s_limit_names_no_folder_on_every_system() {
+fn a_name_past_the_system_s_limit_names_no_folder_and_a_whole_path_past_it_is_unreadable() {
     let folder = Folder::fresh(room(), "folders-past-the-limit");
-    let said = |beneath: &str| {
-        std::fs::metadata(folder.path().join(beneath))
-            .map(|_| ())
-            .map_err(|error| error.kind())
-    };
+    let long = folder.path().join("a/".repeat(2_100));
+    let said = |at: &Path| std::fs::metadata(at).map(|_| ());
     let bytes = if cfg!(target_os = "macos") {
         std::io::ErrorKind::NotFound
     } else {
@@ -72,14 +70,23 @@ fn a_path_past_the_system_s_limit_names_no_folder_on_every_system() {
     };
 
     let told = [
-        said(&"n".repeat(300)),
-        said(&"\u{85}".repeat(200)),
-        said(&"a/".repeat(2_100)),
+        said(&folder.path().join("n".repeat(300))),
+        said(&folder.path().join("\u{85}".repeat(200))),
+        said(&long),
     ];
+    let whole = refusal(&long);
 
+    let kinds = told
+        .each_ref()
+        .map(|said| said.as_ref().map_err(std::io::Error::kind).copied());
     let too_long = Err(std::io::ErrorKind::InvalidFilename);
-    assert_eq!(told, [too_long, Err(bytes), too_long]);
+    assert_eq!(kinds, [too_long, Err(bytes), too_long]);
     assert_refuses_past_the_limit(&Repositories, folder.path());
+    let why = told[2]
+        .as_ref()
+        .map_or_else(ToString::to_string, |()| String::new());
+    let what = format!("The folder `{}`", long.display());
+    assert_eq!(whole, Err(TreeError::Unreadable { what, why }));
 }
 
 /// A folder inside no repository is refused as such.
@@ -404,14 +411,14 @@ fn a_repository_of_another_object_format_is_refused_by_the_name_of_its_format() 
     }
 }
 
-/// A folder that is not absolute is read from where the process stood when it was opened.
+/// A folder that is not absolute is read as it was given, from where the process stands: no path is made of it from the system's root.
 ///
-/// Scenario: the suite's head is recorded in a repository, which is opened by a path that is not absolute: as many climbs as the folder in which the test's process stands has folders above it, and then the repository's path from the root. Its working tree is made, and then the process moves to a folder that lies deeper than the one it stood in, from which the same path names no folder.
+/// Scenario: the suite's head is recorded in a repository, which is opened by a path that is not absolute: as many climbs as the folder in which the test's process stands has folders above it, and then the repository's path from the root. Its working tree is made and read.
 ///
 /// Expected behavior:
-/// - the tree holds what the suite's head holds, read after the process moved.
+/// - the tree holds what the suite's head holds.
 #[test]
-fn a_folder_that_is_not_absolute_is_read_from_where_the_process_stood_when_it_was_opened() {
+fn a_folder_that_is_not_absolute_is_read_as_it_was_given() {
     let folder = checkout(room(), "repository-relative", &Prepared::head());
     let stood = std::env::current_dir().expect("the process stands in a folder");
     let depth = stood
@@ -419,20 +426,15 @@ fn a_folder_that_is_not_absolute_is_read_from_where_the_process_stood_when_it_wa
         .filter(|part| matches!(part, Component::Normal(_)))
         .count();
     let climb: PathBuf = std::iter::repeat_n("..", depth).collect();
-    let deeper: PathBuf = std::iter::repeat_n("deeper", depth).collect();
-    let elsewhere = folder.home().join(deeper);
-    std::fs::create_dir_all(&elsewhere).expect("the deeper folder is made");
     let from_the_root = folder
         .path()
         .strip_prefix("/")
         .expect("the room's path is absolute");
+
     let tree = Repository::open(climb.join(from_the_root))
         .expect("the folder is a repository")
         .working_tree()
         .expect("the repository has a working tree");
 
-    std::env::set_current_dir(&elsewhere).expect("the process moves");
-
     assert_holds(&tree, &Prepared::head());
-    std::env::set_current_dir(stood).expect("the process moves back");
 }

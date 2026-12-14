@@ -130,15 +130,16 @@ fn each_reason_that_a_file_is_not_read_is_said_apart() {
     );
 }
 
-/// A path past the system's limit is absent, on every system, as a path where nothing stands.
+/// A name past the system's limit is absent, on every system, as a path where nothing stands; and a path too long only as a whole is refused in the system's words.
 ///
-/// Scenario: in a folder made empty, the reader is asked for the file at a name of 300 letters, at a name of 200 characters U+0085, 400 bytes, and at a path of 2,100 folders of one letter and a file beneath the folder; the system is asked what stands at each.
+/// Scenario: in a folder made empty, the reader is asked for the file at a name of 300 letters, at a name of 200 characters U+0085, 400 bytes, and at a path of 2,100 folders of one letter and a file beneath the folder, each name of which is within the limit; the system is asked what stands at each.
 ///
 /// Expected behavior:
 /// - the system names neither the name of 300 letters nor the long path, as too long, and names the name of 400 bytes too long where it counts a name's bytes, and finds nothing there where it counts its characters, as macOS does;
-/// - each is absent, with no stamp.
+/// - the two names are absent, with no stamp;
+/// - the long path is refused, with no stamp, in the words in which the system refuses the test.
 #[test]
-fn a_path_past_the_system_s_limit_is_absent_on_every_system() {
+fn a_name_past_the_system_s_limit_is_absent_and_a_whole_path_past_it_is_refused() {
     let folder = fresh("past-the-limit");
     let paths = [
         folder.join("n".repeat(300)),
@@ -151,18 +152,27 @@ fn a_path_past_the_system_s_limit_is_absent_on_every_system() {
         std::io::ErrorKind::InvalidFilename
     };
 
-    let told = paths
-        .each_ref()
-        .map(|file| fs::metadata(file).map(|_| ()).map_err(|error| error.kind()));
+    let told = paths.each_ref().map(|file| fs::metadata(file).map(|_| ()));
     let read = paths
         .each_ref()
         .map(|file| (RecordingFiles.stamp(file), RecordingFiles.read(file)));
 
     let too_long = Err(std::io::ErrorKind::InvalidFilename);
-    assert_eq!(told, [too_long, Err(bytes), too_long]);
+    let kinds = told
+        .each_ref()
+        .map(|said| said.as_ref().map_err(std::io::Error::kind).copied());
+    assert_eq!(kinds, [too_long, Err(bytes), too_long]);
+    let [letters, of_bytes, long] = paths;
+    let said = told[2]
+        .as_ref()
+        .map_or_else(ToString::to_string, |()| String::new());
     assert_eq!(
         read,
-        paths.map(|file| (None, Err(RecordingsError::Absent { file })))
+        [
+            (None, Err(RecordingsError::Absent { file: letters })),
+            (None, Err(RecordingsError::Absent { file: of_bytes })),
+            (None, Err(RecordingsError::Refused { file: long, said })),
+        ]
     );
 }
 

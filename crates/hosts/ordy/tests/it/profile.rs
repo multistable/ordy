@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The program over a working tree: `ordy profile` of a repository that `git` made, read by the engine that the program composes, which no file of the user whom its variables name changes, a folder word that is not text, and every path that a caller gives past the system's limit, answered alike on every system.
+//! The program over a working tree: `ordy profile` of a repository that `git` made, read by the engine that the program composes, which no file of the user whom its variables name changes, a folder word that is not text, and a folder given from where it runs, judged as from its whole path; and, in `limit.rs`, every path that a caller gives past the system's limit, answered alike on every system, and a folder given from a working folder from which its whole path passes the limit.
 //!
 //! Each test makes its repository in a folder of its own under cargo's
 //! folder for a test's files, as a user whose home the test made beside
@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use formats::{Listed, Outcome, Profile};
+
+mod limit;
 
 /// The files of the shop, each with its text: a project's `pyproject.toml`; a package whose `invoice.py` and `ledger.py` import each other; `app.py`, which imports a module that the package does not hold; a test, which imports `app`; and a file that the grammar refuses.
 const SHOP: [(&str, &str); 7] = [
@@ -313,6 +315,69 @@ fn the_next_action_after_inside_repository_names_the_top_as_the_system_gives_it(
     }
 }
 
+/// Holds a folder at the mode `000` while it lives, and gives it the mode `755` back when it is let go, whether the test passes or panics.
+struct Closed(PathBuf);
+
+impl Closed {
+    /// Sets `folder` to the mode `000`.
+    fn at(folder: &Path) -> std::io::Result<Self> {
+        std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o000))?;
+        Ok(Self(folder.to_path_buf()))
+    }
+}
+
+impl Drop for Closed {
+    fn drop(&mut self) {
+        let _ =
+            std::fs::set_permissions(&self.0, std::os::unix::fs::PermissionsExt::from_mode(0o755));
+    }
+}
+
+/// Returns the reason of the refusal that `printed` carries as its one line, and its `details.top`, where it has one; or what it printed where it carries no refusal.
+fn refused_with_top(printed: &Output) -> Result<(String, Option<String>), String> {
+    let line = String::from_utf8_lossy(&printed.stdout).into_owned();
+    let output = formats::Output::read(&line).map_err(|_| line.clone())?;
+    let Outcome::Refusal { refusal, .. } = output.outcome() else {
+        return Err(line);
+    };
+    let top = refusal.details().get("top").and_then(|top| top.as_str());
+    Ok((refusal.reason().to_owned(), top.map(str::to_owned)))
+}
+
+/// A folder given from where the program runs, by a path that is not absolute, is judged as from its whole path: a repository's own folder asked from the top names the top as the system gives it, and a folder beneath a `.git` that cannot be read is refused as unreadable.
+///
+/// Scenario: a repository that `git init` made holds `billing/ledger.py`; beside it, a folder `closed` holds a folder `a` and a repository's own folder, `.git`, that `git init` made, which is set to the mode `000` while the program runs. The program is run as the user whose home the test made: in the repository's top, and asked `profile .git`; and in `closed/a`, and asked `profile` with no folder.
+///
+/// Expected behavior:
+/// - the two repositories are made;
+/// - `.git` is refused `inside_repository`, whose `top` is the repository's folder as the system gives it;
+/// - `closed/a` is refused `unreadable_folder`.
+#[test]
+fn a_folder_given_from_where_the_program_runs_is_judged_as_from_its_whole_path() {
+    let (room, home) = fresh("given-from-here").unwrap();
+    let (shop, closed) = (room.join("shop"), room.join("closed"));
+    placed(&shop, "billing/ledger.py", "x = 1\n").unwrap();
+    std::fs::create_dir_all(closed.join("a")).unwrap();
+    let variables = [("HOME", home.as_path())];
+    let made = [&shop, &closed].map(|folder| {
+        ran("git", &["init", "--quiet"], folder, &variables).is_ok_and(|ran| ran.status.success())
+    });
+    let ordy = env!("CARGO_BIN_EXE_ordy");
+
+    let inside = ran(ordy, &["profile", ".git"], &shop, &variables).unwrap();
+    let beneath = {
+        let _closed = Closed::at(&closed.join(".git")).unwrap();
+        ran(ordy, &["profile"], &closed.join("a"), &variables).unwrap()
+    };
+
+    assert_eq!(made, [true, true]);
+    let top = std::fs::canonicalize(&shop).unwrap().display().to_string();
+    let inside_at_the_top = ("inside_repository".to_owned(), Some(top));
+    assert_eq!(refused_with_top(&inside), Ok(inside_at_the_top));
+    let unreadable = ("unreadable_folder".to_owned(), None);
+    assert_eq!(refused_with_top(&beneath), Ok(unreadable));
+}
+
 /// Holds the folders that a test made, and removes each, with all that it holds, when the test ends, whether it passes or panics, so that nothing of them stays in cargo's folder for a test's files, which a build cache keeps and copies.
 ///
 /// A chain of folders whose path passes the system's limit is removed too:
@@ -410,85 +475,4 @@ fn where_the_system_cannot_resolve_the_top_no_next_action_names_it() {
     assert_eq!(next, ["ordy describe profile", "ordy describe"]);
     let files = profiled(&at_the_top).map(|profile| (profile.files.source, profile.files.test));
     assert_eq!(files, Ok((5, 1)));
-}
-
-/// Returns the reason of the refusal that the program answers to `words` in `folder`, as the user whose home is `home`, or the `says` of each ground of its result; or what it printed where it printed neither.
-fn reason_or_says(folder: &Path, home: &Path, words: &[&str]) -> Result<Vec<String>, String> {
-    let printed = ran(env!("CARGO_BIN_EXE_ordy"), words, folder, &[("HOME", home)])
-        .map_err(|error| error.to_string())?;
-    let line = String::from_utf8_lossy(&printed.stdout).into_owned();
-    let output = formats::Output::read(&line).map_err(|_| line.clone())?;
-    match output.outcome() {
-        Outcome::Refusal { refusal, .. } => Ok(vec![refusal.reason().to_owned()]),
-        Outcome::Result { result, .. } => {
-            let grounds = result["grounds"].as_array().ok_or_else(|| line.clone())?;
-            let says = grounds.iter().map(|ground| ground["says"].as_str());
-            says.map(|said| said.map(str::to_owned).ok_or_else(|| line.clone()))
-                .collect()
-        }
-    }
-}
-
-/// Every path that a caller gives past the system's limit is answered as one that names nothing, with the same reason on every system: the folder of each command, `--config`, `--test` and `--recording`; and `--out`, which names a folder to make, is refused as one that cannot be written.
-///
-/// Scenario: in a folder of its own, `git` makes a repository of the shop's seven files and records them. The program is run in it, as the user whose home the test made, with three paths: a name of 300 letters, longer than any system names; a name of 200 characters U+0085, 400 bytes, longer than a system names that counts a name's bytes, and at which nothing stands on one that counts its characters; and a path of 2,100 folders of one letter, longer than 4,096 bytes. It is asked `profile` of each; `impact` of the second; `check` of the third; `check --compat --config` of the first; and, against `HEAD`, `impact --test` of the first, `impact --recording` of the second and `impact --out` of the first.
-///
-/// Expected behavior:
-/// - the repository is made, and its files recorded;
-/// - each `profile`, the `impact` and the `check` of a folder are refused `unknown_folder`;
-/// - `--config` is refused `no_contract_file`;
-/// - `--test` is refused `names_nothing`;
-/// - `--recording` is answered, and a ground of its result says that the recording given does not read, as no file stands there;
-/// - `--out` is refused `unwritable_output`.
-#[test]
-fn every_path_past_the_system_s_limit_is_answered_alike_on_every_system() {
-    let (top, home) = fresh("paths-past-the-limit").unwrap();
-    for (path, text) in SHOP {
-        placed(&top, path, text).unwrap();
-    }
-    let made = [
-        crate::lines::git(&top, &home, &["init", "--quiet"]).unwrap(),
-        crate::lines::git(&top, &home, &["add", "."]).unwrap(),
-        crate::lines::git(&top, &home, &["commit", "--quiet", "-m", "the shop"]).unwrap(),
-    ];
-    let letters = "n".repeat(300);
-    let bytes = "\u{85}".repeat(200);
-    let long = "a/".repeat(2_100);
-    let refusals: [(&[&str], &str); 8] = [
-        (&["profile", &letters], "unknown_folder"),
-        (&["profile", &bytes], "unknown_folder"),
-        (&["profile", &long], "unknown_folder"),
-        (&["impact", &bytes], "unknown_folder"),
-        (&["check", &long], "unknown_folder"),
-        (
-            &["check", "--compat", "--config", &letters],
-            "no_contract_file",
-        ),
-        (
-            &["impact", "--base", "HEAD", "--test", &letters],
-            "names_nothing",
-        ),
-        (
-            &["impact", "--base", "HEAD", "--out", &letters],
-            "unwritable_output",
-        ),
-    ];
-
-    let refused: Vec<_> = refusals
-        .iter()
-        .map(|(words, _)| reason_or_says(&top, &home, words))
-        .collect();
-    let recorded = reason_or_says(
-        &top,
-        &home,
-        &["impact", "--base", "HEAD", "--recording", &bytes],
-    );
-
-    assert_eq!(made, [true; 3]);
-    for (at, ((_, reason), answer)) in refusals.iter().zip(refused).enumerate() {
-        assert_eq!(answer, Ok(vec![(*reason).to_owned()]), "line {at}");
-    }
-    let says = recorded.unwrap_or_else(|line| vec![line]);
-    let unread = "The recording given does not read: No file stands at `";
-    assert!(says.iter().any(|said| said.starts_with(unread)), "{says:?}");
 }

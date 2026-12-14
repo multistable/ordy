@@ -144,7 +144,12 @@ pub(super) fn judged(folder: &Path) -> Result<Option<Taken>, TreeError> {
 
 /// Returns whether the configuration named `name` in the folder `holder`
 /// says that a working tree has a configuration of its own; and nothing
-/// where no file stands there.
+/// where no file stands there, as where a name on the way to it is
+/// longer than any system names. The library then reads no file there
+/// either, or, where the system refuses it the file for the name's
+/// length, takes it for an empty one, since it is opened as lenient of
+/// its configuration: either way the repository opens as one that holds
+/// no such file.
 ///
 /// # Errors
 ///
@@ -153,9 +158,7 @@ fn read(holder: &Path, name: &str) -> Result<Option<bool>, TreeError> {
     let refused =
         |why: &dyn std::fmt::Display| unreadable(&format!("The repository's own `{name}`"), why);
     let place = match stood(holder, Path::new(name)) {
-        Ok(Stood::Nowhere) => {
-            return past_the_limit(holder, name).map_or(Ok(None), |error| Err(refused(&error)));
-        }
+        Ok(Stood::Nowhere) => return Ok(None),
         Ok(Stood::Inside(place)) => place,
         Ok(Stood::Outside) => {
             return Err(refused(
@@ -174,17 +177,4 @@ fn read(holder: &Path, name: &str) -> Result<Option<bool>, TreeError> {
     };
     let of_its_own = stated.boolean("extensions.worktreeConfig");
     Ok(Some(matches!(of_its_own, Ok(Some(true)))))
-}
-
-/// Returns what the system says where the library opens the file `name`
-/// of the folder `holder` through its links, and the way to it ends
-/// nowhere, where that is that a name on the way is longer than the
-/// system names: the library refuses the repository then, as for a file
-/// that it cannot read, where it takes a file that is not there for none,
-/// so here too the repository is refused, by the file's name. Nothing
-/// otherwise.
-fn past_the_limit(holder: &Path, name: &str) -> Option<std::io::Error> {
-    std::fs::metadata(holder.join(name))
-        .err()
-        .filter(|error| error.kind() == std::io::ErrorKind::InvalidFilename)
 }

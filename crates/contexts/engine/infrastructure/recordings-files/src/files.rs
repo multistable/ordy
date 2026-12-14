@@ -3,7 +3,7 @@
 
 use std::fs::Metadata;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Component, Path};
 
 use formats::RecordingError;
 use impact::{Actor, Ran, Recorded, Recording, Use};
@@ -62,12 +62,17 @@ impl Recordings for RecordingFiles {
     }
 }
 
-/// Returns why the file at `file` was not read, as the system said: absent where nothing stands there, as where a name of the path, or the whole path, is longer than the system names, which names nothing on every system.
+/// The most bytes that a name holds on a system that the crate is built for: 255, where a system counts a name's bytes, and fewer than the bytes of 256 characters, where it counts them.
+const NAME: usize = 255;
+
+/// Returns why the file at `file` was not read, as the system said: absent where nothing stands there, as where a name of the path holds more than 255 bytes, at which nothing can stand on any system; refused, in the system's words, otherwise, as where the path is too long only as a whole, each name of it within the limit, and may lead to a file that the system does not reach by it.
 fn failed(file: &Path, error: &std::io::Error) -> RecordingsError {
-    if matches!(
-        error.kind(),
-        ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::InvalidFilename
-    ) {
+    let too_long = |part: Component| part.as_os_str().len() > NAME;
+    let named_past_the_limit =
+        error.kind() == ErrorKind::InvalidFilename && file.components().any(too_long);
+    if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+        || named_past_the_limit
+    {
         RecordingsError::Absent {
             file: file.to_path_buf(),
         }

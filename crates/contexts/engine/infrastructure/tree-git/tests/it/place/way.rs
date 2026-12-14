@@ -13,10 +13,10 @@ use std::path::Path;
 
 use ports_suite::tree::Prepared;
 
-use super::made::{STATED, drafted, in_place_of_the_kept, past_the_limit, refusal_at, state};
+use super::made::{STATED, drafted, in_place_of_the_kept, refusal_at, state};
 use crate::git::listed_by_git;
 use crate::home::{at_home, listed, paths, these};
-use crate::room::{FOLLOWED, LIMIT, holding, opened};
+use crate::room::{FOLLOWED, LIMIT, holding, opened, past_the_limit};
 
 /// Puts at `link` a link to `target`, in place of whatever stands there.
 fn leads(link: &Path, target: &Path) -> std::io::Result<()> {

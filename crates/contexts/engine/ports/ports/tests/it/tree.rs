@@ -292,14 +292,14 @@ fn a_disk_in_memory_gives_the_working_tree_at_a_folder_and_refuses_what_is_no_fo
     );
 }
 
-/// A disk in memory refuses a path past a system's limit as one where nothing stands, as the suite asks of every adapter.
+/// A disk in memory refuses a name past a system's limit as one where nothing stands, as the suite asks of every adapter.
 ///
-/// Scenario: a disk in memory holds a file at `/srv/code/README.md`, and the suite's check of the paths past the limit is asked in and beneath `/srv`.
+/// Scenario: a disk in memory holds a file at `/srv/code/README.md`, and the suite's check of the paths past the limit is asked in `/srv`.
 ///
 /// Expected behavior:
-/// - a name of 300 letters, a name of 400 bytes and a path of more than 4,096 bytes are each refused as no such folder, with the folder asked.
+/// - a name of 300 letters and a name of 400 bytes are each refused as no such folder, with the folder asked.
 #[test]
-fn a_disk_in_memory_refuses_a_path_past_a_system_s_limit_as_one_where_nothing_stands() {
+fn a_disk_in_memory_refuses_a_name_past_a_system_s_limit_as_one_where_nothing_stands() {
     let disk = MemoryFolders::new().with_file("/srv/code/README.md");
 
     assert_refuses_past_the_limit(&disk, Path::new("/srv"));

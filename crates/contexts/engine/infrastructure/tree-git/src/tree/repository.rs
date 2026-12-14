@@ -99,8 +99,8 @@ pub struct Repository {
     inner: gix::Repository,
     /// The folder as it was given, which a refusal names.
     named: String,
-    /// The top of the working tree, as an absolute path, or nothing where
-    /// the repository has no working tree.
+    /// The top of the working tree, as the folder was given, or nothing
+    /// where the repository has no working tree.
     top: Option<PathBuf>,
     /// Which spellings of a name the repository holds to be one.
     fold: Fold,
@@ -117,15 +117,17 @@ impl Repository {
     /// Returns the repository whose top `folder` is, whose working tree
     /// ignores what the repository's own files name, and no file of a
     /// user's. A folder that is not absolute is read from where the
-    /// process stands now, and from there ever after. A repository with
+    /// process stands, as it was given: no path is made of it from the
+    /// system's root, so a folder reached from there by a path longer
+    /// than the system reads is read all the same. The process is not
+    /// to move while the repository is read. A repository with
     /// no working tree, as a bare one, is opened by its own folder, and
     /// gives none.
     ///
     /// # Errors
     ///
     /// [`TreeError::NoSuchFolder`], when nothing stands at `folder`, as
-    /// where a name of it, or the whole of it, is longer than the system
-    /// names;
+    /// where a name of it is longer than any system names;
     /// [`TreeError::NotAFolder`], when what stands there is no folder;
     /// [`TreeError::InsideRepository`], with the top as the system gives it,
     /// its links resolved, or as it was found where the system cannot
@@ -162,9 +164,10 @@ impl Repository {
     /// holds, as `of_a_linked_tree` says, and is given no top.
     pub fn open(folder: impl AsRef<Path>) -> Result<Self, TreeError> {
         let named = written(folder.as_ref());
-        let Ok(folder) = std::path::absolute(folder.as_ref()) else {
+        if folder.as_ref().as_os_str().is_empty() {
             return Err(TreeError::NoSuchFolder { folder: named });
-        };
+        }
+        let folder = folder.as_ref().to_path_buf();
         let what = || format!("The repository `{named}`");
         if let Some(stands) = judged(&folder)?.and_then(|taken| taken.names_its_tree) {
             return Err(of_a_linked_tree(&what(), stands));
@@ -265,9 +268,14 @@ impl Revisions for Repository {
 
 /// Returns whether `stands`, the working tree of the repository that was
 /// opened at `folder`, is the folder above it, as the folders give the
-/// working tree of a repository's own folder that is named `.git`.
+/// working tree of a repository's own folder that is named `.git`: where
+/// `folder` is that name alone, the folder where the process stands.
 fn above_its_own(folder: &Path, stands: &Path) -> bool {
-    folder.ends_with(DOT_GIT) && folder.parent().is_some_and(|above| same(stands, above))
+    let here = |above: &Path| above.as_os_str().is_empty();
+    let above = folder
+        .parent()
+        .map(|above| if here(above) { Path::new(".") } else { above });
+    folder.ends_with(DOT_GIT) && above.is_some_and(|above| same(stands, above))
 }
 
 /// Returns the file that states the working tree of `repository`, whose

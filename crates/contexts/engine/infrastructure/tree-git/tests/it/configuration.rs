@@ -5,8 +5,9 @@
 //! where its way leaves that folder, where the system will not place it,
 //! where it cannot be read and where it holds no configuration, each by
 //! the file's name and in words that hold nothing of the file; whatever
-//! layout the repository has; and one that a link leads to under that
-//! folder is read as git reads it.
+//! layout the repository has; one that a link leads to under that
+//! folder is read as git reads it; and one that a link names past the
+//! system's limit is as none.
 
 use std::ffi::OsStr;
 use std::os::unix::fs::symlink;
@@ -17,7 +18,9 @@ use ports_suite::tree::{Folder, Prepared};
 
 use crate::git::{commit, git, listed_by_git, states};
 use crate::home::{at_home, listed, these};
-use crate::room::{FOLLOWED, Locked, apart, asked, holding, of_one_file, room};
+use crate::room::{
+    FOLLOWED, Locked, apart, asked, holding, of_one_file, past_the_limit, room, spelled,
+};
 
 /// Why a configuration whose way leaves the folder that holds it refuses.
 const LEAVES: &str =
@@ -221,19 +224,22 @@ fn a_configuration_whose_way_leaves_the_folder_that_holds_it_is_refused_wherever
 
 /// A configuration of which the system will not say what stands on the way refuses the repository by the file's name, in the system's own words.
 ///
-/// Scenario: the members are two repositories, each of which holds `main.py`. The first's `config` is replaced by a link to a name of 300 letters, which is longer than the system reads as one name. The second's `config` is moved into a folder `vault` of its own folder, a link to it stands in its place, and `vault` is set to the mode `000` while the repository is asked. Beside each, the system is asked the same thing once by the test itself.
+/// Scenario: the members are two repositories, each of which holds `main.py`. The first's `config` is moved to the end of a chain of folders in the folder `far` of its own folder, each named with 250 letters, until the file's path through them passes what the system reads as one path, each name of it within the limit, and a link in its place leads to it through a short link in each folder of the chain. The second's `config` is moved into a folder `vault` of its own folder, a link to it stands in its place, and `vault` is set to the mode `000` while the repository is asked. Beside each, the system is asked the same thing once by the test itself, the first by the way's whole path.
 ///
 /// Expected behavior:
 /// - the folder at the mode `000` is one that the test's user cannot enter;
-/// - each is refused as unreadable: the refusal opens with the repository's own `config`, and gives the words in which the system refuses the test the same: a name too long, and no permission.
+/// - each is refused as unreadable: the refusal opens with the repository's own `config`, and gives the words in which the system refuses the test the same: a path too long, and no permission.
 #[test]
 fn a_configuration_that_the_system_will_not_place_refuses_the_repository_by_the_file_s_name() {
     let long = of_one_file("configuration-long");
     let own = long.path().join(".git");
-    let name = "n".repeat(300);
-    std::fs::remove_file(own.join("config")).expect("the file is removed");
-    symlink(&name, own.join("config")).expect("the link is made");
-    let too_long = std::fs::symlink_metadata(own.join(&name)).map(|_| ());
+    std::fs::create_dir(own.join("far")).expect("the folder is made");
+    let reached = past_the_limit(&own.join("far"), &own.join("config")).expect("the file is moved");
+    let way = reached
+        .strip_prefix(&own)
+        .expect("the file stands in its own folder");
+    symlink(way, own.join("config")).expect("the link is made");
+    let too_long = std::fs::metadata(own.join(spelled(way))).map(|_| ());
     let closed = of_one_file("configuration-closed");
     let vault = closed.path().join(".git/vault");
     std::fs::create_dir(&vault).expect("the folder is made");
@@ -250,10 +256,49 @@ fn a_configuration_that_the_system_will_not_place_refuses_the_repository_by_the_
         )
     };
 
-    let name_too_long = too_long.expect_err("the system reads no name that long");
+    let path_too_long = too_long.expect_err("the system reads no path that long");
     let no_permission = not_entered.expect_err("the test's user cannot enter the folder");
-    assert_eq!(unplaced, refusal("config", &name_too_long.to_string()));
+    assert_eq!(path_too_long.kind(), std::io::ErrorKind::InvalidFilename);
+    assert_eq!(unplaced, refusal("config", &path_too_long.to_string()));
     assert_eq!(behind, refusal("config", &no_permission.to_string()));
+}
+
+/// A configuration that a link names past the system's limit is as none, on every system: the repository opens as one that holds no `config`.
+///
+/// Scenario: the members are three repositories, each of which holds `main.py`, not recorded. The first's `config` is replaced by a link to a name of 300 letters, longer than any system names; the second's by a link to a name of 200 characters U+0085, 400 bytes, longer than a system names that counts a name's bytes, and at which nothing stands on one that counts its characters; the third's is removed. The system is asked what stands at each of the two names, and each working tree is listed.
+///
+/// Expected behavior:
+/// - the system names the name of 300 letters too long, and the name of 400 bytes too long where it counts a name's bytes, and finds nothing there where it counts its characters, as macOS does;
+/// - each lists `main.py`, as the repository that holds no `config` does: the library, which takes a `config` that the system will not give it for an empty one, opens each as one that holds none.
+#[test]
+fn a_configuration_that_a_link_names_past_the_system_s_limit_is_as_none_on_every_system() {
+    let named = [
+        ("configuration-named-letters", "n".repeat(300)),
+        ("configuration-named-bytes", "\u{85}".repeat(200)),
+    ];
+    let none = of_one_file("configuration-removed");
+    std::fs::remove_file(none.path().join(".git/config")).expect("the file is removed");
+    let linked = named.map(|(folder, name)| {
+        let folder = of_one_file(folder);
+        let config = folder.path().join(".git/config");
+        std::fs::remove_file(&config).expect("the file is removed");
+        symlink(&name, &config).expect("the link is made");
+        let told = std::fs::metadata(folder.path().join(".git").join(&name)).map(|_| ());
+        (folder, told.map_err(|error| error.kind()))
+    });
+    let bytes = if cfg!(target_os = "macos") {
+        std::io::ErrorKind::NotFound
+    } else {
+        std::io::ErrorKind::InvalidFilename
+    };
+
+    let listings = linked.each_ref().map(|(folder, _)| listed(folder.path()));
+    let with_none = listed(none.path());
+
+    let told = linked.each_ref().map(|(_, told)| *told);
+    assert_eq!(told, [Err(std::io::ErrorKind::InvalidFilename), Err(bytes)]);
+    assert_eq!(with_none, Ok(these(["main.py"])));
+    assert_eq!(listings, [with_none.clone(), with_none]);
 }
 
 /// A configuration inside the repository that cannot be read refuses the repository by the file's name, and gives no listing in silence.

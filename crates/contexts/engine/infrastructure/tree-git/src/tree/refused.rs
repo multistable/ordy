@@ -6,9 +6,11 @@
 //! the folder that a `.git` file names, or the `HEAD` in either cannot be
 //! read, or where the library cannot open the repository there, as with
 //! `objects` that cannot be read; a `commondir` that cannot be read makes
-//! no repository, where git refuses. A name longer than the system names,
-//! of the folder, of a `.git` or of what a link or a `.git` file names,
-//! names nothing, as where nothing stands. The table of
+//! no repository, where git refuses. A path asked of the system that
+//! holds a name longer than any system names, as the folder's or the
+//! folder that a `.git` file names, names nothing, as where nothing
+//! stands; one that the system will not take as a whole, its names within
+//! the limit, is not read, as `failure.rs` says. The table of
 //! `tests/it/dot_git.rs` holds each way, at the folder and beneath it, and
 //! `tests/it/repository.rs` the folder and the file that cannot be read,
 //! and the folder past the limit.
@@ -51,7 +53,7 @@ pub(super) fn refused(folder: &Path, named: &str, error: &gix::Error) -> TreeErr
     let named = named.to_owned();
     let metadata = match std::fs::metadata(folder) {
         Ok(metadata) => metadata,
-        Err(error) if absent(&error) => return TreeError::NoSuchFolder { folder: named },
+        Err(error) if absent(&error, folder) => return TreeError::NoSuchFolder { folder: named },
         Err(error) => return unreadable(&format!("The folder `{named}`"), &error),
     };
     if !metadata.is_dir() {
@@ -59,7 +61,10 @@ pub(super) fn refused(folder: &Path, named: &str, error: &gix::Error) -> TreeErr
     }
     match dot_git(folder, &named) {
         DotGit::Closed(refusal) => refusal,
-        DotGit::NoRepository => above(folder, named),
+        DotGit::NoRepository => {
+            let whole = std::path::absolute(folder).unwrap_or_else(|_| folder.to_path_buf());
+            above(&whole, named)
+        }
         DotGit::Repository => {
             let why = other_format(folder).map_or_else(
                 || in_no_words_of_a_file(error, UNOPENED),
@@ -108,16 +113,17 @@ fn dot_git(place: &Path, said_as: &str) -> DotGit {
                 Ok(named) => named,
                 Err(_) => return DotGit::NoRepository,
             },
-            Err(error) if absent(&error) => return DotGit::NoRepository,
+            Err(error) if absent(&error, &dot_git) => return DotGit::NoRepository,
             Err(error) => return closed("repository", &error),
         },
-        Err(error) if absent(&error) => return DotGit::NoRepository,
+        Err(error) if absent(&error, &dot_git) => return DotGit::NoRepository,
         Err(error) => return closed("folder", &error),
     };
-    match std::fs::File::open(own.join("HEAD")) {
+    let head = own.join("HEAD");
+    match std::fs::File::open(&head) {
         Ok(_) if is_git(&dot_git).is_ok() => DotGit::Repository,
         Ok(_) => DotGit::NoRepository,
-        Err(error) if absent(&error) => DotGit::NoRepository,
+        Err(error) if absent(&error, &head) => DotGit::NoRepository,
         Err(error) => closed("repository", &error),
     }
 }
@@ -130,8 +136,10 @@ fn dot_git(place: &Path, said_as: &str) -> DotGit {
 /// where only a `gitdir` states it, as [`of_a_linked_tree`] says; or
 /// it is, or lies inside, a repository that has no working tree; or
 /// neither it nor a folder above it is a repository. The search goes up
-/// folder by folder on the folder's own disk, reads no variable of the
-/// process, and opens nothing that it finds.
+/// folder by folder on the folder's own disk, from `folder` written from
+/// the system's root, since the folders above one that was given from
+/// where the process stands are above that place too; it reads no
+/// variable of the process, and opens nothing that it finds.
 fn above(folder: &Path, named: String) -> TreeError {
     for place in folder.ancestors().skip(1) {
         match dot_git(place, &written(place)) {

@@ -26,8 +26,9 @@
 //! way is no folder, or a name on it is longer than the system names.
 //! **Outside**: a `..` would go above the start, or the way, or a link on
 //! it, is written from the system's root, whatever stands where that
-//! leads. Where the system will not say what stands at a step, that is
-//! the answer, and a caller refuses.
+//! leads. Where the system will not say what stands at a step, as where
+//! the way's path is longer as a whole than the system reads, its names
+//! within the limit, that is the answer, and a caller refuses.
 //!
 //! So an answer is a function of the repository alone. Nothing is asked
 //! about anything outside it: a path written from the system's root means
@@ -137,7 +138,7 @@ pub(super) fn stood(start: &Path, along: &Path) -> std::io::Result<Stood> {
         let place = at.join(name);
         let told = match std::fs::symlink_metadata(&place) {
             Ok(told) => told,
-            Err(error) if absent(&error) => return Ok(Stood::Nowhere),
+            Err(error) if absent(&error, &place) => return Ok(Stood::Nowhere),
             Err(error) => return Err(error),
         };
         if told.is_symlink() {
