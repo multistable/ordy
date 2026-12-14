@@ -2,6 +2,23 @@
 
 Each release of ordy and what it changed on a surface, newest first. `cargo xtask gen` writes this file from the entries under `releases/`, and nobody edits it. [The versioning policy](docs/versioning.md) says what a version promises.
 
+## 0.1.0-alpha.4 - 2026-12-14
+
+An alpha: it promises nothing beyond what its reference pages state, and every surface is in preview.
+
+### Added
+
+- A codebase declares rules of its own in an `ordy.toml` at its top, or in `[tool.ordy]` of its `pyproject.toml`: each `[[forbid]]` says what a set of files may not load, or with `direct = true` may not name, and each `[[acyclic]]` that the files of a set load each other in no cycle. `ordy check` judges them beside the default rules, which stay held unless `decline` names them; a rule refuses a new certain breach unless it says `mode = "report"`, and a new possible one too where it says `possible = "hold"`. A finding of a declared rule says where the rule is declared, with the rule's own `why` and `fix`, and of a forbid's new breaches the check names one for each import that the change adds on their chains and counts the rest; what of a rule matches nothing is told in the record's `declarations`, with the pattern in `name`, and makes the check exit 4. The rules and the `[impact]` policy share one file and one closed set of keys, every key closed before any value is read: the first key that no table holds, of the top, of a rule or of `impact`, is refused `unknown_key` with its path, as `forbid[2].form`, its line and the nearest known key, and any other fault `invalid_configuration`, with its line where it has one. The tree of the leaves says so of `ordy check`. [`ordy describe`, `ordy check`, `ordy impact`, `ordy profile`, `record.v0`, `registry.v1`]
+
+### Changed
+
+- A set of `ordy why`, `ordy reach` or `ordy dependents` is now judged by each of its names, a path, a glob, a unit or `ext:` and a package, and no longer as a whole: a set that names nothing by its operators alone, as `importers(a.py)` where nothing imports `a.py`, is answered as empty, where it was refused, so that an `--only` keeps nothing, an `--exclude` drops nothing and a set to avoid avoids nothing; and a set one of whose names names nothing is now refused `names_nothing` even where its other names name files, as `--only 'pkg/c.py union pkg/nope.py'`, which was answered before, a change to these commands in preview: `details.selector` holds the set as before, the new key `details.name` the name, and the next actions ask the same question with that name replaced wherever the set writes it by each nearest name, each set offered only where none of its names names nothing. [`registry.v1`, `ordy why`, `ordy reach`, `ordy dependents`]
+
+### Fixed
+
+- Where the change does not move the policy, `ordy impact --test` that names a test of the head that the policy's `suite` leaves out is refused with the new reason `outside_suite`, naming the test and the suite, where it answered that the change owes no test; its next actions, and those of `names_nothing`, offer the tests of the suite nearest to the path asked about, where the line names no folder, `--base`, `--at` or `--recording`. [`registry.v1`, `ordy impact`]
+- A refusal's line now holds at most 4,096 bytes as it is written, a `\u` escape counted as six bytes, whatever its texts hold, where texts of many escapes, a group that `[impact]`'s `decline` names, or long paths of an unread change could pass it. Where it would hold more, the texts of `args` are cut further; then each text of the details that the caller, the tree or the system gave, each path of `unread_change` among them, now cut at 128 characters, each text that a detail's words quote, and the words of `command` where they name no command, as in `unknown_command`; then `unread_change` names fewer files, the new key `details.truncated` saying whether it names fewer than `count`; then the next actions, each whole, from the last. The program's own words stay whole. [`registry.v1`, `ordy check`, `ordy impact`, `ordy why`]
+
 ## 0.1.0-alpha.3 - 2026-12-13
 
 An alpha: it promises nothing beyond what its reference pages state, and every surface is in preview.
