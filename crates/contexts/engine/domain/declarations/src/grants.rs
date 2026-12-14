@@ -48,6 +48,7 @@ pub fn weighed<R: Role>(
     let read = |selector: &Selector, followed| selector.set(graph, signs(followed), None).ok();
     let mut universes: Vec<(&Universe, Set<R>)> = Vec::new();
     let mut constraints: Vec<Constraint<R>> = Vec::new();
+    let mut judged: BTreeMap<&str, Set<R>> = BTreeMap::new();
     for declared in rules {
         let universe = &declared.rule.universe;
         let within = if let Some((_, files)) = universes.iter().find(|(held, _)| *held == universe)
@@ -59,6 +60,7 @@ pub fn weighed<R: Role>(
             files
         };
         constraints.extend(constraint(graph, declared, &read, &within));
+        judged.insert(&declared.rule.id, within);
     }
     let mut by_entry: BTreeMap<(u32, &Grants), Vec<&Granted>> = BTreeMap::new();
     for grant in grants {
@@ -68,25 +70,33 @@ pub fn weighed<R: Role>(
             .push(grant);
     }
     let mut found = Vec::new();
+    let at = |grant: &Granted, says| Found {
+        place: grant.place.clone(),
+        code: grant.rule.clone(),
+        says,
+        why: None,
+        fix: None,
+    };
     for ((_, entry), granted) in by_entry {
-        let Some(first) = granted.first() else {
-            continue;
-        };
-        let at = |says| Found {
-            place: first.place.clone(),
-            code: first.code.clone(),
-            says,
-        };
-        if let Grants::PublishesTo(path) = entry
+        if matches!(entry, Grants::PublishesTo(_))
             && !granted.iter().any(|grant| used(graph, grant, &every))
         {
-            found.push(at(Says::Unused(path.clone())));
+            found.extend(
+                granted
+                    .iter()
+                    .map(|grant| at(grant, Says::Unused(grant.echoed.clone()))),
+            );
         }
-        if let Some(by) = overridden(graph, &granted, &constraints, &read, &every) {
-            found.push(at(Says::Overridden {
-                grant: entry.clone(),
-                by,
-            }));
+        let weighing = (constraints.as_slice(), &judged);
+        for (grant, by) in overridden(graph, &granted, weighing, &read, &every) {
+            found.push(at(
+                grant,
+                Says::Overridden {
+                    grant: entry.clone(),
+                    echoed: grant.echoed.clone(),
+                    by,
+                },
+            ));
         }
     }
     found
@@ -132,10 +142,7 @@ fn constraint<'f, R: Role>(
 /// its `to`, by an edge of an import statement up to `mentioned`, possible
 /// or certain.
 fn used<R: Role>(graph: &Graph<'_, R>, grant: &Granted, every: &Followed) -> bool {
-    let text = format!("({}) intersect imports({})", grant.to, grant.from);
-    let Ok(named) = Selector::read(&text, "") else {
-        return false;
-    };
+    let named = grant.to.clone().and(grant.from.clone().imports());
     let strict = Signs {
         positive: Certainty::Possible,
         negative: Certainty::Certain,
@@ -146,24 +153,31 @@ fn used<R: Role>(graph: &Graph<'_, R>, grant: &Granted, every: &Followed) -> boo
         .is_ok_and(|set| set.files(graph).next().is_some())
 }
 
-/// Returns the id of the rule that overrides `granted`, the grants of one
-/// entry, one for each unit: where each that takes a pair out of its rule
-/// takes only pairs that one rule of `constraints` other than its own
-/// forbids, and one does, the rule of the first; none otherwise.
-fn overridden<'f, R: Role>(
+/// Returns each grant of `granted`, the grants of one entry, one for each
+/// unit, that takes a pair out of its rule, with the id of the rule that
+/// overrides it, where each such grant takes only pairs that one rule of
+/// the constraints, other than its own, forbids: its sides read within the
+/// files that its own rule judges, `judged` by the rules' ids. None where
+/// one such grant is not so overridden, or none takes a pair (13.13 of
+/// `docs/spec/rules.md`).
+fn overridden<'g, 'f, R: Role>(
     graph: &Graph<'_, R>,
-    granted: &[&Granted],
-    constraints: &[Constraint<R>],
+    granted: &[&'g Granted],
+    (constraints, judged): (&[Constraint<R>], &BTreeMap<&str, Set<R>>),
     read: &impl Fn(&Selector, &'f Followed) -> Option<Set<R>>,
     every: &'f Followed,
-) -> Option<String> {
-    let mut by = None;
+) -> Vec<(&'g Granted, String)> {
+    let mut by = Vec::new();
     for grant in granted {
         let (Some(from), Some(to)) = (read(&grant.from, every), read(&grant.to, every)) else {
-            return None;
+            return Vec::new();
         };
-        let from: Vec<FileId<R>> = from.files(graph).collect();
-        let to: Vec<FileId<R>> = to.files(graph).collect();
+        let within = |set: Set<R>| match judged.get(grant.rule.as_str()) {
+            Some(files) => set.into_files(graph).intersection(files.clone(), graph),
+            None => set,
+        };
+        let from: Vec<FileId<R>> = within(from).files(graph).collect();
+        let to: Vec<FileId<R>> = within(to).files(graph).collect();
         if from.is_empty() || to.is_empty() {
             continue;
         }
@@ -181,8 +195,11 @@ fn overridden<'f, R: Role>(
                     .granted
                     .iter()
                     .all(|(path, by)| !meets(by, &from) || !meets(path, &to))
-        })?;
-        by.get_or_insert_with(|| covering.id.clone());
+        });
+        match covering {
+            Some(covering) => by.push((*grant, covering.id.clone())),
+            None => return Vec::new(),
+        }
     }
     by
 }

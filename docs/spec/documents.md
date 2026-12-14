@@ -85,7 +85,7 @@ A `[[units]]`:
 | `reads` | a set, or an array of them, each read from the unit's folder: what the unit may name outside it (13.4 of [`rules.md`](rules.md)) | nothing outside it |
 | `publishes` | a set, or an array of sets and of tables of `path` and `to`, each read from the unit's folder: what of the unit outsiders may name, and, of a table, what of it, `path`, the units or folders of `to` alone may name (13.5, 13.12 of [`rules.md`](rules.md)) | nothing of it |
 | `open` | `true` or `false`: whether the unit has no rule of what it reads and publishes | `false` |
-| `exhaustive` | `true`, `false`, or a table whose `except` holds paths inside the unit that need no layer (13.9 of [`rules.md`](rules.md)) | `false` |
+| `exhaustive` | `true`, `false`, or a table whose `except` holds the children of the unit that need no layer, each spelled as a layer is, a module with no `.py` (13.9 of [`rules.md`](rules.md)) | `false` |
 | `mode`, `possible` | as a rule's: what the unit's rules do with a new breach | `hold`, `report` |
 | `why`, `fix` | a table of `reads`, `publishes`, `layers`, `levels` and `exhaustive`, each a text: the words of the rules, and of the findings, of that kind | none |
 

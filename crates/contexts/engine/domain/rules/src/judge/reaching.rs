@@ -312,9 +312,13 @@ impl<R: Role> Judged<'_, '_, R> {
     }
 
     /// Returns the breaches of the acyclic rule `id`, whose members are
-    /// `members` and their own columns from `first` on: each pair of two
-    /// members whose columns each reaches, proved by the chain there and
-    /// the chain back.
+    /// `members`, the closure's columns from `first` standing for them: each
+    /// pair that reach each other, proved by the chain there and the chain
+    /// back, the shortest of each and of those the first (3.6 of
+    /// `docs/spec/graph.md`). One search from each member that has a pair
+    /// finds its chains to every member that it pairs with, whatever their
+    /// count, so that the work grows with the members in a cycle and not
+    /// with their pairs.
     fn acyclic(&self, id: &str, members: &[Held<R>], first: usize) -> Found<R> {
         let reached: Vec<BTreeSet<usize>> = members
             .iter()
@@ -327,46 +331,98 @@ impl<R: Role> Judged<'_, '_, R> {
                     .collect()
             })
             .collect();
+        let partners: Vec<Vec<usize>> = reached
+            .iter()
+            .enumerate()
+            .map(|(at, there)| {
+                let back = |other: &&usize| {
+                    **other != at && reached.get(**other).is_some_and(|set| set.contains(&at))
+                };
+                there.iter().filter(back).copied().collect()
+            })
+            .collect();
+        let mut owner: BTreeMap<FileId<R>, usize> = BTreeMap::new();
+        for (at, held) in members.iter().enumerate() {
+            owner.extend(held.files.iter().map(|file| (*file, at)));
+        }
+        let chains: Vec<BTreeMap<usize, Witness<R>>> = members
+            .iter()
+            .zip(&partners)
+            .map(|(held, partners)| self.chains_to(held, partners, members, &owner))
+            .collect();
         let mut found = Found::new();
         for (at, held) in members.iter().enumerate() {
-            let there_reached = reached.get(at);
-            for (other, back_held) in members.iter().enumerate().skip(at + 1) {
-                let both = there_reached.is_some_and(|set| set.contains(&other))
-                    && reached.get(other).is_some_and(|set| set.contains(&at));
-                if !both {
+            let later = partners
+                .get(at)
+                .into_iter()
+                .flatten()
+                .filter(|other| **other > at);
+            for other in later {
+                let there = chains.get(at).and_then(|chains| chains.get(other));
+                let back = chains.get(*other).and_then(|chains| chains.get(&at));
+                let (Some(there), Some(back), Some(back_held)) = (there, back, members.get(*other))
+                else {
                     continue;
-                }
-                let there = self.chain(held, back_held);
-                let back = self.chain(back_held, held);
-                if let (Some(there), Some(back)) = (there, back) {
-                    let identity = Identity::Acyclic {
-                        rule: id.to_owned(),
-                        first: held.member.clone(),
-                        second: back_held.member.clone(),
-                    };
-                    found.insert(identity, Proof::Cycle { there, back });
-                }
+                };
+                let identity = Identity::Acyclic {
+                    rule: id.to_owned(),
+                    first: held.member.clone(),
+                    second: back_held.member.clone(),
+                };
+                let proof = Proof::Cycle {
+                    there: there.clone(),
+                    back: back.clone(),
+                };
+                found.insert(identity, proof);
             }
         }
         found
     }
 
-    /// Returns the chain from the files of `from` to those of `to` on the
-    /// view: the shortest, and of the shortest the first (3.6 of
-    /// `docs/spec/graph.md`), the first of the chains to each of `to`'s
-    /// files.
-    fn chain(&self, from: &Held<R>, to: &Held<R>) -> Option<Witness<R>> {
-        let chains = self
-            .view
-            .chains(&own(from), &own(to), &Set::of_files([], []));
-        chains.into_iter().min_by(|one, other| {
-            let route = |chain: &Witness<R>| -> Vec<Node<R>> {
-                std::iter::once(chain.start)
-                    .chain(chain.hops.iter().filter_map(graph::Hop::to))
-                    .collect()
+    /// Returns the chain from the files of `from` to those of each member
+    /// of `members` placed at `partners`, by one search on the view: of
+    /// the chains to a member's files, the shortest, and of the shortest
+    /// the first; `owner` gives each member's file its place.
+    fn chains_to(
+        &self,
+        from: &Held<R>,
+        partners: &[usize],
+        members: &[Held<R>],
+        owner: &BTreeMap<FileId<R>, usize>,
+    ) -> BTreeMap<usize, Witness<R>> {
+        let mut chains: BTreeMap<usize, Witness<R>> = BTreeMap::new();
+        if partners.is_empty() {
+            return chains;
+        }
+        let targets = partners
+            .iter()
+            .filter_map(|partner| members.get(*partner))
+            .flat_map(|held| held.files.iter().copied());
+        let route = |chain: &Witness<R>| -> Vec<Node<R>> {
+            std::iter::once(chain.start)
+                .chain(chain.hops.iter().filter_map(graph::Hop::to))
+                .collect()
+        };
+        let found = self.view.chains(
+            &own(from),
+            &Set::of_files(targets, []),
+            &Set::of_files([], []),
+        );
+        for chain in found {
+            let Node::File(end) = chain.end() else {
+                continue;
             };
-            (one.hops.len(), route(one)).cmp(&(other.hops.len(), route(other)))
-        })
+            let Some(partner) = owner.get(&end).copied() else {
+                continue;
+            };
+            let shorter = chains.get(&partner).is_none_or(|held| {
+                (chain.hops.len(), route(&chain)) < (held.hops.len(), route(held))
+            });
+            if shorter {
+                chains.insert(partner, chain);
+            }
+        }
+        chains
     }
 }
 

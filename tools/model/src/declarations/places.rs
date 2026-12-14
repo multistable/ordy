@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::selector::{self, Selector, is_named};
+use crate::selector::{self, Selector, is_named, path_names};
 
 use super::resolve::{Found, Says, Unit};
 use super::units::Units;
@@ -69,24 +69,161 @@ fn name(pattern: Option<&str>, captures: &[String], path: &str) -> String {
     }
 }
 
-/// Returns whether `set` may name a file of the head: a path or a glob
-/// that stands for a file's path, or a folder's or a module's, and any
-/// other set.
-pub(super) fn names_any(
-    set: &Selector,
-    places: &BTreeMap<String, Vec<String>>,
-    paths: &[String],
-) -> bool {
-    let Selector::Paths(globs) = set else {
-        return true;
+/// Returns whether `set`, a text of a `[[units]]` read from a unit's
+/// folder, may name a file of the head whose files are at `paths` and whose
+/// units are named `units`: where an atom at its own sign names one, a path
+/// a file at it or under it, a unit one that is made, and any other atom
+/// may (13.9).
+pub(super) fn names_any(set: &Selector, paths: &[String], units: &BTreeSet<&str>) -> bool {
+    let mut own = Vec::new();
+    atoms(set, Side::Own, &mut own);
+    own.is_empty()
+        || own.into_iter().any(|atom| match atom {
+            Selector::Paths(globs) => globs
+                .iter()
+                .any(|glob| paths.iter().any(|path| path_names(glob, path))),
+            Selector::Unit(name) => units.iter().any(|unit| is_named(name, unit)),
+            Selector::Kind(_)
+            | Selector::External(_)
+            | Selector::Missing(_)
+            | Selector::Union(..)
+            | Selector::Intersection(..)
+            | Selector::Difference(..)
+            | Selector::Reach(..)
+            | Selector::Dependents(..)
+            | Selector::Imports(..)
+            | Selector::Importers(..)
+            | Selector::Units(_)
+            | Selector::Files(_)
+            | Selector::Member
+            | Selector::Siblings => true,
+        })
+}
+
+/// The side of the place where a set stands, against the selector's own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    /// The selector's own sign.
+    Own,
+    /// The other sign, as the operand of an `except` after its first.
+    Other,
+}
+
+impl Side {
+    /// Returns the other side.
+    const fn flipped(self) -> Self {
+        match self {
+            Self::Own => Self::Other,
+            Self::Other => Self::Own,
+        }
+    }
+}
+
+/// Puts into `own` each atom of `set` at its own sign, `side` saying where
+/// `set` stands, and each walk of the graph there.
+fn atoms<'s>(set: &'s Selector, side: Side, own: &mut Vec<&'s Selector>) {
+    let same = side == Side::Own;
+    match set {
+        Selector::Paths(globs) => {
+            if same && !globs.is_empty() {
+                own.push(set);
+            }
+        }
+        Selector::Unit(_)
+        | Selector::Kind(_)
+        | Selector::External(_)
+        | Selector::Missing(_)
+        | Selector::Member
+        | Selector::Siblings => {
+            if same {
+                own.push(set);
+            }
+        }
+        Selector::Union(one, other) | Selector::Intersection(one, other) => {
+            atoms(one, side, own);
+            atoms(other, side, own);
+        }
+        Selector::Difference(one, other) => {
+            atoms(one, side, own);
+            atoms(other, side.flipped(), own);
+        }
+        Selector::Reach(inner, _)
+        | Selector::Dependents(inner, _)
+        | Selector::Imports(inner, _)
+        | Selector::Importers(inner, _) => {
+            if same {
+                own.push(set);
+            }
+            atoms(inner, side, own);
+        }
+        Selector::Units(inner) | Selector::Files(inner) => atoms(inner, side, own),
+    }
+}
+
+/// Returns the match of `units` as a finding names the table where no rule
+/// is its subject: each path of it from the top with `//`, joined by `, `.
+pub(super) fn matched_code(units: &Units) -> String {
+    let paths = units.matched.iter().map(|path| written_path(path));
+    paths.collect::<Vec<_>>().join(", ")
+}
+
+/// Returns `child`, a folder or a module one part below a unit, as a
+/// finding echoes it: from the top with `//`, a module with its file's
+/// ending.
+pub(super) fn echoed_child(child: &str, paths: &[String]) -> String {
+    if paths.iter().any(|path| path_names(child, path)) {
+        return written_path(child);
+    }
+    let ending = [".py", ".pyi"]
+        .into_iter()
+        .find(|ending| paths.contains(&format!("{child}{ending}")));
+    written_path(&format!("{child}{}", ending.unwrap_or_default()))
+}
+
+/// Returns what of `units` names nothing on `head`, whose units are named
+/// `every`, beside the paths of the units of its match, `homes`: a path of
+/// `reads` or `publishes`, or of a `to`, in every unit, and a path of
+/// `exhaustive.except` that names a child of no unit (13.9).
+pub(super) fn unmatched(
+    units: &Units,
+    homes: &[&String],
+    head: &Head<'_>,
+    every: &BTreeSet<&str>,
+) -> Vec<Found> {
+    let mut found = Vec::new();
+    if homes.is_empty() {
+        return found;
+    }
+    let nothing = |text: &str| Found {
+        line: units.line,
+        code: matched_code(units),
+        says: Says::MatchesNothing(echoed(text, &units.matched)),
     };
-    let [glob] = globs.as_slice() else {
-        return true;
-    };
-    paths
-        .iter()
-        .chain(places.keys())
-        .any(|path| is_named(glob, path))
+    let to = units.publishes_to.iter();
+    let to = to.flat_map(|(path, to)| std::iter::once(path).chain(to));
+    for text in units.reads.iter().chain(&units.publishes).chain(to) {
+        let any = homes.iter().any(|home| {
+            selector::read(text, home).is_ok_and(|set| names_any(&set, head.paths, every))
+        });
+        if !any {
+            found.push(nothing(text));
+        }
+    }
+    let mut children: BTreeSet<&str> = BTreeSet::new();
+    for home in homes {
+        let prefix = format!("{home}/");
+        let below = head
+            .places
+            .keys()
+            .filter_map(|path| path.strip_prefix(&prefix));
+        children.extend(below.filter(|rest| !rest.contains('/')));
+    }
+    for text in units.exhaustive.iter().flatten() {
+        if !children.contains(text.trim_matches('/')) {
+            found.push(nothing(text));
+        }
+    }
+    found
 }
 
 /// The head that units are made on: its folders and modules, and its
@@ -109,9 +246,9 @@ pub(super) fn matched(
     head: &Head<'_>,
     found: &mut BTreeSet<Found>,
 ) -> Vec<(Unit, Option<usize>)> {
-    let nothing = |code: &str, pattern: String| Found {
+    let nothing = |pattern: String| Found {
         line: units.line,
-        code: code.to_owned(),
+        code: matched_code(units),
         says: Says::MatchesNothing(pattern),
     };
     let mut paths: BTreeMap<&String, Vec<String>> = BTreeMap::new();
@@ -128,10 +265,7 @@ pub(super) fn matched(
             })
             .collect();
         if named.is_empty() {
-            found.insert(nothing(
-                units.name.as_deref().unwrap_or(glob),
-                written_path(glob),
-            ));
+            found.insert(nothing(written_path(glob)));
         }
         for path in named {
             paths.entry(path).or_insert_with(|| captures(glob, path));
@@ -164,26 +298,14 @@ pub(super) fn matched(
         let path = (*path).clone();
         made.push((Unit { name, path, files }, Some(at)));
     }
-    let code = units.matched.join(", ");
     if !paths.is_empty() {
-        let to = units.publishes_to.iter();
-        let to = to.flat_map(|(path, to)| std::iter::once(path).chain(to));
-        for text in units.reads.iter().chain(&units.publishes).chain(to) {
-            let any = paths.keys().any(|path| {
-                selector::read(text, path)
-                    .is_ok_and(|set| names_any(&set, &head.places, head.paths))
-            });
-            if !any {
-                found.insert(nothing(&code, echoed(text, &units.matched)));
-            }
-        }
         for layer in layers.iter().filter(|layer| !present.contains(*layer)) {
-            found.insert(nothing(&code, echoed(layer, &units.matched)));
+            found.insert(nothing(echoed(layer, &units.matched)));
         }
     }
     for member in units.levels.iter().flat_map(|level| &level.members) {
         if !names.contains(member) {
-            found.insert(nothing(member, written_unit(member)));
+            found.insert(nothing(written_unit(member)));
         }
     }
     made
@@ -206,7 +328,7 @@ pub(super) fn written_unit(name: &str) -> String {
 /// the top, read from each path, each part with a `*` standing for one part
 /// of its own; the forms that the paths give, each once, joined by `, `
 /// (2.4 of `docs/spec/record.md`).
-fn echoed(text: &str, homes: &[String]) -> String {
+pub(super) fn echoed(text: &str, homes: &[String]) -> String {
     let stand = |at: usize| format!("\u{e000}{at}\u{e000}");
     let mut echoes: Vec<String> = Vec::new();
     for home in homes {

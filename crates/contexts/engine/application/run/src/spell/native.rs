@@ -181,30 +181,26 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
         Wrong::NoUnit(pattern) => (
             MATCHES_NOTHING,
             Some(pattern.clone()),
-            format!(
-                "`{pattern}`, declared of `{code}`, names no folder or module of the codebase."
-            ),
-            "Name folders or modules that exist, or take the pattern out of the declaration.",
+            format!("`{pattern}`, declared of `{code}`, names nothing of the codebase."),
+            "Name folders, files or units that exist, a module by its file, or take the pattern out of the declaration.",
         ),
-        Wrong::NotExhaustive(child) => (
+        Wrong::NotExhaustive { child, .. } => (
             NOT_EXHAUSTIVE,
             Some(child.clone()),
-            format!(
-                "The unit `{code}` is exhaustive, and `{child}` is in it on no layer or level."
-            ),
+            format!("`{child}`, declared exhaustive by `{code}`, is on no layer or level."),
             "Put it on a layer or a level, or name it in the unit's `exhaustive.except`.",
         ),
-        Wrong::SameName => (
+        Wrong::SameName(unit) => (
             SAME_NAME,
-            Some(format!("unit:{code}")),
+            Some(unit.clone()),
             format!(
-                "Two units have the name `{code}`, so their rules name no one unit and are not judged."
+                "Two units have the name `{unit}`, of `{code}`, so their rules name no one unit and are not judged."
             ),
             "Give each unit a name of its own, with the `name` of its `[[units]]`.",
         ),
         Wrong::UnitsNest(outer, inner) => (
             UNITS_NEST,
-            Some(format!("unit:{inner}")),
+            Some(Selector::written_unit(inner)),
             format!(
                 "The rule `{code}` judges units, and `{outer}` holds `{inner}`, so the rule is not judged."
             ),
@@ -214,7 +210,7 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
             UNUSED,
             Some(path.clone()),
             format!(
-                "`publishes` gives `{path}`, declared of `{code}`, to a `to` of which no file names it."
+                "`publishes` gives `{path}`, of the rule `{code}`, to a `to` of which no file names it."
             ),
             "Take the entry out, or name in its `to` the units or folders whose files name its path.",
         ),
@@ -222,10 +218,25 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
             OVERRIDDEN,
             Some(text.clone()),
             format!(
-                "The `{key}` entry `{text}`, declared of `{code}`, grants only what the rule `{by}` forbids, which wins."
+                "The `{key}` entry `{text}` of the rule `{code}` grants only what the rule `{by}` forbids, which wins."
             ),
             "Take the entry out, or change the rule that forbids what it grants.",
         ),
+    };
+    let (message, fix) = match &found.what {
+        Wrong::NotExhaustive {
+            why, fix: declared, ..
+        } => (
+            why.as_ref()
+                .map_or_else(|| message.clone(), |why| format!("{message} {why}")),
+            declared.clone().unwrap_or_else(|| fix.to_owned()),
+        ),
+        Wrong::Unmatched(_)
+        | Wrong::NoUnit(_)
+        | Wrong::SameName(_)
+        | Wrong::UnitsNest(..)
+        | Wrong::Unused(_)
+        | Wrong::Overridden(..) => (message, fix.to_owned()),
     };
     DeclarationFinding {
         code: code.clone(),
@@ -233,7 +244,7 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
         name,
         declared: place(&found.place),
         message,
-        fix: fix.to_owned(),
+        fix,
         refuses: found.what.refuses(),
     }
 }

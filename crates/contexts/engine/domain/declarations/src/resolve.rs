@@ -7,7 +7,9 @@ use graph::{Followed, Point, Selector};
 use rules::{Declaration, Forbids, Form, Grain, Place, Rule, Subject, Universe};
 
 use crate::closure::closure;
-use crate::places::{Unmatched, candidates, children, matched, names_any, units_of_match};
+use crate::places::{
+    Unmatched, candidates, children, echoed_child, matched, matched_code, names_any, units_of_match,
+};
 use crate::read::Declarations;
 use crate::units::{Level, Units};
 
@@ -27,38 +29,61 @@ pub struct Unit {
 /// `docs/spec/rules.md`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Says {
-    /// A match, a layer or a level names nothing on the head: the pattern,
-    /// in its canonical form.
+    /// A match, a layer, a level, or a path of `reads`, `publishes`, a `to`
+    /// or `exhaustive.except`, names nothing on the head: the pattern, in
+    /// its canonical form.
     MatchesNothing(String),
     /// A child of an exhaustive unit that is no layer and holds none, or a
-    /// unit of an exhaustive match on no level: its path, or `unit:` and its
-    /// name.
+    /// unit of an exhaustive match on no level: its path, from the top with
+    /// `//`, or `unit:` and its name.
     NotExhaustive(String),
-    /// Two units of one name.
-    SameName,
+    /// Two units of one name: the unit, as `unit:` and its name.
+    SameName(String),
     /// An entry of `publishes` with a `to` through which no file names
-    /// another: its path, as written.
+    /// another: its path, in its canonical form.
     Unused(String),
-    /// A grant whose every pair another rule forbids: the entry, and that
-    /// rule's id.
+    /// A grant whose every pair another rule forbids, in this unit: the
+    /// entry, its text in its canonical form, and that rule's id.
     Overridden {
-        /// The entry.
+        /// The entry, as written.
         grant: Grants,
+        /// Its text in its canonical form, read from the match.
+        echoed: String,
         /// The id of the rule that forbids its pairs.
         by: String,
     },
 }
 
-/// A finding of the declarations about units: what it is about, by a
-/// unit's name, what it says, and where it is declared.
+/// A finding of the declarations about units: what it is about, what it
+/// says, where it is declared, and the words that its declaration gives it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Found {
     /// Where it is declared.
     pub place: Place,
-    /// The unit, by its name; or the match, by its path.
+    /// The id of the rule that is its subject; or, where no rule is, the
+    /// table's match, each path from the top with `//` (6.9 of
+    /// `docs/spec/record.md`).
     pub code: String,
     /// What it says.
     pub says: Says,
+    /// Why it matters, where the declaration says it.
+    pub why: Option<String>,
+    /// What to do, where the declaration says it.
+    pub fix: Option<String>,
+}
+
+impl Found {
+    /// Returns the finding of `units` that says `says`, of no rule: its
+    /// code is the table's match, and it has no words of its own.
+    pub(crate) fn of(units: &Units, says: Says) -> Self {
+        Self {
+            place: units.place.clone(),
+            code: matched_code(units),
+            says,
+            why: None,
+            fix: None,
+        }
+    }
 }
 
 /// An entry of a `[[units]]` that grants, as written: of its `reads`, of
@@ -81,8 +106,9 @@ pub enum Grants {
 pub struct Granted {
     /// Where the `[[units]]` is declared.
     pub place: Place,
-    /// The match, as a finding of its declaration names it.
-    pub code: String,
+    /// The entry's text in its canonical form, read from the match, as a
+    /// finding echoes it.
+    pub echoed: String,
     /// The entry.
     pub entry: Grants,
     /// The unit, by its name.
@@ -93,6 +119,16 @@ pub struct Granted {
     pub from: Selector,
     /// The files that they may name.
     pub to: Selector,
+}
+
+impl Grants {
+    /// Returns the entry's text, as written.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        match self {
+            Self::Reads(text) | Self::Publishes(text) | Self::PublishesTo(text) => text,
+        }
+    }
 }
 
 /// What declarations make on a head.
@@ -121,18 +157,11 @@ const SAME_NAME: &str = "Two units have this rule's unit's name, so the rule nam
 #[must_use]
 pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
     let places = candidates(paths);
+    let mut sorted = paths.to_vec();
+    sorted.sort_unstable();
     let mut made: Vec<(Unit, usize)> = Vec::new();
     let mut found: Vec<Found> = Vec::new();
-    for (at, units) in declarations.units.iter().enumerate() {
-        let matched = matched(units, &places, &mut found);
-        let (names, held) = units_of_match(units, (at, &matched), &places, &mut made);
-        let unmatched = Unmatched {
-            matched: &matched,
-            names: &names,
-            held: &held,
-        };
-        found.extend(unmatched.found(units, &places, paths));
-    }
+    let tables = tables(declarations, &places, (&mut made, &mut found));
     let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
     for (unit, _) in &made {
         *counted.entry(&unit.name).or_default() += 1;
@@ -143,6 +172,15 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
         .map(|(name, _)| name.to_owned())
         .collect();
     let every: BTreeSet<&str> = made.iter().map(|(unit, _)| unit.name.as_str()).collect();
+    for (units, matched, names, held, children) in &tables {
+        let unmatched = Unmatched {
+            matched,
+            names,
+            held,
+            children,
+        };
+        found.extend(unmatched.found(units, &sorted, &every));
+    }
     let mut by_declaration: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
     for (unit, at) in &made {
         by_declaration.entry(*at).or_default().insert(&unit.name);
@@ -156,17 +194,14 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
         let mut layered = layers.map(|layer| format!("{}/{layer}", unit.name));
         let tangled = twice.contains(&unit.name) || layered.any(|name| twice.contains(&name));
         if twice.contains(&unit.name) {
-            found.push(Found {
-                place: units.place.clone(),
-                code: unit.name.clone(),
-                says: Says::SameName,
-            });
+            let unit = Selector::written_unit(&unit.name);
+            found.push(Found::of(units, Says::SameName(unit)));
         }
         let mine = by_declaration.get(at).cloned().unwrap_or_default();
         let named = (&mine, &every);
         let mut grants = Vec::new();
         let raised = (&mut found, &mut grants);
-        for rule in structural(units, unit, named, (&places, paths), raised) {
+        for rule in structural(units, unit, named, (&places, &sorted), raised) {
             if tangled {
                 resolved.refused.push((rule, SAME_NAME.to_owned()));
             } else {
@@ -200,23 +235,60 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
     resolved
 }
 
+/// What one `[[units]]` makes on a head: the paths that its match names,
+/// with their captures, the names of its units, the layers that one of
+/// them holds, and, where it is exhaustive, its units' children by their
+/// last parts.
+type Table<'u> = (
+    &'u Units,
+    Vec<(String, Vec<String>)>,
+    BTreeSet<String>,
+    BTreeSet<&'u String>,
+    BTreeSet<String>,
+);
+
+/// Returns what each `[[units]]` of `declarations` makes on a head whose
+/// folders and modules are `places`, adding to `made` its units and to
+/// `found` each path of a match that names nothing.
+fn tables<'u>(
+    declarations: &'u Declarations,
+    places: &BTreeMap<String, Vec<usize>>,
+    (made, found): (&mut Vec<(Unit, usize)>, &mut Vec<Found>),
+) -> Vec<Table<'u>> {
+    let mut tables = Vec::new();
+    for (at, units) in declarations.units.iter().enumerate() {
+        let paths = matched(units, places, found);
+        let (names, held) = units_of_match(units, (at, &paths), places, made);
+        let children: BTreeSet<String> = if units.exhaustive.is_some() {
+            let children = paths.iter().flat_map(|(path, _)| children(path, places));
+            let last = children.filter_map(|child| child.rsplit('/').next().map(str::to_owned));
+            last.collect()
+        } else {
+            BTreeSet::new()
+        };
+        tables.push((units, paths, names, held, children));
+    }
+    tables
+}
+
 /// Returns the selector that `text` writes, from the folder at `home`.
 pub(crate) fn read(text: &str, home: &str) -> Option<Selector> {
     Selector::read(text, home).ok()
 }
 
-/// Returns the union of the units named `names`; none where there is none.
+/// Returns the union of the units named `names`, each written as it must
+/// be whatever its name holds; none where there is none.
 pub(crate) fn units_of<'n>(names: impl IntoIterator<Item = &'n String>) -> Option<Selector> {
     names
         .into_iter()
-        .filter_map(|name| read(&format!("unit:{name}"), ""))
+        .map(|name| Selector::unit(name))
         .reduce(Selector::or)
 }
 
 /// Returns the files of the unit named `name`: the subject of a
 /// structural rule, judged file by file, as a layers contract is read.
-pub(crate) fn files_of(name: &str) -> Option<Selector> {
-    read(&format!("files(unit:{name})"), "")
+pub(crate) fn files_of(name: &str) -> Selector {
+    Selector::unit(name).files()
 }
 
 /// Returns the structural rules of `unit`, which `units` declares, beside
@@ -251,11 +323,11 @@ fn structural(
         .layers
         .iter()
         .map(|level| {
-            let layers = level.members.iter();
-            let layers = layers.map(|layer| format!("{}/{layer}", unit.name));
-            layers
-                .filter(|layer| every.contains(layer.as_str()))
-                .collect()
+            let held = level
+                .members
+                .iter()
+                .filter(|layer| places.contains_key(&format!("{}/{layer}", unit.path)));
+            held.map(|layer| format!("{}/{layer}", unit.name)).collect()
         })
         .collect();
     let point = units.when_layers.unwrap_or(Point::Loaded);
@@ -275,13 +347,13 @@ fn structural(
         rules.extend(levelled(units, unit, mine, found, &declared));
     }
     if !units.open {
-        let names_any = |selector: &Selector| names_any(selector, places, paths);
+        let names_any = |selector: &Selector| names_any(selector, paths, every);
         let (closed, granted) = closure(units, unit, &names_any, &declared);
         rules.extend(closed);
         grants.extend(granted);
     }
     if let Some(except) = &units.exhaustive {
-        found.extend(not_exhaustive(units, unit, except, places));
+        found.extend(not_exhaustive(units, unit, except, (places, paths)));
     }
     rules
 }
@@ -321,23 +393,32 @@ fn levelled(
         .flatten()
         .any(|member| *member == unit.name);
     if units.exhaustive.is_some() && !on_a_level {
-        found.push(Found {
-            place: units.place.clone(),
-            code: unit.name.clone(),
-            says: Says::NotExhaustive(Selector::written_unit(&unit.name)),
-        });
+        found.push(exhaustive(units, Selector::written_unit(&unit.name)));
     }
     rules
 }
 
-/// Returns the findings of each child of `unit`, an exhaustive unit of
-/// `units`, that is no layer, holds none, and is not in `except` (13.9 of
+/// Returns the finding of `units`, exhaustive, that `child`, a child or a
+/// unit in its canonical form, is in it on no layer or level, with the
+/// words of its `why.exhaustive` and `fix.exhaustive` (13.9 of
 /// `docs/spec/rules.md`).
+fn exhaustive(units: &Units, child: String) -> Found {
+    Found {
+        why: units.why.exhaustive.clone(),
+        fix: units.fix.exhaustive.clone(),
+        ..Found::of(units, Says::NotExhaustive(child))
+    }
+}
+
+/// Returns the findings of each child of `unit`, an exhaustive unit of
+/// `units`, that is no layer, holds none, and is not in `except`, each
+/// echoed from the top as the head's files, `paths` in their order, hold
+/// it (13.9 of `docs/spec/rules.md`).
 fn not_exhaustive(
     units: &Units,
     unit: &Unit,
     except: &[String],
-    places: &BTreeMap<String, Vec<usize>>,
+    (places, paths): (&BTreeMap<String, Vec<usize>>, &[&str]),
 ) -> Vec<Found> {
     let mut found = Vec::new();
     for child in children(&unit.path, places) {
@@ -346,11 +427,7 @@ fn not_exhaustive(
             .any(|layer| layer == last || layer.starts_with(&format!("{last}/")));
         let excepted = except.iter().any(|path| path.trim_matches('/') == last);
         if !layered && !excepted {
-            found.push(Found {
-                place: units.place.clone(),
-                code: unit.name.clone(),
-                says: Says::NotExhaustive(Selector::written_path(&child)),
-            });
+            found.push(exhaustive(units, echoed_child(&child, paths)));
         }
     }
     found
@@ -379,9 +456,7 @@ fn ordered(levels: &[Level], names: &[Vec<String>]) -> Vec<(Form, String)> {
                 continue;
             };
             let others = names.iter().flatten().filter(|other| *other != member);
-            let (Some(subject), avoiding) = (files_of(member), units_of(others)) else {
-                continue;
-            };
+            let (subject, avoiding) = (files_of(member), units_of(others));
             let form = Form::Forbid {
                 subject: Subject {
                     set: subject,

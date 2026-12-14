@@ -124,7 +124,12 @@ fn a_forest_carried_to_a_base_holds_the_files_paired_with_its_own() {
     ];
     let forest = Forest::of(&head, units).unwrap();
 
-    let carried = Forest::carried(&forest, &base, |file| base.file(head.path(file)?));
+    let carried = Forest::carried(
+        &forest,
+        &base,
+        |file| base.file(head.path(file)?),
+        |_| Vec::new(),
+    );
     let base = base.with_units(&carried);
 
     let files_of = |name: &str| {

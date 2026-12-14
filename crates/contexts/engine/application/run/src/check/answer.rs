@@ -142,7 +142,8 @@ pub struct IgnoredPath {
 /// head, which no breach says (1.26 and 13.9 of `docs/spec/rules.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Misdeclared {
-    /// The id of the rule, or the name of the unit, that it is about.
+    /// The id of the rule that is its subject; or, of a `[[units]]` where
+    /// no rule is, the table's match from the top with `//`.
     pub code: String,
     /// Where it is declared.
     pub place: Place,
@@ -156,23 +157,31 @@ pub struct Misdeclared {
 pub enum Wrong {
     /// A pattern of a rule, or the rule, matches nothing.
     Unmatched(Unmatched),
-    /// A match, or a name of a level, that names no unit: the pattern, in
-    /// its canonical form.
+    /// A pattern of a `[[units]]` that names nothing: the pattern, in its
+    /// canonical form.
     NoUnit(String),
-    /// A child of an exhaustive unit that no layer declares, by its path,
-    /// or a unit of an exhaustive match on no level, as `unit:` and its
-    /// name.
-    NotExhaustive(String),
-    /// A name that two units have.
-    SameName,
+    /// A child of an exhaustive unit that no layer declares, by its path
+    /// from the top, or a unit of an exhaustive match on no level, as
+    /// `unit:` and its name; with the words of the declaration's
+    /// `why.exhaustive` and `fix.exhaustive`.
+    NotExhaustive {
+        /// The child, or the unit.
+        child: String,
+        /// Why it matters, where the declaration says it.
+        why: Option<String>,
+        /// What to do, where the declaration says it.
+        fix: Option<String>,
+    },
+    /// A name that two units have: the unit, as `unit:` and its name.
+    SameName(String),
     /// A unit of a rule's subject that holds another of them: the two, the
     /// outer first, by their names.
     UnitsNest(String, String),
     /// An entry of `publishes` with a `to` through which no file names
-    /// another, by its path.
+    /// another, by its path in its canonical form.
     Unused(String),
-    /// A grant whose every pair another rule forbids: its key and its text,
-    /// and that rule's id.
+    /// A grant whose every pair another rule forbids: its key and its text
+    /// in its canonical form, and that rule's id.
     Overridden((&'static str, String), String),
 }
 
@@ -184,8 +193,8 @@ impl Wrong {
         match self {
             Self::Unmatched(_)
             | Self::NoUnit(_)
-            | Self::NotExhaustive(_)
-            | Self::SameName
+            | Self::NotExhaustive { .. }
+            | Self::SameName(_)
             | Self::UnitsNest(..) => true,
             Self::Unused(_) | Self::Overridden(..) => false,
         }

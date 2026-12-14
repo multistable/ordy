@@ -8,7 +8,7 @@ use crate::rules::{Forbids, Form, Grain, Rule, Subject, Universe};
 use crate::selector::Selector;
 
 use super::closure::closure;
-use super::places::{Head, matched, places, written_path, written_unit};
+use super::places::{Head, echoed_child, matched, matched_code, places, unmatched, written_unit};
 use super::read::{Declaration, Declarations};
 use super::units::{Level, Units};
 
@@ -34,7 +34,7 @@ pub enum Says {
     /// no level: its path, or `unit:` and its name.
     NotExhaustive(String),
     /// Two units have one name.
-    SameName,
+    SameName(String),
 }
 
 /// A finding of the declarations about units: its line, what it is about,
@@ -68,8 +68,8 @@ pub enum Grants {
 pub struct Granted {
     /// The line of its `[[units]]`.
     pub line: u32,
-    /// The match, by its paths.
-    pub code: String,
+    /// The entry's text in its canonical form, read from the match.
+    pub echoed: String,
     /// The entry.
     pub entry: Grants,
     /// The unit, by its name.
@@ -80,6 +80,16 @@ pub struct Granted {
     pub from: Selector,
     /// The files that they may name.
     pub to: Selector,
+}
+
+impl Grants {
+    /// Returns the entry's text, as written.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        match self {
+            Self::Reads(text) | Self::Publishes(text) | Self::PublishesTo(text) => text,
+        }
+    }
 }
 
 /// What declarations make on a head.
@@ -158,6 +168,14 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
     }
     let twice = |name: &str| counted.get(name).is_some_and(|count| *count > 1);
     let every: BTreeSet<&str> = made.iter().map(|(unit, _)| unit.name.as_str()).collect();
+    for (at, units) in declarations.units.iter().enumerate() {
+        let homes: Vec<&String> = made
+            .iter()
+            .filter(|(_, of)| *of == Some(at))
+            .map(|(unit, _)| &unit.path)
+            .collect();
+        found.extend(unmatched(units, &homes, &head, &every));
+    }
     let mut resolved = Resolved::default();
     for (unit, at) in &made {
         let Some((at, units)) = at.and_then(|at| Some((at, declarations.units.get(at)?))) else {
@@ -171,8 +189,8 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
         if twice(&unit.name) {
             found.insert(Found {
                 line: units.line,
-                code: unit.name.clone(),
-                says: Says::SameName,
+                code: matched_code(units),
+                says: Says::SameName(written_unit(&unit.name)),
             });
         }
         let mine: BTreeSet<&str> = made
@@ -252,10 +270,12 @@ fn structural(
         .layers
         .iter()
         .map(|level| {
-            let layers = level.members.iter();
-            let layers = layers.map(|layer| format!("{}/{layer}", unit.name));
-            layers
-                .filter(|layer| every.contains(layer.as_str()))
+            let present = level
+                .members
+                .iter()
+                .filter(|layer| head.places.contains_key(&format!("{}/{layer}", unit.path)));
+            present
+                .map(|layer| format!("{}/{layer}", unit.name))
                 .collect()
         })
         .collect();
@@ -275,7 +295,7 @@ fn structural(
         rules.extend(levelled(units, unit, mine, found));
     }
     if !units.open {
-        let (closed, granted) = closure(units, unit, head);
+        let (closed, granted) = closure(units, unit, head, every);
         rules.extend(closed);
         grants.extend(granted);
     }
@@ -320,7 +340,7 @@ fn levelled(
     if units.exhaustive.is_some() && !on_a_level {
         found.insert(Found {
             line: units.line,
-            code: unit.name.clone(),
+            code: matched_code(units),
             says: Says::NotExhaustive(written_unit(&unit.name)),
         });
     }
@@ -349,8 +369,8 @@ fn not_exhaustive(units: &Units, unit: &Unit, except: &[String], head: &Head<'_>
             let excepted = except.iter().any(|path| path.trim_matches('/') == last);
             (!layered && !excepted).then(|| Found {
                 line: units.line,
-                code: unit.name.clone(),
-                says: Says::NotExhaustive(written_path(path)),
+                code: matched_code(units),
+                says: Says::NotExhaustive(echoed_child(path, head.paths)),
             })
         })
         .collect()

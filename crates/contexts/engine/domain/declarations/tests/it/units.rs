@@ -4,6 +4,7 @@
 use ordy_declarations::{Entry, Found, Says, Table, Value, read, resolve};
 use rules::Form;
 
+mod named;
 mod published;
 
 /// Returns the text `text` as a value.
@@ -139,7 +140,7 @@ fn a_match_names_its_units_and_their_layers_and_makes_their_rules() {
 /// Scenario: on the same head, `shop/*` is named `team-*`, exhaustive, with the layers `domain` and `jobs`; a second `[[units]]` matches `shop/util.py`'s module by its path and names it `team-sales`, the name of a unit of the first.
 ///
 /// Expected behavior:
-/// - `team-billing`'s child `shop/billing/extra` and `team-sales`'s module `shop/sales/api` are not exhaustive, `jobs` matches nothing, at the first's line, and `team-sales` has the same name twice, at each's line;
+/// - each finding is about the table, by its match from the top with `//`, since no rule is its subject: `jobs` matches nothing, `team-billing`'s child `//shop/billing/extra` and `team-sales`'s module `//shop/sales/api.py`, by its file, are not exhaustive, and `unit:team-sales` has the same name twice, at each table's line;
 /// - the rules of `team-sales`, its closures (its top layer has none), are refused, and no unit of that name is left.
 #[test]
 fn names_layers_and_exhaustive_units_are_found_wrong_where_they_are() {
@@ -167,19 +168,24 @@ fn names_layers_and_exhaustive_units_are_found_wrong_where_they_are() {
     let found: Vec<(u32, &str, &Says)> = made
         .found
         .iter()
-        .map(|Found { place, code, says }| (place.line, code.as_str(), says))
+        .map(
+            |Found {
+                 place, code, says, ..
+             }| (place.line, code.as_str(), says),
+        )
         .collect();
     let not_exhaustive = Says::NotExhaustive("//shop/billing/extra".to_owned());
     let jobs = Says::MatchesNothing("//shop/*/jobs".to_owned());
-    let api = Says::NotExhaustive("//shop/sales/api".to_owned());
+    let api = Says::NotExhaustive("//shop/sales/api.py".to_owned());
+    let same = Says::SameName("unit:team-sales".to_owned());
     assert_eq!(
         found,
         [
-            (2, "shop/*", &jobs),
-            (2, "team-billing", &not_exhaustive),
-            (2, "team-sales", &api),
-            (2, "team-sales", &Says::SameName),
-            (8, "team-sales", &Says::SameName),
+            (2, "//shop/*", &jobs),
+            (2, "//shop/*", &not_exhaustive),
+            (2, "//shop/*", &api),
+            (2, "//shop/*", &same),
+            (8, "//shop/util", &same),
         ]
     );
     let refused: Vec<&str> = made
@@ -196,7 +202,7 @@ fn names_layers_and_exhaustive_units_are_found_wrong_where_they_are() {
 /// Scenario: on the head of `PATHS`, `shop/*` has the layer `jobs`, reads `../kernel` and `ghost`, and stands on the levels `sales` and `ghost`; a second `[[units]]` matches `nowhere/*`, written from the top with `//`.
 ///
 /// Expected behavior:
-/// - in the order of their places, the level `unit:ghost`, the reads `//shop/*/ghost`, the layer `//shop/*/jobs`, the reads `//shop/kernel`, which climbs above the part that `*` stands for, and the match that names nothing, `//nowhere/*`.
+/// - in the order of their places, then of their patterns: the reads `//shop/*/ghost`, the layer `//shop/*/jobs`, the reads `//shop/kernel`, which climbs above the part that `*` stands for, the level `unit:ghost`, and the match that names nothing, `//nowhere/*`.
 #[test]
 fn what_a_units_finding_echoes_is_written_from_the_top() {
     let shop = table(
@@ -224,18 +230,19 @@ fn what_a_units_finding_echoes_is_written_from_the_top() {
         .iter()
         .filter_map(|found| match &found.says {
             Says::MatchesNothing(pattern) => Some(pattern.as_str()),
-            Says::NotExhaustive(_) | Says::SameName | Says::Unused(_) | Says::Overridden { .. } => {
-                None
-            }
+            Says::NotExhaustive(_)
+            | Says::SameName(_)
+            | Says::Unused(_)
+            | Says::Overridden { .. } => None,
         })
         .collect();
     assert_eq!(
         echoed,
         [
-            "unit:ghost",
             "//shop/*/ghost",
             "//shop/*/jobs",
             "//shop/kernel",
+            "unit:ghost",
             "//nowhere/*",
         ]
     );
@@ -247,7 +254,7 @@ fn what_a_units_finding_echoes_is_written_from_the_top() {
 ///
 /// Expected behavior:
 /// - `app/layers/orders` forbids `billing` and `api`, and `app/layers/billing` `orders` and `api`; `lib/layers/a` forbids nothing, so makes no rule, and `lib/layers/c` forbids both;
-/// - the one finding is `app`'s module `app/extra`, on no layer and not excepted; `app/tests` is excepted.
+/// - the one finding is `app`'s module `//app/extra.py`, echoed by its file, on no layer and not excepted, about the table `//app`; `app/tests` is excepted.
 #[test]
 fn peers_in_an_array_are_forbidden_each_other_and_an_excepted_child_needs_no_layer() {
     let paths = [
@@ -326,7 +333,7 @@ fn peers_in_an_array_are_forbidden_each_other_and_an_excepted_child_needs_no_lay
         .collect();
     assert_eq!(
         found,
-        [("app", &Says::NotExhaustive("//app/extra".to_owned()))]
+        [("//app", &Says::NotExhaustive("//app/extra.py".to_owned()))]
     );
 }
 
@@ -411,5 +418,48 @@ fn a_units_table_at_fault_is_refused_at_its_line() {
             "Line 5: No key of a unit's `when` is `units[1].when.layer`. The nearest is `units[1].when.layers`.",
             "Line 4: `units[1].reads` holds `../../..`, which is refused at its byte 0: a path climbs above the codebase's top. Write a path of the codebase, from its top with `//`.",
         ]
+    );
+}
+
+/// A unit's layer is resolved within the unit alone: a unit that lacks it makes no rule of it, though another declaration makes a unit of that layer's name.
+///
+/// Scenario: on the head of `PATHS`, `shop/*` has the layers `domain` over `jobs`, which no unit holds; a second `[[units]]` matches `shop/billing/extra` and names it `sales/jobs`, the name that `sales`'s layer would have.
+///
+/// Expected behavior:
+/// - no rule `sales/layers/jobs` or `billing/layers/jobs` is made, and `jobs` matches nothing in `shop/*`.
+#[test]
+fn a_layer_that_a_unit_lacks_is_resolved_within_the_unit_alone() {
+    let shop = table(
+        2,
+        &[
+            ("match", text("shop/*")),
+            ("layers", texts(4, &["domain", "jobs"])),
+            ("open", Value::Boolean(true)),
+        ],
+    );
+    let other = table(
+        7,
+        &[
+            ("match", text("shop/billing/extra")),
+            ("name", text("sales/jobs")),
+            ("open", Value::Boolean(true)),
+        ],
+    );
+    let declarations = read(&top(vec![shop, other]), "ordy.toml").unwrap();
+
+    let made = resolve(&declarations, &PATHS);
+
+    let layered: Vec<&str> = made
+        .rules
+        .iter()
+        .map(|rule| rule.rule.id.as_str())
+        .filter(|id| id.contains("/layers/"))
+        .collect();
+    assert_eq!(layered, Vec::<&str>::new());
+    let jobs = Says::MatchesNothing("//shop/*/jobs".to_owned());
+    assert!(
+        made.found.iter().any(|found| found.says == jobs),
+        "{:?}",
+        made.found
     );
 }

@@ -154,11 +154,12 @@ fn each_fault_of_a_declared_rule_is_refused_at_its_field() {
 
 /// What a record says of declared rules holds together (6.9): only a held rule holds its possible breaches, a finding is declared where its rule is, and a finding of the declarations names a rule at its place.
 ///
-/// Scenario: the record of two declared rules is planted with one fault at a time: its second rule, in `report`, says `possible`; its finding is declared at another line than its rule, and nowhere; its finding of the declarations names no rule, and then the first rule, which is declared elsewhere. And the example record, whose rule no file declares, has its finding declared. Last, the record's `rules` counts a third rule that it does not name, of which its finding of the declarations is.
+/// Scenario: the record of two declared rules is planted with one fault at a time: its second rule, in `report`, says `possible`; its finding is declared at another line than its rule, and nowhere; its finding of the declarations names no rule, and then the first rule, which is declared elsewhere. And the example record, whose rule no file declares, has its finding declared. Last, the record's `rules` counts a third rule that it does not name, of which its finding of the declarations is; and, with every rule named, the finding's code is a match, `//shop/*`.
 ///
 /// Expected behavior:
 /// - each is refused for 6.9, naming the rule;
-/// - the last is read, since a rule that `rules` does not name is declared where its findings say.
+/// - the record whose `rules` counts a rule that it does not name is read, since that rule is declared where its findings say;
+/// - so is the record whose finding of the declarations is of a `[[units]]`, its code the table's match, `//shop/*`, which no rule's id can be, though `rules` names every rule.
 #[test]
 fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
     let unheld = |record: &Record| match Record::read(&record.value().to_string()) {
@@ -188,6 +189,8 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
     let mut unnamed = declared();
     "billing/unnamed".clone_into(&mut unnamed.declarations[0].code);
     unnamed.rules = Shown::naming(3, unnamed.rules.items().to_vec());
+    let mut of_units = declared();
+    "//shop/*".clone_into(&mut of_units.declarations[0].code);
 
     let named = |name: &str| ("6.9", name.to_owned());
     assert_eq!(
@@ -208,4 +211,5 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
         })
     );
     assert_eq!(Record::read(&unnamed.value().to_string()), Ok(unnamed));
+    assert_eq!(Record::read(&of_units.value().to_string()), Ok(of_units));
 }

@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The two rules that close a unit, `<unit>/reads` and `<unit>/publishes`, and the grant of each entry of its `reads` and `publishes` (13.4, 13.5 and 13.12 of `docs/spec/rules.md`).
 
-use graph::{Followed, Point, Selector};
+use graph::{Followed, Kind, Point, Selector};
 use rules::{Declaration, Forbids, Form, Grain, Grant, Subject};
 
-use crate::resolve::{Granted, Grants, Unit, files_of, read, units_of};
+use crate::places::echoed;
+use crate::resolve::{Granted, Grants, Unit, files_of, read};
 use crate::units::Units;
 
-/// Returns `set` less each of `granted`; none where the text so written is
-/// no selector.
-fn outside(set: &Selector, granted: &[&Selector]) -> Option<Selector> {
-    let text = granted.iter().fold(format!("({set})"), |text, grant| {
-        text + " except (" + &grant.to_string() + ")"
-    });
-    read(&text, "")
+/// Returns `set` less each of `granted`.
+fn outside(set: &Selector, granted: &[&Selector]) -> Selector {
+    granted
+        .iter()
+        .fold(set.clone(), |set, grant| set.except((*grant).clone()))
 }
 
 /// Returns the source files of `set` outside `own`.
-fn sources_outside(set: &Selector, own: &Selector) -> Option<Selector> {
-    let outside = outside(set, &[own])?;
-    read(&format!("({outside}) intersect kind:source"), "")
+fn sources_outside(set: &Selector, own: &Selector) -> Selector {
+    outside(set, &[own]).and(Selector::of_kind(Kind::Source))
 }
 
 /// What the entries of a unit's `reads` and `publishes` grant: the sets of
@@ -44,7 +42,7 @@ fn entries(
     units: &Units,
     unit: &Unit,
     names_any: &impl Fn(&Selector) -> bool,
-    (own, files, everyone): (&Selector, &Selector, Option<&Selector>),
+    (own, files, everyone): (&Selector, &Selector, &Selector),
 ) -> Entries {
     let mut made = Entries {
         reads: Vec::new(),
@@ -52,38 +50,30 @@ fn entries(
         granted: Vec::new(),
         grants: Vec::new(),
     };
-    let mut grant = |entry: Grants, rule: &str, from: Option<Selector>, to: Selector| {
-        if let Some(from) = from {
-            made.grants.push(Granted {
-                place: units.place.clone(),
-                code: units.matched.join(", "),
-                entry,
-                unit: unit.name.clone(),
-                rule: format!("{}/{rule}", unit.name),
-                from,
-                to,
-            });
-        }
+    let mut grant = |entry: Grants, rule: &str, from: Selector, to: Selector| {
+        made.grants.push(Granted {
+            place: units.place.clone(),
+            echoed: echoed(entry.text(), &units.matched),
+            entry,
+            unit: unit.name.clone(),
+            rule: format!("{}/{rule}", unit.name),
+            from,
+            to,
+        });
     };
     let read_here = |text: &String| read(text, &unit.path).filter(names_any);
     let mut reads = Vec::new();
     for text in &units.reads {
         if let Some(set) = read_here(text) {
-            if let Some(to) = sources_outside(&set, own) {
-                grant(
-                    Grants::Reads(text.clone()),
-                    "reads",
-                    Some(files.clone()),
-                    to,
-                );
-            }
+            let to = sources_outside(&set, own);
+            grant(Grants::Reads(text.clone()), "reads", files.clone(), to);
             reads.push(set);
         }
     }
     let mut publishes = Vec::new();
     for text in &units.publishes {
         if let Some(set) = read_here(text).map(|set| skipping(set, names_any)) {
-            let from = everyone.cloned();
+            let from = everyone.clone();
             grant(
                 Grants::Publishes(text.clone()),
                 "publishes",
@@ -127,12 +117,10 @@ pub(crate) fn closure(
     names_any: &impl Fn(&Selector) -> bool,
     declared: &impl Fn(String, Form, Followed, (&Option<String>, &Option<String>)) -> Declaration,
 ) -> (Vec<Declaration>, Vec<Granted>) {
-    let (Some(own), Some(sources)) = (units_of([&unit.name]), read("kind:source", "")) else {
-        return (Vec::new(), Vec::new());
-    };
-    let files = files_of(&unit.name).unwrap_or_else(|| own.clone());
-    let everyone = outside(&sources, &[&own]);
-    let made = entries(units, unit, names_any, (&own, &files, everyone.as_ref()));
+    let own = Selector::unit(&unit.name);
+    let files = files_of(&unit.name);
+    let everyone = outside(&Selector::of_kind(Kind::Source), &[&own]);
+    let made = entries(units, unit, names_any, (&own, &files, &everyone));
     let forbid = |set, to, granted| Form::Forbid {
         subject: Subject {
             set,
@@ -145,26 +133,19 @@ pub(crate) fn closure(
     };
     let mut rules = Vec::new();
     let reads: Vec<&Selector> = made.reads.iter().collect();
-    if let Some(to) = everyone
-        .as_ref()
-        .and_then(|everyone| outside(everyone, &reads))
-    {
-        rules.push(declared(
-            format!("{}/reads", unit.name),
-            forbid(files, to, Vec::new()),
-            Followed::naming(Point::Mentioned, &units.mechanisms.reads),
-            (&units.why.reads, &units.fix.reads),
-        ));
-    }
+    rules.push(declared(
+        format!("{}/reads", unit.name),
+        forbid(files, outside(&everyone, &reads), Vec::new()),
+        Followed::naming(Point::Mentioned, &units.mechanisms.reads),
+        (&units.why.reads, &units.fix.reads),
+    ));
     let publishes: Vec<&Selector> = made.publishes.iter().collect();
-    if let (Some(from), Some(to)) = (everyone, outside(&own, &publishes)) {
-        rules.push(declared(
-            format!("{}/publishes", unit.name),
-            forbid(from, to, made.granted),
-            Followed::naming(Point::Mentioned, &units.mechanisms.publishes),
-            (&units.why.publishes, &units.fix.publishes),
-        ));
-    }
+    rules.push(declared(
+        format!("{}/publishes", unit.name),
+        forbid(everyone, outside(&own, &publishes), made.granted),
+        Followed::naming(Point::Mentioned, &units.mechanisms.publishes),
+        (&units.why.publishes, &units.fix.publishes),
+    ));
     (rules, made.grants)
 }
 
@@ -179,10 +160,9 @@ fn skipping(selector: Selector, names_any: &impl Fn(&Selector) -> bool) -> Selec
         } else {
             format!("{folder}/_{last}")
         };
-        let underscored = read(&format!("//{skipped}"), "").filter(names_any)?;
+        let underscored = Some(Selector::at(&skipped)).filter(names_any)?;
         last.starts_with('*')
-            .then(|| read(&format!("({selector}) except ({underscored})"), ""))
-            .flatten()
+            .then(|| selector.clone().except(underscored))
     });
     skipped.unwrap_or(selector)
 }

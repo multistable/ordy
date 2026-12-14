@@ -161,6 +161,49 @@ impl Selector {
         Self(Node::Missing(None))
     }
 
+    /// Returns the selector of the unit named `name`, as `unit:` and the
+    /// name write it, quoted where it must be: what a rule that the program
+    /// declares names with no text to read, whatever the name holds.
+    #[must_use]
+    pub fn unit(name: &str) -> Self {
+        Self(Node::Unit(name.to_owned()))
+    }
+
+    /// Returns the selector of the path or glob `path`, from the codebase's
+    /// top, as `//` and the path write it.
+    #[must_use]
+    pub fn at(path: &str) -> Self {
+        Self(Node::Path(path.to_owned()))
+    }
+
+    /// Returns the selector of the files of this one, as `files(…)` writes
+    /// it.
+    #[must_use]
+    pub fn files(self) -> Self {
+        Self(Node::Call(Call::Files, Box::new(self.0)))
+    }
+
+    /// Returns the selector of what the files of this one import, as
+    /// `imports(…)` writes it with no point.
+    #[must_use]
+    pub fn imports(self) -> Self {
+        Self(Node::Call(Call::Imports(None), Box::new(self.0)))
+    }
+
+    /// Returns the selector of what this one names and `other` does not, as
+    /// `except` between their texts writes it.
+    #[must_use]
+    pub fn except(self, other: Self) -> Self {
+        Self(Node::joined(Operator::Except, self.0, other.0))
+    }
+
+    /// Returns the selector of what both this one and `other` name, as
+    /// `intersect` between their texts writes it.
+    #[must_use]
+    pub fn and(self, other: Self) -> Self {
+        Self(Node::joined(Operator::Intersect, self.0, other.0))
+    }
+
     /// Returns the selector of what this one or `other` names, as `union`
     /// between their texts writes it: what a rule's key that holds a list
     /// of texts names.

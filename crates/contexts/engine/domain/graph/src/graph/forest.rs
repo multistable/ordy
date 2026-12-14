@@ -97,20 +97,26 @@ impl<R: Role> Forest<R> {
     /// Returns the forest that `head`, a forest of another graph, gives
     /// this graph, `graph`: the same units, of the same names and nesting,
     /// each holding the files of `graph` that `paired` gives for its files,
-    /// where it gives one (7.11 of `docs/spec/rules.md`).
+    /// where it gives one, and the files of `graph` that `placed` gives for
+    /// its name: those that no file of the other graph is paired with,
+    /// placed by their paths (13.1 and 7.11 of `docs/spec/rules.md`).
     #[must_use]
     pub fn carried<H: Role>(
         head: &Forest<H>,
         graph: &Graph<'_, R>,
         paired: impl Fn(FileId<H>) -> Option<FileId<R>>,
+        placed: impl Fn(&str) -> Vec<FileId<R>>,
     ) -> Self {
         let files: Vec<Vec<FileId<R>>> = head
             .files
             .iter()
-            .map(|files| {
+            .zip(&head.names)
+            .map(|(files, name)| {
                 let mut carried: Vec<FileId<R>> =
                     files.iter().filter_map(|file| paired(*file)).collect();
+                carried.extend(placed(name));
                 carried.sort_unstable();
+                carried.dedup();
                 carried
             })
             .collect();

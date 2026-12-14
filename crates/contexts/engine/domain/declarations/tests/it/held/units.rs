@@ -168,7 +168,7 @@ fn says(says: &Says) -> Option<drawn::Says> {
     match says {
         Says::MatchesNothing(pattern) => Some(drawn::Says::MatchesNothing(pattern.clone())),
         Says::NotExhaustive(path) => Some(drawn::Says::NotExhaustive(path.clone())),
-        Says::SameName => Some(drawn::Says::SameName),
+        Says::SameName(unit) => Some(drawn::Says::SameName(unit.clone())),
         Says::Unused(_) | Says::Overridden { .. } => None,
     }
 }
@@ -193,7 +193,7 @@ fn grant(grant: &Granted) -> (u32, String, String, String, String, String, Strin
     };
     (
         grant.place.line,
-        grant.code.clone(),
+        grant.echoed.clone(),
         entry,
         grant.unit.clone(),
         grant.rule.clone(),
@@ -212,7 +212,7 @@ fn drawn_grant(granted: &drawn::Granted) -> (u32, String, String, String, String
     let canonical = |set| selector(set).map_or_else(String::new, |set| set.to_string());
     (
         granted.line,
-        granted.code.clone(),
+        granted.echoed.clone(),
         entry,
         granted.unit.clone(),
         granted.rule.clone(),
@@ -318,7 +318,7 @@ fn units_are_read_and_made_on_a_head_as_the_model_reads_and_makes_them() {
             let kind = match finding.says {
                 drawn::Says::MatchesNothing(_) => 0,
                 drawn::Says::NotExhaustive(_) => 1,
-                drawn::Says::SameName => 2,
+                drawn::Says::SameName(_) => 2,
             };
             if let Some(count) = kinds.get_mut(kind) {
                 *count += 1;

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The two rules that close a unit, `<unit>/reads` and `<unit>/publishes`, and the grant of each entry of its `reads` and `publishes`, each read from 13.4, 13.5 and 13.12 of `docs/spec/rules.md`.
 
+use std::collections::BTreeSet;
+
 use crate::graph::{Kind, Point};
 use crate::rules::{Forbids, Form, Grain, Grant, Subject};
 use crate::selector::{self, Selector};
 
-use super::places::{Head, names_any};
+use super::places::{Head, echoed, names_any};
 use super::read::Declaration;
 use super::resolve::{Granted, Grants, Unit, declared};
 use super::units::Units;
@@ -30,8 +32,8 @@ struct Entries {
 /// outside it; of `publishes`, from every source file outside the unit to
 /// what it names; of an entry with a `to`, from the source files of its
 /// `to` outside the unit to its path (13.12).
-fn entries(units: &Units, unit: &Unit, head: &Head<'_>) -> Entries {
-    let names_any = |set: &Selector| names_any(set, &head.places, head.paths);
+fn entries(units: &Units, unit: &Unit, head: &Head<'_>, every: &BTreeSet<&str>) -> Entries {
+    let names_any = |set: &Selector| names_any(set, head.paths, every);
     let read = |text: &String| selector::read(text, &unit.path).ok().filter(names_any);
     let own = Selector::Unit(unit.name.clone());
     let outside = |set: Selector| {
@@ -46,7 +48,7 @@ fn entries(units: &Units, unit: &Unit, head: &Head<'_>) -> Entries {
     };
     let grant = |entry: Grants, rule: &str, from: Selector, to: Selector| Granted {
         line: units.line,
-        code: units.matched.join(", "),
+        echoed: echoed(entry.text(), &units.matched),
         entry,
         unit: unit.name.clone(),
         rule: format!("{}/{rule}", unit.name),
@@ -100,8 +102,9 @@ pub(super) fn closure(
     units: &Units,
     unit: &Unit,
     head: &Head<'_>,
+    every: &BTreeSet<&str>,
 ) -> (Vec<Declaration>, Vec<Granted>) {
-    let made = entries(units, unit, head);
+    let made = entries(units, unit, head, every);
     let own = Selector::Unit(unit.name.clone());
     let outside = |set: Selector, granted: &[Selector]| {
         granted

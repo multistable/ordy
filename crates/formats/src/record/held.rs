@@ -163,7 +163,7 @@ pub(super) fn held(record: &Record) -> Result<(), RecordError> {
     declared_once(record)
 }
 
-/// Refuses `record` where a rule that refuses possible breaches is not held, or where a finding, or a finding of the declarations, is declared elsewhere than the rule of its code, which `rules` names unless it names fewer than it counts (6.9).
+/// Refuses `record` where a rule that refuses possible breaches is not held, or where a finding, or a finding of the declarations, is declared elsewhere than the rule of its code, which `rules` names unless it names fewer than it counts; a finding of the declarations whose code is a match from the top, `//` and its path, which no rule's id can be, is about a `[[units]]` and no rule (6.9).
 fn declared_once(record: &Record) -> Result<(), RecordError> {
     let rules = record.rules.items();
     if let Some(rule) = rules
@@ -181,6 +181,7 @@ fn declared_once(record: &Record) -> Result<(), RecordError> {
     let of_declarations = record
         .declarations
         .iter()
+        .filter(|found| !found.code.starts_with("//"))
         .map(|found| (found.code.as_str(), Some(&found.declared)));
     match of_findings
         .chain(of_declarations)

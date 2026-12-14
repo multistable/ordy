@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The check that the building engine answers in the native reading: the head's tree and the history, the configuration at the head's top, the head's commit and the base, both graphs built, the files that the change touches and the head does not read whole, and the default rules, with those that the configuration declares, judged on both (`docs/spec/check.md`).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use declarations::{Declarations, Found, Grants, Resolved, Says, Why, resolve};
-use graph::{Alignment, Base, Builder, Forest, Graph, Head};
+use graph::{Alignment, Base, Builder, FileId, Forest, Graph, Head};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
 use super::asked::Asked;
@@ -195,10 +196,16 @@ fn misdeclared(found: &Found) -> Misdeclared {
         place: found.place.clone(),
         what: match &found.says {
             Says::MatchesNothing(pattern) => Wrong::NoUnit(pattern.clone()),
-            Says::NotExhaustive(child) => Wrong::NotExhaustive(child.clone()),
-            Says::SameName => Wrong::SameName,
+            Says::NotExhaustive(child) => Wrong::NotExhaustive {
+                child: child.clone(),
+                why: found.why.clone(),
+                fix: found.fix.clone(),
+            },
+            Says::SameName(unit) => Wrong::SameName(unit.clone()),
             Says::Unused(path) => Wrong::Unused(path.clone()),
-            Says::Overridden { grant, by } => Wrong::Overridden(granted(grant), by.clone()),
+            Says::Overridden { grant, echoed, by } => {
+                Wrong::Overridden((key(grant), echoed.clone()), by.clone())
+            }
         },
     }
 }
@@ -220,11 +227,11 @@ fn findings(
         .collect()
 }
 
-/// Returns the key and the text of `grant`, an entry that grants.
-fn granted(grant: &Grants) -> (&'static str, String) {
+/// Returns the key of `grant`, an entry that grants.
+const fn key(grant: &Grants) -> &'static str {
     match grant {
-        Grants::Reads(text) => ("reads", text.clone()),
-        Grants::Publishes(text) | Grants::PublishesTo(text) => ("publishes", text.clone()),
+        Grants::Reads(_) => "reads",
+        Grants::Publishes(_) | Grants::PublishesTo(_) => "publishes",
     }
 }
 
@@ -272,8 +279,40 @@ fn units_on(
         .map(|(base, moves)| {
             let pairs = moves.iter().map(|(from, to)| (from.as_str(), to.as_str()));
             let aligned = Alignment::of(*base, *head).moved(pairs);
-            Forest::carried(&forest, base, |file| aligned.base_file(file))
+            let placed = placed(declarations, base, &aligned);
+            let placed = |name: &str| placed.get(name).cloned().unwrap_or_default();
+            Forest::carried(&forest, base, |file| aligned.base_file(file), placed)
         })
         .collect();
     Ok((made, forest, carried))
+}
+
+/// Returns the files of `base` that no file of the head is paired with by
+/// `aligned`, each under the name of each unit that `declarations` make of
+/// it by its path on the base: a file that the head lacks, or an empty
+/// `__init__.py` whose move the pairing does not see, is placed by its
+/// path, as units are declared (13.1 of `docs/spec/rules.md`).
+fn placed(
+    declarations: &Declarations,
+    base: &Graph<'_, Base>,
+    aligned: &Alignment<'_, '_>,
+) -> BTreeMap<String, Vec<FileId<Base>>> {
+    let paths: Vec<&str> = base
+        .files()
+        .map(|file| base.path(file).unwrap_or_default())
+        .collect();
+    let unpaired: Vec<bool> = base
+        .files()
+        .map(|file| aligned.head_file(file).is_none())
+        .collect();
+    let mut placed: BTreeMap<String, Vec<FileId<Base>>> = BTreeMap::new();
+    for unit in resolve(declarations, &paths).units {
+        let files = unit
+            .files
+            .iter()
+            .filter(|at| unpaired.get(**at) == Some(&true));
+        let files = files.filter_map(|at| base.file(paths.get(*at)?));
+        placed.entry(unit.name).or_default().extend(files);
+    }
+    placed
 }
