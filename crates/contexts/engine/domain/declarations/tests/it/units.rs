@@ -229,7 +229,7 @@ fn what_a_units_finding_echoes_is_written_from_the_top() {
         .found
         .iter()
         .filter_map(|found| match &found.says {
-            Says::MatchesNothing(pattern) => Some(pattern.as_str()),
+            Says::MatchesNothing(pattern) | Says::NamesNoChild(pattern) => Some(pattern.as_str()),
             Says::NotExhaustive(_)
             | Says::SameName(_)
             | Says::Unused(_)

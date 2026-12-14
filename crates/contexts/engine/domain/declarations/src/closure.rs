@@ -50,11 +50,12 @@ fn entries(
         granted: Vec::new(),
         grants: Vec::new(),
     };
-    let mut grant = |entry: Grants, rule: &str, from: Selector, to: Selector| {
+    let mut grant = |(entry, slot): (Grants, usize), rule: &str, from: Selector, to: Selector| {
         made.grants.push(Granted {
             place: units.place.clone(),
             echoed: echoed(entry.text(), &units.matched),
             entry,
+            slot,
             unit: unit.name.clone(),
             rule: format!("{}/{rule}", unit.name),
             from,
@@ -63,38 +64,30 @@ fn entries(
     };
     let read_here = |text: &String| read(text, &unit.path).filter(names_any);
     let mut reads = Vec::new();
-    for text in &units.reads {
+    for (slot, text) in units.reads.iter().enumerate() {
         if let Some(set) = read_here(text) {
             let to = sources_outside(&set, own);
-            grant(Grants::Reads(text.clone()), "reads", files.clone(), to);
+            let entry = (Grants::Reads(text.clone()), slot);
+            grant(entry, "reads", files.clone(), to);
             reads.push(set);
         }
     }
     let mut publishes = Vec::new();
-    for text in &units.publishes {
+    for (slot, text) in units.publishes.iter().enumerate() {
         if let Some(set) = read_here(text).map(|set| skipping(set, names_any)) {
-            let from = everyone.clone();
-            grant(
-                Grants::Publishes(text.clone()),
-                "publishes",
-                from,
-                set.clone(),
-            );
+            let entry = (Grants::Publishes(text.clone()), slot);
+            grant(entry, "publishes", everyone.clone(), set.clone());
             publishes.push(set);
         }
     }
     let mut granted = Vec::new();
-    for entry in &units.publishes_to {
+    for (slot, entry) in units.publishes_to.iter().enumerate() {
         let path = read_here(&entry.path).map(|set| skipping(set, names_any));
         let to = entry.to.iter().filter_map(read_here).reduce(Selector::or);
         if let (Some(path), Some(to)) = (path, to) {
             let from = sources_outside(&to, own);
-            grant(
-                Grants::PublishesTo(entry.path.clone()),
-                "publishes",
-                from,
-                path.clone(),
-            );
+            let granted_entry = (Grants::PublishesTo(entry.path.clone()), slot);
+            grant(granted_entry, "publishes", from, path.clone());
             granted.push(Grant { path, to });
         }
     }

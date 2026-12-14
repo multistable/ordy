@@ -160,6 +160,9 @@ pub enum Wrong {
     /// A pattern of a `[[units]]` that names nothing: the pattern, in its
     /// canonical form.
     NoUnit(String),
+    /// A text of `exhaustive.except` that names no child, a child spelled
+    /// as a layer is: the text, in its canonical form.
+    NoChild(String),
     /// A child of an exhaustive unit that no layer declares, by its path
     /// from the top, or a unit of an exhaustive match on no level, as
     /// `unit:` and its name; with the words of the declaration's
@@ -193,6 +196,7 @@ impl Wrong {
         match self {
             Self::Unmatched(_)
             | Self::NoUnit(_)
+            | Self::NoChild(_)
             | Self::NotExhaustive { .. }
             | Self::SameName(_)
             | Self::UnitsNest(..) => true,

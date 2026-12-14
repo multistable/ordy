@@ -172,3 +172,97 @@ fn a_package_moved_inside_a_unit_with_an_empty_init_keeps_its_unit_s_breach_owed
     );
     assert_eq!(printed.status.code(), Some(0));
 }
+
+/// What the findings of an exhaustive unit say to write is what the table takes: a module named in `exhaustive.except` as `layers` names it, with no `.py`, so that writing what the fix says leaves no finding; and the declared `why.exhaustive` and `fix.exhaustive` are written in the record and rendered for people.
+///
+/// Scenario: `shop/*`, open and exhaustive, has the layer `domain`, and `shop/sales/extra.py` is on no layer. First its `except` holds `extra.py`, and its `why.exhaustive` a sentence; then `except` holds `extra`, as the fix says; last, with no `except`, it says both `why.exhaustive` and `fix.exhaustive`.
+///
+/// Expected behavior:
+/// - first, `matches_nothing` of `//shop/*/extra.py`, whose fix names a module without `.py`, and `not_exhaustive` of `//shop/sales/extra.py`, whose message ends with the declared why and whose fix says to name `extra` in `exhaustive.except`; `--human` renders both fixes and the why;
+/// - then no finding of the declarations, and the check exits `0`;
+/// - last, `not_exhaustive`'s fix is the declared one, in the record and as people read it.
+#[test]
+fn what_an_exhaustive_unit_s_findings_say_to_write_is_what_the_table_takes() {
+    let tree = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/domain/__init__.py", ""),
+        ("shop/sales/extra.py", "x = 1\n"),
+    ];
+    let room = Room::changed("declared-exhaustive", &tree).unwrap();
+    let configuration = |exhaustive: &str, words: &str| {
+        format!(
+            "[[units]]\nmatch = \"shop/*\"\nlayers = [\"domain\"]\nopen = true\nexhaustive = {exhaustive}\n{words}"
+        )
+    };
+    let why = "why.exhaustive = \"Every module has its layer.\"\n";
+    let both = "why.exhaustive = \"Every module has its layer.\"\nfix.exhaustive = \"Move it under domain.\"\n";
+    let human = |configuration: &str| {
+        placed(&room.folder, "ordy.toml", configuration).unwrap();
+        let printed = asked(
+            &room.folder,
+            &room.home,
+            &["check", "--base", "HEAD", "--human"],
+        )
+        .unwrap();
+        String::from_utf8_lossy(&printed.stdout).into_owned()
+    };
+
+    let with_py = configuration("{ except = [\"extra.py\"] }", why);
+    let first = recorded(&room.under(&with_py).unwrap()).unwrap();
+    let first_human = human(&with_py);
+    let as_said = room
+        .under(&configuration("{ except = [\"extra\"] }", why))
+        .unwrap();
+    let declared = configuration("true", both);
+    let last = recorded(&room.under(&declared).unwrap()).unwrap();
+    let last_human = human(&declared);
+
+    let told: Vec<(&str, Option<&str>, &str, &str)> = first
+        .declarations
+        .iter()
+        .map(|found| {
+            let name = found.name.as_deref();
+            (
+                found.says.as_str(),
+                name,
+                found.message.as_str(),
+                found.fix.as_str(),
+            )
+        })
+        .collect();
+    let spelled = "Put it on a layer, or name `extra` in the unit's `exhaustive.except`, as `layers` names it.";
+    let no_child = "Name a child as `layers` names it, a folder by its name and a module without `.py`, or take it out of `exhaustive.except`.";
+    assert_eq!(
+        told,
+        [
+            (
+                "matches_nothing",
+                Some("//shop/*/extra.py"),
+                "`//shop/*/extra.py`, of the `exhaustive.except` of `//shop/*`, names no child of a unit.",
+                no_child
+            ),
+            (
+                "not_exhaustive",
+                Some("//shop/sales/extra.py"),
+                "`//shop/sales/extra.py`, declared exhaustive by `//shop/*`, is on no layer or level. Every module has its layer.",
+                spelled
+            ),
+        ]
+    );
+    for words in [spelled, no_child, "Every module has its layer."] {
+        assert!(first_human.contains(words), "{words}: {first_human}");
+    }
+    assert_eq!(recorded(&as_said).unwrap().declarations, []);
+    assert_eq!(as_said.status.code(), Some(0));
+    let fixes: Vec<&str> = last
+        .declarations
+        .iter()
+        .map(|found| found.fix.as_str())
+        .collect();
+    assert_eq!(fixes, ["Move it under domain."]);
+    assert!(
+        last_human.contains("fix: Move it under domain."),
+        "{last_human}"
+    );
+}

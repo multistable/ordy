@@ -483,3 +483,151 @@ fn a_unit_that_is_not_exhaustive_is_told_with_its_declared_words() {
     };
     assert_eq!(found, [&extra]);
 }
+
+/// A grant that takes no pair is no finding of `unused`, and each entry of `publishes` is weighed on its own, though two write the same path.
+///
+/// Scenario: the closed units of `shop/*`: `sales` and `billing` each hold an `api`, published to `../billing`, which no file imports, so that `billing`'s grant, to itself, takes no pair. Then the closed units `a`, `b` and `x`: `x` publishes its `api` to `../a` and, in a second entry, to `../b`; `a/use.py` imports `x/api`, `b` imports nothing.
+///
+/// Expected behavior:
+/// - the first tells `unused` of `sales/publishes` alone;
+/// - the second tells `unused` of `x/publishes` once, for the second entry, the first being used.
+#[test]
+fn a_grant_that_takes_no_pair_is_never_unused_and_each_entry_is_weighed_alone() {
+    let both = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/api/__init__.py", ""),
+        ("shop/billing/__init__.py", ""),
+        ("shop/billing/api/__init__.py", ""),
+    ];
+    let twice = [
+        ("shop/__init__.py", ""),
+        ("shop/a/__init__.py", ""),
+        ("shop/a/use.py", "import shop.x.api\n"),
+        ("shop/b/__init__.py", ""),
+        ("shop/x/__init__.py", ""),
+        ("shop/x/api/__init__.py", ""),
+    ];
+    let unused = |files: &[(&'static str, &'static str)], entries: Vec<(u32, Value)>| {
+        let publishes = Entry {
+            key: "publishes".to_owned(),
+            line: 3,
+            value: Value::List(entries),
+        };
+        let reads = texts("reads", 4, &[".."]);
+        let units = rule(
+            "units",
+            1,
+            vec![text("match", 2, "shop/*"), publishes, reads],
+        );
+        let judged = judged(&asked((files, files), declaring(vec![units]))).unwrap();
+        let found = judged.declarations.iter();
+        let found = found.filter(|found| matches!(found.what, Wrong::Unused(_)));
+        found.map(|found| found.code.clone()).collect::<Vec<_>>()
+    };
+
+    let of_both = unused(&both, vec![published_to(3, "api", &["../billing"])]);
+    let of_twice = unused(
+        &twice,
+        vec![
+            published_to(3, "api", &["../a"]),
+            published_to(3, "api", &["../b"]),
+        ],
+    );
+
+    assert_eq!(of_both, ["sales/publishes"]);
+    assert_eq!(of_twice, ["x/publishes"]);
+}
+
+/// A grant's published side is read within the files that its rule judges: a test file in a published `api`, which no closure judges, leaves the grant overridden.
+///
+/// Scenario: `shop/*` stands on the levels `sales` over `billing`; `sales` publishes its `api` to `../billing`, which `billing/levels` forbids, and its `api` holds the test file `test_api.py`.
+///
+/// Expected behavior:
+/// - `sales/publishes`'s `//shop/*/api` is overridden by `billing/levels`.
+#[test]
+fn a_test_file_in_a_published_path_leaves_its_grant_overridden() {
+    let files = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/api/__init__.py", ""),
+        ("shop/sales/api/test_api.py", "x = 1\n"),
+        ("shop/billing/__init__.py", ""),
+    ];
+    let publishes = Entry {
+        key: "publishes".to_owned(),
+        line: 4,
+        value: Value::List(vec![published_to(4, "api", &["../billing"])]),
+    };
+    let entries = vec![
+        text("match", 2, "shop/*"),
+        texts("levels", 3, &["sales", "billing"]),
+        publishes,
+    ];
+
+    let judged = judged(&asked(
+        (&files, &files),
+        declaring(vec![rule("units", 1, entries)]),
+    ))
+    .unwrap();
+
+    let overridden = Wrong::Overridden(
+        ("publishes", "//shop/*/api".to_owned()),
+        "billing/levels".to_owned(),
+    );
+    let found: Vec<(&str, &Wrong)> = judged
+        .declarations
+        .iter()
+        .map(|found| (found.code.as_str(), &found.what))
+        .collect();
+    assert!(
+        found.contains(&("sales/publishes", &overridden)),
+        "{found:?}"
+    );
+}
+
+/// Of the chains of one length between two units, a breach of an acyclic rule of units is proved by the first in the order of its route's paths, whatever file of the other unit it reaches.
+///
+/// Scenario: the open units `a` and `b` of `shop/*`, namespace packages: `a/a1.py` imports `b/b2.py`, `a/a2.py` imports `b/b1.py`, and `b/b1.py` imports `a/a1.py`; the acyclic rule `apart` holds the two.
+///
+/// Expected behavior:
+/// - `apart` is broken by the pair, whose chain there is `a/a1.py` to `b/b2.py`, the first of the two chains of one hop, then back from `b/b1.py` to `a/a1.py`.
+#[test]
+fn a_units_cycle_is_proved_by_the_first_chain_of_its_length() {
+    let files = [
+        ("shop/__init__.py", ""),
+        ("shop/a/a1.py", "import shop.b.b2\n"),
+        ("shop/a/a2.py", "import shop.b.b1\n"),
+        ("shop/b/b1.py", "import shop.a.a1\n"),
+        ("shop/b/b2.py", "x = 1\n"),
+    ];
+    let units = rule("units", 1, vec![text("match", 2, "shop/*"), set("open", 3)]);
+    let apart = rule(
+        "acyclic",
+        5,
+        vec![
+            text("id", 6, "apart"),
+            text("members", 7, "unit:a union unit:b"),
+        ],
+    );
+
+    let judged = judged(&asked((&[], &files), declaring(vec![units, apart]))).unwrap();
+
+    let chains: Vec<Vec<(&str, &str)>> = judged
+        .new
+        .iter()
+        .filter(|finding| finding.code == "apart")
+        .map(|finding| {
+            let hops = finding.chain.iter();
+            hops.map(|hop| (hop.file.as_str(), hop.imports.as_str()))
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        chains,
+        [vec![
+            ("shop/a/a1.py", "shop/b/b2.py"),
+            ("shop/b/b1.py", "shop/a/a1.py")
+        ]]
+    );
+}

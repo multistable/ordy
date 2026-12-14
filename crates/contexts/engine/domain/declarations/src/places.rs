@@ -256,7 +256,8 @@ impl Unmatched<'_> {
             }
             let except = units.exhaustive.iter().flatten();
             for text in except.filter(|text| !self.children.contains(text.trim_matches('/'))) {
-                found.push(at(echoed(text, &units.matched)));
+                let pattern = echoed(text, &units.matched);
+                found.push(Found::of(units, Says::NamesNoChild(pattern)));
             }
         }
         for member in units.levels.iter().flat_map(|level| &level.members) {

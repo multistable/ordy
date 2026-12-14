@@ -133,6 +133,49 @@ fn finding(finding: &Finding) -> formats::Finding {
     }
 }
 
+/// Returns the message and the fix of a finding of the declarations that
+/// says `what`, given `message` and `fix`: a unit's that is not exhaustive
+/// with its declaration's own why after the message, and its own fix or
+/// the spelling that its table takes; any other's as given.
+fn worded(what: &Wrong, message: String, fix: &str) -> (String, String) {
+    match what {
+        Wrong::NotExhaustive {
+            child,
+            why,
+            fix: declared,
+        } => (
+            why.as_ref()
+                .map_or_else(|| message.clone(), |why| format!("{message} {why}")),
+            declared.clone().unwrap_or_else(|| exhaustive(child)),
+        ),
+        Wrong::Unmatched(_)
+        | Wrong::NoUnit(_)
+        | Wrong::NoChild(_)
+        | Wrong::SameName(_)
+        | Wrong::UnitsNest(..)
+        | Wrong::Unused(_)
+        | Wrong::Overridden(..) => (message, fix.to_owned()),
+    }
+}
+
+/// Returns what to do with `child`, which an exhaustive `[[units]]` holds on
+/// no layer or level, in the spelling that the table takes: a child named
+/// in `exhaustive.except` as `layers` names it, a module without `.py`; a
+/// unit on no level put on one.
+fn exhaustive(child: &str) -> String {
+    if child.starts_with("unit:") {
+        return "Put the unit on a level of the match's `levels`.".to_owned();
+    }
+    let last = child.rsplit('/').next().unwrap_or(child);
+    let spelled = last
+        .strip_suffix(".pyi")
+        .or_else(|| last.strip_suffix(".py"))
+        .unwrap_or(last);
+    format!(
+        "Put it on a layer, or name `{spelled}` in the unit's `exhaustive.except`, as `layers` names it."
+    )
+}
+
 /// The words of a finding of the declarations: what it says, the pattern
 /// that it is about, what was found, and what to do.
 type Told = (&'static str, Option<String>, String, &'static str);
@@ -184,11 +227,19 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
             format!("`{pattern}`, declared of `{code}`, names nothing of the codebase."),
             "Name folders, files or units that exist, a module by its file, or take the pattern out of the declaration.",
         ),
+        Wrong::NoChild(pattern) => (
+            MATCHES_NOTHING,
+            Some(pattern.clone()),
+            format!(
+                "`{pattern}`, of the `exhaustive.except` of `{code}`, names no child of a unit."
+            ),
+            "Name a child as `layers` names it, a folder by its name and a module without `.py`, or take it out of `exhaustive.except`.",
+        ),
         Wrong::NotExhaustive { child, .. } => (
             NOT_EXHAUSTIVE,
             Some(child.clone()),
             format!("`{child}`, declared exhaustive by `{code}`, is on no layer or level."),
-            "Put it on a layer or a level, or name it in the unit's `exhaustive.except`.",
+            "",
         ),
         Wrong::SameName(unit) => (
             SAME_NAME,
@@ -223,21 +274,7 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
             "Take the entry out, or change the rule that forbids what it grants.",
         ),
     };
-    let (message, fix) = match &found.what {
-        Wrong::NotExhaustive {
-            why, fix: declared, ..
-        } => (
-            why.as_ref()
-                .map_or_else(|| message.clone(), |why| format!("{message} {why}")),
-            declared.clone().unwrap_or_else(|| fix.to_owned()),
-        ),
-        Wrong::Unmatched(_)
-        | Wrong::NoUnit(_)
-        | Wrong::SameName(_)
-        | Wrong::UnitsNest(..)
-        | Wrong::Unused(_)
-        | Wrong::Overridden(..) => (message, fix.to_owned()),
-    };
+    let (message, fix) = worded(&found.what, message, fix);
     DeclarationFinding {
         code: code.clone(),
         says: says.to_owned(),

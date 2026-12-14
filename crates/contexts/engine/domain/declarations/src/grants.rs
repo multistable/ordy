@@ -62,10 +62,10 @@ pub fn weighed<R: Role>(
         constraints.extend(constraint(graph, declared, &read, &within));
         judged.insert(&declared.rule.id, within);
     }
-    let mut by_entry: BTreeMap<(u32, &Grants), Vec<&Granted>> = BTreeMap::new();
+    let mut by_entry: BTreeMap<(u32, &Grants, usize), Vec<&Granted>> = BTreeMap::new();
     for grant in grants {
         by_entry
-            .entry((grant.place.line, &grant.entry))
+            .entry((grant.place.line, &grant.entry, grant.slot))
             .or_default()
             .push(grant);
     }
@@ -77,18 +77,22 @@ pub fn weighed<R: Role>(
         why: None,
         fix: None,
     };
-    for ((_, entry), granted) in by_entry {
+    for ((_, entry, _), granted) in by_entry {
+        let weighed: Vec<(&Granted, Option<Sides<R>>)> = granted
+            .iter()
+            .map(|grant| (*grant, sides(graph, grant, &judged, (&read, &every))))
+            .collect();
+        let taking = weighed.iter().filter(|(_, sides)| {
+            sides
+                .as_ref()
+                .is_some_and(|(from, to)| !from.is_empty() && !to.is_empty())
+        });
         if matches!(entry, Grants::PublishesTo(_))
             && !granted.iter().any(|grant| used(graph, grant, &every))
         {
-            found.extend(
-                granted
-                    .iter()
-                    .map(|grant| at(grant, Says::Unused(grant.echoed.clone()))),
-            );
+            found.extend(taking.map(|(grant, _)| at(grant, Says::Unused(grant.echoed.clone()))));
         }
-        let weighing = (constraints.as_slice(), &judged);
-        for (grant, by) in overridden(graph, &granted, weighing, &read, &every) {
+        for (grant, by) in overridden(graph, &weighed, &constraints) {
             found.push(at(
                 grant,
                 Says::Overridden {
@@ -153,31 +157,47 @@ fn used<R: Role>(graph: &Graph<'_, R>, grant: &Granted, every: &Followed) -> boo
         .is_ok_and(|set| set.files(graph).next().is_some())
 }
 
-/// Returns each grant of `granted`, the grants of one entry, one for each
-/// unit, that takes a pair out of its rule, with the id of the rule that
-/// overrides it, where each such grant takes only pairs that one rule of
-/// the constraints, other than its own, forbids: its sides read within the
-/// files that its own rule judges, `judged` by the rules' ids. None where
-/// one such grant is not so overridden, or none takes a pair (13.13 of
-/// `docs/spec/rules.md`).
-fn overridden<'g, 'f, R: Role>(
+/// The two sides of a grant on a graph: the files that may name, and the
+/// files that they may name.
+type Sides<R> = (Vec<FileId<R>>, Vec<FileId<R>>);
+
+/// Returns the sides of `grant` on `graph`, read by `read` up to `every`,
+/// each within the files that its own rule judges, `judged` by the rules'
+/// ids; none where a side is no set.
+fn sides<'f, R: Role>(
     graph: &Graph<'_, R>,
-    granted: &[&'g Granted],
-    (constraints, judged): (&[Constraint<R>], &BTreeMap<&str, Set<R>>),
-    read: &impl Fn(&Selector, &'f Followed) -> Option<Set<R>>,
-    every: &'f Followed,
+    grant: &Granted,
+    judged: &BTreeMap<&str, Set<R>>,
+    (read, every): (
+        &impl Fn(&Selector, &'f Followed) -> Option<Set<R>>,
+        &'f Followed,
+    ),
+) -> Option<Sides<R>> {
+    let within = |set: Set<R>| match judged.get(grant.rule.as_str()) {
+        Some(files) => set.into_files(graph).intersection(files.clone(), graph),
+        None => set,
+    };
+    let from: Vec<FileId<R>> = within(read(&grant.from, every)?).files(graph).collect();
+    let to: Vec<FileId<R>> = within(read(&grant.to, every)?).files(graph).collect();
+    Some((from, to))
+}
+
+/// Returns each grant of `weighed`, the grants of one entry, one for each
+/// unit, with its sides, that takes a pair out of its rule, with the id of
+/// the rule that overrides it, where each such grant takes only pairs that
+/// one rule of `constraints`, other than its own, forbids. None where one
+/// such grant is not so overridden, or none takes a pair (13.13 of
+/// `docs/spec/rules.md`).
+fn overridden<'g, R: Role>(
+    graph: &Graph<'_, R>,
+    weighed: &[(&'g Granted, Option<Sides<R>>)],
+    constraints: &[Constraint<R>],
 ) -> Vec<(&'g Granted, String)> {
     let mut by = Vec::new();
-    for grant in granted {
-        let (Some(from), Some(to)) = (read(&grant.from, every), read(&grant.to, every)) else {
+    for (grant, sides) in weighed {
+        let Some((from, to)) = sides else {
             return Vec::new();
         };
-        let within = |set: Set<R>| match judged.get(grant.rule.as_str()) {
-            Some(files) => set.into_files(graph).intersection(files.clone(), graph),
-            None => set,
-        };
-        let from: Vec<FileId<R>> = within(from).files(graph).collect();
-        let to: Vec<FileId<R>> = within(to).files(graph).collect();
         if from.is_empty() || to.is_empty() {
             continue;
         }
@@ -189,12 +209,12 @@ fn overridden<'g, 'f, R: Role>(
         };
         let covering = constraints.iter().find(|constraint| {
             constraint.id != grant.rule
-                && holds(&constraint.subject, &from)
-                && holds(&constraint.to, &to)
+                && holds(&constraint.subject, from)
+                && holds(&constraint.to, to)
                 && constraint
                     .granted
                     .iter()
-                    .all(|(path, by)| !meets(by, &from) || !meets(path, &to))
+                    .all(|(path, by)| !meets(by, from) || !meets(path, to))
         });
         match covering {
             Some(covering) => by.push((*grant, covering.id.clone())),

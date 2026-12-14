@@ -29,10 +29,12 @@ pub struct Unit {
 /// `docs/spec/rules.md`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Says {
-    /// A match, a layer, a level, or a path of `reads`, `publishes`, a `to`
-    /// or `exhaustive.except`, names nothing on the head: the pattern, in
-    /// its canonical form.
+    /// A match, a layer, a level, or a path of `reads`, `publishes` or a
+    /// `to`, names nothing on the head: the pattern, in its canonical form.
     MatchesNothing(String),
+    /// A text of `exhaustive.except` names no child of a unit of the match,
+    /// a child spelled as a layer is: the text, in its canonical form.
+    NamesNoChild(String),
     /// A child of an exhaustive unit that is no layer and holds none, or a
     /// unit of an exhaustive match on no level: its path, from the top with
     /// `//`, or `unit:` and its name.
@@ -111,6 +113,9 @@ pub struct Granted {
     pub echoed: String,
     /// The entry.
     pub entry: Grants,
+    /// The entry's place among the entries of its key, from 0, so that two
+    /// entries that write the same text are two grants.
+    pub slot: usize,
     /// The unit, by its name.
     pub unit: String,
     /// The id of the rule that the entry takes pairs out of.

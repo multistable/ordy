@@ -10,7 +10,7 @@ use super::{PATHS, table, text, texts, top};
 /// Scenario: on the head of `PATHS`, whose `shop/util.py` is a module, `shop/*`, exhaustive but for `api.py`, reads `../util`, `../util.py` and `unit:ghost`, and publishes its folder to `unit:nobody`; a second `[[units]]` matches the module `shop/util`, named `tool`, open, and publishes `.`.
 ///
 /// Expected behavior:
-/// - `shop/*` matches nothing at `//shop/*/api.py`, since a child is spelled as a layer is, with no `.py`; at `//shop/util`, the module's path with no `.py`; at `unit:ghost` and `unit:nobody`, which no unit is; and `shop/util` at `//shop/util`, the module's `.`;
+/// - in the order of their places, then of their kinds: `shop/*` matches nothing at `//shop/util`, the module's path with no `.py`, and at `unit:ghost` and `unit:nobody`, which no unit is; its `except` names no child at `//shop/*/api.py`, since a child is spelled as a layer is, with no `.py`; and `shop/util` matches nothing at `//shop/util`, the module's `.`;
 /// - `../util.py` grants, and `../util` and `unit:ghost` grant nothing.
 #[test]
 fn a_text_matches_nothing_where_its_selector_names_no_file() {
@@ -47,7 +47,9 @@ fn a_text_matches_nothing_where_its_selector_names_no_file() {
         .found
         .iter()
         .filter_map(|found| match &found.says {
-            Says::MatchesNothing(pattern) => Some((found.place.line, pattern.as_str())),
+            Says::MatchesNothing(pattern) | Says::NamesNoChild(pattern) => {
+                Some((found.place.line, pattern.as_str()))
+            }
             Says::NotExhaustive(_)
             | Says::SameName(_)
             | Says::Unused(_)
@@ -57,10 +59,10 @@ fn a_text_matches_nothing_where_its_selector_names_no_file() {
     assert_eq!(
         nothing,
         [
-            (2, "//shop/*/api.py"),
             (2, "//shop/util"),
             (2, "unit:ghost"),
             (2, "unit:nobody"),
+            (2, "//shop/*/api.py"),
             (9, "//shop/util"),
         ]
     );
@@ -111,4 +113,44 @@ fn a_unit_whose_name_needs_quotes_keeps_its_rules() {
         .find(|rule| rule.rule.id == "team sales/reads")
         .map(|rule| rule.rule.form.subject().set.to_string());
     assert_eq!(subject.as_deref(), Some("files(unit:\"team sales\")"));
+}
+
+/// A level whose unit's name needs quotes in a selector makes its rule: the units of the levels above it are made with their names as they are.
+///
+/// Scenario: on the head of `PATHS`, `shop/*` is named `team *`, open, and stands on the levels `team sales` over `team billing`.
+///
+/// Expected behavior:
+/// - `team billing/levels` is made, forbidding `files(unit:"team billing")` the unit `unit:"team sales"`.
+#[test]
+fn a_level_whose_name_needs_quotes_makes_its_rule() {
+    let shop = table(
+        2,
+        &[
+            ("match", text("shop/*")),
+            ("name", text("team *")),
+            ("levels", texts(4, &["team sales", "team billing"])),
+            ("open", Value::Boolean(true)),
+        ],
+    );
+    let declarations = read(&top(vec![shop]), "ordy.toml").unwrap();
+
+    let made = resolve(&declarations, &PATHS);
+
+    let levels: Vec<(String, String)> = made
+        .rules
+        .iter()
+        .filter_map(|rule| match &rule.rule.form {
+            rules::Form::Forbid { subject, to, .. } => {
+                Some((subject.set.to_string(), to.to_string()))
+            }
+            rules::Form::Acyclic { .. } => None,
+        })
+        .collect();
+    assert_eq!(
+        levels,
+        [(
+            "files(unit:\"team billing\")".to_owned(),
+            "unit:\"team sales\"".to_owned()
+        )]
+    );
 }

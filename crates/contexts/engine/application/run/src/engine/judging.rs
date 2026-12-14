@@ -196,6 +196,7 @@ fn misdeclared(found: &Found) -> Misdeclared {
         place: found.place.clone(),
         what: match &found.says {
             Says::MatchesNothing(pattern) => Wrong::NoUnit(pattern.clone()),
+            Says::NamesNoChild(pattern) => Wrong::NoChild(pattern.clone()),
             Says::NotExhaustive(child) => Wrong::NotExhaustive {
                 child: child.clone(),
                 why: found.why.clone(),
