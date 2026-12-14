@@ -284,7 +284,7 @@ fn a_declared_rule_states_its_mode_and_the_default_that_is_not_declined_stays_he
 /// Scenario: `ordy.toml` declares at line 3 a forbid of `domain` loading `gone`, a folder that only the base holds, and at line 7 one of `absent` loading `vendor`. The change takes `gone` away and makes `domain/order.py` import `vendor.client`. A third rule, at line 11, forbids `domain` loading `vendor`.
 ///
 /// Expected behavior:
-/// - the findings are, in the order of the rules' ids, of the path `absent` of the second and then of the rule itself, and of the path `gone` of the first, each at its rule's line;
+/// - the findings are, in the order of their places, of the path `gone` of the first, and then of the path `absent` of the second and of that rule itself, each at its rule's line;
 /// - the two are judged and kept, and the third finds the new import.
 #[test]
 fn what_of_a_declared_rule_names_nothing_is_a_finding_and_every_rule_is_judged() {
@@ -318,16 +318,16 @@ fn what_of_a_declared_rule_names_nothing_is_a_finding_and_every_rule_is_judged()
         judged.declarations,
         [
             found(
+                "domain-loads-no-gone",
+                3,
+                Unmatched::Path("gone".to_owned())
+            ),
+            found(
                 "absent-loads-no-vendor",
                 7,
                 Unmatched::Path("absent".to_owned())
             ),
             found("absent-loads-no-vendor", 7, Unmatched::Rule),
-            found(
-                "domain-loads-no-gone",
-                3,
-                Unmatched::Path("gone".to_owned())
-            ),
         ]
     );
     let new: Vec<(&str, usize)> = judged

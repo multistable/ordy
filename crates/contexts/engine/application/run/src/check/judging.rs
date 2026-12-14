@@ -35,8 +35,9 @@ pub(crate) struct Ruled {
     /// The judgements of the rules that are named, in the order of their
     /// ids.
     pub(crate) rules: Vec<Judgement>,
-    /// The findings of the declarations, in the order of the rules' ids,
-    /// and of one rule its patterns before the rule itself.
+    /// The findings of the declarations, in the order of their places, the
+    /// file and then the line, and of one rule its patterns before the rule
+    /// itself.
     pub(crate) declarations: Vec<MatchesNothing>,
     /// The new breaches that are named, in the order of their codes and
     /// then their fingerprints.
@@ -340,11 +341,12 @@ pub(crate) fn ruled(
         });
         found
     };
-    let declarations: Vec<MatchesNothing> = each
+    let mut declarations: Vec<MatchesNothing> = each
         .iter()
         .filter(|each| each.stands.is_ok())
         .flat_map(|each| nothing(head, each.rule))
         .collect();
+    declarations.sort_by(|one, other| one.place.cmp(&other.place));
     let paid = first(&places, |place, many| changes.paid(place, many));
     let mut named: Vec<&Each<'_>> = each.iter().collect();
     named.sort_by_key(|each| each.group());

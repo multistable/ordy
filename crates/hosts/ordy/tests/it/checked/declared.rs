@@ -280,6 +280,56 @@ fn verdicts_of(record: &Record) -> Vec<(String, Verdict)> {
         .collect()
 }
 
+/// A check's record names its rules in the order of their ids, and its findings of the declarations in the order of their places (12.10 of `docs/spec/rules.md`).
+///
+/// Scenario: `ordy.toml` declares, at line 1, the forbid `zeta` to `shop/gone.py`, and at line 6 the forbid `alpha` to `shop/lost.py`, neither of which is there; both report.
+///
+/// Expected behavior:
+/// - the declared rules are named `alpha` and then `zeta`;
+/// - the findings of the declarations are `zeta`'s, at line 1, and then `alpha`'s, at line 6.
+#[test]
+fn the_record_names_its_rules_by_id_and_its_findings_of_the_declarations_by_place() {
+    let room = Room::changed("declared-order", &[("shop/a.py", "")]).unwrap();
+    let rule = |id: &str, to: &str| {
+        format!(
+            "[[forbid]]\nid = \"{id}\"\nfrom = \"shop/a.py\"\nto = \"{to}\"\nmode = \"report\"\n"
+        )
+    };
+    let configuration = format!(
+        "{}{}",
+        rule("zeta", "shop/gone.py"),
+        rule("alpha", "shop/lost.py")
+    );
+
+    let printed = room.under(&configuration).unwrap();
+    let line = String::from_utf8_lossy(&printed.stdout).into_owned();
+    let output = formats::Output::read(&line).unwrap();
+
+    let result = match output.outcome() {
+        formats::Outcome::Result { result, .. } => result.clone(),
+        formats::Outcome::Refusal { .. } => Default::default(),
+    };
+    let rules = result["rules"]["rules"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let found = result["declarations"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let ids: Vec<String> = rules
+        .iter()
+        .filter(|rule| !rule["declared"].is_null())
+        .map(|rule| rule["id"].to_string())
+        .collect();
+    let places: Vec<String> = found
+        .iter()
+        .map(|found| format!("{}:{}", found["code"], found["line"]))
+        .collect();
+    assert_eq!(ids, ["\"alpha\"", "\"zeta\""], "{line}");
+    assert_eq!(places, ["\"zeta\":1", "\"alpha\":6"], "{line}");
+}
+
 /// A held rule that the change keeps refuses nothing: the check exits `0`, the rule kept.
 ///
 /// Scenario: a change makes `shop/sure.py` import `shop.b`; `ordy.toml` declines the cycle rule and declares a forbid, with no mode, from `shop/sure.py` to `shop/c.py`, which nothing imports.
