@@ -317,11 +317,12 @@ fn the_mechanisms_of_each_kind_of_structural_rule_are_those_that_its_units_name(
 
 /// A `[[units]]` whose match is no path, whose name has more `*` than its match, or whose layer is no path inside its unit is refused at its line, with what to write.
 ///
-/// Scenario: one key at fault at a time, in a `[[units]]` of line 2.
+/// Scenario: one key at fault at a time, in a `[[units]]` of line 2; then a match with `**` that reads two paths up and three.
 ///
 /// Expected behavior:
 /// - each is refused at the line of its key, with the words of its fault;
-/// - a key of its `when` that it does not hold is refused by its path, with the nearest.
+/// - a key of its `when` that it does not hold is refused by its path, with the nearest;
+/// - of `shop/**/api`, whose shallowest unit is `shop/api`, `**` standing for no part, `../..` is read and `../../..`, above the top, is refused.
 #[test]
 fn a_units_table_at_fault_is_refused_at_its_line() {
     let refused = |keys: &[(&str, Value)]| {
@@ -343,6 +344,10 @@ fn a_units_table_at_fault_is_refused_at_its_line() {
                 Value::Table(table(4, &[("layer", text("mentioned"))])),
             ),
         ]),
+        refused(&[
+            ("match", text("shop/**/api")),
+            ("reads", texts(4, &["../..", "../../.."])),
+        ]),
     ];
 
     assert_eq!(
@@ -352,6 +357,7 @@ fn a_units_table_at_fault_is_refused_at_its_line() {
             "Line 4: `name` holds `*-*`, which has more `*` than its match or an empty part. Write a `*` for each `*` of the match that the name takes, in their order.",
             "Line 4: `../kernel` is no path inside its unit. Write a path from the unit's folder, with no `//`, `..` or `*`.",
             "Line 5: No key of a unit's `when` is `units[1].when.layer`. The nearest is `units[1].when.layers`.",
+            "Line 4: `units[1].reads` holds `../../..`, which is refused at its byte 0: a path climbs above the codebase's top. Write a path of the codebase, from its top with `//`.",
         ]
     );
 }
