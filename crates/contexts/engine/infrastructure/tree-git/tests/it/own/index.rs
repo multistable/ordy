@@ -11,7 +11,7 @@ use crate::home::{listed, these};
 use crate::own::made::{
     INDEX, LEAVES, NO_INDEX, UNREAD, led_out, linked, refusal_at, refused, tracking,
 };
-use crate::room::{FOLLOWED, Locked};
+use crate::room::{FOLLOWED, Locked, past_the_limit, spelled, wide};
 
 /// An index that is not there tracks nothing: every file of the working tree is then untracked, as for git.
 ///
@@ -189,6 +189,34 @@ fn an_index_whose_way_the_system_will_not_place_refuses_in_the_words_of_what_ref
         "the way to it passes more than {FOLLOWED} links, and the system follows no more on one path"
     );
     assert_eq!(refusal, Some(refused(INDEX, &too_many)));
+}
+
+/// An index whose way passes the system's limit as a whole refuses the working tree in the system's words, and is never taken for an index that is not there.
+///
+/// Scenario: a repository as above has its index moved to the end of a chain of folders under a wide name, as many letters `é` as a name of the system holds, in the folder `far` of its own folder, each named with 250 letters, until the index's path through them passes what the system reads as one path; a link in its place leads to it through a short link in each folder of the chain. The system is asked what stands at the wide name and at the index by the way's whole path, and the working tree is asked for.
+///
+/// Expected behavior:
+/// - the wide name stands, a folder, and the system says that the way's whole path is too long;
+/// - the working tree is refused as unreadable, by the repository's index, in those words, and is not listed without `kept.log`, which the index alone keeps listed.
+#[test]
+fn an_index_whose_way_passes_the_system_s_limit_as_a_whole_refuses_the_working_tree() {
+    let folder = tracking("own-index-past-the-limit");
+    let own = folder.path().join(".git");
+    let named = own.join("far").join(wide());
+    std::fs::create_dir_all(&named).expect("the folders are made");
+    let reached = past_the_limit(&named, &own.join("index")).expect("the index is moved");
+    let way = reached
+        .strip_prefix(&own)
+        .expect("the index stands in its own folder");
+    symlink(way, own.join("index")).expect("the link is made");
+    let told = std::fs::metadata(own.join(spelled(way))).map(|_| ());
+
+    let refusal = refusal_at(folder.path());
+
+    assert!(named.is_dir(), "{}", named.display());
+    let too_long = told.expect_err("the system reads no path that long");
+    assert_eq!(too_long.kind(), std::io::ErrorKind::InvalidFilename);
+    assert_eq!(refusal, Some(refused(INDEX, &too_long.to_string())));
 }
 
 /// A linked working tree is read by its own index, and not by that of the repository's main working tree.

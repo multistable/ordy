@@ -6,9 +6,14 @@
 //! the folder that a `.git` file names, or the `HEAD` in either cannot be
 //! read, or where the library cannot open the repository there, as with
 //! `objects` that cannot be read; a `commondir` that cannot be read makes
-//! no repository, where git refuses. The table of `tests/it/dot_git.rs`
-//! holds each way, at the folder and beneath it, and
-//! `tests/it/repository.rs` the folder and the file that cannot be read.
+//! no repository, where git refuses. A path that the system refuses as
+//! too long is one that cannot be read, whatever stands there, as the
+//! folder's, a `.git`'s or what a `.git` file names: so a `.git` that is a
+//! link to a name too long refuses its folder, where git takes it for no
+//! repository and answers by what stands above. The table of
+//! `tests/it/dot_git.rs` holds each way, at the folder and beneath it, and
+//! `tests/it/repository.rs` the folder and the file that cannot be read,
+//! and the paths that the system refuses as too long.
 
 use std::path::{Path, PathBuf};
 

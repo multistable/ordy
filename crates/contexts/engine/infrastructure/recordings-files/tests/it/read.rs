@@ -4,7 +4,7 @@
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use impact::{Actor, Ran, Recorded, Recording};
 use ordy_recordings_files::{READER, RecordingFiles};
@@ -128,6 +128,95 @@ fn each_reason_that_a_file_is_not_read_is_said_apart() {
         said(&not_text),
         "The recording is not UTF-8. Give the reader a recording of version 0."
     );
+}
+
+/// A path that the system refuses as too long is refused in the system's words, whatever stands there, and never taken for absent; a name that the system takes, where nothing stands, is absent.
+///
+/// Scenario: in a folder made empty, the reader is asked for the file at a name of 300 letters, at a name of 200 characters U+0085, 400 bytes, at `r.jsonl` beneath a folder of 300 letters, and at a path of 2,100 folders of one letter and a file beneath the folder, each name of which is within the limit; the system is asked what stands at each.
+///
+/// Expected behavior:
+/// - the system refuses the name of 300 letters, the file beneath one and the long path as too long, and the name of 400 bytes where it counts a name's bytes, and finds nothing there where it counts its UTF-16 units, as macOS does;
+/// - each that the system refuses is refused, with no stamp, in its words; the name of 400 bytes, where the system finds nothing there, is absent.
+#[test]
+fn a_path_that_the_system_refuses_as_too_long_is_refused_in_its_words() {
+    let folder = fresh("past-the-limit");
+    let paths = [
+        folder.join("n".repeat(300)),
+        folder.join("\u{85}".repeat(200)),
+        folder.join("n".repeat(300)).join("r.jsonl"),
+        folder.join("a/".repeat(2_100)).join("r.jsonl"),
+    ];
+
+    let told = paths.each_ref().map(|file| fs::metadata(file).map(|_| ()));
+    let read = paths
+        .each_ref()
+        .map(|file| (RecordingFiles.stamp(file), RecordingFiles.read(file)));
+
+    let kinds = told
+        .each_ref()
+        .map(|said| said.as_ref().map_err(std::io::Error::kind).copied());
+    let (too_long, nothing) = (
+        std::io::ErrorKind::InvalidFilename,
+        std::io::ErrorKind::NotFound,
+    );
+    let bytes = if cfg!(target_os = "macos") {
+        nothing
+    } else {
+        too_long
+    };
+    assert_eq!(
+        kinds,
+        [Err(too_long), Err(bytes), Err(too_long), Err(too_long)]
+    );
+    let answered = paths.into_iter().zip(told).map(|(file, told)| match told {
+        Err(error) if error.kind() == too_long => {
+            let said = error.to_string();
+            (None, Err(RecordingsError::Refused { file, said }))
+        }
+        Err(_) | Ok(()) => (None, Err(RecordingsError::Absent { file })),
+    });
+    assert_eq!(read.to_vec(), answered.collect::<Vec<_>>());
+}
+
+/// Makes a file `r.jsonl` at the end of a chain of folders under a wide name in `folder`, as many letters `é` as a name of the system holds, 200 on macOS and 127 elsewhere, each named with 250 letters, until its path through them passes what the system reads as one path, 1,024 bytes on macOS and 4,096 elsewhere; the file is made through a link `j` in each folder of the chain, which leads to the next. Returns the wide name's folder and the file's whole path.
+fn past_the_limit(folder: &Path) -> std::io::Result<(PathBuf, PathBuf)> {
+    let mac = cfg!(target_os = "macos");
+    let (limit, letters) = (if mac { 1024 } else { 4096 }, "b".repeat(250));
+    let wide = folder.join("é".repeat(if mac { 200 } else { 127 }));
+    fs::create_dir(&wide)?;
+    let (mut reached, mut whole) = (wide.clone(), wide.clone());
+    let mut resolved = fs::canonicalize(&wide)?.as_os_str().len();
+    while resolved <= limit {
+        fs::create_dir(reached.join(&letters))?;
+        std::os::unix::fs::symlink(&letters, reached.join("j"))?;
+        reached.push("j");
+        whole.push(&letters);
+        resolved += letters.len() + 1;
+    }
+    fs::write(reached.join("r.jsonl"), RECORDING)?;
+    Ok((wide, whole.join("r.jsonl")))
+}
+
+/// A recording that stands at a path that the system will not take as a whole, through a wide name, is refused in the system's words, and is never taken for absent.
+///
+/// Scenario: in a folder made empty, a recording is made at the end of a chain of folders under a wide name, whose path through them passes what the system reads as one path, and the reader is asked for it by that whole path; the system is asked what stands at the wide name and at the whole path.
+///
+/// Expected behavior:
+/// - the wide name stands, a folder, and the system says that the whole path is too long;
+/// - the recording is refused, with no stamp, in those words.
+#[test]
+fn a_recording_past_the_limit_through_a_wide_name_is_refused() {
+    let folder = fresh("wide-past-the-limit");
+    let (wide, file) = past_the_limit(&folder).expect("the recording is made");
+    let told = fs::metadata(&file).map(|_| ());
+
+    let read = (RecordingFiles.stamp(&file), RecordingFiles.read(&file));
+
+    assert!(wide.is_dir(), "{}", wide.display());
+    let too_long = told.expect_err("the system reads no path that long");
+    assert_eq!(too_long.kind(), std::io::ErrorKind::InvalidFilename);
+    let said = too_long.to_string();
+    assert_eq!(read, (None, Err(RecordingsError::Refused { file, said })));
 }
 
 /// A file that the system does not let the run read is refused with the system's words, apart from a path where nothing stands.
