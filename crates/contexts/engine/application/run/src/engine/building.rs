@@ -446,11 +446,12 @@ where
             .map(|root| root.folder)
             .collect();
         let graph = Graph::<Head>::of(&snapshot);
-        let report =
-            compat::check(&graph, &folders, &options).map_err(|why| Unchecked::Unread {
+        let report = compat::check(&graph, &folders, &options, self.readers()).map_err(|why| {
+            Unchecked::Unread {
                 file: file.clone(),
                 why,
-            })?;
+            }
+        })?;
         Ok(Checked { file, report })
     }
 

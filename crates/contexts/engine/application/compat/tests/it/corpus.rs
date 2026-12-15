@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use graph::{Graph, Head};
-use ordy_compat::{Given, Verdict, check_modules, options};
+use ordy_compat::{Given, InTurn, Spread, Verdict, check_modules, options};
 
 use super::cases::{Listed, built};
 
@@ -118,7 +118,7 @@ fn differing(text: &str) -> (Vec<String>, usize) {
     let mut found = 0;
     for run in runs {
         let read = options(&Given::Ini(run.file.clone())).unwrap().unwrap();
-        let report = check_modules(&graph, &read).unwrap();
+        let report = check_modules(&graph, &read, &InTurn).unwrap();
         assert_eq!(report.contracts.len(), run.answers.len(), "{}", run.label);
         for (checked, answer) in report.contracts.iter().zip(&run.answers) {
             let verdict = match &checked.verdict {
@@ -233,4 +233,49 @@ fn kedro_s_contracts_are_judged_as_import_linter_judged_them() {
 
     assert_eq!(differing, Vec::<String>::new());
     assert!(found > 0);
+}
+
+/// Runs each piece from the last to the first, and gives what each gave at
+/// its place.
+struct Backwards;
+
+impl Spread for Backwards {
+    fn each<T: Sync, U: Send>(&self, items: &[T], one: &(dyn Fn(&T) -> U + Sync)) -> Vec<U> {
+        let mut given: Vec<U> = items.iter().rev().map(one).collect();
+        given.reverse();
+        given
+    }
+}
+
+/// A report is the same whichever order the pieces of its check run in.
+///
+/// Scenario: kopf's and usethis's cases; each run's contracts checked with each piece in turn, and again with each piece run from the last to the first.
+///
+/// Expected behavior:
+/// - each run gives the same report both ways, contract by contract, pair by pair and chain by chain;
+/// - the runs break contracts by some pairs, so that pairs and chains are compared.
+#[test]
+fn a_report_is_the_same_whichever_order_its_pieces_run_in() {
+    let projects = [
+        include_str!("../corpus/kopf.cases"),
+        include_str!("../corpus/usethis.cases"),
+    ];
+    let mut pairs = 0;
+    for text in projects {
+        let (modules, runs) = read(text);
+        let snapshot = built(&modules);
+        let graph: Graph<'_, Head> = Graph::of(&snapshot);
+        for run in runs {
+            let read = options(&Given::Ini(run.file.clone())).unwrap().unwrap();
+            let in_turn = check_modules(&graph, &read, &InTurn).unwrap();
+            let backwards = check_modules(&graph, &read, &Backwards).unwrap();
+            assert_eq!(in_turn, backwards, "{}", run.label);
+            pairs += in_turn
+                .contracts
+                .iter()
+                .map(|checked| checked.pairs.len())
+                .sum::<usize>();
+        }
+    }
+    assert!(pairs > 0);
 }

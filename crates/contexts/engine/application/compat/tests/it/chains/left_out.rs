@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The routes that are no chain of a pair: those through another element of a `layers` contract, through a module outside the root packages, or by an ignored import, each left out as the contract's rule leaves it out (4.2, 4.3 and 5.1 of `docs/spec/compat.md`).
+//! The routes that are no chain of a pair: those through another element of a `layers` contract, through a module outside the root packages, or by an ignored import, an import into an external package among them, each left out as the contract's rule leaves it out (3.7, 4.2, 4.3 and 5.1 of `docs/spec/compat.md`).
+
+use ordy_compat::Verdict;
 
 use super::{checked, listed, pair};
 
@@ -214,5 +216,42 @@ fn a_shorter_route_through_another_layer_is_no_chain_of_a_pair() {
                 &["shop.low.x -> shop.out.p -> shop.out.q -> shop.mid.b"],
             ),
         ]
+    );
+}
+
+/// An ignored import whose imported side has a wildcard leaves out each import into an external package that it names, and one without a wildcard the import into the package that it names alone.
+///
+/// Scenario: in `shop`, `shop.a.x` imports the external packages `requests` and `yaml`; two `forbidden` contracts from `shop.a` to `requests` and `yaml`, one ignoring `shop.a.x -> *` and the other `shop.a.x -> requests`.
+///
+/// Expected behavior:
+/// - the first is kept, its ignored import leaving out 2 imports, `*` naming each external package of one part;
+/// - the second is broken by the one pair from `shop.a` to `yaml`, with the chain `shop.a.x -> yaml`, its ignored import leaving out 1.
+#[test]
+fn an_ignored_import_leaves_out_the_imports_into_the_external_packages_that_it_names() {
+    let modules = ["shop", "shop.a", "shop.a.x"];
+    let externals = ["requests", "yaml"];
+    let imports = [("shop.a.x", "requests"), ("shop.a.x", "yaml")];
+    let forbidden = |id: &str, ignored: &str| {
+        format!(
+            "\n[importlinter:contract:{id}]\nname = {id}\ntype = forbidden\nsource_modules = shop.a\nforbidden_modules =\n    requests\n    yaml\nignore_imports = {ignored}\n"
+        )
+    };
+    let contracts =
+        forbidden("wild", "shop.a.x -> *") + &forbidden("plain", "shop.a.x -> requests");
+
+    let report = checked((&modules, &externals), &imports, &contracts);
+
+    let judged: Vec<(&str, &Verdict, usize)> = report
+        .contracts
+        .iter()
+        .map(|contract| (contract.id.as_str(), &contract.verdict, contract.ignored))
+        .collect();
+    assert_eq!(
+        judged,
+        [("wild", &Verdict::Kept, 2), ("plain", &Verdict::Broken, 1)]
+    );
+    assert_eq!(
+        listed(&report),
+        [pair("plain", ("shop.a", "yaml"), &["shop.a.x -> yaml"])]
     );
 }
