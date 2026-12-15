@@ -162,6 +162,26 @@ impl<'a> Mutual<'a> {
                 possible: possible.pairs(),
             };
         }
+        standing.paid = self.paid_split();
+        self.standing = standing;
+    }
+
+    /// Returns how many breaches of the base the head pays, each identity
+    /// once, as certain where some graph of the base pays it as certain
+    /// (7.6, 7.13). Where each graph of the base names each member by its
+    /// key, or one graph is all, a pair of keys is one identity, and the
+    /// rows of every graph are joined a word at a time; otherwise two graphs
+    /// may name one pair of keys by two identities, as a file that one
+    /// moves and the other holds at its new path is, and each pair is named
+    /// by the graph that pays it.
+    fn paid_split(&self) -> Split {
+        let keyed = |paid: &Paid| {
+            let mut named = paid.named.iter().zip(&self.keys);
+            named.all(|(member, key)| member.as_ref().is_none_or(|member| member.name() == key))
+        };
+        if self.paid.len() > 1 && !self.paid.iter().all(keyed) {
+            return paid_by_name(&self.paid, self.keys.len());
+        }
         let names = self.keys.len();
         let mut certain = Rows::new(names);
         let mut possible = Rows::new(names);
@@ -170,11 +190,10 @@ impl<'a> Mutual<'a> {
             possible = possible.with(&paid.possible, |one, other| one | other);
         }
         let possible = possible.with(&certain, |one, other| one & !other);
-        standing.paid = Split {
+        Split {
             certain: certain.pairs(),
             possible: possible.pairs(),
-        };
-        self.standing = standing;
+        }
     }
 
     /// Returns the head's pairs of `state`, the certain ones and the
@@ -387,6 +406,36 @@ fn paid(
         possible: possible.with(&head.any, |one, other| one & !other),
         named: named.collect(),
     }
+}
+
+/// Returns how many breaches the graphs of the base whose pays are `paid`,
+/// over `keys` keys, pay: each pair named by the members of the graph that
+/// pays it, each name once, as certain where some graph pays it as certain.
+fn paid_by_name(paid: &[Paid], keys: usize) -> Split {
+    let mut identities: BTreeMap<(&str, &str), Certainty> = BTreeMap::new();
+    for on_base in paid {
+        let name = |key: usize| on_base.named.get(key)?.as_ref().map(Member::name);
+        for (rows, certainty) in [
+            (&on_base.certain, Certainty::Certain),
+            (&on_base.possible, Certainty::Possible),
+        ] {
+            for first in 0..keys {
+                for second in rows.ones(first).filter(|second| *second > first) {
+                    let (Some(one), Some(other)) = (name(first), name(second)) else {
+                        continue;
+                    };
+                    let identity = (one.min(other), one.max(other));
+                    let surely = identities.entry(identity).or_insert(certainty);
+                    *surely = (*surely).min(certainty);
+                }
+            }
+        }
+    }
+    let mut split = Split::default();
+    for certainty in identities.into_values() {
+        split.add(certainty, 1);
+    }
+    split
 }
 
 /// Returns the first `many` breaches that `paid`, of one graph of the base,

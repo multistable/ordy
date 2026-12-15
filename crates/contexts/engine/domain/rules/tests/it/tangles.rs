@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a check counts and builds of an acyclic rule at the grain of units, or with a set to avoid, on graphs whose components hold many members, held equal to the whole comparison, which lists and builds every pair (1.6, 1.32 and section 7 of `docs/spec/rules.md`).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use graph::{
@@ -65,6 +66,39 @@ fn forest<R: Role>(
         units.push((unit.name.clone(), files));
     }
     Forest::of(graph, units).map_err(|tangled| format!("{tangled:?}"))
+}
+
+/// Returns `drawn` with each file that `moves` takes to another path at
+/// that path, a move whose path is taken already left out: a graph of the
+/// base that holds the new path of a file that the head moves from the
+/// other, as a history whose bases straddle the move does (7.11 and 7.13
+/// of `docs/spec/rules.md`).
+fn renamed(drawn: &Drawn, moves: &model::rules::Moves) -> Result<Drawn, String> {
+    let files: BTreeSet<&str> = drawn.files().iter().map(String::as_str).collect();
+    let mut to: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut taken: BTreeSet<&str> = BTreeSet::new();
+    for (from, path) in moves.each() {
+        if files.contains(from) && !files.contains(path) && taken.insert(path) {
+            to.entry(from).or_insert(path);
+        }
+    }
+    let path = |file: &String| {
+        to.get(file.as_str())
+            .map_or_else(|| file.clone(), |path| (*path).to_owned())
+    };
+    let edges = drawn.edges().iter().map(|edge| {
+        let mut edge = edge.clone();
+        edge.from = path(&edge.from);
+        edge.to = path(&edge.to);
+        edge
+    });
+    let units = drawn.units().iter().map(|unit| Unit {
+        name: unit.name.clone(),
+        files: unit.files.iter().map(path).collect(),
+    });
+    let files = drawn.files().iter().map(path).collect();
+    Drawn::new(files, edges.collect(), units.collect())
+        .map_err(|malformed| format!("{malformed:?}"))
 }
 
 /// How often a drawn acyclic rule avoids a set.
@@ -139,6 +173,9 @@ fn holds_over(seeds: Range<u64>, avoids: Avoids) -> Outcome {
         } else {
             (head, model::rules::Moves::default())
         };
+        if bases.len() == 1 && moves.each().next().is_some() && random.one_in(2) {
+            bases.push(renamed(&base, &moves)?);
+        }
         let inner = random.one_in(2).then_some("in");
         let mut rules: Vec<Rule> = defaults().into_iter().map(|default| default.rule).collect();
         rules.extend(rule(&drawn_rule));
@@ -185,7 +222,7 @@ fn holds_over(seeds: Range<u64>, avoids: Avoids) -> Outcome {
 
 /// Each pair of an acyclic rule at the grain of units, counted new, owed or paid by the sets of the members that each member reaches and is reached by, is the one that the whole comparison lists, and each built is the one that it builds, with its proof and its cause.
 ///
-/// Scenario: over the seeds 0 to 149, and in the test below over the next 150, a base of `tangled`, of twelve to thirty files with one or two rings and many more edges, whose files three to ten units hold, but one in six, and once in two a unit inside each, of every other of its files, so that members nest; once in three a second graph of the base, changed from the first; a head changed from the first, its files moved once in two. The rules are an acyclic rule, at the grain of units twice in three, over the units or files that hold a source file or some files, avoiding a few files, their reach or their dependents, once in three at the grain of units and always at the grain of files, and the two default rules.
+/// Scenario: over the seeds 0 to 149, and in the test below over the next 150, a base of `tangled`, of twelve to thirty files with one or two rings and many more edges, whose files three to ten units hold, but one in six, and once in two a unit inside each, of every other of its files, so that members nest; once in three a second graph of the base, changed from the first; a head changed from the first, its files moved once in two; and, where it is moved and the base has no second graph, once in two a second graph that is the first with the moved files at their new paths, so that two graphs of the base name one pair of the head's by two identities. The rules are an acyclic rule, at the grain of units twice in three, over the units or files that hold a source file or some files, avoiding a few files, their reach or their dependents, once in three at the grain of units and always at the grain of files, and the two default rules.
 ///
 /// Expected behavior:
 /// - each rule's standing, its owed breaches and the first two of them, its paid ones and the first of them, and the new ones that stand for the others are those of the whole comparison;
