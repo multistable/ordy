@@ -8,7 +8,9 @@
 //! compared; and [`message`] the line that says what a breach is.
 
 mod answer;
+mod aside;
 mod configured;
+mod finding;
 mod judging;
 mod local;
 mod message;
@@ -19,7 +21,7 @@ pub(crate) mod tests;
 
 pub use answer::{
     Configured, Finding, IgnoredPath, Judged, Judgement, LocalFile, Misdeclared, Paid, Totals,
-    Undecided, Unjudged, Verdict, Wrong,
+    Undecided, Unjudged, Unset, Verdict, Wrong,
 };
 pub(crate) use configured::{Read, configuration};
 pub(crate) use judging::{Moves, ruled_with};

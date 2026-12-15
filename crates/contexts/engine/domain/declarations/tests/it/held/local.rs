@@ -2,7 +2,7 @@
 //! What local files declare, and what they add on a head to the units whose folders hold them, held equal to what the reference model reads and makes of them, on drawn heads, configurations and local files.
 
 use model::declarations as drawn;
-use model::laws::{Random, locals, paths as drawn_paths, units_document};
+use model::laws::{Beside, Random, beside, locals, paths as drawn_paths, units_document};
 use ordy_declarations::{Local, Says, read, read_local, resolve};
 
 use super::units::held_equal;
@@ -53,20 +53,40 @@ fn read_both(drawn: &[(String, drawn::Table)]) -> Read {
 
 /// What local files declare, and what they add on a head to the units whose folders hold them, are what the model reads and makes of them; a local file that the model refuses is refused at the line of the model's refusing fault, for a fault that the model finds there.
 ///
-/// Scenario: over the seeds 0 to 2999, a head of `strategy::paths`, a configuration of `strategy::units_document` and up to two local files of `strategy::locals` are drawn, and both readings are given them.
+/// Scenario: over the seeds 0 to 2999, a head of `strategy::paths`, a configuration of `strategy::units_document` and up to two local files of `strategy::locals` are drawn, exceptions and accepts beside the root once in three and beside each local file three times in four, from a stream of their own, as `strategy::beside` draws them, and both readings are given them.
 ///
 /// Expected behavior:
 /// - each local file is read by both, or refused by both, at one line for one fault;
-/// - on the head, the units, the rules of each unit and those that local files declare, each `<unit>/<id>` at its file and line, those judged on no graph, the findings of the declarations, `not_a_unit`, `outside` and what names nothing among them, the grants, each local file's at its file, and each local file with its units, rules and grants, are the model's;
-/// - enough of each kind is drawn: refusals, local rules, local files that are no unit's, texts outside their unit, and local grants.
+/// - on the head, the units, the rules of each unit and those that local files declare, each `<unit>/<id>` at its file and line, those judged on no graph, the findings of the declarations, `not_a_unit`, `outside`, `over_limit` and what names nothing among them, the grants, each local file's at its file, each local file with its units, rules and grants, and each exception and accept with the rule that it sets aside, are the model's;
+/// - enough of each kind is drawn: refusals, local rules, local files that are no unit's, texts outside their unit, local grants, exceptions past their template's limit, and local exceptions and accepts that set a rule aside and that set none.
 #[test]
 fn local_files_are_read_and_added_to_their_units_as_the_model_reads_and_adds_them() {
     let (mut refused, mut rules, mut not_a_unit, mut outside, mut granted) = (0, 0, 0, 0, 0);
+    let (mut over, mut placed, mut unplaced) = (0, 0, 0);
     for seed in SEEDS {
         let mut random = Random::new(seed);
         let paths = drawn_paths(&mut random);
         let drawn = units_document(&mut random);
         let drawn_locals = locals(&mut random);
+        // The exceptions and accepts are drawn from a stream of their own,
+        // so that what the root and the local files draw stays as it was.
+        let mut aside = Random::new(seed.wrapping_add(1 << 32));
+        let drawn = if aside.one_in(3) {
+            beside(&mut aside, &drawn, Beside::Root)
+        } else {
+            drawn
+        };
+        let drawn_locals: Vec<_> = drawn_locals
+            .into_iter()
+            .map(|(file, local)| {
+                let local = if aside.one_in(4) {
+                    local
+                } else {
+                    beside(&mut aside, &local, Beside::Local)
+                };
+                (file, local)
+            })
+            .collect();
         let (Ok(mut here), Ok(mut expected)) =
             (read(&table(&drawn), "ordy.toml"), drawn::read(&drawn))
         else {
@@ -92,6 +112,7 @@ fn local_files_are_read_and_added_to_their_units_as_the_model_reads_and_adds_the
             match found.says {
                 Says::NotAUnit(_) => not_a_unit += 1,
                 Says::Outside(..) => outside += 1,
+                Says::OverLimit(_) => over += 1,
                 Says::MatchesNothing(..)
                 | Says::NotExhaustive(_)
                 | Says::SameName(_)
@@ -99,6 +120,11 @@ fn local_files_are_read_and_added_to_their_units_as_the_model_reads_and_adds_the
                 | Says::Overridden { .. } => {}
             }
         }
+        let local = made.asides.iter().filter(|aside| aside.unit.is_some());
+        let (set_aside, set_nothing): (Vec<_>, Vec<_>) =
+            local.partition(|aside| aside.rule.is_some());
+        placed += set_aside.len();
+        unplaced += set_nothing.len();
         granted += made
             .grants
             .iter()
@@ -111,4 +137,8 @@ fn local_files_are_read_and_added_to_their_units_as_the_model_reads_and_adds_the
     assert!(rules > 100, "{rules}");
     assert!(not_a_unit > 300 && outside > 10, "{not_a_unit}, {outside}");
     assert!(granted > 100, "{granted}");
+    assert!(
+        over > 25 && placed > 75 && unplaced > 150,
+        "{over}, {placed}, {unplaced}"
+    );
 }

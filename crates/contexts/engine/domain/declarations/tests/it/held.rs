@@ -179,6 +179,7 @@ pub(super) const fn wrong(reason: &Reason) -> drawn::Wrong {
         Reason::PossibleUnderReport => drawn::Wrong::PossibleUnderReport,
         Reason::Version { .. } => drawn::Wrong::Version,
         Reason::RootAlone { .. } => drawn::Wrong::RootAlone,
+        Reason::Ends { .. } => drawn::Wrong::Ends,
         Reason::Match { .. } => drawn::Wrong::Match,
         Reason::Name { .. } => drawn::Wrong::Name,
         Reason::Layer { .. } => drawn::Wrong::Layer,
@@ -221,6 +222,7 @@ fn a_configuration_declares_the_rules_that_the_model_reads_of_it() {
             units: Vec::new(),
             templates: Vec::new(),
             locals: Vec::new(),
+            asides: Vec::new(),
         };
         assert_eq!(found, by_model, "seed {seed}: {drawn:?}");
         let ids: Vec<String> = found.judged().into_iter().map(|one| one.rule.id).collect();

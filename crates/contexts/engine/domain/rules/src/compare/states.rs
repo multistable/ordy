@@ -10,13 +10,15 @@ use crate::breach::{Breach, Forbidden, Identity, Member};
 use crate::rule::Rule;
 use crate::verdict::Judgment;
 
-/// The state of a breach of the head (7.2).
+/// The state of a breach of the head (7.2, 16.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     /// The base has no breach of its identity on its reading.
     New,
     /// The base has a breach of its identity on its reading.
     Owed,
+    /// An accept takes it on: owed, whatever the base holds, and never new.
+    Accepted,
 }
 
 /// A breach of the head, with its state, and its cause where it is new.

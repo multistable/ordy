@@ -45,6 +45,10 @@ pub enum Keyed {
     /// The top of a local file: an `ordy.toml` in a folder beneath the
     /// codebase's top.
     Local,
+    /// One `[[exceptions]]`: the imports that it masks of one rule.
+    Exception,
+    /// One `[[accept]]`: the breaches of one rule that it takes on.
+    Accept,
 }
 
 /// The keys of the configuration's top that a local file may not hold,
@@ -154,6 +158,8 @@ impl Keyed {
                 "units",
                 "templates",
                 "impact",
+                "exceptions",
+                "accept",
             ],
             Self::Forbid => FORBID,
             Self::Acyclic => ACYCLIC,
@@ -184,7 +190,17 @@ impl Keyed {
             Self::Publishes => &["path", "to"],
             Self::Template => TEMPLATE,
             Self::Exceptions => &["reads", "publishes", "layers"],
-            Self::Local => &["format_version", "reads", "publishes", "forbid", "acyclic"],
+            Self::Local => &[
+                "format_version",
+                "reads",
+                "publishes",
+                "forbid",
+                "acyclic",
+                "exceptions",
+                "accept",
+            ],
+            Self::Exception => &["rule", "from", "to", "mark", "why"],
+            Self::Accept => &["rule", "from", "to", "why", "owner"],
         }
     }
 
@@ -212,7 +228,9 @@ impl Keyed {
             | Self::Exceptions
             | Self::TemplateForbid
             | Self::TemplateAcyclic
-            | Self::Local => self.keys(),
+            | Self::Local
+            | Self::Exception
+            | Self::Accept => self.keys(),
         }
     }
 
@@ -233,6 +251,8 @@ impl Keyed {
             Self::Exhaustive => &["except"],
             Self::Layers | Self::Levels => &["open"],
             Self::Publishes => &["path", "to"],
+            Self::Exception => &["rule", "from", "to", "mark", "why"],
+            Self::Accept => &["rule", "from", "to", "why", "owner"],
         }
     }
 
@@ -256,6 +276,8 @@ impl Keyed {
             Self::TemplateForbid => "a template's `[[forbid]]`",
             Self::TemplateAcyclic => "a template's `[[acyclic]]`",
             Self::Local => "a local file's top",
+            Self::Exception => "`[[exceptions]]`",
+            Self::Accept => "`[[accept]]`",
         }
     }
 
@@ -281,6 +303,8 @@ impl Keyed {
             Self::Top | Self::Template | Self::Local => key.to_owned(),
             Self::Forbid | Self::TemplateForbid => format!("forbid[{place}].{key}"),
             Self::Acyclic | Self::TemplateAcyclic => format!("acyclic[{place}].{key}"),
+            Self::Exception => format!("exceptions[{place}].{key}"),
+            Self::Accept => format!("accept[{place}].{key}"),
             Self::Units => format!("units[{place}].{key}"),
             Self::When => format!("{unit}when.{key}"),
             Self::Mechanisms => format!("{unit}mechanisms.{key}"),

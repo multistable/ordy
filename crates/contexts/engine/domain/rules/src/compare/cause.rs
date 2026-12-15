@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The cause of a new breach: each hop of its proof whose edge the base does not hold as the rule follows it, on the base's graph of the rule's universe and on the reading that found the breach, read through the alignment (7.8 of `docs/spec/rules.md`).
 
+use std::collections::BTreeMap;
+
 use graph::{
-    Alignment, Base, Certainty, Followed, Head, Hop, IMPORT_STATEMENT, MissingAt, Packages, Point,
-    View,
+    Alignment, Base, Certainty, Cut, Followed, Head, Hop, IMPORT_STATEMENT, MissingAt, Packages,
+    Point, View,
 };
 
 use crate::breach::Breach;
@@ -19,6 +21,10 @@ pub(crate) struct Causes<'a> {
     aligned: &'a Alignment<'a, 'a>,
     /// Their external packages paired.
     packages: &'a Packages,
+    /// The cut of each rule that has one on the base, by its id: the
+    /// imports that its exceptions mask there (16.4 of
+    /// `docs/spec/rules.md`).
+    cuts: BTreeMap<String, Cut<Base>>,
 }
 
 /// What the base holds of the breaches of one rule at one certainty.
@@ -41,6 +47,17 @@ impl<'a> Causes<'a> {
             asked: Asked::new(&aligned.base()),
             aligned,
             packages,
+            cuts: BTreeMap::new(),
+        }
+    }
+
+    /// Returns the same, each rule of `cuts`, by its id, read on the base
+    /// without the edges of its cut there.
+    #[must_use]
+    pub(crate) fn without(self, cuts: Vec<(String, Cut<Base>)>) -> Self {
+        Self {
+            cuts: cuts.into_iter().collect(),
+            ..self
         }
     }
 
@@ -49,7 +66,7 @@ impl<'a> Causes<'a> {
     /// certainty, which is the positive places' certainty of the reading
     /// that found the breach, and following what the rule follows, or for a
     /// forbid with `direct = true` the edges by an import statement up to
-    /// its point (7.8, 1.13).
+    /// its point (7.8, 1.13), and none that the rule's cut holds there.
     pub(crate) fn read(&mut self, rule: &Rule, certainty: Certainty) -> Read<'a> {
         let universe = self.asked.universe(&rule.universe);
         let naming = matches!(
@@ -64,9 +81,14 @@ impl<'a> Causes<'a> {
         } else {
             rule.followed.clone()
         };
+        let view = self.asked.view(universe, certainty, &followed);
+        let view = match self.cuts.get(&rule.id) {
+            Some(cut) => view.without(cut),
+            None => view,
+        };
         Read {
             universe,
-            view: self.asked.view(universe, certainty, &followed),
+            view,
             point: rule.followed.point(),
             certainty,
         }

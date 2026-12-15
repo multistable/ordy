@@ -30,6 +30,8 @@ pub struct Local {
     pub publishes_to: Vec<(u32, String, Vec<String>)>,
     /// Its rules, each read as a template's.
     pub given: Vec<Given>,
+    /// Its exceptions and accepts, each read from its folder (16.1).
+    pub asides: Vec<super::aside::Aside>,
 }
 
 /// Where a local file's grants stand among those of its unit: its folder,
@@ -89,11 +91,13 @@ pub fn read_local(document: &Table, file: &str) -> Result<Local, BTreeSet<Fault>
         }
     }
     given_rules.sort_by_key(|given| given.line);
+    let asides = super::aside::asides(document, Some(file), &folder);
     Ok(Local {
         file: file.to_owned(),
         folder,
         reads: owned("reads"),
         publishes: owned("publishes"),
+        asides,
         publishes_to,
         given: given_rules,
     })

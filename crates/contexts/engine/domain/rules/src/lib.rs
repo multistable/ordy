@@ -103,7 +103,7 @@ mod undecided;
 mod verdict;
 
 pub use breach::{Breach, Forbidden, Identity, Member, Proof};
-pub use change::{Built, Changes, Handle, Split, Standing};
+pub use change::{Accept, Aside, Built, Changes, Handle, Split, Standing};
 pub use compare::{Compared, State, Stated, compare};
 pub use declaration::{Declaration, Mode, Place};
 pub use declared::{Declared, Unmatched, declared};

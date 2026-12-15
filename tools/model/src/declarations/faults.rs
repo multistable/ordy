@@ -76,6 +76,10 @@ pub enum Wrong {
     /// A key of the top that a local file holds, which stands in the root
     /// alone.
     RootAlone,
+    /// An end of an exception or an accept named by a set that follows
+    /// edges, names the member in hand, or, of its first end, names an
+    /// external package or a missing name.
+    Ends,
 }
 
 /// Returns the fault for which a configuration whose faults are `found` is
@@ -93,7 +97,7 @@ const RESERVED: [&str; 4] = ["reads", "publishes", "layers", "levels"];
 /// Returns every fault of `document`, a configuration's top.
 pub(super) fn faults(document: &Table) -> BTreeSet<Fault> {
     let mut tables = vec![(TOP, document)];
-    for name in ["forbid", "acyclic", "units"] {
+    for name in ["forbid", "acyclic", "units", "exceptions", "accept"] {
         tables.extend(document.tables(name).into_iter().map(|rule| (name, rule)));
     }
     let templates = super::templates::declared(document);
@@ -135,6 +139,7 @@ pub(super) fn faults(document: &Table) -> BTreeSet<Fault> {
     let units = document.tables("units").into_iter();
     found.extend(units.flat_map(|units| super::units::faults(units, &super::units::homes(units))));
     found.extend(super::templates::faults(document, &templates));
+    found.extend(super::aside::faults(document, ""));
     found
 }
 
@@ -154,6 +159,15 @@ pub(super) fn of_local(document: &Table, folder: &str) -> BTreeSet<Fault> {
         }
     }
     found.extend(same_ids(&forms));
+    for name in ["exceptions", "accept"] {
+        found.extend(
+            document
+                .tables(name)
+                .into_iter()
+                .flat_map(|table| of_table(name, table)),
+        );
+    }
+    found.extend(super::aside::faults(document, folder));
     found.extend(super::units::keyed(document, &homes));
     found
 }

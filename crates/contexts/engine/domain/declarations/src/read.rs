@@ -7,6 +7,7 @@ use rules::{
     Rule, Subject, Universe, defaults,
 };
 
+use crate::aside::{Aside, asides};
 use crate::document::{Table, Value};
 use crate::fault::{Fault, Reason};
 use crate::keys::{Keyed, ROOT_ALONE};
@@ -37,6 +38,9 @@ pub struct Declarations {
     /// The local files beneath the top, in the order of their paths: what
     /// each declares beside the root (section 15 of `docs/spec/rules.md`).
     pub locals: Vec<Local>,
+    /// Its exceptions and accepts, in the order of their lines (section 16
+    /// of `docs/spec/rules.md`).
+    pub asides: Vec<Aside>,
 }
 
 impl Declarations {
@@ -115,6 +119,7 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
         })
         .collect();
     let (matches, mut templates) = applied(faults, at, file, matches);
+    let asides = asides(faults, at, (file, ""));
     templates.sort_by(|one, other| one.name.cmp(&other.name));
     Declarations {
         declined: DECLINED
@@ -129,6 +134,7 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
         units: matches,
         templates,
         locals: Vec::new(),
+        asides,
     }
 }
 
@@ -215,7 +221,9 @@ fn rule(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Declaration> {
         | Keyed::Exceptions
         | Keyed::TemplateForbid
         | Keyed::TemplateAcyclic
-        | Keyed::Local => None,
+        | Keyed::Local
+        | Keyed::Exception
+        | Keyed::Accept => None,
         Keyed::Forbid => forbid(faults, at, forbids),
         Keyed::Acyclic => {
             let avoiding = key("avoiding").and_then(|key| faults.selector(&key));

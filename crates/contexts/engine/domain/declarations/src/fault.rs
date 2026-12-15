@@ -135,6 +135,16 @@ pub enum Reason {
         /// The key.
         key: String,
     },
+    /// An end of an exception or an accept named by a set that follows
+    /// edges or names the member in hand, or, of its first end, an
+    /// external package or a missing name.
+    Ends {
+        /// The key, after the name of its table.
+        key: String,
+        /// Whether it is the second end, which may name external packages
+        /// and missing names.
+        to: bool,
+    },
 }
 
 /// A fault of a template's text, or of what a `[[units]]` says beside its
@@ -264,6 +274,18 @@ const CONSUMER: [&str; 2] = [
     "`, which names no unit and no folder. Write a folder's path or `unit:` and a name, never a file's path.",
 ];
 
+/// The words that a second end may name beside paths, units and kinds.
+const SECOND: &str = ", and external packages by `ext:` and missing names by `missing:`";
+
+/// Writes the words of an end of `key` named by a set that it may not
+/// name by, with `more` that it may name.
+fn ends(formatter: &mut Formatter<'_>, key: &str, more: &str) -> fmt::Result {
+    write!(
+        formatter,
+        "`{key}` names an end by a set that follows edges, names the member in hand, or names what no import starts from. Name it by paths, units and kinds{more}."
+    )
+}
+
 /// Writes `text` between the two halves of `words`.
 fn around(formatter: &mut Formatter<'_>, [before, after]: [&str; 2], text: &str) -> fmt::Result {
     write!(formatter, "{before}{text}{after}")
@@ -350,6 +372,7 @@ impl Display for Reason {
                 formatter,
                 "`{key}` stands in the configuration at the codebase's top alone, never in a file beneath it. Move it there, or take it out."
             ),
+            Self::Ends { key, to } => ends(formatter, key, if *to { SECOND } else { "" }),
         }
     }
 }

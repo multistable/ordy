@@ -139,6 +139,7 @@ impl Tangled {
                 new: Split::default(),
                 owed: Split::default(),
                 paid: Split::default(),
+                accepted: Split::default(),
             },
             head,
             places,

@@ -129,6 +129,7 @@ impl<'a> Mutual<'a> {
                 new: Split::default(),
                 owed: Split::default(),
                 paid: Split::default(),
+                accepted: Split::default(),
             },
             keys,
             strict,
@@ -198,6 +199,11 @@ impl<'a> Mutual<'a> {
             State::Owed => (
                 head.certain.with(&base.certain, |one, other| one & other),
                 possible.with(&base.any, |one, other| one & other),
+            ),
+            // An accepted rule is listed, and never counted here.
+            State::Accepted => (
+                head.certain.with(&head.certain, |one, _| one & !one),
+                possible.with(&possible, |one, _| one & !one),
             ),
         }
     }

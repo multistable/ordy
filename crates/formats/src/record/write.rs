@@ -100,6 +100,14 @@ fn rule(rule: &RuleRecord) -> Value {
     if let Some(refused) = &rule.refused {
         fields.insert("refused".to_owned(), json!(refused));
     }
+    if let Some(accepted) = rule.accepted {
+        let accepted = json!({ "certain": accepted.certain, "possible": accepted.possible });
+        fields.insert("accepted".to_owned(), accepted);
+    }
+    if let Some(masked) = rule.masked {
+        let masked = json!({ "design": masked.design, "debt": masked.debt });
+        fields.insert("masked".to_owned(), masked);
+    }
     Value::Object(fields)
 }
 
@@ -138,6 +146,16 @@ pub(crate) fn finding(finding: &Finding) -> Value {
         let IgnoredPath { path, file, line } = ignored;
         let ignored = json!({ "path": path, "file": file, "line": line });
         fields.insert("ignored_path".to_owned(), ignored);
+    }
+    if let Some(accept) = &finding.accept {
+        let crate::Accept {
+            file,
+            line,
+            why,
+            owner,
+        } = accept;
+        let accept = json!({ "file": file, "line": line, "why": why, "owner": owner });
+        fields.insert("accept".to_owned(), accept);
     }
     Value::Object(fields)
 }

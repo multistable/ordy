@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Every rule of a set judged on a head and on each graph of its base: what it counts of each, the breaches that stand for the new ones, and a breach built where it is asked for.
 
-use graph::{Alignment, Certainty, Graph, Head, Hop, Packages, Unbound};
+use graph::{Alignment, Base, Certainty, Cut, Graph, Head, Hop, Packages, Unbound};
 
+use super::aside::Aside;
 use super::groups::Walked;
 use super::listed::Listed;
 use super::mutual::{Mutual, mutual};
@@ -52,6 +53,9 @@ pub struct Standing {
     /// The base's breaches that the head pays, each counted once, as
     /// certain where some graph of the base holds it as certain.
     pub paid: Split,
+    /// The head's breaches that an accept takes on, each counted among the
+    /// owed too (16.6 of `docs/spec/rules.md`).
+    pub accepted: Split,
 }
 
 impl Standing {
@@ -59,7 +63,7 @@ impl Standing {
     pub(super) const fn of(&mut self, state: State) -> &mut Split {
         match state {
             State::New => &mut self.new,
-            State::Owed => &mut self.owed,
+            State::Owed | State::Accepted => &mut self.owed,
         }
     }
 }
@@ -160,6 +164,9 @@ pub struct Changes<'a> {
     packages: Vec<Packages>,
     /// The rules.
     rules: &'a [Rule],
+    /// What declarations set aside of each rule, in their order; none past
+    /// the end.
+    asides: &'a [Aside],
     /// Each rule judged, in their order.
     each: Vec<Result<Of<'a>, Unbound>>,
     /// The new breaches of each rule that stand for the others.
@@ -172,33 +179,55 @@ impl<'a> Changes<'a> {
     /// its base.
     #[must_use]
     pub fn of(head: &Graph<'a, Head>, aligned: &'a [Alignment<'a, 'a>], rules: &'a [Rule]) -> Self {
+        Self::set_aside(head, aligned, (rules, &[]))
+    }
+
+    /// Returns `rules` judged as [`Changes::of`] judges them, each with
+    /// what `asides`, at its own place, sets aside of it: a rule with a cut
+    /// on some graph, or an accept, is judged with its cut on each graph and
+    /// its breaches listed, each that an accept takes on accepted, owed and
+    /// never new (16.4 to 16.6 of `docs/spec/rules.md`). A rule past the
+    /// end of `asides` has none.
+    #[must_use]
+    pub fn set_aside(
+        head: &Graph<'a, Head>,
+        aligned: &'a [Alignment<'a, 'a>],
+        (rules, asides): (&'a [Rule], &'a [Aside]),
+    ) -> Self {
+        let aside = |at: usize| asides.get(at).is_some_and(Aside::sets_aside);
         let packages: Vec<Packages> = aligned.iter().map(Alignment::packages).collect();
         let mut on_head = Walked::new(head);
         let mut on_bases: Vec<_> = aligned
             .iter()
             .map(|aligned| Walked::new(&aligned.base()))
             .collect();
-        let listed: Vec<Rule> = rules
-            .iter()
-            .filter(|rule| !tangled(rule) && !mutual(rule))
-            .cloned()
-            .collect();
+        let counted = |(at, rule): &(usize, &Rule)| !aside(*at) && (tangled(rule) || mutual(rule));
+        let mut listed: Vec<Rule> = Vec::new();
+        let none = Aside::default();
+        let mut set: Vec<&Aside> = Vec::new();
+        for (at, rule) in rules.iter().enumerate() {
+            if !counted(&(at, rule)) {
+                listed.push(rule.clone());
+                set.push(asides.get(at).unwrap_or(&none));
+            }
+        }
         let across: Vec<Across<'_>> = aligned
             .iter()
             .zip(&packages)
             .map(|(aligned, packages)| Across { aligned, packages })
             .collect();
-        let mut listed = Listed::all(head, &across, &listed).into_iter();
+        let mut listed = Listed::all(head, &across, &listed, &set).into_iter();
         let each: Vec<Result<Of<'a>, Unbound>> = rules
             .iter()
-            .map(|rule| {
-                if tangled(rule) {
+            .enumerate()
+            .map(|(at, rule)| {
+                if !counted(&(at, rule)) {
+                    listed.next().unwrap_or(Err(Unbound)).map(Of::Listed)
+                } else if tangled(rule) {
                     Tangled::of(rule, &mut on_head, &mut on_bases, aligned).map(Of::Tangled)
-                } else if mutual(rule) {
+                } else {
                     Mutual::of(rule, &mut on_head, &mut on_bases, aligned)
                         .map(|mutual| Of::Mutual(Box::new(mutual)))
-                } else {
-                    listed.next().unwrap_or(Err(Unbound)).map(Of::Listed)
                 }
             })
             .collect();
@@ -207,6 +236,7 @@ impl<'a> Changes<'a> {
             aligned,
             packages,
             rules,
+            asides,
             each,
             leads: Vec::new(),
         };
@@ -217,9 +247,18 @@ impl<'a> Changes<'a> {
     /// Returns what the base holds of a breach, read for each graph of it,
     /// nothing asked yet.
     fn causes(&self) -> Vec<Causes<'_>> {
-        let pairs = self.aligned.iter().zip(&self.packages);
+        let pairs = self.aligned.iter().zip(&self.packages).enumerate();
         pairs
-            .map(|(aligned, packages)| Causes::new(aligned, packages))
+            .map(|(at, (aligned, packages))| {
+                let cuts: Vec<(String, Cut<Base>)> = self
+                    .rules
+                    .iter()
+                    .zip(self.asides)
+                    .map(|(rule, aside)| (rule.id.clone(), aside.base(at)))
+                    .filter(|(_, cut)| !cut.is_empty())
+                    .collect();
+                Causes::new(aligned, packages).without(cuts)
+            })
             .collect()
     }
 
@@ -261,8 +300,9 @@ impl<'a> Changes<'a> {
         self.leads.get(at).map_or(&[], Vec::as_slice)
     }
 
-    /// Returns the first `many` owed breaches of the rule at `at`, in the
-    /// order of their fingerprints.
+    /// Returns the first `many` owed breaches of the rule at `at`, those
+    /// that an accept takes on among them, in the order of their
+    /// fingerprints.
     #[must_use]
     pub fn owed(&self, at: usize, many: usize) -> Vec<Handle> {
         match self.each.get(at) {
@@ -270,6 +310,17 @@ impl<'a> Changes<'a> {
             Some(Ok(Of::Mutual(mutual))) => mutual.owed(at, many),
             Some(Ok(Of::Listed(listed))) => listed.owed(at, many),
             Some(Err(Unbound)) | None => Vec::new(),
+        }
+    }
+
+    /// Returns how many breaches of the head each accept of the rule at
+    /// `at` takes on, in the order of its accepts; none of a rule judged on
+    /// no graph.
+    #[must_use]
+    pub fn taken(&self, at: usize) -> Vec<usize> {
+        match self.each.get(at) {
+            Some(Ok(Of::Listed(listed))) => listed.taken.clone(),
+            Some(Ok(Of::Tangled(_) | Of::Mutual(_)) | Err(Unbound)) | None => Vec::new(),
         }
     }
 
@@ -316,7 +367,7 @@ fn caused(rule: &Rule, breach: Breach<Head>, state: State, causes: &mut [Causes<
             .iter_mut()
             .map(|cause| cause.of(rule, &breach))
             .collect(),
-        State::Owed => Vec::new(),
+        State::Owed | State::Accepted => Vec::new(),
     };
     let cause: Vec<Hop<Head>> = against
         .split_first()

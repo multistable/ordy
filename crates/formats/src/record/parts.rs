@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 use super::read::{optional, refuse, text};
 use crate::profile::{bounded, count, cycles, listed, object, used_root};
 use crate::{
-    Base, BaseFrom, Configuration, Counts, DeclarationFinding, Files, Lines, LocalFile, Missing,
-    Paid, Place, RecordError, Related, Shown, Split, Undecided,
+    Base, BaseFrom, Configuration, Counts, DeclarationFinding, Files, Lines, LocalFile, Masked,
+    Missing, Paid, Place, RecordError, Related, Shown, Split, Undecided,
 };
 
 /// What a bounded part of a record must hold, said once for each.
@@ -253,6 +253,29 @@ pub(super) fn counts(fields: &Map<String, Value>) -> Result<Option<Counts>, Reco
             "given with `owed` and `paid`, or none of the three",
         )),
     }
+}
+
+/// Returns how many of a rule's owed breaches accepts take on, of its record `fields`: none where it carries none.
+pub(super) fn accepted(fields: &Map<String, Value>) -> Result<Option<Split>, RecordError> {
+    if !fields.contains_key("accepted") {
+        return Ok(None);
+    }
+    split(fields, "accepted", "rules.accepted").map(Some)
+}
+
+/// Returns how many imports a rule's exceptions mask, of each mark, of its record `fields`: none where it carries none.
+pub(super) fn masked(fields: &Map<String, Value>) -> Result<Option<Masked>, RecordError> {
+    let Some(part) = fields.get("masked") else {
+        return Ok(None);
+    };
+    let field = "rules.masked";
+    let part = part
+        .as_object()
+        .ok_or(refuse(field, "an object of `design` and `debt`"))?;
+    Ok(Some(Masked {
+        design: whole(part, "design", field)?,
+        debt: whole(part, "debt", field)?,
+    }))
 }
 
 /// Returns what a rule left undecided, as `part` states it.

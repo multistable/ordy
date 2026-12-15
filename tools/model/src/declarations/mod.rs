@@ -16,6 +16,7 @@
 //! templates give, and the findings of sections 13 and 14 of
 //! `docs/spec/rules.md`.
 
+mod aside;
 mod closure;
 mod document;
 mod faults;
@@ -32,6 +33,7 @@ mod units;
 #[cfg(test)]
 mod tests;
 
+pub use aside::{Aside, MARKS, SetAside, Taken};
 pub use document::{Entry, Table, Value};
 pub use faults::{Fault, Wrong, refusing};
 pub use given::{Given, Sets};

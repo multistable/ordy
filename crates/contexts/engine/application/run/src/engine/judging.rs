@@ -135,11 +135,13 @@ where
         let mut told = findings(&head, &made, &weighed);
         told.extend(scope.found.iter().map(misdeclared));
         told.extend(beneath);
-        let ruling = (
-            (rules.as_slice(), made_rules.as_slice(), &scope.narrowed),
-            refused.as_slice(),
-            told,
+        let declared = (
+            &rules[..],
+            &made_rules[..],
+            &scope.narrowed,
+            &made.asides[..],
         );
+        let ruling = (declared, refused.as_slice(), told);
         let checked = check::ruled_with(&head, &graphs, ruling, outside);
         Ok(Judged {
             commit: resolved.head,
@@ -243,6 +245,7 @@ fn misdeclared(found: &Found) -> Misdeclared {
             place: Some(place),
             ..
         } => vec![(by.clone(), place.clone())],
+        Says::OverLimit(limited) => vec![(found.code.clone(), limited.place.clone())],
         Says::MatchesNothing(..)
         | Says::NotExhaustive(_)
         | Says::SameName(_)
@@ -276,6 +279,7 @@ fn misdeclared(found: &Found) -> Misdeclared {
             } => Wrong::Overridden((key(grant), echoed.clone()), to.clone(), by.clone()),
             Says::NotAUnit(folder) => Wrong::NotAUnit(folder.clone()),
             Says::Outside(text, unit) => Wrong::Outside(text.clone(), unit.clone()),
+            Says::OverLimit(limited) => Wrong::OverLimit(limited.clone()),
         },
     }
 }

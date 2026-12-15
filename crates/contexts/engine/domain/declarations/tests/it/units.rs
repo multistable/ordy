@@ -236,7 +236,8 @@ fn what_a_units_finding_echoes_is_written_from_the_top() {
             | Says::Unused { .. }
             | Says::Overridden { .. }
             | Says::NotAUnit(_)
-            | Says::Outside(..) => None,
+            | Says::Outside(..)
+            | Says::OverLimit(_) => None,
         })
         .collect();
     assert_eq!(

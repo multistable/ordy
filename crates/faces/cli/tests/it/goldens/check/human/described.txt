@@ -548,6 +548,31 @@ result:
                 refused:
                   type: string
                   minLength: 1
+                accepted:
+                  type: object
+                  properties:
+                    certain:
+                      type: integer
+                      minimum: 0
+                    possible:
+                      type: integer
+                      minimum: 0
+                  required:
+                    - certain
+                    - possible
+                masked:
+                  description: The imports that the rule's exceptions mask on the head, of each mark, each once.
+                  type: object
+                  properties:
+                    design:
+                      type: integer
+                      minimum: 0
+                    debt:
+                      type: integer
+                      minimum: 0
+                  required:
+                    - design
+                    - debt
               required:
                 - id
                 - mode
@@ -698,6 +723,27 @@ result:
                     minLength: 1
                 ignored_path:
                   $ref: #/$defs/IgnoredPath
+                accept:
+                  description: The accept that takes on an accepted breach: where it stands, why, and who owes it.
+                  type: object
+                  properties:
+                    file:
+                      type: string
+                      minLength: 1
+                    line:
+                      type: integer
+                      minimum: 1
+                    why:
+                      type: string
+                      minLength: 1
+                    owner:
+                      type: string
+                      minLength: 1
+                  required:
+                    - file
+                    - line
+                    - why
+                    - owner
               required:
                 - code
                 - mode

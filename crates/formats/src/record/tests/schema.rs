@@ -111,6 +111,8 @@ const TABLES: [(&str, &[&str], &[&str]); 8] = [
             "paid",
             "undecided",
             "refused",
+            "accepted",
+            "masked",
         ],
         &["id", "mode", "verdict"],
     ),
@@ -143,6 +145,7 @@ const TABLES: [(&str, &[&str], &[&str]); 8] = [
             "fix",
             "fingerprint",
             "ignored_path",
+            "accept",
         ],
         &[
             "code",
@@ -172,7 +175,7 @@ const TABLES: [(&str, &[&str], &[&str]); 8] = [
 /// - a rule's record holds the fields of section 3, `id`, `mode` and `verdict` required;
 /// - where a rule is declared, and a finding of the declarations, hold the fields of 2.4, all required but the finding's `name` and `related`;
 /// - a base holds `asked`, `from`, `commits` and `shallow`, all required;
-/// - a finding's fields are those of section 4, all required but `declared`, `cause`, `why`, `fix` and `ignored_path`;
+/// - a finding's fields are those of section 4, all required but `declared`, `cause`, `why`, `fix`, `ignored_path` and `accept`;
 /// - a span holds `file` and `line`, and a hop `file`, `line`, `imports`, `edge`, `when` and `mechanism`, all required;
 /// - the line of a span and of a hop is a whole number from 1;
 /// - each bounded part, `rules`, `findings`, `owed` and `paid`, and a rule's `installers`, requires its `count`, its `total`, its `truncated` and its items, and bounds neither `count` nor the items by a number.

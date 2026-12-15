@@ -7,12 +7,13 @@ use serde_json::{Map, Value};
 
 use super::held::held;
 use super::parts::{
-    base, configuration, counts, declaration, declared, lines, local_files, paid, shown, undecided,
+    accepted, base, configuration, counts, declaration, declared, lines, local_files, masked, paid,
+    shown, undecided,
 };
 use crate::depth::levels;
 use crate::version::reads_as;
 use crate::{
-    DEPTH, DeclarationFinding, Edge, Finding, Hop, HopWord, IgnoredPath, LocalFile, Mode,
+    Accept, DEPTH, DeclarationFinding, Edge, Finding, Hop, HopWord, IgnoredPath, LocalFile, Mode,
     RECORD_VERSION, Record, RuleRecord, Span, State, Verdict,
 };
 
@@ -184,6 +185,8 @@ fn rule(fields: &Map<String, Value>) -> Result<RuleRecord, RecordError> {
         counts: counts(fields)?,
         undecided: fields.get("undecided").map(undecided).transpose()?,
         refused: optional(fields, "refused", "rules.refused")?,
+        accepted: accepted(fields)?,
+        masked: masked(fields)?,
     })
 }
 
@@ -268,6 +271,20 @@ fn finding(fields: &Map<String, Value>) -> Result<Finding, RecordError> {
         fingerprint,
         cause: fields.get("cause").map(cause).transpose()?,
         ignored_path: fields.get("ignored_path").map(ignored).transpose()?,
+        accept: fields.get("accept").map(accept).transpose()?,
+    })
+}
+
+/// Returns the accept of a finding, `value`: an object of a file, a line, why and an owner.
+fn accept(value: &Value) -> Result<Accept, RecordError> {
+    let Value::Object(fields) = value else {
+        return Err(refuse("findings.accept", "an object"));
+    };
+    Ok(Accept {
+        file: text(fields, "file", "findings.accept.file")?,
+        line: line(fields, "line", "findings.accept.line")?,
+        why: text(fields, "why", "findings.accept.why")?,
+        owner: text(fields, "owner", "findings.accept.owner")?,
     })
 }
 

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use graph::{Base, Certainty, Graph, Head, Hop, Unbound};
 
+use super::aside::Aside;
 use super::whole::{Handle, Split, Standing, Which};
 use crate::breach::{Breach, Identity, Proof};
 use crate::compare::{Across, Causes, Certainties, State};
@@ -23,6 +24,9 @@ pub(super) struct Listed<'a> {
     /// The base's breaches that the head pays, each once, in the order of
     /// their fingerprints.
     paid: Vec<Identity>,
+    /// How many breaches of the head each accept of the rule takes on, in
+    /// the order of its accepts.
+    pub(super) taken: Vec<usize>,
 }
 
 /// Returns each breach of `tally` by its identity, with its certainty.
@@ -56,22 +60,29 @@ fn paid<'j>(
 
 impl<'a> Listed<'a> {
     /// Returns each of `rules` judged on `head` and on each graph of its
-    /// base, paired with it as `across` says, as a check counts them: no
-    /// breach of a base proved, and none of the head but where it is asked
-    /// for.
+    /// base, paired with it as `across` says, each with its cut on each
+    /// graph and its accepts as `asides`, at its own place, says, as a check
+    /// counts them: no breach of a base proved, and none of the head but
+    /// where it is asked for.
     pub(super) fn all(
         head: &Graph<'a, Head>,
         across: &[Across<'_>],
         rules: &[Rule],
+        asides: &[&Aside],
     ) -> Vec<Result<Self, Unbound>> {
         if rules.is_empty() {
             return Vec::new();
         }
         let on_bases: Vec<Vec<Result<Tally<'_, Base>, Unbound>>> = across
             .iter()
-            .map(|across| tallied(&across.aligned.base(), rules))
+            .enumerate()
+            .map(|(at, across)| {
+                let cuts: Vec<_> = asides.iter().map(|aside| aside.base(at)).collect();
+                tallied(&across.aligned.base(), rules, &cuts)
+            })
             .collect();
-        tallied(head, rules)
+        let cuts: Vec<_> = asides.iter().map(|aside| aside.head.clone()).collect();
+        tallied(head, rules, &cuts)
             .into_iter()
             .enumerate()
             .map(|(at, tally)| {
@@ -82,14 +93,22 @@ impl<'a> Listed<'a> {
                 });
                 let bases = of_rule.collect::<Result<Vec<_>, Unbound>>()?;
                 let bases: Vec<_> = bases.into_iter().zip(across.iter().copied()).collect();
-                Ok(Self::of(tally?, &bases))
+                let accepts = asides
+                    .get(at)
+                    .map_or(&[][..], |aside| aside.accepts.as_slice());
+                Ok(Self::of(tally?, &bases, accepts))
             })
             .collect()
     }
 
     /// Returns the breaches of `tally`, a rule's on the head, against the
-    /// rule's on each graph of `bases`.
-    fn of(mut tally: Tally<'a, Head>, bases: &[(&Tally<'_, Base>, Across<'_>)]) -> Self {
+    /// rule's on each graph of `bases`, each that one of `accepts` takes on
+    /// accepted: owed, and never new (16.6 of `docs/spec/rules.md`).
+    fn of(
+        mut tally: Tally<'a, Head>,
+        bases: &[(&Tally<'_, Base>, Across<'_>)],
+        accepts: &[crate::change::Accept],
+    ) -> Self {
         let on_bases: Vec<Certainties<'_>> = bases
             .iter()
             .map(|(tallied, _)| certainties(tallied))
@@ -99,6 +118,7 @@ impl<'a> Listed<'a> {
             new: Split::default(),
             owed: Split::default(),
             paid: Split::default(),
+            accepted: Split::default(),
         };
         let paid = paid(&certainties(&tally), bases);
         for certainty in paid.values() {
@@ -106,13 +126,26 @@ impl<'a> Listed<'a> {
         }
         let mut paid: Vec<Identity> = paid.into_keys().cloned().collect();
         paid.sort_by(|one, other| one.fingerprint().cmp(&other.fingerprint()));
+        let mut taken = vec![0; accepts.len()];
         let mut head: Vec<(Counted<Head>, State)> = std::mem::take(&mut tally.breaches)
             .into_iter()
             .map(|breach| {
+                let mut accepted = false;
+                for (count, accept) in taken.iter_mut().zip(accepts) {
+                    if accept.takes(&breach.identity) {
+                        *count += 1;
+                        accepted = true;
+                    }
+                }
                 let owed = bases.iter().zip(&on_bases).any(|((_, across), on_base)| {
                     across.owes(on_base, (&breach.identity, breach.certainty))
                 });
-                (breach, if owed { State::Owed } else { State::New })
+                let state = match (accepted, owed) {
+                    (true, _) => State::Accepted,
+                    (false, true) => State::Owed,
+                    (false, false) => State::New,
+                };
+                (breach, state)
             })
             .collect();
         head.sort_by(|(one, _), (other, _)| {
@@ -122,12 +155,16 @@ impl<'a> Listed<'a> {
         });
         for (breach, state) in &head {
             standing.of(*state).add(breach.certainty, 1);
+            if *state == State::Accepted {
+                standing.accepted.add(breach.certainty, 1);
+            }
         }
         Self {
             standing,
             head,
             proved: Box::new(tally),
             paid,
+            taken,
         }
     }
 
@@ -178,10 +215,20 @@ impl<'a> Listed<'a> {
         led(&new, rule, causes)
     }
 
-    /// Returns the first `many` owed breaches, of the rule at `at`.
+    /// Returns the first `many` owed breaches, of the rule at `at`, those
+    /// that an accept takes on among them, in the order of their
+    /// fingerprints.
     pub(super) fn owed(&self, at: usize, many: usize) -> Vec<Handle> {
-        let owed = self.handles(at, State::Owed).take(many);
-        owed.map(|(_, handle)| handle).collect()
+        let owed = self.handles(at, State::Owed);
+        let mut owed: Vec<(usize, Handle)> = owed
+            .chain(self.handles(at, State::Accepted))
+            .map(|(_, handle)| (place(handle), handle))
+            .collect();
+        owed.sort_by_key(|(place, _)| *place);
+        owed.into_iter()
+            .take(many)
+            .map(|(_, handle)| handle)
+            .collect()
     }
 
     /// Returns the first `many` breaches of the base that the head pays.
@@ -195,6 +242,15 @@ impl<'a> Listed<'a> {
             Which::At(place) => self.breach(&self.head.get(place)?.0),
             Which::Pair(_, _) | Which::Members(_, _) => None,
         }
+    }
+}
+
+/// Returns the place of `handle`'s breach among those of its rule, in the
+/// order of their fingerprints.
+const fn place(handle: Handle) -> usize {
+    match handle.breach {
+        Which::At(place) | Which::Members(place, _) => place,
+        Which::Pair(..) => 0,
     }
 }
 

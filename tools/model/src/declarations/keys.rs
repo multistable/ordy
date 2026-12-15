@@ -79,7 +79,7 @@ const WORDS: [&str; 5] = ["reads", "publishes", "layers", "levels", "exhaustive"
 pub(super) const DEFAULTS: &[&str] = &["ordy/no-cycle-at-import", "ordy/no-missing-import"];
 
 /// Every key of every table.
-pub(super) const KEYS: [Key; 150] = [
+pub(super) const KEYS: [Key; 164] = [
     (TOP, "format_version", false, Holds::Version),
     (TOP, "decline", false, Holds::EachOf(DEFAULTS, true)),
     (TOP, "forbid", false, Holds::Tables),
@@ -87,6 +87,23 @@ pub(super) const KEYS: [Key; 150] = [
     (TOP, "units", false, Holds::Tables),
     (TOP, "templates", false, Holds::Templates),
     (TOP, "impact", false, Holds::Elsewhere),
+    (TOP, "exceptions", false, Holds::Tables),
+    (TOP, "accept", false, Holds::Tables),
+    ("exceptions", "rule", true, Holds::Words),
+    ("exceptions", "from", true, Holds::Relative),
+    ("exceptions", "to", true, Holds::Relative),
+    (
+        "exceptions",
+        "mark",
+        true,
+        Holds::OneOf(super::aside::MARKS),
+    ),
+    ("exceptions", "why", true, Holds::Words),
+    ("accept", "rule", true, Holds::Words),
+    ("accept", "from", true, Holds::Relative),
+    ("accept", "to", true, Holds::Relative),
+    ("accept", "why", true, Holds::Words),
+    ("accept", "owner", true, Holds::Words),
     ("forbid", "id", true, Holds::Id),
     ("forbid", "from", true, Holds::Set),
     ("forbid", "to", true, Holds::Set),
@@ -276,6 +293,8 @@ pub(super) const KEYS: [Key; 150] = [
     (LOCAL, "publishes", false, Holds::Published),
     (LOCAL, "forbid", false, Holds::Tables),
     (LOCAL, "acyclic", false, Holds::Tables),
+    (LOCAL, "exceptions", false, Holds::Tables),
+    (LOCAL, "accept", false, Holds::Tables),
     ("local.forbid", "id", true, Holds::Id),
     ("local.forbid", "from", true, Holds::Relative),
     ("local.forbid", "to", true, Holds::Relative),

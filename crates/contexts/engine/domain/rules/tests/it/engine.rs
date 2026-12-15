@@ -450,7 +450,9 @@ impl Implementation for Engine {
                     breach: breach(&on_head, head, rule, stated.breach),
                     state: match stated.state {
                         engine::State::New => State::New,
-                        engine::State::Owed => State::Owed,
+                        // An accepted breach is owed, and the comparison
+                        // that the model's laws hold takes no accept.
+                        engine::State::Owed | engine::State::Accepted => State::Owed,
                     },
                     cause: stated.cause.iter().map(|hop| step(&on_head, hop)).collect(),
                 })
