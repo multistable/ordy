@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The units that a configuration declares, judged by a check: their structural rules on the head and on the base, whose units are carried there by the pairing of their files, and a declared rule whose members are units that nest (section 13 of `docs/spec/rules.md`, 4.2 of `docs/spec/graph.md`).
+//! The units that a configuration declares, judged by a check: their structural rules on the head and on the base, whose units are carried there by the pairing of their files, and a declared rule whose members are units that nest (section 13 of `docs/spec/rules.md`, 4.2 of `docs/spec/graph.md`); and, in `templated.rs`, the rules that templates give, and two rules of one id of units of other names (section 14 there).
 
 use declarations::{Entry, Table, Value};
 
@@ -8,6 +8,8 @@ use super::judged;
 use declarations::Of;
 
 use crate::check::{Verdict, Wrong};
+
+mod templated;
 
 /// Returns the entry of `key` at `line` with the texts `texts`, in order.
 pub(super) fn texts(key: &str, line: u32, texts: &[&str]) -> Entry {

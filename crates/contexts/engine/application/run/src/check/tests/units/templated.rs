@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rules that templates give units, judged by a check: each named by its unit, the findings of a template's entry told once, and two rules of one id that units of other names make refused, whether judged or not (section 14 and 13.9 of `docs/spec/rules.md`).
+//! The rules that templates give units, judged by a check: each named by its unit, an acyclic rule among them, the findings of a template's entry told once, and two rules of one id that units of other names make refused, whether judged or not (section 14 and 13.9 of `docs/spec/rules.md`).
 
 use declarations::{Entry, Of, Table, Value};
 
-use super::declared::{asked, declaring, rule, set, text};
-use super::judged;
-use super::units::texts;
+use super::super::declared::{asked, declaring, rule, set, text};
+use super::super::judged;
+use super::texts;
 use crate::check::{Unjudged, Verdict, Wrong};
 
 /// Returns `document` with the template `name` of `entries`, its name on line `line`.
@@ -210,4 +210,63 @@ fn a_template_s_layer_that_no_unit_holds_is_told_of_the_template() {
         .collect();
     let ghost = Wrong::NoUnit(Of::Layer, true, "//shop/*/ghost".to_owned());
     assert_eq!(found, [("//shop/*", 20, &ghost)]);
+}
+
+/// An acyclic rule that a template gives is judged for each unit, by `<unit>/<id>`, on the files of that unit alone.
+///
+/// Scenario: `shop/*`, open, applies a template whose acyclic rule `apart`, at line 30, holds `.`; in `sales`, `a.py` and `b.py` import each other, at import; `billing`'s files import nothing.
+///
+/// Expected behavior:
+/// - `sales/apart` is broken, and `billing/apart` kept, each declared at line 30.
+#[test]
+fn a_template_s_acyclic_rule_is_judged_for_each_unit_on_its_own_files() {
+    let files: [(&str, &str); 6] = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/a.py", "import shop.sales.b\n"),
+        ("shop/sales/b.py", "import shop.sales.a\n"),
+        ("shop/billing/__init__.py", ""),
+        ("shop/billing/c.py", "x = 1\n"),
+    ];
+    let units = rule(
+        "units",
+        1,
+        vec![
+            text("match", 2, "shop/*"),
+            text("template", 3, "context"),
+            set("open", 4),
+        ],
+    );
+    let given = Table {
+        line: 30,
+        entries: vec![text("id", 31, "apart"), text("members", 32, ".")],
+    };
+    let template = vec![Entry {
+        key: "acyclic".to_owned(),
+        line: 30,
+        value: Value::List(vec![(30, Value::Table(given))]),
+    }];
+    let document = templated(declaring(vec![units]), ("context", 20), template);
+
+    let judged = judged(&asked((&files, &files), document)).unwrap();
+
+    let given: Vec<(&str, Option<Verdict>, Option<u32>)> = judged
+        .rules
+        .iter()
+        .filter(|rule| rule.id.ends_with("/apart"))
+        .map(|rule| {
+            (
+                rule.id.as_str(),
+                rule.verdict,
+                rule.place.as_ref().map(|place| place.line),
+            )
+        })
+        .collect();
+    assert_eq!(
+        given,
+        [
+            ("billing/apart", Some(Verdict::Kept), Some(30)),
+            ("sales/apart", Some(Verdict::Broken), Some(30))
+        ]
+    );
 }

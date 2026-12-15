@@ -22,7 +22,6 @@ mod named;
 mod order;
 mod refuses;
 mod rules;
-mod templated;
 mod shared;
 mod units;
 mod unread;
