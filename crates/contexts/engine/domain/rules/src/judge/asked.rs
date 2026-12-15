@@ -51,7 +51,7 @@ pub(crate) type Members<R> = (Subjected, Rc<[Held<R>]>);
 pub(crate) struct Asked<'bytes, R: Role> {
     /// The graph.
     graph: Graph<'bytes, R>,
-    /// The graph with what each path, glob and kind asked of it names,
+    /// The graph with what each glob and kind asked of it names,
     /// kept: a pattern that the sets of many rules share, as a glob that
     /// each of many units reads alike, is found once.
     atoms: Atoms<'bytes, R>,

@@ -133,8 +133,8 @@ impl Selector {
         self.asked_within(graph, signs, binding, (universe, None))
     }
 
-    /// Returns what [`Selector::set`] returns, each path, glob and kind
-    /// found through `atoms` where it is given.
+    /// Returns what [`Selector::set`] returns, each glob and kind found
+    /// through `atoms` where it is given.
     pub(super) fn asked<'bytes, R: Role>(
         &self,
         graph: &Graph<'bytes, R>,
@@ -153,7 +153,7 @@ impl Selector {
     }
 
     /// Returns what [`Selector::set_within`] returns of `universe`, each
-    /// path, glob and kind found through `atoms` where it is given.
+    /// glob and kind found through `atoms` where it is given.
     pub(super) fn asked_within<'bytes, R: Role>(
         &self,
         graph: &Graph<'bytes, R>,
@@ -188,7 +188,7 @@ struct Asked<'a, 'bytes, R: Role> {
     /// The files of the universe that the selector is asked within, where
     /// it is asked within one.
     within: Option<&'a Row<FileId<R>>>,
-    /// What each path, glob and kind of the graph names, kept, where they
+    /// What each glob and kind of the graph names, kept, where they
     /// are kept.
     atoms: Option<&'a Atoms<'bytes, R>>,
 }

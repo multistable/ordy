@@ -298,32 +298,42 @@ fn a_rule_set_judged_at_once_with_cuts_gives_each_rule_its_judgment_alone() {
     assert!(moved >= 100, "{moved}");
 }
 
-/// The cost of a check's forbids that share a set to avoid takes their one closure split at the set only where it costs no more than walking back from each, its reading of each member counted, and where it holds no more than its bound.
+/// The cost of a check's forbids that share a set to avoid takes their one closure split at the set only where it costs no more than walking back from each, its reading of each member and the words of its second sets counted, and where it holds, with those words, no more than its bound.
 ///
-/// Scenario: on a view of 40,000 files: one forbid, with a word of columns; 1,592 forbids with a word of columns and members of 32,000 files, and with 3,000 words; three forbids with a word of columns whose members' reading is 40,000 words, and 40,001; and 10,000 forbids whose columns fill the bound of 2^24 words exactly, and pass it by a word.
+/// Scenario: on a view of 40,000 files: one forbid, with a word of columns; 1,592 forbids with a word of columns and members of 32,000 files, and with 3,000 words; three forbids with a word of columns whose members' reading is 40,000 words, and 40,001; nine forbids with two words of columns whose reading is 120,000 words; on a view of 100 files, 100 forbids with two words of columns, of one second set and of 100; and, on a view of 16,384 files, 100,000 forbids whose columns fill the bound of 2^24 words exactly with 1,024 words, then pass it by the words of one second set, or by a word of columns.
 ///
 /// Expected behavior:
 /// - one forbid is walked back from: its closure costs three passes and its reading to its walk's two;
 /// - 1,592 forbids take the closure of a word, and not one of 3,000 words;
 /// - three forbids take the closure where their reading is the view's files, 40,000, and not one word past it;
-/// - no closure past the bound is taken, though it would cost less than the walks.
+/// - nine forbids with two words do not take it where their reading, read twice, costs more than the walks left to it;
+/// - 100 forbids take it with one second set, and not with 100, whose words, held and each made by testing its columns, cost more than the walks;
+/// - a closure that fills the bound exactly is taken, and not one past it by a second set's words or a word of columns.
 #[test]
 fn a_closure_split_at_a_set_is_taken_only_where_it_costs_no_more_than_the_walks() {
-    let costed = |each: usize, forbids: usize, read: usize| Costed {
-        files: 40_000,
-        each,
-        forbids,
-        read,
-    };
-    let bound = UNIT_GRAPH_PAYS / 40_000;
+    let costed =
+        |(files, each): (usize, usize), forbids: usize, (read, sets): (usize, usize)| Costed {
+            files,
+            each,
+            forbids,
+            read,
+            sets,
+        };
+    let view = 40_000;
+    let full = (1 << 14, 1 << 10);
 
-    assert!(!costed(1, 1, 2).pays());
-    assert!(costed(1, 1_592, 32_000).pays());
-    assert!(!costed(3_000, 1_592, 32_000).pays());
-    assert!(costed(1, 3, 40_000).pays());
-    assert!(!costed(1, 3, 40_001).pays());
-    assert!(costed(bound, 10_000, 0).pays());
-    assert!(!costed(bound + 1, 10_000, 0).pays());
+    assert_eq!(full.0 * full.1, UNIT_GRAPH_PAYS);
+    assert!(!costed((view, 1), 1, (2, 1)).pays());
+    assert!(costed((view, 1), 1_592, (32_000, 1)).pays());
+    assert!(!costed((view, 3_000), 1_592, (32_000, 1)).pays());
+    assert!(costed((view, 1), 3, (40_000, 0)).pays());
+    assert!(!costed((view, 1), 3, (40_001, 0)).pays());
+    assert!(!costed((view, 2), 9, (120_000, 0)).pays());
+    assert!(costed((100, 2), 100, (200, 1)).pays());
+    assert!(!costed((100, 2), 100, (200, 100)).pays());
+    assert!(costed(full, 100_000, (0, 0)).pays());
+    assert!(!costed(full, 100_000, (0, 1)).pays());
+    assert!(!costed((full.0, full.1 + 1), 100_000, (0, 0)).pays());
 }
 
 /// Returns a graph of the ten files `s/s0.py` to `s/s9.py`, of which `s/s0.py` to `s/s8.py` stand in the units `u0` to `u2`, three each, each loading `t/t00.py` and the file three after it, round the nine; `skip.py`; and the `targets` files of `t/`.
@@ -390,12 +400,12 @@ fn way_rule(id: &str, (from, grain): (&str, Grain), to: &str, avoiding: Option<&
 
 /// The way that a check judges forbids on reaching is the one that their cost chooses, on each side of each of its terms: forbids that avoid no set are judged with the rest; one forbid that avoids a set is walked back from; forbids that share a set take its closure where their columns take a word and their members' reading is small, and are walked back from where the columns take two words, where their members are every file, or where each member has a second set of its own.
 ///
-/// Scenario: on a graph of ten files of `s/`, nine of them in three units, each loading `t/t00.py` and another of them, `skip.py`, and 64 files of `t/`, or 65: a forbid of `s/s0.py` to `t/` avoiding nothing; the same avoiding `skip.py`; three forbids of `s/s0.py`, `s/s1.py` and `s/s2.py` to `t/` avoiding `skip.py`, on 64 files of `t/` and on 65; three forbids of every source file to `t/` avoiding `skip.py`; and four forbids of every unit to `siblings(self)` avoiding `skip.py`.
+/// Scenario: on a graph of ten files of `s/`, nine of them in three units, each loading `t/t00.py` and another of them, `skip.py`, and 64 files of `t/`, 75 files in all, or 65: a forbid of `s/s0.py` to `t/` avoiding nothing; the same avoiding `skip.py`; three forbids of `s/s0.py`, `s/s1.py` and `s/s2.py` to `t/` avoiding `skip.py`, on 64 files of `t/` and on 65; the same three each to `t/t00.py` and a file of `t/` of its own, three second sets apart; three forbids of every source file to `t/` avoiding `skip.py`; four forbids of every unit to `siblings(self)` avoiding `skip.py`; and three forbids of `s/s0.py`, `s/s1.py` and `s/s2.py` together to `t/` avoiding `skip.py`, whose closure costs 308 words for each 75 files' 300 of the walks, its reading 18, a file and one more for each of its nine members, where its files alone, 9, would leave it 299.
 ///
 /// Expected behavior:
 /// - the forbid that avoids nothing is listed, and the one that avoids `skip.py` alone is walked back from;
-/// - the three forbids of one file each take the closure on 64 files of `t/`, a word of columns, and are walked back from on 65, two words;
-/// - the three forbids of every file, and the four of units with a second set each of its own, are walked back from.
+/// - the three forbids of one file each take the closure on 64 files of `t/`, a word of columns, and are walked back from on 65, two words, and where each has a second set of its own, whose words the closure holds;
+/// - the three forbids of every file, the four of units with a second set each of its own, and the three of three files together, are walked back from.
 #[test]
 fn the_way_that_a_check_judges_forbids_is_the_one_that_their_cost_chooses() {
     let (narrow, wide) = (field(64), field(65));
@@ -415,6 +425,19 @@ fn the_way_that_a_check_judges_forbids_is_the_one_that_their_cost_chooses() {
                 skip,
             )
         })
+        .collect();
+    let apart: Vec<Rule> = (0..3)
+        .map(|at| {
+            let (from, to) = (
+                format!("//s/s{at}.py"),
+                format!("//t/t00.py union //t/t1{at}.py"),
+            );
+            way_rule(&format!("apart{at}"), (&from, Grain::Files), &to, skip)
+        })
+        .collect();
+    let trio = "//s/s0.py union //s/s1.py union //s/s2.py";
+    let folder: Vec<Rule> = (0..3)
+        .map(|at| way_rule(&format!("trio{at}"), (trio, Grain::Files), "//t", skip))
         .collect();
     let units: Vec<Rule> = (0..4)
         .map(|at| {
@@ -438,6 +461,7 @@ fn the_way_that_a_check_judges_forbids_is_the_one_that_their_cost_chooses() {
     );
     let (closed, walked) = (ways(&narrow, &three), ways(&wide, &three));
     let (of_every, of_units) = (ways(&narrow, &every), ways(&narrow, &units));
+    let (of_folder, of_apart) = (ways(&narrow, &folder), ways(&narrow, &apart));
 
     assert_eq!(
         (none, one),
@@ -447,4 +471,6 @@ fn the_way_that_a_check_judges_forbids_is_the_one_that_their_cost_chooses() {
     assert_eq!(walked, vec![Some(Way::Walks); 3]);
     assert_eq!(of_every, vec![Some(Way::Walks); 3]);
     assert_eq!(of_units, vec![Some(Way::Walks); 4]);
+    assert_eq!(of_folder, vec![Some(Way::Walks); 3]);
+    assert_eq!(of_apart, vec![Some(Way::Walks); 3]);
 }

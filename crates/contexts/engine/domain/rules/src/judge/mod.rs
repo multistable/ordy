@@ -36,6 +36,7 @@ mod tests;
 pub use asked::universe_files;
 pub(crate) use asked::{Asked, Held};
 pub(crate) use chained::{chains_to, own};
+pub(crate) use columns::WORD;
 pub(crate) use counted::{Counted, Tally, tallied};
 pub(crate) use cycles::cycle;
 pub(crate) use reading::Reading;

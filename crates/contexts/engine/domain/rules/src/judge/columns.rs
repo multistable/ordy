@@ -21,16 +21,16 @@ pub(super) type Reached<R> = (BTreeMap<Identity, (usize, Node<R>)>, Rc<[Held<R>]
 
 /// What a group of forbids on reaching shares: its universe's number, its
 /// point, its labels, and the number of the set that it avoids.
-pub(super) type Shared = (usize, Point, Vec<String>, Option<usize>);
+pub(super) type Shared = (usize, Point, Vec<String>, usize);
 
 /// The view that forbids follow: its universe's number, its point and its
 /// labels.
 type Viewed = (usize, Point, Vec<String>);
 
 /// Returns `groups`, the forbids on reaching of each view and set to avoid,
-/// less those that avoid a set and that one closure of their view without
-/// it, shared by every such forbid of the view, shows reaching no node of
-/// their second set on `reading`, each of which is kept, since a set to
+/// less those that one closure of their view without their set, shared by
+/// every such forbid of the view, shows reaching no node of their second
+/// set on `reading`, each of which is kept, since a set to
 /// avoid adds no breach (1.32): so that each set to avoid of a forbid that
 /// may be broken is split once, and no other. The unit graph is asked first
 /// where that closure would take more than `pays` words, as
@@ -40,20 +40,13 @@ pub(super) fn sifted<R: Role>(
     groups: BTreeMap<Shared, Vec<Ask<R>>>,
     (reading, pays): (Reading, usize),
 ) -> BTreeMap<Shared, Vec<Ask<R>>> {
-    let mut kept: BTreeMap<Shared, Vec<Ask<R>>> = BTreeMap::new();
-    let mut avoiding: BTreeMap<Viewed, Vec<(usize, Ask<R>)>> = BTreeMap::new();
+    let mut of_views: BTreeMap<Viewed, Vec<(usize, Ask<R>)>> = BTreeMap::new();
     for ((universe, point, labels, avoided), asks) in groups {
-        match avoided {
-            Some(set) => {
-                let of_view = avoiding.entry((universe, point, labels)).or_default();
-                of_view.extend(asks.into_iter().map(|ask| (set, ask)));
-            }
-            None => {
-                kept.insert((universe, point, labels, None), asks);
-            }
-        }
+        let of_view = of_views.entry((universe, point, labels)).or_default();
+        of_view.extend(asks.into_iter().map(|ask| (avoided, ask)));
     }
-    for ((universe, point, labels), asks) in avoiding {
+    let mut kept: BTreeMap<Shared, Vec<Ask<R>>> = BTreeMap::new();
+    for ((universe, point, labels), asks) in of_views {
         let named: Vec<&str> = labels.iter().map(String::as_str).collect();
         let view = asked.view(
             universe,
@@ -64,7 +57,9 @@ pub(super) fn sifted<R: Role>(
             asks.iter().map(|(set, ask)| (ask.rule, *set)).collect();
         let asks = asks.into_iter().map(|(_, ask)| ask).collect();
         for ask in reaching::hit(asked, &view, asks, pays) {
-            let set = avoided.get(&ask.rule).copied();
+            let Some(set) = avoided.get(&ask.rule).copied() else {
+                continue;
+            };
             let shared = (universe, point, labels.clone(), set);
             kept.entry(shared).or_default().push(ask);
         }
@@ -191,8 +186,8 @@ pub(super) fn counted<R: Role>(
     found
 }
 
-/// How many columns one word holds.
-const WORD: usize = u64::BITS as usize;
+/// How many columns, or members, one word of bits holds.
+pub(crate) const WORD: usize = u64::BITS as usize;
 
 /// Joins `more` into `row`.
 fn join(row: &mut [u64], more: &[u64]) {
@@ -251,8 +246,8 @@ fn forbidden<R: Role>(graph: &Graph<'_, R>, node: Node<R>) -> Option<Forbidden> 
     }
 }
 
-/// The way that a check judges the forbids on reaching of one view and
-/// one set to avoid (7.16 of `docs/spec/rules.md`).
+/// The way that a check judges a forbid on reaching (7.16 of
+/// `docs/spec/rules.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Way {
     /// One closure of the view split at the set, with a column for each
@@ -266,35 +261,35 @@ pub(crate) enum Way {
     Listed,
 }
 
-/// Returns the way that the forbids of `asks`, which avoid the set
-/// numbered `avoided`, or none, and whose second sets are `union`, are
-/// judged: of forbids that avoid no set, with the rest of the rule set;
-/// and otherwise one closure split at the set where [`Costed`] says that it
-/// costs no more than walking back from each.
-pub(super) fn way<R: Role>(
-    asked: &Asked<'_, R>,
-    (asks, avoided): (&[Ask<R>], Option<usize>),
-    union: &Set<R>,
-) -> Way {
-    if avoided.is_none() {
-        return Way::Listed;
-    }
+/// Returns the way that the forbids of `asks`, which share a set to
+/// avoid, and whose second sets are `union`, are judged: one closure split
+/// at the set where [`Costed`] says that it costs no more than walking back
+/// from each, and holds no more than its bound; else each walked back from.
+pub(super) fn way<R: Role>(asked: &Asked<'_, R>, asks: &[Ask<R>], union: &Set<R>) -> Way {
     let graph = asked.graph();
     let columns = union.file_count(graph) + union.externals().count();
     let read = asks.iter().flat_map(|ask| {
         let own = match &ask.target {
-            Target::PerMember(_) => WORD_BITS,
+            Target::PerMember(_) => WORD,
             Target::Static(_) | Target::Members => 0,
         };
         ask.members
             .iter()
             .map(move |held| held.files.len() + 1 + own)
     });
+    let sets: BTreeSet<usize> = asks
+        .iter()
+        .filter_map(|ask| match &ask.target {
+            Target::Static(at) => Some(*at),
+            Target::PerMember(_) | Target::Members => None,
+        })
+        .collect();
     let costed = Costed {
         files: graph.files().len(),
-        each: columns.div_ceil(WORD_BITS),
+        each: columns.div_ceil(WORD),
         forbids: asks.len(),
         read: read.sum(),
+        sets: sets.len(),
     };
     if costed.pays() {
         Way::Closure
@@ -302,9 +297,6 @@ pub(super) fn way<R: Role>(
         Way::Walks
     }
 }
-
-/// How many columns one word holds.
-const WORD_BITS: usize = u64::BITS as usize;
 
 /// What the two ways of judging forbids that share a set to avoid cost, in
 /// words of 64 bits, the time that a way takes and the memory that it
@@ -314,11 +306,13 @@ const WORD_BITS: usize = u64::BITS as usize;
 /// its columns, holds those words, and then reads, for each member of each
 /// forbid, those words for each of its files and once more to meet its
 /// forbid's second set, and, where the member has a second set of its own,
-/// the 64 columns of each word to read that set: `files * (1 + 2 * each) +
-/// read * each`. Walking back from the second set of each forbid takes a
-/// pass over the view's files for each and holds one: `files * (forbids +
-/// 1)`. No closure may hold more than `UNIT_GRAPH_PAYS` words, 128 MiB,
-/// the most memory that the choice may spend.
+/// the 64 columns of each word to read that set; and it holds the words of
+/// each distinct second set that serves every member, made by testing each
+/// column: `files * (1 + 2 * each) + read * each + sets * 65 * each`.
+/// Walking back from the second set of each forbid takes a pass over the
+/// view's files for each and holds one: `files * (forbids + 1)`. No closure
+/// may hold, with those sets' words, more than `UNIT_GRAPH_PAYS` words, 128
+/// MiB, the most memory that the choice may spend.
 pub(super) struct Costed {
     /// How many files the view's graph holds.
     pub(super) files: usize,
@@ -329,18 +323,26 @@ pub(super) struct Costed {
     /// For each member of each forbid, how many files it holds and one
     /// more, and 64 where it has a second set of its own, summed.
     pub(super) read: usize,
+    /// How many distinct second sets serve every member of their forbid.
+    pub(super) sets: usize,
 }
 
 impl Costed {
-    /// Returns whether the closure costs no more than the walks and holds
-    /// no more than `UNIT_GRAPH_PAYS` words: so never for one forbid, whose
-    /// one walk costs two passes where the closure costs three at least.
+    /// Returns whether the closure costs no more than the walks and holds,
+    /// with the words of its second sets, no more than `UNIT_GRAPH_PAYS`
+    /// words: so never for one forbid, whose one walk costs two passes where
+    /// the closure costs three at least.
     pub(super) fn pays(&self) -> bool {
         let closure = self
             .files
             .saturating_mul(1 + 2 * self.each)
-            .saturating_add(self.read.saturating_mul(self.each));
+            .saturating_add(self.read.saturating_mul(self.each))
+            .saturating_add(self.sets.saturating_mul(65).saturating_mul(self.each));
         let walks = self.files.saturating_mul(self.forbids + 1);
-        closure <= walks && self.each.saturating_mul(self.files) <= UNIT_GRAPH_PAYS
+        let held = self
+            .files
+            .saturating_add(self.sets)
+            .saturating_mul(self.each);
+        closure <= walks && held <= UNIT_GRAPH_PAYS
     }
 }

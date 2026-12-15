@@ -292,7 +292,7 @@ fn by_the_model_as_files(named: Result<model::Set, model::Unbound>, graph: &mode
 /// `graph`, read at the signs of `positive` and `negative`
 /// following `followed`, with the member and the siblings of `hands` in
 /// hand where `hand` says: asked alone, and twice through the graph's
-/// atoms, the second time with what each of its paths, globs and kinds
+/// atoms, the second time with what each of its globs and kinds
 /// names kept from the first.
 fn asked_within(
     graph: &Graph<'_, Head>,
@@ -321,7 +321,7 @@ fn asked_within(
 
 /// A drawn selector names within a drawn universe the set that the model's names on the graph of the universe's files alone, a set of units given as its files.
 ///
-/// Scenario: over the seeds 0 to 2,999, a tree is drawn and frozen; a universe is drawn, each file in it twice in three, and the model's graph of those files alone taken; a selector of that graph is drawn, joined to missing names once in four, with `self` and `siblings(self)` where a member is in hand, once in two, and spelled from a drawn folder; signs are drawn as the model draws them, and the files of the member and of its siblings drawn among the universe's. The model asks the text of the universe's graph, and the engine asks it of the whole tree within the universe: alone, and twice through the tree's atoms, the second time with what each of its paths, globs and kinds names kept from the first.
+/// Scenario: over the seeds 0 to 2,999, a tree is drawn and frozen; a universe is drawn, each file in it twice in three, and the model's graph of those files alone taken; a selector of that graph is drawn, joined to missing names once in four, with `self` and `siblings(self)` where a member is in hand, once in two, and spelled from a drawn folder; signs are drawn as the model draws them, and the files of the member and of its siblings drawn among the universe's. The model asks the text of the universe's graph, and the engine asks it of the whole tree within the universe: alone, and twice through the tree's atoms, the second time with what each of its globs and kinds names kept from the first.
 ///
 /// Expected behavior:
 /// - the engine's set is the model's, a set of files with the same files and external packages; or neither names one, with no member in hand; and so is the set that it names through its atoms;

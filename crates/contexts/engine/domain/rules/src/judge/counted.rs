@@ -290,16 +290,29 @@ fn read<'a, R: Role>(
         if !which.get(at).copied().unwrap_or(false) {
             continue;
         }
+        // A forbid on reaching that avoids no set is judged as a rule set
+        // judged alone judges it, with every rule but those that do, and
+        // asked by that judgment alone.
         let Form::Forbid {
             forbids: Forbids::Reaching,
-            avoiding,
+            avoiding: Some(avoiding),
             ..
         } = &rule.form
         else {
+            if matches!(
+                rule.form,
+                Form::Forbid {
+                    forbids: Forbids::Reaching,
+                    ..
+                }
+            ) && let Some(slot) = ways.get_mut(at)
+            {
+                *slot = Some(Way::Listed);
+            }
             set(&mut listed, at);
             continue;
         };
-        let grouped = grouped(asked, rule, at, reading, avoiding.as_ref());
+        let grouped = grouped(asked, rule, at, reading, avoiding);
         match grouped {
             Ok((shared, ask)) => groups.entry(shared).or_default().push(ask),
             Err(unbound) => put(&mut found, at, Err(unbound)),
@@ -311,12 +324,7 @@ fn read<'a, R: Role>(
     };
     for (shared, asks) in sifted(asked, groups, (reading, pays)) {
         let places: Vec<usize> = asks.iter().map(|ask| ask.rule).collect();
-        let way = grouped_found(
-            asked,
-            (rules, reading, pays),
-            (shared, asks),
-            (&mut found, &mut listed),
-        );
+        let way = grouped_found(asked, (rules, reading, pays), (shared, asks), &mut found);
         for at in places {
             if let Some(slot) = ways.get_mut(at) {
                 *slot = Some(way);
@@ -335,33 +343,23 @@ fn read<'a, R: Role>(
 /// Puts in `found` what `reading` finds of each forbid of `asks`, which
 /// share `shared`, a view and a set to avoid, judged the way that [`way`]
 /// chooses, and returns that way: from one closure of the view split at
-/// the set, with a column for each node of their second sets; each walked
-/// back from alone; or, of forbids that avoid no set, marked in `listed`,
-/// to be judged with the rest of the rule set.
+/// the set, with a column for each node of their second sets; or each
+/// walked back from alone.
 fn grouped_found<'a, R: Role>(
     asked: &mut Asked<'a, R>,
     (rules, reading, pays): (&[Rule], Reading, usize),
     ((universe, point, labels, avoided), asks): (Shared, Vec<Ask<R>>),
-    (found, listed): (&mut [Result<Read<'a, R>, Unbound>], &mut [bool]),
+    found: &mut [Result<Read<'a, R>, Unbound>],
 ) -> Way {
     let union = union(asked, &asks);
-    let way = way(asked, (&asks, avoided), &union);
-    match way {
-        Way::Listed => {
-            for ask in &asks {
-                set(listed, ask.rule);
-            }
-            return way;
+    let way = way(asked, &asks, &union);
+    if way == Way::Walks {
+        for ask in asks {
+            let at = ask.rule;
+            let one = alone::found(asked, rules, reading, ask, (&Cut::of([]), pays));
+            put(found, at, one.map(built));
         }
-        Way::Walks => {
-            for ask in asks {
-                let at = ask.rule;
-                let one = alone::found(asked, rules, reading, ask, (&Cut::of([]), pays));
-                put(found, at, one.map(built));
-            }
-            return way;
-        }
-        Way::Closure => {}
+        return way;
     }
     let named: Vec<&str> = labels.iter().map(String::as_str).collect();
     let view = asked.view(
@@ -369,8 +367,9 @@ fn grouped_found<'a, R: Role>(
         reading.positive(),
         &Followed::naming(point, &named),
     );
-    let avoided = avoided
-        .and_then(|at| asked.get(at).cloned())
+    let avoided = asked
+        .get(avoided)
+        .cloned()
         .unwrap_or_else(|| Set::of_files([], []));
     let nodes = nodes(asked.graph(), &union);
     for (at, (breaches, members)) in counted(asked, rules, (&view, &avoided), (asks, &nodes)) {
@@ -425,15 +424,13 @@ fn grouped<R: Role>(
     rule: &Rule,
     at: usize,
     reading: Reading,
-    avoiding: Option<&graph::Selector>,
+    avoiding: &graph::Selector,
 ) -> Result<(Shared, Ask<R>), Unbound> {
-    if avoiding.is_some_and(graph::Selector::names_a_member) {
+    if avoiding.names_a_member() {
         return Err(Unbound);
     }
     let ask = plan::ask(asked, rule, at, reading)?;
-    let avoided = avoiding
-        .map(|avoiding| asked.set(avoiding, ask.universe, reading.flipped(), &rule.followed))
-        .transpose()?;
+    let avoided = asked.set(avoiding, ask.universe, reading.flipped(), &rule.followed)?;
     let labels = rule.followed.labels().map(str::to_owned).collect();
     let shared = (ask.universe, rule.followed.point(), labels, avoided);
     Ok((shared, ask))
