@@ -150,6 +150,10 @@ pub struct Misdeclared {
     pub place: Place,
     /// What is wrong.
     pub what: Wrong,
+    /// The rules that it relates beside its own place, each by its id and
+    /// where it is declared: of a grant overridden, the rule that overrides
+    /// it.
+    pub related: Vec<(String, Place)>,
 }
 
 /// What a finding of the declarations says is wrong (1.26 and 13.9 of
@@ -194,6 +198,18 @@ pub enum Wrong {
     /// member in any unit: its every instance matches nothing (1.24, 14.6
     /// of `docs/spec/rules.md`).
     Unmembered(String),
+    /// A local file in a folder that is no unit: the folder, from the top
+    /// with `//` (15.1 of `docs/spec/rules.md`).
+    NotAUnit(String),
+    /// A text of a local file's `publishes`, in its canonical form, that
+    /// names no file of its unit; or, with none, a rule that speaks for one
+    /// unit, of which neither end lies inside it: and the unit's name (15.4,
+    /// 15.5 of `docs/spec/rules.md`).
+    Outside(Option<String>, String),
+    /// A `[tool.ordy]` of a `pyproject.toml` beneath the top, which is not
+    /// read: the file, from the top with `//` (15.1 of
+    /// `docs/spec/rules.md`).
+    BeneathTheTop(String),
 }
 
 impl Wrong {
@@ -207,7 +223,10 @@ impl Wrong {
             | Self::NotExhaustive { .. }
             | Self::SameName(_)
             | Self::UnitsNest(..)
-            | Self::Unmembered(_) => true,
+            | Self::Unmembered(_)
+            | Self::NotAUnit(_)
+            | Self::Outside(..)
+            | Self::BeneathTheTop(_) => true,
             Self::Unused { .. } | Self::Overridden(..) => false,
         }
     }
@@ -237,6 +256,8 @@ pub struct Judged {
     pub base: BaseAsked,
     /// The configuration read, where one was.
     pub configuration: Option<Configured>,
+    /// The local files read, in the order of their paths.
+    pub local_files: Vec<LocalFile>,
     /// Whether the check refuses the change (5.1 of `docs/spec/check.md`).
     pub refuses: bool,
     /// How many rules and breaches there are, named below or not.
@@ -259,6 +280,22 @@ pub struct Judged {
     /// Whether the top holds import-linter's contracts, as `--compat` finds
     /// them, and they read.
     pub contracts: bool,
+}
+
+/// A local file that a check read: its path, the units whose folder holds
+/// it, the ids of the rules that it declares there, and how
+/// many grants it states (15.1 of `docs/spec/rules.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalFile {
+    /// Its path from the top.
+    pub file: String,
+    /// The units whose folder holds it, by their names, in their order:
+    /// none where its folder is no unit's.
+    pub units: Vec<String>,
+    /// The ids of its rules, in their order.
+    pub rules: Vec<String>,
+    /// How many grants it states.
+    pub grants: usize,
 }
 
 /// Why a check gives no answer.

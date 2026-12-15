@@ -4,16 +4,17 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use declarations::{Declarations, Found, Grants, Refused, Resolved, Says, Why, resolve};
+use declarations::{Attached, Declarations, Found, Grants, Resolved, Says, Why, resolve};
 use graph::{Alignment, Base, Builder, FileId, Forest, Graph, Head};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
 use super::asked::Asked;
 use super::building::{Building, through};
 use super::contracts::contracts;
+use super::scoped::scoped;
 use crate::Because;
 use crate::build;
-use crate::check::{self, Judged, Misdeclared, Unjudged, Wrong};
+use crate::check::{self, Judged, LocalFile, Misdeclared, Unjudged, Wrong};
 use crate::impact;
 use crate::resolve::{self, Side, refused, unbuilt};
 
@@ -78,14 +79,8 @@ where
         let projects = &self.outside().projects;
         let entries = self.entries_of(folder, tree).map_err(unbuilt(Side::Head))?;
         let listed = through(folder, &entries).map_err(unbuilt(Side::Head))?;
-        let read = check::configuration((tree, &listed), projects, folder, |error| {
-            refused(folder, Side::Head)(error).into()
-        })?;
-        let policy = policed(folder, read.as_ref())?;
-        let (configuration, declarations) = match read {
-            Some((configured, _, declarations)) => (Some(configured), declarations),
-            None => (None, Declarations::default()),
-        };
+        let (configuration, declarations, policy, beneath) =
+            configured((tree, &listed), projects, folder)?;
         let resolved = resolve::resolved(history, folder, asked.revision(), base)?;
         let (snapshot, said, linked) = self
             .built_through(folder, tree, (&entries, &listed), asked.roots())
@@ -124,9 +119,8 @@ where
         // of either; a rule that the configuration declares may weigh it,
         // named or not; and one that a base names otherwise, or not at all,
         // is moved into what they judge (4.3 of `docs/spec/check.md`).
-        let rules = declarations.judged();
-        let refused = ids_once(&rules, &made, file)?;
-        let weighed: Vec<_> = rules.iter().chain(&made.rules).cloned().collect();
+        let (rules, made_rules, refused, scope) = scoped(&head, &declarations, &made, file)?;
+        let weighed: Vec<_> = rules.iter().chain(&made_rules).cloned().collect();
         let unread = check::unread_of(&head, &said, &weighed);
         let named = |path: &str| head.file(path).and_then(|file| head.module(file));
         let named_at = |at: usize, path: &str| {
@@ -138,10 +132,13 @@ where
         let graphs: Vec<(Graph<'_, Base>, &check::Moves)> =
             base_graphs.into_iter().zip(&moved).collect();
         let outside = (said.installers.as_slice(), linked.ignored.as_slice());
+        let mut told = findings(&head, &made, &weighed);
+        told.extend(scope.found.iter().map(misdeclared));
+        told.extend(beneath);
         let ruling = (
-            (rules.as_slice(), made.rules.as_slice()),
+            (rules.as_slice(), made_rules.as_slice(), &scope.narrowed),
             refused.as_slice(),
-            findings(&head, &made, &weighed),
+            told,
         );
         let checked = check::ruled_with(&head, &graphs, ruling, outside);
         Ok(Judged {
@@ -149,6 +146,7 @@ where
             working: asked.revision().is_none(),
             base: resolved.base,
             configuration,
+            local_files: made.locals.iter().map(local_file).collect(),
             refuses: checked.refuses,
             totals: checked.totals,
             rules: checked.rules,
@@ -160,6 +158,42 @@ where
             contracts: contracts(tree, projects, folder, None).is_ok(),
         })
     }
+}
+
+/// What a check's tree declares: the configuration at the top, where one
+/// is; the rules that it declares with the local files beneath it; the
+/// policy of its `impact`, where it states one, with its file; and the
+/// finding of each `[tool.ordy]` beneath the top.
+type Configured = (
+    Option<check::Configured>,
+    Declarations,
+    Option<(::impact::Policy, String)>,
+    Vec<Misdeclared>,
+);
+
+/// Returns what the tree `tree` of the folder at `folder`, which `through`
+/// reads through its links, declares, each file read by `projects`: the
+/// configuration at its top, then its local files (section 3 of
+/// `docs/spec/check.md`).
+///
+/// # Errors
+///
+/// As [`check::configuration`], [`check::locals`] and [`policed`].
+fn configured(
+    (tree, through): (&impl Tree, &ports::ReadThrough<'_>),
+    projects: &impl Projects,
+    folder: &str,
+) -> Result<Configured, Unjudged> {
+    let refuse = |error| -> Unjudged { refused(folder, Side::Head)(error).into() };
+    let read = check::configuration((tree, through), projects, folder, refuse)?;
+    let policy = policed(folder, read.as_ref())?;
+    let (locals, beneath) = check::locals((tree, through), projects, &refuse)?;
+    let (configuration, mut declarations) = match read {
+        Some((configured, _, declarations)) => (Some(configured), declarations),
+        None => (None, Declarations::default()),
+    };
+    declarations.locals = locals;
+    Ok((configuration, declarations, policy, beneath))
 }
 
 /// Returns the policy that the configuration `read` of the folder at
@@ -189,12 +223,38 @@ fn policed(
     Ok(Some((policy, configured.file.clone())))
 }
 
+/// Returns `attached`, a local file as the head places it, as the check
+/// tells it.
+fn local_file(attached: &Attached) -> LocalFile {
+    LocalFile {
+        file: attached.file.clone(),
+        units: attached.units.clone(),
+        rules: attached.rules.clone(),
+        grants: attached.grants,
+    }
+}
+
 /// Returns the finding of the declarations that `found` is (13.9 of
 /// `docs/spec/rules.md`).
 fn misdeclared(found: &Found) -> Misdeclared {
+    let related = match &found.says {
+        Says::Overridden {
+            by,
+            place: Some(place),
+            ..
+        } => vec![(by.clone(), place.clone())],
+        Says::MatchesNothing(..)
+        | Says::NotExhaustive(_)
+        | Says::SameName(_)
+        | Says::Unused { .. }
+        | Says::Overridden { place: None, .. }
+        | Says::NotAUnit(_)
+        | Says::Outside(..) => Vec::new(),
+    };
     Misdeclared {
         code: found.code.clone(),
         place: found.place.clone(),
+        related,
         what: match &found.says {
             Says::MatchesNothing(of, pattern) => Wrong::NoUnit(*of, found.alone, pattern.clone()),
             Says::NotExhaustive(child) => Wrong::NotExhaustive {
@@ -212,86 +272,12 @@ fn misdeclared(found: &Found) -> Misdeclared {
                 echoed,
                 to,
                 by,
+                ..
             } => Wrong::Overridden((key(grant), echoed.clone()), to.clone(), by.clone()),
+            Says::NotAUnit(folder) => Wrong::NotAUnit(folder.clone()),
+            Says::Outside(text, unit) => Wrong::Outside(text.clone(), unit.clone()),
         },
     }
-}
-
-/// Returns the rules of units that share a name, judged on no graph, each
-/// once (see [`once_each`]), and refuses a configuration two of whose rules
-/// have one id, of `declared`, the rules that it declares and the default
-/// rules, and of `made`, those that its units and their templates make and
-/// those refused: a record carries each rule's id once (6.1 of
-/// `docs/spec/record.md`), as two declared rules never share one. Two units
-/// of other names make one id where a name holds a `/`, a layer is a path
-/// or a template's rule has the name of another unit's structural rule, as
-/// `x/layers` beside the layer `reads` of `x`, whether one table makes both
-/// or two do.
-///
-/// # Errors
-///
-/// [`Unjudged::InvalidConfiguration`] at the later line of the two, which
-/// names the id and both lines.
-fn ids_once(
-    declared: &[rules::Declaration],
-    made: &Resolved,
-    file: Option<&str>,
-) -> Result<Vec<(rules::Declaration, String)>, Unjudged> {
-    let kept = once_each(&made.refused);
-    let refused = kept.iter().map(|(rule, _)| rule);
-    let mut seen: BTreeMap<&str, Option<u32>> = BTreeMap::new();
-    for rule in declared.iter().chain(&made.rules).chain(refused) {
-        let line = rule.place.as_ref().map(|place| place.line);
-        let Some(other) = seen.insert(&rule.rule.id, line) else {
-            continue;
-        };
-        let (first, second) = (other.min(line), other.max(line));
-        let at = |line: Option<u32>| {
-            line.map_or_else(|| "the program".to_owned(), |line| format!("line {line}"))
-        };
-        let why = Why::words("The rule id `")
-            .quoting(&rule.rule.id)
-            .then(&format!(
-                "` is made twice, at {} and at {}: two units' names, with a layer's path or a template's rule after one of them, spell it alike. Give one of the units another name, with the `name` of its `[[units]]` or, where one `match` makes both, with a `[[units]]` for each; or give the layer or the rule another name.",
-                at(first),
-                at(second)
-            ));
-        return Err(Unjudged::InvalidConfiguration {
-            file: file.unwrap_or_default().to_owned(),
-            line: second,
-            why: Because::of(why),
-        });
-    }
-    Ok(kept)
-}
-
-/// Returns `refused`, the rules judged on no graph with why, each id of
-/// each unit's name once: units that share a name make each of their
-/// rules alike, and the record carries a rule's id once (6.1 of
-/// `docs/spec/record.md`); rules of one id that units of other names make
-/// are each kept, so that [`ids_once`] refuses them. Of those of one id and
-/// one unit's name, the first by mode, words and place is kept, whatever
-/// the order of the `[[units]]`.
-fn once_each(refused: &[Refused]) -> Vec<(rules::Declaration, String)> {
-    let mut kept: Vec<&Refused> = refused.iter().collect();
-    let key = |refused: &&Refused| {
-        let declared = &refused.declaration;
-        (
-            declared.rule.id.clone(),
-            refused.unit.clone(),
-            declared.mode,
-            declared.why.clone(),
-            declared.fix.clone(),
-            declared.place.clone(),
-        )
-    };
-    kept.sort_by_key(key);
-    kept.dedup_by(|one, other| {
-        one.declaration.rule.id == other.declaration.rule.id && one.unit == other.unit
-    });
-    kept.into_iter()
-        .map(|refused| (refused.declaration.clone(), refused.why.clone()))
-        .collect()
 }
 
 /// Returns the findings of the declarations that `made`, what they make
@@ -332,6 +318,7 @@ fn unmembered(head: &Graph<'_, Head>, made: &Resolved) -> Vec<Misdeclared> {
                 code: given.code.clone(),
                 place: given.place.clone(),
                 what: Wrong::Unmembered(given.id.clone()),
+                related: Vec::new(),
             });
         }
     }

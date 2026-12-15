@@ -10,6 +10,7 @@ use crate::selector::Selector;
 use super::document::Table;
 use super::faults::{Fault, faults, set, universe};
 use super::keys::DEFAULTS;
+use super::local::Local;
 use super::templates::Template;
 use super::units::Units;
 
@@ -37,6 +38,8 @@ pub struct Declaration {
     pub fix: Option<String>,
     /// The line at which the configuration declares it; none for a default.
     pub line: Option<u32>,
+    /// The local file that declares it, where one does: none of the root's.
+    pub file: Option<String>,
 }
 
 /// What a configuration declares.
@@ -51,6 +54,8 @@ pub struct Declarations {
     pub units: Vec<Units>,
     /// Its templates, in the order of their names.
     pub templates: Vec<Template>,
+    /// The local files, in the order of their paths.
+    pub locals: Vec<Local>,
 }
 
 /// Returns what `document`, a configuration's top, declares.
@@ -83,6 +88,7 @@ pub fn read(document: &Table) -> Result<Declarations, BTreeSet<Fault>> {
         rules,
         units,
         templates,
+        locals: Vec::new(),
     })
 }
 
@@ -139,6 +145,7 @@ pub fn defaults() -> Vec<Declaration> {
             why: None,
             fix: None,
             line: None,
+            file: None,
         })
         .collect()
 }
@@ -203,5 +210,6 @@ fn declared(table: &Table) -> Option<Declaration> {
         why: words("why"),
         fix: words("fix"),
         line: Some(table.line),
+        file: None,
     })
 }

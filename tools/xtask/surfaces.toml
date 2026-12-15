@@ -36,13 +36,13 @@ name = "registry.v1"
 tier = "stable"
 files = ["crates/formats/registry.v1.json", "crates/formats/schemas/registry.v1.json"]
 
-# What a run leaves for a program to read, at version 0 and in preview:
+# What a run leaves for a program to read, at version 1 and in preview:
 # `ordy check` returns it in its native reading, and the comparers of
 # `tools/replay` read it.
 [[surface]]
-name = "record.v0"
+name = "record.v1"
 tier = "preview"
-files = ["crates/formats/schemas/record.v0.json"]
+files = ["crates/formats/schemas/record.v1.json"]
 
 # The names that the Python package gives a caller. The modules beside this
 # file are not the surface's own: a surface in preview holds its files, and

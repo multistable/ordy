@@ -2,8 +2,9 @@
 //! The two rules that close a unit, `<unit>/reads` and `<unit>/publishes`, and the grant of each entry of its `reads` and `publishes` (13.4, 13.5 and 13.12 of `docs/spec/rules.md`).
 
 use graph::{Followed, Kind, Point, Selector};
-use rules::{Declaration, Forbids, Form, Grain, Grant, Subject};
+use rules::{Declaration, Forbids, Form, Grain, Grant, Place, Subject};
 
+use crate::local::Beside;
 use crate::places::echoed;
 use crate::resolve::{Granted, Grants, Unit, files_of, read};
 use crate::templates::Inherited;
@@ -20,6 +21,10 @@ fn outside(set: &Selector, granted: &[&Selector]) -> Selector {
 /// key, its line, and the texts of its `to`, where it has one.
 type Entry<'t> = (Grants, usize, u32, Option<Consumers<'t>>);
 
+/// How many entries of a key come before a unit's own: its template's, and
+/// those that come before a local file's.
+type Before = (fn(&Inherited) -> usize, fn(&Beside) -> usize);
+
 /// The texts of the `to` of an entry of `publishes`.
 struct Consumers<'t>(&'t [String]);
 
@@ -29,6 +34,39 @@ impl Consumers<'_> {
     fn echoed(&self, homes: &[String]) -> String {
         let echoes = self.0.iter().map(|text| echoed(text, homes));
         echoes.collect::<Vec<_>>().join(", ")
+    }
+}
+
+/// Returns where the entry of `units` at `slot` of its key stands, the code
+/// of a finding about its template, where it is the template's, and the
+/// paths that it is read from as a finding echoes it: of a local file's,
+/// the file and its folder; of the template's, the template's place, code
+/// and homes; else the table's place and match. `before` says how many
+/// entries of the key the template states, and how many come before a
+/// local file's.
+fn placed(
+    units: &Units,
+    slot: usize,
+    (theirs, before): Before,
+) -> (Place, Option<String>, Vec<String>) {
+    let template = units
+        .inherited
+        .as_ref()
+        .filter(|inherited| slot < theirs(inherited));
+    if let Some(beside) = units
+        .beside
+        .as_ref()
+        .filter(|beside| slot >= before(beside))
+    {
+        return (beside.place.clone(), None, vec![beside.folder.clone()]);
+    }
+    match template {
+        Some(held) => (
+            held.place.clone(),
+            Some(held.code.clone()),
+            held.homes.clone(),
+        ),
+        None => (units.place.clone(), None, units.matched.clone()),
     }
 }
 
@@ -67,20 +105,18 @@ fn entries(
         granted: Vec::new(),
         grants: Vec::new(),
     };
-    let inherited = units.inherited.as_ref();
     let mut grant = |(entry, slot, line, to_echoed): Entry,
-                     theirs: fn(&Inherited) -> usize,
+                     before: Before,
                      (rule, from, to): (&str, Selector, Selector)| {
-        let template = inherited.filter(|inherited| slot < theirs(inherited));
-        let homes = template.map_or(&units.matched, |inherited| &inherited.homes);
+        let (place, template, homes) = placed(units, slot, before);
         made.grants.push(Granted {
-            place: template.map_or_else(|| units.place.clone(), |held| held.place.clone()),
-            template: template.map(|inherited| inherited.code.clone()),
-            echoed: echoed(entry.text(), homes),
+            place,
+            template,
+            echoed: echoed(entry.text(), &homes),
             entry,
             slot,
             line,
-            to_echoed: to_echoed.map(|to| to.echoed(homes)),
+            to_echoed: to_echoed.map(|to| to.echoed(&homes)),
             unit: unit.name.clone(),
             rule: format!("{}/{rule}", unit.name),
             from,
@@ -98,7 +134,8 @@ fn entries(
                 .copied()
                 .unwrap_or(units.place.line);
             let entry = (Grants::Reads(text.clone()), slot, line, None);
-            grant(entry, |held| held.reads, ("reads", files.clone(), to));
+            let before: Before = (|held| held.reads, |beside| beside.reads);
+            grant(entry, before, ("reads", files.clone(), to));
             reads.push(set);
         }
     }
@@ -111,11 +148,8 @@ fn entries(
                 .copied()
                 .unwrap_or(units.place.line);
             let entry = (Grants::Publishes(text.clone()), slot, line, None);
-            grant(
-                entry,
-                |held| held.publishes,
-                ("publishes", everyone.clone(), set.clone()),
-            );
+            let before: Before = (|held| held.publishes, |beside| beside.publishes);
+            grant(entry, before, ("publishes", everyone.clone(), set.clone()));
             publishes.push(set);
         }
     }
@@ -131,8 +165,8 @@ fn entries(
                 entry.line,
                 Some(Consumers(&entry.to)),
             );
-            let theirs = |held: &Inherited| held.publishes_to;
-            grant(granted_entry, theirs, ("publishes", from, path.clone()));
+            let before: Before = (|held| held.publishes_to, |beside| beside.publishes_to);
+            grant(granted_entry, before, ("publishes", from, path.clone()));
             granted.push(Grant { path, to });
         }
     }

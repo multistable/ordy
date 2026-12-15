@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "removed"
+breaks = true
+surfaces = ["record.v0"]
+text = "`record.v0` is removed: `ordy check` writes `record.v1`, whose `declarations` is an object where version 0 held a list."

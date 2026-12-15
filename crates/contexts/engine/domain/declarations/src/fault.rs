@@ -129,6 +129,12 @@ pub enum Reason {
     },
     /// A fault of a template, or of what a `[[units]]` says beside one.
     Template(Templated),
+    /// A key of the configuration's top that a local file holds, which
+    /// stands in the root alone.
+    RootAlone {
+        /// The key.
+        key: String,
+    },
 }
 
 /// A fault of a template's text, or of what a `[[units]]` says beside its
@@ -340,6 +346,10 @@ impl Display for Reason {
                 quoted(text, most)
             ),
             Self::Template(templated) => Display::fmt(templated, formatter),
+            Self::RootAlone { key } => write!(
+                formatter,
+                "`{key}` stands in the configuration at the codebase's top alone, never in a file beneath it. Move it there, or take it out."
+            ),
         }
     }
 }

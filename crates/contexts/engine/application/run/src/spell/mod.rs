@@ -3,6 +3,7 @@
 
 mod compatible;
 mod impact;
+mod local;
 mod native;
 mod profile;
 mod question;

@@ -10,6 +10,7 @@
 mod answer;
 mod configured;
 mod judging;
+mod local;
 mod message;
 mod unread;
 
@@ -17,11 +18,12 @@ mod unread;
 pub(crate) mod tests;
 
 pub use answer::{
-    Configured, Finding, IgnoredPath, Judged, Judgement, Misdeclared, Paid, Totals, Undecided,
-    Unjudged, Verdict, Wrong,
+    Configured, Finding, IgnoredPath, Judged, Judgement, LocalFile, Misdeclared, Paid, Totals,
+    Undecided, Unjudged, Verdict, Wrong,
 };
 pub(crate) use configured::{Read, configuration};
-#[cfg(test)]
-pub(crate) use judging::ruled;
 pub(crate) use judging::{Moves, ruled_with};
+pub(crate) use local::locals;
+#[cfg(test)]
+pub(crate) use tests::ruled;
 pub(crate) use unread::{changed, refused as unread_refused, unread_of};

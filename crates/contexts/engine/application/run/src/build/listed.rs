@@ -64,6 +64,30 @@ fn beneath(path: &[u8], folder: &[u8]) -> bool {
         .is_some_and(|rest| rest.first() == Some(&b'/'))
 }
 
+/// Returns whether `path` stands outside every folder of `environments`.
+fn outside(environments: &[Vec<u8>], path: &TreePath) -> bool {
+    !environments
+        .iter()
+        .any(|folder| beneath(path.as_bytes(), folder))
+}
+
+/// Returns each file that `through` holds outside its environments, the files that the codebase's reading may read, of any name, in the order of the paths (1.80 of `docs/spec/graph.md`): what a build reads and what a check reads of its local files.
+pub(crate) fn standing<'r, 't>(through: &'r ReadThrough<'t>) -> Vec<&'r Standing<'t>> {
+    standing_beside(through, &environments(through))
+}
+
+/// Returns each file of `through` outside every folder of `environments`, in the order of the paths.
+fn standing_beside<'r, 't>(
+    through: &'r ReadThrough<'t>,
+    environments: &[Vec<u8>],
+) -> Vec<&'r Standing<'t>> {
+    through
+        .files
+        .iter()
+        .filter(|file| outside(environments, &file.path))
+        .collect()
+}
+
 /// Returns what stands beside the file of the project at `folder` once the tree is read through its links, as `read` gives it: each file that stands in that folder itself, of any ending, at its own path or at a path at which a link is read through, as a file, and each link that is left out there, as a link, each by its name where that is text, in the order of the names; the project's own file is left aside. A nested tree is neither, and nor is a link that is read through to a folder; what stands in a folder of the project's is not beside its file (1.31 and 1.78 of `docs/spec/graph.md`).
 pub(super) fn beside(read: &ReadThrough<'_>, folder: &str) -> Vec<Beside> {
     let named = |path: &TreePath| -> Option<String> {
@@ -141,27 +165,18 @@ pub(crate) struct Listed<'t> {
 /// Returns what `through`, a tree read through its links, lists, as [`read`](super::read) reads it: the codebase's files and the projects' files, in the order of the paths, and what the codebase leaves out.
 pub(crate) fn listed<'t>(through: &'t ReadThrough<'_>) -> Listed<'t> {
     let environments = environments(through);
-    let outside = |path: &TreePath| {
-        !environments
-            .iter()
-            .any(|folder| beneath(path.as_bytes(), folder))
-    };
+    let outside = |path: &TreePath| outside(&environments, path);
+    let read = standing_beside(through, &environments);
     let mut held = BTreeSet::new();
-    let codebase = through.files.iter().filter(|file| {
-        python(file.path.as_bytes())
-            && file.path.text().is_some()
-            && outside(&file.path)
-            && held.insert(file.bytes_of)
+    let codebase = read.iter().filter(|file| {
+        python(file.path.as_bytes()) && file.path.text().is_some() && held.insert(file.bytes_of)
     });
     let files: Vec<&TreePath> = codebase.map(|file| file.bytes_of).collect();
-    let standing: Vec<String> = through
-        .files
+    let standing: Vec<String> = read
         .iter()
-        .filter(|file| outside(&file.path))
         .filter_map(|file| file.path.text().map(str::to_owned))
         .collect();
     let (mut wanted, mut not_text, mut unfounded) = (Vec::new(), Vec::new(), Vec::new());
-    let read = through.files.iter().filter(|file| outside(&file.path));
     for Standing { path, bytes_of: of } in read {
         if python(path.as_bytes()) {
             match path.text() {

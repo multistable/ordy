@@ -8,6 +8,7 @@ use crate::selector::{self, Selector};
 
 use super::document::{Entry, Table, Value};
 use super::keys::{Holds, KEYS, TOP};
+use super::keys::{LOCAL, ROOT_ALONE};
 
 /// A fault of a configuration, at its line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -72,6 +73,9 @@ pub enum Wrong {
     /// A key of a `[[units]]` that loosens its template's, stated or by
     /// default.
     Loosens,
+    /// A key of the top that a local file holds, which stands in the root
+    /// alone.
+    RootAlone,
 }
 
 /// Returns the fault for which a configuration whose faults are `found` is
@@ -134,6 +138,26 @@ pub(super) fn faults(document: &Table) -> BTreeSet<Fault> {
     found
 }
 
+/// Returns every fault of `document`, the top of a local file in `folder`:
+/// those of its keys, each of a rule read as a template's is from its
+/// folder, two rules of one id, and its texts of `reads` and `publishes`
+/// read from its folder (section 8 of the documents page).
+pub(super) fn of_local(document: &Table, folder: &str) -> BTreeSet<Fault> {
+    let homes = [folder.to_owned()];
+    let mut found: BTreeSet<Fault> = of_table(LOCAL, document).into_iter().collect();
+    let mut forms = Vec::new();
+    for (key, name) in [("forbid", "local.forbid"), ("acyclic", "local.acyclic")] {
+        for form in document.tables(key) {
+            found.extend(of_table(name, form));
+            found.extend(super::templates::relative(form, &homes));
+            forms.push((key, form));
+        }
+    }
+    found.extend(same_ids(&forms));
+    found.extend(super::units::keyed(document, &homes));
+    found
+}
+
 /// Returns the faults of `table`, a table named `name`.
 fn of_table(name: &str, table: &Table) -> Vec<Fault> {
     let at = |line, wrong| Fault { line, wrong };
@@ -144,6 +168,9 @@ fn of_table(name: &str, table: &Table) -> Vec<Fault> {
             .find(|(of, key, ..)| *of == name && *key == entry.key);
         match key {
             Some((_, _, _, holds)) => found.extend(of_value(entry, *holds)),
+            None if name == LOCAL && ROOT_ALONE.contains(&entry.key.as_str()) => {
+                found.push(at(entry.line, Wrong::RootAlone));
+            }
             None => found.push(at(entry.line, Wrong::UnknownKey)),
         }
     }

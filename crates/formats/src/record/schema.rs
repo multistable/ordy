@@ -27,8 +27,8 @@ pub(crate) fn hop_schema() -> Value {
     })
 }
 
-/// The committed JSON Schema of a record, version 0, as its file holds it.
-pub const RECORD_SCHEMA: &str = include_str!("../../schemas/record.v0.json");
+/// The committed JSON Schema of a record, version 1, as its file holds it.
+pub const RECORD_SCHEMA: &str = include_str!("../../schemas/record.v1.json");
 
 /// The dialect that the record's schema is written in.
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -208,7 +208,17 @@ fn declaration_schema() -> Value {
             "line": line(),
             "message": text(),
             "fix": text(),
-            "refuses": { "type": "boolean" }
+            "refuses": { "type": "boolean" },
+            "related": {
+                "description": "The places that the finding relates beside its own: of an `overridden`, the rule that overrides the grant, where it is declared and one line.",
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": { "code": text(), "file": text(), "line": line(), "message": text() },
+                    "required": ["code", "file", "line", "message"]
+                },
+                "minItems": 1
+            }
         },
         "required": ["code", "says", "file", "line", "message", "fix", "refuses"]
     })
@@ -238,7 +248,40 @@ fn finding_schema(modes: &[&str], states: &[&str]) -> Value {
     })
 }
 
-/// Returns the JSON Schema of a record, version 0.
+/// Returns the schema of a record's `declarations`: its findings, and the
+/// local files that the run read.
+fn declarations_schema() -> Value {
+    json!({
+        "description": "What the run found of what the configuration and its local files declare: the findings of the declarations, and the local files read, each an `ordy.toml` in a folder beneath the top with the units whose folder holds it, where it is one's, the ids of the rules that it declares there, where it declares one, and how many grants it states.",
+        "type": "object",
+        "properties": {
+            "findings": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/Declaration" },
+                "minItems": 1
+            },
+            "files": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "file": text(),
+                        "units": { "type": "array", "items": text(), "minItems": 1 },
+                        "rules": { "type": "array", "items": text(), "minItems": 1 },
+                        "grants": { "type": "integer", "minimum": 0 }
+                    },
+                    "required": ["file", "grants"]
+                },
+                "minItems": 1
+            }
+        },
+        "minProperties": 1,
+        "anyOf": [{ "required": ["findings"] }, { "required": ["files"] }]
+    })
+}
+
+/// Returns the JSON Schema of a record, of the version that
+/// [`RECORD_VERSION`] states.
 #[must_use]
 pub fn record_schema() -> Value {
     let modes: Vec<&str> = Mode::ALL.iter().map(|mode| mode.name()).collect();
@@ -248,7 +291,7 @@ pub fn record_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("record.v{RECORD_VERSION}"),
         "title": "Record",
-        "description": "What a run judged and what it found: its rules, each with its verdict, its findings, and whether it refuses the change; for a check, its base, the configuration read, the findings of the declarations, the owed and paid breaches and the head's profile in a few lines. Each list of rules or breaches is counted whole and named in part. Version 0.",
+        "description": format!("What a run judged and what it found: its rules, each with its verdict, its findings, and whether it refuses the change; for a check, its base, the configuration read, the findings of the declarations, the owed and paid breaches and the head's profile in a few lines. Each list of rules or breaches is counted whole and named in part. Version {RECORD_VERSION}."),
         "type": "object",
         "properties": {
             "format_version": { "const": RECORD_VERSION },
@@ -270,11 +313,7 @@ pub fn record_schema() -> Value {
                 },
                 "required": ["file"]
             },
-            "declarations": {
-                "type": "array",
-                "items": { "$ref": "#/$defs/Declaration" },
-                "minItems": 1
-            },
+            "declarations": declarations_schema(),
             "rules": shown("rules", &json!({ "$ref": "#/$defs/Rule" })),
             "findings": shown("findings", &json!({ "$ref": "#/$defs/Finding" })),
             "owed": shown("findings", &json!({ "$ref": "#/$defs/Finding" })),

@@ -21,7 +21,7 @@ pub(super) const ORACLE: &str = concat!(
 );
 
 /// The record of `c1` that answers as the oracle does.
-pub(super) const KEPT: &str = r#"{"format_version":0,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"no-client","mode":"hold","verdict":"kept"}],"findings":[]}"#;
+pub(super) const KEPT: &str = r#"{"format_version":1,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"no-client","mode":"hold","verdict":"kept"}],"findings":[]}"#;
 
 /// Returns the record of `c2`, its rule `verdict`, with a finding of each pair of `pairs`.
 pub(super) fn broken(verdict: &str, pairs: &[[&str; 2]]) -> String {
@@ -30,7 +30,7 @@ pub(super) fn broken(verdict: &str, pairs: &[[&str; 2]]) -> String {
         .map(|[importer, imported]| format!(r#"{{"code":"no-client","mode":"hold","verdict":"broken","state":"new","message":"A file can now load the client.","span":{{"file":"app/a.py","line":3}},"chain":[],"fingerprint":["{importer}","{imported}"]}}"#))
         .collect();
     format!(
-        r#"{{"format_version":0,"producer":"ordy 0.1.0","commit":"c2","rules":[{{"id":"no-client","mode":"hold","verdict":"{verdict}"}}],"findings":[{}]}}"#,
+        r#"{{"format_version":1,"producer":"ordy 0.1.0","commit":"c2","rules":[{{"id":"no-client","mode":"hold","verdict":"{verdict}"}}],"findings":[{}]}}"#,
         findings.join(",")
     )
 }
@@ -98,7 +98,7 @@ pub(super) fn record(findings: &[Finding<'_>]) -> String {
         })
         .collect();
     format!(
-        r#"{{"format_version":0,"producer":"ordy 0.1.0","commit":"c1","rules":[{{"id":"no-clients","mode":"hold","verdict":"broken"}}],"findings":[{}]}}"#,
+        r#"{{"format_version":1,"producer":"ordy 0.1.0","commit":"c1","rules":[{{"id":"no-clients","mode":"hold","verdict":"broken"}}],"findings":[{}]}}"#,
         findings.join(",")
     )
 }
