@@ -103,9 +103,17 @@ pub(crate) fn nothing(
         }
     }
     for given in &template.given {
-        for text in given.texts() {
-            for pattern in unmatched(text, applying, (paths, every), &inherited.homes) {
-                nothing(&given.place, (Of::Rule, Emptied::Nothing), pattern);
+        for texts in given.texts() {
+            for text in texts {
+                let (patterns, atoms) = unmatched(text, applying, (paths, every), &inherited.homes);
+                let alone = if texts.len() == 1 && atoms == 1 {
+                    Emptied::Key
+                } else {
+                    Emptied::Nothing
+                };
+                for pattern in patterns {
+                    nothing(&given.place, (Of::Rule, alone), pattern);
+                }
             }
         }
     }
@@ -113,7 +121,8 @@ pub(crate) fn nothing(
 }
 
 /// Returns each path and each unit of `text`, a set of a rule that a
-/// template gives, that names nothing in any unit of `applying`, read from
+/// template gives, that names nothing in any unit of `applying`, with how
+/// many positions the text holds, read from
 /// each unit's folder, on a head whose files are at `paths` and whose units
 /// are named `every`: each in its canonical form, read from each of
 /// `homes`, each part with a `*` standing for one part of its own, the
@@ -124,7 +133,7 @@ fn unmatched(
     applying: &Applying<'_>,
     (paths, every): (&[&str], &BTreeSet<&str>),
     homes: &[String],
-) -> Vec<String> {
+) -> (Vec<String>, usize) {
     let mut named: Vec<bool> = Vec::new();
     for unit in &applying.matched {
         let Ok(set) = Selector::read(text, unit) else {
@@ -172,12 +181,13 @@ fn unmatched(
             }
         }
     }
-    named
+    let atoms = named.len();
+    let lacking = named
         .into_iter()
         .zip(echoes)
         .filter(|(names, forms)| !names && !forms.is_empty())
-        .map(|(_, forms)| forms.join(", "))
-        .collect()
+        .map(|(_, forms)| forms.join(", "));
+    (lacking.collect(), atoms)
 }
 
 /// Returns what of `template` names nothing in every unit of the

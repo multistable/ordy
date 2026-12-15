@@ -7,8 +7,13 @@ use rules::{Declaration, Forbids, Form, Mode, Named, Place, Rule, Universe};
 use crate::document::Value;
 use crate::fault::Reason;
 use crate::keys::Keyed;
+use crate::read::Declarations;
 use crate::read::{followed, held, mode, same_ids, sorted};
+use crate::resolve::Unit;
+use crate::units::Units;
 use crate::units::{read_one, shallowest};
+
+use super::read::Template;
 use crate::values::{At, Faults, Key};
 
 /// A rule that a template gives each unit of a `[[units]]` that applies
@@ -75,28 +80,29 @@ pub enum Judges {
 }
 
 impl Sets {
-    /// Returns each text of its sets, in the order in which a rule's
-    /// declaration reads them: its subject's, a forbid's second set's and
-    /// the set to avoid's.
-    pub(crate) fn texts(&self) -> impl Iterator<Item = &String> {
-        let (first, second, avoiding) = match self {
+    /// Returns the texts of each of its sets, in the order in which a
+    /// rule's declaration reads them: its subject's, a forbid's second
+    /// set's and the set to avoid's, none where it avoids nothing.
+    pub(crate) fn sets(&self) -> [&[String]; 3] {
+        match self {
             Self::Forbid {
                 from, to, avoiding, ..
-            } => (from, to.as_slice(), avoiding),
-            Self::Acyclic { members, avoiding } => (members, [].as_slice(), avoiding),
-        };
-        first.iter().chain(second).chain(avoiding)
+            } => [from, to, avoiding],
+            Self::Acyclic { members, avoiding } => [members, &[], avoiding],
+        }
     }
 }
 
 impl Given {
-    /// Returns each text of the rule, its sets' and then its universe's.
-    pub(crate) fn texts(&self) -> impl Iterator<Item = &String> {
+    /// Returns the texts of each of the rule's sets, and then of its
+    /// universe; none where it has none.
+    pub(crate) fn texts(&self) -> [&[String]; 4] {
         let named = match &self.judges {
             Judges::Named(texts) => texts.as_slice(),
             Judges::Sources | Judges::WithTests => &[],
         };
-        self.sets.texts().chain(named)
+        let [subject, to, avoiding] = self.sets.sets();
+        [subject, to, avoiding, named]
     }
 
     /// Returns the rule that the template gives the unit named `name`,
@@ -313,4 +319,60 @@ fn judges(faults: &mut Faults, at: At<'_>, homes: &[String]) -> Option<Judges> {
         faults.add(Some(named), Reason::Universe);
     }
     Some(Judges::Named(written))
+}
+
+/// A rule that a template gives, and the rules that it gives units: the
+/// template's code, the rule's id and place, and the ids of its instances
+/// whose units' rules are judged (14.6 of `docs/spec/rules.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Instances {
+    /// The code of a finding about the template: the matches of the
+    /// `[[units]]` that apply it.
+    pub code: String,
+    /// The rule's id in the template.
+    pub id: String,
+    /// Where the rule is declared.
+    pub place: Place,
+    /// The ids of its instances, in the order of their units.
+    pub rules: Vec<String>,
+}
+
+/// Returns the rules that the template of `units`, of `declarations`, gives
+/// `unit`, each with the rule that gives it, with no instance yet (14.4 of
+/// `docs/spec/rules.md`).
+pub(crate) fn instances(
+    declarations: &Declarations,
+    units: &Units,
+    unit: &Unit,
+) -> Vec<(Instances, Declaration)> {
+    let Some(inherited) = &units.inherited else {
+        return Vec::new();
+    };
+    let named = |template: &&Template| template.name == inherited.name;
+    let template = declarations.templates.iter().find(named);
+    let given = template.into_iter().flat_map(|template| &template.given);
+    let made = given.filter_map(|given| {
+        let instances = Instances {
+            code: inherited.code.clone(),
+            id: given.id.clone(),
+            place: given.place.clone(),
+            rules: Vec::new(),
+        };
+        Some((instances, given.made(&unit.name, &unit.path)?))
+    });
+    made.collect()
+}
+
+/// Adds `made`, an instance of the rule `instances`, to `given`.
+pub(crate) fn record(given: &mut Vec<Instances>, instances: &Instances, made: &Declaration) {
+    let held = given
+        .iter_mut()
+        .find(|held| held.place == instances.place && held.id == instances.id);
+    match held {
+        Some(held) => held.rules.push(made.rule.id.clone()),
+        None => given.push(Instances {
+            rules: vec![made.rule.id.clone()],
+            ..instances.clone()
+        }),
+    }
 }

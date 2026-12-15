@@ -193,8 +193,11 @@ fn naming_nothing(code: &str, (of, alone): (Of, Emptied), pattern: &str) -> Told
         (Of::Except, true) => {
             "Name a child as `layers` names it, a folder by its name and a module without `.py`, or write `exhaustive = true` in place of its table, since none of its texts names a child."
         }
-        (Of::Rule, _) => {
+        (Of::Rule, false) => {
             "Name a file or a folder that a unit of the template holds, by its path from the unit, or a unit that a `[[units]]` declares, or take it out of the rule."
+        }
+        (Of::Rule, true) => {
+            "Name a file or a folder that a unit of the template holds, by its path from the unit, or a unit that a `[[units]]` declares, or take its key out, since it is the key's one text, and the rule too where that key is its `from`, `to` or `members`."
         }
     };
     let message = match of {
@@ -233,7 +236,8 @@ fn worded(what: &Wrong, message: String, fix: &str) -> (String, String) {
         | Wrong::SameName(_)
         | Wrong::UnitsNest(..)
         | Wrong::Unused { .. }
-        | Wrong::Overridden(..) => (message, fix.to_owned()),
+        | Wrong::Overridden(..)
+        | Wrong::Unmembered(_) => (message, fix.to_owned()),
     }
 }
 
@@ -330,6 +334,14 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
                 "`publishes` gives `{path}` to `{to}`, of the rule `{code}`, and no file of that `to` names it."
             ),
             "Take the entry out, or name in its `to` the units or folders whose files name its path.",
+        ),
+        Wrong::Unmembered(id) => (
+            MATCHES_NOTHING,
+            None,
+            format!(
+                "The rule `{id}` that a template gives the units of `{code}` has no member in any of them: its first set names no file that it judges."
+            ),
+            "Name files that the rule judges: source files alone, unless it states `tests = true` or a `universe`.",
         ),
         Wrong::Overridden((key, text), to, by) => (
             OVERRIDDEN,

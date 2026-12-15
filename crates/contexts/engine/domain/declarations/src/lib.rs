@@ -79,6 +79,6 @@ pub use grants::weighed;
 pub use keys::Keyed;
 pub use read::{Declarations, VERSION, read};
 pub use resolve::{Emptied, Found, Granted, Grants, Of, Refused, Resolved, Says, Unit, resolve};
-pub use templates::{Given, Inherited, Judges, Limits, Sets, Template};
+pub use templates::{Given, Inherited, Instances, Judges, Limits, Sets, Template};
 pub use units::{Level, Mechanisms, PublishedTo, Units, Words};
 pub use why::Why;

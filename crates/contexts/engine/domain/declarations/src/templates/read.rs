@@ -11,6 +11,7 @@ use crate::units::{Mechanisms, Units, Words, keys};
 use crate::values::{At, Faults};
 
 use super::given::{Given, given};
+use super::tighter::loosened;
 
 /// A template: its name, the rules that it gives each unit of a
 /// `[[units]]` that applies it, the limits of the exceptions of the
@@ -51,8 +52,8 @@ pub struct Inherited {
     /// Where the template is declared.
     pub place: Place,
     /// The code of a finding about the template: the match of each
-    /// `[[units]]` that applies it, each path from the top with `//`, the
-    /// tables' in their order, each once, joined by `, `.
+    /// `[[units]]` that applies it, each path from the top with `//`,
+    /// sorted, each once, joined by `, `.
     pub code: String,
     /// The paths and globs of those matches, from the top, in their
     /// order, each once.
@@ -68,19 +69,6 @@ pub struct Inherited {
     /// How many of the first entries with a `to` are the template's.
     pub publishes_to: usize,
 }
-
-/// The keys that a `[[units]]` and its template may both hold, of which one
-/// alone may state each; the keys of these tables are counted one by one.
-const ONCE: [&str; 5] = ["layers", "open", "exhaustive", "mode", "possible"];
-
-/// The tables of keys that a `[[units]]` and its template may both hold,
-/// each key of which one alone may state.
-const KEYED: [(&str, Keyed); 4] = [
-    ("when", Keyed::When),
-    ("mechanisms", Keyed::Mechanisms),
-    ("why", Keyed::Why),
-    ("fix", Keyed::Fix),
-];
 
 /// A template as the top declares it: its name, its table and its line.
 type Declared<'d> = (&'d str, &'d Table, u32);
@@ -237,42 +225,17 @@ fn limits(faults: &mut Faults, at: At<'_>) -> Limits {
 }
 
 /// Returns `units`, read from `at`, with what its template, read from
-/// `template` as `own`, states beside it; and finds each key that both
-/// state but `reads` and `publishes`, at the `[[units]]`'s line of it, and
-/// a `possible = "hold"` that one states under the other's
-/// `mode = "report"` (14.2 of `docs/spec/rules.md`).
+/// `template` as `own`, states beside it, the unit's where it states a key,
+/// which only tightens the template's; and finds each key of the unit that
+/// loosens the template's, and a `possible = "hold"` that one states under
+/// the other's `mode = "report"` (14.2 of `docs/spec/rules.md`).
 fn merged(
     faults: &mut Faults,
     (at, units): (At<'_>, Units),
     (template, own): (At<'_>, &Units),
     mut inherited: Inherited,
 ) -> Units {
-    let replaces = |key: String| {
-        Reason::Template(Templated::Replaces {
-            key,
-            template: inherited.name.clone(),
-        })
-    };
-    for key in ONCE {
-        if let (Some(entry), Some(_)) = (at.table.entry(key), template.table.entry(key)) {
-            faults.push(replaces(at.path(key)).at(entry.line));
-        }
-    }
-    for (name, keyed) in KEYED {
-        let table = |at: At<'_>| match at.table.entry(name).map(|entry| &entry.value) {
-            Some(Value::Table(held)) => Some(held.clone()),
-            Some(_) | None => None,
-        };
-        let (Some(mine), Some(theirs)) = (table(at), table(template)) else {
-            continue;
-        };
-        let inner = at.inner(keyed, &mine);
-        for entry in &mine.entries {
-            if theirs.entry(&entry.key).is_some() {
-                faults.push(replaces(inner.path(&entry.key)).at(entry.line));
-            }
-        }
-    }
+    loosened(faults, (at, &units), (template, own), &inherited.name);
     let states = |key| at.table.entry(key).is_some();
     inherited.layers = units.layers.is_empty() && !own.layers.is_empty();
     inherited.exhaustive = !states("exhaustive") && own.exhaustive.is_some();

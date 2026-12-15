@@ -9,7 +9,8 @@
 //! `[[units]]` declares, [`Units`], and its faults beyond its keys' shapes;
 //! `places.rs` the folders and modules that a match names;
 //! `templates.rs` the templates, their faults, and what each gives the
-//! `[[units]]` that apply it; `given.rs` the rules that a template gives
+//! `[[units]]` that apply it; `tighter.rs` what a `[[units]]` may state
+//! beside its template; `given.rs` the rules that a template gives
 //! each unit; and `resolve.rs` what the units make on a head's files,
 //! [`resolve`]: the units, the structural rules, the rules that their
 //! templates give, and the findings of sections 13 and 14 of
@@ -24,6 +25,7 @@ mod places;
 mod read;
 mod resolve;
 mod templates;
+mod tighter;
 mod units;
 
 #[cfg(test)]

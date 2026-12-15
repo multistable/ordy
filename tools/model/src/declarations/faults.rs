@@ -67,8 +67,11 @@ pub enum Wrong {
     NoTemplate,
     /// A template that no `[[units]]` applies.
     Unapplied,
-    /// A key of a `[[units]]` that its template states too.
+    /// `layers` that a `[[units]]` and its template both state.
     Replaces,
+    /// A key of a `[[units]]` that loosens its template's, stated or by
+    /// default.
+    Loosens,
 }
 
 /// Returns the fault for which a configuration whose faults are `found` is

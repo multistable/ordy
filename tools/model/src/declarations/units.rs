@@ -88,7 +88,7 @@ pub struct Inherited {
     /// The line of its name.
     pub line: u32,
     /// The matches of every `[[units]]` that applies it, each path from the
-    /// top with `//`, the tables' in their order, each once, joined by `, `.
+    /// top with `//`, sorted, each once, joined by `, `.
     pub code: String,
     /// The paths of those matches, in their order, each once.
     pub homes: Vec<String>,

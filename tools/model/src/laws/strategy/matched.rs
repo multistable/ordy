@@ -364,8 +364,10 @@ fn published_to(random: &mut Random) -> Table {
 /// Returns a configuration that declares one to three `[[units]]`, drawn as
 /// `units` draws one, each line its own; and, two times in three, one
 /// template, or two once in three where there are two `[[units]]` or more, drawn as `template` draws one, which each `[[units]]`
-/// applies but once in eight, the `[[units]]` in turn but once in four,
-/// its keys that the template states taken out but once in sixteen. Once in a while a template's name is no name, a
+/// applies but once in eight, the `[[units]]` in turn but once in four;
+/// beside a template, a `[[units]]` keeps its `mode`, `possible`, `when`,
+/// `mechanisms`, `open` and `exhaustive`, and `layers` that the template
+/// states too, once in eight. Once in a while a template's name is no name, a
 /// `[[units]]` names a template that is declared nowhere, or no
 /// `[[units]]` applies one.
 #[must_use]
@@ -401,10 +403,19 @@ pub fn units_document(random: &mut Random) -> Table {
                 && !random.one_in(8)
             {
                 let name = if random.one_in(40) { "ghost" } else { *name };
-                if !random.one_in(16) {
+                if !random.one_in(8) {
                     let theirs = |key: &str| applied.entry(key).is_some();
+                    let tight = [
+                        "mode",
+                        "possible",
+                        "when",
+                        "mechanisms",
+                        "open",
+                        "exhaustive",
+                    ];
                     let kept = |entry: &crate::declarations::Entry| {
-                        ["reads", "publishes"].contains(&entry.key.as_str()) || !theirs(&entry.key)
+                        let key = entry.key.as_str();
+                        !tight.contains(&key) && (key != "layers" || !theirs(key))
                     };
                     drawn.entries.retain(kept);
                 }

@@ -11,6 +11,7 @@ use super::given::{Given, given};
 use super::places::{Head, echoed, matched_code, names_any};
 use super::read::{Declarations, Mode};
 use super::resolve::{Found, Says, Unit};
+use super::tighter::loosened;
 use super::units::{Each, Inherited, Units, homes, keyed, shallowest};
 
 /// A template: its name, the rules that it gives each unit, the limits of
@@ -27,13 +28,6 @@ pub struct Template {
     /// The line of its name.
     pub line: u32,
 }
-
-/// The keys that a `[[units]]` and its template may both hold, of which one
-/// alone may state each.
-const ONCE: [&str; 5] = ["layers", "open", "exhaustive", "mode", "possible"];
-
-/// The tables that both may hold, each of whose keys one alone may state.
-const KEYED: [&str; 4] = ["when", "mechanisms", "why", "fix"];
 
 /// Returns the templates that `document` declares: each entry of its
 /// `templates` that is a table, by its name, with its line.
@@ -128,7 +122,7 @@ pub(super) fn faults(document: &Table, declared: &[(&str, &Table, u32)]) -> Vec<
             found.extend(relative(form, &homes));
         }
         for units in applying(document, name) {
-            found.extend(replaced(units, template));
+            found.extend(loosened(units, template));
         }
     }
     found
@@ -198,48 +192,6 @@ fn list_len(value: &Value) -> usize {
         Value::List(items) => items.len(),
         Value::Text(_) | Value::Whole(_) | Value::Boolean(_) | Value::Table(_) | Value::Other => 1,
     }
-}
-
-/// Returns the faults of `units`, a `[[units]]` that applies `template`:
-/// each key that both state but `reads` and `publishes`, at the line of the
-/// `[[units]]`'s, and a `possible = "hold"` that one states under the
-/// other's `mode = "report"`, at the line of `possible`.
-fn replaced(units: &Table, template: &Table) -> Vec<Fault> {
-    let at = |line| Fault {
-        line,
-        wrong: Wrong::Replaces,
-    };
-    let mut found: Vec<Fault> = ONCE
-        .iter()
-        .filter(|key| template.entry(key).is_some())
-        .filter_map(|key| units.entry(key).map(|entry| at(entry.line)))
-        .collect();
-    for key in KEYED {
-        let table = |table: &Table| match table.entry(key).map(|entry| &entry.value) {
-            Some(Value::Table(held)) => Some(held.clone()),
-            Some(_) | None => None,
-        };
-        if let (Some(mine), Some(theirs)) = (table(units), table(template)) {
-            let both = mine
-                .entries
-                .iter()
-                .filter(|entry| theirs.entry(&entry.key).is_some());
-            found.extend(both.map(|entry| at(entry.line)));
-        }
-    }
-    let said = |key: &str| units.entry(key).or_else(|| template.entry(key));
-    let says =
-        |key: &str, word: &str| said(key).is_some_and(|entry| entry.value == Value::text(word));
-    if let Some(possible) = said("possible")
-        && says("mode", "report")
-        && says("possible", "hold")
-    {
-        found.push(Fault {
-            line: possible.line,
-            wrong: Wrong::PossibleUnderReport,
-        });
-    }
-    found
 }
 
 /// Returns `document`'s templates, and `units`, its `[[units]]` read, each

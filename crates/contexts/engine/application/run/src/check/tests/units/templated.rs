@@ -183,7 +183,7 @@ fn two_rules_of_one_id_of_units_of_other_names_are_refused_judged_or_not() {
 
 /// A layer that no unit of a template's `[[units]]` holds is told once, of the template.
 ///
-/// Scenario: `shop/*`, open, applies a template whose layers are `api` and `ghost`, at line 20.
+/// Scenario: `shop/*` applies a template, open, whose layers are `api` and `ghost`, at line 20.
 ///
 /// Expected behavior:
 /// - the declarations hold `//shop/*/ghost` matching nothing, of `//shop/*`, at line 20, alone on its level.
@@ -192,13 +192,9 @@ fn a_template_s_layer_that_no_unit_holds_is_told_of_the_template() {
     let units = rule(
         "units",
         1,
-        vec![
-            text("match", 2, "shop/*"),
-            text("template", 3, "context"),
-            set("open", 4),
-        ],
+        vec![text("match", 2, "shop/*"), text("template", 3, "context")],
     );
-    let layers = vec![texts("layers", 21, &["api", "ghost"])];
+    let layers = vec![texts("layers", 21, &["api", "ghost"]), set("open", 22)];
     let document = templated(declaring(vec![units]), ("context", 20), layers);
 
     let judged = judged(&asked((&FILES, &FILES), document)).unwrap();
@@ -214,7 +210,7 @@ fn a_template_s_layer_that_no_unit_holds_is_told_of_the_template() {
 
 /// An acyclic rule that a template gives is judged for each unit, by `<unit>/<id>`, on the files of that unit alone.
 ///
-/// Scenario: `shop/*`, open, applies a template whose acyclic rule `apart`, at line 30, holds `.`; in `sales`, `a.py` and `b.py` import each other, at import; `billing`'s files import nothing.
+/// Scenario: `shop/*` applies a template, open, whose acyclic rule `apart`, at line 30, holds `.`; in `sales`, `a.py` and `b.py` import each other, at import; `billing`'s files import nothing.
 ///
 /// Expected behavior:
 /// - `sales/apart` is broken, and `billing/apart` kept, each declared at line 30.
@@ -231,21 +227,20 @@ fn a_template_s_acyclic_rule_is_judged_for_each_unit_on_its_own_files() {
     let units = rule(
         "units",
         1,
-        vec![
-            text("match", 2, "shop/*"),
-            text("template", 3, "context"),
-            set("open", 4),
-        ],
+        vec![text("match", 2, "shop/*"), text("template", 3, "context")],
     );
     let given = Table {
         line: 30,
         entries: vec![text("id", 31, "apart"), text("members", 32, ".")],
     };
-    let template = vec![Entry {
-        key: "acyclic".to_owned(),
-        line: 30,
-        value: Value::List(vec![(30, Value::Table(given))]),
-    }];
+    let template = vec![
+        set("open", 21),
+        Entry {
+            key: "acyclic".to_owned(),
+            line: 30,
+            value: Value::List(vec![(30, Value::Table(given))]),
+        },
+    ];
     let document = templated(declaring(vec![units]), ("context", 20), template);
 
     let judged = judged(&asked((&files, &files), document)).unwrap();
@@ -269,4 +264,69 @@ fn a_template_s_acyclic_rule_is_judged_for_each_unit_on_its_own_files() {
             ("sales/apart", Some(Verdict::Broken), Some(30))
         ]
     );
+}
+
+/// A rule that a template gives, whose every instance has no member, its sets naming files that it does not judge, is told once, of the template, at the rule's line, and refuses the check; one that some instance has a member of is told nothing.
+///
+/// Scenario: `shop/*` applies a template, open, whose forbid `tested`, at line 30, is from `tests/test_*.py`, test files that a rule of source files does not judge, to `api.py`, and whose forbid `sourced`, at line 40, is from `extra.py`, which `sales` alone holds, so that `billing`'s instance has no member; each of `sales` and `billing` holds a test file under `tests`.
+///
+/// Expected behavior:
+/// - the declarations hold one finding, that the rule `tested` has no member, of `//shop/*`, at line 30;
+/// - the check refuses.
+#[test]
+fn a_template_s_rule_with_no_member_in_any_unit_is_told_once() {
+    let files: [(&str, &str); 10] = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/api.py", "x = 1\n"),
+        ("shop/sales/domain.py", "from shop.sales import api\n"),
+        ("shop/sales/extra.py", "x = 1\n"),
+        (
+            "shop/sales/tests/test_api.py",
+            "from shop.sales import api\n",
+        ),
+        ("shop/billing/__init__.py", ""),
+        ("shop/billing/api.py", "x = 1\n"),
+        ("shop/billing/domain.py", "x = 1\n"),
+        ("shop/billing/tests/test_api.py", "x = 1\n"),
+    ];
+    let units = rule(
+        "units",
+        1,
+        vec![text("match", 2, "shop/*"), text("template", 3, "context")],
+    );
+    let forbid = |line: u32, id: &str, from: &str| {
+        let given = Table {
+            line,
+            entries: vec![
+                text("id", line + 1, id),
+                text("from", line + 2, from),
+                text("to", line + 3, "api.py"),
+            ],
+        };
+        (line, Value::Table(given))
+    };
+    let template = vec![
+        set("open", 21),
+        Entry {
+            key: "forbid".to_owned(),
+            line: 30,
+            value: Value::List(vec![
+                forbid(30, "tested", "tests/test_*.py"),
+                forbid(40, "sourced", "extra.py"),
+            ]),
+        },
+    ];
+    let document = templated(declaring(vec![units]), ("context", 20), template);
+
+    let judged = judged(&asked((&files, &files), document)).unwrap();
+
+    let found: Vec<(&str, u32, &Wrong)> = judged
+        .declarations
+        .iter()
+        .map(|found| (found.code.as_str(), found.place.line, &found.what))
+        .collect();
+    let none = Wrong::Unmembered("tested".to_owned());
+    assert_eq!(found, [("//shop/*", 30, &none)]);
+    assert!(judged.refuses);
 }

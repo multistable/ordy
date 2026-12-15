@@ -166,6 +166,16 @@ pub enum Templated {
         /// The number written.
         stated: i64,
     },
+    /// A key of a `[[units]]` that loosens what its template says of it,
+    /// stated or left at its default.
+    Loosens {
+        /// The key, after the name of its table.
+        key: String,
+        /// The template's name.
+        template: String,
+        /// What the template says of the key.
+        value: String,
+    },
 }
 
 impl Display for Fault {
@@ -364,6 +374,15 @@ impl Display for Templated {
             Self::Limit { key, stated } => write!(
                 formatter,
                 "`{key}` holds {stated}. Write how many exceptions an instance may have: 0 or more."
+            ),
+            Self::Loosens {
+                key,
+                template,
+                value,
+            } => write!(
+                formatter,
+                "`{key}` loosens the template `{}`, which says `{value}`, stated or by default. A `[[units]]` may only tighten its template: write what holds as much at least, or take the key out.",
+                quoted(template, most)
             ),
         }
     }

@@ -183,6 +183,7 @@ pub(super) const fn wrong(reason: &Reason) -> drawn::Wrong {
         Reason::Template(Templated::Undeclared { .. }) => drawn::Wrong::NoTemplate,
         Reason::Template(Templated::Unapplied { .. }) => drawn::Wrong::Unapplied,
         Reason::Template(Templated::Replaces { .. }) => drawn::Wrong::Replaces,
+        Reason::Template(Templated::Loosens { .. }) => drawn::Wrong::Loosens,
     }
 }
 

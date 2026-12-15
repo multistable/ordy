@@ -304,11 +304,35 @@ fn findings(
     weighed: &[rules::Declaration],
 ) -> Vec<Misdeclared> {
     let of_grants = declarations::weighed(head, &made.grants, weighed);
-    made.found
-        .iter()
-        .chain(&of_grants)
-        .map(misdeclared)
-        .collect()
+    let found = made.found.iter().chain(&of_grants).map(misdeclared);
+    found.chain(unmembered(head, made)).collect()
+}
+
+/// Returns the finding of each rule that a template gives whose every
+/// instance on `head`, of those that `made` judges, matches nothing (1.24):
+/// once, of the template, at the rule's line (14.6 of
+/// `docs/spec/rules.md`). None of a rule that is an error (1.29).
+fn unmembered(head: &Graph<'_, Head>, made: &Resolved) -> Vec<Misdeclared> {
+    let mut found = Vec::new();
+    for given in &made.given {
+        let instances = given.rules.iter().filter_map(|id| {
+            let rule = made.rules.iter().find(|rule| rule.rule.id == *id)?;
+            Some(rules::declared(&rule.rule, head))
+        });
+        let unmatched: Result<Vec<_>, _> = instances.collect();
+        let Ok(unmatched) = unmatched else {
+            continue;
+        };
+        let none = |declared: &rules::Declared| declared.contains(&rules::Unmatched::Rule);
+        if !unmatched.is_empty() && unmatched.iter().all(none) {
+            found.push(Misdeclared {
+                code: given.code.clone(),
+                place: given.place.clone(),
+                what: Wrong::Unmembered(given.id.clone()),
+            });
+        }
+    }
+    found
 }
 
 /// Returns the key of `grant`, an entry that grants.

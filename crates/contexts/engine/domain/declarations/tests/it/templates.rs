@@ -203,10 +203,10 @@ fn a_template_gives_each_unit_its_keys_and_its_rules_named_by_the_unit() {
 
 /// A part of a template that some of the units applying it lack is no finding, and one that all of them lack is one finding of the template, read across every `[[units]]` that applies it.
 ///
-/// Scenario: `shop/sales` and `shop/billing` each apply a template whose layers are `api`, which `sales` alone holds, and `ghost`, which neither does, and whose rule at line 60 forbids `extra`, which `billing` alone holds, and `ghost/x`, which neither does.
+/// Scenario: `shop/sales` and `shop/billing` each apply a template whose layers are `api`, which `sales` alone holds, and `ghost`, which neither does, whose rule at line 60 forbids `extra`, which `billing` alone holds, and `ghost/x`, which neither does, and whose rule at line 70 is from `ghost` alone.
 ///
 /// Expected behavior:
-/// - the findings are of the template's line, 50, by `//shop/billing, //shop/sales`: the layer `ghost`, which empties its level, echoed from both; and of the rule's line, 60, by the same: `ghost/x`, echoed from both;
+/// - the findings are of the template's line, 50, by `//shop/billing, //shop/sales`: the layer `ghost`, which empties its level, echoed from both; of the rule's line, 60, by the same: `ghost/x`, which empties nothing; and of line 70: `ghost`, which empties its key, the rule's `from`;
 /// - `api` and `extra` are no finding.
 #[test]
 fn a_part_that_some_units_lack_is_no_finding_and_one_that_all_lack_is_one() {
@@ -218,11 +218,22 @@ fn a_part_that_some_units_lack_is_no_finding_and_one_that_all_lack_is_one() {
             ("to", texts(63, &["extra", "ghost/x"])),
         ],
     );
+    let lone = table(
+        70,
+        &[
+            ("id", text("lone")),
+            ("from", text("ghost")),
+            ("to", text("..")),
+        ],
+    );
     let template = table(
         50,
         &[
             ("layers", texts(51, &["api", "ghost"])),
-            ("forbid", Value::List(vec![(60, Value::Table(given))])),
+            (
+                "forbid",
+                Value::List(vec![(60, Value::Table(given)), (70, Value::Table(lone))]),
+            ),
         ],
     );
     let applying = |line: u32, home: &str| {
@@ -253,6 +264,10 @@ fn a_part_that_some_units_lack_is_no_finding_and_one_that_all_lack_is_one() {
         Of::Layer,
         "//shop/billing/ghost, //shop/sales/ghost".to_owned(),
     );
+    let lone = Says::MatchesNothing(
+        Of::Rule,
+        "//shop/billing/ghost, //shop/sales/ghost".to_owned(),
+    );
     let ghost_x = Says::MatchesNothing(
         Of::Rule,
         "//shop/billing/ghost/x, //shop/sales/ghost/x".to_owned(),
@@ -261,7 +276,8 @@ fn a_part_that_some_units_lack_is_no_finding_and_one_that_all_lack_is_one() {
         found,
         [
             (50, code, &ghost, Emptied::Level),
-            (60, code, &ghost_x, Emptied::Nothing)
+            (60, code, &ghost_x, Emptied::Nothing),
+            (70, code, &lone, Emptied::Key)
         ]
     );
 }
@@ -308,7 +324,7 @@ fn a_layer_that_names_nothing_empties_its_level_where_its_level_holds_nothing_el
 
 /// Each fault of a template's text, or of what a `[[units]]` says beside its template, is refused with what the file holds and what to write.
 ///
-/// Scenario: one at a time: a template named `Two Words`; a `[[units]]` that applies `ghost`, which no template is; a template that no `[[units]]` applies; a template's limit of `reads` of -1, and a rule's of -1; a template's rule with the unknown key `form`; a `[[units]]` that states `layers` beside its template's, and `when.layers` beside its template's; a template's `possible = "hold"` under the `[[units]]`'s `mode = "report"`; and `layers` that hold `api` twice.
+/// Scenario: one at a time: a template named `Two Words`; a `[[units]]` that applies `ghost`, which no template is; a template that no `[[units]]` applies; a template's limit of `reads` of -1, and a rule's of -1; a template's rule with the unknown key `form`; a `[[units]]` that states `layers` beside its template's, and `when.layers = "at-import"` beside its template's `mentioned`; a `[[units]]`'s `possible = "hold"` under its template's `mode = "report"`; and `layers` that hold `api` twice.
 ///
 /// Expected behavior:
 /// - each refusal names its line, the key or the name, and what to write.
@@ -349,11 +365,14 @@ fn each_fault_of_a_template_is_refused_with_what_to_write() {
         units(&[("layers", texts(5, &["api"]))]),
         template(&[("layers", texts(51, &["domain"]))]),
     );
-    let when = |line| Value::Table(table(line, &[("layers", text("mentioned"))]));
-    let point = alone(units(&[("when", when(5))]), template(&[("when", when(51))]));
+    let when = |line, point| Value::Table(table(line, &[("layers", text(point))]));
+    let point = alone(
+        units(&[("when", when(5, "at-import"))]),
+        template(&[("when", when(51, "mentioned"))]),
+    );
     let mode = alone(
-        units(&[("mode", text("report"))]),
-        template(&[("possible", text("hold"))]),
+        units(&[("possible", text("hold"))]),
+        template(&[("mode", text("report"))]),
     );
     let twice = alone(
         units(&[("layers", texts(5, &["api", "api"]))]),
@@ -372,10 +391,119 @@ fn each_fault_of_a_template_is_refused_with_what_to_write() {
             "Line 64: `templates.context.forbid[1].exceptions` holds -1. Write how many exceptions an instance may have: 0 or more.",
             "Line 64: No key of a template's `[[forbid]]` is `templates.context.forbid[1].form`. The nearest is `templates.context.forbid[1].from`.",
             "Line 5: `units[1].layers` is stated by the template `context` too, and no key of a `[[units]]` replaces its template's. Take it out of one of the two.",
-            "Line 6: `units[1].when.layers` is stated by the template `context` too, and no key of a `[[units]]` replaces its template's. Take it out of one of the two.",
-            "Line 51: The rule states `possible = \"hold\"` under `mode = \"report\"`, which would refuse a possible breach and let a certain one through. Keep one of the two.",
+            "Line 6: `units[1].when.layers` loosens the template `context`, which says `mentioned`, stated or by default. A `[[units]]` may only tighten its template: write what holds as much at least, or take the key out.",
+            "Line 5: The rule states `possible = \"hold\"` under `mode = \"report\"`, which would refuse a possible breach and let a certain one through. Keep one of the two.",
             "Line 5: `units[1].layers` holds `api` twice. Write each once.",
         ]
         .map(str::to_owned)
     );
+}
+
+/// A `[[units]]` may state a key beside its template only where it tightens the template's value, stated or left at its default: each loosening is refused, naming the template's value, and each tightening is read, the unit's value standing; a unit's words stand beside its template's.
+///
+/// Scenario: one key at a time, a `[[units]]` of `shop/*` beside the template `context`: `mode = "report"` beside none, and `mode = "hold"` beside `report`; `possible = "report"` beside `hold`, and `"hold"` beside none; `when.layers = "at-import"` beside none, and `"mentioned"` beside `"loaded"`; `mechanisms.layers` of `import statement` beside none, and of `import statement` and `string` beside `import statement`; `open = true` beside none, and `false` beside `true`; `exhaustive = false` beside `true`, and `true` beside a table that excepts `extra`; and `why.layers` beside the template's.
+///
+/// Expected behavior:
+/// - each loosening is refused at its line, naming its key and what the template says: `hold`, `hold`, `loaded`, `every mechanism`, `false` and `true`;
+/// - each tightening is read: the mode `hold`, then `hold` with possible breaches, the point `mentioned`, the two mechanisms, a closed unit, an exhaustive one excepting nothing, and the unit's own words.
+#[test]
+fn a_units_may_tighten_its_template_and_never_loosen_it() {
+    let applied = |mine: (&str, Value), theirs: Option<(&str, Value)>| {
+        let held = [("match", text("shop/*")), ("template", text("context"))];
+        let units = table(2, &[held.as_slice(), &[mine]].concat());
+        let template = table(50, theirs.as_slice());
+        read(&top(vec![units], vec![("context", template)]), "ordy.toml")
+    };
+    let words = |line, key: &str, value: &str| {
+        format!(
+            "Line {line}: `{key}` loosens the template `context`, which says `{value}`, stated or by default. A `[[units]]` may only tighten its template: write what holds as much at least, or take the key out."
+        )
+    };
+    let keyed = |key: &str, line, inner: &str, value: Value| {
+        (key.to_owned(), Value::Table(table(line, &[(inner, value)])))
+    };
+    let refused = |mine: (&str, Value), theirs| {
+        applied(mine, theirs).map_or_else(|fault| fault.to_string(), |_| String::new())
+    };
+    let labels =
+        |line, labels: &[&str]| keyed("mechanisms", line, "layers", texts(line + 1, labels));
+    let (mechanisms, held_mechanisms) = (
+        labels(4, &["import statement"]),
+        labels(51, &["import statement"]),
+    );
+    let except = Value::Table(table(51, &[("except", texts(52, &["extra"]))]));
+    let (early, late) = (
+        keyed("when", 4, "layers", text("at-import")),
+        keyed("when", 4, "layers", text("mentioned")),
+    );
+
+    let loosened = [
+        refused(("mode", text("report")), None),
+        refused(
+            ("possible", text("report")),
+            Some(("possible", text("hold"))),
+        ),
+        refused((&early.0, early.1), None),
+        refused((&mechanisms.0, mechanisms.1.clone()), None),
+        refused(("open", Value::Boolean(true)), None),
+        refused(
+            ("exhaustive", Value::Boolean(false)),
+            Some(("exhaustive", Value::Boolean(true))),
+        ),
+    ];
+    let units = |mine: (&str, Value), theirs| {
+        let declarations = applied(mine, theirs).unwrap();
+        declarations.units.into_iter().next().unwrap()
+    };
+    let mode = units(("mode", text("hold")), Some(("mode", text("report")))).mode;
+    let possible = units(("possible", text("hold")), None).mode;
+    let loaded = Value::Table(table(51, &[("layers", text("loaded"))]));
+    let point = units((&late.0, late.1), Some(("when", loaded))).when_layers;
+    let wider = labels(4, &["import statement", "string"]);
+    let labelled = units(
+        (&wider.0, wider.1),
+        Some((&held_mechanisms.0, held_mechanisms.1)),
+    )
+    .mechanisms;
+    let open = units(
+        ("open", Value::Boolean(false)),
+        Some(("open", Value::Boolean(true))),
+    )
+    .open;
+    let exhaustive = units(
+        ("exhaustive", Value::Boolean(true)),
+        Some(("exhaustive", except)),
+    )
+    .exhaustive;
+    let why = |line| {
+        keyed(
+            "why",
+            line,
+            "layers",
+            text(if line == 4 { "mine" } else { "theirs" }),
+        )
+    };
+    let worded = units((&why(4).0, why(4).1), Some((&why(51).0, why(51).1)))
+        .why
+        .layers;
+
+    assert_eq!(
+        loosened,
+        [
+            words(5, "units[1].mode", "hold"),
+            words(5, "units[1].possible", "hold"),
+            words(5, "units[1].when.layers", "loaded"),
+            words(5, "units[1].mechanisms.layers", "every mechanism"),
+            words(5, "units[1].open", "false"),
+            words(5, "units[1].exhaustive", "true"),
+        ]
+    );
+    assert_eq!(
+        (mode, possible),
+        (rules::Mode::Hold, rules::Mode::HoldPossible)
+    );
+    assert_eq!(point, Some(graph::Point::Mentioned));
+    assert_eq!(labelled.layers, ["import statement", "string"]);
+    assert_eq!((open, exhaustive), (false, Some(Vec::new())));
+    assert_eq!(worded.as_deref(), Some("mine"));
 }

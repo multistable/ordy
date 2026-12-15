@@ -12,7 +12,7 @@ use crate::places::{
     Unmatched, candidates, children, echoed_child, matched, names_any, units_of_match,
 };
 use crate::read::Declarations;
-use crate::templates::{Template, of_template};
+use crate::templates::{Instances, instances, of_template, record};
 use crate::units::{Level, Units};
 
 /// A unit that declarations make on a head: its name, its path, and its
@@ -114,6 +114,9 @@ pub struct Resolved {
     /// The grants of the units whose rules are judged, by their places,
     /// entries and units.
     pub grants: Vec<Granted>,
+    /// Each rule that a template gives, with the ids of the rules that it
+    /// gives units whose rules are judged, in the order of their places.
+    pub given: Vec<Instances>,
 }
 
 /// Why a rule of a unit whose name another unit has is judged on no graph.
@@ -164,7 +167,13 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
         let mut grants = Vec::new();
         let raised = (&mut found, &mut grants);
         let mut rules = structural(units, unit, named, (&places, &sorted), raised);
-        rules.extend(given(declarations, units, unit));
+        let instances = instances(declarations, units, unit);
+        if !tangled {
+            for (instances, made) in &instances {
+                record(&mut resolved.given, instances, made);
+            }
+        }
+        rules.extend(instances.into_iter().map(|(_, made)| made));
         for rule in rules {
             if tangled {
                 resolved.refused.push(Refused {
@@ -204,19 +213,6 @@ fn named_twice(made: &[(Unit, usize)]) -> BTreeSet<String> {
         .collect()
 }
 
-/// Returns the rules that the template of `units`, of `declarations`, gives
-/// `unit` (14.4 of `docs/spec/rules.md`).
-fn given(declarations: &Declarations, units: &Units, unit: &Unit) -> Vec<Declaration> {
-    let template = units.inherited.as_ref().and_then(|inherited| {
-        let named = |template: &&Template| template.name == inherited.name;
-        declarations.templates.iter().find(named)
-    });
-    let given = template.into_iter().flat_map(|template| &template.given);
-    given
-        .filter_map(|given| given.made(&unit.name, &unit.path))
-        .collect()
-}
-
 /// Returns `resolved` with its units in the order of their names, its rules
 /// in the order of their ids, those judged on no graph of their ids and
 /// units, and its grants of their places, entries and units.
@@ -231,6 +227,9 @@ fn settled(mut resolved: Resolved) -> Resolved {
         let key = |refused: &Refused| (refused.declaration.rule.id.clone(), refused.unit.clone());
         key(one).cmp(&key(other))
     });
+    resolved
+        .given
+        .sort_by(|one, other| (&one.place, &one.id).cmp(&(&other.place, &other.id)));
     resolved.grants.sort_by(|one, other| {
         let key = |grant: &Granted| (grant.place.line, grant.entry.clone(), grant.unit.clone());
         key(one).cmp(&key(other))

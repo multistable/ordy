@@ -190,6 +190,10 @@ pub enum Wrong {
     /// A grant whose every pair another rule forbids: its key and its text
     /// in its canonical form, and that rule's id.
     Overridden((&'static str, String), Option<String>, String),
+    /// A rule that a template gives, by its id in the template, that has no
+    /// member in any unit: its every instance matches nothing (1.24, 14.6
+    /// of `docs/spec/rules.md`).
+    Unmembered(String),
 }
 
 impl Wrong {
@@ -202,7 +206,8 @@ impl Wrong {
             | Self::NoUnit(..)
             | Self::NotExhaustive { .. }
             | Self::SameName(_)
-            | Self::UnitsNest(..) => true,
+            | Self::UnitsNest(..)
+            | Self::Unmembered(_) => true,
             Self::Unused { .. } | Self::Overridden(..) => false,
         }
     }
