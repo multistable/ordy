@@ -9,18 +9,21 @@ use std::thread::{self, ThreadId};
 use facts::ContentId;
 use ports::{Entry, MemoryTree, Revision, SETTLED, Stamp, Token, Tree, TreeError, TreePath};
 
-use super::super::key::{Found, asking, contents};
+use super::super::key::{Found, contents};
 use super::super::record::{Record, Row};
 use super::{at, record};
+use crate::build::Readers;
 use crate::build::threads::Threads;
 
-/// Holds a tree in memory, keeping the thread that each file's bytes were read on.
+/// Holds a tree in memory, keeping the thread that each file's bytes were read on, and each that a file's stamp was asked on.
 #[derive(Debug)]
 struct OnThreads {
     /// The tree.
     tree: MemoryTree,
     /// The threads that files' bytes were read on.
     on: Mutex<HashSet<ThreadId>>,
+    /// The threads that files' stamps were asked on.
+    stamped: Mutex<HashSet<ThreadId>>,
 }
 
 impl Tree for OnThreads {
@@ -42,8 +45,14 @@ impl Tree for OnThreads {
     }
 
     fn stamp(&self, path: &TreePath) -> Option<Stamp> {
+        self.stamped.lock().unwrap().insert(thread::current().id());
         self.tree.stamp(path)
     }
+}
+
+/// Returns `count` readers, each with 256 KiB of stack, for a read and a digest alone.
+fn readers(count: usize) -> Readers {
+    Readers::new(Threads::new(NonZeroUsize::new(count).unwrap()), 256 << 10).unwrap()
 }
 
 /// What content ids were found, and each file read for them, by its path, with whether it kept its bytes.
@@ -177,7 +186,7 @@ fn a_row_whose_stamp_is_the_tree_s_and_settled_gives_its_content_without_the_byt
     let needed: Vec<&TreePath> = paths.iter().collect();
     let (project, missing) = (at("pyproject.toml"), at("f.py"));
     let projects: BTreeSet<&TreePath> = [&project].into_iter().collect();
-    let one = Threads::ONE;
+    let one = &readers(1);
 
     let same = contents(
         &tree,
@@ -228,8 +237,9 @@ fn the_files_read_for_the_key_on_four_threads_are_read_on_the_threads_asked() {
     let seam = OnThreads {
         tree: tree.clone(),
         on: Mutex::default(),
+        stamped: Mutex::default(),
     };
-    let four = Threads::new(NonZeroUsize::new(4).unwrap());
+    let four = &readers(4);
 
     let found = contents(
         &seam,
@@ -262,7 +272,7 @@ fn a_file_with_no_row_ends_the_reading_for_the_key() {
     let mut record = same_at(&tree, SETTLED);
     record.table.retain(|row| row.path != b"e.py");
 
-    let found = contents(&tree, &record, &needed, &projects, NOW, Threads::ONE);
+    let found = contents(&tree, &record, &needed, &projects, NOW, &readers(1));
 
     assert_eq!(
         given(&found),
@@ -277,17 +287,70 @@ fn a_file_with_no_row_ends_the_reading_for_the_key() {
     );
 }
 
-/// The stamps of the files that linking reads are asked on two of a run's threads at most.
+/// The stamps of the files that linking reads are asked on two of a run's readers at most, and never on the thread that asked.
 ///
-/// Scenario: the threads that the stamps are asked on are asked of runs that read on one, two, four and sixty-four threads.
+/// Scenario: a tree of 2,000 files, `m0000.py` to `m1999.py`, each holding its name as its bytes, is kept in a record at 2 s whose every row holds its file's stamp and content id, so that each content id is given by its stamp; the content ids are asked as of `NOW` on readers of one, two, four and sixty-four threads, each through a seam that keeps the thread that each stamp is asked on.
 ///
 /// Expected behavior:
-/// - a run of one thread asks them on one, and a run of two on two;
-/// - a run of four, or of sixty-four, asks them on two.
+/// - every content id is given, and no file is read;
+/// - readers of one thread ask the stamps on one, and readers of two on two at most;
+/// - readers of four, or of sixty-four, ask them on two at most;
+/// - none on the thread that asked.
 #[test]
 fn the_stamps_for_the_key_are_asked_on_two_threads_at_most() {
-    let on = |count: usize| asking(Threads::new(NonZeroUsize::new(count).unwrap())).get();
+    let names: Vec<String> = (0..2_000).map(|file| format!("m{file:04}.py")).collect();
+    let mut tree = MemoryTree::new(Revision::Working);
+    for name in &names {
+        tree = tree.with_file(at(name), name.as_bytes()).unwrap();
+    }
+    let table = names
+        .iter()
+        .map(|name| Row {
+            path: name.as_bytes().to_vec(),
+            content: own(name),
+            stamp: tree.stamp(&at(name)),
+        })
+        .collect();
+    let record = Record {
+        begun: SETTLED,
+        table,
+        ..record()
+    };
+    let paths: Vec<TreePath> = names.iter().map(|name| at(name)).collect();
+    let needed: Vec<&TreePath> = paths.iter().collect();
+    let on = |count: usize| {
+        let seam = OnThreads {
+            tree: tree.clone(),
+            on: Mutex::default(),
+            stamped: Mutex::default(),
+        };
+        let found = contents(
+            &seam,
+            &record,
+            &needed,
+            &BTreeSet::new(),
+            NOW,
+            &readers(count),
+        );
+        let read = seam.on.into_inner().unwrap();
+        (
+            found.contents.map(|found| found.len()),
+            read.len(),
+            seam.stamped.into_inner().unwrap(),
+        )
+    };
+    let [one, two, four, many] = [1, 2, 4, 64].map(on);
 
-    assert_eq!((on(1), on(2)), (1, 2));
-    assert_eq!((on(4), on(64)), (2, 2));
+    assert_eq!(
+        [&one, &two, &four, &many].map(|(given, read, _)| (*given, *read)),
+        [(Some(2_000), 0); 4]
+    );
+    assert_eq!((one.2.len(), two.2.len() <= 2), (1, true));
+    assert!(four.2.len() <= 2 && many.2.len() <= 2);
+    let asked = thread::current().id();
+    assert!(
+        [one.2, two.2, four.2, many.2]
+            .iter()
+            .all(|on| !on.contains(&asked))
+    );
 }

@@ -46,7 +46,9 @@ pub(crate) const TABLES: [(&str, &str); 3] = [
 
 /// The stack that a file is parsed and read on, in bytes: 16 MiB, twice and
 /// more what a statement at the bound, [`DEPTH`], takes in the way of
-/// nesting that costs most, read without optimisation.
+/// nesting that costs most, read without optimisation. [`extract`] reads on
+/// the thread that calls it, and [`Ruff`](crate::Ruff) states this stack, which a
+/// caller gives that thread.
 pub(crate) const STACK: usize = 16 << 20;
 
 /// Returns the facts of the file whose bytes are `bytes`: a function of the
@@ -69,9 +71,10 @@ pub(crate) const STACK: usize = 16 << 20;
 /// each, in the order of the file. From a statement that holds the first
 /// place where the text is not well formed, the rest of the file is one
 /// statement, not read where it could nest deeper than the bound. The
-/// parser runs on a stack of its own, sized for the bound, so
-/// that no input outruns it; where the system gives no thread for one, it
-/// runs on the caller's. Nothing that Python refuses for where a statement
+/// parser and the walk run on the thread that calls, whose stack must hold
+/// what `Ruff` states, 16 MiB, which a statement at the bound fits in, so
+/// that no input outruns it; a parser that stops with a panic is answered
+/// as a place that it refuses. Nothing that Python refuses for where a statement
 /// stands is refused here: the parser admits a `lazy import` inside a
 /// function, and the facts say where it stands.
 ///
@@ -128,7 +131,7 @@ pub fn extract(bytes: &[u8]) -> Facts {
         .collect();
     // A parser that stops with a panic is answered as a place that it
     // refuses, in the words that it stopped with.
-    let (parse, said) = on_a_stack_of_its_own(|| reading(&within, &lines, &starts))
+    let (parse, said) = caught(|| reading(&within, &lines, &starts))
         .unwrap_or_else(|said| (stopped(said), Read::default()));
     facts(content, parse, caps, said)
 }
@@ -158,29 +161,23 @@ fn blanked<'a>(text: &'a str, left_out: &[Range<usize>]) -> (Cow<'a, str>, Vec<u
     (Cow::Owned(within), starts)
 }
 
-/// Returns what `read` gives, run on a thread whose stack holds [`STACK`]
-/// bytes, so that the depth of a text is spent there and never on the
-/// caller's stack; or, where `read` stops with a panic, the words that it
-/// stopped with. Where the system gives no thread, `read` runs on the
-/// caller's stack, which then must hold it. A build that aborts on a panic,
-/// as the program's does under the workspace's profile `dist`, ends the
-/// process there, and this catch is idle: the bounds that the reading
-/// keeps are what stand between an input and the end of the process.
-pub(crate) fn on_a_stack_of_its_own<T: Send>(read: impl Fn() -> T + Sync) -> Result<T, String> {
-    std::thread::scope(|scope| {
-        let spawned = std::thread::Builder::new()
-            .stack_size(STACK)
-            .spawn_scoped(scope, &read);
-        match spawned.map(std::thread::ScopedJoinHandle::join) {
-            Ok(Ok(answer)) => Ok(answer),
-            Ok(Err(stopped)) => Err(stopped
-                .downcast_ref::<String>()
-                .map(String::as_str)
-                .or_else(|| stopped.downcast_ref::<&str>().copied())
-                .unwrap_or("The parser stopped before the end of the file")
-                .to_owned()),
-            Err(_) => Ok(read()),
-        }
+/// Returns what `read` gives, or, where it stops with a panic, the words
+/// that it stopped with. It reads on the thread that calls it, which spends
+/// there the depth of a text: a caller gives that thread [`STACK`]. What it
+/// read before the panic is let go whole, and nothing that it borrows is
+/// written, so no value that a caller sees again is left half made. A
+/// build that aborts on a panic, as the program's does under the
+/// workspace's profile `dist`, ends the process there, and this catch is
+/// idle: the bounds that the reading keeps are what stand between an input
+/// and the end of the process.
+pub(crate) fn caught<T>(read: impl FnOnce() -> T) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(read)).map_err(|stopped| {
+        stopped
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| stopped.downcast_ref::<&str>().copied())
+            .unwrap_or("The parser stopped before the end of the file")
+            .to_owned()
     })
 }
 

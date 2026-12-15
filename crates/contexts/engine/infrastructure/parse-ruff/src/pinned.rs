@@ -33,6 +33,7 @@ use std::fmt::Write as _;
 use facts::seal;
 
 use crate::extract::{EXTRACTOR, PINNED, extract};
+use crate::tests::on_the_parser_s_stack;
 
 /// The cases: each a text written to give a part of the facts.
 const CASES: [&str; 33] = [
@@ -168,10 +169,13 @@ fn inputs() -> Vec<Vec<u8>> {
 /// Returns the facts of every input, each as Rust writes them for
 /// debugging.
 fn written() -> Vec<String> {
-    inputs()
-        .iter()
-        .map(|input| format!("{:?}", extract(input)))
-        .collect()
+    let inputs = inputs();
+    on_the_parser_s_stack(|| {
+        inputs
+            .iter()
+            .map(|input| format!("{:?}", extract(input)))
+            .collect()
+    })
 }
 
 /// Returns the digest of `written`, in hexadecimal: the seal of each text,
@@ -302,12 +306,15 @@ fn what_the_extractor_gives_moves_only_with_its_number() {
     let number = EXTRACTOR.number();
     let (pinned_number, pinned) = PINNED;
     let line = format!("pub(crate) const PINNED: (u32, &str) = ({number}, \"{digest}\");");
-    let astray: Vec<(usize, usize, usize)> = at_the_bound()
-        .iter()
-        .enumerate()
-        .map(|(index, (text, caps))| (index, *caps, extract(text.as_bytes()).header.caps.len()))
-        .filter(|(_, caps, held)| caps != held)
-        .collect();
+    let bound = at_the_bound();
+    let astray: Vec<(usize, usize, usize)> = on_the_parser_s_stack(|| {
+        bound
+            .iter()
+            .enumerate()
+            .map(|(index, (text, caps))| (index, *caps, extract(text.as_bytes()).header.caps.len()))
+            .filter(|(_, caps, held)| caps != held)
+            .collect()
+    });
 
     assert!(
         digest == pinned || number != pinned_number,

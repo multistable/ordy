@@ -9,6 +9,8 @@ use ports::{Cache, NotATree, Parser, Projects, ReadThrough, Reading, Tree, TreeE
 
 use super::facts::{Hashed, Read, ahead};
 use super::listed::{Listed, Said, Wanted, beside};
+use super::readers::Readers;
+#[cfg(test)]
 use super::threads::Threads;
 use crate::profile::LeftOut;
 
@@ -120,6 +122,10 @@ impl AsRead {
 /// bytes of one of the codebase's files or of a project's file, cannot be
 /// read; [`NotRead::NotATree`], when the entries that it lists are no
 /// tree's (1.74).
+///
+/// # Panics
+///
+/// Where the system gives no thread to read on: a test that asks for one.
 #[cfg(test)]
 pub(crate) fn read(
     tree: &(impl Tree + Sync),
@@ -130,18 +136,19 @@ pub(crate) fn read(
 ) -> Result<AsRead, NotRead> {
     let entries = tree.entries()?;
     let through = ports::read_through(&entries)?;
+    let readers = Readers::new(threads, parser.stack()).expect("the system gives a reader");
     read_listed(
         &super::listed::listed(&through),
         &through,
         tree,
         parser,
         projects,
-        threads,
+        &readers,
         (cache, Read::new()),
     )
 }
 
-/// Returns the codebase that `listed` lists of `through`, the tree `tree` read through its links, each of its files read by `parser` on `threads` threads, or taken from `cache` where one is given and holds it, and each project's file by `projects`, where `before` is `cache` and `hashed`; a file that `hashed` holds was read before, for the key of a kept graph, and is not read again where what it gave is enough.
+/// Returns the codebase that `listed` lists of `through`, the tree `tree` read through its links, each of its files read by `parser` on `readers`, or taken from `cache` where one is given and holds it, and each project's file by `projects`, where `before` is `cache` and `hashed`; a file that `hashed` holds was read before, for the key of a kept graph, and is not read again where what it gave is enough.
 ///
 /// The tree's entries are read through their links by
 /// [`read_through`](ports::read_through), from the entries alone (1.33 of
@@ -165,9 +172,9 @@ pub(crate) fn read(
 /// its facts are made; a file that `hashed` holds without its bytes, as a
 /// key's hashing keeps a file whose bytes a kept record holds, is read a
 /// second time where the cache holds no facts for its content id. They are read
-/// ahead, on `threads` threads at once, and kept by path: the codebase,
+/// ahead, on `readers`, and kept by path: the codebase,
 /// and the refusal where one file's bytes cannot be read, are the same
-/// however many threads read them, and the refusal is the one for the
+/// however many readers read them, and the refusal is the one for the
 /// first such file in the order of the paths, as one thread meets it.
 /// Each file's facts are kept in `cache`, those that it gave or those
 /// read, so that what is kept is what this codebase holds; and what the
@@ -193,11 +200,11 @@ pub(crate) fn read_listed(
     tree: &(impl Tree + Sync),
     parser: &(impl Parser + Sync),
     projects: &impl Projects,
-    threads: Threads,
+    readers: &Readers,
     before: (Option<&impl Cache>, Read<'_>),
 ) -> Result<AsRead, NotRead> {
     let (cache, mut hashed) = before;
-    let mut ahead = ahead(tree, parser, &listed.files, threads, cache, &mut hashed);
+    let mut ahead = ahead(tree, parser, &listed.files, readers, cache, &mut hashed);
     // The place in `files` of the first file read that holds the bytes of each listed file: a second path of those bytes takes its facts from there.
     let mut first: BTreeMap<&TreePath, usize> = BTreeMap::new();
     let mut files: Vec<(String, Facts)> = Vec::new();

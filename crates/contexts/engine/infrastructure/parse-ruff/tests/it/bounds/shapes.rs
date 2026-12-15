@@ -19,7 +19,8 @@
 //! that it holds.
 
 use facts::{Cap, Facts, ParseStatus};
-use ordy_parse_ruff::extract;
+use ordy_parse_ruff::{Ruff, extract};
+use ports::Parser as _;
 
 /// One shape: its name, the most repetitions of it that are read with no
 /// cap, and the text of so many repetitions.
@@ -83,12 +84,13 @@ impl Answer {
 }
 
 /// Returns what the text of `repetitions` of `shape` answers, read from a
-/// thread whose stack is 1 MiB, and nothing where the thread did not start
-/// or did not answer.
+/// thread whose stack is the one that the parser states, as the engine's
+/// readers are, and nothing where the thread did not start or did not
+/// answer.
 pub(super) fn answer(shape: fn(usize) -> String, repetitions: usize) -> Option<Answer> {
     let text = shape(repetitions);
     let reading = std::thread::Builder::new()
-        .stack_size(1 << 20)
+        .stack_size(Ruff.stack())
         .spawn(move || Answer::of(&extract(text.as_bytes())));
     reading.ok().and_then(|reading| reading.join().ok())
 }
