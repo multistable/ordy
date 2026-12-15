@@ -1700,10 +1700,10 @@ version = "0.0.5"
 dependencies = [
  "ordy-encoded",
  "ordy-facts",
+ "ordy-handles",
  "ordy-impact",
  "ordy-ports",
  "ordy-ports-suite",
- "rustix",
  "sha2",
 ]
 
@@ -1778,6 +1778,13 @@ dependencies = [
  "ordy-facts",
  "ordy-spelling",
  "zerocopy",
+]
+
+[[package]]
+name = "ordy-handles"
+version = "0.0.5"
+dependencies = [
+ "rustix",
 ]
 
 [[package]]
@@ -1893,6 +1900,7 @@ dependencies = [
  "gix",
  "ordy-encoded",
  "ordy-facts",
+ "ordy-handles",
  "ordy-ports",
  "ordy-ports-suite",
  "ordy-written",

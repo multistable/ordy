@@ -37,8 +37,7 @@ use super::working;
 /// tree's. What stands at a name is looked at when it is asked for, and
 /// so are the folders above it and a file's bytes: a file that changed
 /// since the tree was made is read as it stands, one that is gone is
-/// listed no longer, and a folder that became a link is passed no longer,
-/// save as the last paragraph says of a file that the listing looked at.
+/// listed no longer, and a folder that became a link is passed no longer.
 ///
 /// So two working trees of one repository give the same bytes for a path,
 /// whenever each was made: a file that was edited between the two is told
@@ -73,17 +72,16 @@ use super::working;
 ///
 /// A tree answers several threads at once. A file that the last listing
 /// looked at is read from what that listing saw, which the listing builds
-/// whole and readers only read, so that no reader waits on another: its
-/// place, the folders above it, which are not looked at again, and its
-/// stamp, which the file that opens at its place must give for its bytes
-/// to be read through that handle, as `as_looked` of `working.rs` says. A
-/// file written, replaced, removed or made a link since gives another
-/// stamp or none, save within one tick of the system's clock as that
-/// function says, and is found as any other path is: in the tree's memory
-/// of the disk, one request at a time, the bytes read outside it. So a
-/// folder above a file that the listing looked at, moved since and a link
-/// to it put in its place, leads the read to that same file, whose bytes
-/// are given.
+/// whole and readers only read, so that no reader waits on another: it is
+/// opened beneath the top, held by its handle since the tree was made,
+/// where the system holds that no part of its path is a link and without
+/// waiting, and its bytes are read through that handle where it gives a
+/// regular file with the stamp that the listing took, as `as_looked` of
+/// `working.rs` says. So neither the file nor a folder above it is looked
+/// at again by its path. Any other file, and one whose way now passes a
+/// link or whose stamp moved, is found as any other path is: in the tree's
+/// memory of the disk, one request at a time, the bytes read outside it.
+/// A top moved since the tree was made is read where it went.
 pub struct GitTree {
     /// How the repository names its objects, which a token is made by.
     hash: gix::hash::Kind,
@@ -116,6 +114,10 @@ pub struct GitTree {
     /// What the tree remembers of the disk's folders, one request at a
     /// time.
     disk: Mutex<Disk>,
+    /// The top folder, held by its handle from when the tree was made:
+    /// none where it could not be opened.
+    #[cfg(unix)]
+    held: Option<handles::Folder>,
 }
 
 /// Says what a listing saw of a file that it holds.
@@ -161,6 +163,8 @@ impl GitTree {
         };
         let disk = Mutex::new(Disk::under(top.clone(), fold, &index, links));
         Ok(Self {
+            #[cfg(unix)]
+            held: handles::Folder::at(&top).ok(),
             top,
             place,
             seen: RwLock::default(),
@@ -217,16 +221,22 @@ impl GitTree {
     }
 
     /// Returns the bytes of the file at `path` where the last listing
-    /// looked at it and the file that opens there is that one, unchanged,
-    /// as [`working::as_looked`] says; none otherwise, where they are found
-    /// as for any path. What the listing saw is let go before the file is
-    /// opened.
+    /// looked at it and the file that opens there beneath the top is that
+    /// one, unchanged, as [`working::as_looked`] says; none otherwise, and
+    /// on a system other than Unix, where they are found as for any path.
+    /// What the listing saw is let go before the file is opened.
     fn as_listed(&self, path: &TreePath) -> Option<Result<Vec<u8>, TreeError>> {
         let looked = match self.seen.read().ok()?.get(path)? {
             Seen::Looked(stamp) => *stamp,
             Seen::Recalled(_) => return None,
         };
-        working::as_looked(&self.top, path, looked)
+        #[cfg(unix)]
+        return working::as_looked(self.held.as_ref()?, path, looked);
+        #[cfg(not(unix))]
+        {
+            let _ = looked;
+            None
+        }
     }
 
     /// Returns the stamp of the file at `path` that a listing took from a

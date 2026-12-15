@@ -2,7 +2,8 @@
 //! The stamps that a memory is trusted by: a file's own, asked by its path
 //! where its folder was taken from the memory, and never a read's; a
 //! folder's, not settled or from the future; a folder above made a link,
-//! before or during a listing; a folder closed; and a memory damaged.
+//! before, during or while a listing reads; a folder closed; and a memory
+//! damaged.
 
 use std::os::unix::fs::symlink;
 
@@ -181,6 +182,32 @@ fn a_file_of_a_remembered_folder_is_never_read_by_the_stamp_that_its_path_gave()
 
     let system = std::fs::symlink_metadata(outside.path().join("b.py")).unwrap();
     assert_eq!(stamp, Some(Stamp::of(&system)));
+    assert_eq!(bytes, Err(TreeError::NoSuchFile { path }));
+}
+
+/// A folder made a link while a tree given a memory lists it lets no file beneath it be read through the link.
+///
+/// Scenario: on a fresh checkout of the shape, whose memory is kept, `pkg/sub/new.py` is written, so that `pkg/sub` is read anew; a tree is given the memory, and then `pkg/sub` is replaced by a link to the folder `sub` of a folder outside the tree, whose `b.py` holds other bytes; the tree is listed and asked for the bytes of `pkg/sub/b.py`.
+///
+/// Expected behavior:
+/// - the bytes are refused as no such file, as a read that looks at each folder above the file refuses them, and the outside file's bytes are never given.
+#[test]
+fn a_folder_made_a_link_while_a_tree_given_a_memory_lists_it_lets_nothing_be_read_through_it() {
+    let outside = Folder::fresh(room(), "memory-times-listed-outside");
+    std::fs::create_dir_all(outside.path().join("sub")).unwrap();
+    std::fs::write(outside.path().join("sub/b.py"), "b = 'from outside'\n").unwrap();
+    let folder = checkout(room(), "memory-times-listed", &shape());
+    let memory = kept(&folder, LATER).unwrap();
+    std::fs::write(folder.path().join("pkg/sub/new.py"), "new = 1\n").unwrap();
+    let path = TreePath::new("pkg/sub/b.py").unwrap();
+    let tree = working(&folder).unwrap();
+    tree.recall(&memory, LATER);
+    std::fs::remove_dir_all(folder.path().join("pkg/sub")).unwrap();
+    symlink(outside.path().join("sub"), folder.path().join("pkg/sub")).unwrap();
+
+    let _ = tree.entries().unwrap();
+    let bytes = tree.bytes(&path);
+
     assert_eq!(bytes, Err(TreeError::NoSuchFile { path }));
 }
 

@@ -33,6 +33,12 @@ gix = { version = "0.91.0", default-features = false, features = ["sha1", "index
 ports.workspace = true
 written.workspace = true
 
+# On Unix, the top folder held by its handle, beneath which a file that a
+# listing looked at is opened where the system holds that no part of its
+# path is a link, and without waiting for a pipe's other end.
+[target.'cfg(unix)'.dependencies]
+handles.workspace = true
+
 # The suite of the tree, which every adapter passes. The tests make each
 # repository with the `git` program and ask it, the oracle, what it lists;
 # the adapter starts no program.

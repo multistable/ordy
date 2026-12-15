@@ -191,41 +191,47 @@ pub(super) fn read(place: &Path, path: &TreePath) -> Result<Vec<u8>, TreeError> 
     std::fs::read(place).map_err(|error| file(path, &error))
 }
 
-/// Returns the bytes of the file at `path` of the working tree whose top
-/// is `top`, where the file that opens there is the one that a listing
-/// looked at, unchanged: where the system says of it, once it is open, the
-/// stamp that the listing took, `looked`, its device and record, size,
-/// times and mode alike. None where it gives another stamp, where it
-/// cannot be opened or looked at, and on a system whose stamps name no
-/// record, which is not of Unix's kind: the path is then found as
-/// [`place`] finds it.
+/// Returns the bytes of the file at `path` beneath `top`, the working
+/// tree's top held by its handle, where what opens there is the file that
+/// a listing looked at, unchanged: opened where the system holds that no
+/// part of the path is a link, without waiting for a pipe's other end, and
+/// read where its handle says a regular file with the stamp that the
+/// listing took, `looked`, its device and record, size, times and mode
+/// alike. None where it cannot be opened so, as where a link stands on its
+/// way or the system cannot say so, or where its handle says anything
+/// else: the path is then found as [`place`] finds it.
 ///
 /// So neither the folders above the file nor the file are looked at by
-/// their path again, and the bytes are read through the handle that gave
-/// the stamp. A file removed since the listing opens no more, and one
-/// replaced, or made a link to another file, opens another record. A
-/// change to the file's own record, a write, a move or a link made to it,
-/// moves its stamp, save within one tick of the system's clock, as
-/// `Stamp` says: a file written in place within that tick is read as it
-/// stands all the same, and one moved within it, a link to it put in its
-/// place, is read through that link.
+/// their path again, and nothing is read through a link: a file removed
+/// since the listing opens no more, one replaced opens another record, a
+/// pipe is no regular file, and a write moves the stamp, save within one
+/// tick of the system's clock, as `Stamp` says, where the file is read as
+/// it stands all the same.
+#[cfg(unix)]
 pub(super) fn as_looked(
-    top: &Path,
+    top: &handles::Folder,
     path: &TreePath,
     looked: Stamp,
 ) -> Option<Result<Vec<u8>, TreeError>> {
-    if !cfg!(unix) {
-        return None;
-    }
-    let place = top.join(gix::path::from_byte_slice(path.as_bytes()).ok()?);
-    let mut opened = std::fs::File::open(place).ok()?;
+    let opened = top
+        .beneath(gix::path::from_byte_slice(path.as_bytes()).ok()?)
+        .ok()?;
+    // The listing's stamp is a regular file's: its mode holds what the
+    // record is, so a handle with that stamp is a regular file.
     let now = opened.metadata().ok()?;
     if Stamp::of(&now) != looked {
         return None;
     }
+    Some(whole(opened, path))
+}
+
+/// Returns every byte that `opened`, the file at `path`, gives, or the
+/// refusal of its read in the words of [`read`].
+#[cfg(unix)]
+pub(super) fn whole(mut opened: impl Read, path: &TreePath) -> Result<Vec<u8>, TreeError> {
     let mut bytes = Vec::new();
     let read = opened.read_to_end(&mut bytes);
-    Some(read.map(|_| bytes).map_err(|error| file(path, &error)))
+    read.map(|_| bytes).map_err(|error| file(path, &error))
 }
 
 /// Returns the target of the link at `place`, as the link states it.

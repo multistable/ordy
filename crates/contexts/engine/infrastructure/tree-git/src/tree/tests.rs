@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What is held with no disk: the exclude rules of a listing, as the walk
 //! hands them over and asks them, which a disk that folds case cannot be
-//! made to show; when a listing opens the repository's objects; and the
-//! words in which a failure of the library's is said.
+//! made to show; when a listing opens the repository's objects; the
+//! words in which a failure of the library's is said; and those of a read
+//! that fails once its file is open.
 
 use gix::error::ResultExt as _;
 use gix::ignore::Search;
@@ -128,4 +129,40 @@ fn a_listing_opens_the_objects_once_and_only_for_rules_left_off_the_disk() {
     ));
     assert_eq!(left, [refused.clone(), refused]);
     assert_eq!(asked.get(), 1, "the objects are asked to open once");
+}
+
+/// A read that fails once the file is open is refused in the words of a read of the working tree's file, with none of its bytes.
+///
+/// Scenario: a file at `pkg/a.py` gives `x = 1` and then fails, for the words `the disk went away`; its whole bytes are asked.
+///
+/// Expected behavior:
+/// - the read is refused as unreadable, what being the file `pkg/a.py` of the working tree and why those words, and no byte is given.
+#[cfg(unix)]
+#[test]
+fn a_read_that_fails_once_the_file_is_open_is_refused_in_the_words_of_a_read() {
+    /// Gives `x = 1` once, and then fails.
+    struct Failing(bool);
+    impl std::io::Read for Failing {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if self.0 {
+                return Err(std::io::Error::other("the disk went away"));
+            }
+            self.0 = true;
+            let given = b"x = 1\n";
+            let count = given.len().min(buffer.len());
+            buffer[..count].copy_from_slice(&given[..count]);
+            Ok(count)
+        }
+    }
+    let path = ports::TreePath::new("pkg/a.py").expect("the path is a path");
+
+    let read = super::working::whole(Failing(false), &path);
+
+    assert_eq!(
+        read,
+        Err(ports::TreeError::Unreadable {
+            what: "The file `pkg/a.py` of the working tree".to_owned(),
+            why: "the disk went away".to_owned(),
+        })
+    );
 }
