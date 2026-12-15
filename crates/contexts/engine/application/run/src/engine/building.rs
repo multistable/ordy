@@ -14,7 +14,7 @@ use super::contracts::contracts;
 use super::frozen::frozen;
 use super::heads::Heads;
 use super::port::Engine;
-use crate::build::{self, Here, Linked, NotRead, Said, Threads};
+use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Said, Threads};
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::impact::{Asking, Impacted, Unimpacted};
@@ -47,6 +47,7 @@ pub struct Building<W, P, J, C, R = NoRecordings> {
     outside: Outside<W, P, J, C>,
     recordings: R,
     pub(super) heads: Heads,
+    readers: Pool,
 }
 
 /// Reads no recording: what an engine reads recordings through until the
@@ -79,6 +80,7 @@ impl<W, P, J, C> Building<W, P, J, C> {
             outside,
             recordings: NoRecordings,
             heads: Heads::default(),
+            readers: Pool::default(),
         }
     }
 }
@@ -92,6 +94,7 @@ impl<W, P, J, C, R> Building<W, P, J, C, R> {
             outside: self.outside,
             recordings,
             heads: self.heads,
+            readers: self.readers,
         }
     }
 
@@ -106,10 +109,16 @@ impl<W, P, J, C, R> Building<W, P, J, C, R> {
     }
 }
 
-/// Returns why the question of the graph under `folder` has no answer, when its tree was not read into a codebase as `refused` says: the tree's own refusal, or entries that are no tree's, named with the path that shows it as the tree writes a path.
+/// Returns why the question of the graph under `folder` has no answer, when its tree was not read into a codebase as `refused` says: the tree's own refusal; entries that are no tree's, named with the path that shows it as the tree writes a path; or no thread given to read the files on, unreadable in the system's words.
 pub(super) fn not_read(folder: &str, refused: NotRead) -> Unanswered {
     let (path, twice) = match refused {
         NotRead::Tree(refused) => return unanswered(folder, refused),
+        NotRead::NoReader(refused) => {
+            return Unanswered::Unreadable {
+                folder: folder.to_owned(),
+                why: refused.to_string(),
+            };
+        }
         NotRead::NotATree(NotATree::Twice(path)) => (path, true),
         NotRead::NotATree(NotATree::Beneath(path)) => (path, false),
     };
@@ -159,6 +168,13 @@ where
     J: Projects,
     C: Caches,
 {
+    /// Returns the engine's readers, which its builds read files on at once: as many as its threads, each with the stack that its parser states, the same at every build, and asked of the system the first time that a step has files to read.
+    fn readers(&self) -> &Readers {
+        let outside = &self.outside;
+        self.readers
+            .readers(outside.threads, outside.parser.stack())
+    }
+
     /// Returns the cache of the facts of `tree`, standing at `place`: that of the fixed revisions of its repository, where a history holds its files, else that of its place.
     fn cache_of(&self, tree: &impl Tree, place: &ports::Place) -> Option<C::Cache> {
         let (caches, extractor) = (&self.outside.caches, self.outside.parser.extractor());
@@ -258,7 +274,7 @@ where
         given: &[String],
         from_base: Option<(&build::Base<'_>, &Changes)>,
     ) -> Result<(Snapshot, Said, Linked), Unanswered> {
-        let outside = &self.outside;
+        let (outside, readers) = (&self.outside, self.readers());
         let refused = |refused: NotRead| not_read(folder, refused);
         let (place, files) = (tree.place(), tree.files_id());
         let listed = build::listed(through);
@@ -270,7 +286,7 @@ where
             tree,
             entries,
             listed: &listed,
-            threads: outside.threads,
+            readers,
         });
         let taken = here
             .as_ref()
@@ -309,7 +325,7 @@ where
         let (parser, projects) = (&outside.parser, &outside.projects);
         if let Some(from_base) = from_base {
             let head = (tree, &listed, through);
-            let written = self.written_from(head, from_base, cache.as_ref(), given);
+            let written = self.written_from(head, from_base, (cache.as_ref(), readers), given);
             if let Some(head) = written {
                 // What the write did changes no answer; a head written so is never kept.
                 let _ = cache.map(Cache::write);
@@ -322,7 +338,7 @@ where
             tree,
             parser,
             projects,
-            outside.threads,
+            readers,
             (cache.as_ref(), hashed),
         )
         .map_err(refused)?;

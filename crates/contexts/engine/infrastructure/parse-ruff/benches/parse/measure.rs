@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The clock, and the ways of reading a set of files that the tree's report
 //! times: on one thread, keeping each file's time, and on every thread; and
-//! the two readings that it times, the extractor's and the bare parse.
+//! the two readings that it times, the extractor's and the bare parse. Each
+//! thread that reads is given the stack that the parser states, since the
+//! extractor reads on the thread that calls it.
 
 use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use ordy_parse_ruff::extract;
+use ordy_parse_ruff::{Ruff, extract};
+use ports::Parser as _;
 use ruff_python_ast::PythonVersion;
 use ruff_python_parser::{Mode, ParseOptions, parse_unchecked};
 
@@ -50,24 +53,27 @@ pub(crate) fn each(files: &[Vec<u8>], read: fn(&[u8])) -> Vec<Duration> {
 
 /// Reads `files` over `copies` times on `threads` threads, each thread
 /// taking the next file that no thread has taken, and returns how long the
-/// whole took.
+/// whole took; a thread that the system refuses leaves its files to the
+/// others.
 pub(crate) fn all(files: &[Vec<u8>], copies: usize, threads: usize) -> Duration {
     let next = AtomicUsize::new(0);
     let total = files.len() * copies;
     let start = now();
     std::thread::scope(|scope| {
         for _ in 0..threads {
-            scope.spawn(|| {
-                loop {
-                    let taken = next.fetch_add(1, Ordering::Relaxed);
-                    if taken >= total {
-                        break;
+            let _ = std::thread::Builder::new()
+                .stack_size(Ruff.stack())
+                .spawn_scoped(scope, || {
+                    loop {
+                        let taken = next.fetch_add(1, Ordering::Relaxed);
+                        if taken >= total {
+                            break;
+                        }
+                        if let Some(bytes) = files.get(taken % files.len().max(1)) {
+                            whole(bytes);
+                        }
                     }
-                    if let Some(bytes) = files.get(taken % files.len().max(1)) {
-                        whole(bytes);
-                    }
-                }
-            });
+                });
         }
     });
     start.elapsed()
@@ -76,7 +82,8 @@ pub(crate) fn all(files: &[Vec<u8>], copies: usize, threads: usize) -> Duration 
 /// Runs `work` on each index below `count`, on `threads` threads, each
 /// thread taking the next index that no thread has taken, and returns how
 /// long the whole took and what each index gave, in the order of the
-/// indexes; an index whose thread stopped gives nothing.
+/// indexes; an index whose thread stopped, or that no thread took, gives
+/// nothing.
 pub(crate) fn spread<T: Send>(
     count: usize,
     threads: usize,
@@ -86,17 +93,20 @@ pub(crate) fn spread<T: Send>(
     let start = now();
     let mut done: Vec<(usize, T)> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..threads)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut mine = Vec::new();
-                    loop {
-                        let taken = next.fetch_add(1, Ordering::Relaxed);
-                        if taken >= count {
-                            break mine;
+            .filter_map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(Ruff.stack())
+                    .spawn_scoped(scope, || {
+                        let mut mine = Vec::new();
+                        loop {
+                            let taken = next.fetch_add(1, Ordering::Relaxed);
+                            if taken >= count {
+                                break mine;
+                            }
+                            mine.push((taken, work(taken)));
                         }
-                        mine.push((taken, work(taken)));
-                    }
-                })
+                    })
+                    .ok()
             })
             .collect();
         handles

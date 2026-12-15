@@ -188,6 +188,9 @@ says = "The values that a string may take, as closed formal machinery."
 [crate."utils.encoded"]
 says = "Numbers and runs of bytes written one after another, and read back with no read past their end."
 
+[crate."utils.handles"]
+says = "A folder held by its handle, and each file opened, made, renamed or removed relative to it, through no link and without waiting."
+
 [crate."utils.spelling"]
 says = "How far one text is spelled from another."
 

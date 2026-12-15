@@ -22,11 +22,11 @@ use super::kept::{LAZY, Layer};
 use super::link::{Linked, roots_found};
 use super::listed::{Listed, Said, Wanted, beside};
 use super::read::Stated;
-use super::threads::Threads;
+use super::readers::Readers;
 
 /// How the head's files are read: by a parser, from a cache where one is
-/// given, on some threads.
-type Reading<'r, P, C> = (&'r P, Option<&'r C>, Threads);
+/// given, on the engine's readers.
+type Reading<'r, P, C> = (&'r P, Option<&'r C>, &'r Readers);
 
 /// The files relinked on the head, with those of them given their edges
 /// beside their own and the files added, whose edges into them they gain.
@@ -85,7 +85,7 @@ impl Whole {
 /// Returns the head's graph written from `base`: the head the tree `tree`,
 /// listed as `listed` through `through`, the change from the base
 /// `changes`, its files read by `parser`, from `cache` where it keeps them,
-/// on `threads`, its projects' files by `projects`, under the roots
+/// on `readers`, its projects' files by `projects`, under the roots
 /// `given`; with what its codebase says beside its facts and what linking
 /// found of it.
 ///
@@ -96,7 +96,7 @@ pub(crate) fn overlaid<T: Tree + Sync>(
     (tree, listed, through): (&T, &Listed<'_>, &ReadThrough<'_>),
     base: &Base<'_>,
     changes: &Changes,
-    (parser, cache, threads): (&(impl Parser + Sync), Option<&impl Cache>, Threads),
+    (parser, cache, readers): (&(impl Parser + Sync), Option<&impl Cache>, &Readers),
     (projects, given): (&impl Projects, &[String]),
 ) -> Result<(Snapshot, Said, Linked), Whole> {
     let graph: Graph<'_, Head> = Graph::of(base.snapshot);
@@ -148,13 +148,13 @@ pub(crate) fn overlaid<T: Tree + Sync>(
     let opened: BTreeSet<&str> = beside.iter().map(String::as_str).collect();
     let mut read: BTreeMap<String, Facts> = BTreeMap::new();
     let wanted: Vec<&str> = linking.iter().copied().collect();
-    read_facts((tree, &of), (parser, cache, threads), &wanted, &mut read)?;
+    read_facts((tree, &of), (parser, cache, readers), &wanted, &mut read)?;
     let extending = extending_on_the_head(&extending, (&before, &after), &edited, &read);
     let files = head_paths.iter().map(|path| (*path, kind(path))).collect();
     let relinking = Relinking::of(files, &found, LAZY, &|path| extending.contains(path))
         .map_err(|_| Whole::Refused)?;
     let relinking = (&relinking, (&linking, (&opened, &added)));
-    let rows = relinked(relinking, (tree, &of), (parser, cache, threads), &mut read)?;
+    let rows = relinked(relinking, (tree, &of), (parser, cache, readers), &mut read)?;
     let moved = names_moved(&change, &layer, &projects_of(&found));
     let within = moved.as_ref().map_or(Within::Every, Within::Moved);
     let table = relinking.0.table(within);
@@ -277,14 +277,16 @@ fn projects_moved(listed: &Listed<'_>, said: &Said, changes: &Changes) -> bool {
 
 /// Reads into `read` the facts of each file at `paths` that it does not
 /// hold, from the head `tree`, by `parser`, from `cache` where it keeps
-/// them, on `threads`.
+/// them, on `readers`.
 ///
 /// # Errors
 ///
-/// [`Whole::Unread`], where the bytes of a file cannot be read.
+/// [`Whole::Unread`], where the bytes of a file cannot be read, or where
+/// the system gave no thread to read them on: the head is then linked
+/// whole, which says why.
 fn read_facts(
     (tree, of): (&(impl Tree + Sync), &BTreeMap<&str, &TreePath>),
-    (parser, cache, threads): (&(impl Parser + Sync), Option<&impl Cache>, Threads),
+    (parser, cache, readers): (&(impl Parser + Sync), Option<&impl Cache>, &Readers),
     paths: &[&str],
     read: &mut BTreeMap<String, Facts>,
 ) -> Result<(), Whole> {
@@ -295,7 +297,8 @@ fn read_facts(
         .collect();
     let files: BTreeSet<&TreePath> = wanted.iter().map(|(_, of)| *of).collect();
     let files: Vec<&TreePath> = files.into_iter().collect();
-    let facts = ahead(tree, parser, &files, threads, cache, &mut Read::new());
+    let facts =
+        ahead(tree, parser, &files, readers, cache, &mut Read::new()).map_err(|_| Whole::Unread)?;
     for (path, of) in wanted {
         let facts = facts.get(of).ok_or(Whole::Unread)?;
         let facts = facts.as_ref().map_err(|_| Whole::Unread)?;

@@ -11,7 +11,8 @@ use graph::{LINKER, LazyMode};
 use ports::{Entry, GraphKey, Stands, Tree, TreePath};
 
 use super::record::{Record, Row};
-use crate::build::facts::{Hashed, Read, on_threads};
+use crate::build::facts::{Hashed, Read};
+use crate::build::readers::Readers;
 use crate::build::threads::Threads;
 
 /// Each path whose bytes linking reads, with the content id of its bytes, in the order of the paths.
@@ -20,7 +21,7 @@ pub(crate) type Contents<'t> = Vec<(&'t TreePath, [u8; 32])>;
 /// The lazy mode that a run links under.
 pub(crate) const LAZY: LazyMode = LazyMode::Normal;
 
-/// The stack that each thread that reads files for their content ids is asked with: 256 KiB, for a read and a digest alone.
+/// The stack of the thread that asks stamps beside the thread that asks: 256 KiB, for a call of the system alone.
 const STACK: usize = 256 << 10;
 
 /// The most threads that ask the stamps of the files that linking reads: two.
@@ -131,22 +132,22 @@ pub(crate) struct Found<'t> {
     pub(crate) read: Read<'t>,
 }
 
-/// Returns the content id of the bytes of each of `needed`, in their order, as the tree `tree` holds them now, and each file read for it: a path whose row in `record` holds the stamp that the tree gives it, settled between the start of the run that kept the record and `now`, as the stamp says, is not read, each stamp asked once, on as many of `threads` threads as [`asking`] gives; any other is read and its bytes hashed, on `threads` threads, each once, until one file's bytes are not those that the record holds for its path, which settles that the key differs: no thread reads a file after that, and the build reads those left once each. A file read keeps its bytes where they are not those that the record holds for its path, or where it is one of `projects`, the projects' files, which a reading needs again: what a run that misses the graph reads them for. No content ids where a file's bytes cannot be read, or where a file was left unread once one differed.
+/// Returns the content id of the bytes of each of `needed`, in their order, as the tree `tree` holds them now, and each file read for it: a path whose row in `record` holds the stamp that the tree gives it, settled between the start of the run that kept the record and `now`, as the stamp says, is not read, each stamp asked once, as [`stamped`] asks it, on the thread that asks and one of its own; any other is read and its bytes hashed, on `readers`, each once, until one file's bytes are not those that the record holds for its path, which settles that the key differs: no reader reads a file after that, and the build reads those left once each. A file read keeps its bytes where they are not those that the record holds for its path, or where it is one of `projects`, the projects' files, which a reading needs again: what a run that misses the graph reads them for. No content ids where a file's bytes cannot be read, or where a file was left unread once one differed.
 pub(crate) fn contents<'t>(
     tree: &(impl Tree + Sync),
     record: &Record,
     needed: &[&'t TreePath],
     projects: &BTreeSet<&TreePath>,
     now: i128,
-    threads: Threads,
+    readers: &Readers,
 ) -> Found<'t> {
-    // Each stamp is asked once, on two of the run's threads at most: a tree may ask the system for it.
+    // Each stamp is asked once, on two threads at most and on none of the readers: a tree may ask the system for it, and a run whose stamps are all settled reads no file.
     let settled = |path: &TreePath| -> Option<[u8; 32]> {
         let stamp = tree.stamp(path)?;
         let row = record.row(path.as_bytes())?;
         (row.stamp == Some(stamp) && stamp.settled(record.begun, now)).then_some(row.content)
     };
-    let asked = on_threads(needed, asking(threads), STACK, &|_, _| true, &settled);
+    let asked = stamped(needed, readers.threads(), &settled);
     let kept: Vec<Option<[u8; 32]>> = needed
         .iter()
         .map(|path| asked.get(path).copied().flatten())
@@ -156,25 +157,27 @@ pub(crate) fn contents<'t>(
         .zip(&kept)
         .filter_map(|(path, kept)| kept.is_none().then_some(*path))
         .collect();
-    // A file whose bytes are not its row's settles that the key differs: the files that no thread has reached are left to the build, which reads each once.
+    // A file whose bytes are not its row's settles that the key differs: the files that no reader has reached are left to the build, which reads each once. Where the system gives no reader, none is hashed, and the build says why.
     let differs = AtomicBool::new(false);
-    let hashed = on_threads(&unsettled, threads, STACK, &|_, _| true, &|path| {
-        if differs.load(Ordering::Relaxed) {
-            return None;
-        }
-        let bytes = tree.bytes(path).ok()?;
-        let content = ContentId::of(&bytes);
-        let row = record.row(path.as_bytes());
-        let same = row.is_some_and(|row| row.content == *content.bytes());
-        if !same {
-            differs.store(true, Ordering::Relaxed);
-        }
-        let needs = !same || projects.contains(path);
-        Some(Hashed {
-            content,
-            bytes: needs.then_some(bytes),
+    let hashed = readers
+        .each(&unsettled, &|path| {
+            if differs.load(Ordering::Relaxed) {
+                return None;
+            }
+            let bytes = tree.bytes(path).ok()?;
+            let content = ContentId::of(&bytes);
+            let row = record.row(path.as_bytes());
+            let same = row.is_some_and(|row| row.content == *content.bytes());
+            if !same {
+                differs.store(true, Ordering::Relaxed);
+            }
+            let needs = !same || projects.contains(path);
+            Some(Hashed {
+                content,
+                bytes: needs.then_some(bytes),
+            })
         })
-    });
+        .unwrap_or_default();
     let read: Read<'t> = hashed
         .into_iter()
         .filter_map(|(path, hashed)| Some((path, hashed?)))
@@ -190,9 +193,40 @@ pub(crate) fn contents<'t>(
     Found { contents, read }
 }
 
-/// Returns the threads that the stamps of the files that linking reads are asked on, of a run's `threads`: as many, and [`STAMPING`] at most.
-pub(crate) fn asking(threads: Threads) -> Threads {
-    threads.min(Threads::new(STAMPING))
+/// Returns what `ask` gives of each of `needed`, by its path, asked on [`STAMPING`] threads at most, and on one where `threads` is one: the thread that asks takes the second half of `needed` and a thread of its own of [`STACK`] the first, so that a run whose stamps are all settled starts one thread and makes no readers; where the system refuses that thread, the thread that asks takes both.
+fn stamped<'t, R: Send>(
+    needed: &[&'t TreePath],
+    threads: Threads,
+    ask: &(dyn Fn(&TreePath) -> R + Sync),
+) -> BTreeMap<&'t TreePath, R> {
+    let every = |paths: &[&'t TreePath]| -> Vec<(&'t TreePath, R)> {
+        paths.iter().map(|path| (*path, ask(path))).collect()
+    };
+    let apart = if threads.min(Threads::new(STAMPING)).get() > 1 {
+        needed.len() / 2
+    } else {
+        0
+    };
+    let (theirs, ours) = needed.split_at(apart);
+    std::thread::scope(|scope| {
+        let other = (!theirs.is_empty())
+            .then(|| {
+                std::thread::Builder::new()
+                    .stack_size(STACK)
+                    .spawn_scoped(scope, || every(theirs))
+                    .ok()
+            })
+            .flatten();
+        let mut asked: BTreeMap<&'t TreePath, R> = every(ours).into_iter().collect();
+        let theirs = match other {
+            Some(other) => other
+                .join()
+                .unwrap_or_else(|stopped| std::panic::resume_unwind(stopped)),
+            None => every(theirs),
+        };
+        asked.extend(theirs);
+        asked
+    })
 }
 
 /// Returns the table of `needed`, in their order: each path with the content id that `contents` gives it and the stamp that `tree` gives it; none where `contents` gives a path none.

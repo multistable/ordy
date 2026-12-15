@@ -5,11 +5,37 @@
 use std::num::NonZeroU32;
 
 use facts::{Body, Clause, Facts, Guard, Imported, Origin, Place, Within};
-use ordy_parse_ruff::extract;
+use ordy_parse_ruff::{Ruff, extract};
+use ports::Parser as _;
+
+/// Returns what `read` gives, run on a thread whose stack is the one that
+/// the parser states, as the engine's readers are: the extractor reads on
+/// the thread that calls it, and spends the depth of a text there. A
+/// reading that stops, or a thread that the system refuses, stops the test.
+pub(crate) fn on_the_parser_s_stack<T: Send>(read: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        let reading = std::thread::Builder::new()
+            .stack_size(Ruff.stack())
+            .spawn_scoped(scope, read);
+        match reading.map(std::thread::ScopedJoinHandle::join) {
+            Ok(Ok(read)) => read,
+            Ok(Err(stopped)) => std::panic::resume_unwind(stopped),
+            Err(refused) => std::panic::resume_unwind(Box::new(format!(
+                "The system gives no thread of the parser's stack: {refused}."
+            ))),
+        }
+    })
+}
+
+/// Returns the facts of the file whose bytes are `bytes`, read on the
+/// parser's stack.
+pub(crate) fn extracted(bytes: &[u8]) -> Facts {
+    on_the_parser_s_stack(|| extract(bytes))
+}
 
 /// Returns the facts of the file whose text is `source`.
 pub(crate) fn read(source: &str) -> Facts {
-    extract(source.as_bytes())
+    extracted(source.as_bytes())
 }
 
 /// Returns `count` as a line, a column or a level of dots: 1 for 0, which

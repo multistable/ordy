@@ -6,10 +6,9 @@
 //! rest of the file is one statement, as `src/syntax/depth.rs` says.
 
 use facts::{Cap, Change, Extent, Guard, Names, ParseStatus};
-use ordy_parse_ruff::extract;
 
 use super::limits::{blocks, capped, found, modules};
-use crate::given::{at, function, guard, import, imports, module, read, stands};
+use crate::given::{at, extracted, function, guard, import, imports, module, read, stands};
 
 /// Returns a cap of the bound, 4,096, at each of `lines`.
 fn caps(lines: &[u32]) -> Vec<Cap> {
@@ -45,7 +44,7 @@ fn each_statement_past_the_bound_is_left_out_alone_and_the_reading_goes_on() {
         deep("y = ")
     );
 
-    let facts = extract(source.as_bytes());
+    let facts = extracted(source.as_bytes());
 
     assert_eq!(facts.header.caps, caps(&[2, 5]));
     assert_eq!(
@@ -70,7 +69,7 @@ fn each_statement_past_the_bound_is_left_out_alone_and_the_reading_goes_on() {
 fn the_last_statement_past_the_bound_is_left_out_with_a_cap() {
     let source = format!("import before\n{}", deep("x = "));
 
-    let facts = extract(source.as_bytes());
+    let facts = extracted(source.as_bytes());
 
     assert_eq!(found(&facts), (caps(&[2]), modules(&["before"])));
 }
@@ -88,8 +87,8 @@ fn a_text_not_well_formed_after_a_statement_left_out_is_weighed_on_its_own() {
     let light = format!("{opening}import after\n");
     let heavy = format!("{opening}x = {}a\nimport after\n", "not ".repeat(5_000));
 
-    let read_light = extract(light.as_bytes());
-    let read_heavy = extract(heavy.as_bytes());
+    let read_light = extracted(light.as_bytes());
+    let read_heavy = extracted(heavy.as_bytes());
 
     assert_eq!(
         found(&read_light),
@@ -117,7 +116,7 @@ fn a_place_after_a_statement_left_out_is_where_the_file_has_it() {
         ")".repeat(1_025)
     );
 
-    let facts = extract(source.as_bytes());
+    let facts = extracted(source.as_bytes());
 
     assert_eq!(facts.header.caps, caps(&[1]));
     assert_eq!(imports(&facts), [import(module("after"), 2, 10, vec![])]);
@@ -139,8 +138,8 @@ fn the_lines_of_a_statement_left_out_are_kept_as_the_file_ends_them() {
     );
     let returned = format!("import before\r{}\rimport after\r", deep("x = ").trim_end());
 
-    let read_fed = extract(fed.as_bytes());
-    let read_returned = extract(returned.as_bytes());
+    let read_fed = extracted(fed.as_bytes());
+    let read_returned = extracted(returned.as_bytes());
 
     assert_eq!(read_fed.header.caps, caps(&[2]));
     assert_eq!(
@@ -177,7 +176,7 @@ fn a_line_whose_indentation_is_refused_stays_in_the_statement_left_out() {
     });
 
     for source in &files {
-        let facts = extract(source.as_bytes());
+        let facts = extracted(source.as_bytes());
 
         assert_eq!(
             found(&facts),
@@ -278,7 +277,7 @@ fn a_statement_left_out_ends_every_spelling_of_type_checking_in_the_module() {
     ];
 
     for (source, expected) in &members {
-        let stood: Vec<_> = stands(&extract(source.as_bytes()))
+        let stood: Vec<_> = stands(&extracted(source.as_bytes()))
             .into_iter()
             .filter(|(name, _)| name == "d")
             .collect();
@@ -315,8 +314,8 @@ fn a_statement_left_out_sets_both_name_lists_in_part_where_it_stands() {
     };
     let unknown = |line| names(line, Change::Sets, &[], Extent::Partial);
 
-    let read_middle = extract(middle.as_bytes());
-    let read_tail = extract(tail.as_bytes());
+    let read_middle = extracted(middle.as_bytes());
+    let read_tail = extracted(tail.as_bytes());
 
     assert_eq!(
         read_middle.all,
@@ -359,7 +358,7 @@ fn a_statement_left_out_sets_both_name_lists_in_part_where_it_stands() {
 fn a_string_left_open_after_a_statement_left_out_is_weighed_on_its_own() {
     let source = format!("import before\n{}'abc\nimport after\n", deep("x = "));
 
-    let facts = extract(source.as_bytes());
+    let facts = extracted(source.as_bytes());
 
     assert_eq!(found(&facts), (caps(&[2]), modules(&["before", "after"])));
 }
@@ -381,7 +380,7 @@ fn a_file_of_many_statements_left_out_has_a_cap_for_each_and_reads_what_stands_b
         source.push('\n');
     }
 
-    let facts = extract(source.as_bytes());
+    let facts = extracted(source.as_bytes());
 
     let odd: Vec<u32> = (0..300).map(|pair| 2 * pair + 1).collect();
     assert_eq!(facts.header.caps, caps(&odd));
@@ -402,7 +401,7 @@ fn a_file_of_many_statements_left_out_has_a_cap_for_each_and_reads_what_stands_b
 fn the_line_after_a_statement_left_out_starts_at_the_nearer_line_end() {
     let source = format!("{}import a\r", deep("x = "));
 
-    let facts = extract(source.as_bytes());
+    let facts = extracted(source.as_bytes());
 
     assert_eq!(found(&facts), (caps(&[1]), modules(&["a"])));
 }
@@ -422,7 +421,7 @@ fn the_indentations_of_a_statement_count_in_its_own_depth_alone() {
         ")".repeat(1_024)
     );
 
-    let facts = extract(source.as_bytes());
+    let facts = extracted(source.as_bytes());
 
     assert_eq!(found(&facts), (caps(&[]), modules(&["a"])));
 }
@@ -438,7 +437,7 @@ fn the_indentations_of_a_statement_count_in_its_own_depth_alone() {
 fn a_comment_at_the_top_starts_no_statement() {
     let source = format!("# a comment\n{}import a\n", deep("x = "));
 
-    let facts = extract(source.as_bytes());
+    let facts = extracted(source.as_bytes());
 
     assert_eq!(found(&facts), (caps(&[2]), modules(&["a"])));
 }

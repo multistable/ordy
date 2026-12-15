@@ -84,16 +84,7 @@ impl Opened {
     /// Returns a file made new as `name` in this folder, to write.
     #[cfg(unix)]
     fn made_new(&self, name: &str) -> std::io::Result<fs::File> {
-        use rustix::fs::{Mode, OFlags};
-        let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW;
-        rustix::fs::openat(
-            &self.handle,
-            name,
-            flags | OFlags::CLOEXEC,
-            Mode::from_raw_mode(0o666),
-        )
-        .map(fs::File::from)
-        .map_err(std::io::Error::from)
+        self.handle.made_new(name, 0o666)
     }
 
     /// Returns a file made new as `name` in this folder, to write.
@@ -108,8 +99,7 @@ impl Opened {
     /// Renames `from` over `to`, both in this folder.
     fn renamed(&self, from: &str, to: &str) -> std::io::Result<()> {
         #[cfg(unix)]
-        return rustix::fs::renameat(&self.handle, from, &self.handle, to)
-            .map_err(std::io::Error::from);
+        return self.handle.renamed(from, to);
         #[cfg(not(unix))]
         return fs::rename(self.path.join(from), self.path.join(to));
     }
@@ -125,7 +115,7 @@ impl Opened {
     /// Removes the file `name` from this folder, where it can.
     pub(super) fn removed(&self, name: &str) {
         #[cfg(unix)]
-        let _ = rustix::fs::unlinkat(&self.handle, name, rustix::fs::AtFlags::empty());
+        let _ = self.handle.removed(name);
         #[cfg(not(unix))]
         let _ = fs::remove_file(self.path.join(name));
     }
@@ -133,8 +123,7 @@ impl Opened {
     /// Makes the folder `name` in this folder, only the user's.
     fn folder_made(&self, name: &str) -> std::io::Result<()> {
         #[cfg(unix)]
-        return rustix::fs::mkdirat(&self.handle, name, rustix::fs::Mode::from_raw_mode(0o700))
-            .map_err(std::io::Error::from);
+        return self.handle.folder_made(name, 0o700);
         #[cfg(not(unix))]
         return builder().create(self.path.join(name));
     }

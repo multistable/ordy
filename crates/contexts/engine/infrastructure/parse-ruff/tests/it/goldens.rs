@@ -11,7 +11,8 @@
 use std::path::PathBuf;
 
 use facts::ParseStatus;
-use ordy_parse_ruff::extract;
+
+use crate::given::extracted;
 
 /// Each source by its name, with how many imports and definitions a reading
 /// of it by hand counts.
@@ -42,7 +43,7 @@ fn the_facts_of_each_real_looking_source_are_its_golden() {
     let mut differ = Vec::new();
 
     for (name, source, imports, definitions) in SOURCES {
-        let facts = extract(source.as_bytes());
+        let facts = extracted(source.as_bytes());
         assert_eq!(
             (&facts.header.parse, facts.header.caps.len()),
             (&ParseStatus::Valid, 0),

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
 
 use encoded::Writer;
 use ports::{
@@ -70,9 +70,18 @@ use super::working;
 /// [`Tree::memory`] gives the memory of this listing's folders, where one
 /// was read anew.
 ///
-/// A tree answers several threads at once. Where a file stands is found
-/// in the tree's memory of the disk, one request at a time; the bytes are
-/// read outside it, so that files are read side by side.
+/// A tree answers several threads at once. A file that the last listing
+/// looked at is read from what that listing saw, which the listing builds
+/// whole and readers only read, so that no reader waits on another: it is
+/// opened beneath the top, held by its handle since the tree was made,
+/// where the system itself holds that no part of its path is a link, as
+/// Linux and macOS from its 11th release do, and without waiting, and its bytes are read through that handle where it gives a
+/// regular file with the stamp that the listing took, as `as_looked` of
+/// `working.rs` says. So neither the file nor a folder above it is looked
+/// at again by its path. Any other file, and one whose way now passes a
+/// link or whose stamp moved, is found as any other path is: in the tree's
+/// memory of the disk, one request at a time, the bytes read outside it.
+/// A top moved since the tree was made is read where it went.
 pub struct GitTree {
     /// How the repository names its objects, which a token is made by.
     hash: gix::hash::Kind,
@@ -96,14 +105,39 @@ pub struct GitTree {
     fold: Fold,
     /// Where the tree stands.
     place: Place,
-    /// The stamp of each file of the last listing, or none where the
-    /// listing did not look at the file and no one has asked it since.
-    stamps: Mutex<BTreeMap<TreePath, Option<Stamp>>>,
+    /// What the last listing saw of each file that it holds, by its path:
+    /// built whole by a listing, and only read until the next listing
+    /// replaces it.
+    seen: RwLock<BTreeMap<TreePath, Seen>>,
     /// The folder that the working tree stands in.
     top: PathBuf,
     /// What the tree remembers of the disk's folders, one request at a
     /// time.
     disk: Mutex<Disk>,
+    /// The top folder, held by its handle from when the tree was made:
+    /// none where it could not be opened.
+    #[cfg(unix)]
+    held: Option<handles::Folder>,
+}
+
+/// Says what a listing saw of a file that it holds.
+enum Seen {
+    /// The listing looked at the file, through the names of the folders
+    /// above it: what the system said of it then.
+    Looked(Stamp),
+    /// The listing took the file from a folder taken from a memory, and
+    /// did not look at it: what the system says of its path when its
+    /// stamp is first asked, once, which no read trusts, since that look
+    /// passes no folder's names.
+    Recalled(OnceLock<Stamp>),
+}
+
+impl Seen {
+    /// Returns what a listing saw of a file whose stamp it took, `stamp`,
+    /// none where it took the file from a memory.
+    fn of(stamp: Option<Stamp>) -> Self {
+        stamp.map_or_else(|| Self::Recalled(OnceLock::new()), Self::Looked)
+    }
 }
 
 impl GitTree {
@@ -129,9 +163,11 @@ impl GitTree {
         };
         let disk = Mutex::new(Disk::under(top.clone(), fold, &index, links));
         Ok(Self {
+            #[cfg(unix)]
+            held: handles::Folder::at(&top).ok(),
             top,
             place,
-            stamps: Mutex::default(),
+            seen: RwLock::default(),
             hash: repository.object_hash(),
             objects: (
                 repository.objects.store_ref().path().to_path_buf(),
@@ -183,6 +219,41 @@ impl GitTree {
         disk.afresh();
         Ok(disk)
     }
+
+    /// Returns the bytes of the file at `path` where the last listing
+    /// looked at it and the file that opens there beneath the top is that
+    /// one, unchanged, as [`working::as_looked`] says; none otherwise, and
+    /// on a system other than Unix, where they are found as for any path.
+    /// What the listing saw is let go before the file is opened.
+    fn as_listed(&self, path: &TreePath) -> Option<Result<Vec<u8>, TreeError>> {
+        let looked = match self.seen.read().ok()?.get(path)? {
+            Seen::Looked(stamp) => *stamp,
+            Seen::Recalled(_) => return None,
+        };
+        #[cfg(unix)]
+        return working::as_looked(self.held.as_ref()?, path, looked);
+        #[cfg(not(unix))]
+        {
+            let _ = looked;
+            None
+        }
+    }
+
+    /// Returns the stamp of the file at `path` that a listing took from a
+    /// memory, `asked`, asked of its path once, outside the tree's memory
+    /// of the disk, so that stamps are asked side by side: the stamp's
+    /// device and record name the file it was taken of.
+    fn asked(&self, path: &TreePath, asked: &OnceLock<Stamp>) -> Option<Stamp> {
+        if let Some(stamp) = asked.get() {
+            return Some(*stamp);
+        }
+        let place = self
+            .top
+            .join(gix::path::from_byte_slice(path.as_bytes()).ok()?);
+        let metadata = looked(&place, path.as_bytes()).ok()??;
+        let stamp = metadata.is_file().then(|| Stamp::of(&metadata))?;
+        Some(*asked.get_or_init(|| stamp))
+    }
 }
 
 impl Tree for GitTree {
@@ -197,8 +268,12 @@ impl Tree for GitTree {
             Ok((entries, rules.take_read()))
         })?;
         let read = material(self.hash, &self.outside, &stated)?;
-        if let Ok(mut kept) = self.stamps.lock() {
-            *kept = stamps;
+        let seen = stamps
+            .into_iter()
+            .map(|(path, stamp)| (path, Seen::of(stamp)))
+            .collect();
+        if let Ok(mut kept) = self.seen.write() {
+            *kept = seen;
         }
         if let Ok(mut kept) = self.read.lock() {
             *kept = read;
@@ -222,6 +297,9 @@ impl Tree for GitTree {
     }
 
     fn bytes(&self, path: &TreePath) -> Result<Vec<u8>, TreeError> {
+        if let Some(read) = self.as_listed(path) {
+            return read;
+        }
         // The memory of the disk is let go before the bytes are read.
         let place = working::place(&mut *self.disk()?, path)?;
         working::read(&place, path)
@@ -232,24 +310,15 @@ impl Tree for GitTree {
     }
 
     fn stamp(&self, path: &TreePath) -> Option<Stamp> {
-        let listed = self.stamps.lock().ok()?.get(path).copied();
-        match listed {
-            Some(Some(stamp)) => Some(stamp),
-            Some(None) => {
-                // Asked by its path, outside the memory of the disk: the
-                // stamp's device and record name the file it was taken of.
-                let place = self
-                    .top
-                    .join(gix::path::from_byte_slice(path.as_bytes()).ok()?);
-                let metadata = looked(&place, path.as_bytes()).ok()??;
-                let stamp = metadata.is_file().then(|| Stamp::of(&metadata))?;
-                if let Ok(mut kept) = self.stamps.lock() {
-                    kept.insert(path.clone(), Some(stamp));
-                }
-                Some(stamp)
+        {
+            let seen = self.seen.read().ok()?;
+            match seen.get(path) {
+                Some(Seen::Looked(stamp)) => return Some(*stamp),
+                Some(Seen::Recalled(asked)) => return self.asked(path, asked),
+                None => {}
             }
-            None => self.disk().ok()?.stands(path).ok()??.stamp,
         }
+        self.disk().ok()?.stands(path).ok()??.stamp
     }
 
     fn recall(&self, memory: &[u8], begun: i128) {

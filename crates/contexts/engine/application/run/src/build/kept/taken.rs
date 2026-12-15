@@ -12,7 +12,7 @@ use crate::build::facts::Read;
 use crate::build::link::IgnoredAt;
 use crate::build::listed::{Listed, Said};
 use crate::build::read::{AsRead, Stated};
-use crate::build::threads::Threads;
+use crate::build::readers::Readers;
 
 /// Holds a graph taken from where it was kept: its snapshot, opened with every check, and what was kept beside it.
 #[derive(Debug)]
@@ -37,7 +37,7 @@ pub(crate) struct Taken {
     pub(crate) layer: Layer,
 }
 
-/// Holds where a tree's graph is kept, and what the tree holds now: its place, the id of its files where a history holds them, the key's context, the tree, the entries that it lists, and what they list; and on how many threads its files are read.
+/// Holds where a tree's graph is kept, and what the tree holds now: its place, the id of its files where a history holds them, the key's context, the tree, the entries that it lists, and what they list; and the readers that its files are read on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Here<'a, 't, T> {
     /// The tree's place.
@@ -52,8 +52,8 @@ pub(crate) struct Here<'a, 't, T> {
     pub(crate) entries: &'a [Entry],
     /// What those entries list: the files whose bytes linking reads.
     pub(crate) listed: &'a Listed<'t>,
-    /// How many threads read its files at once.
-    pub(crate) threads: Threads,
+    /// The readers that its files are read on.
+    pub(crate) readers: &'a Readers,
 }
 
 /// Returns the graph that `caches` keep for the fixed revisions of the repository of `place` whose files a history holds under `files`, under `context`: the files and the context are every input of linking, so no file is read and no key is computed. None where none was kept, or where what was kept is no record, or its snapshot does not open.
@@ -99,7 +99,7 @@ pub(crate) fn taken<'t, T: Tree + Sync>(
         tree,
         entries,
         listed,
-        threads,
+        readers,
     } = *here;
     if let Some(files) = files {
         return taken_fixed(caches, place, files, context).ok_or_else(Read::new);
@@ -110,7 +110,7 @@ pub(crate) fn taken<'t, T: Tree + Sync>(
     let needed = listed.needed();
     let now = caches.begun();
     let projects = listed.projects();
-    let Found { contents, read } = key::contents(tree, &record, &needed, &projects, now, threads);
+    let Found { contents, read } = key::contents(tree, &record, &needed, &projects, now, readers);
     let Some(contents) = contents else {
         return Err(read);
     };

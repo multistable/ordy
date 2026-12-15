@@ -5,7 +5,9 @@
 //! gives the same bytes.
 
 use facts::{ContentId, Extractor, Facts};
-use ordy_parse_ruff::{EXTRACTOR, extract};
+use ordy_parse_ruff::EXTRACTOR;
+
+use crate::given::extracted;
 
 /// The files that the readings read: one that imports, one that the grammar
 /// refuses, one that is not UTF-8, and one that says nothing.
@@ -15,7 +17,7 @@ const FILES: [&[u8]; 4] = [b"import json\n", b"import (\n", b"import caf\xe9\n",
 fn read_in(order: &[usize]) -> Vec<(usize, Facts)> {
     order
         .iter()
-        .filter_map(|&at| Some((at, extract(FILES.get(at)?))))
+        .filter_map(|&at| Some((at, extracted(FILES.get(at)?))))
         .collect()
 }
 
@@ -50,7 +52,7 @@ fn facts_are_pure_the_same_bytes_give_the_same_facts_in_any_order() {
 /// - each file's content id is the SHA-256 of its bytes: for `import json` and a line feed, the digest `261a9112…07dfc` that `shasum` gives, written whole below.
 #[test]
 fn the_facts_state_the_extractor_and_the_content_id_of_the_bytes_read() {
-    let read = FILES.map(extract);
+    let read = FILES.map(extracted);
 
     assert_eq!(EXTRACTOR, Extractor::new(15));
     for (facts, file) in read.iter().zip(FILES) {
