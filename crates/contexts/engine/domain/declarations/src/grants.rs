@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use graph::{Certainty, FileId, Followed, Graph, Point, Role, Selector, Set, Signs};
+use graph::{Atoms, Certainty, FileId, Followed, Graph, Point, Role, Selector, Set, Signs};
 use rules::{Declaration, Form, Place, Universe, universe_files};
 
 use crate::findings::Emptied;
@@ -46,7 +46,10 @@ pub fn weighed<R: Role>(
         negative: Certainty::Possible,
         followed,
     };
-    let read = |selector: &Selector, followed| selector.set(graph, signs(followed), None).ok();
+    // A pattern that the grants and rules of many units share, as a glob
+    // of `reads` that each unit reads alike, is found once.
+    let atoms = Atoms::of(graph);
+    let read = |selector: &Selector, followed| atoms.set(selector, signs(followed), None).ok();
     let mut universes: Vec<(&Universe, Set<R>)> = Vec::new();
     let mut constraints: Vec<Constraint<R>> = Vec::new();
     let mut judged: BTreeMap<&str, Set<R>> = BTreeMap::new();
@@ -87,7 +90,7 @@ pub fn weighed<R: Role>(
         });
         let mut told: Vec<Found> = Vec::new();
         if matches!(entry, Grants::PublishesTo(_))
-            && !granted.iter().any(|grant| used(graph, grant, &every))
+            && !granted.iter().any(|grant| used(&atoms, grant, &every))
         {
             let unused = |grant: &Granted| Says::Unused {
                 path: grant.echoed.clone(),
@@ -187,17 +190,19 @@ fn constraint<'f, R: Role>(
 
 /// Returns whether, through `grant`, a file of its `from` names a file of
 /// its `to`, by an edge of an import statement up to `mentioned`, possible
-/// or certain.
-fn used<R: Role>(graph: &Graph<'_, R>, grant: &Granted, every: &Followed) -> bool {
-    let named = grant.to.clone().and(grant.from.clone().imports());
+/// or certain: whether a file of `from` is among the importers of `to`,
+/// walked from `to`, the files that the entry's path names, and not from
+/// `from`, every file of the units of its `to`.
+fn used<R: Role>(atoms: &Atoms<'_, R>, grant: &Granted, every: &Followed) -> bool {
+    let named = grant.from.clone().and(grant.to.clone().importers());
     let strict = Signs {
         positive: Certainty::Possible,
         negative: Certainty::Certain,
         followed: every,
     };
-    named
-        .set(graph, strict, None)
-        .is_ok_and(|set| set.files(graph).next().is_some())
+    atoms
+        .set(&named, strict, None)
+        .is_ok_and(|set| set.files(atoms.graph()).next().is_some())
 }
 
 /// The two sides of a grant on a graph: the files that may name, and the

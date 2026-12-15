@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The breaches of a forbid, each listed as the judgment finds it, and counted by their standing against every graph of the base (7.2, 7.6 and 7.13 of `docs/spec/rules.md`).
+//! The breaches of a forbid, each counted by its identity and its certainty as the judgment finds it, and by its standing against every graph of the base, its proof built only where it is asked for (7.2, 7.6, 7.13 and 7.14 of `docs/spec/rules.md`).
 
 use std::collections::BTreeMap;
 
@@ -7,35 +7,45 @@ use graph::{Base, Certainty, Graph, Head, Hop, Unbound};
 
 use super::whole::{Handle, Split, Standing, Which};
 use crate::breach::{Breach, Identity};
-use crate::compare::{Across, Causes, Certainties, State, certainties};
-use crate::judge::judge_all;
+use crate::compare::{Across, Causes, Certainties, State};
+use crate::judge::{Counted, Tally, tallied};
 use crate::rule::Rule;
-use crate::verdict::Judgment;
 
-/// One rule's breaches, listed.
-pub(super) struct Listed {
+/// One rule's breaches, counted.
+pub(super) struct Listed<'a> {
     /// What the rule counts.
     pub(super) standing: Standing,
     /// The head's breaches, in the order of their fingerprints, each with
     /// its state.
-    head: Vec<(Breach<Head>, State)>,
+    head: Vec<(Counted<Head>, State)>,
+    /// The head's judgment of the rule, which proves a breach of it.
+    proved: Box<Tally<'a, Head>>,
     /// The base's breaches that the head pays, each once, in the order of
     /// their fingerprints.
     paid: Vec<Identity>,
 }
 
+/// Returns each breach of `tally` by its identity, with its certainty.
+fn certainties<'t, R: graph::Role>(tally: &'t Tally<'_, R>) -> Certainties<'t> {
+    tally
+        .breaches
+        .iter()
+        .map(|breach| (&breach.identity, breach.certainty))
+        .collect()
+}
+
 /// Returns the base's breaches that the head, whose breaches are
-/// `on_head`, pays over each of `bases`, each a judgment with how its
-/// graph is paired with the head's: each identity once, certain where some
-/// graph holds it as a certain breach (7.13).
+/// `on_head`, pays over each of `bases`, each a tally with how its graph
+/// is paired with the head's: each identity once, certain where some graph
+/// holds it as a certain breach (7.13).
 fn paid<'j>(
     on_head: &Certainties<'_>,
-    bases: &[(&'j Judgment<Base>, Across<'_>)],
+    bases: &[(&'j Tally<'_, Base>, Across<'_>)],
 ) -> BTreeMap<&'j Identity, Certainty> {
     let mut paid: BTreeMap<&Identity, Certainty> = BTreeMap::new();
-    for (judgment, across) in bases {
-        for breach in &judgment.breaches {
-            if across.pays(on_head, breach) {
+    for (tally, across) in bases {
+        for breach in &tally.breaches {
+            if across.pays(on_head, (&breach.identity, breach.certainty)) {
                 let certainty = paid.entry(&breach.identity).or_insert(breach.certainty);
                 *certainty = (*certainty).min(breach.certainty);
             }
@@ -44,61 +54,64 @@ fn paid<'j>(
     paid
 }
 
-impl Listed {
+impl<'a> Listed<'a> {
     /// Returns each of `rules` judged on `head` and on each graph of its
-    /// base, paired with it as `across` says.
+    /// base, paired with it as `across` says, as a check counts them: no
+    /// breach of a base proved, and none of the head but where it is asked
+    /// for.
     pub(super) fn all(
-        head: &Graph<'_, Head>,
+        head: &Graph<'a, Head>,
         across: &[Across<'_>],
         rules: &[Rule],
     ) -> Vec<Result<Self, Unbound>> {
         if rules.is_empty() {
             return Vec::new();
         }
-        let on_bases: Vec<Vec<Result<Judgment<Base>, Unbound>>> = across
+        let on_bases: Vec<Vec<Result<Tally<'_, Base>, Unbound>>> = across
             .iter()
-            .map(|across| judge_all(&across.aligned.base(), rules))
+            .map(|across| tallied(&across.aligned.base(), rules))
             .collect();
-        judge_all(head, rules)
+        tallied(head, rules)
             .into_iter()
             .enumerate()
-            .map(|(at, judgment)| {
-                let of_rule = on_bases.iter().map(|on_base| {
-                    let judged = on_base.get(at).unwrap_or(&Err(Unbound));
-                    judged.as_ref().map_err(|unbound| *unbound)
+            .map(|(at, tally)| {
+                let of_rule = on_bases.iter().map(|on_base| match on_base.get(at) {
+                    Some(Ok(tally)) => Ok(tally),
+                    Some(Err(unbound)) => Err(*unbound),
+                    None => Err(Unbound),
                 });
                 let bases = of_rule.collect::<Result<Vec<_>, Unbound>>()?;
                 let bases: Vec<_> = bases.into_iter().zip(across.iter().copied()).collect();
-                Ok(Self::of(judgment?, &bases))
+                Ok(Self::of(tally?, &bases))
             })
             .collect()
     }
 
-    /// Returns the breaches of `judgment`, a rule's on the head, against
-    /// the rule's on each graph of `bases`.
-    fn of(judgment: Judgment<Head>, bases: &[(&Judgment<Base>, Across<'_>)]) -> Self {
+    /// Returns the breaches of `tally`, a rule's on the head, against the
+    /// rule's on each graph of `bases`.
+    fn of(mut tally: Tally<'a, Head>, bases: &[(&Tally<'_, Base>, Across<'_>)]) -> Self {
         let on_bases: Vec<Certainties<'_>> = bases
             .iter()
-            .map(|(judged, _)| certainties(judged))
+            .map(|(tallied, _)| certainties(tallied))
             .collect();
         let mut standing = Standing {
-            verdict: judgment.verdict,
+            verdict: tally.verdict,
             new: Split::default(),
             owed: Split::default(),
             paid: Split::default(),
         };
-        let paid = paid(&certainties(&judgment), bases);
+        let paid = paid(&certainties(&tally), bases);
         for certainty in paid.values() {
             standing.paid.add(*certainty, 1);
         }
         let mut paid: Vec<Identity> = paid.into_keys().cloned().collect();
         paid.sort_by(|one, other| one.fingerprint().cmp(&other.fingerprint()));
-        let mut head: Vec<(Breach<Head>, State)> = judgment
-            .breaches
+        let mut head: Vec<(Counted<Head>, State)> = std::mem::take(&mut tally.breaches)
             .into_iter()
             .map(|breach| {
-                let mut pairs = bases.iter().zip(&on_bases);
-                let owed = pairs.any(|((_, across), on_base)| across.owes(on_base, &breach));
+                let owed = bases.iter().zip(&on_bases).any(|((_, across), on_base)| {
+                    across.owes(on_base, (&breach.identity, breach.certainty))
+                });
                 (breach, if owed { State::Owed } else { State::New })
             })
             .collect();
@@ -113,13 +126,23 @@ impl Listed {
         Self {
             standing,
             head,
+            proved: Box::new(tally),
             paid,
         }
     }
 
+    /// Returns `breach`, a breach of the head, built with its proof.
+    fn breach(&self, breach: &Counted<Head>) -> Option<Breach<Head>> {
+        Some(Breach {
+            identity: breach.identity.clone(),
+            proof: self.proved.proof(breach)?,
+            certainty: breach.certainty,
+        })
+    }
+
     /// Returns each breach of `state`, with a handle of it, of the rule at
     /// `at`.
-    fn handles(&self, at: usize, state: State) -> impl Iterator<Item = (&Breach<Head>, Handle)> {
+    fn handles(&self, at: usize, state: State) -> impl Iterator<Item = (&Counted<Head>, Handle)> {
         let each = self.head.iter().enumerate();
         each.filter(move |(_, (_, held))| *held == state)
             .map(move |(place, (breach, _))| {
@@ -135,13 +158,21 @@ impl Listed {
 
     /// Returns the leads of `rule`, at `at` of its rule set, the new
     /// breaches that stand for all of its new ones, as [`led`] finds them
-    /// against every one of `causes`.
+    /// against every one of `causes`: each new breach is built, and no
+    /// other.
     pub(super) fn leads(
         &self,
         (at, rule): (usize, &Rule),
         causes: &mut [Causes<'_>],
     ) -> Vec<Handle> {
-        let new: Vec<(&Breach<Head>, Handle)> = self.handles(at, State::New).collect();
+        let new: Vec<(Breach<Head>, Handle)> = self
+            .handles(at, State::New)
+            .filter_map(|(breach, handle)| Some((self.breach(breach)?, handle)))
+            .collect();
+        let new: Vec<(&Breach<Head>, Handle)> = new
+            .iter()
+            .map(|(breach, handle)| (breach, *handle))
+            .collect();
         led(&new, rule, causes)
     }
 
@@ -156,10 +187,10 @@ impl Listed {
         self.paid.iter().take(many).cloned().collect()
     }
 
-    /// Returns the breach of `handle`.
+    /// Returns the breach of `handle`, built with its proof.
     pub(super) fn built(&self, handle: Handle) -> Option<Breach<Head>> {
         match handle.breach {
-            Which::At(place) => self.head.get(place).map(|(breach, _)| breach.clone()),
+            Which::At(place) => self.breach(&self.head.get(place)?.0),
             Which::Pair(_, _) | Which::Members(_, _) => None,
         }
     }

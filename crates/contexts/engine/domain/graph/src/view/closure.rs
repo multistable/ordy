@@ -12,7 +12,7 @@
 
 use super::condensed::Condensed;
 use super::edges::View;
-use crate::algo::Ways;
+use crate::algo::{Node, Ways};
 use crate::graph::Onward;
 use crate::id::{ExternalId, FileId, Role};
 use crate::select::Set;
@@ -105,6 +105,31 @@ impl Own {
             files.extend(set.files(&graph).map(|file| (file.index(), column)));
             packages.extend(set.externals().map(|package| (package.index(), column)));
         }
+        Self::gathered(view, files, packages)
+    }
+
+    /// Returns the columns of `view`'s graph that each of `nodes` stands
+    /// in alone, a column for each, in their order.
+    fn each<R: Role>(view: &View<'_, R>, nodes: &[Node<R>]) -> Self {
+        let mut files: Vec<(u32, u32)> = Vec::new();
+        let mut packages: Vec<(u32, u32)> = Vec::new();
+        for (column, node) in (0_u32..).zip(nodes) {
+            match node {
+                Node::File(file) => files.push((file.index(), column)),
+                Node::External(package) => packages.push((package.index(), column)),
+            }
+        }
+        Self::gathered(view, files, packages)
+    }
+
+    /// Returns the columns of `files` and of `packages`, each a place of
+    /// `view`'s graph and a column, gathered by their places.
+    fn gathered<R: Role>(
+        view: &View<'_, R>,
+        mut files: Vec<(u32, u32)>,
+        mut packages: Vec<(u32, u32)>,
+    ) -> Self {
+        let graph = view.graph();
         let file_starts = starts(&mut files, graph.files().len());
         let package_starts = starts(&mut packages, graph.externals().len());
         let columns = files
@@ -309,14 +334,29 @@ impl<R: Role> View<'_, R> {
     /// columns' words, and its size with the components times the columns.
     #[must_use]
     pub fn closure(&self, columns: &[Set<R>]) -> Closure<R> {
+        self.closed(Own::of(self, columns), columns.len())
+    }
+
+    /// Returns the closure of the view on each of `nodes` alone, a column
+    /// for each, in their order: for each file, the nodes that it reaches,
+    /// as [`View::closure`] gives them of a set of each node, with no set
+    /// made.
+    #[must_use]
+    pub fn closure_on(&self, nodes: &[Node<R>]) -> Closure<R> {
+        self.closed(Own::each(self, nodes), nodes.len())
+    }
+
+    /// Returns the closure of the view on `count` columns, in which each
+    /// node stands as `own` says.
+    fn closed(&self, own: Own, count: usize) -> Closure<R> {
         let condensed = self.condensed();
-        let words = columns.len().div_ceil(WORD);
+        let words = count.div_ceil(WORD);
         let sets = self.graph().target_set_count();
         let mut work = Work {
             ways: Ways::of(self.clone()),
             rows: self.graph().onward(),
             condensed: &condensed,
-            own: Own::of(self, columns),
+            own,
             words,
             bits: Vec::with_capacity(condensed.len() * words),
             kept_at: vec![0; sets],
@@ -335,7 +375,7 @@ impl<R: Role> View<'_, R> {
         let bits = work.bits;
         Closure {
             condensed,
-            columns: columns.len(),
+            columns: count,
             words,
             bits,
         }

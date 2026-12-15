@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use fastrand::Rng;
-use ordy_graph::{Certainty, Followed, Graph, Head, Point, Set, Snapshot, View};
+use ordy_graph::{Certainty, Followed, Graph, Head, Node, Point, Set, Snapshot, View};
 
 use crate::drawn::content;
 
@@ -336,11 +336,17 @@ fn closure_over(seeds: std::ops::Range<u64>) -> Result<usize, String> {
             .iter()
             .map(|files| Set::of_files(files.iter().filter_map(|path| graph.file(path)), []))
             .collect();
+        let nodes: Vec<Node<Head>> = all
+            .iter()
+            .filter_map(|path| graph.file(path))
+            .map(Node::File)
+            .collect();
 
         for universe in universes(&mut rng, &case.model) {
             let files = universe.files(&case.model);
             for reading in readings() {
                 let closure = universe.of(view(&graph, reading)).closure(&columns);
+                let each = universe.of(view(&graph, reading)).closure_on(&nodes);
                 let edges = followed(&case.model, &files, reading);
 
                 for path in &all {
@@ -358,6 +364,13 @@ fn closure_over(seeds: std::ops::Range<u64>) -> Result<usize, String> {
                         beyond += usize::from(wanted && !held.contains(path));
                     }
                     assert!(!closure.reaches(id, 6));
+                    for (column, target) in all.iter().enumerate() {
+                        assert_eq!(
+                            each.reaches(id, column),
+                            reach.contains(target),
+                            "seed {seed}: {reading:?} {universe:?} {path} {target}"
+                        );
+                    }
                 }
             }
         }
@@ -398,10 +411,11 @@ fn a_view_s_components_numbered_sinks_first_of_the_second_half_are_the_model_s()
 
 /// A view's closure gives each file the columns that the model's reach finds it reaching, on the first half of the drawn graphs within each universe.
 ///
-/// Scenario: the first 150 of the drawn graphs, from the seeds 0 to 149, read under each of the 42 readings within each of the three universes. Six columns are drawn for each graph, each a set of its files, each file in one once in four; the view's closure is taken on them; and the model's graph within the universe is asked, for each file, which files its reach holds, a file outside the universe reaching itself alone.
+/// Scenario: the first 150 of the drawn graphs, from the seeds 0 to 149, read under each of the 42 readings within each of the three universes. Six columns are drawn for each graph, each a set of its files, each file in one once in four; the view's closure is taken on them, and on each of the graph's files alone, a column for each; and the model's graph within the universe is asked, for each file, which files its reach holds, a file outside the universe reaching itself alone.
 ///
 /// Expected behavior:
 /// - for each file and each column, the closure says that the file reaches the column exactly where the model's reach of the file holds a file of the column;
+/// - for each file and each file of the graph, the closure on each file alone says that the one reaches the other exactly where the model's reach of the one holds the other;
 /// - no file reaches a seventh column, past the last;
 /// - of the 1,134,000 answers or fewer, at least 10,000 are a file reaching a column by an edge or more, the file itself outside the column.
 #[test]
