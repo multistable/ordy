@@ -112,7 +112,7 @@ id = "layers"
 name = "A module of the package imports only the modules below it"
 type = "layers"
 containers = ["ordy"]
-layers = ["native", "version"]
+layers = ["recorder", "recording", "checkout | uses", "native", "version"]
 exhaustive = true
 
 # Each test has a time allowance: one that takes 2 seconds is named in the
@@ -126,6 +126,9 @@ addopts = [
     "--import-mode=importlib",
     "--strict-config",
     "--strict-markers",
+    # The plugins are run as a user runs them, by a pytest of their own.
+    "-p",
+    "pytester",
     "--durations=0",
     "--durations-min=2",
 ]

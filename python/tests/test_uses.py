@@ -1,0 +1,430 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""The tests of `ordy.uses`: each makes its uses in this process, beneath a folder of its own."""
+
+import gc
+import importlib.util
+import os
+import sqlite3
+import subprocess
+import sys
+import warnings
+import weakref
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+from ordy.uses import RUN, Actor, Use, Uses
+
+TEST: Actor = ("test", "test_a.py")
+"""The test that each use is credited to, where one is in hand."""
+
+
+@contextmanager
+def heard(top: Path, test: str | None = "test_a.py") -> Generator[Uses]:
+    """Hears what the block uses beneath `top`, with `test` in hand."""
+    uses = Uses(str(top.resolve()))
+    uses.test = test
+    uses.start()
+    try:
+        yield uses
+    finally:
+        uses.stop()
+    assert uses.fault is None
+
+
+def by_path(uses: Uses) -> dict[str, dict[Use, set[Actor]]]:
+    """Returns the uses by their path, and then by the use."""
+    made: dict[str, dict[Use, set[Actor]]] = {}
+    for use, paths in uses.made.items():
+        for path, actors in paths.items():
+            made.setdefault(path, {})[use] = actors
+    return made
+
+
+def load(file: Path) -> ModuleType:
+    """Runs the code of `file` as a module, as an import of it does."""
+    spec = importlib.util.spec_from_file_location(file.stem, file)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_file_is_opened_where_its_text_its_time_or_its_size_is_asked(tmp_path: Path) -> None:
+    """A file is opened where what it holds is asked, and not where it is written anew.
+
+    Scenario: under a test, files are read by `open`, `os.open` and
+    `pathlib`, connected to by SQLite, by a path and by an address, asked for
+    their size, and looked for
+    where there is none; two others are written anew and added to.
+
+    Expected behavior:
+    - the test opened each of the first, the absent one too;
+    - the last two have no use.
+    """
+    for name in ("open", "os", "pathlib", "size"):
+        (tmp_path / name).touch()
+
+    with heard(tmp_path) as uses:
+        (tmp_path / "open").open().close()
+        os.close(os.open(tmp_path / "os", os.O_RDONLY))
+        (tmp_path / "pathlib").read_bytes()
+        sqlite3.connect(tmp_path / "sqlite").close()
+        sqlite3.connect(f"file:{tmp_path}/by%20uri?mode=rwc", uri=True).close()
+        # `os.path`'s own function, beside those of `pathlib`.
+        os.path.getsize(tmp_path / "size")  # noqa: PTH202
+        with pytest.raises(FileNotFoundError):
+            (tmp_path / "absent").open()
+        (tmp_path / "written").write_text("x", encoding="utf-8")
+        with (tmp_path / "added").open("a", encoding="utf-8"):
+            pass
+
+    assert by_path(uses) == {
+        name: {"opened": {TEST}}
+        for name in ("open", "os", "pathlib", "sqlite", "by uri", "size", "absent")
+    }
+
+
+def test_a_folder_is_listed_and_a_path_is_checked(tmp_path: Path) -> None:
+    """A folder is listed by each way of listing one, and a path is checked by its existence.
+
+    Scenario: under a test, three folders are listed by `os.listdir`, a glob
+    and a walk; a path that is absent and two files that are there are asked
+    for, by `exists` and by `os.access`; and a path's links are followed.
+
+    Expected behavior:
+    - each folder is listed, and the three paths are checked;
+    - the path whose links are followed has no use.
+    """
+    for name in ("listed", "globbed", "walked"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "there").touch()
+    (tmp_path / "present").touch()
+
+    with heard(tmp_path) as uses:
+        # It is this function of `os` whose listing is asked about.
+        os.listdir(tmp_path / "listed")  # noqa: PTH208
+        list((tmp_path / "globbed").glob("*.txt"))
+        list(os.walk(tmp_path / "walked"))
+        assert not (tmp_path / "absent").exists()
+        assert (tmp_path / "present").exists()
+        assert os.access(tmp_path / "there", os.R_OK)
+        (tmp_path / "followed").resolve()
+
+    made = by_path(uses)
+    assert [made[name]["listed"] for name in ("listed", "globbed", "walked")] == [{TEST}] * 3
+    assert made["absent"] == {"checked": {TEST}}
+    assert made["present"] == {"checked": {TEST}}
+    assert made["there"] == {"checked": {TEST}}
+    assert "followed" not in made
+
+
+def test_a_module_is_loaded_where_its_code_runs_and_where_its_name_gives_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A module is loaded as its code runs, and again by each test that asks for it by its name.
+
+    Scenario: one test imports a package's module, which imports another; a
+    second asks for the first module by `importlib.import_module`, and opens
+    the text of the other.
+
+    Expected behavior:
+    - the module and its package are loaded by both tests;
+    - the module that it imports is loaded by the first test and by the module;
+    - its text, read by the second, is opened, and an import opens none.
+    """
+    (tmp_path / "shop_").mkdir()
+    (tmp_path / "shop_" / "__init__.py").touch()
+    (tmp_path / "shop_" / "cart.py").write_text("import shop_.tax\n", encoding="utf-8")
+    (tmp_path / "shop_" / "tax.py").touch()
+    monkeypatch.setattr(sys, "path", [str(tmp_path), *sys.path])
+    second: Actor = ("test", "test_b.py")
+
+    with heard(tmp_path) as uses:
+        __import__("shop_.cart")
+        uses.test = second[1]
+        importlib.import_module("shop_.cart")
+        (tmp_path / "shop_" / "tax.py").read_text(encoding="utf-8")
+    for name in ("shop_", "shop_.cart", "shop_.tax"):
+        monkeypatch.delitem(sys.modules, name)
+
+    assert by_path(uses) == {
+        "shop_/__init__.py": {"loaded": {TEST, second}},
+        "shop_/cart.py": {"loaded": {TEST, second}},
+        "shop_/tax.py": {"loaded": {TEST, ("file", "shop_/cart.py")}, "opened": {second}},
+    }
+
+
+def test_a_module_loaded_before_is_credited_to_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A module that was loaded before the uses are heard is credited to the run.
+
+    Scenario: a module of the folder is among those that Python holds as the
+    uses begin to be heard, and nothing is used after.
+
+    Expected behavior:
+    - the run loaded the module.
+    """
+    (tmp_path / "early_.py").touch()
+    monkeypatch.setitem(sys.modules, "early_", load(tmp_path / "early_.py"))
+
+    with heard(tmp_path) as uses:
+        pass
+
+    assert by_path(uses) == {"early_.py": {"loaded": {RUN}}}
+
+
+def test_a_data_file_that_a_loader_reads_is_opened(tmp_path: Path) -> None:
+    """A file that is read through the import system is opened, though no import asked for it.
+
+    Scenario: under a test, the loader of a module gives the bytes of a data
+    file beside it, as `pkgutil.get_data` and `importlib.resources` ask it to.
+
+    Expected behavior:
+    - the test opened the data file.
+    """
+    (tmp_path / "shop_.py").touch()
+    (tmp_path / "data.bin").write_bytes(b"x")
+    loader = SourceFileLoader("shop_", str(tmp_path / "shop_.py"))
+
+    with heard(tmp_path) as uses:
+        assert loader.get_data(str(tmp_path / "data.bin")) == b"x"
+
+    assert by_path(uses)["data.bin"] == {"opened": {TEST}}
+
+
+def test_a_use_is_credited_to_each_file_whose_code_is_running(tmp_path: Path) -> None:
+    """A use is credited to the test in hand, and to each file beneath the top on the stack.
+
+    Scenario: a module of the folder calls another, which opens a file; they
+    are called under a test, with no test in hand, and as a fixture that
+    outlives the test is made; and then a file is opened by no code of the
+    folder, each of the three ways.
+
+    Expected behavior:
+    - under a test, the test and both modules opened the file;
+    - with no test in hand, both modules and the run;
+    - as the fixture is made, the test and both modules;
+    - by no code of the folder: the test; the run; the test and the run.
+    """
+    inner = "def read(path):\n    open(path).close()\n"
+    (tmp_path / "inner.py").write_text(inner, encoding="utf-8")
+    (tmp_path / "outer.py").write_text("def call(f, *a):\n    f(*a)\n", encoding="utf-8")
+    read = load(tmp_path / "inner.py").read
+    call = load(tmp_path / "outer.py").call
+    modules: set[Actor] = {("file", "inner.py"), ("file", "outer.py")}
+    for name in ("a", "b", "c", "d", "e", "f"):
+        (tmp_path / name).touch()
+
+    with heard(tmp_path) as uses:
+        for test, shared, through, alone in (
+            (TEST[1], False, "a", "d"),
+            (None, False, "b", "e"),
+            (TEST[1], True, "c", "f"),
+        ):
+            uses.test, uses.shared = test, shared
+            call(read, tmp_path / through)
+            (tmp_path / alone).open().close()
+
+    opened = uses.made["opened"]
+    assert [opened[name] for name in "abc"] == [modules | {TEST}, modules | {RUN}, modules | {TEST}]
+    assert [opened[name] for name in "def"] == [{TEST}, {RUN}, {TEST, RUN}]
+
+
+def test_what_a_module_uses_as_it_is_loaded_is_its_own(tmp_path: Path) -> None:
+    """With no test in hand, what a module uses as it is loaded is its own, and not the run's.
+
+    Scenario: with no test in hand, a module that opens a file is run.
+
+    Expected behavior:
+    - the module opened the file, and the run did not.
+    """
+    (tmp_path / "conftest_.py").write_text(
+        "open(__file__.replace('.py', '.txt')).close()\n", encoding="utf-8"
+    )
+    (tmp_path / "conftest_.txt").touch()
+
+    with heard(tmp_path, test=None) as uses:
+        load(tmp_path / "conftest_.py")
+
+    assert uses.made["opened"] == {"conftest_.txt": {("file", "conftest_.py")}}
+    assert uses.made["loaded"]["conftest_.py"] == {RUN}
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        lambda: subprocess.run([sys.executable, "-c", ""], check=True),
+        # Python starts this one by an event of its own, so it is heard here.
+        lambda: os.system("true"),  # noqa: S605, S607  # pyright: ignore[reportDeprecated]
+        lambda: os.waitpid(os.posix_spawn("/usr/bin/true", ["true"], {}), 0),
+        lambda: os.waitpid(os.fork() or os._exit(0), 0),
+    ],
+    ids=["subprocess", "os.system", "os.posix_spawn", "os.fork"],
+)
+def test_who_starts_a_program_is_kept(tmp_path: Path, start: Callable[[], object]) -> None:
+    """The test that starts a program, or forks, is kept as one whose uses are not all heard.
+
+    Scenario: under a test, a program is started by each way that Python has.
+
+    Expected behavior:
+    - the test is the one that started a program.
+    """
+    with heard(tmp_path) as uses, warnings.catch_warnings():
+        # A fork of a process that runs several threads is warned of.
+        warnings.simplefilter("ignore", DeprecationWarning)
+        start()
+
+    assert uses.starters == {TEST}
+
+
+def test_a_path_outside_the_folder_or_inside_git_is_no_use(tmp_path: Path) -> None:
+    """A path that no commit of the repository can hold has no use.
+
+    Scenario: under a test, a file outside the folder is opened, one under
+    `.git`, one under `__pycache__`, one whose name begins as the folder's
+    does, and a file by its number.
+
+    Expected behavior:
+    - none has a use.
+    """
+    top = tmp_path / "top"
+    files = [tmp_path / "out", tmp_path / "topmost", top / ".git" / "a", top / "__pycache__" / "a"]
+    for file in files:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.touch()
+
+    with heard(top) as uses:
+        for file in files:
+            file.open().close()
+        with (tmp_path / "out").open() as opened, open(opened.fileno(), closefd=False):
+            pass
+
+    assert by_path(uses) == {}
+
+
+def test_a_path_that_leads_into_the_folder_by_a_link_is_one_beneath_it(tmp_path: Path) -> None:
+    """A path outside the folder that a link leads into it is the path that it leads to.
+
+    Scenario: a link beside the folder leads to it, and under a test a file
+    of the folder is opened, and an absent one looked for, through the link.
+
+    Expected behavior:
+    - the test opened the one and checked the other, each by its path from
+      the folder.
+    """
+    top = tmp_path / "top"
+    top.mkdir()
+    (top / "a").touch()
+    (tmp_path / "link").symlink_to(top, target_is_directory=True)
+
+    with heard(top) as uses:
+        (tmp_path / "link" / "a").open().close()
+        assert not (tmp_path / "link" / "b").exists()
+
+    assert by_path(uses) == {"a": {"opened": {TEST}}, "b": {"checked": {TEST}}}
+
+
+def test_once_stopped_each_function_is_python_s_own(tmp_path: Path) -> None:
+    """Once it is stopped, nothing is heard, and each function that was wrapped is as it was.
+
+    Scenario: the uses are heard and stopped, and a file is then opened.
+
+    Expected behavior:
+    - `__import__`, `import_module`, `stat`, `lstat` and `access` are the
+      functions that they were before;
+    - the file has no use.
+    """
+
+    def functions() -> list[object]:
+        return [__import__, importlib.import_module, os.stat, os.lstat, os.access]
+
+    before = functions()
+    with heard(tmp_path) as uses:
+        assert functions() != before
+    (tmp_path / "a").touch()
+    (tmp_path / "a").open().close()
+
+    assert functions() == before
+    assert by_path(uses) == {}
+
+
+def test_a_fault_is_kept_and_does_not_reach_the_code_that_is_heard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fault of the recorder is kept, and the code that it hears goes on.
+
+    Scenario: crediting a use is made to raise, and under a test a file that
+    is there is opened and asked for.
+
+    Expected behavior:
+    - both give what they give unheard;
+    - the fault is kept.
+    """
+
+    def credit(*_: object) -> None:
+        message = "broken"
+        raise RuntimeError(message)
+
+    monkeypatch.setattr(Uses, "credit", credit)
+    (tmp_path / "a").write_text("x", encoding="utf-8")
+    uses = Uses(str(tmp_path.resolve()))
+    uses.start()
+    read, there = (tmp_path / "a").read_text(encoding="utf-8"), (tmp_path / "a").exists()
+    uses.stop()
+
+    assert (read, there) == ("x", True)
+    assert uses.fault == "RuntimeError('broken')"
+
+
+def test_what_the_code_that_is_heard_holds_is_freed_as_before(tmp_path: Path) -> None:
+    """What a function holds is freed as it returns, though a use that it made was heard.
+
+    Scenario: with the collector of garbage off, a function that holds an
+    object opens a file, asks for another and imports a module.
+
+    Expected behavior:
+    - once the function has returned, the object is gone.
+    """
+    (tmp_path / "a").touch()
+
+    def use() -> weakref.ref[set[str]]:
+        held = {"held"}
+        (tmp_path / "a").open().close()
+        (tmp_path / "b").exists()
+        importlib.import_module("json")
+        return weakref.ref(held)
+
+    gc.disable()
+    try:
+        with heard(tmp_path):
+            assert use()() is None
+    finally:
+        gc.enable()
+
+
+def test_a_warning_names_the_line_that_it_named_before(tmp_path: Path) -> None:
+    """A warning that a module gives of its importer still names the importer's line.
+
+    Scenario: a module warns at the stack level `2` as it is loaded, and a
+    second module imports it, while uses are heard.
+
+    Expected behavior:
+    - the warning names the second module's file and its line.
+    """
+    old = "import warnings\nwarnings.warn('old', DeprecationWarning, stacklevel=2)\n"
+    (tmp_path / "old_.py").write_text(old, encoding="utf-8")
+    (tmp_path / "new_.py").write_text("\nimport old_\n", encoding="utf-8")
+    with pytest.MonkeyPatch.context() as patch, heard(tmp_path):
+        patch.setattr(sys, "path", [str(tmp_path), *sys.path])
+        with pytest.warns(DeprecationWarning, match="old") as caught:
+            load(tmp_path / "new_.py")
+        del sys.modules["old_"]
+
+    assert [(Path(w.filename).name, w.lineno) for w in caught] == [("new_.py", 2)]
