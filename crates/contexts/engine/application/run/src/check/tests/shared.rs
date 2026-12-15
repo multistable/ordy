@@ -18,7 +18,12 @@ const BASE: [(&str, &str); 3] = [
 
 /// A finding as these tests read it: its fingerprint's two names, its
 /// span, how many hops its chain holds and its cause.
-type Said<'f> = ([&'f str; 2], (&'f str, Option<u32>), usize, Option<&'f [usize]>);
+type Said<'f> = (
+    [&'f str; 2],
+    (&'f str, Option<u32>),
+    usize,
+    Option<&'f [usize]>,
+);
 
 /// Returns each finding of `findings` as [`Said`] reads it.
 fn said(findings: &[Finding]) -> Vec<Said<'_>> {
