@@ -302,8 +302,11 @@ fn unmembered(head: &Graph<'_, Head>, made: &Resolved) -> Vec<Misdeclared> {
     let mut found = Vec::new();
     for given in &made.given {
         let instances = given.rules.iter().filter_map(|id| {
-            let rule = made.rules.iter().find(|rule| rule.rule.id == *id)?;
-            Some(rules::declared(&rule.rule, head))
+            let at = made
+                .rules
+                .binary_search_by(|rule| rule.rule.id.as_str().cmp(id))
+                .ok()?;
+            Some(rules::declared(&made.rules.get(at)?.rule, head))
         });
         let unmatched: Result<Vec<_>, _> = instances.collect();
         let Ok(unmatched) = unmatched else {

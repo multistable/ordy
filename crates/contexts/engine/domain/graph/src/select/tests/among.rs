@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The files that a path atom looks at: the run of ids that its text begins, found by binary search, and never every file of the graph (1.2 and 1.8 to 1.12 of `docs/spec/selector.md`).
+//! The files that a path atom looks at: the run of ids that its text begins, found by binary search, and never every file of the graph; and, through a graph's atoms, once for every selector that asks it (1.2 and 1.8 to 1.12 of `docs/spec/selector.md`).
 
 use crate::select::among::{LOOKED, named};
 use crate::select::path::names;
-use crate::{Builder, Graph, Head, Kind, Snapshot};
+use crate::{
+    Atoms, Builder, Certainty, Followed, Graph, Head, Kind, Point, Selector, Signs, Snapshot,
+};
 
 /// How many folders the graph has, and how many files each holds.
 const FOLDERS: usize = 32;
@@ -71,6 +73,52 @@ fn a_path_atom_looks_at_its_run_of_files_and_not_at_the_graph() {
     assert!(none_looked <= search, "{none_looked}");
     assert_eq!(itself, ["f07/m03.py"]);
     assert!(itself_looked <= 1 + search, "{itself_looked}");
+}
+
+/// A glob that many selectors share, asked through the atoms of their graph, looks at its run of files once, and each selector names what it names alone.
+///
+/// Scenario: on the graph of 1,024 files in 32 folders of 32, each of the 32 selectors `//f*/m03.py except //fNN`, one for each folder, as a glob of `reads` that each of many units reads alike less the unit, is asked through one graph's atoms, and alone.
+///
+/// Expected behavior:
+/// - each names the 31 files `m03.py` of the other folders, through the atoms and alone;
+/// - through the atoms the 32 look at the glob's 1,024 files once, and at a folder's binary searches each: 2,200 paths at most, where alone they look at 32 times the 1,024.
+#[test]
+fn a_glob_that_many_selectors_share_looks_at_its_files_once_through_their_atoms() {
+    let snapshot = snapshot();
+    let graph: Graph<'_, Head> = Graph::of(&snapshot);
+    let every = Followed::up_to(Point::Mentioned);
+    let signs = Signs {
+        positive: Certainty::Possible,
+        negative: Certainty::Certain,
+        followed: &every,
+    };
+    let selectors: Vec<Selector> = (0..FOLDERS)
+        .map(|folder| Selector::read(&format!("//f*/m03.py except //f{folder:02}"), "").unwrap())
+        .collect();
+    let atoms = Atoms::of(&graph);
+    let asked = |through: bool| {
+        LOOKED.with(|looked| looked.set(0));
+        let sets: Vec<usize> = selectors
+            .iter()
+            .map(|selector| {
+                let set = if through {
+                    atoms.set(selector, signs, None)
+                } else {
+                    selector.set(&graph, signs, None)
+                };
+                set.unwrap().files(&graph).count()
+            })
+            .collect();
+        (sets, LOOKED.with(std::cell::Cell::get))
+    };
+
+    let (kept, kept_looked) = asked(true);
+    let (alone, alone_looked) = asked(false);
+
+    assert_eq!(kept, vec![31; FOLDERS]);
+    assert_eq!(alone, kept);
+    assert!(kept_looked <= 2200, "{kept_looked}");
+    assert!(alone_looked >= 32 * 1024, "{alone_looked}");
 }
 
 /// The paths of the files of the graph that [`named`] is compared on: a file at a folder's own path among them.

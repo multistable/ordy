@@ -38,7 +38,7 @@ cargo xtask verify  # judges a change: exit 0 clean, 1 findings, 2 a tool failed
 ## Pointers
 
 - [The tool's contract](tools/xtask/AGENTS.md)
-- [What the project is, and how to run `verify`](README.md)
+- [What ordy is](README.md), [how to run `verify`](CONTRIBUTING.md)
 - [What a review reports](REVIEW.md)
 - [How to send a change](CONTRIBUTING.md)
 - [The skills, one for each kind of work](.agents/skills/)

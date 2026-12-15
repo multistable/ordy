@@ -183,11 +183,11 @@ impl Selector {
         Self(Node::Call(Call::Files, Box::new(self.0)))
     }
 
-    /// Returns the selector of what the files of this one import, as
-    /// `imports(…)` writes it with no point.
+    /// Returns the selector of the files that import a file or a package
+    /// of this one, as `importers(…)` writes it with no point.
     #[must_use]
-    pub fn imports(self) -> Self {
-        Self(Node::Call(Call::Imports(None), Box::new(self.0)))
+    pub fn importers(self) -> Self {
+        Self(Node::Call(Call::Importers(None), Box::new(self.0)))
     }
 
     /// Returns the selector of what this one names and `other` does not, as

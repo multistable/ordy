@@ -12,7 +12,7 @@ use crate::verdict::{Found, Judgment, judgment};
 /// more than the unit graph saves: 128 MiB of bits. Below it, a closure on
 /// files judges every rule in a few milliseconds, and the unit graph costs
 /// more to make than it can settle (6.1 of `docs/spec/rules.md`).
-const UNIT_GRAPH_PAYS: usize = 1 << 24;
+pub(super) const UNIT_GRAPH_PAYS: usize = 1 << 24;
 
 /// Returns the judgment of each rule of `rules` on `graph`, in their order,
 /// or [`Unbound`] for a rule whose subject names `self` or `siblings(self)`.
@@ -82,16 +82,7 @@ pub(super) fn judged<R: Role>(
         .iter()
         .map(|found| found.as_ref().is_ok_and(|found| !found.is_empty()))
         .collect();
-    // The two readings are of one graph where no edge between files and no
-    // missing import is possible (2.68 of `docs/spec/graph.md`).
-    let one_graph = !graph.files().any(|file| {
-        let possible = |certainty: Certainty| certainty == Certainty::Possible;
-        graph.edges_from(file).any(|edge| possible(edge.certainty))
-            || graph
-                .writing_from(file)
-                .any(|import| possible(import.certainty))
-    });
-    let mut lenient = if one_graph {
+    let mut lenient = if one_graph(graph) {
         strict
             .iter()
             .map(|found| {
@@ -114,4 +105,17 @@ pub(super) fn judged<R: Role>(
         .zip(lenient.drain(..))
         .map(|(strict, lenient)| Ok(judgment(strict?, lenient.unwrap_or_default())))
         .collect()
+}
+
+/// Returns whether the two readings of `graph` are of one graph: where no
+/// edge between files and no missing import is possible (2.68 of
+/// `docs/spec/graph.md`).
+pub(super) fn one_graph<R: Role>(graph: &Graph<'_, R>) -> bool {
+    !graph.files().any(|file| {
+        let possible = |certainty: Certainty| certainty == Certainty::Possible;
+        graph.edges_from(file).any(|edge| possible(edge.certainty))
+            || graph
+                .writing_from(file)
+                .any(|import| possible(import.certainty))
+    })
 }

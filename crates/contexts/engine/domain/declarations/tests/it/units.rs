@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A `[[units]]` read, and resolved on a head's paths: its units and their names, the module units, the layers, the structural rules and the findings of the declarations (section 13 of `docs/spec/rules.md`, section 3 of `docs/spec/documents.md`).
+//! A `[[units]]` read, and resolved on a head's paths: its units and their names, the module units, the layers, the structural rules and the findings of the declarations, and what the grants of many units cost to weigh (section 13 of `docs/spec/rules.md`, section 3 of `docs/spec/documents.md`).
 
 use ordy_declarations::{Entry, Found, Of, Says, Table, Value, read, resolve};
 use rules::Form;
 
 mod named;
 mod published;
+mod weighed;
 
 /// Returns the text `text` as a value.
 fn text(text: &str) -> Value {

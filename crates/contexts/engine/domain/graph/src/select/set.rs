@@ -205,7 +205,10 @@ impl<R: Role> Set<R> {
             (one @ Sort::Files(..), other @ (Sort::Files(..) | Sort::Units(_)))
             | (one @ Sort::Units(_), other @ Sort::Files(..)) => {
                 let (one, other) = (Self(one), Self(other));
-                let (names, more) = (one.clone().into_missing(), other.clone().into_missing());
+                // The missing names alone are copied, and never the rows
+                // that the join reads in place.
+                let names = |set: &Self| -> Names { set.missing().map(Box::from).collect() };
+                let (names, more) = (names(&one), names(&other));
                 let (files, externals) = one.into_nodes(graph);
                 let (others, beyond) = other.into_nodes(graph);
                 Sort::Files(
