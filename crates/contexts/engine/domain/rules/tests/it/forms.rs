@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The forbids that one form gives many members, as a template gives each of its units a rule of its own, judged together: each counted and built as the whole comparison lists it, and what they cost, one closure of their view, split at the set that they avoid, for all of them, a pattern that their sets share matched once, and a chain built only where a breach is named (1.32 and 7.14 of `docs/spec/rules.md`, 4.6 of `docs/spec/check.md`).
+//! The forbids that one form gives many members, as a template gives each of its units a rule of its own, judged together: each counted and built as the whole comparison lists it, and what they cost, one closure of their view, split at the set that they avoid where one of them may be broken, for all of them, a pattern that their sets share matched once, and a chain built only where a breach is named (1.32 and 7.14 of `docs/spec/rules.md`, 4.6 of `docs/spec/check.md`).
 
 use std::ops::Range;
 
@@ -129,8 +129,9 @@ const UNITS: usize = 3_000;
 /// How many files `t/` holds in [`fanned`].
 const TARGETS: usize = 20;
 
-/// Returns a graph of `hub.py`, `helper.py`, the [`TARGETS`] files of
-/// `t/`, each of which `hub.py` loads at import, and [`UNITS`] units,
+/// Returns a graph of `hub.py`, `helper.py`, `lone.py`, which loads
+/// nothing and which nothing loads, the [`TARGETS`] files of `t/`, each of
+/// which `hub.py` loads at import, and [`UNITS`] units,
 /// `u0000` on, each of one file that loads `hub.py` and `helper.py`, which
 /// loads `hub.py` too.
 fn fanned() -> Result<Snapshot, Box<dyn std::error::Error>> {
@@ -148,6 +149,7 @@ fn fanned() -> Result<Snapshot, Box<dyn std::error::Error>> {
     };
     builder.file("hub.py", Kind::Source);
     builder.file("helper.py", Kind::Source);
+    builder.file("lone.py", Kind::Source);
     edge(&mut builder, "helper.py", "hub.py");
     for at in 0..TARGETS {
         let target = format!("t/t{at:03}.py");
@@ -166,7 +168,9 @@ fn fanned() -> Result<Snapshot, Box<dyn std::error::Error>> {
 
 /// Returns the forbid `<unit>/<id>` of the file of each of the [`UNITS`]
 /// units to `to`, avoiding `avoiding` where it is given, following the
-/// edges at import, judged file by file, as a template gives each unit.
+/// edges at import, judged file by file, as a template gives each unit:
+/// `{unit}` in `to` stands for the unit's name, and `{next}` in `avoiding`
+/// for the next unit's.
 fn given(
     id: &str,
     to: &str,
@@ -184,7 +188,11 @@ fn given(
                     },
                     to: read(&to.replace("{unit}", &format!("u{at:04}")))?,
                     forbids,
-                    avoiding: avoiding.map(read).transpose()?,
+                    avoiding: avoiding
+                        .map(|text| {
+                            read(&text.replace("{next}", &format!("u{:04}", (at + 1) % UNITS)))
+                        })
+                        .transpose()?,
                     granted: Vec::new(),
                 },
                 followed: Followed::up_to(Point::AtImport),
@@ -250,6 +258,38 @@ fn the_forbids_of_one_form_are_counted_from_one_closure_and_only_their_named_bre
         }
     );
     assert_eq!(hops, [("u0000.py", "hub.py"), ("hub.py", "t/t000.py")]);
+    Ok(())
+}
+
+/// The forbids that avoid sets of their own and whose members reach nothing of their second sets are kept from one closure of their view, and split it at none of their sets.
+///
+/// Scenario: the graph of the test above, with `lone.py`, which nothing loads. Each of the 3,000 units has a forbid to `lone.py` that avoids the next unit's file, 3,000 sets to avoid, judged with the head as its own base. A check that split the view at each set would take a closure of it for each forbid on each graph, which the test's four seconds do not allow.
+///
+/// Expected behavior:
+/// - each rule is kept, with no breach new, owed or paid.
+#[test]
+fn the_forbids_that_reach_nothing_split_their_view_at_none_of_their_sets()
+-> Result<(), Box<dyn std::error::Error>> {
+    let snapshot = fanned()?;
+    let head: Graph<'_, Head> = Graph::of(&snapshot);
+    let aligned = [Alignment::of(Graph::of(&snapshot), head)];
+    let reaching = ordy_rules::Forbids::Reaching;
+    let rules = given("no-lone", "//lone.py", (reaching, Some("//{next}.py")))?;
+
+    let changes = Changes::of(&head, &aligned, &rules);
+
+    for at in 0..UNITS {
+        let standing = changes.standing(at).ok_or("the rule is judged")?;
+        let counted = (
+            standing.new.total(),
+            standing.owed.total(),
+            standing.paid.total(),
+        );
+        assert_eq!(
+            (standing.verdict, counted),
+            (ordy_rules::Verdict::Kept, (0, 0, 0))
+        );
+    }
     Ok(())
 }
 

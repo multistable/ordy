@@ -11,7 +11,8 @@
 //! `chained.rs` finds the chain from one member to each of many;
 //! `counted.rs` judges a rule set as a check counts it, the breaches of
 //! its forbids on reaching from one closure of each view on the nodes of
-//! their second sets, each chain found only where it is asked for;
+//! their second sets, which `columns.rs` reads, each chain found only
+//! where it is asked for;
 //! `units.rs` asks the
 //! unit graph where its cost bound says that it pays; `reading.rs` holds
 //! the two readings, and `whole.rs` judges a rule set with them.
@@ -19,6 +20,7 @@
 mod alone;
 mod asked;
 mod chained;
+mod columns;
 mod counted;
 mod cycles;
 mod naming;

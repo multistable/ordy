@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A rule set judged as a check counts it: each breach by its identity and its certainty, those of a forbid on reaching read from one closure of each view, split at the set to avoid, whose columns are the nodes of the second sets that its forbids ask, so that the forbids that a template gives each of many units share it; and a breach's chain found only where it is asked for (1.5, 1.32 and 7.14 of `docs/spec/rules.md`, 4.6 of `docs/spec/check.md`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use graph::{Certainty, Cut, Followed, Graph, Node, Point, Role, Set, Unbound, View};
+use graph::{Certainty, Followed, Graph, Node, Role, Set, Unbound, View};
 
 use super::Reading;
 use super::asked::{Asked, Held};
-use super::plan::{self, Ask, Target};
+use super::columns::{Shared, counted, nodes, sifted};
+use super::plan::{self, Ask};
 use super::whole::{UNIT_GRAPH_PAYS, one_graph};
-use crate::breach::{Forbidden, Identity, Proof};
+use crate::breach::{Identity, Proof};
 use crate::rule::{Forbids, Form, Rule};
 use crate::verdict::{Found, Verdict};
 
@@ -153,8 +154,9 @@ impl<'a, R: Role> Tally<'a, R> {
 /// set to avoid where it has one, whose columns are the nodes of the second
 /// sets of every such forbid that follows that view and avoids that set, so
 /// that a form that many units share costs one closure and not one for each
-/// unit; its breaches' chains are found only where [`Tally::proof`] asks
-/// for one. Every other rule is judged as `judge_all` judges it, and so is
+/// unit, a set to avoid split only where one closure of the view without it
+/// shows a forbid that avoids it reaching its second set; its breaches'
+/// chains are found only where [`Tally::proof`] asks for one. Every other rule is judged as `judge_all` judges it, and so is
 /// a group of forbids whose closure would take more than `UNIT_GRAPH_PAYS`
 /// words, each breach with its proof.
 pub(crate) fn tallied<'a, R: Role>(
@@ -207,10 +209,6 @@ impl<R: Role> Proved<R> {
     }
 }
 
-/// What a group of forbids on reaching shares: its universe's number, its
-/// point, its labels, and the number of the set that it avoids.
-type Shared = (usize, Point, Vec<String>, Option<usize>);
-
 /// Returns what `reading` finds of each rule of `rules` that `which`
 /// names, in their order: nothing of a rule that it does not name.
 fn read<'a, R: Role>(
@@ -242,6 +240,11 @@ fn read<'a, R: Role>(
             Err(unbound) => put(&mut found, at, Err(unbound)),
         }
     }
+    let pays = match reading {
+        Reading::Strict => UNIT_GRAPH_PAYS,
+        Reading::Lenient => usize::MAX,
+    };
+    let groups = sifted(asked, groups, (reading, pays));
     let files = asked.graph().files().len();
     for ((universe, point, labels, avoided), asks) in groups {
         let named: Vec<&str> = labels.iter().map(String::as_str).collect();
@@ -260,19 +263,21 @@ fn read<'a, R: Role>(
             }
             continue;
         }
-        let chained = Chained {
-            view,
-            members: Rc::from(Vec::new()),
-            avoided,
-        };
-        for (at, one) in counted(asked, rules, &chained, (asks, &nodes)) {
-            put(&mut found, at, Ok(one));
+        for (at, (breaches, members)) in counted(asked, rules, (&view, &avoided), (asks, &nodes)) {
+            let found_by = breaches.into_iter();
+            let read = Read {
+                found: found_by
+                    .map(|(identity, (member, node))| (identity, Proved::Unbuilt { member, node }))
+                    .collect(),
+                chained: Some(Chained {
+                    view: view.clone(),
+                    members,
+                    avoided: avoided.clone(),
+                }),
+            };
+            put(&mut found, at, Ok(read));
         }
     }
-    let pays = match reading {
-        Reading::Strict => UNIT_GRAPH_PAYS,
-        Reading::Lenient => usize::MAX,
-    };
     let judged = plan::found(asked, rules, reading, (&listed, &[]), pays);
     for (at, one) in judged.into_iter().enumerate() {
         if listed.get(at).copied().unwrap_or(false) {
@@ -319,127 +324,6 @@ fn grouped<R: Role>(
     let labels = rule.followed.labels().map(str::to_owned).collect();
     let shared = (ask.universe, rule.followed.point(), labels, avoided);
     Ok((shared, ask))
-}
-
-/// Returns the nodes of the second sets that `asks` ask, each once, in
-/// their order: a file before an external package, each by its id.
-fn nodes<R: Role>(asked: &Asked<'_, R>, asks: &[Ask<R>]) -> Vec<Node<R>> {
-    let graph = asked.graph();
-    let mut nodes: BTreeSet<Node<R>> = BTreeSet::new();
-    let mut add = |set: &Set<R>| {
-        nodes.extend(set.files(graph).map(Node::File));
-        nodes.extend(set.externals().map(Node::External));
-    };
-    for ask in asks {
-        match &ask.target {
-            Target::Static(at) => asked.get(*at).into_iter().for_each(&mut add),
-            Target::PerMember(sets) => sets.iter().for_each(&mut add),
-            Target::Members => {}
-        }
-    }
-    nodes.into_iter().collect()
-}
-
-/// Returns the breaches of each forbid of `asks`, which follow the view of
-/// `chained` and avoid its set, by its place in `rules`: each member and
-/// node of its second set that a file of the member reaches by a route
-/// that takes no step in the set, read from one closure of the view split
-/// at the set, a column for each of `nodes`. Each file of the set stands
-/// as two there (1.32): the file of the split view, which ends routes and
-/// follows no edge out; and, where it is a member's, one that starts them,
-/// read from what its own edges reach.
-fn counted<'a, R: Role>(
-    asked: &Asked<'a, R>,
-    rules: &[Rule],
-    chained: &Chained<'a, R>,
-    (asks, nodes): (Vec<Ask<R>>, &[Node<R>]),
-) -> Vec<(usize, Read<'a, R>)> {
-    let graph = asked.graph();
-    let (view, avoided) = (&chained.view, &chained.avoided);
-    let split = split(view, avoided);
-    let closure = split.closure_on(nodes);
-    let column = |node: Node<R>| nodes.binary_search(&node).ok();
-    let mut found = Vec::new();
-    for ask in asks {
-        let Some(rule) = rules.get(ask.rule) else {
-            continue;
-        };
-        let mut breaches: BTreeMap<Identity, Proved<R>> = BTreeMap::new();
-        for (member, held) in ask.members.iter().enumerate() {
-            let to = match &ask.target {
-                Target::Static(at) => asked.get(*at),
-                Target::PerMember(sets) => sets.get(member),
-                Target::Members => None,
-            };
-            let Some(to) = to else {
-                continue;
-            };
-            let mut reached: BTreeSet<usize> = BTreeSet::new();
-            for file in &held.files {
-                reached.extend(closure.reached(*file));
-                if avoided.holds_file(graph, *file) {
-                    for edge in view.edges_from(*file) {
-                        reached.extend(closure.reached(edge.to));
-                    }
-                    let out = view.externals_from(*file);
-                    reached.extend(out.filter_map(|edge| column(Node::External(edge.package))));
-                }
-            }
-            for node in reached.into_iter().filter_map(|at| nodes.get(at).copied()) {
-                let Some(forbidden) = forbidden(graph, to, node) else {
-                    continue;
-                };
-                let identity = Identity::Forbid {
-                    rule: rule.id.clone(),
-                    member: held.member.clone(),
-                    reached: forbidden,
-                };
-                breaches.insert(identity, Proved::Unbuilt { member, node });
-            }
-        }
-        let read = Read {
-            found: breaches,
-            chained: Some(Chained {
-                members: Rc::clone(&ask.members),
-                ..chained.clone()
-            }),
-        };
-        found.push((ask.rule, read));
-    }
-    found
-}
-
-/// Returns `view` split at `avoided`, as [`counted`] reads it: with no
-/// edge out of a file of the set, into a file or an external package.
-fn split<'a, R: Role>(view: &View<'a, R>, avoided: &Set<R>) -> View<'a, R> {
-    let graph = view.graph();
-    let mut out = Vec::new();
-    for file in avoided.files(&graph) {
-        out.extend(
-            view.edges_from(file)
-                .map(|edge| (file, Node::File(edge.to))),
-        );
-        let packages = view.externals_from(file);
-        out.extend(packages.map(|edge| (file, Node::External(edge.package))));
-    }
-    if out.is_empty() {
-        return view.clone();
-    }
-    view.clone().without(&Cut::of(out))
-}
-
-/// Returns what of the second set `to` the node `node` is, where it is one
-/// of its files or its external packages.
-fn forbidden<R: Role>(graph: &Graph<'_, R>, to: &Set<R>, node: Node<R>) -> Option<Forbidden> {
-    match node {
-        Node::File(file) if to.holds_file(graph, file) => {
-            Some(Forbidden::File(graph.path(file)?.to_owned()))
-        }
-        Node::External(package) if to.externals().any(|held| held == package) => {
-            Some(Forbidden::Package(graph.external_name(package)?.to_owned()))
-        }
-        Node::File(_) | Node::External(_) => None,
-    }
 }
 
 /// Marks `at` of `listed`.
