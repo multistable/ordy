@@ -118,6 +118,18 @@ fn beside(drawn: &Drawn, moves: &model::rules::Moves) -> Result<Drawn, String> {
         .map_err(|malformed| format!("{malformed:?}"))
 }
 
+/// Which graphs of the base a case draws.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Second {
+    /// One graph, or two of the kinds that [`holds_over`] draws.
+    Drawn,
+    /// Two always: the first, and one changed from it with the files that
+    /// the head moves, the first and some others, at their new paths, so
+    /// that the two name a member apart and may hold one pair at two
+    /// certainties.
+    ChangedApart,
+}
+
 /// How often a drawn acyclic rule avoids a set.
 #[derive(Clone, Copy)]
 enum Avoids {
@@ -175,25 +187,35 @@ fn acyclic(random: &mut Random, graph: &Drawn, avoids: Avoids) -> model::rules::
 }
 
 /// Returns the outcome of the property that what is counted and built of an acyclic rule of many units, or with a set to avoid, is what the whole comparison lists, over `seeds`, its rule avoiding a set as `avoids` says, as [`what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists`] states.
-fn holds_over(seeds: Range<u64>, avoids: Avoids) -> Outcome {
+fn holds_over(seeds: Range<u64>, avoids: Avoids, second: Second) -> Outcome {
     check(seeds, |random: &mut Random| {
         let drawn = tangled(random).map_err(|malformed| format!("{malformed:?}"))?;
         let base = in_units(random, &drawn)?;
         let mut bases = vec![base.clone()];
-        if random.one_in(3) {
+        let apart = second == Second::ChangedApart;
+        if !apart && random.one_in(3) {
             bases.push(laws::changed(random, &base));
         }
         let head = laws::changed(random, &base);
         let drawn_rule = acyclic(random, &head, avoids);
-        let (head, moves) = if random.one_in(2) {
+        let (head, moves) = if apart || random.one_in(2) {
             laws::moved(random, &head)
         } else {
             (head, model::rules::Moves::default())
         };
-        if bases.len() == 1 && moves.each().next().is_some() && random.one_in(2) {
-            let second = match random.below(3) {
+        if bases.len() == 1 && moves.each().next().is_some() && (apart || random.one_in(2)) {
+            let kind = if apart { 2 } else { random.below(4) };
+            let second = match kind {
                 0 => renamed(&base, &moves)?,
                 1 => beside(&base, &moves)?,
+                2 => {
+                    let mut each = moves.each();
+                    let first = each.next();
+                    let rest = each.filter(|_| random.one_in(2));
+                    let some: Vec<(&str, &str)> = first.into_iter().chain(rest).collect();
+                    let changed = laws::changed(random, &base);
+                    renamed(&changed, &model::rules::Moves::of(&some))?
+                }
                 _ => base.clone(),
             };
             bases.push(second);
@@ -244,14 +266,14 @@ fn holds_over(seeds: Range<u64>, avoids: Avoids) -> Outcome {
 
 /// Each pair of an acyclic rule at the grain of units, counted new, owed or paid by the sets of the members that each member reaches and is reached by, is the one that the whole comparison lists, and each built is the one that it builds, with its proof and its cause.
 ///
-/// Scenario: over the seeds 0 to 149, and in the test below over the next 150, a base of `tangled`, of twelve to thirty files with one or two rings and many more edges, whose files three to ten units hold, but one in six, and once in two a unit inside each, of every other of its files, so that members nest; once in three a second graph of the base, changed from the first; a head changed from the first, its files moved once in two; and, where it is moved and the base has no second graph, once in two a second graph, each as likely: the first with the moved files at their new paths, so that two graphs of the base name one pair of the head's keys by two identities; the first with a file beside at each move's new path, so that two pairs of keys name one identity; or the first again, so that the two name each pair alike. The rules are an acyclic rule, at the grain of units twice in three, over the units or files that hold a source file or some files, avoiding a few files, their reach or their dependents, once in three at the grain of units and always at the grain of files, and the two default rules.
+/// Scenario: over the seeds 0 to 149, and in the test below over the next 150, a base of `tangled`, of twelve to thirty files with one or two rings and many more edges, whose files three to ten units hold, but one in six, and once in two a unit inside each, of every other of its files, so that members nest; once in three a second graph of the base, changed from the first; a head changed from the first, its files moved once in two; and, where it is moved and the base has no second graph, once in two a second graph, each as likely: the first with the moved files at their new paths, so that two graphs of the base name one pair of the head's keys by two identities; the first with a file beside at each move's new path, so that two pairs of keys name one identity; a graph changed from the first, with some of the moved files at their new paths, so that its pairs may stand at another certainty; or the first again, so that the two name each pair alike. The rules are an acyclic rule, at the grain of units twice in three, over the units or files that hold a source file or some files, avoiding a few files, their reach or their dependents, once in three at the grain of units and always at the grain of files, and the two default rules.
 ///
 /// Expected behavior:
 /// - each rule's standing, its owed breaches and the first two of them, its paid ones and the first of them, and the new ones that stand for the others are those of the whole comparison;
 /// - the property holds on enough cases able to fail, those whose drawn rule has two breaches or more of one standing.
 #[test]
 fn what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists() {
-    let outcome = holds_over(0..150, Avoids::OnceInThree);
+    let outcome = holds_over(0..150, Avoids::OnceInThree, Second::Drawn);
 
     assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
 }
@@ -264,7 +286,7 @@ fn what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_l
 /// - the property holds there, on enough cases able to fail.
 #[test]
 fn what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists_from_150() {
-    let outcome = holds_over(150..300, Avoids::OnceInThree);
+    let outcome = holds_over(150..300, Avoids::OnceInThree, Second::Drawn);
 
     assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
 }
@@ -278,7 +300,21 @@ fn what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_l
 /// - the property holds on enough cases able to fail.
 #[test]
 fn the_pairs_of_a_view_split_at_a_set_to_avoid_are_those_that_avoid_it() {
-    let outcome = holds_over(300..450, Avoids::Always);
+    let outcome = holds_over(300..450, Avoids::Always, Second::Drawn);
+
+    assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
+}
+
+/// Two graphs of the base that name a member apart, the head's move pairing against one of them alone, count each breach that the head pays once, as certain where either pays it as certain, as the whole comparison does.
+///
+/// Scenario: over the seeds 450 to 599, as in [`what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists`], but the head's files are always moved, and the base always has a second graph, changed from the first, with the first moved file and some of the others at their new paths.
+///
+/// Expected behavior:
+/// - each rule's standing, its breaches owed, new and paid, and each built, are those of the whole comparison;
+/// - the property holds on enough cases able to fail.
+#[test]
+fn a_breach_that_two_graphs_name_apart_is_paid_once_at_its_surest() {
+    let outcome = holds_over(450..600, Avoids::OnceInThree, Second::ChangedApart);
 
     assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
 }
