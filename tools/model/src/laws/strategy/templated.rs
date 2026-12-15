@@ -8,8 +8,10 @@ use super::matched::{one, some, table, text, units};
 
 /// Returns a template drawn on the paths of [`paths`]: the keys of a
 /// `[[units]]` but `match`, `name` and `levels`, each as [`units`] draws it
-/// and as often, but `mode` and `possible` half as often; the limits of its structural rules once in three, below 0
-/// once in a while; and none to two rules that it gives, a forbid or an
+/// and as often, but `mode` and `possible` half as often, and the keys of
+/// `levels` of its `when`, `mechanisms`, `why` and `fix` once in twenty;
+/// the limits of its structural rules once in three, below 0 once in a
+/// while; and none to two rules that it gives, a forbid or an
 /// acyclic rule, each written from the unit.
 pub(super) fn template(random: &mut Random) -> Table {
     let mut drawn = units(random);
@@ -19,6 +21,15 @@ pub(super) fn template(random: &mut Random) -> Table {
         !["match", "name", "levels"].contains(&key)
             && (moded || !["mode", "possible"].contains(&key))
     });
+    if !random.one_in(20) {
+        for entry in &mut drawn.entries {
+            if let Value::Table(held) = &mut entry.value
+                && ["when", "mechanisms", "why", "fix"].contains(&entry.key.as_str())
+            {
+                held.entries.retain(|inner| inner.key != "levels");
+            }
+        }
+    }
     if random.one_in(3) {
         let limit = |random: &mut Random| {
             if random.one_in(20) {

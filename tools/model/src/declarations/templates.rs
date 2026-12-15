@@ -22,9 +22,9 @@ pub struct Template {
     pub name: String,
     /// The rules that it gives each unit, in the order of their lines.
     pub given: Vec<Given>,
-    /// The limits of `exceptions`: of `reads`, `publishes`, `layers` and
-    /// `levels`, 0 where it states none.
-    pub limits: [u64; 4],
+    /// The limits of `exceptions`: of `reads`, `publishes` and `layers`, 0
+    /// where it states none.
+    pub limits: [u64; 3],
     /// The line of its name.
     pub line: u32,
 }
@@ -237,11 +237,11 @@ pub(super) fn read(document: &Table, units: Vec<(&Table, Units)>) -> (Vec<Units>
 }
 
 /// Returns the limits of `template`'s `exceptions`.
-fn limits(template: &Table) -> [u64; 4] {
+fn limits(template: &Table) -> [u64; 3] {
     let Some(Value::Table(limits)) = template.entry("exceptions").map(|entry| &entry.value) else {
-        return [0; 4];
+        return [0; 3];
     };
-    ["reads", "publishes", "layers", "levels"].map(|key| match limits.entry(key) {
+    ["reads", "publishes", "layers"].map(|key| match limits.entry(key) {
         Some(entry) => match entry.value {
             Value::Whole(limit) => u64::try_from(limit).unwrap_or(0),
             Value::Text(_)
@@ -281,7 +281,7 @@ fn merged(
         reads: mine.reads.or_else(|| theirs.reads.clone()),
         publishes: mine.publishes.or_else(|| theirs.publishes.clone()),
         layers: mine.layers.or_else(|| theirs.layers.clone()),
-        levels: mine.levels.or_else(|| theirs.levels.clone()),
+        levels: mine.levels,
         exhaustive: mine.exhaustive.or_else(|| theirs.exhaustive.clone()),
     };
     let said = |key: &str| table.entry(key).or_else(|| template.entry(key));
@@ -306,12 +306,12 @@ fn merged(
             units.layers
         },
         when_layers: units.when_layers.or(own.when_layers),
-        when_levels: units.when_levels.or(own.when_levels),
+        when_levels: units.when_levels,
         mechanisms: Each {
             reads: or(mechanisms.reads, &own.mechanisms.reads),
             publishes: or(mechanisms.publishes, &own.mechanisms.publishes),
             layers: or(mechanisms.layers, &own.mechanisms.layers),
-            levels: or(mechanisms.levels, &own.mechanisms.levels),
+            levels: mechanisms.levels,
             exhaustive: Vec::new(),
         },
         reads: [own.reads.clone(), units.reads].concat(),

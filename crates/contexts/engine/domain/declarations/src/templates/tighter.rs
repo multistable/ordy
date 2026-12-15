@@ -85,10 +85,7 @@ pub(super) fn loosened(
     {
         loosens(at.path("possible"), line, "hold".to_owned());
     }
-    let when = [
-        ("layers", units.when_layers, own.when_layers),
-        ("levels", units.when_levels, own.when_levels),
-    ];
+    let when = [("layers", units.when_layers, own.when_layers)];
     for (key, mine, theirs) in when {
         let theirs = theirs.unwrap_or(Point::Loaded);
         if let (Some(mine), Some(line)) = (mine, line_of(at, "when", key))
@@ -148,15 +145,14 @@ fn wider(units: &Units, own: &Units) -> Option<String> {
     })
 }
 
-/// Returns the labels of each kind of structural rule, the unit's beside
-/// the template's, each by its key.
+/// Returns the labels of each kind of structural rule that a template may
+/// say, the unit's beside the template's, each by its key.
 fn labels<'m>(
     mine: &'m Mechanisms,
     theirs: &'m Mechanisms,
-) -> [(&'static str, &'m [&'static str], &'m [&'static str]); 4] {
+) -> [(&'static str, &'m [&'static str], &'m [&'static str]); 3] {
     [
         ("layers", &mine.layers, &theirs.layers),
-        ("levels", &mine.levels, &theirs.levels),
         ("reads", &mine.reads, &theirs.reads),
         ("publishes", &mine.publishes, &theirs.publishes),
     ]

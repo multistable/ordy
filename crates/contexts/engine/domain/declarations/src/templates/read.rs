@@ -38,8 +38,6 @@ pub struct Limits {
     pub publishes: u64,
     /// Of each `<unit>/layers/<layer>`.
     pub layers: u64,
-    /// Of `<unit>/levels`.
-    pub levels: u64,
 }
 
 /// The template that a `[[units]]` applies, and what of the units' keys it
@@ -220,7 +218,6 @@ fn limits(faults: &mut Faults, at: At<'_>) -> Limits {
         reads: limit("reads"),
         publishes: limit("publishes"),
         layers: limit("layers"),
-        levels: limit("levels"),
     }
 }
 
@@ -253,7 +250,7 @@ fn merged(
         reads: mine.reads.or_else(|| theirs.reads.clone()),
         publishes: mine.publishes.or_else(|| theirs.publishes.clone()),
         layers: mine.layers.or_else(|| theirs.layers.clone()),
-        levels: mine.levels.or_else(|| theirs.levels.clone()),
+        levels: mine.levels,
         exhaustive: mine.exhaustive.or_else(|| theirs.exhaustive.clone()),
     };
     let mechanisms = units.mechanisms;
@@ -264,10 +261,10 @@ fn merged(
             units.layers
         },
         when_layers: units.when_layers.or(own.when_layers),
-        when_levels: units.when_levels.or(own.when_levels),
+        when_levels: units.when_levels,
         mechanisms: Mechanisms {
             layers: first(mechanisms.layers, &own.mechanisms.layers),
-            levels: first(mechanisms.levels, &own.mechanisms.levels),
+            levels: mechanisms.levels,
             reads: first(mechanisms.reads, &own.mechanisms.reads),
             publishes: first(mechanisms.publishes, &own.mechanisms.publishes),
         },

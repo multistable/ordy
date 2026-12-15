@@ -79,7 +79,7 @@ const WORDS: [&str; 5] = ["reads", "publishes", "layers", "levels", "exhaustive"
 pub(super) const DEFAULTS: &[&str] = &["ordy/no-cycle-at-import", "ordy/no-missing-import"];
 
 /// Every key of every table.
-pub(super) const KEYS: [Key; 110] = [
+pub(super) const KEYS: [Key; 121] = [
     (TOP, "format_version", false, Holds::Version),
     (TOP, "decline", false, Holds::EachOf(DEFAULTS, true)),
     (TOP, "forbid", false, Holds::Tables),
@@ -182,12 +182,12 @@ pub(super) const KEYS: [Key; 110] = [
     ("units.publishes", "path", true, Holds::Words),
     ("units.publishes", "to", true, Holds::Paths),
     ("template", "layers", false, Holds::Levels),
-    ("template", "when", false, Holds::Table("units.when")),
+    ("template", "when", false, Holds::Table("template.when")),
     (
         "template",
         "mechanisms",
         false,
-        Holds::Table("units.mechanisms"),
+        Holds::Table("template.mechanisms"),
     ),
     ("template", "reads", false, Holds::Paths),
     ("template", "publishes", false, Holds::Published),
@@ -195,8 +195,8 @@ pub(super) const KEYS: [Key; 110] = [
     ("template", "exhaustive", false, Holds::Exhaustive),
     ("template", "mode", false, Holds::OneOf(MODES)),
     ("template", "possible", false, Holds::OneOf(MODES)),
-    ("template", "why", false, Holds::Table("units.why")),
-    ("template", "fix", false, Holds::Table("units.fix")),
+    ("template", "why", false, Holds::Table("template.why")),
+    ("template", "fix", false, Holds::Table("template.fix")),
     (
         "template",
         "exceptions",
@@ -208,7 +208,33 @@ pub(super) const KEYS: [Key; 110] = [
     ("template.exceptions", "reads", false, Holds::Limit),
     ("template.exceptions", "publishes", false, Holds::Limit),
     ("template.exceptions", "layers", false, Holds::Limit),
-    ("template.exceptions", "levels", false, Holds::Limit),
+    ("template.when", "layers", false, Holds::OneOf(POINTS)),
+    (
+        "template.mechanisms",
+        "layers",
+        false,
+        Holds::EachOf(MECHANISMS, false),
+    ),
+    (
+        "template.mechanisms",
+        "reads",
+        false,
+        Holds::EachOf(MECHANISMS, false),
+    ),
+    (
+        "template.mechanisms",
+        "publishes",
+        false,
+        Holds::EachOf(MECHANISMS, false),
+    ),
+    ("template.why", "reads", false, Holds::Words),
+    ("template.why", "publishes", false, Holds::Words),
+    ("template.why", "layers", false, Holds::Words),
+    ("template.why", "exhaustive", false, Holds::Words),
+    ("template.fix", "reads", false, Holds::Words),
+    ("template.fix", "publishes", false, Holds::Words),
+    ("template.fix", "layers", false, Holds::Words),
+    ("template.fix", "exhaustive", false, Holds::Words),
     ("template.forbid", "id", true, Holds::Id),
     ("template.forbid", "from", true, Holds::Relative),
     ("template.forbid", "to", true, Holds::Relative),

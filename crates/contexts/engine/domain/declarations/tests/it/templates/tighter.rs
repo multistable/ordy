@@ -113,3 +113,47 @@ fn a_units_may_tighten_its_template_and_never_loosen_it() {
     assert_eq!((open, exhaustive), (false, Some(Vec::new())));
     assert_eq!(worded.as_deref(), Some("mine"));
 }
+
+/// A template holds no key of `levels`, since a template makes no rule of levels: its `when.levels` is refused as a key that the table does not hold; and a `[[units]]` that applies it states its own `when.levels` freely, with no template's value to tighten.
+///
+/// Scenario: a `[[units]]` of `shop/*` with `levels` of `sales` over `billing` applies the template `context`, which states nothing, and states `when.levels = "at-import"`; then the template states `when.levels = "mentioned"` on line 52.
+///
+/// Expected behavior:
+/// - the first is read, its point of levels `at-import`;
+/// - the second is refused for the key `templates.context.when.levels`, the nearest `templates.context.when.layers`.
+#[test]
+fn a_template_holds_no_key_of_levels_and_a_unit_states_them_freely() {
+    let levels = Value::List(vec![(4, text("sales")), (4, text("billing"))]);
+    let units = table(
+        2,
+        &[
+            ("match", text("shop/*")),
+            ("template", text("context")),
+            ("levels", levels),
+            (
+                "when",
+                Value::Table(table(5, &[("levels", text("at-import"))])),
+            ),
+        ],
+    );
+    let early = top(vec![units.clone()], vec![("context", table(50, &[]))]);
+    let stated = table(
+        50,
+        &[(
+            "when",
+            Value::Table(table(51, &[("levels", text("mentioned"))])),
+        )],
+    );
+    let held = top(vec![units], vec![("context", stated)]);
+
+    let read_early = read(&early, "ordy.toml").unwrap();
+    let refused =
+        read(&held, "ordy.toml").map_or_else(|fault| fault.to_string(), |_| String::new());
+
+    let point = read_early.units.first().and_then(|units| units.when_levels);
+    assert_eq!(point, Some(graph::Point::AtImport));
+    assert_eq!(
+        refused,
+        "Line 52: No key of a unit's `when` is `templates.context.when.levels`. The nearest is `templates.context.when.layers`."
+    );
+}

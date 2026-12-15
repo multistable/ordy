@@ -65,10 +65,7 @@ pub(super) fn loosened(units: &Table, template: &Table) -> Vec<Fault> {
         Some(Value::Table(held)) => held.entry(kind).map(|entry| entry.line),
         Some(_) | None => None,
     };
-    let when = [
-        ("layers", mine.when_layers, theirs.when_layers),
-        ("levels", mine.when_levels, theirs.when_levels),
-    ];
+    let when = [("layers", mine.when_layers, theirs.when_layers)];
     for (kind, point, held) in when {
         if let (Some(point), Some(line)) = (point, inner("when", kind))
             && rank(point) < rank(held.unwrap_or(Point::Loaded))
@@ -78,7 +75,6 @@ pub(super) fn loosened(units: &Table, template: &Table) -> Vec<Fault> {
     }
     let labels = [
         ("layers", &mine.mechanisms.layers, &theirs.mechanisms.layers),
-        ("levels", &mine.mechanisms.levels, &theirs.mechanisms.levels),
         ("reads", &mine.mechanisms.reads, &theirs.mechanisms.reads),
         (
             "publishes",

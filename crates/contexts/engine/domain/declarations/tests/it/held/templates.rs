@@ -10,7 +10,7 @@ use ordy_declarations::{Declarations, Judges, Resolved, Sets, Template};
 pub(super) type Templated = (
     String,
     u32,
-    [u64; 4],
+    [u64; 3],
     Vec<(String, Vec<String>, String, u64, u32)>,
 );
 
@@ -33,7 +33,7 @@ pub(super) fn template(template: &Template) -> Templated {
     (
         template.name.clone(),
         template.place.line,
-        [limits.reads, limits.publishes, limits.layers, limits.levels],
+        [limits.reads, limits.publishes, limits.layers],
         given.collect(),
     )
 }

@@ -92,11 +92,11 @@ A `[[units]]`:
 | `mode`, `possible` | as a rule's: what the unit's rules do with a new breach | `hold`, `report` |
 | `why`, `fix` | a table of `reads`, `publishes`, `layers`, `levels` and `exhaustive`, each a text: the words of the rules, and of the findings, of that kind | none |
 
-A `[templates.<name>]` holds the keys of a `[[units]]` but `match`, `name`, `template` and `levels`, each as the table above says, its texts read from each unit's folder (14.2 of [`rules.md`](rules.md)), and these:
+A `[templates.<name>]` holds the keys of a `[[units]]` but `match`, `name`, `template` and `levels`, each as the table above says, but that its `when`, `mechanisms`, `why` and `fix` hold no key `levels`, its texts read from each unit's folder (14.2 of [`rules.md`](rules.md)), and these:
 
 | Key | Holds | Left out |
 |---|---|---|
-| `exceptions` | a table of `reads`, `publishes`, `layers` and `levels`, each a whole number, 0 or more: the most exceptions that each unit's rule of that kind may have (14.3 of [`rules.md`](rules.md)) | 0 for each |
+| `exceptions` | a table of `reads`, `publishes` and `layers`, each a whole number, 0 or more: the most exceptions that each unit's rule of that kind may have (14.3 of [`rules.md`](rules.md)) | 0 for each |
 | `forbid` | an array of tables, each a forbid that the template gives each unit: the keys of a `[[forbid]]`, its sets read from the unit's folder, and `exceptions`, a whole number, 0 or more (14.4 of [`rules.md`](rules.md)) | it gives none |
 | `acyclic` | an array of tables, each an acyclic rule that the template gives each unit, as `forbid` | it gives none |
 

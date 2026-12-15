@@ -133,11 +133,11 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
 pub(crate) fn held(faults: &mut Faults, at: At<'_>) {
     let (keyed, table) = (at.keyed, at.table);
     for entry in &table.entries {
-        if !keyed.keys().contains(&entry.key.as_str()) {
+        if !keyed.held(at.template).contains(&entry.key.as_str()) {
             let unknown = Reason::UnknownKey {
                 table: keyed,
                 path: at.path(&entry.key),
-                nearest: at.path(keyed.nearest(&entry.key)),
+                nearest: at.path(keyed.nearest(at.template, &entry.key)),
             };
             faults.push(unknown.at(entry.line));
         }

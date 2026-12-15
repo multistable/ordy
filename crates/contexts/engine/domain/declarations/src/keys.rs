@@ -175,7 +175,34 @@ impl Keyed {
             Self::Layers | Self::Levels => &["open"],
             Self::Publishes => &["path", "to"],
             Self::Template => TEMPLATE,
-            Self::Exceptions => &["reads", "publishes", "layers", "levels"],
+            Self::Exceptions => &["reads", "publishes", "layers"],
+        }
+    }
+
+    /// Returns the keys that the table holds where it stands: in the
+    /// template named `template`, a unit's `when`, `mechanisms`, `why` and
+    /// `fix` hold no key of `levels`, since a template makes no rule of
+    /// levels; elsewhere, its keys.
+    pub(crate) const fn held(self, template: Option<&str>) -> &'static [&'static str] {
+        if template.is_none() {
+            return self.keys();
+        }
+        match self {
+            Self::When => &["layers"],
+            Self::Mechanisms => &["layers", "reads", "publishes"],
+            Self::Why | Self::Fix => &["reads", "publishes", "layers", "exhaustive"],
+            Self::Top
+            | Self::Forbid
+            | Self::Acyclic
+            | Self::Units
+            | Self::Exhaustive
+            | Self::Layers
+            | Self::Levels
+            | Self::Publishes
+            | Self::Template
+            | Self::Exceptions
+            | Self::TemplateForbid
+            | Self::TemplateAcyclic => self.keys(),
         }
     }
 
@@ -260,8 +287,8 @@ impl Keyed {
     /// Returns the key of the table spelled nearest to `key`, which it does
     /// not hold: of those that differ from it by the fewest changes of one
     /// character, the first in the order of the page.
-    pub(crate) fn nearest(self, key: &str) -> &'static str {
-        let keys = self.keys().iter().copied();
+    pub(crate) fn nearest(self, template: Option<&str>, key: &str) -> &'static str {
+        let keys = self.held(template).iter().copied();
         keys.min_by_key(|held| distance(key, held))
             .unwrap_or_default()
     }
