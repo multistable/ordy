@@ -1,50 +1,70 @@
 # ordy
 
-[![ci](https://github.com/raufer/ordy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/raufer/ordy/actions/workflows/ci.yml)
+[![ci](https://github.com/multistable/ordy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/multistable/ordy/actions/workflows/ci.yml)
 
-ordy makes a Python codebase's dependency graph a fact that tools and agents can ask: which imports are allowed, which tests a change owes, what the structure costs.
+**See what a change does to the structure of your Python codebase.**
 
-It is an alpha: it promises what its [reference pages](https://github.com/raufer/ordy/tree/main/docs/spec/) state, and nothing more ([`docs/versioning.md`](https://github.com/raufer/ordy/blob/main/docs/versioning.md#pre-releases)).
+Every import ties two files together. One import in the wrong place is easy to miss in review, especially when agents write much of the code, and it makes every later change to either side reach further.
 
-## What it does today
-
-- `ordy check` judges a change in a git repository against its default branch by two rules of its own: no two source files load each other at import, and no source file imports a name that does not exist ([`docs/spec/check.md`](https://github.com/raufer/ordy/blob/main/docs/spec/check.md)). It answers which breaches the change adds and which the base already held, and fails only on a new breach that certain imports make: one that needs an import which may not happen is reported, and passes.
-- `ordy check --compat` reads a repository's import-linter contracts instead, and judges each as import-linter 2.15 judges it, save where the page states otherwise, with import-linter's verdicts and exit and a report in its form ([`docs/spec/compat.md`](https://github.com/raufer/ordy/blob/main/docs/spec/compat.md)). It leaves out the files that git ignores, where import-linter reads every file on disk: run it before any step that writes such a file, as an install that writes `_version.py` does, or the two may differ (3.5 of that page).
-- A repository declares rules of its own in an `ordy.toml`, or in `[tool.ordy]` of its `pyproject.toml`: which files may not load, or name, which others, and which files load each other in no cycle ([`docs/spec/documents.md`](docs/spec/documents.md)). `ordy check` judges them beside its own two.
-- `ordy why`, `ordy reach` and `ordy dependents` prove by which chain one set of files can load another, and list what a set can load or what can load it ([`docs/spec/questions.md`](https://github.com/raufer/ordy/blob/main/docs/spec/questions.md)).
-- `ordy impact` decides which tests a change owes, with the chain that says why, which files pull the most, and which changed files no test reaches ([`docs/spec/impact.md`](https://github.com/raufer/ordy/blob/main/docs/spec/impact.md)). Given a fresh recording of a run of the suite, `--recording`, it narrows the run to those tests where the recording explains every path that the change touches; else it runs every test, and says why. `--out` writes the decision and the list of tests to run.
-- `ordy profile` counts what the import graph of a repository's working tree holds ([`docs/spec/profile.md`](https://github.com/raufer/ordy/blob/main/docs/spec/profile.md)).
-- `ordy describe` prints the program's own command tree.
-
-Each command prints one JSON line, or text with `--human` ([`docs/spec/output.md`](https://github.com/raufer/ordy/blob/main/docs/spec/output.md)).
-
-Not built yet: named parts of a codebase that a rule may speak of, exceptions to a rule, and a run narrowed to the tests that a change owes.
+ordy reads your import graph and checks each change against it. It catches new import cycles and imports of modules that don't exist, holds the boundaries you declare, and lists the tests a change can reach. It reads your files without running them, and gets through Django's 2,943 Python files in under half a second on an Apple M5 Max.
 
 ## Try it
 
-At the top of a git repository that holds Python, with [uv](https://docs.astral.sh/uv/):
+In a clone of a Python repository, using [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uvx --prerelease allow ordy profile --human
-uvx --prerelease allow ordy check --human
-uvx --prerelease allow ordy check --compat --human  # where the repository holds import-linter contracts
+uvx --prerelease allow ordy profile --human   # what your import graph looks like
+uvx --prerelease allow ordy check --human     # your change against the default branch
 ```
 
-To install it, `uv tool install --prerelease allow ordy`, or `pip install --pre ordy` in an environment. The package carries the program alone, built for Linux, macOS and Windows; each [release](https://github.com/raufer/ordy/releases) attaches it as archives too, with their checksums. ordy runs no Python and needs no environment of the repository's.
+If the repository has no remote, name the branch to compare with: `--base main`.
 
-## Verify a change
+Here is part of what `check` prints when a change adds a cycle:
 
-```sh
-cargo xtask doctor  # every pinned tool against the version in use
-cargo xtask verify  # judges a change: exit 0 clean, 1 findings, 2 a tool failed
+```text
+BROKEN ordy/no-cycle-at-import: shop/orders.py and shop/prices.py now load each other at import.
+  shop/orders.py:1 imports shop/prices.py (at import, import statement)
+  shop/prices.py:1 imports shop/orders.py (at import, import statement)  (added by the change)
+  fix: Move what both files need into a module that imports neither, or import it where it is used.
 ```
 
-`verify` runs the Rust toolchain that `rust-toolchain.toml` pins, and each tool at the version that `tools/xtask/Cargo.toml` pins; `doctor` names the one that is missing. A finding is one line, `[LINT-ID] path:line: what — fix: how`. [`AGENTS.md`](https://github.com/raufer/ordy/blob/main/AGENTS.md) holds what is true of every file, and [`tools/xtask/AGENTS.md`](https://github.com/raufer/ordy/blob/main/tools/xtask/AGENTS.md) the tool's contract. [`CONTRIBUTING.md`](https://github.com/raufer/ordy/blob/main/CONTRIBUTING.md) says how to send a change.
+You don't have to clean up first. ordy compares your change with the code it started from, fails only on problems the change adds, and reports the older ones without failing. A failed check exits with 4, so it works as a CI step.
 
-## How changes are reviewed
+## What you can ask
 
-Agents write and review most changes, each review held to [`REVIEW.md`](https://github.com/raufer/ordy/blob/main/REVIEW.md), and a change of theirs merges on a green `ci-ok`. One maintainer approves each release and reads every pull request from outside the project before it merges; a change to the files that judge a change waits for two whole reads by agents that did not write it. [`GOVERNANCE.md`](https://github.com/raufer/ordy/blob/main/GOVERNANCE.md) says who decides what.
+| Question | Command |
+|---|---|
+| Does this change break the structure? | `ordy check` |
+| Which tests can it reach? | `ordy impact` |
+| How does one file end up loading another? | `ordy why shop/orders.py --to shop/mail.py` |
+| What can load this file? | `ordy dependents shop/prices.py` |
+| Do my existing import-linter contracts still hold? | `ordy check --compat` |
 
-## Licence
+Every command prints one line of JSON for agents and scripts, or text with `--human`. The [reference pages](https://github.com/multistable/ordy/tree/main/docs/spec) describe each one.
 
-`MIT OR Apache-2.0`, at your option: [`LICENSE-MIT`](https://github.com/raufer/ordy/blob/main/LICENSE-MIT) and [`LICENSE-APACHE`](https://github.com/raufer/ordy/blob/main/LICENSE-APACHE).
+## Declare a boundary
+
+Put your own rules in an `ordy.toml` at the top of the repository:
+
+```toml
+format_version = 0
+
+[[forbid]]
+id = "prices-send-no-mail"
+from = "shop/prices.py"
+to = "shop/mail.py"
+why = "Prices are pure arithmetic."
+fix = "Send the mail from shop/orders.py."
+```
+
+`ordy check` then fails a change that lets `prices.py` load `mail.py`, even through other files, and prints your `why` and `fix`.
+
+## Status
+
+ordy is an alpha, and any release may change its commands and output. `ordy impact` lists the tests a change can reach, but for now treat that list as the tests to run first. To skip the others safely, ordy needs [a recording of a full test run](https://github.com/multistable/ordy/blob/main/docs/spec/impact.md), and it doesn't come with a recorder yet.
+
+To build ordy or send a change, start with [CONTRIBUTING.md](https://github.com/multistable/ordy/blob/main/CONTRIBUTING.md).
+
+---
+
+ordy is part of [Multistable](https://github.com/multistable), open-source tools for agentic engineering. Licensed under [MIT](https://github.com/multistable/ordy/blob/main/LICENSE-MIT) or [Apache 2.0](https://github.com/multistable/ordy/blob/main/LICENSE-APACHE), at your option.

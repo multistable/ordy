@@ -17,7 +17,7 @@ build-backend = "maturin"
 [project]
 name = "ordy"
 dynamic = ["version"]
-description = "Checks a Python codebase's imports, and answers what each file can load, over one dependency graph."
+description = "See what a change does to the structure of your Python codebase: import cycles, boundaries, and the tests it can reach."
 # The index shows this page whole, and serves no file beside it: so each link
 # in it is written whole.
 readme = "README.md"
