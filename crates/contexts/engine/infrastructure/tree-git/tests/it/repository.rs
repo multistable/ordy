@@ -8,11 +8,12 @@ use std::path::{Component, Path, PathBuf};
 use ordy_tree_git::{Repositories, Repository};
 use ports::{Tree as _, TreeError, WorkingTrees as _};
 use ports_suite::tree::{
-    Folder, Prepared, assert_holds, assert_holds_from, assert_refuses_folders, assert_stands_at,
+    Folder, Prepared, assert_holds, assert_holds_from, assert_refuses_folders,
+    assert_refuses_past_the_limit, assert_stands_at,
 };
 
 use crate::git::{SETTINGS, checkout, commit, git, repository, states};
-use crate::room::{Locked, opened, room};
+use crate::room::{Locked, opened, past_the_limit, room, spelled, wide};
 
 /// Returns how the working tree at `folder` is refused.
 fn refusal(folder: &Path) -> Result<(), TreeError> {
@@ -47,6 +48,78 @@ fn the_working_tree_at_a_folder_is_given_and_what_is_no_readable_folder_is_refus
         &folder.path().join("README.md"),
         other.path(),
     );
+}
+
+/// A path that the system refuses as too long is a folder that cannot be read, whatever stands there; a name that the system takes, where nothing stands, is no folder.
+///
+/// Scenario: in a folder made empty, the system is asked what stands at a name of 300 letters, at a name of 200 characters U+0085, 400 bytes, and at a path of 2,100 folders of one letter beneath the folder, each name of which is within the limit; then the suite's check of the limit is asked there of the working trees, told which names the system refuses as too long, and the working tree at the long path is asked for.
+///
+/// Expected behavior:
+/// - the system refuses the name of 300 letters and the long path as too long, and the name of 400 bytes where it counts a name's bytes, and finds nothing there where it counts its UTF-16 units, as macOS does;
+/// - each name that the system refuses as too long is refused as unreadable, and the name of 400 bytes, where the system finds nothing there, as no such folder;
+/// - the long path is refused as unreadable, by the folder asked, in the words in which the system refuses the test.
+#[test]
+fn a_path_that_the_system_refuses_as_too_long_is_a_folder_that_cannot_be_read() {
+    let folder = Folder::fresh(room(), "folders-past-the-limit");
+    let long = folder.path().join("a/".repeat(2_100));
+    let said = |at: &Path| std::fs::metadata(at).map(|_| ());
+    let bytes = if cfg!(target_os = "macos") {
+        std::io::ErrorKind::NotFound
+    } else {
+        std::io::ErrorKind::InvalidFilename
+    };
+    let too_long = |at: &Path| {
+        said(at).is_err_and(|error| error.kind() == std::io::ErrorKind::InvalidFilename)
+    };
+
+    let told = [
+        said(&folder.path().join("n".repeat(300))),
+        said(&folder.path().join("\u{85}".repeat(200))),
+        said(&long),
+    ];
+    let whole = refusal(&long);
+
+    let kinds = told
+        .each_ref()
+        .map(|said| said.as_ref().map_err(std::io::Error::kind).copied());
+    let refused = Err(std::io::ErrorKind::InvalidFilename);
+    assert_eq!(kinds, [refused, Err(bytes), refused]);
+    assert_refuses_past_the_limit(&Repositories, folder.path(), &too_long);
+    let why = told[2]
+        .as_ref()
+        .map_or_else(ToString::to_string, |()| String::new());
+    let what = format!("The folder `{}`", long.display());
+    assert_eq!(whole, Err(TreeError::Unreadable { what, why }));
+}
+
+/// A repository whose whole path, through a wide name that stands, passes the system's limit is read by a short way to it, and refused as unreadable by its whole path, never as a folder where nothing stands.
+///
+/// Scenario: the suite's head is recorded in a repository, which is moved to the end of a chain of folders under a wide name, as many letters `é` as a name of the system holds, each named with 250 letters, until its path through them passes what the system reads as one path. The working tree is asked by the short way to it, through a link in each folder of the chain, and by its whole path; the system is asked what stands at the wide name and at the whole path.
+///
+/// Expected behavior:
+/// - the wide name stands, a folder, and the system says that the whole path is too long;
+/// - by the short way, the working tree is given, and holds what the suite's head holds;
+/// - by the whole path, it is refused as unreadable, by the folder asked, in the words in which the system refuses the test.
+#[test]
+fn a_repository_past_the_limit_through_a_wide_name_is_read_by_a_short_way_and_refused_by_its_whole_path()
+ {
+    let shop = checkout(room(), "folders-wide-shop", &Prepared::head());
+    let room_of_it = Folder::fresh(room(), "folders-wide");
+    let named = room_of_it.path().join(wide());
+    std::fs::create_dir(&named).expect("the folder is made");
+    let short = past_the_limit(&named, shop.path()).expect("the repository is moved");
+    let whole = spelled(&short);
+    let told = std::fs::metadata(&whole).map(|_| ());
+
+    let by_its_whole_path = refusal(&whole);
+
+    assert!(named.is_dir(), "{}", named.display());
+    let too_long = told.expect_err("the system reads no path that long");
+    assert_eq!(too_long.kind(), std::io::ErrorKind::InvalidFilename);
+    assert_stands_at(&Repositories, &short, &Prepared::head());
+    let what = format!("The folder `{}`", whole.display());
+    let why = too_long.to_string();
+    assert_eq!(by_its_whole_path, Err(TreeError::Unreadable { what, why }));
 }
 
 /// A folder inside no repository is refused as such.

@@ -425,3 +425,38 @@ fn out_empties_a_list_that_it_cannot_take_away_and_leaves_no_record_beside_no_li
     }
     assert_eq!(left, (String::new(), "{}\n".to_owned(), false, true));
 }
+
+/// `--out` that names a folder past the system's limit, which no system makes, is refused `unwritable_output` on every system, with what the system said.
+///
+/// Scenario: under cargo's folder for test files, in a folder made empty, the page's change is asked with `--out` naming a folder of 300 letters, longer than any system names, and then a path of 2,100 folders of one letter, longer than 4,096 bytes, the most that a system names whole; the system is asked to make each folder too.
+///
+/// Expected behavior:
+/// - the system makes neither, as too long, and the folder made empty stays so;
+/// - each line is refused `unwritable_output`, exit `1`, its `why` what the system said.
+#[test]
+fn out_past_the_system_s_limit_is_refused_unwritable_on_every_system() {
+    let room = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("impact-out-past-the-limit");
+    let _ = std::fs::remove_dir_all(&room);
+    std::fs::create_dir_all(&room).unwrap();
+    let folders = [room.join("n".repeat(300)), room.join("a/".repeat(2_100))];
+    let page = of_the_page(None, Ok(example()));
+
+    let made = folders.each_ref().map(std::fs::create_dir_all);
+    let refused = folders.each_ref().map(|folder| {
+        let line = ["impact", "--out", &folder.display().to_string()].map(str::to_owned);
+        answer(&page, &line, None, AT)
+    });
+
+    for told in &made {
+        let said = told.as_ref().map_err(std::io::Error::kind);
+        assert_eq!(said, Err(std::io::ErrorKind::InvalidFilename));
+    }
+    assert_eq!(std::fs::read_dir(&room).unwrap().count(), 0);
+    for (answered, told) in refused.iter().zip(made) {
+        let why = told.unwrap_err().to_string();
+        assert_eq!(answered.exit(), 1, "{}", answered.text());
+        let text = answered.text();
+        assert!(text.contains(r#""reason":"unwritable_output""#), "{text}");
+        assert!(text.contains(&format!(r#""why":"{why}""#)), "{text}");
+    }
+}
