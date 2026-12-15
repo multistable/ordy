@@ -4,7 +4,7 @@
 use graph::{MECHANISMS, Place, Point, Selector};
 
 use crate::document::{Entry, Table, Value};
-use crate::fault::{Fault, Reason};
+use crate::fault::{Fault, Reason, Templated};
 use crate::keys::Keyed;
 
 /// The ids that a later version gives to the rules of a unit.
@@ -16,12 +16,15 @@ const REPORT: &str = "report";
 /// The value of `mode` and of `possible` that refuses a change.
 const HOLD: &str = "hold";
 
-/// A table of a configuration: which it is, its place among the tables of
-/// its name, from 1, and what it holds.
+/// A table of a configuration: which it is, the template that holds it,
+/// where one does, its place among the tables of its name, from 1, and what
+/// it holds.
 #[derive(Clone, Copy)]
 pub(crate) struct At<'d> {
     /// Which table it is.
     pub(crate) keyed: Keyed,
+    /// The name of the template that holds it, where one does.
+    pub(crate) template: Option<&'d str>,
     /// Its place among the tables of its name, from 1; 1 for the top.
     pub(crate) place: usize,
     /// What it holds.
@@ -29,24 +32,36 @@ pub(crate) struct At<'d> {
 }
 
 impl<'d> At<'d> {
+    /// Returns the table of the kind `keyed` that `table` is, held where
+    /// this one is, with its place.
+    pub(crate) const fn inner(&self, keyed: Keyed, table: &'d Table) -> Self {
+        Self {
+            keyed,
+            template: self.template,
+            place: self.place,
+            table,
+        }
+    }
+
     /// Returns its key `key`, where it states it.
     pub(crate) fn key(&self, key: &str) -> Option<Key<'d>> {
-        let at = (self.keyed, self.place);
+        let at = (self.keyed, self.template, self.place);
         self.table.entry(key).map(|entry| Key { at, entry })
     }
 
     /// Returns the path of its key `key`.
     pub(crate) fn path(&self, key: &str) -> String {
-        self.keyed.path(self.place, key)
+        self.keyed.path(self.template, self.place, key)
     }
 }
 
-/// A key that a table states, with the table that it is a key of and its
-/// place.
+/// A key that a table states, with the table that it is a key of, the
+/// template that holds that table, and its place.
 #[derive(Clone, Copy)]
 pub(crate) struct Key<'d> {
-    /// Which table it is a key of, and its place.
-    at: (Keyed, usize),
+    /// Which table it is a key of, the template that holds it, and its
+    /// place.
+    at: (Keyed, Option<&'d str>, usize),
     /// The key as it is stated.
     pub(crate) entry: &'d Entry,
 }
@@ -54,7 +69,7 @@ pub(crate) struct Key<'d> {
 impl Key<'_> {
     /// Returns the key's path under the configuration's top.
     pub(crate) fn path(&self) -> String {
-        self.at.0.path(self.at.1, &self.entry.key)
+        self.at.0.path(self.at.1, self.at.2, &self.entry.key)
     }
 }
 
@@ -151,6 +166,20 @@ impl Faults {
         }
         self.shape(key, (key.entry.line, &key.entry.value), "an integer");
         None
+    }
+
+    /// Returns the limit that `key` holds: a whole number, 0 or more.
+    pub(crate) fn limit(&mut self, key: &Key<'_>) -> Option<u64> {
+        let stated = self.whole(key)?;
+        let limit = u64::try_from(stated).ok();
+        if limit.is_none() {
+            let reason = Reason::Template(Templated::Limit {
+                key: key.path(),
+                stated,
+            });
+            self.push(reason.at(key.entry.line));
+        }
+        limit
     }
 
     /// Returns the boolean that `key` holds.

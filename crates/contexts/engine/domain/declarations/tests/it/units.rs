@@ -191,7 +191,7 @@ fn names_layers_and_exhaustive_units_are_found_wrong_where_they_are() {
     let refused: Vec<&str> = made
         .refused
         .iter()
-        .map(|(rule, _)| rule.rule.id.as_str())
+        .map(|refused| refused.declaration.rule.id.as_str())
         .collect();
     assert_eq!(refused, ["team-sales/publishes", "team-sales/reads"]);
     assert!(made.units.iter().all(|unit| unit.name != "team-sales"));

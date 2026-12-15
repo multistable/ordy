@@ -39,6 +39,7 @@ mode = "report"
 2. Each `[[forbid]]` and each `[[acyclic]]` **declares** one rule: a forbid (1.5 of [`rules.md`](rules.md)) or an acyclic rule (1.6 there). A rule has an id, a `why` and a `fix`, and no title of its own. Its grain has no key: it is the sort of its subject, a set of files judged file by file and a set of units unit by unit (1.3 and 12.1 there). The rule is declared at the file, and at the line of the header of its table.
 3. A key that a table may leave out, and leaves out, says what the column "Left out" of section 3 says.
 4. Each `[[units]]` declares the units that its match names, their layers and levels, and the rules that they make, with no id of their own: each rule's id is its unit's name and its kind, as `sales/layers/domain` (section 13 of [`rules.md`](rules.md)).
+5. Each `[templates.<name>]` declares a template: keys that each unit of a `[[units]]` that applies it is given, and rules that each such unit is given, each with the id `<unit>/<id>` (section 14 of [`rules.md`](rules.md)).
 
 ## 3. The keys
 
@@ -51,6 +52,7 @@ The configuration's top:
 | `forbid` | an array of tables, one for each forbid | none is declared |
 | `acyclic` | an array of tables, one for each acyclic rule | none is declared |
 | `units` | an array of tables, one for each match of units (section 13 of [`rules.md`](rules.md)) | none is declared |
+| `templates` | a table of templates, each a table under its name, one part of lower-case letters, digits and `-` (section 14 of [`rules.md`](rules.md)) | none is declared |
 | `impact` | a table: the repository's policy of selection, whose keys are those of 7.3 of [`impact.md`](impact.md) | the policy that states nothing |
 
 A `[[forbid]]` and an `[[acyclic]]`:
@@ -78,6 +80,7 @@ A `[[units]]`:
 |---|---|---|
 | `match` | a path or a glob from the top, or an array of them: the folders and modules that are its units (13.1, 13.2 of [`rules.md`](rules.md)) | refused |
 | `name` | a text whose `*` take, in order, the parts that the match's `*` stand for: each unit's name | the parts that the match's `*` stand for, joined by `/`, or the path's last part |
+| `template` | a text: the name of the template that the units are given (14.1 of [`rules.md`](rules.md)) | none |
 | `layers` | an array, top first, of the unit's layers: each a path inside the unit; an array of such paths, peers that may not load each other; or a table whose `open` holds such paths, peers that may (13.3, 13.6 of [`rules.md`](rules.md)) | no layer |
 | `levels` | an array, top first, of the match's units by their names, written as `layers` writes paths (13.7 of [`rules.md`](rules.md)) | no level |
 | `when` | a table of `layers` and `levels`, each a point: what the rules of each count (13.8 of [`rules.md`](rules.md)) | `loaded` |
@@ -89,8 +92,16 @@ A `[[units]]`:
 | `mode`, `possible` | as a rule's: what the unit's rules do with a new breach | `hold`, `report` |
 | `why`, `fix` | a table of `reads`, `publishes`, `layers`, `levels` and `exhaustive`, each a text: the words of the rules, and of the findings, of that kind | none |
 
-1. The keys of each table are a closed set, those of `impact` among them, and no key is passed over in silence. A key that its table does not hold is refused, by its **path**: at the top, the key; in a rule's table, the table's name, its place among the tables of that name in the order of the file, from 1, in brackets, a dot, and the key, as `forbid[2].form`; in `impact`, as 7.8 of [`impact.md`](impact.md) writes it, as `impact.owes[2].test`. A table's sub-table is named by its key after the table's, as `units[1].when.layer`. The tables that a later version reads, `templates`, `exceptions`, `accept`, `bound` and `doors`, are such keys.
-2. An **id** is one part: lower-case letters of ASCII, digits and `-`, opening with a letter or a digit, such as `domain-loads-no-client`. It is never a path, so that it stays the same when files move. No two rules of a configuration have one id. `reads`, `publishes`, `layers` and `levels` are kept for a later version, and a default rule's id holds a `/`, so that no declared rule has one.
+A `[templates.<name>]` holds the keys of a `[[units]]` but `match`, `name`, `template` and `levels`, each as the table above says, its texts read from each unit's folder (14.2 of [`rules.md`](rules.md)), and these:
+
+| Key | Holds | Left out |
+|---|---|---|
+| `exceptions` | a table of `reads`, `publishes`, `layers` and `levels`, each a whole number, 0 or more: the most exceptions that each unit's rule of that kind may have (14.3 of [`rules.md`](rules.md)) | 0 for each |
+| `forbid` | an array of tables, each a forbid that the template gives each unit: the keys of a `[[forbid]]`, its sets read from the unit's folder, and `exceptions`, a whole number, 0 or more (14.4 of [`rules.md`](rules.md)) | it gives none |
+| `acyclic` | an array of tables, each an acyclic rule that the template gives each unit, as `forbid` | it gives none |
+
+1. The keys of each table are a closed set, those of `impact` among them, and no key is passed over in silence. A key that its table does not hold is refused, by its **path**: at the top, the key; in a rule's table, the table's name, its place among the tables of that name in the order of the file, from 1, in brackets, a dot, and the key, as `forbid[2].form`; in `impact`, as 7.8 of [`impact.md`](impact.md) writes it, as `impact.owes[2].test`. A table's sub-table is named by its key after the table's, as `units[1].when.layer`; a template's key after `templates.`, its name and a dot, as `templates.context.layers` and `templates.context.forbid[1].from`. The tables that a later version reads, `exceptions`, `accept`, `bound` and `doors`, are such keys at the top.
+2. An **id** is one part: lower-case letters of ASCII, digits and `-`, opening with a letter or a digit, such as `domain-loads-no-client`. It is never a path, so that it stays the same when files move. No two rules of a configuration have one id, and no two rules of one template. `reads`, `publishes`, `layers` and `levels` are kept for a later version, and a default rule's id holds a `/`, so that no declared rule has one.
 3. Each key holds a value of one shape. A value of another is refused, and never read as one of the right shape: `"true"` is no boolean.
 
 ## 4. The sets
@@ -120,7 +131,12 @@ A configuration with a fault is refused before any graph is asked, and no rule o
 | a rule with `mode = "report"` and `possible = "hold"`, which would refuse a possible breach and let a certain one through | `invalid_configuration` |
 | a `format_version` other than `0` | `invalid_configuration` |
 | a `match` that is no path or glob, a `name` with more `*` than its match, a layer, or a path of `exhaustive.except`, that is no path inside its unit, and a text of `reads`, `publishes`, a `path` or a `to` of `publishes`, or `exhaustive.except` that writes no selector from the shallowest unit that a path of the match may name, each part with a `*` standing for one part and `**` for none | `invalid_configuration` |
-| two rules of one id that units of other names make, a name holding a `/` or a layer being a path, found on the head's paths (13.9 of [`rules.md`](rules.md)) | `invalid_configuration` |
+| two rules of one id that units of other names make, a name holding a `/`, a layer being a path or a template giving the rule, found on the head's paths (13.9 of [`rules.md`](rules.md)) | `invalid_configuration` |
+| a layer, or a level's name, written twice in its key | `invalid_configuration` |
+| a template's name that is not one part of lower-case letters, digits and `-`, a `template` that names no template, and a template that no `[[units]]` applies | `invalid_configuration` |
+| a key of a `[[units]]` that its template states too, but `reads` and `publishes`, a key of its `when`, `mechanisms`, `why` or `fix` among them, and a `possible = "hold"` that one states under the other's `mode = "report"` (14.2 of [`rules.md`](rules.md)) | `invalid_configuration` |
+| a limit of `exceptions` below 0 | `invalid_configuration` |
+| a text of a template's rule that writes no selector from the shallowest unit that a path of a match that applies the template may name, as a text of `reads` | `invalid_configuration` |
 | an entry of `publishes` that is a table without `path` or `to`, and a text of a `to` that names no unit and no folder: a path or a glob whose last part names a module's file, by `.py` or `.pyi`, or a set that is no path and does not name units | `invalid_configuration` |
 
 1. Each refusal names the file, the line of the fault, and what to write. An unknown key's names the key by its path, its line, and the key of its table spelled **nearest** to it, by its path: of the table's keys that differ from it by the fewest changes of one character, the first in the order of section 3, or of 7.3 of [`impact.md`](impact.md) in `impact`. There is always one. A text of the file that the refusal quotes is cut after its first 48 characters, with `…` in place of the rest, so that what to write stands whole.
@@ -129,7 +145,7 @@ A configuration with a fault is refused before any graph is asked, and no rule o
 ## 6. What is not promised
 
 - The words of a refusal's `why`.
-- The tables and the keys that a later version reads: templates, files beneath the top, exceptions, accepted breaches, bounds and doors. A key that this version refuses may be one of them.
+- The tables and the keys that a later version reads: files beneath the top, exceptions, accepted breaches, bounds and doors. A key that this version refuses may be one of them.
 - What a later version says of a `format_version` that this one refuses.
 - Which version of TOML the reader reads, past what TOML 1.0 states.
 
@@ -143,4 +159,5 @@ A configuration with a fault is refused before any graph is asked, and no rule o
 | section 2, section 3's tables, 3.2, section 4 | `crates/contexts/engine/domain/declarations/tests/it/held.rs`, where the reading is held equal to the reference model's on drawn configurations; `tools/model/src/declarations/tests.rs`, for each key on configurations written by hand; `crates/hosts/ordy/tests/it/checked/declared/keys.rs`, for what each key changes of the program's answer; `crates/hosts/ordy/tests/it/checked/declared.rs`, for a set that holds `unit:` (4.3); `crates/hosts/ordy/tests/it/checked/declared/cases.rs`, for the root files of the cases U13 and U14, whose sets are arrays of paths |
 | 3.1, 3.3, section 5's table, 5.1 | `crates/contexts/engine/domain/declarations/tests/it/refused.rs`, for the words of each, and each label that `mechanisms` takes; `tools/model/src/declarations/tests.rs`, for each fault at its line; `crates/hosts/ordy/tests/it/checked/declared/refused.rs`, for each row refused by the program; `crates/contexts/engine/application/run/src/check/tests/configured.rs`, for an unknown key at the top and under `[tool.ordy]` with its line and the nearest; `crates/contexts/engine/application/run/src/impact/tests/policed.rs`, for the paths of `impact` |
 | section 3's `[[units]]` table, 4.3, section 5's row of units | `crates/contexts/engine/domain/declarations/tests/it/held/units.rs`, where the reading of drawn `[[units]]`, and the refusal of each that the model refuses, at its line, are held equal to the reference model's, `tools/model/src/declarations/units.rs`; `crates/contexts/engine/domain/declarations/tests/it/units.rs`, for a `[[units]]` read and resolved, and each fault of its row refused at its line; `crates/hosts/ordy/tests/it/checked/declared/refused.rs`, for a key of `[[units]]` refused by its path; the second layer of the case `docs/spec/cases/u12-a-small-library.md`, a `[[tool.ordy.units]]` checked by the program in `crates/hosts/ordy/tests/it/checked/declared/cases.rs` |
+| section 3's template table, section 5's rows of templates and of a layer twice | `crates/contexts/engine/domain/declarations/tests/it/held/units.rs`, where drawn templates and the `[[units]]` that apply them are read, or refused at the line of a fault that the model finds there, as the reference model reads them, `tools/model/src/declarations/templates.rs`; `crates/contexts/engine/domain/declarations/tests/it/templates.rs`, `each_fault_of_a_template_is_refused_with_what_to_write`, for the words of each row and the path of a template's key; `crates/hosts/ordy/tests/it/checked/declared/templates.rs`, for a template written in TOML and a key stated beside its template's, by the program |
 | 5.2 | `crates/contexts/engine/domain/declarations/tests/it/held.rs`, where each broken configuration is refused for its first unknown key, else for a fault that the model finds on its first faulty line, as the model's `refusing` finds it; `crates/contexts/engine/domain/declarations/tests/it/refused.rs`, for an unknown key refused before faults of earlier lines; `crates/hosts/ordy/tests/it/checked/declared/refused.rs`, for an unknown key of a rule and one of `impact`, each where it comes first, by the program |

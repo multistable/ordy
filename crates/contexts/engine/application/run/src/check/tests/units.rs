@@ -131,7 +131,7 @@ fn a_rule_whose_member_units_nest_is_judged_on_no_graph_and_told() {
 /// Scenario: `shop/*`, open, has the levels `sales`, `ghost` and `billing`, of which no unit is `ghost`; an acyclic rule beside it declares `unit:sales union unit:billing`.
 ///
 /// Expected behavior:
-/// - the findings of the declarations hold one, `unit:ghost` matching nothing, about the table `//shop/*`, at the line of the `[[units]]`, and the check refuses;
+/// - the findings of the declarations hold one, `unit:ghost` matching nothing, alone on its level, about the table `//shop/*`, at the line of the `[[units]]`, and the check refuses;
 /// - `billing/levels`, `sales/levels`'s level being the top, and the acyclic rule are judged and kept.
 #[test]
 fn a_level_that_names_no_unit_refuses_and_every_other_rule_is_judged() {
@@ -167,7 +167,7 @@ fn a_level_that_names_no_unit_refuses_and_every_other_rule_is_judged() {
         .iter()
         .map(|found| (found.code.as_str(), found.place.line, &found.what))
         .collect();
-    let ghost = Wrong::NoUnit(Of::Level, false, "unit:ghost".to_owned());
+    let ghost = Wrong::NoUnit(Of::Level, true, "unit:ghost".to_owned());
     assert_eq!(found, [("//shop/*", 1, &ghost)]);
     assert!(judged.refuses);
     let verdicts: Vec<(&str, Option<Verdict>)> = judged

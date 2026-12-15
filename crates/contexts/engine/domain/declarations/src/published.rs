@@ -21,7 +21,7 @@ pub struct PublishedTo {
     pub line: u32,
 }
 
-/// Returns what `key`, a `publishes`, writes: its paths published to every
+/// Returns what `key`, a `publishes` of the table `of`, writes: its paths published to every
 /// outsider, and those published to the units or folders of a `to` alone,
 /// each a table of `path` and `to`; each text a set read from a unit of
 /// the match whose paths are `homes`, and each of a `to` a folder's path
@@ -29,7 +29,7 @@ pub struct PublishedTo {
 pub(crate) fn published(
     faults: &mut Faults,
     key: &Key<'_>,
-    place: usize,
+    of: At<'_>,
     homes: &[String],
 ) -> (Vec<(u32, String)>, Vec<PublishedTo>) {
     const WANTS: &str =
@@ -51,11 +51,7 @@ pub(crate) fn published(
                 }
             }
             Value::Table(table) => {
-                let at = At {
-                    keyed: Keyed::Publishes,
-                    place,
-                    table,
-                };
+                let at = of.inner(Keyed::Publishes, table);
                 crate::read::held(faults, at);
                 let path = at.key("path").and_then(|path| {
                     let text = faults.words(&path)?;

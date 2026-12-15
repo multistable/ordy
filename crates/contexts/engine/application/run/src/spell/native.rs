@@ -152,13 +152,13 @@ fn naming_nothing(code: &str, (of, alone): (Of, bool), pattern: &str) -> Told {
             "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take it out of `layers`."
         }
         (Of::Layer, true) => {
-            "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take `layers` out, since no unit holds any of its layers."
+            "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take its level out of `layers`, since no unit holds any layer of that level, and `layers` too where that leaves it empty."
         }
         (Of::Level, false) => {
             "Name a unit of the match by its name, a module's without `.py`, or take it out of `levels`."
         }
         (Of::Level, true) => {
-            "Name a unit of the match by its name, a module's without `.py`, or take `levels` out, since none of its names is a unit of the match."
+            "Name a unit of the match by its name, a module's without `.py`, or take its level out of `levels`, since no name of that level is a unit of the match, and `levels` too where that leaves it empty."
         }
         (Of::Reads, false) => {
             "Name folders, files or units that exist, a module by its file, or take it out of `reads`."
@@ -187,6 +187,9 @@ fn naming_nothing(code: &str, (of, alone): (Of, bool), pattern: &str) -> Told {
         (Of::Except, true) => {
             "Name a child as `layers` names it, a folder by its name and a module without `.py`, or write `exhaustive = true` in place of its table, since none of its texts names a child."
         }
+        (Of::Rule, _) => {
+            "Name a file or a folder that a unit of the template holds, by its path from the unit, or a unit that a `[[units]]` declares, or take it out of the rule."
+        }
     };
     let message = match of {
         Of::Except => {
@@ -194,6 +197,9 @@ fn naming_nothing(code: &str, (of, alone): (Of, bool), pattern: &str) -> Told {
                 "`{pattern}`, of the `exhaustive.except` of `{code}`, names no child of a unit."
             )
         }
+        Of::Rule => format!(
+            "`{pattern}`, of a rule that a template gives the units of `{code}`, names nothing in any of them."
+        ),
         Of::Match | Of::Layer | Of::Level | Of::Reads | Of::Publishes | Of::Path | Of::To => {
             format!("`{pattern}`, declared of `{code}`, names nothing of the codebase.")
         }
@@ -301,7 +307,7 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
             format!(
                 "Two units have the name `{unit}`, of `{code}`, so their rules name no one unit and are not judged."
             ),
-            "Give each unit a name of its own, with the `name` of its `[[units]]`.",
+            "Give each unit a name of its own: with the `name` of its `[[units]]`, whose `*` take the parts that the match's `*` stand for, or, where no `*` of a `match` tells two of its paths apart, with a `[[units]]` for each.",
         ),
         Wrong::UnitsNest(outer, inner) => (
             UNITS_NEST,

@@ -12,6 +12,7 @@ use crate::places::{
     Unmatched, candidates, children, echoed_child, matched, names_any, units_of_match,
 };
 use crate::read::Declarations;
+use crate::templates::{Applying, Template, nothing};
 use crate::units::{Level, Units};
 
 /// A unit that declarations make on a head: its name, its path, and its
@@ -44,8 +45,13 @@ pub enum Grants {
 /// 13.12 of `docs/spec/rules.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Granted {
-    /// Where the `[[units]]` is declared.
+    /// Where the `[[units]]` is declared, or, of a template's entry, the
+    /// template.
     pub place: Place,
+    /// Of a template's entry, the code of a finding about it: the matches
+    /// of the `[[units]]` that apply the template, since no one rule is
+    /// its subject (14.7 of `docs/spec/rules.md`).
+    pub template: Option<String>,
     /// The entry's text in its canonical form, read from the match, as a
     /// finding echoes it.
     pub echoed: String,
@@ -79,17 +85,30 @@ impl Grants {
     }
 }
 
+/// A rule of a unit judged on no graph: the rule, the unit's name, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    /// The rule.
+    pub declaration: Declaration,
+    /// The name of the unit whose rule it is.
+    pub unit: String,
+    /// Why it is judged on no graph.
+    pub why: String,
+}
+
 /// What declarations make on a head.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Resolved {
     /// The units, in the order of their names: none of a name that two
     /// hold.
     pub units: Vec<Unit>,
-    /// The structural rules of the units, in the order of their ids.
+    /// The rules of the units, structural and given by their templates, in
+    /// the order of their ids.
     pub rules: Vec<Declaration>,
-    /// The structural rules judged on no graph, with why: those of a unit
-    /// whose name another unit has.
-    pub refused: Vec<(Declaration, String)>,
+    /// The rules of the units judged on no graph, with why: those of a unit
+    /// whose name, or a layer's, another unit has; in the order of their
+    /// ids and units.
+    pub refused: Vec<Refused>,
     /// The findings of the declarations, in the order of their places.
     pub found: Vec<Found>,
     /// The grants of the units whose rules are judged, by their places,
@@ -98,7 +117,7 @@ pub struct Resolved {
 }
 
 /// Why a rule of a unit whose name another unit has is judged on no graph.
-const SAME_NAME: &str = "Two units have this rule's unit's name, so the rule names no one unit. Give each unit a name of its own with `name`.";
+const SAME_NAME: &str = "Two units have this rule's unit's name, so the rule names no one unit. Give each unit a name of its own: with the `name` of its `[[units]]`, or, where no `*` of a `match` tells two of its paths apart, with a `[[units]]` for each.";
 
 /// Returns what `declarations` make on a head whose files are at `paths`,
 /// given in the order of their paths (13.2 to 13.8 of `docs/spec/rules.md`).
@@ -110,15 +129,7 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
     let mut made: Vec<(Unit, usize)> = Vec::new();
     let mut found: Vec<Found> = Vec::new();
     let tables = tables(declarations, &places, (&mut made, &mut found));
-    let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
-    for (unit, _) in &made {
-        *counted.entry(&unit.name).or_default() += 1;
-    }
-    let twice: BTreeSet<String> = counted
-        .into_iter()
-        .filter(|(_, count)| *count > 1)
-        .map(|(name, _)| name.to_owned())
-        .collect();
+    let twice = named_twice(&made);
     let every: BTreeSet<&str> = made.iter().map(|(unit, _)| unit.name.as_str()).collect();
     for (units, matched, names, held, children) in &tables {
         let unmatched = Unmatched {
@@ -128,6 +139,9 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
             children,
         };
         found.extend(unmatched.found(units, &sorted, &every));
+    }
+    for template in &declarations.templates {
+        found.extend(of_template(template, &tables, (&sorted, &every)));
     }
     let mut by_declaration: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
     for (unit, at) in &made {
@@ -149,9 +163,15 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
         let named = (&mine, &every);
         let mut grants = Vec::new();
         let raised = (&mut found, &mut grants);
-        for rule in structural(units, unit, named, (&places, &sorted), raised) {
+        let mut rules = structural(units, unit, named, (&places, &sorted), raised);
+        rules.extend(given(declarations, units, unit));
+        for rule in rules {
             if tangled {
-                resolved.refused.push((rule, SAME_NAME.to_owned()));
+                resolved.refused.push(Refused {
+                    declaration: rule,
+                    unit: unit.name.clone(),
+                    why: SAME_NAME.to_owned(),
+                });
             } else {
                 resolved.rules.push(rule);
             }
@@ -160,22 +180,57 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
             resolved.grants.extend(grants);
         }
     }
-    let mut units: Vec<Unit> = made
+    resolved.units = made
         .into_iter()
         .map(|(unit, _)| unit)
         .filter(|unit| !twice.contains(&unit.name))
         .collect();
-    units.sort_by(|one, other| one.name.cmp(&other.name));
-    resolved.units = units;
-    resolved
-        .rules
-        .sort_by(|one, other| one.rule.id.cmp(&other.rule.id));
-    resolved
-        .refused
-        .sort_by(|one, other| one.0.rule.id.cmp(&other.0.rule.id));
     found.sort();
     found.dedup();
     resolved.found = found;
+    settled(resolved)
+}
+
+/// Returns the names that two units of `made` have.
+fn named_twice(made: &[(Unit, usize)]) -> BTreeSet<String> {
+    let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
+    for (unit, _) in made {
+        *counted.entry(&unit.name).or_default() += 1;
+    }
+    counted
+        .into_iter()
+        .filter(|(_, count)| *count > 1)
+        .map(|(name, _)| name.to_owned())
+        .collect()
+}
+
+/// Returns the rules that the template of `units`, of `declarations`, gives
+/// `unit` (14.4 of `docs/spec/rules.md`).
+fn given(declarations: &Declarations, units: &Units, unit: &Unit) -> Vec<Declaration> {
+    let template = units.inherited.as_ref().and_then(|inherited| {
+        let named = |template: &&Template| template.name == inherited.name;
+        declarations.templates.iter().find(named)
+    });
+    let given = template.into_iter().flat_map(|template| &template.given);
+    given
+        .filter_map(|given| given.made(&unit.name, &unit.path))
+        .collect()
+}
+
+/// Returns `resolved` with its units in the order of their names, its rules
+/// in the order of their ids, those judged on no graph of their ids and
+/// units, and its grants of their places, entries and units.
+fn settled(mut resolved: Resolved) -> Resolved {
+    resolved
+        .units
+        .sort_by(|one, other| one.name.cmp(&other.name));
+    resolved
+        .rules
+        .sort_by(|one, other| one.rule.id.cmp(&other.rule.id));
+    resolved.refused.sort_by(|one, other| {
+        let key = |refused: &Refused| (refused.declaration.rule.id.clone(), refused.unit.clone());
+        key(one).cmp(&key(other))
+    });
     resolved.grants.sort_by(|one, other| {
         let key = |grant: &Granted| (grant.place.line, grant.entry.clone(), grant.unit.clone());
         key(one).cmp(&key(other))
@@ -217,6 +272,39 @@ fn tables<'u>(
         tables.push((units, paths, names, held, children));
     }
     tables
+}
+
+/// Returns what of `template` names nothing in every unit of the
+/// `[[units]]` of `tables` that apply it, on a head whose files are at
+/// `paths`, in their order, and whose units are named `every` (14.6 of
+/// `docs/spec/rules.md`).
+fn of_template(
+    template: &Template,
+    tables: &[Table<'_>],
+    (paths, every): (&[&str], &BTreeSet<&str>),
+) -> Vec<Found> {
+    let applies = |units: &Units| {
+        units
+            .inherited
+            .as_ref()
+            .is_some_and(|inherited| inherited.name == template.name)
+    };
+    let applying: Vec<&Table<'_>> = tables.iter().filter(|table| applies(table.0)).collect();
+    let Some((units, ..)) = applying.first() else {
+        return Vec::new();
+    };
+    let parts = Applying {
+        matched: applying
+            .iter()
+            .flat_map(|table| table.1.iter().map(|(path, _)| path.as_str()))
+            .collect(),
+        held: applying
+            .iter()
+            .flat_map(|table| table.3.iter().copied())
+            .collect(),
+        children: applying.iter().flat_map(|table| &table.4).collect(),
+    };
+    nothing(units, template, &parts, (paths, every))
 }
 
 /// Returns the selector that `text` writes, from the folder at `home`.

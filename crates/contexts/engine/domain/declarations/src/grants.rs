@@ -62,13 +62,6 @@ pub fn weighed<R: Role>(
         constraints.extend(constraint(graph, declared, &read, &within));
         judged.insert(&declared.rule.id, within);
     }
-    let mut by_entry: BTreeMap<(u32, &Grants, usize), Vec<&Granted>> = BTreeMap::new();
-    for grant in grants {
-        by_entry
-            .entry((grant.place.line, &grant.entry, grant.slot))
-            .or_default()
-            .push(grant);
-    }
     let mut found = Vec::new();
     let at = |grant: &Granted, says| Found {
         place: Place {
@@ -81,7 +74,7 @@ pub fn weighed<R: Role>(
         fix: None,
         alone: false,
     };
-    for ((_, entry, _), granted) in by_entry {
+    for ((_, entry, _), granted) in by_entry(grants) {
         let weighed: Vec<(&Granted, Option<Sides<R>>)> = granted
             .iter()
             .map(|grant| (*grant, sides(graph, grant, &judged, (&read, &every))))
@@ -91,6 +84,7 @@ pub fn weighed<R: Role>(
                 .as_ref()
                 .is_some_and(|(from, to)| !from.is_empty() && !to.is_empty())
         });
+        let mut told: Vec<Found> = Vec::new();
         if matches!(entry, Grants::PublishesTo(_))
             && !granted.iter().any(|grant| used(graph, grant, &every))
         {
@@ -98,10 +92,10 @@ pub fn weighed<R: Role>(
                 path: grant.echoed.clone(),
                 to: grant.to_echoed.clone().unwrap_or_default(),
             };
-            found.extend(taking.map(|(grant, _)| at(grant, unused(grant))));
+            told.extend(taking.map(|(grant, _)| at(grant, unused(grant))));
         }
         for (grant, by) in overridden(graph, &weighed, &constraints) {
-            found.push(at(
+            told.push(at(
                 grant,
                 Says::Overridden {
                     grant: entry.clone(),
@@ -111,8 +105,47 @@ pub fn weighed<R: Role>(
                 },
             ));
         }
+        found.extend(once(
+            told,
+            granted.first().and_then(|grant| grant.template.as_ref()),
+        ));
     }
     found
+}
+
+/// Returns `grants` by their entries: by the line of their table, the
+/// entry and its place among its key's, so that a template's entry is one
+/// across every `[[units]]` that applies it.
+fn by_entry(grants: &[Granted]) -> BTreeMap<(u32, &Grants, usize), Vec<&Granted>> {
+    let mut by_entry: BTreeMap<(u32, &Grants, usize), Vec<&Granted>> = BTreeMap::new();
+    for grant in grants {
+        by_entry
+            .entry((grant.place.line, &grant.entry, grant.slot))
+            .or_default()
+            .push(grant);
+    }
+    by_entry
+}
+
+/// Returns `told`, the findings of one entry, one for each unit; or, of a
+/// template's entry, whose findings are about the template, the first of
+/// each word alone, with `template` as its code (14.7 of
+/// `docs/spec/rules.md`).
+fn once(told: Vec<Found>, template: Option<&String>) -> Vec<Found> {
+    let Some(code) = template else {
+        return told;
+    };
+    let mut kept: Vec<Found> = Vec::new();
+    for found in told {
+        let word = |found: &Found| std::mem::discriminant(&found.says);
+        if !kept.iter().any(|held| word(held) == word(&found)) {
+            kept.push(Found {
+                code: code.clone(),
+                ..found
+            });
+        }
+    }
+    kept
 }
 
 /// Returns `declared` as a constraint, read by `read` within the files of

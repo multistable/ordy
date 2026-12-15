@@ -6,6 +6,7 @@ use rules::{Declaration, Forbids, Form, Grain, Grant, Subject};
 
 use crate::places::echoed;
 use crate::resolve::{Granted, Grants, Unit, files_of, read};
+use crate::templates::Inherited;
 use crate::units::Units;
 
 /// Returns `set` less each of `granted`.
@@ -16,8 +17,20 @@ fn outside(set: &Selector, granted: &[&Selector]) -> Selector {
 }
 
 /// An entry that grants: what it is, its place among the entries of its
-/// key, its line, and its `to` as a finding echoes it, where it has one.
-type Entry = (Grants, usize, u32, Option<String>);
+/// key, its line, and the texts of its `to`, where it has one.
+type Entry<'t> = (Grants, usize, u32, Option<Consumers<'t>>);
+
+/// The texts of the `to` of an entry of `publishes`.
+struct Consumers<'t>(&'t [String]);
+
+impl Consumers<'_> {
+    /// Returns the texts as a finding echoes them, each read from the
+    /// paths `homes`, joined by `, `.
+    fn echoed(&self, homes: &[String]) -> String {
+        let echoes = self.0.iter().map(|text| echoed(text, homes));
+        echoes.collect::<Vec<_>>().join(", ")
+    }
+}
 
 /// Returns the source files of `set` outside `own`.
 fn sources_outside(set: &Selector, own: &Selector) -> Selector {
@@ -54,21 +67,26 @@ fn entries(
         granted: Vec::new(),
         grants: Vec::new(),
     };
-    let mut grant =
-        |(entry, slot, line, to_echoed): Entry, rule: &str, from: Selector, to: Selector| {
-            made.grants.push(Granted {
-                place: units.place.clone(),
-                echoed: echoed(entry.text(), &units.matched),
-                entry,
-                slot,
-                line,
-                to_echoed,
-                unit: unit.name.clone(),
-                rule: format!("{}/{rule}", unit.name),
-                from,
-                to,
-            });
-        };
+    let inherited = units.inherited.as_ref();
+    let mut grant = |(entry, slot, line, to_echoed): Entry,
+                     theirs: fn(&Inherited) -> usize,
+                     (rule, from, to): (&str, Selector, Selector)| {
+        let template = inherited.filter(|inherited| slot < theirs(inherited));
+        let homes = template.map_or(&units.matched, |inherited| &inherited.homes);
+        made.grants.push(Granted {
+            place: template.map_or_else(|| units.place.clone(), |held| held.place.clone()),
+            template: template.map(|inherited| inherited.code.clone()),
+            echoed: echoed(entry.text(), homes),
+            entry,
+            slot,
+            line,
+            to_echoed: to_echoed.map(|to| to.echoed(homes)),
+            unit: unit.name.clone(),
+            rule: format!("{}/{rule}", unit.name),
+            from,
+            to,
+        });
+    };
     let read_here = |text: &String| read(text, &unit.path).filter(names_any);
     let mut reads = Vec::new();
     for (slot, text) in units.reads.iter().enumerate() {
@@ -80,7 +98,7 @@ fn entries(
                 .copied()
                 .unwrap_or(units.place.line);
             let entry = (Grants::Reads(text.clone()), slot, line, None);
-            grant(entry, "reads", files.clone(), to);
+            grant(entry, |held| held.reads, ("reads", files.clone(), to));
             reads.push(set);
         }
     }
@@ -93,7 +111,11 @@ fn entries(
                 .copied()
                 .unwrap_or(units.place.line);
             let entry = (Grants::Publishes(text.clone()), slot, line, None);
-            grant(entry, "publishes", everyone.clone(), set.clone());
+            grant(
+                entry,
+                |held| held.publishes,
+                ("publishes", everyone.clone(), set.clone()),
+            );
             publishes.push(set);
         }
     }
@@ -103,15 +125,14 @@ fn entries(
         let to = entry.to.iter().filter_map(read_here).reduce(Selector::or);
         if let (Some(path), Some(to)) = (path, to) {
             let from = sources_outside(&to, own);
-            let echoes = entry.to.iter().map(|text| echoed(text, &units.matched));
-            let to_echoed = Some(echoes.collect::<Vec<_>>().join(", "));
             let granted_entry = (
                 Grants::PublishesTo(entry.path.clone()),
                 slot,
                 entry.line,
-                to_echoed,
+                Some(Consumers(&entry.to)),
             );
-            grant(granted_entry, "publishes", from, path.clone());
+            let theirs = |held: &Inherited| held.publishes_to;
+            grant(granted_entry, theirs, ("publishes", from, path.clone()));
             granted.push(Grant { path, to });
         }
     }

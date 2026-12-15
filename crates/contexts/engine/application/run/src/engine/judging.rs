@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use declarations::{Declarations, Found, Grants, Resolved, Says, Why, resolve};
+use declarations::{Declarations, Found, Grants, Refused, Resolved, Says, Why, resolve};
 use graph::{Alignment, Base, Builder, FileId, Forest, Graph, Head};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
@@ -220,14 +220,17 @@ fn misdeclared(found: &Found) -> Misdeclared {
 /// Returns the rules of units that share a name, judged on no graph, each
 /// once (see [`once_each`]), and refuses a configuration two of whose rules
 /// have one id, of `declared`, the rules that it declares and the default
-/// rules, and of `made`, those that its units make and those refused: a record carries each rule's id once (6.1 of
+/// rules, and of `made`, those that its units and their templates make and
+/// those refused: a record carries each rule's id once (6.1 of
 /// `docs/spec/record.md`), as two declared rules never share one. Two units
-/// of other names make one id where a name holds a `/` or a layer is a
-/// path, as `x/layers` beside the layer `reads` of `x`.
+/// of other names make one id where a name holds a `/`, a layer is a path
+/// or a template's rule has the name of another unit's structural rule, as
+/// `x/layers` beside the layer `reads` of `x`, whether one table makes both
+/// or two do.
 ///
 /// # Errors
 ///
-/// [`Unjudged::InvalidConfiguration`] at the line of the second rule, which
+/// [`Unjudged::InvalidConfiguration`] at the later line of the two, which
 /// names the id and both lines.
 fn ids_once(
     declared: &[rules::Declaration],
@@ -239,38 +242,43 @@ fn ids_once(
     let mut seen: BTreeMap<&str, Option<u32>> = BTreeMap::new();
     for rule in declared.iter().chain(&made.rules).chain(refused) {
         let line = rule.place.as_ref().map(|place| place.line);
-        let Some(first) = seen.insert(&rule.rule.id, line) else {
+        let Some(other) = seen.insert(&rule.rule.id, line) else {
             continue;
         };
+        let (first, second) = (other.min(line), other.max(line));
         let at = |line: Option<u32>| {
             line.map_or_else(|| "the program".to_owned(), |line| format!("line {line}"))
         };
         let why = Why::words("The rule id `")
             .quoting(&rule.rule.id)
             .then(&format!(
-                "` is made twice, at {} and at {}, since a unit's name holds a `/` or a layer is a path. Give one of the units another name with `name`.",
+                "` is made twice, at {} and at {}: two units' names, with a layer's path or a template's rule after one of them, spell it alike. Give one of the units another name, with the `name` of its `[[units]]` or, where one `match` makes both, with a `[[units]]` for each; or give the layer or the rule another name.",
                 at(first),
-                at(line)
+                at(second)
             ));
         return Err(Unjudged::InvalidConfiguration {
             file: file.unwrap_or_default().to_owned(),
-            line,
+            line: second,
             why: Because::of(why),
         });
     }
     Ok(kept)
 }
 
-/// Returns `refused`, the rules judged on no graph with why, each id once:
-/// units that share a name make each of their rules alike, and the record
-/// carries a rule's id once (6.1 of `docs/spec/record.md`). Of those of one
-/// id, the first by mode, words and place is kept, whatever the order of
-/// the `[[units]]`.
-fn once_each(refused: &[(rules::Declaration, String)]) -> Vec<(rules::Declaration, String)> {
-    let mut kept: Vec<(rules::Declaration, String)> = refused.to_vec();
-    let key = |(declared, _): &(rules::Declaration, String)| {
+/// Returns `refused`, the rules judged on no graph with why, each id of
+/// each unit's name once: units that share a name make each of their
+/// rules alike, and the record carries a rule's id once (6.1 of
+/// `docs/spec/record.md`); rules of one id that units of other names make
+/// are each kept, so that [`ids_once`] refuses them. Of those of one id and
+/// one unit's name, the first by mode, words and place is kept, whatever
+/// the order of the `[[units]]`.
+fn once_each(refused: &[Refused]) -> Vec<(rules::Declaration, String)> {
+    let mut kept: Vec<&Refused> = refused.iter().collect();
+    let key = |refused: &&Refused| {
+        let declared = &refused.declaration;
         (
             declared.rule.id.clone(),
+            refused.unit.clone(),
             declared.mode,
             declared.why.clone(),
             declared.fix.clone(),
@@ -278,8 +286,12 @@ fn once_each(refused: &[(rules::Declaration, String)]) -> Vec<(rules::Declaratio
         )
     };
     kept.sort_by_key(key);
-    kept.dedup_by(|one, other| one.0.rule.id == other.0.rule.id);
-    kept
+    kept.dedup_by(|one, other| {
+        one.declaration.rule.id == other.declaration.rule.id && one.unit == other.unit
+    });
+    kept.into_iter()
+        .map(|refused| (refused.declaration.clone(), refused.why.clone()))
+        .collect()
 }
 
 /// Returns the findings of the declarations that `made`, what they make

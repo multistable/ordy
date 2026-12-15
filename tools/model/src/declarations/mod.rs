@@ -7,18 +7,23 @@
 //! `read.rs` the [`Declarations`] of a document with none, and the rules
 //! that a check [`judged`], the [`defaults`] among them; `units.rs` what a
 //! `[[units]]` declares, [`Units`], and its faults beyond its keys' shapes;
-//! `places.rs` the folders and modules that a match names; and
-//! `resolve.rs` what the units make on a head's files, [`resolve`]: the
-//! units, the structural rules and the findings of section 13 of
+//! `places.rs` the folders and modules that a match names;
+//! `templates.rs` the templates, their faults, and what each gives the
+//! `[[units]]` that apply it; `given.rs` the rules that a template gives
+//! each unit; and `resolve.rs` what the units make on a head's files,
+//! [`resolve`]: the units, the structural rules, the rules that their
+//! templates give, and the findings of sections 13 and 14 of
 //! `docs/spec/rules.md`.
 
 mod closure;
 mod document;
 mod faults;
+mod given;
 mod keys;
 mod places;
 mod read;
 mod resolve;
+mod templates;
 mod units;
 
 #[cfg(test)]
@@ -26,6 +31,8 @@ mod tests;
 
 pub use document::{Entry, Table, Value};
 pub use faults::{Fault, Wrong, refusing};
+pub use given::{Given, Sets};
 pub use read::{Declaration, Declarations, Mode, defaults, judged, read};
 pub use resolve::{Found, Granted, Grants, Resolved, Says, Unit, resolve};
-pub use units::{Each, Level, Units};
+pub use templates::Template;
+pub use units::{Each, Inherited, Level, Units};

@@ -38,6 +38,13 @@ pub(super) enum Holds {
     Published,
     /// A table that another page reads: the policy of `docs/spec/impact.md`.
     Elsewhere,
+    /// A table of templates, each a table under its name.
+    Templates,
+    /// A whole number, 0 or more: a limit of exceptions.
+    Limit,
+    /// A selector's text, or a list of them, one at least, each read from
+    /// the units of a template's matches, which the template's faults judge.
+    Relative,
 }
 
 /// A key: its table, its name, whether the table must hold it, and what it
@@ -72,12 +79,13 @@ const WORDS: [&str; 5] = ["reads", "publishes", "layers", "levels", "exhaustive"
 pub(super) const DEFAULTS: &[&str] = &["ordy/no-cycle-at-import", "ordy/no-missing-import"];
 
 /// Every key of every table.
-pub(super) const KEYS: [Key; 64] = [
+pub(super) const KEYS: [Key; 110] = [
     (TOP, "format_version", false, Holds::Version),
     (TOP, "decline", false, Holds::EachOf(DEFAULTS, true)),
     (TOP, "forbid", false, Holds::Tables),
     (TOP, "acyclic", false, Holds::Tables),
     (TOP, "units", false, Holds::Tables),
+    (TOP, "templates", false, Holds::Templates),
     (TOP, "impact", false, Holds::Elsewhere),
     ("forbid", "id", true, Holds::Id),
     ("forbid", "from", true, Holds::Set),
@@ -115,6 +123,7 @@ pub(super) const KEYS: [Key; 64] = [
     ("acyclic", "fix", false, Holds::Words),
     ("units", "match", true, Holds::Paths),
     ("units", "name", false, Holds::Words),
+    ("units", "template", false, Holds::Words),
     ("units", "layers", false, Holds::Levels),
     ("units", "levels", false, Holds::Levels),
     ("units", "when", false, Holds::Table("units.when")),
@@ -172,4 +181,68 @@ pub(super) const KEYS: [Key; 64] = [
     ("units.level", "open", true, Holds::Paths),
     ("units.publishes", "path", true, Holds::Words),
     ("units.publishes", "to", true, Holds::Paths),
+    ("template", "layers", false, Holds::Levels),
+    ("template", "when", false, Holds::Table("units.when")),
+    (
+        "template",
+        "mechanisms",
+        false,
+        Holds::Table("units.mechanisms"),
+    ),
+    ("template", "reads", false, Holds::Paths),
+    ("template", "publishes", false, Holds::Published),
+    ("template", "open", false, Holds::Flag),
+    ("template", "exhaustive", false, Holds::Exhaustive),
+    ("template", "mode", false, Holds::OneOf(MODES)),
+    ("template", "possible", false, Holds::OneOf(MODES)),
+    ("template", "why", false, Holds::Table("units.why")),
+    ("template", "fix", false, Holds::Table("units.fix")),
+    (
+        "template",
+        "exceptions",
+        false,
+        Holds::Table("template.exceptions"),
+    ),
+    ("template", "forbid", false, Holds::Tables),
+    ("template", "acyclic", false, Holds::Tables),
+    ("template.exceptions", "reads", false, Holds::Limit),
+    ("template.exceptions", "publishes", false, Holds::Limit),
+    ("template.exceptions", "layers", false, Holds::Limit),
+    ("template.exceptions", "levels", false, Holds::Limit),
+    ("template.forbid", "id", true, Holds::Id),
+    ("template.forbid", "from", true, Holds::Relative),
+    ("template.forbid", "to", true, Holds::Relative),
+    ("template.forbid", "avoiding", false, Holds::Relative),
+    ("template.forbid", "direct", false, Holds::Flag),
+    ("template.forbid", "when", false, Holds::OneOf(POINTS)),
+    (
+        "template.forbid",
+        "mechanisms",
+        false,
+        Holds::EachOf(MECHANISMS, false),
+    ),
+    ("template.forbid", "tests", false, Holds::Flag),
+    ("template.forbid", "universe", false, Holds::Relative),
+    ("template.forbid", "mode", false, Holds::OneOf(MODES)),
+    ("template.forbid", "possible", false, Holds::OneOf(MODES)),
+    ("template.forbid", "why", false, Holds::Words),
+    ("template.forbid", "fix", false, Holds::Words),
+    ("template.forbid", "exceptions", false, Holds::Limit),
+    ("template.acyclic", "id", true, Holds::Id),
+    ("template.acyclic", "members", true, Holds::Relative),
+    ("template.acyclic", "avoiding", false, Holds::Relative),
+    ("template.acyclic", "when", false, Holds::OneOf(POINTS)),
+    (
+        "template.acyclic",
+        "mechanisms",
+        false,
+        Holds::EachOf(MECHANISMS, false),
+    ),
+    ("template.acyclic", "tests", false, Holds::Flag),
+    ("template.acyclic", "universe", false, Holds::Relative),
+    ("template.acyclic", "mode", false, Holds::OneOf(MODES)),
+    ("template.acyclic", "possible", false, Holds::OneOf(MODES)),
+    ("template.acyclic", "why", false, Holds::Words),
+    ("template.acyclic", "fix", false, Holds::Words),
+    ("template.acyclic", "exceptions", false, Holds::Limit),
 ];

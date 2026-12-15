@@ -10,6 +10,7 @@ use crate::selector::Selector;
 use super::document::Table;
 use super::faults::{Fault, faults, set, universe};
 use super::keys::DEFAULTS;
+use super::templates::Template;
 use super::units::Units;
 
 /// What a rule does with its new breaches (12.6 of the rules page).
@@ -45,8 +46,11 @@ pub struct Declarations {
     pub declined: BTreeSet<String>,
     /// Its rules, in the order of their lines.
     pub rules: Vec<Declaration>,
-    /// What it declares of units, in the order of their lines.
+    /// What it declares of units, in the order of their lines, each with
+    /// what its template gives it.
     pub units: Vec<Units>,
+    /// Its templates, in the order of their names.
+    pub templates: Vec<Template>,
 }
 
 /// Returns what `document`, a configuration's top, declares.
@@ -64,6 +68,12 @@ pub fn read(document: &Table) -> Result<Declarations, BTreeSet<Fault>> {
         .flat_map(|name| document.tables(name).into_iter().filter_map(declared))
         .collect();
     rules.sort_by_key(|declaration| declaration.line);
+    let units = document
+        .tables("units")
+        .into_iter()
+        .map(|table| (table, super::units::units(table)))
+        .collect();
+    let (units, templates) = super::templates::read(document, units);
     Ok(Declarations {
         declined: document
             .texts("decline")
@@ -71,11 +81,8 @@ pub fn read(document: &Table) -> Result<Declarations, BTreeSet<Fault>> {
             .map(str::to_owned)
             .collect(),
         rules,
-        units: document
-            .tables("units")
-            .into_iter()
-            .map(super::units::units)
-            .collect(),
+        units,
+        templates,
     })
 }
 

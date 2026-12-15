@@ -120,6 +120,52 @@ pub enum Reason {
         /// The version that the file states.
         stated: i64,
     },
+    /// A layer, or a level's name, that its key writes twice.
+    Twice {
+        /// The key, after the name of its table.
+        key: String,
+        /// The text written twice.
+        text: String,
+    },
+    /// A fault of a template, or of what a `[[units]]` says beside one.
+    Template(Templated),
+}
+
+/// A fault of a template's text, or of what a `[[units]]` says beside its
+/// template.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Templated {
+    /// A template's name that is not one part of lower-case letters,
+    /// digits and `-`.
+    Name {
+        /// The name.
+        name: String,
+    },
+    /// A `template` that names no template of the file.
+    Undeclared {
+        /// The name.
+        name: String,
+    },
+    /// A template that no `[[units]]` applies.
+    Unapplied {
+        /// The template's name.
+        name: String,
+    },
+    /// A key of a `[[units]]` that its template states too, which would
+    /// replace the template's.
+    Replaces {
+        /// The key, after the name of its table.
+        key: String,
+        /// The template's name.
+        template: String,
+    },
+    /// A limit of exceptions below 0.
+    Limit {
+        /// The key, after the name of its table.
+        key: String,
+        /// The number written.
+        stated: i64,
+    },
 }
 
 impl Display for Fault {
@@ -277,6 +323,47 @@ impl Display for Reason {
             Self::Version { stated } => write!(
                 formatter,
                 "The file states `format_version = {stated}`, and this version reads `{VERSION}`."
+            ),
+            Self::Twice { key, text } => write!(
+                formatter,
+                "`{key}` holds `{}` twice. Write each once.",
+                quoted(text, most)
+            ),
+            Self::Template(templated) => Display::fmt(templated, formatter),
+        }
+    }
+}
+
+/// Writes the fault's words, each text of the file that they quote cut as
+/// [`Reason`]'s are.
+impl Display for Templated {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        let most = formatter.precision().unwrap_or(QUOTED);
+        match self {
+            Self::Name { name } => write!(
+                formatter,
+                "`{}` is no template's name. Write one part of lower-case letters, digits and `-`, that opens with a letter or a digit.",
+                quoted(name, most)
+            ),
+            Self::Undeclared { name } => write!(
+                formatter,
+                "`template` holds `{}`, which no `[templates.<name>]` of the file declares. Write the name of one, or declare it.",
+                quoted(name, most)
+            ),
+            Self::Unapplied { name } => write!(
+                formatter,
+                "No `[[units]]` applies the template `{}`. Write `template = \"{}\"` on the `[[units]]` of its units, or take the template out.",
+                quoted(name, most),
+                quoted(name, most)
+            ),
+            Self::Replaces { key, template } => write!(
+                formatter,
+                "`{key}` is stated by the template `{}` too, and no key of a `[[units]]` replaces its template's. Take it out of one of the two.",
+                quoted(template, most)
+            ),
+            Self::Limit { key, stated } => write!(
+                formatter,
+                "`{key}` holds {stated}. Write how many exceptions an instance may have: 0 or more."
             ),
         }
     }

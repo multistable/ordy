@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A template read and applied: what it gives each unit of a `[[units]]` that applies it, the rules that it gives each unit, what of it names nothing in every unit, and the refusals of its text (section 14 of `docs/spec/rules.md`, sections 3 and 5 of `docs/spec/documents.md`).
+
+use ordy_declarations::{Entry, Of, Says, Table, Value, read, resolve};
+use rules::Form;
+
+/// Returns the text `text` as a value.
+fn text(text: &str) -> Value {
+    Value::Text(text.to_owned())
+}
+
+/// Returns the texts `texts` as an array, each on line `line`.
+fn texts(line: u32, texts: &[&str]) -> Value {
+    Value::List(texts.iter().map(|each| (line, text(each))).collect())
+}
+
+/// Returns the table at `line` that holds `keys`, each on the line after the last.
+fn table(line: u32, keys: &[(&str, Value)]) -> Table {
+    let entries = keys
+        .iter()
+        .zip(line + 1..)
+        .map(|((key, value), line)| Entry {
+            key: (*key).to_owned(),
+            line,
+            value: value.clone(),
+        });
+    Table {
+        line,
+        entries: entries.collect(),
+    }
+}
+
+/// Returns the configuration whose top holds one `[[units]]` for each of `units`, in order, each at its line, and, on line 40, the templates `templates`, each a name and a table at its line.
+fn top(units: Vec<Table>, templates: Vec<(&str, Table)>) -> Table {
+    let items = units
+        .into_iter()
+        .map(|unit| (unit.line, Value::Table(unit)));
+    let declared: Vec<Entry> = templates
+        .into_iter()
+        .map(|(name, template)| Entry {
+            key: name.to_owned(),
+            line: template.line,
+            value: Value::Table(template),
+        })
+        .collect();
+    let templates = Table {
+        line: 40,
+        entries: declared,
+    };
+    table(
+        1,
+        &[
+            ("units", Value::List(items.collect())),
+            ("templates", Value::Table(templates)),
+        ],
+    )
+}
+
+/// Returns why `document` is refused; nothing where it is read.
+fn refused(document: &Table) -> String {
+    read(document, "ordy.toml").map_or_else(|fault| fault.to_string(), |_| String::new())
+}
+
+/// The paths of a head: two packages of `shop`, a module beside them, and a file outside.
+const PATHS: [&str; 8] = [
+    "shop/__init__.py",
+    "shop/billing/domain/ledger.py",
+    "shop/billing/extra/notes.py",
+    "shop/sales/__init__.py",
+    "shop/sales/api.py",
+    "shop/sales/domain/__init__.py",
+    "shop/sales/domain/order.py",
+    "shop/util.py",
+];
+
+/// The template `context` at line 50: the layers `api` over `domain`, `reads` of `../kernel`, a limit of 2 for `reads`, and at line 60 a forbid `domain-names-no-api` from `domain` to `api.py`, a module by its file, with `direct = true` and a limit of 1.
+fn context() -> Table {
+    let given = table(
+        60,
+        &[
+            ("id", text("domain-names-no-api")),
+            ("from", text("domain")),
+            ("to", text("api.py")),
+            ("direct", Value::Boolean(true)),
+            ("exceptions", Value::Whole(1)),
+        ],
+    );
+    table(
+        50,
+        &[
+            ("layers", texts(51, &["api", "domain"])),
+            ("reads", texts(52, &["../kernel"])),
+            (
+                "exceptions",
+                Value::Table(table(53, &[("reads", Value::Whole(2))])),
+            ),
+            ("forbid", Value::List(vec![(60, Value::Table(given))])),
+        ],
+    )
+}
+
+/// A template gives each unit of a `[[units]]` that applies it its keys beside the table's own, its texts first, and gives each unit its rules, each named `<unit>/<id>`, read from the unit and declared at the rule's line; what of its texts names nothing in every unit is a finding of the template.
+///
+/// Scenario: `shop/*` applies the template `context` and reads `..` of its own, on a head of `billing`, `sales` and the module `util`.
+///
+/// Expected behavior:
+/// - the `[[units]]` holds the template's layers, and reads `../kernel`, the template's, before `..`; the template states its layers and one text of `reads`, and is told of by `//shop/*`;
+/// - the template's rule has the limit 1, and the template the limit 2 for `reads`;
+/// - each of `billing`, `sales` and `util` has the rule `<unit>/domain-names-no-api`, declared at line 60, `sales`'s from `shop/sales/domain` to `shop/sales/api.py`; `sales/layers/domain` is declared at the `[[units]]`'s line, 2;
+/// - `../kernel` names nothing in any unit: one finding, of the template's line, 50, by `//shop/*`, alone in its key.
+#[test]
+fn a_template_gives_each_unit_its_keys_and_its_rules_named_by_the_unit() {
+    let units = table(
+        2,
+        &[
+            ("match", text("shop/*")),
+            ("template", text("context")),
+            ("reads", texts(5, &[".."])),
+        ],
+    );
+    let declarations = read(&top(vec![units], vec![("context", context())]), "ordy.toml").unwrap();
+
+    let made = resolve(&declarations, &PATHS);
+
+    let units = declarations.units.first().unwrap();
+    let inherited = units.inherited.as_ref().unwrap();
+    let layers: Vec<&String> = units
+        .layers
+        .iter()
+        .flat_map(|level| &level.members)
+        .collect();
+    assert_eq!(layers, ["api", "domain"]);
+    assert_eq!(units.reads, ["../kernel", ".."]);
+    assert_eq!(
+        (
+            inherited.name.as_str(),
+            inherited.place.line,
+            inherited.code.as_str()
+        ),
+        ("context", 50, "//shop/*")
+    );
+    assert_eq!((inherited.layers, inherited.reads), (true, 1));
+    let template = declarations.templates.first().unwrap();
+    assert_eq!(
+        (template.given.first().unwrap().limit, template.limits.reads),
+        (1, 2)
+    );
+    let given: Vec<(&str, Option<u32>)> = made
+        .rules
+        .iter()
+        .filter(|rule| rule.rule.id.ends_with("/domain-names-no-api"))
+        .map(|rule| {
+            (
+                rule.rule.id.as_str(),
+                rule.place.as_ref().map(|place| place.line),
+            )
+        })
+        .collect();
+    assert_eq!(
+        given,
+        [
+            ("billing/domain-names-no-api", Some(60)),
+            ("sales/domain-names-no-api", Some(60)),
+            ("util/domain-names-no-api", Some(60))
+        ]
+    );
+    let sales = made
+        .rules
+        .iter()
+        .find(|rule| rule.rule.id == "sales/domain-names-no-api")
+        .unwrap();
+    let Form::Forbid { subject, to, .. } = &sales.rule.form else {
+        panic!("{sales:?}");
+    };
+    assert_eq!(
+        (subject.set.to_string(), to.to_string()),
+        (
+            "//shop/sales/domain".to_owned(),
+            "//shop/sales/api.py".to_owned()
+        )
+    );
+    let layer = made
+        .rules
+        .iter()
+        .find(|rule| rule.rule.id == "sales/layers/domain")
+        .unwrap();
+    assert_eq!(layer.place.as_ref().map(|place| place.line), Some(2));
+    let found: Vec<(u32, &str, &Says, bool)> = made
+        .found
+        .iter()
+        .map(|found| {
+            (
+                found.place.line,
+                found.code.as_str(),
+                &found.says,
+                found.alone,
+            )
+        })
+        .collect();
+    let kernel = Says::MatchesNothing(Of::Reads, "//shop/kernel".to_owned());
+    assert_eq!(found, [(50, "//shop/*", &kernel, true)]);
+}
+
+/// A part of a template that some of the units applying it lack is no finding, and one that all of them lack is one finding of the template, read across every `[[units]]` that applies it.
+///
+/// Scenario: `shop/sales` and `shop/billing` each apply a template whose layers are `api`, which `sales` alone holds, and `ghost`, which neither does, and whose rule at line 60 forbids `extra`, which `billing` alone holds, and `ghost/x`, which neither does.
+///
+/// Expected behavior:
+/// - the findings are of the template's line, 50, by `//shop/billing, //shop/sales`: the layer `ghost`, alone on its level, echoed from both; and of the rule's line, 60, by the same: `ghost/x`, echoed from both;
+/// - `api` and `extra` are no finding.
+#[test]
+fn a_part_that_some_units_lack_is_no_finding_and_one_that_all_lack_is_one() {
+    let given = table(
+        60,
+        &[
+            ("id", text("apart")),
+            ("from", text(".")),
+            ("to", texts(63, &["extra", "ghost/x"])),
+        ],
+    );
+    let template = table(
+        50,
+        &[
+            ("layers", texts(51, &["api", "ghost"])),
+            ("forbid", Value::List(vec![(60, Value::Table(given))])),
+        ],
+    );
+    let applying = |line: u32, home: &str| {
+        table(
+            line,
+            &[("match", text(home)), ("template", text("context"))],
+        )
+    };
+    let units = vec![applying(2, "shop/sales"), applying(10, "shop/billing")];
+    let declarations = read(&top(units, vec![("context", template)]), "ordy.toml").unwrap();
+
+    let made = resolve(&declarations, &PATHS);
+
+    let found: Vec<(u32, &str, &Says, bool)> = made
+        .found
+        .iter()
+        .map(|found| {
+            (
+                found.place.line,
+                found.code.as_str(),
+                &found.says,
+                found.alone,
+            )
+        })
+        .collect();
+    let code = "//shop/billing, //shop/sales";
+    let ghost = Says::MatchesNothing(
+        Of::Layer,
+        "//shop/billing/ghost, //shop/sales/ghost".to_owned(),
+    );
+    let ghost_x = Says::MatchesNothing(
+        Of::Rule,
+        "//shop/billing/ghost/x, //shop/sales/ghost/x".to_owned(),
+    );
+    assert_eq!(
+        found,
+        [(50, code, &ghost, true), (60, code, &ghost_x, false)]
+    );
+}
+
+/// A layer, or a level's name, that names nothing is told alone where its level holds no other that names something, so that its fix takes the level out, and is no other otherwise.
+///
+/// Scenario: `shop/*` has the layers `domain`, then the peers `api` and `ghost`, then `nothing`; only `sales` holds `api`, and no unit holds `ghost` or `nothing`.
+///
+/// Expected behavior:
+/// - `ghost` is found not alone, since `api` stands on its level;
+/// - `nothing` is found alone, since it is its level's one member.
+#[test]
+fn a_layer_that_names_nothing_is_alone_where_its_level_holds_nothing_else() {
+    let layers = Value::List(vec![
+        (3, text("domain")),
+        (3, texts(3, &["api", "ghost"])),
+        (3, text("nothing")),
+    ]);
+    let units = table(2, &[("match", text("shop/*")), ("layers", layers)]);
+    let document = table(1, &[("units", Value::List(vec![(2, Value::Table(units))]))]);
+    let declarations = read(&document, "ordy.toml").unwrap();
+
+    let made = resolve(&declarations, &PATHS);
+
+    let found: Vec<(&Says, bool)> = made
+        .found
+        .iter()
+        .map(|found| (&found.says, found.alone))
+        .collect();
+    let ghost = Says::MatchesNothing(Of::Layer, "//shop/*/ghost".to_owned());
+    let nothing = Says::MatchesNothing(Of::Layer, "//shop/*/nothing".to_owned());
+    assert_eq!(found, [(&ghost, false), (&nothing, true)]);
+}
+
+/// Each fault of a template's text, or of what a `[[units]]` says beside its template, is refused with what the file holds and what to write.
+///
+/// Scenario: one at a time: a template named `Two Words`; a `[[units]]` that applies `ghost`, which no template is; a template that no `[[units]]` applies; a template's limit of `reads` of -1, and a rule's of -1; a template's rule with the unknown key `form`; a `[[units]]` that states `layers` beside its template's, and `when.layers` beside its template's; a template's `possible = "hold"` under the `[[units]]`'s `mode = "report"`; and `layers` that hold `api` twice.
+///
+/// Expected behavior:
+/// - each refusal names its line, the key or the name, and what to write.
+#[test]
+fn each_fault_of_a_template_is_refused_with_what_to_write() {
+    let units = |keys: &[(&str, Value)]| {
+        let held = [("match", text("shop/*")), ("template", text("context"))];
+        table(2, &[held.as_slice(), keys].concat())
+    };
+    let template = |keys: &[(&str, Value)]| table(50, keys);
+    let alone =
+        |units: Table, template: Table| refused(&top(vec![units], vec![("context", template)]));
+    let given = |keys: &[(&str, Value)]| {
+        let held = [("id", text("one")), ("from", text(".")), ("to", text(".."))];
+        let rule = table(60, &[held.as_slice(), keys].concat());
+        template(&[("forbid", Value::List(vec![(60, Value::Table(rule))]))])
+    };
+
+    let named = refused(&top(vec![], vec![("Two Words", template(&[]))]));
+    let ghost = alone(
+        table(2, &[("match", text("shop/*")), ("template", text("ghost"))]),
+        template(&[("reads", texts(51, &[".."]))]),
+    );
+    let unapplied = refused(&top(
+        vec![table(2, &[("match", text("shop/*"))])],
+        vec![("context", template(&[]))],
+    ));
+    let limit = alone(
+        units(&[]),
+        template(&[(
+            "exceptions",
+            Value::Table(table(51, &[("reads", Value::Whole(-1))])),
+        )]),
+    );
+    let given_limit = alone(units(&[]), given(&[("exceptions", Value::Whole(-1))]));
+    let unknown = alone(units(&[]), given(&[("form", text("a"))]));
+    let layers = alone(
+        units(&[("layers", texts(5, &["api"]))]),
+        template(&[("layers", texts(51, &["domain"]))]),
+    );
+    let when = |line| Value::Table(table(line, &[("layers", text("mentioned"))]));
+    let point = alone(units(&[("when", when(5))]), template(&[("when", when(51))]));
+    let mode = alone(
+        units(&[("mode", text("report"))]),
+        template(&[("possible", text("hold"))]),
+    );
+    let twice = alone(
+        units(&[("layers", texts(5, &["api", "api"]))]),
+        template(&[]),
+    );
+
+    assert_eq!(
+        [
+            named, ghost, unapplied, limit, given_limit, unknown, layers, point, mode, twice
+        ],
+        [
+            "Line 50: `Two Words` is no template's name. Write one part of lower-case letters, digits and `-`, that opens with a letter or a digit.",
+            "Line 4: `template` holds `ghost`, which no `[templates.<name>]` of the file declares. Write the name of one, or declare it.",
+            "Line 50: No `[[units]]` applies the template `context`. Write `template = \"context\"` on the `[[units]]` of its units, or take the template out.",
+            "Line 52: `templates.context.exceptions.reads` holds -1. Write how many exceptions an instance may have: 0 or more.",
+            "Line 64: `templates.context.forbid[1].exceptions` holds -1. Write how many exceptions an instance may have: 0 or more.",
+            "Line 64: No key of a template's `[[forbid]]` is `templates.context.forbid[1].form`. The nearest is `templates.context.forbid[1].from`.",
+            "Line 5: `units[1].layers` is stated by the template `context` too, and no key of a `[[units]]` replaces its template's. Take it out of one of the two.",
+            "Line 6: `units[1].when.layers` is stated by the template `context` too, and no key of a `[[units]]` replaces its template's. Take it out of one of the two.",
+            "Line 51: The rule states `possible = \"hold\"` under `mode = \"report\"`, which would refuse a possible breach and let a certain one through. Keep one of the two.",
+            "Line 5: `units[1].layers` holds `api` twice. Write each once.",
+        ]
+        .map(str::to_owned)
+    );
+}

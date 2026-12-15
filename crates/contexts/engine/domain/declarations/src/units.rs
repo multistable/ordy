@@ -9,6 +9,7 @@ use crate::fault::Reason;
 use crate::keys::Keyed;
 pub use crate::published::PublishedTo;
 use crate::published::published;
+use crate::templates::Inherited;
 use crate::values::{At, Faults, Key};
 
 /// One level of a unit's layers or of a match's levels: its members, by
@@ -55,7 +56,8 @@ pub struct Mechanisms {
     pub publishes: Vec<&'static str>,
 }
 
-/// What one `[[units]]` declares, before it is read on a tree.
+/// What one `[[units]]` declares, with what its template gives it, before
+/// it is read on a tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Units {
     /// The paths and globs that it matches, from the codebase's top.
@@ -72,13 +74,14 @@ pub struct Units {
     pub when_levels: Option<Point>,
     /// The mechanisms that each structural rule follows.
     pub mechanisms: Mechanisms,
-    /// What each unit may name outside it, as written, read from the unit.
+    /// What each unit may name outside it, as written, read from the unit:
+    /// its template's texts first.
     pub reads: Vec<String>,
     /// What of each unit outsiders may name, as written, read from the
-    /// unit.
+    /// unit: its template's texts first.
     pub publishes: Vec<String>,
     /// What of each unit the units or folders of a `to` alone may name, as
-    /// written, read from the unit.
+    /// written, read from the unit: its template's entries first.
     pub publishes_to: Vec<PublishedTo>,
     /// The line of each text of `reads`, in their order.
     pub reads_at: Vec<u32>,
@@ -98,34 +101,46 @@ pub struct Units {
     pub fix: Words,
     /// Where it is declared.
     pub place: Place,
+    /// The template that it applies, and what of its keys that template
+    /// states; none where it applies none.
+    pub inherited: Option<Inherited>,
 }
 
 /// Reads the `[[units]]` of `at`, in the file at `file`; none where a key
-/// that it needs is lacking or at fault.
+/// that it needs is lacking or at fault. What its template gives it is
+/// added once every template is read.
 pub(crate) fn units(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Units> {
     crate::read::held(faults, at);
     let key = |key| at.key(key);
     let matched = key("match").and_then(|key| matched(faults, &key));
     let homes: Vec<String> = matched.clone().unwrap_or_default();
     let name = key("name").and_then(|key| named(faults, &key, &homes));
-    let layers = key("layers").map_or_else(Vec::new, |key| {
-        levels(faults, &key, Keyed::Layers, at.place)
-    });
-    let levels = key("levels").map_or_else(Vec::new, |key| {
-        levels(faults, &key, Keyed::Levels, at.place)
-    });
+    let levels = key("levels").map_or_else(Vec::new, |key| levels(faults, &key, Keyed::Levels, at));
+    let mut units = keys(faults, at, file, &homes);
+    units.name = name;
+    units.levels = levels;
+    units.matched = matched?;
+    Some(units)
+}
+
+/// Reads the keys of `at`, a `[[units]]` or a template, in the file at
+/// `file`, that a template may state too, each text read from the units of
+/// the matches whose paths are `homes`: all but `match`, `name`, `template`
+/// and `levels`, which it leaves empty.
+pub(crate) fn keys(faults: &mut Faults, at: At<'_>, file: &str, homes: &[String]) -> Units {
+    let key = |key| at.key(key);
+    let layers = key("layers").map_or_else(Vec::new, |key| levels(faults, &key, Keyed::Layers, at));
     let (when_layers, when_levels) = whens(faults, at);
     let mechanisms = mechanisms(faults, at);
-    let reads = key("reads").map_or_else(Vec::new, |key| read_lined(faults, &key, &homes));
-    let (publishes, publishes_to) = key("publishes").map_or_else(Default::default, |key| {
-        published(faults, &key, at.place, &homes)
-    });
+    let reads = key("reads").map_or_else(Vec::new, |key| read_lined(faults, &key, homes));
+    let (publishes, publishes_to) =
+        key("publishes").map_or_else(Default::default, |key| published(faults, &key, at, homes));
     let (reads_at, reads) = reads.into_iter().unzip();
     let (publishes_at, publishes) = publishes.into_iter().unzip();
     let open = key("open")
         .and_then(|key| faults.boolean(&key))
         .unwrap_or(false);
-    let exhaustive = key("exhaustive").and_then(|key| exhaustive(faults, &key, at.place, &homes));
+    let exhaustive = key("exhaustive").and_then(|key| exhaustive(faults, &key, at, homes));
     let mode = crate::read::mode(faults, at);
     let why = words(faults, at, "why", Keyed::Why);
     let fix = words(faults, at, "fix", Keyed::Fix);
@@ -139,11 +154,11 @@ pub(crate) fn units(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Units
             }
         }
     }
-    Some(Units {
-        matched: matched?,
-        name,
+    Units {
+        matched: Vec::new(),
+        name: None,
         layers,
-        levels,
+        levels: Vec::new(),
         when_layers,
         when_levels,
         mechanisms,
@@ -161,7 +176,8 @@ pub(crate) fn units(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Units
             file: file.to_owned(),
             line: at.table.line,
         },
-    })
+        inherited: None,
+    }
 }
 
 /// Returns whether `path` is a path inside a unit: one part at least, none
@@ -210,10 +226,11 @@ fn named(faults: &mut Faults, key: &Key<'_>, homes: &[String]) -> Option<String>
     Some(name)
 }
 
-/// Returns the levels that `key`, a `layers` or a `levels`, writes, top
-/// first: each a text, an array of texts, or a table of the kind `keyed`
-/// whose `open` holds an array of texts.
-fn levels(faults: &mut Faults, key: &Key<'_>, keyed: Keyed, place: usize) -> Vec<Level> {
+/// Returns the levels that `key`, a `layers` or a `levels` of the table
+/// `at`, writes, top first: each a text, an array of texts, or a table of
+/// the kind `keyed` whose `open` holds an array of texts; and finds a member
+/// that it writes twice, at the line of the second.
+fn levels(faults: &mut Faults, key: &Key<'_>, keyed: Keyed, at: At<'_>) -> Vec<Level> {
     const WANTS: &str =
         "an array whose items are strings, arrays of strings, or tables with `open`";
     let Value::List(items) = &key.entry.value else {
@@ -223,7 +240,7 @@ fn levels(faults: &mut Faults, key: &Key<'_>, keyed: Keyed, place: usize) -> Vec
     if items.is_empty() {
         faults.push(Reason::Empty { key: key.path() }.at(key.entry.line));
     }
-    let mut levels = Vec::new();
+    let mut levels: Vec<Level> = Vec::new();
     for (line, item) in items {
         let members = match item {
             Value::Text(text) => Some((vec![text.clone()], true)),
@@ -245,13 +262,9 @@ fn levels(faults: &mut Faults, key: &Key<'_>, keyed: Keyed, place: usize) -> Vec
                 Some((texts, false))
             }
             Value::Table(table) => {
-                let at = At {
-                    keyed,
-                    place,
-                    table,
-                };
-                crate::read::held(faults, at);
-                let open = at.key("open").and_then(|open| faults.paths(&open));
+                let level = at.inner(keyed, table);
+                crate::read::held(faults, level);
+                let open = level.key("open").and_then(|open| faults.paths(&open));
                 open.map(|open| {
                     (
                         open.into_iter().map(|(_, text)| text.to_owned()).collect(),
@@ -268,6 +281,17 @@ fn levels(faults: &mut Faults, key: &Key<'_>, keyed: Keyed, place: usize) -> Vec
             if members.iter().any(String::is_empty) || members.is_empty() {
                 faults.push(Reason::Empty { key: key.path() }.at(*line));
             }
+            for (place, member) in members.iter().enumerate() {
+                let before = levels.iter().flat_map(|level| &level.members);
+                let earlier = members.iter().take(place);
+                if before.chain(earlier).any(|held| held == member) {
+                    let twice = Reason::Twice {
+                        key: key.path(),
+                        text: member.clone(),
+                    };
+                    faults.push(twice.at(*line));
+                }
+            }
             levels.push(Level { members, open });
         }
     }
@@ -280,11 +304,7 @@ fn whens(faults: &mut Faults, at: At<'_>) -> (Option<Point>, Option<Point>) {
     let Some(table) = at.key("when").and_then(|key| faults.table(&key)) else {
         return (None, None);
     };
-    let when = At {
-        keyed: Keyed::When,
-        place: at.place,
-        table,
-    };
+    let when = at.inner(Keyed::When, table);
     crate::read::held(faults, when);
     let point = |faults: &mut Faults, key| when.key(key).and_then(|key| faults.point(&key));
     (point(faults, "layers"), point(faults, "levels"))
@@ -296,11 +316,7 @@ fn mechanisms(faults: &mut Faults, at: At<'_>) -> Mechanisms {
     let Some(table) = at.key("mechanisms").and_then(|key| faults.table(&key)) else {
         return Mechanisms::default();
     };
-    let held = At {
-        keyed: Keyed::Mechanisms,
-        place: at.place,
-        table,
-    };
+    let held = at.inner(Keyed::Mechanisms, table);
     crate::read::held(faults, held);
     let mut labels = |key| {
         held.key(key)
@@ -321,11 +337,7 @@ fn words(faults: &mut Faults, at: At<'_>, name: &str, keyed: Keyed) -> Words {
     let Some(table) = at.key(name).and_then(|key| faults.table(&key)) else {
         return Words::default();
     };
-    let held = At {
-        keyed,
-        place: at.place,
-        table,
-    };
+    let held = at.inner(keyed, table);
     crate::read::held(faults, held);
     let mut said = |key| held.key(key).and_then(|key| faults.words(&key));
     Words {
@@ -391,23 +403,19 @@ pub(crate) fn read_one(
     false
 }
 
-/// Returns what `key`, an `exhaustive`, says: none for `false`, no path for
-/// `true`, and the paths of its table's `except`.
+/// Returns what `key`, an `exhaustive` of the table `of`, says: none for
+/// `false`, no path for `true`, and the paths of its table's `except`.
 fn exhaustive(
     faults: &mut Faults,
     key: &Key<'_>,
-    place: usize,
+    of: At<'_>,
     homes: &[String],
 ) -> Option<Vec<String>> {
     match &key.entry.value {
         Value::Boolean(true) => Some(Vec::new()),
         Value::Boolean(false) => None,
         Value::Table(table) => {
-            let at = At {
-                keyed: Keyed::Exhaustive,
-                place,
-                table,
-            };
+            let at = of.inner(Keyed::Exhaustive, table);
             crate::read::held(faults, at);
             let except = at.key("except")?;
             let paths = read_from(faults, &except, homes);

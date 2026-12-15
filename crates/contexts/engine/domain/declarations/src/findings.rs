@@ -65,6 +65,9 @@ pub enum Of {
     To,
     /// `exhaustive.except`: a child of a unit, as `layers` names it.
     Except,
+    /// A rule that a template gives: a path, a glob or a unit of one of its
+    /// sets, read from each unit's folder.
+    Rule,
 }
 
 /// A finding of the declarations about units: what it is about, what it
@@ -83,8 +86,9 @@ pub struct Found {
     pub why: Option<String>,
     /// What to do, where the declaration says it.
     pub fix: Option<String>,
-    /// Of a text that names nothing, whether every text of its key names
-    /// nothing, so that taking them out would leave the key empty.
+    /// Of a text that names nothing, whether taking out each text of its
+    /// key that names nothing would leave the key empty; of a layer or a
+    /// level's name, its level.
     pub alone: bool,
 }
 
