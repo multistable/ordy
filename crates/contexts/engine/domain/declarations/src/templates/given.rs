@@ -322,8 +322,8 @@ fn judges(faults: &mut Faults, at: At<'_>, homes: &[String]) -> Option<Judges> {
 }
 
 /// A rule that a template gives, and the rules that it gives units: the
-/// template's code, the rule's id and place, and the ids of its instances
-/// whose units' rules are judged (14.6 of `docs/spec/rules.md`).
+/// template's name and code, the rule's id and place, and the ids of its
+/// instances, judged or not (14.6 of `docs/spec/rules.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Instances {
     /// The template's name.

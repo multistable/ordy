@@ -423,9 +423,9 @@ fn a_template_s_rule_has_no_member_where_no_judged_instance_has_one() {
     assert_eq!(unmembered(&judged), [("//shop/*, //shop/sales", 30, &none)]);
 }
 
-/// The rules that two templates give are told apart by their templates, though their ids are one.
+/// The rules that two templates give are told apart by their templates, though their ids are one and they stand on one line, as an inline table writes them.
 ///
-/// Scenario: `shop/sales` applies the template `first`, whose forbid `tests-apart`, at line 30, is from `tests/test_*.py`, test files that a rule of source files does not judge; `shop/billing` applies `second`, whose forbid `tests-apart`, at line 60, is from `b.py`, which `billing` holds.
+/// Scenario: `shop/sales` applies the template `first`, whose forbid `tests-apart` is from `tests/test_*.py`, test files that a rule of source files does not judge; `shop/billing` applies `second`, whose forbid `tests-apart` is from `b.py`, which `billing` holds; both templates and both rules stand on line 30.
 ///
 /// Expected behavior:
 /// - the declarations hold that `tests-apart` has no member once, of `//shop/sales`, at line 30, and nothing of `second`'s.
@@ -453,19 +453,19 @@ fn the_rules_of_two_templates_of_one_id_are_told_apart() {
         ],
     );
     let mut document = declaring(vec![sales, billing]);
-    let template = |name: &str, line: u32, from: &str| Entry {
+    let template = |name: &str, from: &str| Entry {
         key: name.to_owned(),
-        line,
-        value: holding(line, vec![apart(line + 10, "tests-apart", from)]),
+        line: 30,
+        value: holding(30, vec![apart(30, "tests-apart", from)]),
     };
     document.entries.push(Entry {
         key: "templates".to_owned(),
-        line: 19,
+        line: 30,
         value: Value::Table(Table {
-            line: 19,
+            line: 30,
             entries: vec![
-                template("first", 20, "tests/test_*.py"),
-                template("second", 50, "b.py"),
+                template("first", "tests/test_*.py"),
+                template("second", "b.py"),
             ],
         }),
     });
