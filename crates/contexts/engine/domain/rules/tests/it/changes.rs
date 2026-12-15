@@ -208,6 +208,24 @@ pub(crate) fn differs(
     (built != whole.leads || !new).then(|| format!("the leads {built:?} are not {:?}", whole.leads))
 }
 
+/// Returns `drawn`, a forbid or an acyclic rule, as `off`, judged on no
+/// graph: its set to avoid holding `self` too (1.33); none of a bound.
+fn on_no_graph(drawn: &model::rules::Rule) -> Option<model::rules::Rule> {
+    let mut off = drawn.clone();
+    match &mut off.form {
+        model::rules::Form::Forbid { avoiding, .. }
+        | model::rules::Form::Acyclic { avoiding, .. } => {
+            let held = avoiding.take();
+            *avoiding = Some(held.map_or(model::Selector::Member, |held| {
+                model::Selector::union(held, model::Selector::Member)
+            }));
+        }
+        model::rules::Form::Bound { .. } => return None,
+    }
+    "off".clone_into(&mut off.id);
+    Some(off)
+}
+
 /// Returns the outcome of the property that what is counted and built of each change drawn from `seeds` is what the whole comparison lists, as [`what_is_counted_and_built_of_a_change_is_what_the_whole_comparison_lists`] states. The 1,500 seeds run in ten tests of 150, so that each takes a second or two.
 fn holds_over(seeds: Range<u64>) -> Outcome {
     check(seeds, |random: &mut Random| {
@@ -229,7 +247,8 @@ fn holds_over(seeds: Range<u64>) -> Outcome {
             (head, model::rules::Moves::default())
         };
         let mut rules: Vec<Rule> = defaults().into_iter().map(|default| default.rule).collect();
-        rules.extend([&drawn, &cycles].into_iter().filter_map(rule));
+        let off = on_no_graph(&drawn);
+        rules.extend(off.iter().chain([&drawn, &cycles]).filter_map(rule));
         let frozen_bases: Vec<_> = bases.iter().map(frozen).collect();
         let frozen_head = frozen(&head);
         let head: Graph<'_, Head> = Graph::of(&frozen_head);
@@ -261,7 +280,7 @@ fn holds_over(seeds: Range<u64>) -> Outcome {
 
 /// Each rule's breaches counted are those that the whole comparison lists, and each breach built of them is the one that it builds, with its proof and its cause, against one graph of the base and against two, across moves and not.
 ///
-/// Scenario: over the seeds 0 to 149, and in each of the nine tests below over the next 150, so 1,500 in all, a base is drawn by `laws::graph`, or, once in three, by `tangled`, with large components; once in two it has a second graph, changed from the first; the head is changed from the first, and once in two its files moved. The rules are one that `laws::rule` draws and the engine judges, an acyclic rule of `acyclic` and the two default rules, judged together.
+/// Scenario: over the seeds 0 to 149, and in each of the nine tests below over the next 150, so 1,500 in all, a base is drawn by `laws::graph`, or, once in three, by `tangled`, with large components; once in two it has a second graph, changed from the first; the head is changed from the first, and once in two its files moved. The rules are one that `laws::rule` draws and the engine judges, before it the same judged on no graph, its set to avoid holding `self` too, where it is no bound, an acyclic rule of `acyclic` and the two default rules, judged together.
 ///
 /// Expected behavior:
 /// - a rule is judged on no graph exactly where the whole comparison judges it on none;
