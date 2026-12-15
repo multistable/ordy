@@ -17,7 +17,7 @@ build-backend = "maturin"
 [project]
 name = "ordy"
 dynamic = ["version"]
-description = "Checks a Python codebase's imports, and answers what each file can load, over one dependency graph."
+description = "Keep the complexity of your Python architecture under control: rules for your imports, checked on every change."
 # The index shows this page whole, and serves no file beside it: so each link
 # in it is written whole.
 readme = "README.md"
@@ -38,10 +38,10 @@ license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE", "THIRD-PARTY-NOTICES*"]
 
 [project.urls]
-Repository = "https://github.com/raufer/ordy"
-Documentation = "https://github.com/raufer/ordy/tree/main/docs/spec"
-Changelog = "https://github.com/raufer/ordy/blob/main/CHANGELOG.md"
-Issues = "https://github.com/raufer/ordy/issues"
+Repository = "https://github.com/multistable/ordy"
+Documentation = "https://github.com/multistable/ordy/tree/main/docs/spec"
+Changelog = "https://github.com/multistable/ordy/blob/main/CHANGELOG.md"
+Issues = "https://github.com/multistable/ordy/issues"
 
 [tool.maturin]
 bindings = "bin"

@@ -1,50 +1,85 @@
 # ordy
 
-[![ci](https://github.com/raufer/ordy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/raufer/ordy/actions/workflows/ci.yml)
+[![ci](https://github.com/multistable/ordy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/multistable/ordy/actions/workflows/ci.yml)
 
-ordy makes a Python codebase's dependency graph a fact that tools and agents can ask: which imports are allowed, which tests a change owes, what the structure costs.
+**Keep the complexity of your Python architecture under control.**
 
-It is an alpha: it promises what its [reference pages](https://github.com/raufer/ordy/tree/main/docs/spec/) state, and nothing more ([`docs/versioning.md`](https://github.com/raufer/ordy/blob/main/docs/versioning.md#pre-releases)).
+What a change costs depends on structure: how much else you have to read, test and worry about when you touch one file. Every import adds a little. No single one looks like a problem, so a codebase tangles one reasonable import at a time, until few of its parts can change on their own. In [a study of one company's product](https://dspace.mit.edu/handle/1721.1/79551), differences in architectural complexity could account for a 50% drop in productivity and three times the defect density.
 
-## What it does today
+ordy lets you write your architecture down as rules, and checks every change against them. It follows imports through any number of files, so it sees what one line really pulls in.
 
-- `ordy check` judges a change in a git repository against its default branch by two rules of its own: no two source files load each other at import, and no source file imports a name that does not exist ([`docs/spec/check.md`](https://github.com/raufer/ordy/blob/main/docs/spec/check.md)). It answers which breaches the change adds and which the base already held, and fails only on a new breach that certain imports make: one that needs an import which may not happen is reported, and passes.
-- `ordy check --compat` reads a repository's import-linter contracts instead, and judges each as import-linter 2.15 judges it, save where the page states otherwise, with import-linter's verdicts and exit and a report in its form ([`docs/spec/compat.md`](https://github.com/raufer/ordy/blob/main/docs/spec/compat.md)). It leaves out the files that git ignores, where import-linter reads every file on disk: run it before any step that writes such a file, as an install that writes `_version.py` does, or the two may differ (3.5 of that page).
-- A repository declares rules of its own in an `ordy.toml`, or in `[tool.ordy]` of its `pyproject.toml`: which files may not load, or name, which others, and which files load each other in no cycle ([`docs/spec/documents.md`](docs/spec/documents.md)). `ordy check` judges them beside its own two.
-- `ordy why`, `ordy reach` and `ordy dependents` prove by which chain one set of files can load another, and list what a set can load or what can load it ([`docs/spec/questions.md`](https://github.com/raufer/ordy/blob/main/docs/spec/questions.md)).
-- `ordy impact` decides which tests a change owes, with the chain that says why, which files pull the most, and which changed files no test reaches ([`docs/spec/impact.md`](https://github.com/raufer/ordy/blob/main/docs/spec/impact.md)). Given a fresh recording of a run of the suite, `--recording`, it narrows the run to those tests where the recording explains every path that the change touches; else it runs every test, and says why. `--out` writes the decision and the list of tests to run.
-- `ordy profile` counts what the import graph of a repository's working tree holds ([`docs/spec/profile.md`](https://github.com/raufer/ordy/blob/main/docs/spec/profile.md)).
-- `ordy describe` prints the program's own command tree.
+## One rule, checked on every change
 
-Each command prints one JSON line, or text with `--human` ([`docs/spec/output.md`](https://github.com/raufer/ordy/blob/main/docs/spec/output.md)).
+Say prices should never touch the database. You write that in `ordy.toml`:
 
-Not built yet: named parts of a codebase that a rule may speak of, exceptions to a rule, and a run narrowed to the tests that a change owes.
+```toml
+format_version = 0
+
+[[forbid]]
+id = "prices-stay-pure"
+from = "shop/prices.py"
+to = "shop/database.py"
+why = "Prices are plain arithmetic."
+fix = "Pass the order in as an argument."
+```
+
+Then a change adds one line to `prices.py`:
+
+```python
+from shop.orders import latest_order
+```
+
+It doesn't mention the database, but `ordy check` sees where it leads and refuses it (output shortened):
+
+```text
+BROKEN prices-stay-pure: shop/prices.py can now load shop/database.py.
+  shop/prices.py:1 imports shop/orders.py  (added by the change)
+  shop/orders.py:1 imports shop/database.py
+  why: Prices are plain arithmetic.
+  fix: Pass the order in as an argument.
+```
+
+In a real codebase the path is longer and harder to spot. In Django, importing one template helper into `dateparse.py`, which only parses dates, makes it load the database layer, six imports away. A rule with `when = "at-import"`, which judges only what loads along with a module, refuses that change.
+
+## Declare the architecture you want
+
+You don't have to clean up first. A rule about your code can already be broken when you write it: `ordy check` reports the old breaches and fails only on new ones. So you can declare the architecture you want, not just the one you have, and it stops getting worse from the first day. The files and folders a rule names do have to exist.
+
+A rule that only lives in a document can be false from the start. [A 2026 study](https://arxiv.org/abs/2611.29916) of import rules written down for AI agents found that nearly one in five was already broken on the day it was written, and almost all of those stayed broken.
+
+If you use [import-linter](https://github.com/import-linter/import-linter), you already have rules like these. `ordy check --compat` reads the contracts you already have and judges the whole codebase by them. [A few things](https://github.com/multistable/ordy/blob/main/docs/spec/compat.md) differ, such as contract types you wrote yourself, which it doesn't run.
 
 ## Try it
 
-At the top of a git repository that holds Python, with [uv](https://docs.astral.sh/uv/):
+In a clone of a Python repository, using [uv](https://docs.astral.sh/uv/):
 
 ```sh
 uvx --prerelease allow ordy profile --human
 uvx --prerelease allow ordy check --human
-uvx --prerelease allow ordy check --compat --human  # where the repository holds import-linter contracts
 ```
 
-To install it, `uv tool install --prerelease allow ordy`, or `pip install --pre ordy` in an environment. The package carries the program alone, built for Linux, macOS and Windows; each [release](https://github.com/raufer/ordy/releases) attaches it as archives too, with their checksums. ordy runs no Python and needs no environment of the repository's.
+`profile` shows the shape of your codebase: its size and its import cycles. `check` judges your change against the default branch. With no rules of your own, it still refuses new import cycles in your source files, and catches many imports of your own modules that don't exist.
 
-## Verify a change
+It exits with 4 when it refuses a change, so it works as a CI step: fetch the full git history, and add `--base origin/main`. In a repository with no remote, add `--base main`.
 
-```sh
-cargo xtask doctor  # every pinned tool against the version in use
-cargo xtask verify  # judges a change: exit 0 clean, 1 findings, 2 a tool failed
-```
+To install it, run `uv tool install --prerelease allow ordy` or `pip install --pre ordy`.
 
-`verify` runs the Rust toolchain that `rust-toolchain.toml` pins, and each tool at the version that `tools/xtask/Cargo.toml` pins; `doctor` names the one that is missing. A finding is one line, `[LINT-ID] path:line: what — fix: how`. [`AGENTS.md`](https://github.com/raufer/ordy/blob/main/AGENTS.md) holds what is true of every file, and [`tools/xtask/AGENTS.md`](https://github.com/raufer/ordy/blob/main/tools/xtask/AGENTS.md) the tool's contract. [`CONTRIBUTING.md`](https://github.com/raufer/ordy/blob/main/CONTRIBUTING.md) says how to send a change.
+## Ask before you change something
 
-## How changes are reviewed
+| Question | Command |
+|---|---|
+| What can a change to this file reach? | `ordy dependents shop/database.py` |
+| How does this file end up loading that one? | `ordy why shop/prices.py --to shop/database.py` |
+| Which tests can my change reach? | `ordy impact` |
 
-Agents write and review most changes, each review held to [`REVIEW.md`](https://github.com/raufer/ordy/blob/main/REVIEW.md), and a change of theirs merges on a green `ci-ok`. One maintainer approves each release and reads every pull request from outside the project before it merges; a change to the files that judge a change waits for two whole reads by agents that did not write it. [`GOVERNANCE.md`](https://github.com/raufer/ordy/blob/main/GOVERNANCE.md) says who decides what.
+Every command prints one line of JSON for agents and scripts, or text with `--human`. ordy reads your files and never runs them. The [reference pages](https://github.com/multistable/ordy/tree/main/docs/spec) describe each command and rule.
 
-## Licence
+## Status
 
-`MIT OR Apache-2.0`, at your option: [`LICENSE-MIT`](https://github.com/raufer/ordy/blob/main/LICENSE-MIT) and [`LICENSE-APACHE`](https://github.com/raufer/ordy/blob/main/LICENSE-APACHE).
+ordy is an alpha, and any release may change its commands and output. Treat the list from `ordy impact` as the tests to run first. To skip the others safely, ordy needs [a recording of a full test run](https://github.com/multistable/ordy/blob/main/docs/spec/impact.md), and it doesn't come with a recorder yet.
+
+To build ordy or send a change, start with [CONTRIBUTING.md](https://github.com/multistable/ordy/blob/main/CONTRIBUTING.md).
+
+---
+
+ordy is part of [Multistable](https://github.com/multistable), open-source tools for agentic engineering. Licensed under [MIT](https://github.com/multistable/ordy/blob/main/LICENSE-MIT) or [Apache 2.0](https://github.com/multistable/ordy/blob/main/LICENSE-APACHE), at your option.

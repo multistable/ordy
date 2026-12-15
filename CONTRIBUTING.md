@@ -7,7 +7,7 @@ cargo xtask doctor  # every pinned tool against the version in use
 cargo xtask verify  # judges a change: exit 0 clean, 1 findings, 2 a tool failed
 ```
 
-Run `doctor` first: it names a pinned tool that is missing or at another version. Run `verify` before you push: it is the one way a change is judged, on a laptop and in CI, and each finding it prints is one line that ends with its fix. Install git's own hook once in a clone, with `git config core.hooksPath tools/xtask/hooks`: it runs `verify` before each push. [`README.md`](README.md) says what the two commands need. [`AGENTS.md`](AGENTS.md) holds what is true of every file, and the hub nearest the file you change adds to it.
+Run `doctor` first: it names a pinned tool that is missing or at another version. Run `verify` before you push: it is the one way a change is judged, on a laptop and in CI, and each finding it prints is one line that ends with its fix. Install git's own hook once in a clone, with `git config core.hooksPath tools/xtask/hooks`: it runs `verify` before each push. `verify` runs the Rust toolchain that `rust-toolchain.toml` pins, and each tool at the version that `tools/xtask/Cargo.toml` pins. [`AGENTS.md`](AGENTS.md) holds what is true of every file, and the hub nearest the file you change adds to it.
 
 ## Send a pull request
 
