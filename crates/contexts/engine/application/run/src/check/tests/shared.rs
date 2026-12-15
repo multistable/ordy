@@ -16,9 +16,12 @@ const BASE: [(&str, &str); 3] = [
     ("a/b/x.py", "x = 1\n"),
 ];
 
-/// Returns each finding of `findings` by its fingerprint's two names, its
+/// A finding as these tests read it: its fingerprint's two names, its
 /// span, how many hops its chain holds and its cause.
-fn said(findings: &[Finding]) -> Vec<([&str; 2], (&str, Option<u32>), usize, Option<&[usize]>)> {
+type Said<'f> = ([&'f str; 2], (&'f str, Option<u32>), usize, Option<&'f [usize]>);
+
+/// Returns each finding of `findings` as [`Said`] reads it.
+fn said(findings: &[Finding]) -> Vec<Said<'_>> {
     findings
         .iter()
         .map(|finding| {
