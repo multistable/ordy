@@ -49,7 +49,6 @@ pub fn declared<R: Role>(rule: &Rule, head: &Graph<'_, R>) -> Result<Declared, U
     if subject.names_a_member() || avoiding.is_some_and(Selector::names_a_member) {
         return Err(Unbound);
     }
-    let judged: BTreeSet<FileId<R>> = universe_files(head, &rule.universe).collect();
     let mut sets: Vec<&Selector> = vec![subject];
     if let Form::Forbid { to, .. } = &rule.form {
         sets.push(to);
@@ -80,13 +79,20 @@ pub fn declared<R: Role>(rule: &Rule, head: &Graph<'_, R>) -> Result<Declared, U
         .filter(|(position, sign)| *sign == Sign::Same && *position != Position::Walk)
         .map(|(position, _)| position)
         .collect();
-    let nothing = !own.is_empty()
-        && own.into_iter().all(|position| {
-            matches!(
-                position,
-                Position::Path(_) | Position::Unit(_) | Position::Kind(_)
-            ) && named(head, position).all(|file| !judged.contains(&file))
-        });
+    let patterns = |position: &Position<'_>| {
+        matches!(
+            position,
+            Position::Path(_) | Position::Unit(_) | Position::Kind(_)
+        )
+    };
+    // The universe's files are read only where the rule may match nothing,
+    // so that the rules that a template gives each of many units do not
+    // each read every file.
+    let nothing = !own.is_empty() && own.iter().all(patterns) && {
+        let judged: BTreeSet<FileId<R>> = universe_files(head, &rule.universe).collect();
+        own.into_iter()
+            .all(|position| named(head, position).all(|file| !judged.contains(&file)))
+    };
     if nothing {
         found.insert(Unmatched::Rule);
     }

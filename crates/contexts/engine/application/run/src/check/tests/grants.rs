@@ -267,6 +267,55 @@ fn a_grant_that_takes_no_pair_is_never_unused_and_each_entry_is_weighed_alone() 
     assert_eq!(of_twice, ["x/publishes"]);
 }
 
+/// An entry of `publishes` whose path holds an external package is used only where a file of its `to` names a file of the path: importing the package alone uses nothing.
+///
+/// Scenario: the closed units `a` and `b` of `shop/*` read each other's `api.py` and publish `api.py`, and, in an entry with a `to`, `core.py` with `ext:requests` to `../b`; `a/core.py` and `b/core.py` import `requests`, and `b/core.py` imports `a`'s `api`, which names no file of `a`'s path `core.py`.
+///
+/// Expected behavior:
+/// - the findings of the declarations hold one `unused`, of `a/publishes`, whose `to`'s files import `requests` alone; `b`'s grant, to itself, takes no pair.
+#[test]
+fn an_entry_whose_to_imports_only_its_paths_package_is_unused() {
+    let files = [
+        ("shop/__init__.py", ""),
+        ("shop/a/__init__.py", ""),
+        ("shop/a/api.py", "x = 1\n"),
+        ("shop/a/core.py", "import requests\n"),
+        ("shop/b/__init__.py", ""),
+        ("shop/b/api.py", "x = 1\n"),
+        (
+            "shop/b/core.py",
+            "import requests\nfrom shop.a import api\n",
+        ),
+    ];
+    let publishes = Entry {
+        key: "publishes".to_owned(),
+        line: 4,
+        value: Value::List(vec![
+            (4, Value::Text("api.py".to_owned())),
+            published_to(5, "core.py union ext:requests", &["../b"]),
+        ]),
+    };
+    let units = rule(
+        "units",
+        1,
+        vec![
+            text("match", 2, "shop/*"),
+            texts("reads", 3, &["../*/api.py"]),
+            publishes,
+        ],
+    );
+
+    let judged = judged(&asked((&files, &files), declaring(vec![units]))).unwrap();
+
+    let unused: Vec<&str> = judged
+        .declarations
+        .iter()
+        .filter(|found| matches!(found.what, Wrong::Unused { .. }))
+        .map(|found| found.code.as_str())
+        .collect();
+    assert_eq!(unused, ["a/publishes"]);
+}
+
 /// A grant's published side is read within the files that its rule judges: a test file in a published `api`, which no closure judges, leaves the grant overridden.
 ///
 /// Scenario: `shop/*` stands on the levels `sales` over `billing`; `sales` publishes its `api` to `../billing`, which `billing/levels` forbids, and its `api` holds the test file `test_api.py`.
