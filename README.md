@@ -8,51 +8,44 @@ What a change costs depends on structure: how much else you have to read, test a
 
 ordy lets you write your architecture down as rules, and checks every change against them. It follows imports through any number of files, so it sees what one line really pulls in.
 
-## One import in Django
+## One rule, checked on every change
 
-Django has 2,943 Python files. ordy reads them all in under half a second on a laptop (an Apple M5 Max).
-
-Say you want Django's utilities to stay below its database layer. The rule is our example, not Django's own. You write it in `ordy.toml`:
+Say prices should never touch the database. You write that in `ordy.toml`:
 
 ```toml
 format_version = 0
 
 [[forbid]]
-id = "utils-load-no-database"
-from = "django/utils"
-to = "django/db"
-when = "at-import"
-why = "Utilities sit below the database layer, so anything can use them."
-fix = "Pass the value in, or move the helper up to the code that needs it."
+id = "prices-stay-pure"
+from = "shop/prices.py"
+to = "shop/database.py"
+why = "Prices are plain arithmetic."
+fix = "Pass the order in as an argument."
 ```
 
-Then someone working on `timesince.py`, a small date helper, reuses a function from the template code:
+Then a change adds one line to `prices.py`:
 
 ```python
-from django.template.defaultfilters import date as format_date
+from shop.orders import latest_order
 ```
 
-It looks harmless. `ordy check` refuses it and shows why (shortened here):
+It doesn't mention the database, but `ordy check` sees where it leads and refuses it:
 
 ```text
-BROKEN utils-load-no-database: django/utils/timesince.py can now load django/db/__init__.py at import.
-  django/utils/timesince.py:4 imports django/template/__init__.py  (added by the change)
-  django/template/__init__.py:73 imports django/template/autoreload.py
-  django/template/autoreload.py:5 imports django/template/backends/django.py
-  django/template/backends/django.py:7 imports django/core/checks/__init__.py
-  django/core/checks/__init__.py:21 imports django/core/checks/database.py
-  django/core/checks/database.py:1 imports django/db/__init__.py
-  why: Utilities sit below the database layer, so anything can use them.
-  fix: Pass the value in, or move the helper up to the code that needs it.
+BROKEN prices-stay-pure: shop/prices.py can now load shop/database.py.
+  shop/prices.py:1 imports shop/orders.py  (added by the change)
+  shop/orders.py:1 imports shop/database.py
+  why: Prices are plain arithmetic.
+  fix: Pass the order in as an argument.
 ```
 
-The database layer was six imports away. ordy also reports that the same line creates a new import cycle.
+In a real codebase the path is longer and harder to spot. In Django, importing one template helper into a small date utility brings in the database layer, six imports away. ordy reads all 2,943 of Django's Python files in under half a second, so it can run on every change.
 
 ## Declare the architecture you want
 
-ordy finds 848 breaches of that rule already in Django, and the check still passes. Only a new breach fails it. So you can declare the architecture you want, not just the one you have, and it stops getting worse from the first day.
+You don't have to clean up first. A rule can already be broken when you write it: ordy reports the old breaches and fails only on new ones. So you can declare the architecture you want, not just the one you have, and it stops getting worse from the first day.
 
-This matters because a rule nobody checks doesn't hold. [A 2026 study](https://arxiv.org/abs/2611.29916) looked at 184 import rules that open-source projects had written down for their AI agents. 33 were already broken on the day they were written, and nearly all of those stayed broken.
+Rules that nobody checks don't hold. [A 2026 study](https://arxiv.org/abs/2611.29916) of import rules written down for AI agents found that nearly one in five was already broken on the day it was written, and almost all of those stayed broken.
 
 If you use [import-linter](https://github.com/import-linter/import-linter), you already have rules like these. `ordy check --compat` runs your existing contracts as they are.
 
@@ -71,8 +64,8 @@ With no rules of your own, `check` still refuses new import cycles and imports o
 
 | Question | Command |
 |---|---|
-| What can this change reach? In Django, 2,141 files. | `ordy dependents django/db/models/base.py` |
-| How does this end up loading that? | `ordy why django/http --to django/db` |
+| What can a change to this file reach? | `ordy dependents shop/database.py` |
+| How does this file end up loading that one? | `ordy why shop/prices.py --to shop/database.py` |
 | Which tests can my change reach? | `ordy impact` |
 
 Every command prints one line of JSON for agents and scripts, or text with `--human`. ordy reads your files and never runs them. The [reference pages](https://github.com/multistable/ordy/tree/main/docs/spec) describe each command and rule.
