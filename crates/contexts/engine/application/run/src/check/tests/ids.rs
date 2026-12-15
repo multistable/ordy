@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A record carries each rule's id once, whatever units a configuration declares: a property over drawn configurations of `[[units]]` whose names hold `/` and whose layers are paths (6.1 of `docs/spec/record.md`).
+//! A record carries each rule's id once, whatever units a configuration declares: a property over drawn configurations of `[[units]]` whose names hold `/`, whose layers are paths, and whose templates give rules (6.1 of `docs/spec/record.md`).
 
 use std::collections::BTreeSet;
 
-use declarations::Entry;
+use declarations::{Entry, Table, Value};
 
 use super::declared::{asked, declaring, rule, set, text};
 use super::judged;
@@ -11,9 +11,10 @@ use super::units::texts;
 use crate::check::Unjudged;
 
 /// The files of the drawn trees, each the `__init__.py` of a package.
-const FILES: [(&str, &str); 17] = [
+const FILES: [(&str, &str); 18] = [
     ("x/__init__.py", ""),
     ("x/web/__init__.py", ""),
+    ("x/top/__init__.py", ""),
     ("x/reads/__init__.py", ""),
     ("x/levels/__init__.py", ""),
     ("x/a/__init__.py", ""),
@@ -54,11 +55,16 @@ impl Draw {
 
 /// Returns a `[[units]]` at `line`, drawn: a match, perhaps a name holding
 /// `/`, perhaps layers some of which are paths or a key's word, perhaps
-/// levels, open or closed.
+/// levels, open or closed, applying the template `t` or not.
 fn units(draw: &mut Draw, line: u32) -> (&'static str, declarations::Table) {
     let matches = ["x", "y", "p/*", "a/x", "x/**", "shop/*", "x/*"];
     let names = ["x/layers", "x/layers/a", "x/*", "*", "x/top"];
-    let layers: [&[&str]; 3] = [&["web", "reads"], &["web", "a/reads"], &["web", "levels"]];
+    let layers: [&[&str]; 4] = [
+        &["web", "reads"],
+        &["web", "a/reads"],
+        &["web", "levels"],
+        &["web", "top"],
+    ];
     let mut entries: Vec<Entry> = vec![text("match", line + 1, draw.pick(&matches))];
     if draw.below(2) == 0 {
         entries.push(text("name", line + 2, draw.pick(&names)));
@@ -76,28 +82,98 @@ fn units(draw: &mut Draw, line: u32) -> (&'static str, declarations::Table) {
     if draw.below(2) == 0 {
         entries.push(set("open", line + 5));
     }
+    if draw.below(2) == 0 {
+        entries.push(text("template", line + 6, "t"));
+    }
     rule("units", line, entries)
+}
+
+/// Returns `document` with the template `t`, at line 90, where a `[[units]]` of it applies it: its layers once in two, drawn as a `[[units]]`'s are, and one or two forbids whose ids are a layer's word or one of their own.
+fn template(draw: &mut Draw, mut document: Table) -> Table {
+    let applied = document.entries.iter().any(|entry| {
+        let Value::List(items) = &entry.value else {
+            return false;
+        };
+        items.iter().any(
+            |(_, item)| matches!(item, Value::Table(table) if table.entry("template").is_some()),
+        )
+    });
+    if !applied {
+        return document;
+    }
+    let mut entries: Vec<Entry> = Vec::new();
+    if draw.below(2) == 0 {
+        entries.push(texts("layers", 91, &["web", "top"]));
+    }
+    let forms = (0..=draw.below(2)).map(|at| {
+        let line = 92 + 4 * u32::try_from(at).unwrap_or(0);
+        let id = draw.pick(&["web", "top", "a", "levels-of"]);
+        let given = Table {
+            line,
+            entries: vec![
+                text("id", line + 1, id),
+                text("from", line + 2, "."),
+                text("to", line + 3, ".."),
+            ],
+        };
+        (line, Value::Table(given))
+    });
+    let forms: Vec<(u32, Value)> = forms.collect();
+    let mut seen: Vec<&Value> = Vec::new();
+    let mut ids = forms.iter().filter_map(|(_, form)| match form {
+        Value::Table(table) => table.entry("id").map(|entry| &entry.value),
+        Value::Text(_) | Value::Whole(_) | Value::Boolean(_) | Value::List(_) | Value::Other(_) => {
+            None
+        }
+    });
+    if ids.any(|id| {
+        let twice = seen.contains(&id);
+        seen.push(id);
+        twice
+    }) {
+        return document;
+    }
+    entries.push(Entry {
+        key: "forbid".to_owned(),
+        line: 92,
+        value: Value::List(forms),
+    });
+    document.entries.push(Entry {
+        key: "templates".to_owned(),
+        line: 89,
+        value: Value::Table(Table {
+            line: 89,
+            entries: vec![Entry {
+                key: "t".to_owned(),
+                line: 90,
+                value: Value::Table(Table { line: 90, entries }),
+            }],
+        }),
+    });
+    document
 }
 
 /// Every record that a check writes names each rule's id once, whatever units the configuration declares: a configuration that would make one id twice is refused `invalid_configuration`.
 ///
-/// Scenario: over the seeds 1 to 400, one to three `[[units]]` are drawn over the tree of `FILES`, with names that hold `/`, layers that are paths or the words `reads` and `levels`, and levels, and the check is asked.
+/// Scenario: over the seeds 1 to 400, one to three `[[units]]` are drawn over the tree of `FILES`, with names that hold `/`, layers that are paths or the words `reads` and `levels`, levels, and a template once in two whose layers and rules' ids may spell another unit's rule, and the check is asked.
 ///
 /// Expected behavior:
 /// - each check that answers names each rule's id once among its rules;
 /// - each that does not is refused `invalid_configuration`;
-/// - both are drawn, and answers with rules of units.
+/// - both are drawn, and answers with rules of units, and templates in many.
 #[test]
 fn every_record_names_each_rule_s_id_once() {
     let files = FILES;
-    let (mut answered, mut refused) = (0, 0);
+    let (mut answered, mut refused, mut given) = (0, 0, 0);
     for seed in 1..=400_u64 {
         let mut draw = Draw(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let tables = (0..=draw.below(3))
             .map(|at| units(&mut draw, 1 + 10 * u32::try_from(at).unwrap_or(0)))
             .collect();
+        let document = template(&mut draw, declaring(tables));
+        given += usize::from(document.entry("templates").is_some());
 
-        let judged = judged(&asked((&files, &files), declaring(tables)));
+        let judged = judged(&asked((&files, &files), document));
 
         match judged {
             Ok(judged) => {
@@ -114,4 +190,5 @@ fn every_record_names_each_rule_s_id_once() {
         }
     }
     assert!(answered > 50 && refused > 20, "{answered}, {refused}");
+    assert!(given > 100, "{given}");
 }

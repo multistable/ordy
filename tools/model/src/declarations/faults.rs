@@ -56,6 +56,22 @@ pub enum Wrong {
     Layer,
     /// A text of a `to` of `publishes` that names no unit and no folder.
     Consumer,
+    /// A layer, or a level's name, written twice.
+    Twice,
+    /// A limit of exceptions below 0.
+    Limit,
+    /// A template's name that is no one part of lower-case letters, digits
+    /// and `-`.
+    TemplateName,
+    /// A `template` that names no template.
+    NoTemplate,
+    /// A template that no `[[units]]` applies.
+    Unapplied,
+    /// `layers` that a `[[units]]` and its template both state.
+    Replaces,
+    /// A key of a `[[units]]` that loosens its template's, stated or by
+    /// default.
+    Loosens,
 }
 
 /// Returns the fault for which a configuration whose faults are `found` is
@@ -76,13 +92,45 @@ pub(super) fn faults(document: &Table) -> BTreeSet<Fault> {
     for name in ["forbid", "acyclic", "units"] {
         tables.extend(document.tables(name).into_iter().map(|rule| (name, rule)));
     }
+    let templates = super::templates::declared(document);
+    for (_, template, _) in &templates {
+        tables.push(("template", template));
+        for name in ["forbid", "acyclic"] {
+            let forms = template.tables(name).into_iter();
+            let named = if name == "forbid" {
+                "template.forbid"
+            } else {
+                "template.acyclic"
+            };
+            tables.extend(forms.map(|form| (named, form)));
+        }
+    }
     let mut found: BTreeSet<Fault> = tables
         .iter()
         .flat_map(|(name, table)| of_table(name, table))
         .collect();
-    found.extend(same_ids(&tables));
+    found.extend(same_ids(
+        &tables
+            .iter()
+            .filter(|(name, _)| !name.starts_with("template"))
+            .copied()
+            .collect::<Vec<_>>(),
+    ));
+    for (_, template, _) in &templates {
+        let forms: Vec<(&str, &Table)> = ["forbid", "acyclic"]
+            .into_iter()
+            .flat_map(|name| {
+                template
+                    .tables(name)
+                    .into_iter()
+                    .map(move |form| (name, form))
+            })
+            .collect();
+        found.extend(same_ids(&forms));
+    }
     let units = document.tables("units").into_iter();
-    found.extend(units.flat_map(super::units::faults));
+    found.extend(units.flat_map(|units| super::units::faults(units, &super::units::homes(units))));
+    found.extend(super::templates::faults(document, &templates));
     found
 }
 
@@ -123,8 +171,23 @@ fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
         wrong,
     };
     let mut found: Vec<Fault> = Vec::new();
-    let wrong = match (holds, &entry.value) {
-        (Holds::Elsewhere, _) => return Vec::new(),
+    if holds == Holds::Elsewhere {
+        return found;
+    }
+    let wrong = wrong_of(entry, holds, &mut found);
+    found.extend(wrong.map(at));
+    found.extend(of_items(&entry.value, holds));
+    if found.is_empty() && holds == Holds::Universe && universe(&entry.value).is_none() {
+        found.push(at(Wrong::Universe));
+    }
+    found
+}
+
+/// Returns what is wrong with the value of `entry`, whose key `holds` so,
+/// adding to `found` the faults of a table that it holds.
+fn wrong_of(entry: &Entry, holds: Holds, found: &mut Vec<Fault>) -> Option<Wrong> {
+    match (holds, &entry.value) {
+        (Holds::Limit, Value::Whole(..0)) => Some(Wrong::Limit),
         (Holds::Table(name), Value::Table(table)) => {
             found.extend(of_table(name, table));
             None
@@ -133,12 +196,20 @@ fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
             found.extend(of_table("units.exhaustive", table));
             None
         }
-        (Holds::Version, Value::Whole(0))
+        (Holds::Elsewhere, _)
+        | (Holds::Version, Value::Whole(0))
+        | (Holds::Templates, Value::Table(_))
+        | (Holds::Limit, Value::Whole(_))
         | (Holds::Flag | Holds::Exhaustive, Value::Boolean(_))
         | (Holds::EachOf(_, true), Value::List(_)) => None,
         (Holds::Version, Value::Whole(_)) => Some(Wrong::Version),
         (
-            Holds::Words | Holds::Set | Holds::Universe | Holds::Paths | Holds::Published,
+            Holds::Words
+            | Holds::Set
+            | Holds::Universe
+            | Holds::Paths
+            | Holds::Published
+            | Holds::Relative,
             Value::Text(text),
         ) if text.is_empty() => Some(Wrong::Empty),
         (Holds::Id, Value::Text(text)) => of_id(text),
@@ -152,10 +223,11 @@ fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
             | Holds::Universe
             | Holds::Paths
             | Holds::Levels
-            | Holds::Published,
+            | Holds::Published
+            | Holds::Relative,
             Value::List(items),
         ) if items.is_empty() => Some(Wrong::Empty),
-        (Holds::Words | Holds::Paths | Holds::Published, Value::Text(_))
+        (Holds::Words | Holds::Paths | Holds::Published | Holds::Relative, Value::Text(_))
         | (
             Holds::EachOf(..)
             | Holds::Set
@@ -163,7 +235,8 @@ fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
             | Holds::Tables
             | Holds::Paths
             | Holds::Levels
-            | Holds::Published,
+            | Holds::Published
+            | Holds::Relative,
             Value::List(_),
         ) => None,
         (
@@ -180,16 +253,13 @@ fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
             | Holds::Table(_)
             | Holds::Levels
             | Holds::Exhaustive
-            | Holds::Published,
+            | Holds::Published
+            | Holds::Templates
+            | Holds::Limit
+            | Holds::Relative,
             _,
         ) => Some(Wrong::Shape),
-    };
-    found.extend(wrong.map(at));
-    found.extend(of_items(&entry.value, holds));
-    if found.is_empty() && holds == Holds::Universe && universe(&entry.value).is_none() {
-        found.push(at(Wrong::Universe));
     }
-    found
 }
 
 /// Returns the faults of the items of `value`, the value of a key that
@@ -235,6 +305,7 @@ fn of_item(item: &Value, holds: Holds) -> Option<Wrong> {
         }
         (Holds::Tables | Holds::Published, Value::Table(_))
         | (Holds::Levels, Value::Text(_) | Value::Table(_) | Value::List(_))
+        | (Holds::Relative, Value::Text(_))
         | (
             Holds::Version
             | Holds::Flag
@@ -243,7 +314,9 @@ fn of_item(item: &Value, holds: Holds) -> Option<Wrong> {
             | Holds::OneOf(_)
             | Holds::Elsewhere
             | Holds::Table(_)
-            | Holds::Exhaustive,
+            | Holds::Exhaustive
+            | Holds::Templates
+            | Holds::Limit,
             _,
         ) => None,
         (
@@ -253,7 +326,8 @@ fn of_item(item: &Value, holds: Holds) -> Option<Wrong> {
             | Holds::Tables
             | Holds::Paths
             | Holds::Levels
-            | Holds::Published,
+            | Holds::Published
+            | Holds::Relative,
             _,
         ) => Some(Wrong::Shape),
     }

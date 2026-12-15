@@ -10,6 +10,7 @@ use rules::{
 use crate::document::{Table, Value};
 use crate::fault::{Fault, Reason};
 use crate::keys::Keyed;
+use crate::templates::{Template, applied};
 use crate::units::{Units, units};
 use crate::values::{At, Faults};
 
@@ -27,8 +28,11 @@ pub struct Declarations {
     pub declined: Vec<String>,
     /// The rules that it declares, in the order of their lines.
     pub rules: Vec<Declaration>,
-    /// What it declares of units, in the order of their lines.
+    /// What it declares of units, in the order of their lines, each with
+    /// what its template gives it.
     pub units: Vec<Units>,
+    /// Its templates, in the order of their names.
+    pub templates: Vec<Template>,
 }
 
 impl Declarations {
@@ -65,6 +69,7 @@ pub fn read(document: &Table, file: &str) -> Result<Declarations, Fault> {
 fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
     let at = At {
         keyed: Keyed::Top,
+        template: None,
         place: 1,
         table,
     };
@@ -84,6 +89,7 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
         let held = held.into_iter().zip(1..);
         tables.extend(held.map(|(table, place)| At {
             keyed,
+            template: None,
             place,
             table,
         }));
@@ -91,18 +97,21 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
     tables.sort_by_key(|at| at.table.line);
     same_ids(faults, &tables);
     let matches = key("units").map_or_else(Vec::new, |key| faults.tables(&key));
-    let matches: Vec<Units> = matches
+    let matches: Vec<(At<'_>, Option<Units>)> = matches
         .into_iter()
         .zip(1..)
-        .filter_map(|(table, place)| {
+        .map(|(table, place)| {
             let at = At {
                 keyed: Keyed::Units,
+                template: None,
                 place,
                 table,
             };
-            units(faults, at, file)
+            (at, units(faults, at, file))
         })
         .collect();
+    let (matches, mut templates) = applied(faults, at, file, matches);
+    templates.sort_by(|one, other| one.name.cmp(&other.name));
     Declarations {
         declined: DECLINED
             .iter()
@@ -114,6 +123,7 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
             .filter_map(|at| rule(faults, at, file))
             .collect(),
         units: matches,
+        templates,
     }
 }
 
@@ -123,11 +133,11 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
 pub(crate) fn held(faults: &mut Faults, at: At<'_>) {
     let (keyed, table) = (at.keyed, at.table);
     for entry in &table.entries {
-        if !keyed.keys().contains(&entry.key.as_str()) {
+        if !keyed.held(at.template).contains(&entry.key.as_str()) {
             let unknown = Reason::UnknownKey {
                 table: keyed,
                 path: at.path(&entry.key),
-                nearest: at.path(keyed.nearest(&entry.key)),
+                nearest: at.path(keyed.nearest(at.template, &entry.key)),
             };
             faults.push(unknown.at(entry.line));
         }
@@ -141,7 +151,7 @@ pub(crate) fn held(faults: &mut Faults, at: At<'_>) {
 
 /// Finds each id of `tables`, in the order of their lines, that an earlier
 /// one has.
-fn same_ids(faults: &mut Faults, tables: &[At<'_>]) {
+pub(crate) fn same_ids(faults: &mut Faults, tables: &[At<'_>]) {
     let mut seen: Vec<(&str, u32)> = Vec::new();
     for entry in tables.iter().filter_map(|at| at.table.entry("id")) {
         let Value::Text(id) = &entry.value else {
@@ -160,7 +170,7 @@ fn same_ids(faults: &mut Faults, tables: &[At<'_>]) {
 /// Returns the subject of `set`, whose grain is its sort: its units where
 /// it names units, and its files otherwise (1.3 and 12.1 of
 /// `docs/spec/rules.md`).
-fn sorted(set: Selector) -> Subject {
+pub(crate) fn sorted(set: Selector) -> Subject {
     let grain = if set.names_units() {
         Grain::Units
     } else {
@@ -191,7 +201,11 @@ fn rule(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Declaration> {
         | Keyed::Exhaustive
         | Keyed::Layers
         | Keyed::Levels
-        | Keyed::Publishes => None,
+        | Keyed::Publishes
+        | Keyed::Template
+        | Keyed::Exceptions
+        | Keyed::TemplateForbid
+        | Keyed::TemplateAcyclic => None,
         Keyed::Forbid => forbid(faults, at, forbids),
         Keyed::Acyclic => {
             let avoiding = key("avoiding").and_then(|key| faults.selector(&key));
@@ -242,7 +256,7 @@ fn forbid(faults: &mut Faults, at: At<'_>, forbids: Forbids) -> Option<Form> {
 /// key `when`, or, where it has none, `mentioned` where it judges what its
 /// members name, as `forbids` says, and `loaded` where it judges what they
 /// load; and of its key `mechanisms`, or of every mechanism (12.3, 12.4).
-fn followed(faults: &mut Faults, at: At<'_>, forbids: Forbids) -> Followed {
+pub(crate) fn followed(faults: &mut Faults, at: At<'_>, forbids: Forbids) -> Followed {
     let point = at.key("when").and_then(|key| faults.point(&key));
     let mechanisms = at.key("mechanisms").and_then(|key| faults.mechanisms(&key));
     let asked = match forbids {

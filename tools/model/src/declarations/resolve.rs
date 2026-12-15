@@ -10,6 +10,7 @@ use crate::selector::Selector;
 use super::closure::closure;
 use super::places::{Head, echoed_child, matched, matched_code, places, unmatched, written_unit};
 use super::read::{Declaration, Declarations};
+use super::templates::{Template, of_template};
 use super::units::{Level, Units};
 
 /// A unit that declarations make on a head: its name, the path of its
@@ -66,7 +67,8 @@ pub enum Grants {
 /// file of `from` that may name a source file of `to` (13.12, 13.13).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Granted {
-    /// The line of its `[[units]]`.
+    /// The line of its `[[units]]`, or, of a template's entry, of the
+    /// template's name.
     pub line: u32,
     /// The entry's text in its canonical form, read from the match.
     pub echoed: String,
@@ -100,9 +102,10 @@ pub struct Resolved {
     pub units: Vec<Unit>,
     /// The structural rules, in the order of their ids.
     pub rules: Vec<Declaration>,
-    /// The structural rules of a unit whose name, or a layer's, another
-    /// unit has, judged on no graph, in the order of their ids.
-    pub refused: Vec<Declaration>,
+    /// The rules of a unit whose name, or a layer's, another unit has,
+    /// judged on no graph, each with the unit's name, in the order of their
+    /// ids and units.
+    pub refused: Vec<(Declaration, String)>,
     /// The findings of the declarations.
     pub found: BTreeSet<Found>,
     /// The grants of the units whose rules are judged, by their lines,
@@ -176,6 +179,9 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
             .collect();
         found.extend(unmatched(units, &homes, &head, &every));
     }
+    for template in &declarations.templates {
+        found.extend(of_template(template, declarations, (&made, &head), &every));
+    }
     let mut resolved = Resolved::default();
     for (unit, at) in &made {
         let Some((at, units)) = at.and_then(|at| Some((at, declarations.units.get(at)?))) else {
@@ -200,9 +206,11 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
             .collect();
         let mut grants = Vec::new();
         let raised = (&mut found, &mut grants);
-        for rule in structural(units, unit, (&mine, &every), &head, raised) {
+        let mut rules = structural(units, unit, (&mine, &every), &head, raised);
+        rules.extend(given(declarations, units, unit));
+        for rule in rules {
             if tangled {
-                resolved.refused.push(rule);
+                resolved.refused.push((rule, unit.name.clone()));
             } else {
                 resolved.rules.push(rule);
             }
@@ -211,25 +219,47 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
             resolved.grants.extend(grants);
         }
     }
-    let mut units: Vec<Unit> = made
+    resolved.units = made
         .iter()
         .filter(|(unit, _)| !twice(&unit.name))
         .map(|(unit, _)| unit.clone())
         .collect();
-    units.sort_by(|one, other| one.name.cmp(&other.name));
-    resolved.units = units;
+    resolved.found = found;
+    settled(resolved)
+}
+
+/// Returns `resolved` with its units in the order of their names, its rules
+/// in the order of their ids, those judged on no graph in the order of
+/// their ids and units, and its grants in that of their lines, entries and
+/// units.
+fn settled(mut resolved: Resolved) -> Resolved {
+    resolved
+        .units
+        .sort_by(|one, other| one.name.cmp(&other.name));
     resolved
         .rules
         .sort_by(|one, other| one.rule.id.cmp(&other.rule.id));
     resolved
         .refused
-        .sort_by(|one, other| one.rule.id.cmp(&other.rule.id));
-    resolved.found = found;
+        .sort_by(|one, other| (&one.0.rule.id, &one.1).cmp(&(&other.0.rule.id, &other.1)));
     resolved.grants.sort_by(|one, other| {
         let key = |grant: &Granted| (grant.line, grant.entry.clone(), grant.unit.clone());
         key(one).cmp(&key(other))
     });
     resolved
+}
+
+/// Returns the rules that the template of `units`, of `declarations`, gives
+/// `unit` (14.4).
+fn given(declarations: &Declarations, units: &Units, unit: &Unit) -> Vec<Declaration> {
+    let template = units.inherited.as_ref().and_then(|inherited| {
+        let named = |template: &&Template| template.name == inherited.name;
+        declarations.templates.iter().find(named)
+    });
+    let given = template.into_iter().flat_map(|template| &template.given);
+    given
+        .filter_map(|given| given.made(&unit.name, &unit.path))
+        .collect()
 }
 
 /// Returns the rule `id` of `form` that `units` declares, following the
@@ -331,7 +361,13 @@ fn levelled(
     let rules = ordered(&units.levels, &on_levels)
         .into_iter()
         .filter(|(_, member)| *member == unit.name)
-        .map(|(form, member)| declared(units, (format!("{member}/levels"), form), followed, words))
+        .map(|(form, member)| Declaration {
+            mode: units
+                .inherited
+                .as_ref()
+                .map_or(units.mode, |held| held.mode),
+            ..declared(units, (format!("{member}/levels"), form), followed, words)
+        })
         .collect();
     let on_a_level = on_levels
         .iter()

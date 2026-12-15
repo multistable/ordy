@@ -74,6 +74,37 @@ pub struct Units {
     pub fix: Each<Option<String>>,
     /// The line at which it is declared.
     pub line: u32,
+    /// The template that it applies, and what of its keys that template
+    /// states.
+    pub inherited: Option<Inherited>,
+}
+
+/// The template that a `[[units]]` applies, and what of the units' keys it
+/// states (14.2 of the rules page).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inherited {
+    /// The template's name.
+    pub name: String,
+    /// The line of its name.
+    pub line: u32,
+    /// The matches of every `[[units]]` that applies it, each path from the
+    /// top with `//`, sorted, each once, joined by `, `.
+    pub code: String,
+    /// The paths of those matches, in their order, each once.
+    pub homes: Vec<String>,
+    /// Whether the layers are the template's.
+    pub layers: bool,
+    /// Whether `exhaustive` is the template's.
+    pub exhaustive: bool,
+    /// How many of the first texts of `reads` are the template's.
+    pub reads: usize,
+    /// How many of the first texts of `publishes` are the template's.
+    pub publishes: usize,
+    /// How many of the first entries with a `to` are the template's.
+    pub publishes_to: usize,
+    /// What the rule of the match's levels does with its new breaches: by
+    /// the table's own `mode` and `possible`.
+    pub mode: Mode,
 }
 
 /// Returns the texts that `value` holds: its one text, or the texts of its
@@ -180,7 +211,7 @@ fn home(text: &str) -> Option<String> {
 }
 
 /// Returns the paths that the match of `table` writes.
-fn homes(table: &Table) -> Vec<String> {
+pub(super) fn homes(table: &Table) -> Vec<String> {
     of_key(table, "match")
         .into_iter()
         .filter_map(|(_, text)| home(text))
@@ -240,7 +271,7 @@ fn levels(table: &Table, key: &str) -> Vec<(u32, Level)> {
 /// Returns the folder of the shallowest unit that `home`, a path or a glob
 /// of a match, may name: each part with a `*` stands for one part, and
 /// `**` for none.
-fn shallowest(home: &str) -> String {
+pub(super) fn shallowest(home: &str) -> String {
     home.split('/')
         .filter(|part| *part != "**")
         .map(|part| if part.contains('*') { "unit" } else { part })
@@ -257,13 +288,11 @@ fn inside(path: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != ".." && !part.contains('*'))
 }
 
-/// Returns the faults of `table`, a `[[units]]`, that the shapes of its keys
-/// do not show (section 5 of the documents page): a match that writes no
-/// path; a name with more `*` than a path of the match, or with an empty
-/// part; a level with no member, or an empty one; a layer, or a path of an
-/// exhaustive unit's `except`, that is no path inside a unit; and a path of
-/// `reads`, `publishes` or `except` that no path of the match can read.
-pub(super) fn faults(table: &Table) -> Vec<Fault> {
+/// Returns the faults of `table`, a `[[units]]` whose match's paths are
+/// `homes`, that the shapes of its keys do not show (section 5 of the
+/// documents page): a match that writes no path; a name with more `*` than
+/// a path of the match, or with an empty part; and those of [`keyed`].
+pub(super) fn faults(table: &Table, homes: &[String]) -> Vec<Fault> {
     let at = |line, wrong| Fault { line, wrong };
     let mut found = Vec::new();
     for (line, text) in of_key(table, "match") {
@@ -271,7 +300,6 @@ pub(super) fn faults(table: &Table) -> Vec<Fault> {
             found.push(at(line, Wrong::Match));
         }
     }
-    let homes = homes(table);
     if let Some(entry) = table.entry("name")
         && let Value::Text(name) = &entry.value
     {
@@ -281,19 +309,54 @@ pub(super) fn faults(table: &Table) -> Vec<Fault> {
             found.push(at(entry.line, Wrong::Name));
         }
     }
-    for key in ["layers", "levels"] {
-        for (line, level) in levels(table, key) {
-            if level.members.is_empty() || level.members.iter().any(String::is_empty) {
-                found.push(at(line, Wrong::Empty));
-            }
-            let outside = level.members.iter().filter(|member| !inside(member));
-            if key == "layers"
-                && let Some(entry) = table.entry(key)
-            {
-                found.extend(outside.map(|_| at(entry.line, Wrong::Layer)));
-            }
+    for (line, level) in levels(table, "levels") {
+        if level.members.is_empty() || level.members.iter().any(String::is_empty) {
+            found.push(at(line, Wrong::Empty));
         }
     }
+    found.extend(twice(table, "levels"));
+    found.extend(keyed(table, homes));
+    found
+}
+
+/// Returns the faults of the members of the levels of `key` of `table`
+/// that an earlier member writes, at the line of its level.
+fn twice(table: &Table, key: &str) -> Vec<Fault> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut found = Vec::new();
+    for (line, level) in levels(table, key) {
+        for member in level.members {
+            if seen.contains(&member) {
+                found.push(Fault {
+                    line,
+                    wrong: Wrong::Twice,
+                });
+            }
+            seen.push(member);
+        }
+    }
+    found
+}
+
+/// Returns the faults of `table`, a `[[units]]` or a template whose
+/// units' matches' paths are `homes`, beyond its keys' shapes: a level of
+/// layers with no member, or an empty one, a layer written twice; a layer,
+/// or a path of an exhaustive unit's `except`, that is no path inside a
+/// unit; and a path of `reads`, `publishes` or `except` that no path of the
+/// matches can read.
+pub(super) fn keyed(table: &Table, homes: &[String]) -> Vec<Fault> {
+    let at = |line, wrong| Fault { line, wrong };
+    let mut found = Vec::new();
+    for (line, level) in levels(table, "layers") {
+        if level.members.is_empty() || level.members.iter().any(String::is_empty) {
+            found.push(at(line, Wrong::Empty));
+        }
+        let outside = level.members.iter().filter(|member| !inside(member));
+        if let Some(entry) = table.entry("layers") {
+            found.extend(outside.map(|_| at(entry.line, Wrong::Layer)));
+        }
+    }
+    found.extend(twice(table, "layers"));
     let read_from = |line: u32, text: &str| {
         let refused = homes
             .iter()
@@ -312,7 +375,7 @@ pub(super) fn faults(table: &Table) -> Vec<Fault> {
         for (line, text) in to {
             match read_from(line, text) {
                 Some(fault) => found.push(fault),
-                None if !consumers(text, &homes) => found.push(at(at_to, Wrong::Consumer)),
+                None if !consumers(text, homes) => found.push(at(at_to, Wrong::Consumer)),
                 None => {}
             }
         }
@@ -347,14 +410,10 @@ fn exhaustive(table: &Table) -> Option<Vec<String>> {
 /// Returns what `table`, a `[[units]]` whose text has no fault, declares.
 pub(super) fn units(table: &Table) -> Units {
     let words = |key: &str| {
-        let held = table.entry(key).and_then(|entry| match &entry.value {
-            Value::Table(held) => Some(held.clone()),
-            Value::Text(_)
-            | Value::Whole(_)
-            | Value::Boolean(_)
-            | Value::List(_)
-            | Value::Other => None,
-        });
+        let held = match table.entry(key).map(|entry| &entry.value) {
+            Some(Value::Table(held)) => Some(held.clone()),
+            Some(_) | None => None,
+        };
         let said = |kind: &str| {
             held.as_ref()
                 .and_then(|held| held.text(kind))
@@ -425,5 +484,6 @@ pub(super) fn units(table: &Table) -> Units {
         why: words("why"),
         fix: words("fix"),
         line: table.line,
+        inherited: None,
     }
 }

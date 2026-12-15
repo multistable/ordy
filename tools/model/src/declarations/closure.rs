@@ -46,38 +46,52 @@ fn entries(units: &Units, unit: &Unit, head: &Head<'_>, every: &BTreeSet<&str>) 
         granted: Vec::new(),
         grants: Vec::new(),
     };
-    let grant = |entry: Grants, rule: &str, from: Selector, to: Selector| Granted {
-        line: units.line,
-        echoed: echoed(entry.text(), &units.matched),
-        entry,
-        unit: unit.name.clone(),
-        rule: format!("{}/{rule}", unit.name),
-        from,
-        to,
+    let inherited = units.inherited.as_ref();
+    let grant = |(entry, theirs): (Grants, bool), rule: &str, from: Selector, to: Selector| {
+        let template = inherited.filter(|_| theirs);
+        let homes = template.map_or(&units.matched, |held| &held.homes);
+        Granted {
+            line: template.map_or(units.line, |held| held.line),
+            echoed: echoed(entry.text(), homes),
+            entry,
+            unit: unit.name.clone(),
+            rule: format!("{}/{rule}", unit.name),
+            from,
+            to,
+        }
+    };
+    let theirs = |count: fn(&super::units::Inherited) -> usize, slot: usize| {
+        inherited.is_some_and(|held| slot < count(held))
     };
     let files = Selector::files_of(own.clone());
     let everyone = Selector::difference(Selector::Kind(Kind::Source), own.clone());
-    for text in &units.reads {
+    for (slot, text) in units.reads.iter().enumerate() {
         if let Some(set) = read(text) {
-            let entry = Grants::Reads(text.clone());
+            let entry = (Grants::Reads(text.clone()), theirs(|held| held.reads, slot));
             made.grants
                 .push(grant(entry, "reads", files.clone(), outside(set.clone())));
             made.reads.push(set);
         }
     }
-    for text in &units.publishes {
+    for (slot, text) in units.publishes.iter().enumerate() {
         if let Some(set) = read(text).map(|set| skipping(set, &names_any)) {
-            let entry = Grants::Publishes(text.clone());
+            let entry = (
+                Grants::Publishes(text.clone()),
+                theirs(|held| held.publishes, slot),
+            );
             made.grants
                 .push(grant(entry, "publishes", everyone.clone(), set.clone()));
             made.publishes.push(set);
         }
     }
-    for (path, to) in &units.publishes_to {
+    for (slot, (path, to)) in units.publishes_to.iter().enumerate() {
         let path_set = read(path).map(|set| skipping(set, &names_any));
         let to = to.iter().filter_map(read).reduce(Selector::union);
         if let (Some(path_set), Some(to)) = (path_set, to) {
-            let entry = Grants::PublishesTo(path.clone());
+            let entry = (
+                Grants::PublishesTo(path.clone()),
+                theirs(|held| held.publishes_to, slot),
+            );
             made.grants.push(grant(
                 entry,
                 "publishes",

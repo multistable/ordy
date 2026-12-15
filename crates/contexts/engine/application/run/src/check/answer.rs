@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A check's answer and its refusals, in the engine's own words (`docs/spec/check.md`).
 
-use declarations::Of;
+use declarations::{Emptied, Of};
 use rules::{Mode, Place, Split, Unmatched};
 
 use crate::profile::Profile;
@@ -158,9 +158,10 @@ pub struct Misdeclared {
 pub enum Wrong {
     /// A pattern of a rule, or the rule, matches nothing.
     Unmatched(Unmatched),
-    /// A text of a `[[units]]`'s key `of` that names nothing: whether every
-    /// text of its key does, and the pattern, in its canonical form.
-    NoUnit(Of, bool, String),
+    /// A text of a `[[units]]`'s key `of` that names nothing: what taking
+    /// out each such text leaves empty, and the pattern, in its canonical
+    /// form.
+    NoUnit(Of, Emptied, String),
     /// A child of an exhaustive unit that no layer declares, by its path
     /// from the top, or a unit of an exhaustive match on no level, as
     /// `unit:` and its name; with the words of the declaration's
@@ -189,6 +190,10 @@ pub enum Wrong {
     /// A grant whose every pair another rule forbids: its key and its text
     /// in its canonical form, and that rule's id.
     Overridden((&'static str, String), Option<String>, String),
+    /// A rule that a template gives, by its id in the template, that has no
+    /// member in any unit: its every instance matches nothing (1.24, 14.6
+    /// of `docs/spec/rules.md`).
+    Unmembered(String),
 }
 
 impl Wrong {
@@ -201,7 +206,8 @@ impl Wrong {
             | Self::NoUnit(..)
             | Self::NotExhaustive { .. }
             | Self::SameName(_)
-            | Self::UnitsNest(..) => true,
+            | Self::UnitsNest(..)
+            | Self::Unmembered(_) => true,
             Self::Unused { .. } | Self::Overridden(..) => false,
         }
     }

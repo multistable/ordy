@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The spelling of a check in the native reading: the engine's judgement of a change, as a record (section 4 of `docs/spec/check.md`, `docs/spec/record.md`).
 
-use declarations::Of;
+use declarations::{Emptied, Of};
 use formats::{
     Base, BaseFrom, Configuration, Counts, DeclarationFinding, Lines, MATCHES_NOTHING, Mode,
     NOT_EXHAUSTIVE, OVERRIDDEN, PROGRAM, Place, Record, RuleRecord, SAME_NAME, Shown, Span, State,
@@ -136,23 +136,29 @@ fn finding(finding: &Finding) -> formats::Finding {
 
 /// Returns the words of a text of the key `of` of the `[[units]]` of `code`
 /// that names nothing, `pattern`: its fix spelled as that key takes its
-/// texts, so that writing what it says is read; and, where every text of
-/// the key names nothing, `alone`, to take out the key, or the table or the
-/// entry that must hold it, since taking the texts out would leave it
-/// empty.
-fn naming_nothing(code: &str, (of, alone): (Of, bool), pattern: &str) -> Told {
-    let fix = match (of, alone) {
+/// texts, so that writing what it says is read; and, where taking out each
+/// text that names nothing empties what `alone` says, to take out that
+/// instead: the key, or the table or the entry that must hold it, or a
+/// level of `layers` or `levels`.
+fn naming_nothing(code: &str, (of, alone): (Of, Emptied), pattern: &str) -> Told {
+    let fix = match (of, alone == Emptied::Key) {
         (Of::Match, false) => {
             "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take it out of `match`."
         }
         (Of::Match, true) => {
             "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take the `[[units]]` out, since no path of its `match` names a folder or a module."
         }
+        (Of::Layer, false) if alone == Emptied::Level => {
+            "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take its level out of `layers`, since no unit holds any layer of that level."
+        }
         (Of::Layer, false) => {
             "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take it out of `layers`."
         }
         (Of::Layer, true) => {
             "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take `layers` out, since no unit holds any of its layers."
+        }
+        (Of::Level, false) if alone == Emptied::Level => {
+            "Name a unit of the match by its name, a module's without `.py`, or take its level out of `levels`, since no name of that level is a unit of the match."
         }
         (Of::Level, false) => {
             "Name a unit of the match by its name, a module's without `.py`, or take it out of `levels`."
@@ -187,6 +193,12 @@ fn naming_nothing(code: &str, (of, alone): (Of, bool), pattern: &str) -> Told {
         (Of::Except, true) => {
             "Name a child as `layers` names it, a folder by its name and a module without `.py`, or write `exhaustive = true` in place of its table, since none of its texts names a child."
         }
+        (Of::Rule, false) => {
+            "Name a file or a folder that a unit of the template holds, by its path from the unit, or a unit that a `[[units]]` declares, or take it out of the rule."
+        }
+        (Of::Rule, true) => {
+            "Name a file or a folder that a unit of the template holds, by its path from the unit, or a unit that a `[[units]]` declares, or take its key out, since it is the key's one text, and the rule too where that key is its `from`, `to` or `members`."
+        }
     };
     let message = match of {
         Of::Except => {
@@ -194,6 +206,9 @@ fn naming_nothing(code: &str, (of, alone): (Of, bool), pattern: &str) -> Told {
                 "`{pattern}`, of the `exhaustive.except` of `{code}`, names no child of a unit."
             )
         }
+        Of::Rule => format!(
+            "`{pattern}`, of a rule that a template gives the units of `{code}`, names nothing in any of them."
+        ),
         Of::Match | Of::Layer | Of::Level | Of::Reads | Of::Publishes | Of::Path | Of::To => {
             format!("`{pattern}`, declared of `{code}`, names nothing of the codebase.")
         }
@@ -221,7 +236,8 @@ fn worded(what: &Wrong, message: String, fix: &str) -> (String, String) {
         | Wrong::SameName(_)
         | Wrong::UnitsNest(..)
         | Wrong::Unused { .. }
-        | Wrong::Overridden(..) => (message, fix.to_owned()),
+        | Wrong::Overridden(..)
+        | Wrong::Unmembered(_) => (message, fix.to_owned()),
     }
 }
 
@@ -301,7 +317,7 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
             format!(
                 "Two units have the name `{unit}`, of `{code}`, so their rules name no one unit and are not judged."
             ),
-            "Give each unit a name of its own, with the `name` of its `[[units]]`.",
+            "Give each unit a name of its own: with the `name` of its `[[units]]`, whose `*` take the parts that the match's `*` stand for, or, where no `*` of a `match` tells two of its paths apart, with a `[[units]]` for each.",
         ),
         Wrong::UnitsNest(outer, inner) => (
             UNITS_NEST,
@@ -318,6 +334,14 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
                 "`publishes` gives `{path}` to `{to}`, of the rule `{code}`, and no file of that `to` names it."
             ),
             "Take the entry out, or name in its `to` the units or folders whose files name its path.",
+        ),
+        Wrong::Unmembered(id) => (
+            MATCHES_NOTHING,
+            None,
+            format!(
+                "The rule `{id}` that a template gives the units of `{code}` has no member in any of them: its first set names no file that it judges."
+            ),
+            "Name files that the rule judges: source files alone, unless it states `tests = true` or a `universe`.",
         ),
         Wrong::Overridden((key, text), to, by) => (
             OVERRIDDEN,

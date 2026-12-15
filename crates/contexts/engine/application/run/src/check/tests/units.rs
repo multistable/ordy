@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The units that a configuration declares, judged by a check: their structural rules on the head and on the base, whose units are carried there by the pairing of their files, and a declared rule whose members are units that nest (section 13 of `docs/spec/rules.md`, 4.2 of `docs/spec/graph.md`).
+//! The units that a configuration declares, judged by a check: their structural rules on the head and on the base, whose units are carried there by the pairing of their files, and a declared rule whose members are units that nest (section 13 of `docs/spec/rules.md`, 4.2 of `docs/spec/graph.md`); and, in `templated.rs`, the rules that templates give, and two rules of one id of units of other names (section 14 there).
 
 use declarations::{Entry, Table, Value};
 
 use super::declared::{asked, declaring, rule, set, text};
 use super::judged;
-use declarations::Of;
+use declarations::{Emptied, Of};
 
 use crate::check::{Verdict, Wrong};
+
+mod templated;
 
 /// Returns the entry of `key` at `line` with the texts `texts`, in order.
 pub(super) fn texts(key: &str, line: u32, texts: &[&str]) -> Entry {
@@ -131,7 +133,7 @@ fn a_rule_whose_member_units_nest_is_judged_on_no_graph_and_told() {
 /// Scenario: `shop/*`, open, has the levels `sales`, `ghost` and `billing`, of which no unit is `ghost`; an acyclic rule beside it declares `unit:sales union unit:billing`.
 ///
 /// Expected behavior:
-/// - the findings of the declarations hold one, `unit:ghost` matching nothing, about the table `//shop/*`, at the line of the `[[units]]`, and the check refuses;
+/// - the findings of the declarations hold one, `unit:ghost` matching nothing, alone on its level, about the table `//shop/*`, at the line of the `[[units]]`, and the check refuses;
 /// - `billing/levels`, `sales/levels`'s level being the top, and the acyclic rule are judged and kept.
 #[test]
 fn a_level_that_names_no_unit_refuses_and_every_other_rule_is_judged() {
@@ -167,7 +169,7 @@ fn a_level_that_names_no_unit_refuses_and_every_other_rule_is_judged() {
         .iter()
         .map(|found| (found.code.as_str(), found.place.line, &found.what))
         .collect();
-    let ghost = Wrong::NoUnit(Of::Level, false, "unit:ghost".to_owned());
+    let ghost = Wrong::NoUnit(Of::Level, Emptied::Level, "unit:ghost".to_owned());
     assert_eq!(found, [("//shop/*", 1, &ghost)]);
     assert!(judged.refuses);
     let verdicts: Vec<(&str, Option<Verdict>)> = judged

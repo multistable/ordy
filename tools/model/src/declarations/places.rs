@@ -199,9 +199,16 @@ pub(super) fn unmatched(
         code: matched_code(units),
         says: Says::MatchesNothing(echoed(text, &units.matched)),
     };
-    let to = units.publishes_to.iter();
+    let inherited = units.inherited.as_ref();
+    let theirs = |count: fn(&super::units::Inherited) -> usize| inherited.map_or(0, count);
+    let to = units
+        .publishes_to
+        .iter()
+        .skip(theirs(|held| held.publishes_to));
     let to = to.flat_map(|(path, to)| std::iter::once(path).chain(to));
-    for text in units.reads.iter().chain(&units.publishes).chain(to) {
+    let reads = units.reads.iter().skip(theirs(|held| held.reads));
+    let publishes = units.publishes.iter().skip(theirs(|held| held.publishes));
+    for text in reads.chain(publishes).chain(to) {
         let any = homes.iter().any(|home| {
             selector::read(text, home).is_ok_and(|set| names_any(&set, head.paths, every))
         });
@@ -218,7 +225,9 @@ pub(super) fn unmatched(
             .filter_map(|path| path.strip_prefix(&prefix));
         children.extend(below.filter(|rest| !rest.contains('/')));
     }
-    for text in units.exhaustive.iter().flatten() {
+    let excepted = inherited.is_some_and(|held| held.exhaustive);
+    let except = units.exhaustive.iter().flatten().filter(|_| !excepted);
+    for text in except {
         if !children.contains(text.trim_matches('/')) {
             found.push(nothing(text));
         }
@@ -298,7 +307,8 @@ pub(super) fn matched(
         let path = (*path).clone();
         made.push((Unit { name, path, files }, Some(at)));
     }
-    if !paths.is_empty() {
+    let layered = units.inherited.as_ref().is_some_and(|held| held.layers);
+    if !paths.is_empty() && !layered {
         for layer in layers.iter().filter(|layer| !present.contains(*layer)) {
             found.insert(nothing(echoed(layer, &units.matched)));
         }
@@ -323,40 +333,52 @@ pub(super) fn written_unit(name: &str) -> String {
     selector::canonical(&Selector::Unit(name.to_owned())).unwrap_or_else(|| format!("unit:{name}"))
 }
 
+/// Returns `home`, a path or a glob of a match, with each part that holds a
+/// `*` standing for one part of its own, and what writes a text read from
+/// it back with those parts, in its canonical form from the top.
+pub(super) fn standing(home: &str) -> (String, impl Fn(&str) -> String) {
+    let stand = |at: usize| format!("\u{e000}{at}\u{e000}");
+    let parts: Vec<String> = home.split('/').map(str::to_owned).collect();
+    let held: Vec<String> = parts
+        .iter()
+        .enumerate()
+        .map(|(at, part)| {
+            if part.contains('*') {
+                stand(at)
+            } else {
+                part.clone()
+            }
+        })
+        .collect();
+    let stood = move |written: &str| {
+        let mut written = written.to_owned();
+        for (at, part) in parts.iter().enumerate() {
+            written = written.replace(&stand(at), part);
+        }
+        let again = selector::read(&written, "").ok();
+        again
+            .and_then(|set| selector::canonical(&set))
+            .unwrap_or(written)
+    };
+    (held.join("/"), stood)
+}
+
 /// Returns `text`, a set read from the folder of each unit of a match whose
 /// paths are `homes`, as a finding echoes it: in its canonical form from
 /// the top, read from each path, each part with a `*` standing for one part
 /// of its own; the forms that the paths give, each once, joined by `, `
 /// (2.4 of `docs/spec/record.md`).
 pub(super) fn echoed(text: &str, homes: &[String]) -> String {
-    let stand = |at: usize| format!("\u{e000}{at}\u{e000}");
     let mut echoes: Vec<String> = Vec::new();
     for home in homes {
-        let parts: Vec<&str> = home.split('/').collect();
-        let held: Vec<String> = parts
-            .iter()
-            .enumerate()
-            .map(|(at, part)| {
-                if part.contains('*') {
-                    stand(at)
-                } else {
-                    (*part).to_owned()
-                }
-            })
-            .collect();
-        let Some(mut written) = selector::read(text, &held.join("/"))
+        let (held, stood) = standing(home);
+        let Some(written) = selector::read(text, &held)
             .ok()
             .and_then(|set| selector::canonical(&set))
         else {
             continue;
         };
-        for (at, part) in parts.iter().enumerate() {
-            written = written.replace(&stand(at), part);
-        }
-        let again = selector::read(&written, "").ok();
-        let written = again
-            .and_then(|set| selector::canonical(&set))
-            .unwrap_or(written);
+        let written = stood(&written);
         if !echoes.contains(&written) {
             echoes.push(written);
         }

@@ -92,12 +92,12 @@ fn the_configuration_is_one_file_at_the_top_and_an_empty_one_is_read() {
 
 /// Both files refuse the check `two_configurations`; a file that is no TOML refuses it `invalid_configuration`; a key that the configuration does not hold refuses it `unknown_key`, the first in the file's order, with its line and the key that it may be.
 ///
-/// Scenario: the top holds `ordy.toml` and a `pyproject.toml` with `[tool.ordy]`; then an `ordy.toml` that is no TOML; then an `ordy.toml` whose keys are `forbit`, on line 1, and `base`; then a `[tool.ordy]` whose key is `templates`, on line 2, with no `ordy.toml`.
+/// Scenario: the top holds `ordy.toml` and a `pyproject.toml` with `[tool.ordy]`; then an `ordy.toml` that is no TOML; then an `ordy.toml` whose keys are `forbit`, on line 1, and `base`; then a `[tool.ordy]` whose key is `doors`, on line 2, with no `ordy.toml`.
 ///
 /// Expected behavior:
 /// - the first is refused as two configurations of the folder;
 /// - the second as an invalid configuration, `ordy.toml`, with the reader's line and words;
-/// - the third as an unknown key `forbit` of line 1 of `ordy.toml`, with `forbid` as the nearest, and the fourth as `templates` of line 2 of `pyproject.toml`, a table that this version does not read, with `decline` as the nearest.
+/// - the third as an unknown key `forbit` of line 1 of `ordy.toml`, with `forbid` as the nearest, and the fourth as `doors` of line 2 of `pyproject.toml`, a table that this version does not read, with `units` as the nearest.
 #[test]
 fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
     let both = with(
@@ -121,13 +121,13 @@ fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
             Ok(Some(keyed_table(&[("forbit", 1), ("base", 2)]))),
         ),
     );
-    let under = "[tool.ordy]\ntemplates = 1\n";
+    let under = "[tool.ordy]\ndoors = 1\n";
     let tabled = with(
         &[("pyproject.toml", under)],
         MemoryProjects::new().with_document(
             under.as_bytes(),
             &["tool", "ordy"],
-            Ok(Some(keyed_table(&[("templates", 2)]))),
+            Ok(Some(keyed_table(&[("doors", 2)]))),
         ),
     );
 
@@ -159,7 +159,7 @@ fn two_files_a_file_that_is_no_toml_and_a_key_each_refuse_the_check() {
     );
     assert_eq!(
         read(judged(&tabled)),
-        unknown("pyproject.toml", ("templates", 2), "decline")
+        unknown("pyproject.toml", ("doors", 2), "units")
     );
 }
 

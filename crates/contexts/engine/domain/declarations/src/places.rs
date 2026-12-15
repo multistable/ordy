@@ -5,8 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Position, Selector, Sign};
 
+use crate::findings::Emptied;
 use crate::resolve::{Found, Of, Unit};
-use crate::units::Units;
+use crate::templates::Inherited;
+use crate::units::{Level, PublishedTo, Units};
 
 /// Returns each path that may be a unit, a folder or a module, with the
 /// places of the files that it holds: those under the folder, and the
@@ -72,7 +74,7 @@ pub(crate) fn matched(
             nothing.push(Selector::written_path(glob));
         }
     }
-    let alone = nothing.len() == units.matched.len();
+    let alone = emptied(nothing.len(), units.matched.len());
     found.extend(
         nothing
             .into_iter()
@@ -242,64 +244,58 @@ impl Unmatched<'_> {
     ) -> Vec<Found> {
         let mut found = Vec::new();
         let echo = |text: &String| echoed(text, &units.matched);
+        let inherited = units.inherited.as_ref();
+        let theirs = |count: fn(&Inherited) -> usize| inherited.map_or(0, count);
+        let (layered, excepted) =
+            inherited.map_or((false, false), |held| (held.layers, held.exhaustive));
         if !self.matched.is_empty() {
             let names = |text: &String| {
                 self.matched.iter().any(|(home, _)| {
                     Selector::read(text, home).is_ok_and(|set| names_any(&set, paths, every))
                 })
             };
-            let mut key = |of, texts: &[&String], others: bool| {
+            let mut key = |of, texts: Vec<&String>, others: bool| {
                 let nothing: Vec<&&String> = texts.iter().filter(|text| !names(text)).collect();
-                let alone = !others && nothing.len() == texts.len();
+                let alone = emptied(nothing.len(), texts.len() + usize::from(others));
                 for text in nothing {
                     found.push(Found::nothing(units, (of, alone), echo(text)));
                 }
             };
-            key(Of::Reads, &units.reads.iter().collect::<Vec<_>>(), false);
-            let entries = !units.publishes_to.is_empty();
-            key(
-                Of::Publishes,
-                &units.publishes.iter().collect::<Vec<_>>(),
-                entries,
-            );
-            for entry in &units.publishes_to {
-                key(Of::Path, &[&entry.path], false);
-                key(Of::To, &entry.to.iter().collect::<Vec<_>>(), false);
-            }
-            let layers: Vec<&String> = units
-                .layers
+            let reads = units.reads.iter().skip(theirs(|held| held.reads));
+            key(Of::Reads, reads.collect(), false);
+            let entries = units
+                .publishes_to
                 .iter()
-                .flat_map(|level| &level.members)
-                .collect();
-            let lacking: Vec<&&String> = layers
-                .iter()
-                .filter(|layer| !self.held.contains(**layer))
-                .collect();
-            let alone = lacking.len() == layers.len();
-            for layer in lacking {
-                found.push(Found::nothing(units, (Of::Layer, alone), echo(layer)));
+                .skip(theirs(|held| held.publishes_to));
+            let entries: Vec<&PublishedTo> = entries.collect();
+            let publishes = units.publishes.iter().skip(theirs(|held| held.publishes));
+            key(Of::Publishes, publishes.collect(), !entries.is_empty());
+            for entry in entries {
+                key(Of::Path, vec![&entry.path], false);
+                key(Of::To, entry.to.iter().collect(), false);
             }
-            let except: Vec<&String> = units.exhaustive.iter().flatten().collect();
+            if !layered {
+                let held = |layer: &String| self.held.contains(layer);
+                for (layer, alone) in lacking(&units.layers, held) {
+                    found.push(Found::nothing(units, (Of::Layer, alone), echo(layer)));
+                }
+            }
+            let except: Vec<&String> = if excepted {
+                Vec::new()
+            } else {
+                units.exhaustive.iter().flatten().collect()
+            };
             let childless: Vec<&&String> = except
                 .iter()
                 .filter(|text| !self.children.contains(text.trim_matches('/')))
                 .collect();
-            let alone = childless.len() == except.len();
+            let alone = emptied(childless.len(), except.len());
             for text in childless {
                 found.push(Found::nothing(units, (Of::Except, alone), echo(text)));
             }
         }
-        let members: Vec<&String> = units
-            .levels
-            .iter()
-            .flat_map(|level| &level.members)
-            .collect();
-        let unnamed: Vec<&&String> = members
-            .iter()
-            .filter(|member| !self.names.contains(**member))
-            .collect();
-        let alone = unnamed.len() == members.len();
-        for member in unnamed {
+        let named = |member: &String| self.names.contains(member);
+        for (member, alone) in lacking(&units.levels, named) {
             let unit = Selector::written_unit(member);
             found.push(Found::nothing(units, (Of::Level, alone), unit));
         }
@@ -307,9 +303,79 @@ impl Unmatched<'_> {
     }
 }
 
+/// Returns what taking out the `lacking` texts of a key of `held` texts,
+/// those that name nothing, leaves empty: the key where they are all of
+/// them, and nothing else.
+pub(crate) const fn emptied(lacking: usize, held: usize) -> Emptied {
+    if lacking == held {
+        Emptied::Key
+    } else {
+        Emptied::Nothing
+    }
+}
+
+/// Returns each member of `levels` that `names` says names nothing, with
+/// what taking out every such member leaves empty: `layers` or `levels`
+/// where none names anything; else its level where none of its level does
+/// (13.9 of `docs/spec/rules.md`).
+pub(crate) fn lacking(
+    levels: &[Level],
+    names: impl Fn(&String) -> bool,
+) -> Vec<(&String, Emptied)> {
+    let every = levels
+        .iter()
+        .flat_map(|level| &level.members)
+        .all(|member| !names(member));
+    let mut found = Vec::new();
+    for level in levels {
+        let lacking: Vec<&String> = level
+            .members
+            .iter()
+            .filter(|member| !names(member))
+            .collect();
+        let alone = if every {
+            Emptied::Key
+        } else if lacking.len() == level.members.len() {
+            Emptied::Level
+        } else {
+            Emptied::Nothing
+        };
+        found.extend(lacking.into_iter().map(|member| (member, alone)));
+    }
+    found
+}
+
 /// A part of a match's path that stands in for a part with a `*` while a
 /// text is read from that path, so that `..` may climb above it.
 const STANDS: char = '\u{e000}';
+
+/// Returns `home`, a path or a glob of a match, with each part that holds a
+/// `*` standing for one part of its own, so that a text may be read from
+/// it; and what writes a text read from it back with those parts, in its
+/// canonical form from the top.
+pub(crate) fn standing(home: &str) -> (String, impl Fn(&str) -> String) {
+    let parts: Vec<String> = home.split('/').map(str::to_owned).collect();
+    let stand = |at: usize| format!("{STANDS}{at}{STANDS}");
+    let held: Vec<String> = parts
+        .iter()
+        .enumerate()
+        .map(|(at, part)| {
+            if part.contains('*') {
+                stand(at)
+            } else {
+                part.clone()
+            }
+        })
+        .collect();
+    let stood = move |written: &str| {
+        let mut written = written.to_owned();
+        for (at, part) in parts.iter().enumerate() {
+            written = written.replace(&stand(at), part);
+        }
+        Selector::read(&written, "").map_or(written, |set| set.to_string())
+    };
+    (held.join("/"), stood)
+}
 
 /// Returns `text`, a set read from the folder of each unit of a match whose
 /// paths are `homes`, as a finding echoes it: in its canonical form from
@@ -320,27 +386,11 @@ const STANDS: char = '\u{e000}';
 pub(crate) fn echoed(text: &str, homes: &[String]) -> String {
     let mut echoes: Vec<String> = Vec::new();
     for home in homes {
-        let parts: Vec<&str> = home.split('/').collect();
-        let stand = |at: usize| format!("{STANDS}{at}{STANDS}");
-        let held: Vec<String> = parts
-            .iter()
-            .enumerate()
-            .map(|(at, part)| {
-                if part.contains('*') {
-                    stand(at)
-                } else {
-                    (*part).to_owned()
-                }
-            })
-            .collect();
-        let Ok(set) = Selector::read(text, &held.join("/")) else {
+        let (held, stood) = standing(home);
+        let Ok(set) = Selector::read(text, &held) else {
             continue;
         };
-        let mut written = set.to_string();
-        for (at, part) in parts.iter().enumerate() {
-            written = written.replace(&stand(at), part);
-        }
-        let written = Selector::read(&written, "").map_or(written, |set| set.to_string());
+        let written = stood(&set.to_string());
         if !echoes.contains(&written) {
             echoes.push(written);
         }

@@ -5,11 +5,12 @@ use graph::{Followed, Point, Selector};
 use model::declarations as drawn;
 use model::laws::{Mix, Model, Random, document, graph as drawn_graph, misdeclared};
 use model::rules as given;
-use ordy_declarations::{Declarations, Entry, Reason, Table, Value, read};
+use ordy_declarations::{Declarations, Entry, Reason, Table, Templated, Value, read};
 use rules::{
     Declaration, Forbids, Form, Grain, Grant, Mode, Named, Place, Rule, Subject, Universe, defaults,
 };
 
+mod templates;
 mod units;
 
 /// The seeds of each test here.
@@ -176,6 +177,13 @@ pub(super) const fn wrong(reason: &Reason) -> drawn::Wrong {
         Reason::Name { .. } => drawn::Wrong::Name,
         Reason::Layer { .. } => drawn::Wrong::Layer,
         Reason::Consumer { .. } => drawn::Wrong::Consumer,
+        Reason::Twice { .. } => drawn::Wrong::Twice,
+        Reason::Template(Templated::Limit { .. }) => drawn::Wrong::Limit,
+        Reason::Template(Templated::Name { .. }) => drawn::Wrong::TemplateName,
+        Reason::Template(Templated::Undeclared { .. }) => drawn::Wrong::NoTemplate,
+        Reason::Template(Templated::Unapplied { .. }) => drawn::Wrong::Unapplied,
+        Reason::Template(Templated::Replaces { .. }) => drawn::Wrong::Replaces,
+        Reason::Template(Templated::Loosens { .. }) => drawn::Wrong::Loosens,
     }
 }
 
@@ -205,6 +213,7 @@ fn a_configuration_declares_the_rules_that_the_model_reads_of_it() {
                 .collect::<Option<_>>()
                 .unwrap(),
             units: Vec::new(),
+            templates: Vec::new(),
         };
         assert_eq!(found, by_model, "seed {seed}: {drawn:?}");
         let ids: Vec<String> = found.judged().into_iter().map(|one| one.rule.id).collect();

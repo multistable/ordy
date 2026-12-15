@@ -45,11 +45,11 @@ fn forbid(keys: &[(&str, Value)]) -> String {
 
 /// A key that a table does not hold is refused by its path, with the key of that table spelled nearest, by its path too; a table that a later version reads is such a key.
 ///
-/// Scenario: the top holds `decine`, `forbidden`, `rules`, then `templates`, `accept` and `exceptions`, one at a time; a forbid holds `form`, `modes`, then `at`; a top states `format_version = 2` on line 1 and a forbid on line 3 whose `form`, on line 5, stands for its `from`.
+/// Scenario: the top holds `decine`, `forbidden`, `rules`, then `doors`, `accept` and `exceptions`, one at a time; a forbid holds `form`, `modes`, then `at`; a top states `format_version = 2` on line 1 and a forbid on line 3 whose `form`, on line 5, stands for its `from`.
 ///
 /// Expected behavior:
 /// - `decine` is nearest to `decline`, `forbidden` to `forbid`, and `rules` to `units`;
-/// - `templates` is nearest to `decline`, `accept` to `acyclic`, and `exceptions` to `decline`, none read yet;
+/// - `doors` is nearest to `units`, `accept` to `acyclic`, and `exceptions` to `decline`, none read yet;
 /// - a forbid's key is named `forbid[1].form`, nearest `forbid[1].from`; `modes` nearest `forbid[1].mode`; `at` nearest `forbid[1].id`;
 /// - the unknown key `forbid[1].form`, on line 5, refuses it before the version of line 1 and the lacking `from` of line 3, since every key is closed before any value is read.
 #[test]
@@ -58,7 +58,7 @@ fn an_unknown_key_is_refused_by_its_path_with_the_nearest_key_of_its_table() {
         "decine",
         "forbidden",
         "rules",
-        "templates",
+        "doors",
         "accept",
         "exceptions",
     ]
@@ -91,7 +91,7 @@ fn an_unknown_key_is_refused_by_its_path_with_the_nearest_key_of_its_table() {
             ("decine", "decline"),
             ("forbidden", "forbid"),
             ("rules", "units"),
-            ("templates", "decline"),
+            ("doors", "units"),
             ("accept", "acyclic"),
             ("exceptions", "decline"),
         ]

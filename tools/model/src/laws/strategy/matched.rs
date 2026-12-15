@@ -5,6 +5,7 @@ use crate::declarations::{Table, Value};
 
 use super::super::random::Random;
 use super::documents::lined;
+use super::templated::{push, template};
 
 /// The paths of which [`paths`] draws some: packages, a folder that is no
 /// package, modules with a `.pyi` beside them, private modules, and files
@@ -46,22 +47,22 @@ pub fn paths(random: &mut Random) -> Vec<String> {
 }
 
 /// Returns the text `text` as a value.
-fn text(text: &str) -> Value {
+pub(super) fn text(text: &str) -> Value {
     Value::Text(text.to_owned())
 }
 
 /// Returns one of `items`, drawn, as a value.
-fn one(random: &mut Random, items: &[&str]) -> Value {
+pub(super) fn one(random: &mut Random, items: &[&str]) -> Value {
     text(random.pick(items).copied().unwrap_or_default())
 }
 
 /// Returns `items` as an array of their texts.
-fn texts(items: &[&str]) -> Value {
+pub(super) fn texts(items: &[&str]) -> Value {
     Value::List(items.iter().map(|item| (0, text(item))).collect())
 }
 
 /// Returns a table that holds `entries`, in order.
-fn table(entries: Vec<(&str, Value)>) -> Table {
+pub(super) fn table(entries: Vec<(&str, Value)>) -> Table {
     Table {
         line: 0,
         entries: entries
@@ -77,7 +78,7 @@ fn table(entries: Vec<(&str, Value)>) -> Table {
 
 /// Returns one to three of `choices`, each a value of a list, in an order
 /// drawn.
-fn some(random: &mut Random, choices: &[Value]) -> Value {
+pub(super) fn some(random: &mut Random, choices: &[Value]) -> Value {
     let mut chosen: Vec<(u32, Value)> = Vec::new();
     for _ in 0..=random.below(3) {
         if let Some(choice) = random.pick(choices) {
@@ -87,9 +88,46 @@ fn some(random: &mut Random, choices: &[Value]) -> Value {
     Value::List(chosen)
 }
 
+/// Returns one to three of `choices`, each a level, in an order drawn, no
+/// member in two but once in sixteen.
+fn distinct(random: &mut Random, choices: &[Value]) -> Value {
+    let Value::List(mut drawn) = some(random, choices) else {
+        return Value::List(Vec::new());
+    };
+    if !random.one_in(16) {
+        let members = |level: &Value| -> Vec<String> {
+            match level {
+                Value::Text(text) => vec![text.clone()],
+                Value::List(items) => items
+                    .iter()
+                    .filter_map(|(_, item)| match item {
+                        Value::Text(text) => Some(text.clone()),
+                        Value::Whole(_)
+                        | Value::Boolean(_)
+                        | Value::List(_)
+                        | Value::Table(_)
+                        | Value::Other => None,
+                    })
+                    .collect(),
+                Value::Table(held) => held.texts("open").into_iter().map(str::to_owned).collect(),
+                Value::Whole(_) | Value::Boolean(_) | Value::Other => Vec::new(),
+            }
+        };
+        let mut seen: Vec<String> = Vec::new();
+        drawn.retain(|(_, level)| {
+            let held = members(level);
+            let fresh = held.iter().all(|member| !seen.contains(member));
+            seen.extend(held);
+            fresh
+        });
+    }
+    Value::List(drawn)
+}
+
 /// Returns the levels of layers that a `[[units]]` may declare: a layer, a
 /// path below one, peers, a table of `open`, one that no unit holds, and,
-/// once in a while, one that is no path inside a unit.
+/// once in a while, one that is no path inside a unit; a level twice once
+/// in sixteen.
 fn layers(random: &mut Random) -> Value {
     let open = Value::Table(table(vec![("open", texts(&["api", "util"]))]));
     let mut choices = vec![
@@ -104,11 +142,12 @@ fn layers(random: &mut Random) -> Value {
     if random.one_in(16) {
         choices.push(one(random, &["../up", "a*", ""]));
     }
-    some(random, &choices)
+    distinct(random, &choices)
 }
 
 /// Returns the levels of units that a `[[units]]` may declare, by names
-/// that its units may have, and one that none has.
+/// that its units may have, and one that none has; a level twice once in
+/// sixteen.
 fn levels(random: &mut Random) -> Value {
     let choices = [
         text("shop"),
@@ -118,7 +157,7 @@ fn levels(random: &mut Random) -> Value {
         texts(&["shop", "sales"]),
         Value::Table(table(vec![("open", texts(&["sales", "kernel"]))])),
     ];
-    some(random, &choices)
+    distinct(random, &choices)
 }
 
 /// What draws a value.
@@ -148,7 +187,7 @@ fn keyed(
 /// once in three each. Once in a while a value is one that the format
 /// refuses: a match that writes no path, a name with more `*` than its
 /// match, a layer outside a unit, or a path that a unit cannot read.
-fn units(random: &mut Random) -> Table {
+pub(super) fn units(random: &mut Random) -> Table {
     let globs = [
         "src/*",
         "src/shop",
@@ -323,11 +362,75 @@ fn published_to(random: &mut Random) -> Table {
 }
 
 /// Returns a configuration that declares one to three `[[units]]`, drawn as
-/// `units` draws one, each line its own.
+/// `units` draws one, each line its own; and, two times in three, one
+/// template, or two once in three where there are two `[[units]]` or more, drawn as `template` draws one, which each `[[units]]`
+/// applies but once in eight, the `[[units]]` in turn but once in four;
+/// beside a template, a `[[units]]` keeps its `mode`, `possible`, `when`,
+/// `mechanisms`, `open` and `exhaustive`, and `layers` that the template
+/// states too, once in eight. Once in a while a template's name is no name, a
+/// `[[units]]` names a template that is declared nowhere, or no
+/// `[[units]]` applies one.
 #[must_use]
 pub fn units_document(random: &mut Random) -> Table {
-    let items: Vec<(u32, Value)> = (0..=random.below(3))
-        .map(|_| (0, Value::Table(units(random))))
+    let second = if random.one_in(20) {
+        "Two Words"
+    } else {
+        "member"
+    };
+    let names = ["context", second];
+    let tables = 1 + random.below(3);
+    let count = if random.one_in(3) {
+        0
+    } else if tables > 1 && random.one_in(3) {
+        2
+    } else {
+        1
+    };
+    let templates: Vec<(&str, Table)> = names
+        .iter()
+        .take(count)
+        .map(|name| (*name, template(random)))
         .collect();
-    lined(&table(vec![("units", Value::List(items))]))
+    let items: Vec<(u32, Value)> = (0..tables)
+        .map(|place| {
+            let mut drawn = units(random);
+            let picked = if random.one_in(4) {
+                random.pick(&templates)
+            } else {
+                templates.get(place % templates.len().max(1))
+            };
+            if let Some((name, applied)) = picked
+                && !random.one_in(8)
+            {
+                let name = if random.one_in(40) { "ghost" } else { *name };
+                if !random.one_in(8) {
+                    let theirs = |key: &str| applied.entry(key).is_some();
+                    let tight = [
+                        "mode",
+                        "possible",
+                        "when",
+                        "mechanisms",
+                        "open",
+                        "exhaustive",
+                    ];
+                    let kept = |entry: &crate::declarations::Entry| {
+                        let key = entry.key.as_str();
+                        !tight.contains(&key) && (key != "layers" || !theirs(key))
+                    };
+                    drawn.entries.retain(kept);
+                }
+                push(&mut drawn, "template", text(name));
+            }
+            (0, Value::Table(drawn))
+        })
+        .collect();
+    let mut entries = vec![("units", Value::List(items))];
+    if !templates.is_empty() {
+        let declared = templates
+            .into_iter()
+            .map(|(name, template)| (name, Value::Table(template)))
+            .collect();
+        entries.push(("templates", Value::Table(table(declared))));
+    }
+    lined(&table(entries))
 }

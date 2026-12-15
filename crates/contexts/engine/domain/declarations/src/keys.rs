@@ -33,11 +33,105 @@ pub enum Keyed {
     /// An entry of the `publishes` of a `[[units]]`, where it is a table:
     /// a path published to the units or folders of its `to` alone.
     Publishes,
+    /// One `[templates.<name>]`.
+    Template,
+    /// The `exceptions` of a template: the limit of each of its structural
+    /// rules.
+    Exceptions,
+    /// One `[[templates.<name>.forbid]]`.
+    TemplateForbid,
+    /// One `[[templates.<name>.acyclic]]`.
+    TemplateAcyclic,
 }
 
 /// The keys of a unit's `why` and `fix`, one for each of its structural
 /// rules and one for what is not exhaustive.
 const WORDS: &[&str] = &["reads", "publishes", "layers", "levels", "exhaustive"];
+
+/// The keys of a template, in the order of the page.
+const TEMPLATE: &[&str] = &[
+    "layers",
+    "when",
+    "mechanisms",
+    "reads",
+    "publishes",
+    "open",
+    "exhaustive",
+    "mode",
+    "possible",
+    "why",
+    "fix",
+    "exceptions",
+    "forbid",
+    "acyclic",
+];
+
+/// The keys of a template's `[[forbid]]`: a forbid's, and its limit.
+const TEMPLATE_FORBID: &[&str] = &[
+    "id",
+    "from",
+    "to",
+    "avoiding",
+    "direct",
+    "when",
+    "mechanisms",
+    "tests",
+    "universe",
+    "mode",
+    "possible",
+    "why",
+    "fix",
+    "exceptions",
+];
+
+/// The keys of a template's `[[acyclic]]`: an acyclic rule's, and its
+/// limit.
+const TEMPLATE_ACYCLIC: &[&str] = &[
+    "id",
+    "members",
+    "avoiding",
+    "when",
+    "mechanisms",
+    "tests",
+    "universe",
+    "mode",
+    "possible",
+    "why",
+    "fix",
+    "exceptions",
+];
+
+/// The keys of a `[[forbid]]`, in the order of the page.
+const FORBID: &[&str] = &[
+    "id",
+    "from",
+    "to",
+    "avoiding",
+    "direct",
+    "when",
+    "mechanisms",
+    "tests",
+    "universe",
+    "mode",
+    "possible",
+    "why",
+    "fix",
+];
+
+/// The keys of an `[[acyclic]]`, in the order of the page.
+const ACYCLIC: &[&str] = &[
+    "id",
+    "members",
+    "avoiding",
+    "when",
+    "mechanisms",
+    "tests",
+    "universe",
+    "mode",
+    "possible",
+    "why",
+    "fix",
+];
 
 impl Keyed {
     /// Returns the keys that the table holds, in the order of the page.
@@ -50,39 +144,17 @@ impl Keyed {
                 "forbid",
                 "acyclic",
                 "units",
+                "templates",
                 "impact",
             ],
-            Self::Forbid => &[
-                "id",
-                "from",
-                "to",
-                "avoiding",
-                "direct",
-                "when",
-                "mechanisms",
-                "tests",
-                "universe",
-                "mode",
-                "possible",
-                "why",
-                "fix",
-            ],
-            Self::Acyclic => &[
-                "id",
-                "members",
-                "avoiding",
-                "when",
-                "mechanisms",
-                "tests",
-                "universe",
-                "mode",
-                "possible",
-                "why",
-                "fix",
-            ],
+            Self::Forbid => FORBID,
+            Self::Acyclic => ACYCLIC,
+            Self::TemplateForbid => TEMPLATE_FORBID,
+            Self::TemplateAcyclic => TEMPLATE_ACYCLIC,
             Self::Units => &[
                 "match",
                 "name",
+                "template",
                 "layers",
                 "levels",
                 "when",
@@ -102,15 +174,50 @@ impl Keyed {
             Self::Exhaustive => &["except"],
             Self::Layers | Self::Levels => &["open"],
             Self::Publishes => &["path", "to"],
+            Self::Template => TEMPLATE,
+            Self::Exceptions => &["reads", "publishes", "layers"],
+        }
+    }
+
+    /// Returns the keys that the table holds where it stands: in the
+    /// template named `template`, a unit's `when`, `mechanisms`, `why` and
+    /// `fix` hold no key of `levels`, since a template makes no rule of
+    /// levels; elsewhere, its keys.
+    pub(crate) const fn held(self, template: Option<&str>) -> &'static [&'static str] {
+        if template.is_none() {
+            return self.keys();
+        }
+        match self {
+            Self::When => &["layers"],
+            Self::Mechanisms => &["layers", "reads", "publishes"],
+            Self::Why | Self::Fix => &["reads", "publishes", "layers", "exhaustive"],
+            Self::Top
+            | Self::Forbid
+            | Self::Acyclic
+            | Self::Units
+            | Self::Exhaustive
+            | Self::Layers
+            | Self::Levels
+            | Self::Publishes
+            | Self::Template
+            | Self::Exceptions
+            | Self::TemplateForbid
+            | Self::TemplateAcyclic => self.keys(),
         }
     }
 
     /// Returns the keys that the table must hold.
     pub(crate) const fn required(self) -> &'static [&'static str] {
         match self {
-            Self::Top | Self::When | Self::Mechanisms | Self::Why | Self::Fix => &[],
-            Self::Forbid => &["id", "from", "to"],
-            Self::Acyclic => &["id", "members"],
+            Self::Top
+            | Self::When
+            | Self::Mechanisms
+            | Self::Why
+            | Self::Fix
+            | Self::Template
+            | Self::Exceptions => &[],
+            Self::Forbid | Self::TemplateForbid => &["id", "from", "to"],
+            Self::Acyclic | Self::TemplateAcyclic => &["id", "members"],
             Self::Units => &["match"],
             Self::Exhaustive => &["except"],
             Self::Layers | Self::Levels => &["open"],
@@ -133,6 +240,10 @@ impl Keyed {
             Self::Layers => "a level of a unit's `layers`",
             Self::Levels => "a level of a unit's `levels`",
             Self::Publishes => "an entry of a unit's `publishes`",
+            Self::Template => "a template",
+            Self::Exceptions => "a template's `exceptions`",
+            Self::TemplateForbid => "a template's `[[forbid]]`",
+            Self::TemplateAcyclic => "a template's `[[acyclic]]`",
         }
     }
 
@@ -141,30 +252,43 @@ impl Keyed {
     /// after the table's name and its place in brackets, with a dot between
     /// the two, in a rule's table, as `forbid[2].from`; in a table of a
     /// `[[units]]`, after that table's path and the key that holds it, as
-    /// `units[2].when.layers`, the place being the `[[units]]`'s.
+    /// `units[2].when.layers`, the place being the `[[units]]`'s. In the
+    /// template named `template`, each is written after `templates.`, the
+    /// name and a dot, with no `units[…].`, as `templates.context.layers`
+    /// and `templates.context.forbid[1].from`.
     #[must_use]
-    pub fn path(self, place: usize, key: &str) -> String {
-        match self {
-            Self::Top => key.to_owned(),
-            Self::Forbid => format!("forbid[{place}].{key}"),
-            Self::Acyclic => format!("acyclic[{place}].{key}"),
+    pub fn path(self, template: Option<&str>, place: usize, key: &str) -> String {
+        let unit = if template.is_some() {
+            String::new()
+        } else {
+            format!("units[{place}].")
+        };
+        let inner = match self {
+            Self::Top | Self::Template => key.to_owned(),
+            Self::Forbid | Self::TemplateForbid => format!("forbid[{place}].{key}"),
+            Self::Acyclic | Self::TemplateAcyclic => format!("acyclic[{place}].{key}"),
             Self::Units => format!("units[{place}].{key}"),
-            Self::When => format!("units[{place}].when.{key}"),
-            Self::Mechanisms => format!("units[{place}].mechanisms.{key}"),
-            Self::Why => format!("units[{place}].why.{key}"),
-            Self::Fix => format!("units[{place}].fix.{key}"),
-            Self::Exhaustive => format!("units[{place}].exhaustive.{key}"),
-            Self::Layers => format!("units[{place}].layers.{key}"),
-            Self::Levels => format!("units[{place}].levels.{key}"),
-            Self::Publishes => format!("units[{place}].publishes.{key}"),
+            Self::When => format!("{unit}when.{key}"),
+            Self::Mechanisms => format!("{unit}mechanisms.{key}"),
+            Self::Why => format!("{unit}why.{key}"),
+            Self::Fix => format!("{unit}fix.{key}"),
+            Self::Exhaustive => format!("{unit}exhaustive.{key}"),
+            Self::Layers => format!("{unit}layers.{key}"),
+            Self::Levels => format!("{unit}levels.{key}"),
+            Self::Publishes => format!("{unit}publishes.{key}"),
+            Self::Exceptions => format!("exceptions.{key}"),
+        };
+        match template {
+            Some(name) => format!("templates.{name}.{inner}"),
+            None => inner,
         }
     }
 
     /// Returns the key of the table spelled nearest to `key`, which it does
     /// not hold: of those that differ from it by the fewest changes of one
     /// character, the first in the order of the page.
-    pub(crate) fn nearest(self, key: &str) -> &'static str {
-        let keys = self.keys().iter().copied();
+    pub(crate) fn nearest(self, template: Option<&str>, key: &str) -> &'static str {
+        let keys = self.held(template).iter().copied();
         keys.min_by_key(|held| distance(key, held))
             .unwrap_or_default()
     }

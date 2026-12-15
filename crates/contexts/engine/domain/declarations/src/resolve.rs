@@ -7,11 +7,12 @@ use graph::{Followed, Point, Selector};
 use rules::{Declaration, Forbids, Form, Grain, Place, Rule, Subject, Universe};
 
 use crate::closure::closure;
-pub use crate::findings::{Found, Of, Says};
+pub use crate::findings::{Emptied, Found, Of, Says};
 use crate::places::{
     Unmatched, candidates, children, echoed_child, matched, names_any, units_of_match,
 };
 use crate::read::Declarations;
+use crate::templates::{Instances, instances, of_template, record};
 use crate::units::{Level, Units};
 
 /// A unit that declarations make on a head: its name, its path, and its
@@ -44,8 +45,13 @@ pub enum Grants {
 /// 13.12 of `docs/spec/rules.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Granted {
-    /// Where the `[[units]]` is declared.
+    /// Where the `[[units]]` is declared, or, of a template's entry, the
+    /// template.
     pub place: Place,
+    /// Of a template's entry, the code of a finding about it: the matches
+    /// of the `[[units]]` that apply the template, since no one rule is
+    /// its subject (14.7 of `docs/spec/rules.md`).
+    pub template: Option<String>,
     /// The entry's text in its canonical form, read from the match, as a
     /// finding echoes it.
     pub echoed: String,
@@ -79,26 +85,42 @@ impl Grants {
     }
 }
 
+/// A rule of a unit judged on no graph: the rule, the unit's name, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    /// The rule.
+    pub declaration: Declaration,
+    /// The name of the unit whose rule it is.
+    pub unit: String,
+    /// Why it is judged on no graph.
+    pub why: String,
+}
+
 /// What declarations make on a head.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Resolved {
     /// The units, in the order of their names: none of a name that two
     /// hold.
     pub units: Vec<Unit>,
-    /// The structural rules of the units, in the order of their ids.
+    /// The rules of the units, structural and given by their templates, in
+    /// the order of their ids.
     pub rules: Vec<Declaration>,
-    /// The structural rules judged on no graph, with why: those of a unit
-    /// whose name another unit has.
-    pub refused: Vec<(Declaration, String)>,
+    /// The rules of the units judged on no graph, with why: those of a unit
+    /// whose name, or a layer's, another unit has; in the order of their
+    /// ids and units.
+    pub refused: Vec<Refused>,
     /// The findings of the declarations, in the order of their places.
     pub found: Vec<Found>,
     /// The grants of the units whose rules are judged, by their places,
     /// entries and units.
     pub grants: Vec<Granted>,
+    /// Each rule that a template gives, with the ids of the rules that it
+    /// gives units, judged or not, in the order of their places.
+    pub given: Vec<Instances>,
 }
 
 /// Why a rule of a unit whose name another unit has is judged on no graph.
-const SAME_NAME: &str = "Two units have this rule's unit's name, so the rule names no one unit. Give each unit a name of its own with `name`.";
+const SAME_NAME: &str = "Two units have this rule's unit's name, so the rule names no one unit. Give each unit a name of its own: with the `name` of its `[[units]]`, or, where no `*` of a `match` tells two of its paths apart, with a `[[units]]` for each.";
 
 /// Returns what `declarations` make on a head whose files are at `paths`,
 /// given in the order of their paths (13.2 to 13.8 of `docs/spec/rules.md`).
@@ -110,15 +132,7 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
     let mut made: Vec<(Unit, usize)> = Vec::new();
     let mut found: Vec<Found> = Vec::new();
     let tables = tables(declarations, &places, (&mut made, &mut found));
-    let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
-    for (unit, _) in &made {
-        *counted.entry(&unit.name).or_default() += 1;
-    }
-    let twice: BTreeSet<String> = counted
-        .into_iter()
-        .filter(|(_, count)| *count > 1)
-        .map(|(name, _)| name.to_owned())
-        .collect();
+    let twice = named_twice(&made);
     let every: BTreeSet<&str> = made.iter().map(|(unit, _)| unit.name.as_str()).collect();
     for (units, matched, names, held, children) in &tables {
         let unmatched = Unmatched {
@@ -128,6 +142,9 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
             children,
         };
         found.extend(unmatched.found(units, &sorted, &every));
+    }
+    for template in &declarations.templates {
+        found.extend(of_template(template, &tables, (&sorted, &every)));
     }
     let mut by_declaration: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
     for (unit, at) in &made {
@@ -149,9 +166,19 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
         let named = (&mine, &every);
         let mut grants = Vec::new();
         let raised = (&mut found, &mut grants);
-        for rule in structural(units, unit, named, (&places, &sorted), raised) {
+        let mut rules = structural(units, unit, named, (&places, &sorted), raised);
+        let instances = instances(declarations, units, unit);
+        for (instances, made) in &instances {
+            record(&mut resolved.given, instances, made);
+        }
+        rules.extend(instances.into_iter().map(|(_, made)| made));
+        for rule in rules {
             if tangled {
-                resolved.refused.push((rule, SAME_NAME.to_owned()));
+                resolved.refused.push(Refused {
+                    declaration: rule,
+                    unit: unit.name.clone(),
+                    why: SAME_NAME.to_owned(),
+                });
             } else {
                 resolved.rules.push(rule);
             }
@@ -160,22 +187,47 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
             resolved.grants.extend(grants);
         }
     }
-    let mut units: Vec<Unit> = made
+    resolved.units = made
         .into_iter()
         .map(|(unit, _)| unit)
         .filter(|unit| !twice.contains(&unit.name))
         .collect();
-    units.sort_by(|one, other| one.name.cmp(&other.name));
-    resolved.units = units;
-    resolved
-        .rules
-        .sort_by(|one, other| one.rule.id.cmp(&other.rule.id));
-    resolved
-        .refused
-        .sort_by(|one, other| one.0.rule.id.cmp(&other.0.rule.id));
     found.sort();
     found.dedup();
     resolved.found = found;
+    settled(resolved)
+}
+
+/// Returns the names that two units of `made` have.
+fn named_twice(made: &[(Unit, usize)]) -> BTreeSet<String> {
+    let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
+    for (unit, _) in made {
+        *counted.entry(&unit.name).or_default() += 1;
+    }
+    counted
+        .into_iter()
+        .filter(|(_, count)| *count > 1)
+        .map(|(name, _)| name.to_owned())
+        .collect()
+}
+
+/// Returns `resolved` with its units in the order of their names, its rules
+/// in the order of their ids, those judged on no graph of their ids and
+/// units, and its grants of their places, entries and units.
+fn settled(mut resolved: Resolved) -> Resolved {
+    resolved
+        .units
+        .sort_by(|one, other| one.name.cmp(&other.name));
+    resolved
+        .rules
+        .sort_by(|one, other| one.rule.id.cmp(&other.rule.id));
+    resolved.refused.sort_by(|one, other| {
+        let key = |refused: &Refused| (refused.declaration.rule.id.clone(), refused.unit.clone());
+        key(one).cmp(&key(other))
+    });
+    resolved.given.sort_by(|one, other| {
+        (&one.place, &one.template, &one.id).cmp(&(&other.place, &other.template, &other.id))
+    });
     resolved.grants.sort_by(|one, other| {
         let key = |grant: &Granted| (grant.place.line, grant.entry.clone(), grant.unit.clone());
         key(one).cmp(&key(other))
@@ -187,7 +239,7 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
 /// with their captures, the names of its units, the layers that one of
 /// them holds, and, where it is exhaustive, its units' children by their
 /// last parts.
-type Table<'u> = (
+pub(crate) type Table<'u> = (
     &'u Units,
     Vec<(String, Vec<String>)>,
     BTreeSet<String>,
@@ -334,7 +386,13 @@ fn levelled(
     let rules = ordered(&units.levels, &on_levels)
         .into_iter()
         .filter(|(_, id)| *id == unit.name)
-        .map(|(form, id)| declared(format!("{id}/levels"), form, point.clone(), words))
+        .map(|(form, id)| Declaration {
+            mode: units
+                .inherited
+                .as_ref()
+                .map_or(units.mode, |held| held.mode),
+            ..declared(format!("{id}/levels"), form, point.clone(), words)
+        })
         .collect();
     let on_a_level = on_levels
         .iter()
