@@ -6,7 +6,7 @@
 
 What a change costs depends on structure: how much else you have to read, test and worry about when you touch one file. Every import adds a little. No single one looks like a problem, so a codebase tangles one reasonable import at a time, until few of its parts can change on their own. In [a study of one company's product](https://dspace.mit.edu/handle/1721.1/79551), differences in architectural complexity could account for a 50% drop in productivity and three times the defect density.
 
-ordy lets you write your architecture down as rules, and checks every change against them. It follows imports through any number of files, so it sees what one line really pulls in. And it is fast enough to run after every edit: about 0.2 seconds on Django, and about a second on a codebase of 20,000 files.
+ordy lets you write your architecture down as rules, and checks every change against them. It follows imports through any number of files, so it sees what one line really pulls in.
 
 ## One rule, checked on every change
 
@@ -40,17 +40,6 @@ BROKEN prices-stay-pure: shop/prices.py can now load shop/database.py.
 ```
 
 In a real codebase the path is longer and harder to spot. In Django, importing one template helper into `dateparse.py`, which only parses dates, makes it load the database layer, six imports away. A rule with `when = "at-import"`, which judges only what loads along with a module, refuses that change.
-
-## Fast enough to run after every edit
-
-| Codebase | Python files | First check | After an edit |
-|---|---|---|---|
-| pytest | 274 | 0.1 s | under 0.1 s |
-| Django | 2,943 | 0.5 s | 0.2 s |
-| Airflow | 8,697 | 4.1 s | 1.5 s |
-| Home Assistant | 20,686 | 2.9 s | 1.0 s |
-
-These are median times for `ordy check` with one rule, on an Apple M5 Max laptop, so yours will differ. Later checks are quicker because ordy keeps what it has already read.
 
 ## Declare the architecture you want
 
