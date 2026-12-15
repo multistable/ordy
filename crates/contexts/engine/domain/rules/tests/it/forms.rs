@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The forbids that one form gives many members, as a template gives each of its units a rule of its own, judged together: each counted and built as the whole comparison lists it, and what they cost, one closure of their view, split at the set that they avoid where one of them may be broken, for all of them, a pattern that their sets share matched once, and a chain built only where a breach is named or new, the new ones' chains from one search for each member; `costs.rs`, what many new breaches cost, and forbids that each avoid a set of their own (1.32 and 7.14 of `docs/spec/rules.md`, 4.6 of `docs/spec/check.md`).
+//! The forbids that one form gives many members, as a template gives each of its units a rule of its own, judged together: each counted and built as the whole comparison lists it, and what they cost, one closure of their view, split at the set that they avoid where one of them may be broken, for all of them, a pattern that their sets share matched once, and a chain built only where a breach is named or new, the new ones' chains from one search for each member; `arms.rs`, forbids judged as a rule set judged alone judges them, where a closure would cost more; `costs.rs`, what many new breaches cost, and forbids that each avoid a set of their own (1.32 and 7.14 of `docs/spec/rules.md`, 4.6 of `docs/spec/check.md`).
 
 use std::ops::Range;
 
@@ -10,6 +10,7 @@ use ordy_rules::{Changes, Identity, Member, Proof, Rule, defaults};
 
 use crate::changes::{differs, whole};
 
+mod arms;
 mod costs;
 use crate::components::tangled;
 use crate::engine::{frozen, rule};

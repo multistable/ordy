@@ -98,6 +98,24 @@ pub(super) fn union<R: Role>(asked: &Asked<'_, R>, asks: &[Ask<R>]) -> Set<R> {
     union
 }
 
+/// Returns how many distinct second sets `asks` ask: each set asked for
+/// every member once, and each member's own, as a closure with a column
+/// for each second set takes them.
+pub(super) fn distinct<R: Role>(asks: &[Ask<R>]) -> usize {
+    let mut statics: BTreeSet<usize> = BTreeSet::new();
+    let mut each = 0;
+    for ask in asks {
+        match &ask.target {
+            Target::Static(at) => {
+                statics.insert(*at);
+            }
+            Target::PerMember(sets) => each += sets.len(),
+            Target::Members => {}
+        }
+    }
+    statics.len() + each
+}
+
 /// Returns the nodes of `union`, the second sets of a group, in their
 /// order: a file before an external package, each by its id.
 pub(super) fn nodes<R: Role>(graph: &Graph<'_, R>, union: &Set<R>) -> Vec<Node<R>> {

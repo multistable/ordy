@@ -9,7 +9,7 @@ use graph::{Certainty, Cut, Followed, Graph, Node, Role, Set, Unbound, View};
 use super::Reading;
 use super::alone;
 use super::asked::{Asked, Held};
-use super::columns::{Shared, counted, nodes, sifted, union};
+use super::columns::{Shared, counted, distinct, nodes, sifted, union};
 use super::plan::{self, Ask};
 use super::whole::{UNIT_GRAPH_PAYS, one_graph};
 use crate::breach::{Identity, Proof};
@@ -323,24 +323,29 @@ fn read<'a, R: Role>(
 
 /// Puts in `found` what `reading` finds of each forbid of `asks`, which
 /// share `shared`, a view and a set to avoid: from one closure of the view
-/// split at the set, where it costs no more than a walk of the view for
-/// each forbid; and otherwise as a rule set judged alone finds them, each
-/// that avoids a set judged alone, and each other marked in `listed` to be
-/// judged so with the rest.
+/// split at the set, with a column for each node of their second sets,
+/// where [`Costed`] says that it costs no more; and otherwise as a rule set
+/// judged alone finds them, each that avoids a set judged alone, and each
+/// other marked in `listed` to be judged so with the rest. Where their
+/// second sets hold no node, none of them has a breach.
 fn grouped_found<'a, R: Role>(
     asked: &mut Asked<'a, R>,
     (rules, reading, pays): (&[Rule], Reading, usize),
     ((universe, point, labels, avoided), asks): (Shared, Vec<Ask<R>>),
     (found, listed): (&mut [Result<Read<'a, R>, Unbound>], &mut [bool]),
 ) {
-    let files = asked.graph().files().len();
     let union = union(asked, &asks);
     let columns = union.file_count(asked.graph()) + union.externals().count();
-    // One closure split at the set costs a word for each 64 columns on
-    // each file; a forbid judged alone, a walk of the view: the closure
-    // is taken only where it costs no more than those walks.
-    let words = columns.div_ceil(64);
-    if words > asks.len() || words.saturating_mul(files) > UNIT_GRAPH_PAYS {
+    if columns == 0 {
+        return;
+    }
+    let costed = Costed {
+        files: asked.graph().files().len(),
+        each: columns.div_ceil(64),
+        distinct: distinct(&asks).div_ceil(64),
+        forbids: asks.len(),
+    };
+    if !costed.pays(avoided) {
         match avoided {
             Some(_) => {
                 for ask in asks {
@@ -380,6 +385,44 @@ fn grouped_found<'a, R: Role>(
             }),
         };
         put(found, at, Ok(read));
+    }
+}
+
+/// What the ways of judging a group of forbids of one view and one set to
+/// avoid cost, each in words of 64 bits for each file of the view, its
+/// time and the memory that it holds counted together (7.16 of
+/// `docs/spec/rules.md`): one closure with a column for each node of their
+/// second sets takes a pass for its components and one for each word of
+/// its columns, and holds those words, `1 + 2 * each`; walking back from
+/// the second set of each forbid that avoids a set takes a pass for each
+/// and holds one, `forbids + 1`; and one closure with a column for each
+/// distinct second set of forbids that avoid none, as a rule set judged
+/// alone takes it, `1 + 2 * distinct`. No closure holds more than
+/// `UNIT_GRAPH_PAYS` words.
+pub(super) struct Costed {
+    /// How many files the view's graph holds.
+    pub(super) files: usize,
+    /// The words of a column for each node of the second sets.
+    pub(super) each: usize,
+    /// The words of a column for each distinct second set.
+    pub(super) distinct: usize,
+    /// How many forbids the group holds.
+    pub(super) forbids: usize,
+}
+
+impl Costed {
+    /// Returns whether the closure with a column for each node costs no
+    /// more than the other way, for a group whose forbids avoid the set
+    /// numbered `avoided`, or none, and holds no more than
+    /// `UNIT_GRAPH_PAYS` words: so never for one forbid that avoids a set,
+    /// whose one walk costs two where the closure costs three at least.
+    pub(super) fn pays(&self, avoided: Option<usize>) -> bool {
+        let closure = 1 + 2 * self.each;
+        let other = match avoided {
+            Some(_) => self.forbids + 1,
+            None => 1 + 2 * self.distinct,
+        };
+        closure <= other && self.each.saturating_mul(self.files) <= UNIT_GRAPH_PAYS
     }
 }
 

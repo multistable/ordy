@@ -66,12 +66,14 @@ fn given(
 }
 
 /// Returns a graph of `hub.py`, which loads each of the [`LIBRARY`] files
-/// of `lib/`; `t/index.py`, which loads each of the [`TARGETS`] other files
-/// of `t/`; and [`MEMBERS`] units, `u000` on, each of one file that loads
-/// `hub.py`; and the edges `added`.
+/// of `lib/`; `aside.py`, which loads nothing and which nothing loads;
+/// `t/index.py`, which loads each of the [`TARGETS`] other files of `t/`;
+/// and [`MEMBERS`] units, `u000` on, each of one file that loads `hub.py`;
+/// and the edges `added`.
 fn fanned(added: &[(&str, &str)]) -> Result<Snapshot, Box<dyn std::error::Error>> {
     let mut builder = Builder::default();
     builder.file("hub.py", Kind::Source);
+    builder.file("aside.py", Kind::Source);
     builder.file("t/index.py", Kind::Source);
     for at in 0..TARGETS {
         let target = format!("t/t{at:03}.py");
@@ -97,7 +99,7 @@ fn fanned(added: &[(&str, &str)]) -> Result<Snapshot, Box<dyn std::error::Error>
 
 /// The many new breaches of the forbids of one form are proved, to choose those that stand for the others, from one search for each member, and not one for each breach.
 ///
-/// Scenario: 100 units of one file each load `hub.py`; the head adds one import, of `t/index.py` by `hub.py`, `hub.py` loads the 2,000 files of `lib/`, and `t/index.py` the 200 other files of `t/`. Each unit has a forbid to `t/`: 100 rules, and 20,100 breaches, each new. A check that searched once for each new breach to prove it would search 20,100 times, each through `lib/`, which the test's four seconds do not allow.
+/// Scenario: 100 units of one file each load `hub.py`; the head adds one import, of `t/index.py` by `hub.py`, `hub.py` loads the 2,000 files of `lib/`, and `t/index.py` the 200 other files of `t/`. Each unit has a forbid to `t/` that avoids `aside.py`, on no route, so that the 100 share one closure: 100 rules, and 20,100 breaches, each new. A check that searched once for each new breach to prove it would search 20,100 times, each through `lib/`, which the test's four seconds do not allow.
 ///
 /// Expected behavior:
 /// - each rule has 201 new certain breaches, and none owed or paid;
@@ -108,7 +110,11 @@ fn the_new_breaches_of_one_form_are_proved_from_one_search_for_each_member()
     let (base, head) = (fanned(&[])?, fanned(&[("hub.py", "t/index.py")])?);
     let graph: Graph<'_, Head> = Graph::of(&head);
     let aligned = [Alignment::of(Graph::of(&base), graph)];
-    let rules = given(MEMBERS, |unit| format!("unit:{unit}"), |_| None)?;
+    let rules = given(
+        MEMBERS,
+        |unit| format!("unit:{unit}"),
+        |_| Some("//aside.py".to_owned()),
+    )?;
 
     let changes = Changes::of(&graph, &aligned, &rules);
 

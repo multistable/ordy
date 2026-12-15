@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The evaluator's own paths, each held against the judgment it gives without them: the unit graph asked first, against the closure on files alone (6.1 of `docs/spec/rules.md`); and a rule set judged at once, its sets, members, closures and proofs shared, with cuts and without, against each rule judged alone.
+//! The evaluator's own paths, each held against the judgment it gives without them: the unit graph asked first, against the closure on files alone (6.1 of `docs/spec/rules.md`); and a rule set judged at once, its sets, members, closures and proofs shared, with cuts and without, against each rule judged alone; and the cost by which a check chooses how to count its forbids (7.16).
 
 use graph::{
     Builder, Certainty, Cut, Followed, Graph, Head, Kind, Loads, Node, Point, Selector, Snapshot,
 };
 use model::laws::Random;
 
-use super::whole::judged;
+use super::counted::Costed;
+use super::whole::{UNIT_GRAPH_PAYS, judged};
 use crate::rule::{Forbids, Form, Grain, Named, Rule, Subject, Universe};
 use crate::verdict::Verdict;
 
@@ -294,4 +295,33 @@ fn a_rule_set_judged_at_once_with_cuts_gives_each_rule_its_judgment_alone() {
 
     assert!(broken >= 1000, "{broken}");
     assert!(moved >= 100, "{moved}");
+}
+
+/// The cost model of a check's forbids takes one closure with a column for each node of a group's second sets only where it costs no more than walking back from each forbid that avoids a set, or than one closure with a column for each distinct second set, and holds no more than its bound.
+///
+/// Scenario: on a view of 40,000 files, groups of forbids are costed: one forbid that avoids a set, with one word of columns and with none past it; 1,592 forbids that avoid one set, with a word of columns, and with 3,000 words; forbids that avoid none, of one second set of 26,500 nodes, of 64 nodes, and of 65 nodes over two distinct sets; and 2,000 forbids that avoid a set, whose columns would pass the bound.
+///
+/// Expected behavior:
+/// - one forbid that avoids a set is walked back from: its closure costs 3 to its walk's 2;
+/// - 1,592 forbids that avoid one set take the closure of one word, 3 to 1,593, and not one of 3,000 words, 6,001;
+/// - forbids that avoid none take a column for each node only where its words are no more than those of a column for each distinct second set: of 64 nodes, 1 word to 1, and not of 26,500 nodes, 415 words to 1, nor of 65 nodes over two sets, 2 words to 1;
+/// - no closure past the bound of 2^24 words is taken, though it would cost less than the walks.
+#[test]
+fn a_closure_of_a_column_for_each_node_is_taken_only_where_it_costs_no_more() {
+    let costed = |each: usize, distinct: usize, forbids: usize| Costed {
+        files: 40_000,
+        each,
+        distinct,
+        forbids,
+    };
+    let avoiding = Some(0);
+
+    assert!(!costed(1, 1, 1).pays(avoiding));
+    assert!(costed(1, 1, 1_592).pays(avoiding));
+    assert!(!costed(3_000, 1, 1_592).pays(avoiding));
+    assert!(costed(1, 1, 450).pays(None));
+    assert!(!costed(415, 1, 450).pays(None));
+    assert!(!costed(2, 1, 2).pays(None));
+    let past = UNIT_GRAPH_PAYS / 40_000 + 1;
+    assert!(!costed(past, 1, 2 * past + 2).pays(avoiding));
 }
