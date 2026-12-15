@@ -4,6 +4,7 @@
 //! workspace's lock file holds; a reading that stops with a panic; and the
 //! stack that the parser states, which its caller gives it.
 
+use std::cell::Cell;
 use std::num::NonZeroU32;
 
 use facts::{Facts, ParseStatus, Unparsed};
@@ -13,6 +14,19 @@ use ports::Parser as _;
 use crate::Ruff;
 use crate::extract::{STACK, TABLES, caught, extract};
 use crate::syntax::stopped;
+
+thread_local! {
+    /// Whether a reading on this thread stops with a panic, as a parser that
+    /// fails would.
+    static STOPS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Stops with a panic that says `the parser stopped here`, where a test
+/// of this thread asked for it: the extractor calls it as it starts a
+/// reading.
+pub(crate) fn stopping() {
+    assert!(!STOPS.get(), "the parser stopped here");
+}
 
 /// Returns what `read` gives, run on a thread whose stack is the one that
 /// the parser states, as the engine's readers are: the extractor reads on
@@ -106,6 +120,30 @@ fn a_reading_that_stops_with_a_panic_is_answered_with_its_words() {
             message: said.to_owned(),
         }])
     );
+}
+
+/// A file whose reading stops with a panic is refused on its first line in the words that it stopped with, and says nothing else.
+///
+/// Scenario: on a thread of the parser's stack, the readings of the thread are made to stop with a panic that says `the parser stopped here`, as a parser that fails would, and the extractor is given `import os` and a line end.
+///
+/// Expected behavior:
+/// - the extractor answers, and the facts are refused at one place, line 1, in those words;
+/// - they hold no import.
+#[test]
+fn a_file_whose_reading_stops_with_a_panic_is_refused_in_the_words_that_it_stopped_with() {
+    let facts = on_the_parser_s_stack(|| {
+        STOPS.set(true);
+        extract(b"import os\n")
+    });
+
+    assert_eq!(
+        facts.header.parse,
+        ParseStatus::Invalid(vec![Unparsed {
+            line: NonZeroU32::MIN,
+            message: "the parser stopped here".to_owned(),
+        }])
+    );
+    assert_eq!(facts.imports, []);
 }
 
 /// The parser states the stack that it parses a file on, which the engine's readers take.

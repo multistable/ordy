@@ -109,10 +109,16 @@ impl<W, P, J, C, R> Building<W, P, J, C, R> {
     }
 }
 
-/// Returns why the question of the graph under `folder` has no answer, when its tree was not read into a codebase as `refused` says: the tree's own refusal, or entries that are no tree's, named with the path that shows it as the tree writes a path.
+/// Returns why the question of the graph under `folder` has no answer, when its tree was not read into a codebase as `refused` says: the tree's own refusal; entries that are no tree's, named with the path that shows it as the tree writes a path; or no thread given to read the files on, unreadable in the system's words.
 pub(super) fn not_read(folder: &str, refused: NotRead) -> Unanswered {
     let (path, twice) = match refused {
         NotRead::Tree(refused) => return unanswered(folder, refused),
+        NotRead::NoReader(refused) => {
+            return Unanswered::Unreadable {
+                folder: folder.to_owned(),
+                why: refused.to_string(),
+            };
+        }
         NotRead::NotATree(NotATree::Twice(path)) => (path, true),
         NotRead::NotATree(NotATree::Beneath(path)) => (path, false),
     };
@@ -162,21 +168,11 @@ where
     J: Projects,
     C: Caches,
 {
-    /// Returns the engine's readers, which its builds read files on at once: made at its first build, with its threads, each with the stack that its parser states, and the same at every later build.
-    ///
-    /// # Errors
-    ///
-    /// [`Unanswered::Unreadable`], of `folder`, where the system gave no
-    /// thread to read on, with its words: no file is read on the thread that
-    /// asks, whose stack may not hold the parser's.
-    pub(super) fn readers(&self, folder: &str) -> Result<&Readers, Unanswered> {
+    /// Returns the engine's readers, which its builds read files on at once: as many as its threads, each with the stack that its parser states, the same at every build, and asked of the system the first time that a step has files to read.
+    fn readers(&self) -> &Readers {
         let outside = &self.outside;
         self.readers
             .readers(outside.threads, outside.parser.stack())
-            .map_err(|refused| Unanswered::Unreadable {
-                folder: folder.to_owned(),
-                why: refused.to_string(),
-            })
     }
 
     /// Returns the cache of the facts of `tree`, standing at `place`: that of the fixed revisions of its repository, where a history holds its files, else that of its place.
@@ -278,7 +274,7 @@ where
         given: &[String],
         from_base: Option<(&build::Base<'_>, &Changes)>,
     ) -> Result<(Snapshot, Said, Linked), Unanswered> {
-        let (outside, readers) = (&self.outside, self.readers(folder)?);
+        let (outside, readers) = (&self.outside, self.readers());
         let refused = |refused: NotRead| not_read(folder, refused);
         let (place, files) = (tree.place(), tree.files_id());
         let listed = build::listed(through);

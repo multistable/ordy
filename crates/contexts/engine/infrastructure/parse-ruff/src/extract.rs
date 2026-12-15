@@ -184,6 +184,9 @@ pub(crate) fn caught<T>(read: impl FnOnce() -> T) -> Result<T, String> {
 /// Returns the parse status of `text` and what its statements say, a
 /// statement at the top not read at each of `left_out`.
 fn reading(text: &str, lines: &Lines<'_>, left_out: &[usize]) -> (ParseStatus, Read) {
+    // A test stops a reading here, as a parser that fails would.
+    #[cfg(test)]
+    crate::tests::stopping();
     let tree = parse(text);
     let folds = if tree.computes() || tree.names_a_loader(text) {
         folds(tree.statements(), text.len(), left_out)

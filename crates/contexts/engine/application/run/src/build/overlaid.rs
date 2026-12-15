@@ -281,7 +281,9 @@ fn projects_moved(listed: &Listed<'_>, said: &Said, changes: &Changes) -> bool {
 ///
 /// # Errors
 ///
-/// [`Whole::Unread`], where the bytes of a file cannot be read.
+/// [`Whole::Unread`], where the bytes of a file cannot be read, or where
+/// the system gave no thread to read them on: the head is then linked
+/// whole, which says why.
 fn read_facts(
     (tree, of): (&(impl Tree + Sync), &BTreeMap<&str, &TreePath>),
     (parser, cache, readers): (&(impl Parser + Sync), Option<&impl Cache>, &Readers),
@@ -295,7 +297,8 @@ fn read_facts(
         .collect();
     let files: BTreeSet<&TreePath> = wanted.iter().map(|(_, of)| *of).collect();
     let files: Vec<&TreePath> = files.into_iter().collect();
-    let facts = ahead(tree, parser, &files, readers, cache, &mut Read::new());
+    let facts =
+        ahead(tree, parser, &files, readers, cache, &mut Read::new()).map_err(|_| Whole::Unread)?;
     for (path, of) in wanted {
         let facts = facts.get(of).ok_or(Whole::Unread)?;
         let facts = facts.as_ref().map_err(|_| Whole::Unread)?;

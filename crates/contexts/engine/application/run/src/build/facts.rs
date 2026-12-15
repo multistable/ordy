@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use facts::{ContentId, Extractor, Facts};
 use ports::{Cache, Kept, Parser, Tree, TreeError, TreePath};
 
-use super::readers::Readers;
+use super::readers::{NoReader, Readers};
 
 /// Holds what a file read before its facts are asked gave: the content id of its bytes, and the bytes, where they are kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -109,6 +109,11 @@ fn kept_or_read(
 /// yet reached; each file is read once, on one of `readers`, as
 /// [`Readers::each`] says, whose stack is the one that `parser` states its
 /// reading takes, so that the reading holds at the parser's bound of depth.
+///
+/// # Errors
+///
+/// [`NoReader`], where the system gave no thread to read on: no file is
+/// read.
 pub(super) fn ahead<'t>(
     tree: &(impl Tree + Sync),
     parser: &(impl Parser + Sync),
@@ -116,7 +121,7 @@ pub(super) fn ahead<'t>(
     readers: &Readers,
     cache: Option<&impl Cache>,
     read: &mut Read<'_>,
-) -> BTreeMap<&'t TreePath, Result<Facts, TreeError>> {
+) -> Result<BTreeMap<&'t TreePath, Result<Facts, TreeError>>, NoReader> {
     // Each file read before is moved to its own slot, so that the reader that takes the file takes its bytes, and lets them go with them.
     let slots: BTreeMap<&TreePath, Mutex<Option<Hashed>>> = files
         .iter()

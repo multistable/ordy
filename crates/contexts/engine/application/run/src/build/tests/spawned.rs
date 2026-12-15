@@ -77,6 +77,32 @@ impl Parser for Deep {
     }
 }
 
+/// Reads as the in-memory parser that it holds, and keeps, for each file, how many threads the pool that read it holds.
+struct Pooled {
+    /// The parser that it reads as.
+    parser: MemoryParser,
+    /// How many threads the pool that read each file holds, in the order of the readings.
+    sizes: Arc<Mutex<Vec<usize>>>,
+}
+
+impl Parser for Pooled {
+    fn facts(&self, bytes: &[u8]) -> Facts {
+        self.sizes
+            .lock()
+            .unwrap()
+            .push(rayon::current_num_threads());
+        self.parser.facts(bytes)
+    }
+
+    fn extractor(&self) -> Extractor {
+        self.parser.extractor()
+    }
+
+    fn stack(&self) -> usize {
+        self.parser.stack()
+    }
+}
+
 /// Returns how many files were read, and each thread that one was read on, once.
 fn readings(on: &On) -> (usize, HashSet<ThreadId>) {
     let on = on.lock().unwrap();
@@ -113,6 +139,30 @@ fn engine<P: Parser + Sync>(
     })
 }
 
+/// An engine's readers are as many as the threads that its outside gives.
+///
+/// Scenario: an engine over a tree of 8 files, which keeps no cache, is asked for the profile on 1, 3 and 7 threads, by a parser that keeps how many threads the pool that read each file holds.
+///
+/// Expected behavior:
+/// - each is answered with a profile, all 8 files read;
+/// - on 1 thread, every file is read on a pool of 1; on 3, of 3; on 7, of 7.
+#[test]
+fn an_engine_s_readers_are_as_many_as_the_threads_that_its_outside_gives() {
+    for many in [1, 3, 7] {
+        let sizes = Arc::new(Mutex::new(Vec::new()));
+        let parser = Pooled {
+            parser: MemoryParser::new(blank()),
+            sizes: Arc::clone(&sizes),
+        };
+        let engine = engine(8, parser, threads(many));
+
+        let profile = engine.profile(&Asked::at("/repository"));
+
+        assert!(profile.is_ok(), "{many} threads");
+        assert_eq!(*sizes.lock().unwrap(), [many; 8], "{many} threads");
+    }
+}
+
 /// The system is asked for the readers once, as many as the run reads with, whatever the files and however many steps read on them, and every file is read as one thread reads it.
 ///
 /// Scenario: readers of 4 and of 64 threads are made through a seam that counts the threads asked of the system and gives each; on each, trees of 6 and of 70 files are read ahead, one after the other, as two steps of a build.
@@ -128,14 +178,13 @@ fn the_system_is_asked_for_the_readers_once_whatever_the_files_and_the_steps() {
         let readers = Readers::granted(threads(many), parser.stack(), &|_, _| {
             *counted.lock().unwrap() += 1;
             true
-        })
-        .unwrap();
+        });
         for count in [6, 70] {
             let names = named(count);
             let paths = paths(&names);
             let files: Vec<&TreePath> = paths.iter().collect();
             let plain = || plain(&names.iter().map(String::as_str).collect::<Vec<_>>());
-            let alone = Readers::new(Threads::ONE, parser.stack()).unwrap();
+            let alone = Readers::new(Threads::ONE, parser.stack());
             let one = ahead(
                 &plain(),
                 &parser,
@@ -172,7 +221,7 @@ fn where_the_system_refuses_a_reader_one_is_asked_and_where_it_refuses_that_none
     let files: Vec<&TreePath> = paths.iter().collect();
     let parser = MemoryParser::new(blank());
     let plain = || plain(&names.iter().map(String::as_str).collect::<Vec<_>>());
-    let alone = Readers::new(Threads::ONE, parser.stack()).unwrap();
+    let alone = Readers::new(Threads::ONE, parser.stack());
     let one = ahead(
         &plain(),
         &parser,
@@ -187,8 +236,7 @@ fn where_the_system_refuses_a_reader_one_is_asked_and_where_it_refuses_that_none
     let readers = Readers::granted(threads(4), parser.stack(), &|thread, _| {
         *counted.lock().unwrap() += 1;
         thread == 0
-    })
-    .unwrap();
+    });
     let read = ahead(&tree, &parser, &files, &readers, NO_CACHE, &mut Read::new());
     let refused = Mutex::new(0_usize);
     let none = Readers::granted(threads(4), parser.stack(), &|_, _| {
@@ -203,7 +251,7 @@ fn where_the_system_refuses_a_reader_one_is_asked_and_where_it_refuses_that_none
     assert_eq!(on.len(), 1);
     assert!(!on.contains(&std::thread::current().id()));
     assert_eq!(refused.into_inner().unwrap(), 2);
-    assert!(none.is_err());
+    assert!(none.each(&files, &|_| ()).is_err());
 }
 
 /// An engine reads every file on readers with the stack that its parser states, on one thread as on several, and none on the thread that asks.

@@ -52,7 +52,7 @@ impl Tree for OnThreads {
 
 /// Returns `count` readers, each with 256 KiB of stack, for a read and a digest alone.
 fn readers(count: usize) -> Readers {
-    Readers::new(Threads::new(NonZeroUsize::new(count).unwrap()), 256 << 10).unwrap()
+    Readers::new(Threads::new(NonZeroUsize::new(count).unwrap()), 256 << 10)
 }
 
 /// What content ids were found, and each file read for them, by its path, with whether it kept its bytes.
@@ -226,7 +226,7 @@ fn a_row_whose_stamp_is_the_tree_s_and_settled_gives_its_content_without_the_byt
 ///
 /// Expected behavior:
 /// - what is found is what one thread finds: each file's own content id, and four files read, of which only `pyproject.toml` keeps its bytes;
-/// - the files are read on threads asked of the system, and none on the thread that asked.
+/// - the files are read on threads asked of the system, the readers, which are asked of it for them, and none on the thread that asked.
 #[test]
 fn the_files_read_for_the_key_on_four_threads_are_read_on_the_threads_asked() {
     let tree = named();
@@ -253,6 +253,7 @@ fn the_files_read_for_the_key_on_four_threads_are_read_on_the_threads_asked() {
     assert_eq!(given(&found), same_expected());
     let on = seam.on.into_inner().unwrap();
     assert!(!on.is_empty() && !on.contains(&thread::current().id()));
+    assert!(four.asked());
 }
 
 /// A file that the record holds no row for ends the reading for the key, as one whose bytes differ from its row does.
@@ -287,15 +288,14 @@ fn a_file_with_no_row_ends_the_reading_for_the_key() {
     );
 }
 
-/// The stamps of the files that linking reads are asked on two of a run's readers at most, and never on the thread that asked.
+/// The stamps of the files that linking reads are asked on two threads at most, the thread that asked among them, and a key that no file is read for asks no reader of the system.
 ///
-/// Scenario: a tree of 2,000 files, `m0000.py` to `m1999.py`, each holding its name as its bytes, is kept in a record at 2 s whose every row holds its file's stamp and content id, so that each content id is given by its stamp; the content ids are asked as of `NOW` on readers of one, two, four and sixty-four threads, each through a seam that keeps the thread that each stamp is asked on.
+/// Scenario: a tree of 2,000 files, `m0000.py` to `m1999.py`, each holding its name as its bytes, is kept in a record at 2 s whose every row holds its file's stamp and content id, so that each content id is given by its stamp; the content ids are asked as of `NOW` by runs that read on one, two, four and sixty-four threads, each through a seam that keeps the thread that each stamp is asked on.
 ///
 /// Expected behavior:
-/// - every content id is given, and no file is read;
-/// - readers of one thread ask the stamps on one, and readers of two on two at most;
-/// - readers of four, or of sixty-four, ask them on two at most;
-/// - none on the thread that asked.
+/// - every content id is given, no file is read, and no run's readers are asked of the system;
+/// - a run of one thread asks the stamps on the thread that asked alone;
+/// - a run of two, of four or of sixty-four asks them on two threads at most, the thread that asked among them.
 #[test]
 fn the_stamps_for_the_key_are_asked_on_two_threads_at_most() {
     let names: Vec<String> = (0..2_000).map(|file| format!("m{file:04}.py")).collect();
@@ -324,33 +324,29 @@ fn the_stamps_for_the_key_are_asked_on_two_threads_at_most() {
             on: Mutex::default(),
             stamped: Mutex::default(),
         };
-        let found = contents(
-            &seam,
-            &record,
-            &needed,
-            &BTreeSet::new(),
-            NOW,
-            &readers(count),
-        );
+        let readers = readers(count);
+        let found = contents(&seam, &record, &needed, &BTreeSet::new(), NOW, &readers);
         let read = seam.on.into_inner().unwrap();
         (
-            found.contents.map(|found| found.len()),
-            read.len(),
+            (
+                found.contents.map(|found| found.len()),
+                read.len(),
+                readers.asked(),
+            ),
             seam.stamped.into_inner().unwrap(),
         )
     };
     let [one, two, four, many] = [1, 2, 4, 64].map(on);
 
     assert_eq!(
-        [&one, &two, &four, &many].map(|(given, read, _)| (*given, *read)),
-        [(Some(2_000), 0); 4]
+        [&one, &two, &four, &many].map(|(found, _)| *found),
+        [(Some(2_000), 0, false); 4]
     );
-    assert_eq!((one.2.len(), two.2.len() <= 2), (1, true));
-    assert!(four.2.len() <= 2 && many.2.len() <= 2);
     let asked = thread::current().id();
+    assert_eq!(one.1, HashSet::from([asked]));
     assert!(
-        [one.2, two.2, four.2, many.2]
+        [two.1, four.1, many.1]
             .iter()
-            .all(|on| !on.contains(&asked))
+            .all(|on| on.len() <= 2 && on.contains(&asked))
     );
 }
