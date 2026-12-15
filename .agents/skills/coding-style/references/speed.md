@@ -24,12 +24,12 @@ Held by nothing yet, for the work left undone. A fast path is held equal to the 
 
 In Rust:
 
-- Measure a build with `--release`, on inputs named by their path and revision, after one warm run, and keep the median of several runs.
+- Measure a build with `--release`, on inputs named by their path and revision, after one warm run. On a quiet machine, keep the best of several runs by the wall clock, since noise only ever adds time.
 - A sampling profiler shows where the time goes, a profiler that counts instructions shows what each function costs, and a profiler of the heap finds the places that allocate most.
 - On a machine that other work loads, compare the CPU time that the program used over all its threads, or its count of instructions, and never the wall time alone, which moves with the load.
 - Change one thing at a time: two changes measured together say nothing of either.
 
-Exemplar: the parser's benchmark, [`benches/parse/`](../../../../crates/contexts/engine/infrastructure/parse-ruff/benches/parse/main.rs) of `ordy-parse-ruff`, prints each measure on a line of its own, the extractor beside the bare parse, and [its hub](../../../../crates/contexts/engine/infrastructure/parse-ruff/AGENTS.md) gives its commands.
+Exemplar: the parser's benchmark, [`benches/parse/`](../../../../crates/contexts/engine/infrastructure/parse-ruff/benches/parse/main.rs) of `ordy-parse-ruff`, keeps the best of its passes by the wall clock, which is the measure of a quiet machine, and prints each measure on a line of its own, the extractor beside the bare parse; [its hub](../../../../crates/contexts/engine/infrastructure/parse-ruff/AGENTS.md) gives its commands, each with the folder or the files that it reads.
 
 Held by nothing yet.
 
@@ -41,8 +41,9 @@ In Rust:
 
 - Start the workers once, as many as `Threads` allows and never more than there are items, each given its stack by `std::thread::Builder::stack_size`; each worker takes the next item from one shared counter until none is left. A pool that a library gives is built once in the same way, with its number of workers and its stack size set.
 - Size the stack for the deepest item that the next rule's bound admits. Never start a thread to give one item a stack of its own.
+- The pool lives where [`placing.md`](../../architecture/references/placing.md) admits what reaches a thread, never in a domain crate, whose work stays on one thread and is spread over the pool by its caller.
 
-Exemplar: `on_threads`, in [`facts.rs`](../../../../crates/contexts/engine/application/run/src/build/facts.rs), starts its readers once for a build, each with the stack that it is given, and each reader takes the next file from one counter.
+Exemplar: `on_threads`, in [`facts.rs`](../../../../crates/contexts/engine/application/run/src/build/facts.rs), starts its readers once for the files that it is given, never one for each file, each with the stack that it is given, and each reader takes the next file from one counter.
 
 Held by nothing yet.
 
@@ -84,10 +85,11 @@ In Rust:
 
 - Each worker gathers what it finds in a state of its own, such as a `Vec`, and the states are joined once the workers end, into one stated order, such as a `BTreeMap` by path. A lock or a channel that every worker shares makes them wait on one another at each item.
 - A stamp that a kept memory or a repository's index already holds for a file or a folder proves it unchanged: take what was kept, and ask the disk again for the rest alone.
+- The walk's threads live where [`placing.md`](../../architecture/references/placing.md) admits what reaches a thread: a domain crate's work stays on one thread, and its caller runs it in parallel.
 
-Exemplars: `on_threads`, in [`facts.rs`](../../../../crates/contexts/engine/application/run/src/build/facts.rs), keeps what each reader gives by its path, whichever thread read it; `GitTree`, in [`handle.rs`](../../../../crates/contexts/engine/infrastructure/tree-git/src/tree/handle.rs), takes each folder whose stamp is unchanged from the memory that an earlier run kept.
+Exemplar, of looking again only at what can have changed: `GitTree`, in [`handle.rs`](../../../../crates/contexts/engine/infrastructure/tree-git/src/tree/handle.rs), takes each folder whose stamp is unchanged from the memory that an earlier run kept.
 
-Held by nothing yet, for the speed. That a tree given the memory of its folders lists what one given none lists is held by the tests of [`tests/it/memory/`](../../../../crates/contexts/engine/infrastructure/tree-git/tests/it/memory/mod.rs), of `ordy-tree-git`.
+Held by nothing yet, for the parallel walk. That a tree given the memory of its folders lists what one given none lists is held by the tests of [`tests/it/memory/`](../../../../crates/contexts/engine/infrastructure/tree-git/tests/it/memory/mod.rs), of `ordy-tree-git`.
 
 ## Allocate less in hot loops
 
@@ -112,6 +114,6 @@ Held by nothing yet.
 In the pull request:
 
 - A section `## Speed` of its description, beside those of [the template](../../../../.github/pull_request_template.md), states the command, the build, the inputs by name and revision, the measure and how many runs gave it, and the machine's load; then, for each input, the cost expected and the costs measured before and after.
-- The benchmark is a program of the tree that anyone can run. The parser's is [`benches/parse/`](../../../../crates/contexts/engine/infrastructure/parse-ruff/benches/parse/main.rs), which `cargo bench -p ordy-parse-ruff --bench parse` runs, and the workflow [`bench.yml`](../../../../.github/workflows/bench.yml) runs it in CI, when it is started by hand.
+- The benchmark is a program of the tree that anyone can run. The parser's is [`benches/parse/`](../../../../crates/contexts/engine/infrastructure/parse-ruff/benches/parse/main.rs), which `cargo bench -p ordy-parse-ruff --bench parse -- benches/sample` runs on the public sample, and the workflow [`bench.yml`](../../../../.github/workflows/bench.yml) runs it in CI, when it is started by hand.
 
 Held by nothing yet.
