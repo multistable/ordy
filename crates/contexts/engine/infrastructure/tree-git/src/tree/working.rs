@@ -69,6 +69,7 @@
 //! bytes on disk.
 
 use std::collections::{BTreeMap, BTreeSet};
+#[cfg(unix)]
 use std::io::Read;
 use std::path::{Path, PathBuf};
 

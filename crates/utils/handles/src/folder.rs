@@ -125,14 +125,17 @@ impl Folder {
     /// holds that no part of the path is a link: on Linux by `openat2` with
     /// `RESOLVE_NO_SYMLINKS` and `RESOLVE_BENEATH`, which keeps it beneath
     /// the folder too, and on macOS by `O_NOFOLLOW_ANY`, which is asked only
-    /// of a path with no `..` among its parts. The handle tells what was
-    /// opened.
+    /// of a path with no `..` among its parts, and only of a kernel that
+    /// holds the flag, as `release.rs` says: an older one ignores a flag
+    /// that it does not know, and would follow the link. The handle tells
+    /// what was opened.
     ///
     /// # Errors
     ///
     /// The system's refusal, where a part is a link, nothing stands there,
     /// or it cannot be opened; [`io::ErrorKind::Unsupported`] on any other
-    /// system, and where `path` holds a part `..`.
+    /// system, on a Mac whose kernel does not hold the flag, and where
+    /// `path` holds a part `..`.
     pub fn beneath(&self, path: &Path) -> io::Result<File> {
         if path
             .components()
@@ -157,6 +160,9 @@ impl Folder {
     /// Opens `path` as [`Folder::beneath`] says, on macOS.
     #[cfg(target_vendor = "apple")]
     fn unlinked(&self, path: &Path) -> io::Result<File> {
+        if !super::release::holds_no_follow_any() {
+            return Err(io::Error::from(io::ErrorKind::Unsupported));
+        }
         let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOFOLLOW_ANY;
         self.opened(path, flags, Mode::empty())
     }

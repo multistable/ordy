@@ -74,8 +74,8 @@ use super::working;
 /// looked at is read from what that listing saw, which the listing builds
 /// whole and readers only read, so that no reader waits on another: it is
 /// opened beneath the top, held by its handle since the tree was made,
-/// where the system holds that no part of its path is a link and without
-/// waiting, and its bytes are read through that handle where it gives a
+/// where the system itself holds that no part of its path is a link, as
+/// Linux and macOS from its 11th release do, and without waiting, and its bytes are read through that handle where it gives a
 /// regular file with the stamp that the listing took, as `as_looked` of
 /// `working.rs` says. So neither the file nor a folder above it is looked
 /// at again by its path. Any other file, and one whose way now passes a
