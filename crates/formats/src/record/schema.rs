@@ -27,7 +27,7 @@ pub(crate) fn hop_schema() -> Value {
     })
 }
 
-/// The committed JSON Schema of a record, version 0, as its file holds it.
+/// The committed JSON Schema of a record, version 1, as its file holds it.
 pub const RECORD_SCHEMA: &str = include_str!("../../schemas/record.v1.json");
 
 /// The dialect that the record's schema is written in.
@@ -275,11 +275,13 @@ fn declarations_schema() -> Value {
                 "minItems": 1
             }
         },
-        "minProperties": 1
+        "minProperties": 1,
+        "anyOf": [{ "required": ["findings"] }, { "required": ["files"] }]
     })
 }
 
-/// Returns the JSON Schema of a record, version 0.
+/// Returns the JSON Schema of a record, of the version that
+/// [`RECORD_VERSION`] states.
 #[must_use]
 pub fn record_schema() -> Value {
     let modes: Vec<&str> = Mode::ALL.iter().map(|mode| mode.name()).collect();
@@ -289,7 +291,7 @@ pub fn record_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("record.v{RECORD_VERSION}"),
         "title": "Record",
-        "description": "What a run judged and what it found: its rules, each with its verdict, its findings, and whether it refuses the change; for a check, its base, the configuration read, the findings of the declarations, the owed and paid breaches and the head's profile in a few lines. Each list of rules or breaches is counted whole and named in part. Version 0.",
+        "description": format!("What a run judged and what it found: its rules, each with its verdict, its findings, and whether it refuses the change; for a check, its base, the configuration read, the findings of the declarations, the owed and paid breaches and the head's profile in a few lines. Each list of rules or breaches is counted whole and named in part. Version {RECORD_VERSION}."),
         "type": "object",
         "properties": {
             "format_version": { "const": RECORD_VERSION },

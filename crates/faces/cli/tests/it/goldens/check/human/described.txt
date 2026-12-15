@@ -41,7 +41,7 @@ result:
           $schema: https://json-schema.org/draft/2020-12/schema
           $id: record.v1
           title: Record
-          description: What a run judged and what it found: its rules, each with its verdict, its findings, and whether it refuses the change; for a check, its base, the configuration read, the findings of the declarations, the owed and paid breaches and the head's profile in a few lines. Each list of rules or breaches is counted whole and named in part. Version 0.
+          description: What a run judged and what it found: its rules, each with its verdict, its findings, and whether it refuses the change; for a check, its base, the configuration read, the findings of the declarations, the owed and paid breaches and the head's profile in a few lines. Each list of rules or breaches is counted whole and named in part. Version 1.
           type: object
           properties:
             format_version:
@@ -114,6 +114,13 @@ result:
                       - grants
                   minItems: 1
               minProperties: 1
+              anyOf:
+                -
+                  required:
+                    - findings
+                -
+                  required:
+                    - files
             rules:
               type: object
               properties:

@@ -15,7 +15,7 @@ pub(super) fn validator() -> jsonschema::Validator {
     jsonschema::validator_for(&schema).unwrap()
 }
 
-/// The committed schema of a record is what the code states, and carries version 0 in its name and its format.
+/// The committed schema of a record is what the code states, and carries version 1 in its name and its format.
 ///
 /// Scenario: the record's file is looked for among the files that the crate generates, by its path, and compared with the committed text.
 ///

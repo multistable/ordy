@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The local files of a check, found on the walk of the head's tree: each `ordy.toml` in a folder beneath the top, read through its links as the top's is, and each `[tool.ordy]` of a `pyproject.toml` beneath the top, which is not read and is told (section 8 of `docs/spec/documents.md`, 15.1 of `docs/spec/rules.md`).
+//! The local files of a check, found on the walk of the head's tree among the files that the codebase's reading may read, none in an environment: each `ordy.toml` in a folder beneath the top, read through its links as the top's is, and each `[tool.ordy]` of a `pyproject.toml` beneath the top, which is not read and is told (section 8 of `docs/spec/documents.md`, 15.1 of `docs/spec/rules.md`).
 
 use declarations::{Local, Reason, Table as Document, read_local};
 use graph::Selector;
@@ -25,8 +25,10 @@ const TABLE: [&str; 2] = ["tool", "ordy"];
 pub(crate) type Locals = (Vec<Local>, Vec<Misdeclared>);
 
 /// Returns the local files of `tree`, which `through` reads through its
-/// links, each read by `projects`, in the order of their paths: every
-/// `ordy.toml` beneath the top, read as a local file; and a finding,
+/// links, each read by `projects`, in the order of their paths, among the
+/// files that the codebase's reading may read, so none in an environment
+/// (1.80 of `docs/spec/graph.md`): every `ordy.toml` beneath the top, read
+/// as a local file; and a finding,
 /// `beneath_the_top`, of each `pyproject.toml` beneath the top that holds a
 /// `[tool.ordy]`, which is not read. A `pyproject.toml` that does not read
 /// as TOML is no configuration's, and is passed over.
@@ -45,7 +47,7 @@ pub(crate) fn locals(
 ) -> Result<Locals, Unjudged> {
     let mut locals = Vec::new();
     let mut found = Vec::new();
-    for file in &through.files {
+    for file in crate::build::standing(through) {
         let Some(path) = file.path.text() else {
             continue;
         };

@@ -263,8 +263,9 @@ fn sides<'f, R: Role>(
 
 /// Returns each grant of `weighed`, the grants of one entry, one for each
 /// unit, with its sides, that takes a pair out of its rule, with the id of
-/// the rule that overrides it, where each such grant takes only pairs that
-/// one rule of `constraints`, other than its own, forbids. None where one
+/// the rule that overrides it, the first by its id whatever the order of
+/// `constraints`, where each such grant takes only pairs that one rule of
+/// `constraints`, other than its own, forbids. None where one
 /// such grant is not so overridden, or none takes a pair (13.13 of
 /// `docs/spec/rules.md`).
 fn overridden<'g, R: Role>(
@@ -287,7 +288,7 @@ fn overridden<'g, R: Role>(
             files.iter().any(|file| set.holds_file(graph, *file))
         };
         let home = folder_of(&grant.place.file);
-        let covering = constraints.iter().find(|constraint| {
+        let covering = constraints.iter().filter(|constraint| {
             constraint.id != grant.rule
                 && ancestral(&constraint.folder, home)
                 && holds(&constraint.subject, from)
@@ -297,7 +298,7 @@ fn overridden<'g, R: Role>(
                     .iter()
                     .all(|(path, by)| !meets(by, from) || !meets(path, to))
         });
-        match covering {
+        match covering.min_by(|one, other| one.id.cmp(&other.id)) {
             Some(covering) => by.push((*grant, (covering.id.clone(), covering.place.clone()))),
             None => return Vec::new(),
         }

@@ -4,8 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    DeclarationFinding, Finding, MATCHES_NOTHING, Mode, NOT_EXHAUSTIVE, Place, Record, RecordError,
-    Related, RuleRecord, SAME_NAME, Shown, Split, State, UNITS_NEST, Verdict,
+    BENEATH_THE_TOP, DeclarationFinding, Finding, MATCHES_NOTHING, Mode, NOT_A_UNIT,
+    NOT_EXHAUSTIVE, OUTSIDE, Place, Record, RecordError, Related, RuleRecord, SAME_NAME, Shown,
+    Split, State, UNITS_NEST, Verdict,
 };
 
 /// Returns the refusal of statement `statement` at `name`.
@@ -167,18 +168,27 @@ pub(super) fn held(record: &Record) -> Result<(), RecordError> {
 }
 
 /// Returns whether `found`, a finding of the declarations, stands where its
-/// rule, declared at `declared`, lets it: where the rule is, or, of a word
-/// that tells of an entry, `unused` or `overridden`, or one that this
-/// reader does not know, in the rule's file at its line or below it, at
-/// the line of the entry, or in a file that `listed`, the record's
-/// `declarations.files`, says (6.9).
+/// rule, declared at `declared`, lets it: where the rule is, as a finding
+/// of the rule itself does, `outside` among them; or, of a word that tells
+/// of an entry, `unused` or `overridden`, or one that this reader does not
+/// know, in the rule's file at its line or below it, at the line of the
+/// entry, or in a file that `listed`, the record's `declarations.files`,
+/// says (6.9).
 fn holds_its_place(
     declared: Option<&Place>,
     found: &DeclarationFinding,
     listed: &impl Fn(&str) -> bool,
 ) -> bool {
     let place = &found.declared;
-    let known = [MATCHES_NOTHING, NOT_EXHAUSTIVE, SAME_NAME, UNITS_NEST];
+    let known = [
+        MATCHES_NOTHING,
+        NOT_EXHAUSTIVE,
+        SAME_NAME,
+        UNITS_NEST,
+        OUTSIDE,
+        NOT_A_UNIT,
+        BENEATH_THE_TOP,
+    ];
     let of_an_entry = !known.contains(&found.says.as_str());
     declared.is_some_and(|declared| {
         declared == place

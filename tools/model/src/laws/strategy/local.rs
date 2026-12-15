@@ -106,6 +106,12 @@ fn local(random: &mut Random) -> Table {
         entries.push(("units", Value::List(Vec::new())));
     }
     if random.one_in(30) {
+        entries.push(("templates", Value::Table(table(Vec::new()))));
+    }
+    if random.one_in(30) {
+        entries.push(("impact", Value::Table(table(Vec::new()))));
+    }
+    if random.one_in(30) {
         entries.push(("reeds", text("..")));
     }
     if random.one_in(40) {

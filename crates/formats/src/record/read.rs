@@ -324,8 +324,8 @@ impl Record {
     /// spelling before it reads any other field, refuses a value outside those that the page
     /// lists for a field, and refuses a record that does not hold together
     /// as section 6 of `docs/spec/record.md` says, of what it names and of what it counts. The version is read in its
-    /// plain spelling alone, so `0` is version 0, and `0.0`, `-0` and the
-    /// text `"0"` are not. The rules
+    /// plain spelling alone, so `1` is version 1, and `1.0`, `1e0` and the
+    /// text `"1"` are not. The rules
     /// named are returned in the order of their ids, and the findings in the order
     /// of their codes and then their fingerprints, whatever order the record
     /// gave them in.

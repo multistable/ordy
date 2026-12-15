@@ -57,7 +57,7 @@ fn read_both(drawn: &[(String, drawn::Table)]) -> Read {
 ///
 /// Expected behavior:
 /// - each local file is read by both, or refused by both, at one line for one fault;
-/// - on the head, the units, the rules of each unit and those that local files declare, each `<unit>/<id>` at its file and line, those judged on no graph, the findings of the declarations, `not_a_unit`, `outside` and what names nothing among them, the grants, each local file's at its file, and each local file with its unit, rules and grants, are the model's;
+/// - on the head, the units, the rules of each unit and those that local files declare, each `<unit>/<id>` at its file and line, those judged on no graph, the findings of the declarations, `not_a_unit`, `outside` and what names nothing among them, the grants, each local file's at its file, and each local file with its units, rules and grants, are the model's;
 /// - enough of each kind is drawn: refusals, local rules, local files that are no unit's, texts outside their unit, and local grants.
 #[test]
 fn local_files_are_read_and_added_to_their_units_as_the_model_reads_and_adds_them() {

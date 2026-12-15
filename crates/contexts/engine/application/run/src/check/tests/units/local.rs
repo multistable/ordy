@@ -405,3 +405,51 @@ fn a_local_file_s_fault_refuses_the_check_at_its_line() {
         "{why}"
     );
 }
+
+/// Each key that stands in the root alone is refused in a local file at its line, never read as a key that no table holds (8.3 of `docs/spec/documents.md`).
+///
+/// Scenario: on the shop of the levelled units, `billing`'s local file holds, at its line 2, `decline`, then `units`, then `templates`, then `impact`, each alone.
+///
+/// Expected behavior:
+/// - each is refused `invalid_configuration` at `shop/billing/ordy.toml` line 2.
+#[test]
+fn each_key_of_the_root_alone_is_refused_in_a_local_file() {
+    let files = shop("x = 1\n");
+    let empty = || {
+        Value::Table(Table {
+            line: 2,
+            entries: Vec::new(),
+        })
+    };
+    let alone = [
+        (
+            "decline",
+            Value::List(vec![(2, Value::Text("ordy/no-cycle-at-import".to_owned()))]),
+        ),
+        ("units", Value::List(Vec::new())),
+        ("templates", empty()),
+        ("impact", empty()),
+    ];
+
+    for (key, value) in alone {
+        let entry = Entry {
+            key: key.to_owned(),
+            line: 2,
+            value,
+        };
+        let refused = checked(
+            &files,
+            levelled(),
+            &[("shop/billing/ordy.toml", "# alone\n", top(vec![entry]))],
+        );
+
+        let Err(Unjudged::InvalidConfiguration { file, line, .. }) = refused else {
+            panic!("{key}: {refused:?}");
+        };
+        assert_eq!(
+            (file.as_str(), line),
+            ("shop/billing/ordy.toml", Some(2)),
+            "{key}"
+        );
+    }
+}

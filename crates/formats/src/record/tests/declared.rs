@@ -298,11 +298,12 @@ fn with_local_files() -> Record {
 
 /// A record that names local files in `declarations.files` is written and read back, and meets the committed schema; a finding of an entry of a rule may stand in a file that `declarations.files` names, and a place that a finding relates in that file or the configuration's, and in no other.
 ///
-/// Scenario: the record of declared rules names, in `declarations.files`, the local file `billing/ordy.toml` of the units `billing` and `billing/domain`, with one rule and two grants, and `shop/ordy.toml` of no unit; its findings of the declarations are an `overridden` of `billing/no-cycles`, declared at line 9 of `ordy.toml`, standing at line 2 of `billing/ordy.toml` and relating the rule `billing/ledger-stays-pure` at line 3 of `ordy.toml`, and an `outside` of the folder `//billing` there. The same record is then read with no local files, with the related rule placed at `elsewhere.toml`, and with the related rule placed in the local file;.
+/// Scenario: the record of declared rules names, in `declarations.files`, the local file `billing/ordy.toml` of the units `billing` and `billing/domain`, with one rule and two grants, and `shop/ordy.toml` of no unit; its findings of the declarations are an `overridden` of `billing/no-cycles`, declared at line 9 of `ordy.toml`, standing at line 2 of `billing/ordy.toml` and relating the rule `billing/ledger-stays-pure` at line 3 of `ordy.toml`, and an `outside` of the folder `//billing` there. The same record is then read with no local files, with the related rule placed at `elsewhere.toml`, with the related rule placed in the local file, and with the finding, then the related rule, placed at `sales/ordy.toml`, an `ordy.toml` that `declarations.files` does not name.
 ///
 /// Expected behavior:
 /// - the first is read back as it was, and meets `record.v1`; so is the one whose related rule stands in the local file;
 /// - with no local files it is refused for 6.9, naming `billing/no-cycles`, and with the related rule elsewhere, naming `billing/ledger-stays-pure`;
+/// - at `sales/ordy.toml`, the finding is refused naming `billing/no-cycles`, and the related rule naming `billing/ledger-stays-pure`.
 #[test]
 fn a_record_of_local_files_is_read_back_and_places_a_finding_in_a_file_that_it_names() {
     let record = with_local_files();
@@ -320,6 +321,11 @@ fn a_record_of_local_files_is_read_back_and_places_a_finding_in_a_file_that_it_n
         moved
     };
     let (elsewhere, beside) = (relate("elsewhere.toml"), relate("billing/ordy.toml"));
+    let unlisted = relate("sales/ordy.toml");
+    let mut standing = record.clone();
+    if let Some(found) = standing.declarations.get_mut(1) {
+        "sales/ordy.toml".clone_into(&mut found.declared.file);
+    }
 
     assert_eq!(
         Record::read(&record.value().to_string()),
@@ -344,14 +350,23 @@ fn a_record_of_local_files_is_read_back_and_places_a_finding_in_a_file_that_it_n
         Record::read(&elsewhere.value().to_string()),
         unheld("billing/ledger-stays-pure")
     );
+    assert_eq!(
+        Record::read(&standing.value().to_string()),
+        unheld("billing/no-cycles")
+    );
+    assert_eq!(
+        Record::read(&unlisted.value().to_string()),
+        unheld("billing/ledger-stays-pure")
+    );
 }
 
-/// Each fault of a record's `declarations` is refused at its field.
+/// Each fault of a record's `declarations` is refused at its field, and fails the committed schema.
 ///
-/// Scenario: the record of `with_local_files` is read with `declarations` given as an empty object, its `files` as an empty list, an item of it with no `grants` or with an empty unit, and an empty `related`.
+/// Scenario: the record of `with_local_files` is read with `declarations` given as an empty object, then as an object of a key that it does not hold alone, its `files` as an empty list, an item of it with no `grants` or with an empty unit, and an empty `related`.
 ///
 /// Expected behavior:
-/// - each is refused at its field, named by its path.
+/// - each is refused at its field, named by its path;
+/// - each fails `record.v1`.
 #[test]
 fn each_fault_of_the_declarations_is_refused_at_its_field() {
     let record = with_local_files();
@@ -362,11 +377,15 @@ fn each_fault_of_the_declarations_is_refused_at_its_field() {
             "related" => value["declarations"]["findings"][1]["related"] = part,
             _ => value["declarations"]["files"] = part,
         }
-        Record::read(&value.to_string())
+        (
+            Record::read(&value.to_string()),
+            validator().is_valid(&value),
+        )
     };
 
     for (at, part, field) in [
         ("declarations", json!({}), "declarations"),
+        ("declarations", json!({ "later": [1] }), "declarations"),
         ("files", json!([]), "declarations.files"),
         (
             "files",
@@ -380,10 +399,11 @@ fn each_fault_of_the_declarations_is_refused_at_its_field() {
         ),
         ("related", json!([]), "declarations.findings.related"),
     ] {
-        let refused = faulty(at, part.clone());
+        let (refused, valid) = faulty(at, part.clone());
         assert!(
             matches!(&refused, Err(RecordError::Field { field: said, .. }) if *said == field),
             "{part}: {refused:?}"
         );
+        assert!(!valid, "{part}");
     }
 }
