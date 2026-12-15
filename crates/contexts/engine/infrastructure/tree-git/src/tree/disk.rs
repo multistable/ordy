@@ -25,7 +25,8 @@
 //! which the tree lists is one that it reads, and a folder that cannot be
 //! listed is a refusal. What stands at a name is looked at in each request
 //! that reads, and so is each folder above it: a folder that became a link
-//! since the last request is passed no longer.
+//! since the last request is passed no longer. A file that the last
+//! listing looked at is read with no request, as `GitTree` says.
 //!
 //! What folders listed at an earlier run of the tree's place may be taken
 //! in place of reading them, as `memory.rs` says: a folder whose own stamp

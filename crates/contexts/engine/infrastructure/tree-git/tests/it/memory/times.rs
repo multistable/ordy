@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The stamps that a memory is trusted by: a file's own, asked by its path
-//! where its folder was taken from the memory; a folder's, not settled or
-//! from the future; a folder above made a link, before or during a
-//! listing; a folder closed; and a memory damaged.
+//! where its folder was taken from the memory, and never a read's; a
+//! folder's, not settled or from the future; a folder above made a link,
+//! before, during or while a listing reads; a folder closed; and a memory
+//! damaged.
 
 use std::os::unix::fs::symlink;
 
@@ -153,6 +154,61 @@ fn a_folder_above_made_a_link_is_passed_no_longer() {
     assert_eq!(listed, expected);
     assert_eq!(bytes, Err(TreeError::NoSuchFile { path }));
     assert!(listed_stamp.is_some() && stamp != listed_stamp);
+}
+
+/// A file of a folder taken from a memory is never read by the stamp that its path gave.
+///
+/// Scenario: on a fresh checkout of the shape, whose memory is kept, a tree is given the memory and listed; then `pkg/sub`, a folder taken from the memory, is replaced by a link to a folder outside the tree that holds `b.py`, and the tree is asked for the stamp of `pkg/sub/b.py` and then for its bytes, in the order in which a build asks them.
+///
+/// Expected behavior:
+/// - the stamp is the one that the system gives the outside file, asked by the path;
+/// - the bytes are refused as no such file, and never given from outside: a stamp that no listing took through the folders' names lets no file be read by it.
+#[test]
+fn a_file_of_a_remembered_folder_is_never_read_by_the_stamp_that_its_path_gave() {
+    let outside = Folder::fresh(room(), "memory-times-asked-outside");
+    std::fs::create_dir_all(outside.path()).unwrap();
+    std::fs::write(outside.path().join("b.py"), "b = 'outside'\n").unwrap();
+    let folder = checkout(room(), "memory-times-asked", &shape());
+    let memory = kept(&folder, LATER).unwrap();
+    let path = TreePath::new("pkg/sub/b.py").unwrap();
+    let tree = working(&folder).unwrap();
+    tree.recall(&memory, LATER);
+    let _ = tree.entries().unwrap();
+    std::fs::remove_dir_all(folder.path().join("pkg/sub")).unwrap();
+    symlink(outside.path(), folder.path().join("pkg/sub")).unwrap();
+
+    let stamp = tree.stamp(&path);
+    let bytes = tree.bytes(&path);
+
+    let system = std::fs::symlink_metadata(outside.path().join("b.py")).unwrap();
+    assert_eq!(stamp, Some(Stamp::of(&system)));
+    assert_eq!(bytes, Err(TreeError::NoSuchFile { path }));
+}
+
+/// A folder made a link while a tree given a memory lists it lets no file beneath it be read through the link.
+///
+/// Scenario: on a fresh checkout of the shape, whose memory is kept, `pkg/sub/new.py` is written, so that `pkg/sub` is read anew; a tree is given the memory, and then `pkg/sub` is replaced by a link to the folder `sub` of a folder outside the tree, whose `b.py` holds other bytes; the tree is listed and asked for the bytes of `pkg/sub/b.py`.
+///
+/// Expected behavior:
+/// - the bytes are refused as no such file, as a read that looks at each folder above the file refuses them, and the outside file's bytes are never given.
+#[test]
+fn a_folder_made_a_link_while_a_tree_given_a_memory_lists_it_lets_nothing_be_read_through_it() {
+    let outside = Folder::fresh(room(), "memory-times-listed-outside");
+    std::fs::create_dir_all(outside.path().join("sub")).unwrap();
+    std::fs::write(outside.path().join("sub/b.py"), "b = 'from outside'\n").unwrap();
+    let folder = checkout(room(), "memory-times-listed", &shape());
+    let memory = kept(&folder, LATER).unwrap();
+    std::fs::write(folder.path().join("pkg/sub/new.py"), "new = 1\n").unwrap();
+    let path = TreePath::new("pkg/sub/b.py").unwrap();
+    let tree = working(&folder).unwrap();
+    tree.recall(&memory, LATER);
+    std::fs::remove_dir_all(folder.path().join("pkg/sub")).unwrap();
+    symlink(outside.path().join("sub"), folder.path().join("pkg/sub")).unwrap();
+
+    let _ = tree.entries().unwrap();
+    let bytes = tree.bytes(&path);
+
+    assert_eq!(bytes, Err(TreeError::NoSuchFile { path }));
 }
 
 /// A remembered folder closed to its owner after a memory was kept is refused as a tree given no memory refuses it.
