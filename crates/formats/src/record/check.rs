@@ -59,17 +59,28 @@ pub struct Configuration {
     pub declined: Vec<String>,
 }
 
-/// A local file that a run read: an `ordy.toml` in a folder beneath the top, the unit whose folder holds it, the rules that it declares there and how many grants it states.
+/// A local file that a run read, an item of the record's `declarations.files`: an `ordy.toml` in a folder beneath the top, the units whose folder holds it, the rules that it declares there and how many grants it states.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalFile {
     /// The file, by its path from the repository's top.
     pub file: String,
-    /// The unit whose folder holds it, by its name; none where its folder is no unit.
-    pub unit: Option<String>,
+    /// The units whose folder holds it, by their names, in their order: none where its folder is no unit's, and two where two units stand at its folder.
+    pub units: Vec<String>,
     /// The ids of the rules that it declares, in their order.
     pub rules: Vec<String>,
-    /// How many grants it states: each text of its `reads` and its `publishes`.
+    /// How many grants it states: each text of its `reads` and its `publishes`, and each entry of `publishes` with a `to`.
     pub grants: u64,
+}
+
+/// A place that a finding of the declarations relates, beside its own: a rule, where it is declared, and why it matters, as the rule that overrides a grant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Related {
+    /// The id of the rule.
+    pub code: String,
+    /// Where the rule is declared.
+    pub declared: Place,
+    /// What it has to do with the finding, as one line.
+    pub message: String,
 }
 
 /// Where a rule is declared: the configuration's file and a line of it.
@@ -99,6 +110,8 @@ pub struct DeclarationFinding {
     pub fix: String,
     /// Whether the finding refuses the change.
     pub refuses: bool,
+    /// The places that it relates beside its own, in their order: of an `overridden`, the rule that overrides the grant.
+    pub related: Vec<Related>,
 }
 
 /// The word of a finding of the declarations where a pattern of a rule, or the rule, matches nothing on the head.

@@ -16,6 +16,8 @@ use crate::resolve::{Found, Granted, Grants, Says};
 struct Constraint<R: Role> {
     /// The rule's id.
     id: String,
+    /// Where it is declared; none of a rule that the program declares.
+    place: Option<Place>,
     /// The folder of the file that declares it, from the top: the top's,
     /// empty, for the root and for a rule that the program declares.
     folder: String,
@@ -99,7 +101,7 @@ pub fn weighed<R: Role>(
             };
             told.extend(taking.map(|(grant, _)| at(grant, unused(grant))));
         }
-        for (grant, by) in overridden(graph, &weighed, &constraints) {
+        for (grant, (by, place)) in overridden(graph, &weighed, &constraints) {
             told.push(at(
                 grant,
                 Says::Overridden {
@@ -107,6 +109,7 @@ pub fn weighed<R: Role>(
                     echoed: grant.echoed.clone(),
                     to: grant.to_echoed.clone(),
                     by,
+                    place,
                 },
             ));
         }
@@ -207,6 +210,7 @@ fn constraint<'f, R: Role>(
         .map_or("", |place| place.file.as_str());
     Some(Constraint {
         id: rule.id.clone(),
+        place: declared.place.clone(),
         folder: folder_of(file).to_owned(),
         subject: within(read(&subject.set, followed)?),
         to: within(read(to, followed)?),
@@ -228,6 +232,9 @@ fn used<R: Role>(graph: &Graph<'_, R>, grant: &Granted, every: &Followed) -> boo
         .set(graph, strict, None)
         .is_ok_and(|set| set.files(graph).next().is_some())
 }
+
+/// The rule that overrides a grant: its id, and where it is declared.
+type Overriding = (String, Option<Place>);
 
 /// The two sides of a grant on a graph: the files that may name, and the
 /// files that they may name.
@@ -264,7 +271,7 @@ fn overridden<'g, R: Role>(
     graph: &Graph<'_, R>,
     weighed: &[(&'g Granted, Option<Sides<R>>)],
     constraints: &[Constraint<R>],
-) -> Vec<(&'g Granted, String)> {
+) -> Vec<(&'g Granted, Overriding)> {
     let mut by = Vec::new();
     for (grant, sides) in weighed {
         let Some((from, to)) = sides else {
@@ -291,7 +298,7 @@ fn overridden<'g, R: Role>(
                     .all(|(path, by)| !meets(by, from) || !meets(path, to))
         });
         match covering {
-            Some(covering) => by.push((*grant, covering.id.clone())),
+            Some(covering) => by.push((*grant, (covering.id.clone(), covering.place.clone()))),
             None => return Vec::new(),
         }
     }

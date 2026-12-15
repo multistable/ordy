@@ -113,5 +113,6 @@ fn beneath(folder: &str, path: &str, line: u32) -> Misdeclared {
             line,
         },
         what: Wrong::BeneathTheTop(Selector::written_path(path)),
+        related: Vec::new(),
     }
 }

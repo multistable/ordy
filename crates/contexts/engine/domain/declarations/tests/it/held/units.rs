@@ -268,7 +268,7 @@ pub(super) fn held_equal(
         .iter()
         .map(|local| {
             let rules = local.rules.clone();
-            (local.file.clone(), local.unit.clone(), rules, local.grants)
+            (local.file.clone(), local.units.clone(), rules, local.grants)
         })
         .collect();
     assert_eq!(locals, by_model.locals, "seed {seed}: {drawn:?}");

@@ -4,8 +4,8 @@
 use declarations::{Emptied, Of};
 use formats::{
     Base, BaseFrom, Configuration, Counts, DeclarationFinding, Lines, MATCHES_NOTHING, Mode,
-    NOT_EXHAUSTIVE, OVERRIDDEN, PROGRAM, Place, Record, RuleRecord, SAME_NAME, Shown, Span, State,
-    UNITS_NEST, UNUSED, Verdict,
+    NOT_EXHAUSTIVE, OVERRIDDEN, PROGRAM, Place, Record, Related, RuleRecord, SAME_NAME, Shown,
+    Span, State, UNITS_NEST, UNUSED, Verdict,
 };
 use graph::Selector;
 use rules::{Split, Unmatched};
@@ -370,6 +370,15 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
         message,
         fix,
         refuses: found.what.refuses(),
+        related: found
+            .related
+            .iter()
+            .map(|(by, at)| Related {
+                code: by.clone(),
+                declared: place(at),
+                message: format!("The rule `{by}` forbids every pair that the grant takes."),
+            })
+            .collect(),
     }
 }
 
@@ -414,7 +423,7 @@ fn recorded(judged: &Judged, version: &str) -> Record {
             .iter()
             .map(|local| formats::LocalFile {
                 file: local.file.clone(),
-                unit: local.unit.clone(),
+                units: local.units.clone(),
                 rules: local.rules.clone(),
                 grants: u64::try_from(local.grants).unwrap_or(u64::MAX),
             })

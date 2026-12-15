@@ -35,9 +35,9 @@ pub(super) fn outside(code: &str, text: Option<&str>, unit: &str) -> Told {
             OUTSIDE,
             None,
             format!(
-                "The rule `{code}` speaks for the unit `{unit}`, and neither its first set nor its second holds only files of the unit, so it is not judged."
+                "The rule `{code}` speaks for the unit `{unit}`, and no end of it, an acyclic rule's members or a forbid's first set or second, holds only files of the unit, so it is not judged."
             ),
-            "Name the unit's own files, from its folder, in the rule's `from` or `to`, or declare the rule where the files that it judges stand.",
+            "Name the unit's own files, from its folder, in the rule's `members`, `from` or `to`, by paths, units and kinds, or declare the rule where the files that it judges stand.",
         ),
     }
 }

@@ -186,8 +186,8 @@ fn configured(
 ) -> Result<Configured, Unjudged> {
     let refuse = |error| -> Unjudged { refused(folder, Side::Head)(error).into() };
     let read = check::configuration((tree, through), projects, folder, refuse)?;
-    let (locals, beneath) = check::locals((tree, through), projects, &refuse)?;
     let policy = policed(folder, read.as_ref())?;
+    let (locals, beneath) = check::locals((tree, through), projects, &refuse)?;
     let (configuration, mut declarations) = match read {
         Some((configured, _, declarations)) => (Some(configured), declarations),
         None => (None, Declarations::default()),
@@ -228,7 +228,7 @@ fn policed(
 fn local_file(attached: &Attached) -> LocalFile {
     LocalFile {
         file: attached.file.clone(),
-        unit: attached.unit.clone(),
+        units: attached.units.clone(),
         rules: attached.rules.clone(),
         grants: attached.grants,
     }
@@ -237,9 +237,24 @@ fn local_file(attached: &Attached) -> LocalFile {
 /// Returns the finding of the declarations that `found` is (13.9 of
 /// `docs/spec/rules.md`).
 fn misdeclared(found: &Found) -> Misdeclared {
+    let related = match &found.says {
+        Says::Overridden {
+            by,
+            place: Some(place),
+            ..
+        } => vec![(by.clone(), place.clone())],
+        Says::MatchesNothing(..)
+        | Says::NotExhaustive(_)
+        | Says::SameName(_)
+        | Says::Unused { .. }
+        | Says::Overridden { place: None, .. }
+        | Says::NotAUnit(_)
+        | Says::Outside(..) => Vec::new(),
+    };
     Misdeclared {
         code: found.code.clone(),
         place: found.place.clone(),
+        related,
         what: match &found.says {
             Says::MatchesNothing(of, pattern) => Wrong::NoUnit(*of, found.alone, pattern.clone()),
             Says::NotExhaustive(child) => Wrong::NotExhaustive {
@@ -257,6 +272,7 @@ fn misdeclared(found: &Found) -> Misdeclared {
                 echoed,
                 to,
                 by,
+                ..
             } => Wrong::Overridden((key(grant), echoed.clone()), to.clone(), by.clone()),
             Says::NotAUnit(folder) => Wrong::NotAUnit(folder.clone()),
             Says::Outside(text, unit) => Wrong::Outside(text.clone(), unit.clone()),
@@ -299,6 +315,7 @@ fn unmembered(head: &Graph<'_, Head>, made: &Resolved) -> Vec<Misdeclared> {
                 code: given.code.clone(),
                 place: given.place.clone(),
                 what: Wrong::Unmembered(given.id.clone()),
+                related: Vec::new(),
             });
         }
     }

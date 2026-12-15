@@ -23,9 +23,9 @@ fn module(name: &str) -> String {
 
 /// A made-up file of two records and a line that holds nothing: `c1` keeps a rule, and `c2` breaks it by two findings and does not judge a second rule.
 const RECORDS: &str = concat!(
-    r#"{"format_version":0,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"no-client","mode":"hold","verdict":"kept"}],"findings":[]}"#,
+    r#"{"format_version":1,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"no-client","mode":"hold","verdict":"kept"}],"findings":[]}"#,
     "\n\n",
-    r#"{"format_version":0,"producer":"ordy 0.1.0","commit":"c2","rules":[{"id":"no-client","mode":"hold","verdict":"broken"},{"id":"custom","mode":"report","verdict":"not_judged"}],"findings":["#,
+    r#"{"format_version":1,"producer":"ordy 0.1.0","commit":"c2","rules":[{"id":"no-client","mode":"hold","verdict":"broken"},{"id":"custom","mode":"report","verdict":"not_judged"}],"findings":["#,
     r#"{"code":"no-client","mode":"hold","verdict":"broken","state":"new","message":"app.a can now load app.client.","span":{"file":"app/a.py","line":3},"chain":[],"fingerprint":["app.a","app.client"]},"#,
     r#"{"code":"no-client","mode":"hold","verdict":"possibly_broken","state":"new","message":"app.b may load app.client.","span":{"file":"app/b.py","line":1},"chain":[],"fingerprint":["app.b","app.client"]}]}"#,
     "\n",
@@ -80,12 +80,12 @@ fn a_file_of_records_is_read_into_each_commit_s_answers() {
     assert_eq!(read, Ok(expected));
 }
 
-/// A line that is no record of version 0, and a second record of a commit, are refused at their lines with the reader's words.
+/// A line that is no record of version 1, and a second record of a commit, are refused at their lines with the reader's words.
 ///
-/// Scenario: the made-up file gains, after its two records, a third line that is a record of version 1; then, in place of that, a second record of `c1`; then a record whose finding names no rule.
+/// Scenario: the made-up file gains, after its two records, a third line that is a record of version 2; then, in place of that, a second record of `c1`; then a record whose finding names no rule.
 ///
 /// Expected behavior:
-/// - the record of version 1 is refused at line 4, with the record reader's sentence on its version;
+/// - the record of version 2 is refused at line 4, with the record reader's sentence on its version;
 /// - the second record of `c1` is refused at line 4 as a second record of the commit;
 /// - the record that does not hold together is refused at line 4, with the statement that it fails.
 #[test]
@@ -96,7 +96,7 @@ fn a_line_that_is_no_record_and_a_second_record_of_a_commit_are_refused_at_their
 
     let (versioned, twice, apart) = (
         read(&with(
-            &first.replace("\"format_version\":0", "\"format_version\":1"),
+            &first.replace("\"format_version\":1", "\"format_version\":2"),
         )),
         read(&with(first)),
         read(&with(&unlisted)),
@@ -106,7 +106,7 @@ fn a_line_that_is_no_record_and_a_second_record_of_a_commit_are_refused_at_their
         versioned,
         Err(Unread::at(
             4,
-            "The record states `format_version` 1, and this reader reads version 0. Read the record with a reader of its own version."
+            "The record states `format_version` 2, and this reader reads version 1. Read the record with a reader of its own version."
         ))
     );
     assert_eq!(
@@ -139,7 +139,7 @@ fn a_record_that_counts_more_than_it_names_is_refused_at_its_line() {
         super::read(&written.replace(&named, &more), &Roots::top())
     };
     let owing = concat!(
-        r#"{"format_version":0,"producer":"ordy 0.1.0","commit":"c1","refuses":false,"base":{"asked":"c0","from":"option","commits":["c0"],"shallow":false},"#,
+        r#"{"format_version":1,"producer":"ordy 0.1.0","commit":"c1","refuses":false,"base":{"asked":"c0","from":"option","commits":["c0"],"shallow":false},"#,
         r#""rules":{"count":1,"total":1,"truncated":false,"rules":[{"id":"no-client","mode":"hold","verdict":"broken","new":{"certain":0,"possible":0},"owed":{"certain":2,"possible":0},"paid":{"certain":0,"possible":0}}]},"#,
         r#""findings":{"count":0,"total":0,"truncated":false,"findings":[]},"owed":{"count":0,"total":2,"truncated":true,"findings":[]},"paid":{"count":0,"total":0,"truncated":false,"paid":[]}}"#,
     );
@@ -204,7 +204,7 @@ fn each_name_of_a_fingerprint_is_read_as_the_module_that_it_names() {
 }
 
 /// A record whose one finding names a unit and a file by their paths.
-const KEPT_WITH_FINDING: &str = r#"{"format_version":0,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"no-client","mode":"hold","verdict":"broken"}],"findings":[{"code":"no-client","mode":"hold","verdict":"broken","state":"new","message":"m.","span":{"file":"billing/ledger/post.py","line":3},"chain":[],"fingerprint":["billing/ledger","billing/client.py"]}]}"#;
+const KEPT_WITH_FINDING: &str = r#"{"format_version":1,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"no-client","mode":"hold","verdict":"broken"}],"findings":[{"code":"no-client","mode":"hold","verdict":"broken","state":"new","message":"m.","span":{"file":"billing/ledger/post.py","line":3},"chain":[],"fingerprint":["billing/ledger","billing/client.py"]}]}"#;
 
 /// Two findings of one rule that name one pair of modules, as a file and its stub do, are read as one breach.
 ///
@@ -220,7 +220,7 @@ fn two_findings_that_name_one_pair_of_modules_are_read_as_one_breach() {
         )
     };
     let record = format!(
-        r#"{{"format_version":0,"producer":"ordy 0.1.0","commit":"c1","rules":[{{"id":"no-client","mode":"hold","verdict":"broken"}}],"findings":[{},{}]}}"#,
+        r#"{{"format_version":1,"producer":"ordy 0.1.0","commit":"c1","rules":[{{"id":"no-client","mode":"hold","verdict":"broken"}}],"findings":[{},{}]}}"#,
         finding("app/client.py"),
         finding("app/client.pyi")
     );
@@ -259,7 +259,7 @@ fn chained(findings: &[([&str; 2], &[[&str; 2]])]) -> String {
         })
         .collect();
     format!(
-        r#"{{"format_version":0,"producer":"ordy 0.1.0","commit":"c1","rules":[{{"id":"no-clients","mode":"hold","verdict":"broken"}}],"findings":[{}]}}"#,
+        r#"{{"format_version":1,"producer":"ordy 0.1.0","commit":"c1","rules":[{{"id":"no-clients","mode":"hold","verdict":"broken"}}],"findings":[{}]}}"#,
         findings.join(",")
     )
 }

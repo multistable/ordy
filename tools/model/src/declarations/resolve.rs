@@ -120,15 +120,15 @@ pub struct Resolved {
     /// The rules that local files declare, made for their units, but those
     /// of a unit whose name another has, in the order of their ids.
     pub declared: Vec<Declaration>,
-    /// Each local file, in the order of their paths: its path, the unit
+    /// Each local file, in the order of their paths: its path, the units
     /// whose folder holds it, the ids of its rules and how many grants it
     /// states.
     pub locals: Vec<Placed>,
 }
 
-/// A local file as a head places it: its path, the unit whose folder holds
-/// it, the ids of its rules and how many grants it states.
-pub type Placed = (String, Option<String>, Vec<String>, usize);
+/// A local file as a head places it: its path, the units whose folder
+/// holds it, the ids of its rules and how many grants it states.
+pub type Placed = (String, Vec<String>, Vec<String>, usize);
 
 /// Returns the union of the units named `names`, in order; none where
 /// there is none.
@@ -268,7 +268,7 @@ fn added_to(
     if let Some(local) = local {
         let ids = rules.iter().map(|rule| rule.rule.id.clone()).collect();
         let grants = local.reads.len() + local.publishes.len() + local.publishes_to.len();
-        let named = Some(unit.name.clone());
+        let named = vec![unit.name.clone()];
         resolved
             .locals
             .push((local.file.clone(), named, ids, grants));
@@ -308,6 +308,7 @@ fn settled(mut resolved: Resolved) -> Resolved {
     resolved.locals.dedup_by(|later, first| {
         let same = later.0 == first.0;
         if same {
+            first.1.append(&mut later.1);
             first.2.append(&mut later.2);
             first.2.sort();
         }

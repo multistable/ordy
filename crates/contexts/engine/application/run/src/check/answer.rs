@@ -150,6 +150,10 @@ pub struct Misdeclared {
     pub place: Place,
     /// What is wrong.
     pub what: Wrong,
+    /// The rules that it relates beside its own place, each by its id and
+    /// where it is declared: of a grant overridden, the rule that overrides
+    /// it.
+    pub related: Vec<(String, Place)>,
 }
 
 /// What a finding of the declarations says is wrong (1.26 and 13.9 of
@@ -278,15 +282,16 @@ pub struct Judged {
     pub contracts: bool,
 }
 
-/// A local file that a check read: its path, the unit whose folder holds
-/// it, where one does, the ids of the rules that it declares there, and how
+/// A local file that a check read: its path, the units whose folder holds
+/// it, the ids of the rules that it declares there, and how
 /// many grants it states (15.1 of `docs/spec/rules.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalFile {
     /// Its path from the top.
     pub file: String,
-    /// The unit, by its name; none where its folder is no unit.
-    pub unit: Option<String>,
+    /// The units whose folder holds it, by their names, in their order:
+    /// none where its folder is no unit's.
+    pub units: Vec<String>,
     /// The ids of its rules, in their order.
     pub rules: Vec<String>,
     /// How many grants it states.

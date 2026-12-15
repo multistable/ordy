@@ -40,13 +40,14 @@ pub struct Held {
 
 /// Why a rule that speaks of no pair with an end in its unit is judged on
 /// no graph.
-const OUTSIDE: &str = "The rule speaks for one unit, and neither its first set nor its second holds only files of that unit on the head, so it speaks of pairs with no end there and is not judged.";
+const OUTSIDE: &str = "The rule speaks for one unit, and no end of it, an acyclic rule's members or a forbid's first set or second, holds only files of that unit on the head, so it speaks of pairs with no end there and is not judged.";
 
 /// Returns the rules of `scoped`, of `rules`, held to their units on the
 /// head `graph`: an end of a rule lies inside its unit where, read with
 /// every possible edge at a positive place within the rule's universe, it
-/// holds files of the unit alone, and no external package or missing name;
-/// the subject first, then a forbid's second set. That end is narrowed to
+/// holds files of the unit alone, and no external package or missing name,
+/// and one that names `self` or `siblings(self)`, read with no member in
+/// hand, never does; the subject first, then a forbid's second set. That end is narrowed to
 /// the unit, its files, or the units inside it of a subject of units; a rule
 /// of which neither end lies inside is refused, and told (15.5 of
 /// `docs/spec/rules.md`).
@@ -75,14 +76,13 @@ pub fn within<R: Role>(graph: &Graph<'_, R>, scoped: &[Within], rules: &[Declara
             .entry(&each.unit)
             .or_insert_with(|| files_of(graph, &each.unit));
         match narrowed(graph, &declared.rule, (&each.unit, unit), within) {
-            Some(Scope::Inside(rule)) => {
+            Scope::Inside(rule) => {
                 held.narrowed.insert(each.rule.clone(), *rule);
             }
-            Some(Scope::Outside) => {
+            Scope::Outside => {
                 held.refused.push((declared.clone(), OUTSIDE.to_owned()));
                 held.found.extend(outside(each, declared, &mut told));
             }
-            None => {}
         }
     }
     held.found.sort();
@@ -155,41 +155,45 @@ enum Scope {
 
 /// Returns `rule`, of the unit named `name` whose files are `unit`, held
 /// to that unit on `graph`, its sets read within `universe`, the files of
-/// its universe; nothing where a set of it is an error, judged on no graph
-/// elsewhere.
+/// its universe; an end that cannot be read with no member in hand lies
+/// inside no unit.
 fn narrowed<R: Role>(
     graph: &Graph<'_, R>,
     rule: &Rule,
     (name, unit): (&str, &Set<R>),
     universe: &Set<R>,
-) -> Option<Scope> {
+) -> Scope {
     let signs = widest(&rule.followed);
-    let inside = |set: &Selector| -> Option<bool> {
-        let read = set.set_within(graph, signs, None, universe).ok()?;
+    // An end that names `self` or `siblings(self)` cannot be read with no
+    // member in hand: it lies inside no unit.
+    let inside = |set: &Selector| -> bool {
+        let Ok(read) = set.set_within(graph, signs, None, universe) else {
+            return false;
+        };
         let foreign = read.externals().next().is_some() || read.missing().next().is_some();
         let files: Vec<_> = read.into_files(graph).files(graph).collect();
-        Some(!foreign && files.iter().all(|file| unit.holds_file(graph, *file)))
+        !foreign && files.iter().all(|file| unit.holds_file(graph, *file))
     };
     let own = Selector::unit(name).files();
     let mut held = rule.clone();
     match &mut held.form {
         Form::Forbid { subject, to, .. } => {
-            if inside(&subject.set)? {
+            if inside(&subject.set) {
                 narrow(graph, subject, (name, unit), &own);
-            } else if inside(to)? {
+            } else if inside(to) {
                 *to = to.clone().and(own);
             } else {
-                return Some(Scope::Outside);
+                return Scope::Outside;
             }
         }
         Form::Acyclic { subject, .. } => {
-            if !inside(&subject.set)? {
-                return Some(Scope::Outside);
+            if !inside(&subject.set) {
+                return Scope::Outside;
             }
             narrow(graph, subject, (name, unit), &own);
         }
     }
-    Some(Scope::Inside(Box::new(held)))
+    Scope::Inside(Box::new(held))
 }
 
 /// Narrows `subject` to the unit named `name`, whose files are `unit` and

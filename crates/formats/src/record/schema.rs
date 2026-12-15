@@ -28,7 +28,7 @@ pub(crate) fn hop_schema() -> Value {
 }
 
 /// The committed JSON Schema of a record, version 0, as its file holds it.
-pub const RECORD_SCHEMA: &str = include_str!("../../schemas/record.v0.json");
+pub const RECORD_SCHEMA: &str = include_str!("../../schemas/record.v1.json");
 
 /// The dialect that the record's schema is written in.
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -208,7 +208,17 @@ fn declaration_schema() -> Value {
             "line": line(),
             "message": text(),
             "fix": text(),
-            "refuses": { "type": "boolean" }
+            "refuses": { "type": "boolean" },
+            "related": {
+                "description": "The places that the finding relates beside its own: of an `overridden`, the rule that overrides the grant, where it is declared and one line.",
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": { "code": text(), "file": text(), "line": line(), "message": text() },
+                    "required": ["code", "file", "line", "message"]
+                },
+                "minItems": 1
+            }
         },
         "required": ["code", "says", "file", "line", "message", "fix", "refuses"]
     })
@@ -238,22 +248,34 @@ fn finding_schema(modes: &[&str], states: &[&str]) -> Value {
     })
 }
 
-/// Returns the schema of a record's local files.
-fn local_files_schema() -> Value {
+/// Returns the schema of a record's `declarations`: its findings, and the
+/// local files that the run read.
+fn declarations_schema() -> Value {
     json!({
-        "description": "The local files that the run read, each an `ordy.toml` in a folder beneath the top: its path, the unit whose folder holds it, where one does, the ids of the rules that it declares there, where it declares one, and how many grants it states.",
-        "type": "array",
-        "items": {
-            "type": "object",
-            "properties": {
-                "file": text(),
-                "unit": text(),
-                "rules": { "type": "array", "items": text(), "minItems": 1 },
-                "grants": { "type": "integer", "minimum": 0 }
+        "description": "What the run found of what the configuration and its local files declare: the findings of the declarations, and the local files read, each an `ordy.toml` in a folder beneath the top with the units whose folder holds it, where it is one's, the ids of the rules that it declares there, where it declares one, and how many grants it states.",
+        "type": "object",
+        "properties": {
+            "findings": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/Declaration" },
+                "minItems": 1
             },
-            "required": ["file", "grants"]
+            "files": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "file": text(),
+                        "units": { "type": "array", "items": text(), "minItems": 1 },
+                        "rules": { "type": "array", "items": text(), "minItems": 1 },
+                        "grants": { "type": "integer", "minimum": 0 }
+                    },
+                    "required": ["file", "grants"]
+                },
+                "minItems": 1
+            }
         },
-        "minItems": 1
+        "minProperties": 1
     })
 }
 
@@ -289,12 +311,7 @@ pub fn record_schema() -> Value {
                 },
                 "required": ["file"]
             },
-            "local_files": local_files_schema(),
-            "declarations": {
-                "type": "array",
-                "items": { "$ref": "#/$defs/Declaration" },
-                "minItems": 1
-            },
+            "declarations": declarations_schema(),
             "rules": shown("rules", &json!({ "$ref": "#/$defs/Rule" })),
             "findings": shown("findings", &json!({ "$ref": "#/$defs/Finding" })),
             "owed": shown("findings", &json!({ "$ref": "#/$defs/Finding" })),

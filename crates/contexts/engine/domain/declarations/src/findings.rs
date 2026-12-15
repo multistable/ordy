@@ -39,6 +39,9 @@ pub enum Says {
         to: Option<String>,
         /// The id of the rule that forbids its pairs.
         by: String,
+        /// Where that rule is declared; none of a rule that the program
+        /// declares.
+        place: Option<Place>,
     },
     /// A local file in a folder that is no unit: the folder, from the top
     /// with `//` (15.1 of `docs/spec/rules.md`).

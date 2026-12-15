@@ -207,7 +207,7 @@ pub(super) fn unplaced(
         if !homes.contains(&local.folder.as_str()) {
             found.insert(not_a_unit(local));
             let grants = local.reads.len() + local.publishes.len() + local.publishes_to.len();
-            locals.push((local.file.clone(), None, Vec::new(), grants));
+            locals.push((local.file.clone(), Vec::new(), Vec::new(), grants));
         }
     }
 }

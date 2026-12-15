@@ -285,14 +285,12 @@ fn the_layered_monorepo_said_once_gives_the_first_layer_s_breaches() {
         .map(|local| {
             (
                 local.file.as_str(),
-                local.unit.as_deref(),
+                local.units.clone(),
                 local.rules.len(),
                 local.grants,
             )
         })
         .collect();
-    assert_eq!(
-        local,
-        [("contexts/billing/ordy.toml", Some("billing"), 0, 2)]
-    );
+    let units = vec!["billing".to_owned()];
+    assert_eq!(local, [("contexts/billing/ordy.toml", units, 0, 2)]);
 }

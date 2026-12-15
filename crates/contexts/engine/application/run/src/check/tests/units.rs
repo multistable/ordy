@@ -9,6 +9,7 @@ use declarations::{Emptied, Of};
 
 use crate::check::{Verdict, Wrong};
 
+mod ends;
 mod local;
 mod scope;
 mod templated;

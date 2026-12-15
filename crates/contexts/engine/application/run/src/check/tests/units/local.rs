@@ -3,6 +3,7 @@
 
 use declarations::{Entry, Table, Value};
 use ports::MemoryProjects;
+use rules::Place;
 
 use super::super::declared::{OWN, declaring, rule, set, text};
 use super::super::{engine, history, judged};
@@ -87,7 +88,8 @@ pub(super) fn told(judged: &Judged) -> Vec<(String, String, u32, Wrong, bool)> {
 /// Expected behavior:
 /// - one finding of the declarations: of `billing/reads`, at `shop/billing/ordy.toml` line 2, the `reads` entry `//shop/sales` overridden by `billing/levels`, which refuses nothing;
 /// - `billing/reads` is kept, the grant taking the pair out of it, and `billing/levels` is broken by the import, new;
-/// - the record's local files name `shop/billing/ordy.toml`, of the unit `billing`, with one grant and no rule.
+/// - the finding relates the rule that overrides the grant, `billing/levels`, at the root's line 1, where its `[[units]]` stands;
+/// - the check's local files name `shop/billing/ordy.toml`, of the unit `billing`, with one grant and no rule.
 #[test]
 fn a_local_reads_past_the_map_is_overridden_and_stops_nothing() {
     let files = shop("import shop.sales.order\n");
@@ -125,12 +127,23 @@ fn a_local_reads_past_the_map_is_overridden_and_stops_nothing() {
     let local = judged.local_files.iter().map(|local| {
         (
             &local.file,
-            local.unit.as_deref(),
+            local.units.as_slice(),
             local.rules.len(),
             local.grants,
         )
     });
-    assert_eq!(local.collect::<Vec<_>>(), [(&file, Some("billing"), 0, 1)]);
+    let units = ["billing".to_owned()];
+    assert_eq!(local.collect::<Vec<_>>(), [(&file, units.as_slice(), 0, 1)]);
+    let related: Vec<_> = judged
+        .declarations
+        .iter()
+        .flat_map(|found| &found.related)
+        .collect();
+    let levels = Place {
+        file: "ordy.toml".to_owned(),
+        line: 1,
+    };
+    assert_eq!(related, [&("billing/levels".to_owned(), levels)]);
 }
 
 /// A constraint of a local file beneath a grant's file overrides it not: a unit tightens its own subtree, and a grant is overridden by a constraint of its own file or of an ancestor's alone.

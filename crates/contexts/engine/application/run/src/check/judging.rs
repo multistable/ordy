@@ -298,6 +298,7 @@ fn nothing(head: &Graph<'_, Head>, rule: &Declaration) -> Vec<Misdeclared> {
             code: rule.rule.id.clone(),
             place: place.clone(),
             what: Wrong::Unmatched(what),
+            related: Vec::new(),
         })
         .collect()
 }
@@ -378,6 +379,7 @@ fn sorted_out<'r>(
                 code: rule.rule.id.clone(),
                 place: place.clone(),
                 what: Wrong::UnitsNest(outer, inner),
+                related: Vec::new(),
             });
         } else {
             judged.push(rule);

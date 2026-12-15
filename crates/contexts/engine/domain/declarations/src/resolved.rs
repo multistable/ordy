@@ -124,15 +124,16 @@ pub struct Resolved {
     pub locals: Vec<Attached>,
 }
 
-/// A local file as a head places it: its path, the unit whose folder it
-/// stands in, where one is, the ids of the rules that it declares there,
+/// A local file as a head places it: its path, the units whose folder it
+/// stands in, the ids of the rules that it declares there,
 /// and how many grants it states.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Attached {
     /// The file's path from the top.
     pub file: String,
-    /// The unit, by its name; none where its folder is no unit.
-    pub unit: Option<String>,
+    /// The units whose folder holds it, by their names, in their order:
+    /// none where its folder is no unit's, two where two stand there.
+    pub units: Vec<String>,
     /// The ids of its rules, in their order.
     pub rules: Vec<String>,
     /// How many grants it states.

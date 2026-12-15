@@ -7,7 +7,7 @@ use super::read::{optional, refuse, text};
 use crate::profile::{bounded, count, cycles, listed, object, used_root};
 use crate::{
     Base, BaseFrom, Configuration, Counts, DeclarationFinding, Files, Lines, LocalFile, Missing,
-    Paid, Place, RecordError, Shown, Split, Undecided,
+    Paid, Place, RecordError, Related, Shown, Split, Undecided,
 };
 
 /// What a bounded part of a record must hold, said once for each.
@@ -112,14 +112,25 @@ pub(super) fn configuration(part: &Value) -> Result<Configuration, RecordError> 
     })
 }
 
-/// Returns the local files that `part` states, in the order of their paths: a list of one object or more, each with `file`, a text, `unit`, a text, where it holds one, `rules`, a list of one text or more, where it holds one, and `grants`, a whole number.
+/// Returns the local files that `part` states, in the order of their paths: a list of one object or more, each with `file`, a text, `units`, a list of one text or more, where it holds one, `rules`, a list of one text or more, where it holds one, and `grants`, a whole number.
 pub(super) fn local_files(part: &Value) -> Result<Vec<LocalFile>, RecordError> {
-    const FIELD: &str = "local_files";
+    const FIELD: &str = "declarations.files";
     let refused = || {
         refuse(
             FIELD,
-            "a list of one object or more, each with `file`, `unit` where it has one, `rules` where it declares one, and `grants`, or absent",
+            "a list of one object or more, each with `file`, `units` where it has one, `rules` where it declares one, and `grants`, or absent",
         )
+    };
+    let texts = |fields: &Map<String, Value>, key: &str| match fields.get(key) {
+        None => Ok(Vec::new()),
+        Some(Value::Array(items)) if !items.is_empty() => items
+            .iter()
+            .map(|item| {
+                let item = item.as_str().filter(|item| !item.is_empty());
+                item.map(str::to_owned).ok_or_else(refused)
+            })
+            .collect::<Result<Vec<String>, RecordError>>(),
+        Some(_) => Err(refused()),
     };
     let Value::Array(items) = part else {
         return Err(refused());
@@ -130,26 +141,10 @@ pub(super) fn local_files(part: &Value) -> Result<Vec<LocalFile>, RecordError> {
     let mut read = Vec::new();
     for item in items {
         let fields = item.as_object().ok_or_else(refused)?;
-        let unit = match fields.get("unit") {
-            None => None,
-            Some(Value::String(unit)) if !unit.is_empty() => Some(unit.clone()),
-            Some(_) => return Err(refused()),
-        };
-        let rules = match fields.get("rules") {
-            None => Vec::new(),
-            Some(Value::Array(ids)) if !ids.is_empty() => ids
-                .iter()
-                .map(|id| {
-                    let id = id.as_str().filter(|id| !id.is_empty());
-                    id.map(str::to_owned).ok_or_else(refused)
-                })
-                .collect::<Result<Vec<String>, RecordError>>()?,
-            Some(_) => return Err(refused()),
-        };
         read.push(LocalFile {
             file: text(fields, "file", FIELD).map_err(|_| refused())?,
-            unit,
-            rules,
+            units: texts(fields, "units")?,
+            rules: texts(fields, "rules")?,
             grants: fields
                 .get("grants")
                 .and_then(Value::as_u64)
@@ -189,18 +184,41 @@ pub(super) fn declared(
 pub(super) fn declaration(part: &Value) -> Result<DeclarationFinding, RecordError> {
     let fields = part
         .as_object()
-        .ok_or(refuse("declarations", "a list of objects"))?;
+        .ok_or(refuse("declarations.findings", "a list of objects"))?;
+    let related = match fields.get("related") {
+        None => Vec::new(),
+        Some(Value::Array(items)) if !items.is_empty() => {
+            items.iter().map(related).collect::<Result<Vec<_>, _>>()?
+        }
+        Some(_) => {
+            let expected = "a list of one object or more, or absent";
+            return Err(refuse("declarations.findings.related", expected));
+        }
+    };
     Ok(DeclarationFinding {
-        code: text(fields, "code", "declarations.code")?,
-        says: text(fields, "says", "declarations.says")?,
-        name: optional(fields, "name", "declarations.name")?,
-        declared: place(part, "declarations")?,
-        message: text(fields, "message", "declarations.message")?,
-        fix: text(fields, "fix", "declarations.fix")?,
+        code: text(fields, "code", "declarations.findings.code")?,
+        says: text(fields, "says", "declarations.findings.says")?,
+        name: optional(fields, "name", "declarations.findings.name")?,
+        declared: place(part, "declarations.findings")?,
+        message: text(fields, "message", "declarations.findings.message")?,
+        fix: text(fields, "fix", "declarations.findings.fix")?,
         refuses: fields
             .get("refuses")
             .and_then(Value::as_bool)
-            .ok_or(refuse("declarations.refuses", "`true` or `false`"))?,
+            .ok_or(refuse("declarations.findings.refuses", "`true` or `false`"))?,
+        related,
+    })
+}
+
+/// Returns a place that a finding of the declarations relates, as `part`
+/// states it: `code`, `file`, `line` and `message`.
+fn related(part: &Value) -> Result<Related, RecordError> {
+    const FIELD: &str = "declarations.findings.related";
+    let fields = part.as_object().ok_or(refuse(FIELD, "a list of objects"))?;
+    Ok(Related {
+        code: text(fields, "code", FIELD)?,
+        declared: place(part, FIELD)?,
+        message: text(fields, "message", FIELD)?,
     })
 }
 

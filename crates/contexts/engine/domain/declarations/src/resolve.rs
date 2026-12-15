@@ -198,12 +198,13 @@ fn settled(mut resolved: Resolved) -> Resolved {
     resolved.within.dedup();
     resolved
         .locals
-        .sort_by(|one, other| (&one.file, &one.unit).cmp(&(&other.file, &other.unit)));
-    // A file in the folder of two units, which nest both ways, is told once:
-    // of the first by name, with the rules that it makes for each.
+        .sort_by(|one, other| (&one.file, &one.units).cmp(&(&other.file, &other.units)));
+    // A file in the folder of two units, which nest both ways, is told once,
+    // with each unit and the rules that it makes for each.
     resolved.locals.dedup_by(|later, first| {
         let same = later.file == first.file;
         if same {
+            first.units.append(&mut later.units);
             first.rules.append(&mut later.rules);
             first.rules.sort();
         }

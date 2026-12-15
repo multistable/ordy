@@ -12,8 +12,8 @@ use super::parts::{
 use crate::depth::levels;
 use crate::version::reads_as;
 use crate::{
-    DEPTH, Edge, Finding, Hop, HopWord, IgnoredPath, Mode, RECORD_VERSION, Record, RuleRecord,
-    Span, State, Verdict,
+    DEPTH, DeclarationFinding, Edge, Finding, Hop, HopWord, IgnoredPath, LocalFile, Mode,
+    RECORD_VERSION, Record, RuleRecord, Span, State, Verdict,
 };
 
 /// Why a line was not read as a record.
@@ -294,6 +294,27 @@ fn cause(value: &Value) -> Result<Vec<u64>, RecordError> {
         .collect()
 }
 
+/// Returns what `part`, a record's `declarations`, holds: its `findings`
+/// and its `files`, each a list of one item or more where it holds it, and
+/// one of the two at least.
+fn declarations(part: &Value) -> Result<(Vec<DeclarationFinding>, Vec<LocalFile>), RecordError> {
+    let expected = "an object of `findings` and `files`, each a list of one object or more, one of them at least, or absent";
+    let fields = part
+        .as_object()
+        .filter(|fields| fields.contains_key("findings") || fields.contains_key("files"))
+        .ok_or(refuse("declarations", expected))?;
+    let findings = match fields.get("findings") {
+        None => Vec::new(),
+        Some(Value::Array(items)) if !items.is_empty() => items
+            .iter()
+            .map(declaration)
+            .collect::<Result<Vec<_>, _>>()?,
+        Some(_) => return Err(refuse("declarations.findings", expected)),
+    };
+    let files = fields.get("files").map(local_files).transpose()?;
+    Ok((findings, files.unwrap_or_default()))
+}
+
 impl Record {
     /// Reads `line`, one record, with or without its line feed.
     ///
@@ -335,8 +356,10 @@ impl Record {
         };
         let base = fields.get("base").map(base).transpose()?;
         let configuration = fields.get("configuration").map(configuration).transpose()?;
-        let local_files = fields.get("local_files").map(local_files);
-        let local_files = local_files.transpose()?.unwrap_or_default();
+        let (mut declarations, local_files) = match fields.get("declarations") {
+            None => (Vec::new(), Vec::new()),
+            Some(part) => declarations(part)?,
+        };
         let refuses = fields
             .get("refuses")
             .and_then(Value::as_bool)
@@ -347,17 +370,6 @@ impl Record {
         let findings = shown(part(&fields, "findings"), "findings", "findings", |item| {
             object(item, "findings").and_then(finding)
         })?;
-        let mut declarations = match fields.get("declarations") {
-            None => Vec::new(),
-            Some(Value::Array(items)) if !items.is_empty() => items
-                .iter()
-                .map(declaration)
-                .collect::<Result<Vec<_>, _>>()?,
-            Some(_) => {
-                let expected = "a list of one object or more, or absent";
-                return Err(refuse("declarations", expected));
-            }
-        };
         declarations
             .sort_by(|one, other| (&one.code, &one.message).cmp(&(&other.code, &other.message)));
         let owed = fields

@@ -199,7 +199,7 @@ pub(crate) fn added(
     found.extend(told);
     resolved.locals.push(Attached {
         file: local.file.clone(),
-        unit: Some(unit.name.clone()),
+        units: vec![unit.name.clone()],
         rules: rules.iter().map(|rule| rule.rule.id.clone()).collect(),
         grants: local.grants(),
     });
@@ -235,7 +235,7 @@ pub(crate) fn unplaced(
             found.push(not_a_unit(local));
             resolved.locals.push(Attached {
                 file: local.file.clone(),
-                unit: None,
+                units: Vec::new(),
                 rules: Vec::new(),
                 grants: local.grants(),
             });

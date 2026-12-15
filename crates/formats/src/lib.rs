@@ -99,7 +99,7 @@ pub use question::{
 pub use record::{
     BENEATH_THE_TOP, Base, BaseFrom, Configuration, Counts, DeclarationFinding, Edge, Finding, Hop,
     HopWord, IgnoredPath, Lines, LocalFile, MATCHES_NOTHING, Mode, NOT_A_UNIT, NOT_EXHAUSTIVE,
-    OUTSIDE, OVERRIDDEN, Paid, Place, RECORD_SCHEMA, RECORD_VERSION, Record, RecordError,
+    OUTSIDE, OVERRIDDEN, Paid, Place, RECORD_SCHEMA, RECORD_VERSION, Record, RecordError, Related,
     RuleRecord, SAME_NAME, SHOWN, Shown, Span, Split, State, UNITS_NEST, UNUSED, Undecided,
     Verdict, record_schema,
 };
