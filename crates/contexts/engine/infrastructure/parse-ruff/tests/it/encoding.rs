@@ -6,7 +6,8 @@
 //! or tabs, and the name.
 
 use facts::{Facts, ParseStatus};
-use ordy_parse_ruff::extract;
+
+use crate::given::extracted;
 
 /// Returns the status that says that a file declares `encoding`.
 fn encoded(encoding: &str) -> ParseStatus {
@@ -50,7 +51,7 @@ fn a_file_that_declares_another_encoding_is_not_read() {
     ];
 
     for (file, encoding) in members {
-        let facts = extract(file);
+        let facts = extracted(file);
         assert_eq!(facts.header.parse, encoded(encoding), "{file:?}");
         assert!(silent(&facts), "{file:?}");
     }
@@ -86,7 +87,7 @@ fn a_file_that_declares_utf_8_or_nothing_is_read() {
     ];
 
     for file in members {
-        let facts = extract(file);
+        let facts = extracted(file);
         assert_eq!(facts.header.parse, ParseStatus::Valid, "{file:?}");
         assert_eq!(facts.imports.len(), 1, "{file:?}");
     }
@@ -115,12 +116,12 @@ fn the_first_two_lines_end_at_each_of_python_s_three_line_ends() {
     ];
 
     for file in second {
-        let facts = extract(file);
+        let facts = extracted(file);
         assert_eq!(facts.header.parse, encoded("latin-1"), "{file:?}");
         assert!(silent(&facts), "{file:?}");
     }
     for file in third {
-        let facts = extract(file);
+        let facts = extracted(file);
         assert_eq!(facts.header.parse, ParseStatus::Valid, "{file:?}");
         assert_eq!(facts.imports.len(), 1, "{file:?}");
     }

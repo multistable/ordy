@@ -39,6 +39,9 @@ allow = [
     # MIT-0 OR Apache-2.0`; linux-raw-sys and rustix as `Apache-2.0 WITH
     # LLVM-exception OR Apache-2.0 OR MIT`; and r-efi as `MIT OR Apache-2.0
     # OR LGPL-2.1-or-later`.
+    # And rayon, the pool of threads that `run` reads a codebase's files on,
+    # and what it brings, rayon-core, crossbeam-deque and crossbeam-epoch,
+    # each as `MIT OR Apache-2.0`.
     "Apache-2.0",
     # Those, and memchr, pulldown-cmark, quick-xml, winnow and zmij. And
     # bytes, clru, faster-hex, nonempty, prodash, redox_syscall and winreg,

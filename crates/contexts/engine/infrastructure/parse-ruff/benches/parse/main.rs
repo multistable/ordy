@@ -18,7 +18,9 @@
 //! reading of those files.
 //!
 //! A command line that it does not take, or a file or folder that it cannot
-//! read, is one line on standard error and exit 2.
+//! read, is one line on standard error and exit 2. It reads on a thread
+//! with the stack that the parser states, and so does each thread of
+//! `measure.rs`.
 
 mod measure;
 mod tree;
@@ -29,7 +31,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use facts::ParseStatus;
-use ordy_parse_ruff::extract;
+use ordy_parse_ruff::{Ruff, extract};
+use ports::Parser as _;
 
 /// What the command line asks for.
 enum Asked {
@@ -153,14 +156,25 @@ fn main() -> ExitCode {
         .skip(1)
         .filter(|word| word != "--bench")
         .collect();
-    let report = asked(&words).and_then(|asked| match asked {
-        Asked::Tree {
-            folder,
-            passes,
-            faults,
-        } => tree::report(&folder, passes, faults),
-        Asked::Named(paths) => named(&paths),
-    });
+    let reading = std::thread::Builder::new()
+        .stack_size(Ruff.stack())
+        .spawn(move || {
+            asked(&words).and_then(|asked| match asked {
+                Asked::Tree {
+                    folder,
+                    passes,
+                    faults,
+                } => tree::report(&folder, passes, faults),
+                Asked::Named(paths) => named(&paths),
+            })
+        });
+    let report = reading
+        .map_err(|error| format!("No thread with the parser's stack could be made: {error}."))
+        .and_then(|reading| {
+            reading
+                .join()
+                .unwrap_or_else(|_| Err("The report stopped before its end.".to_owned()))
+        });
     match report.map(|text| print(&text)) {
         Ok(Ok(())) => ExitCode::SUCCESS,
         Ok(Err(error)) => {

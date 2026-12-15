@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A codebase read on several threads: the same codebase, and the same refusal, as one thread reads, on trees drawn by the test; each file's bytes read once, on the threads asked and never on more than there are files; and the number of threads that a setting asks for.
+//! A codebase read on several threads: the same codebase, and the same refusal, as one thread reads, on trees drawn by the test; each file's bytes read once, on the readers and never on the thread that asked; and the number of threads that a setting asks for.
 
 use std::ffi::OsStr;
 use std::num::NonZeroUsize;
@@ -238,15 +238,15 @@ fn a_tree_that_refuses_several_files_refuses_the_codebase_for_the_first_in_the_o
     }
 }
 
-/// One thread reads every file's bytes on the thread that asked for the codebase, each once.
+/// One thread reads every file's bytes on one reader, each once, and none on the thread that asked for the codebase.
 ///
 /// Scenario: a tree of `a.py`, `b.py`, `c.py` and `d.py`, with the link `e.py` to `a.py`, is read on one thread.
 ///
 /// Expected behavior:
 /// - the bytes of `a.py`, `b.py`, `c.py` and `d.py` are asked, each once, and none by the link's path;
-/// - each on the thread that asked for the codebase.
+/// - each on one thread, which is not the thread that asked for the codebase.
 #[test]
-fn one_thread_reads_every_file_on_the_thread_that_asked_each_once() {
+fn one_thread_reads_every_file_on_one_reader_each_once_and_none_on_the_thread_that_asked() {
     let tree = plain(&["a.py", "b.py", "c.py", "d.py"])
         .with_link(at(b"e.py"), "a.py")
         .unwrap();
@@ -263,7 +263,8 @@ fn one_thread_reads_every_file_on_the_thread_that_asked_each_once() {
 
     let (asked, on) = tree.asked();
     assert_eq!(asked, ["a.py", "b.py", "c.py", "d.py"]);
-    assert_eq!(on, [std::thread::current().id()]);
+    assert_eq!(on.len(), 1);
+    assert!(!on.contains(&std::thread::current().id()));
 }
 
 /// Several threads read every file's bytes, each once, and none on the thread that asked for the codebase.
@@ -296,14 +297,14 @@ fn several_threads_read_every_file_each_once_and_none_on_the_thread_that_asked()
     assert!(on.len() <= 2, "{} threads", on.len());
 }
 
-/// A codebase of one file is read on the thread that asked for it, however many threads are asked for.
+/// A codebase of one file is read on one reader, and not on the thread that asked for it, however many threads are asked for.
 ///
 /// Scenario: a tree of the one file `a.py` is read on 8 threads.
 ///
 /// Expected behavior:
-/// - the bytes of `a.py` are asked once, on the thread that asked for the codebase.
+/// - the bytes of `a.py` are asked once, on one thread, which is not the thread that asked for the codebase.
 #[test]
-fn a_codebase_of_one_file_is_read_on_the_thread_that_asked_for_it() {
+fn a_codebase_of_one_file_is_read_on_one_reader_and_not_on_the_thread_that_asked_for_it() {
     let tree = Refusing::of(plain(&["a.py"]), &[]);
 
     read(
@@ -317,7 +318,8 @@ fn a_codebase_of_one_file_is_read_on_the_thread_that_asked_for_it() {
 
     let (asked, on) = tree.asked();
     assert_eq!(asked, ["a.py"]);
-    assert_eq!(on, [std::thread::current().id()]);
+    assert_eq!(on.len(), 1);
+    assert!(!on.contains(&std::thread::current().id()));
 }
 
 /// The threads that a run reads with are the machine's, or fewer where the setting asks for fewer in digits, and one where the machine's are not known.
