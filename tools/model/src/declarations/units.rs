@@ -6,6 +6,7 @@ use crate::selector;
 
 use super::document::{Table, Value};
 use super::faults::{Fault, Wrong};
+use super::local::Beside;
 use super::read::Mode;
 
 /// One level of a unit's layers or of a match's levels: its members, by
@@ -77,6 +78,9 @@ pub struct Units {
     /// The template that it applies, and what of its keys that template
     /// states.
     pub inherited: Option<Inherited>,
+    /// Of one unit, the local file in its folder: where its grants stand
+    /// among the unit's.
+    pub beside: Option<Beside>,
 }
 
 /// The template that a `[[units]]` applies, and what of the units' keys it
@@ -192,7 +196,7 @@ fn consumers(text: &str, homes: &[String]) -> bool {
 }
 
 /// Returns the texts of `key` in `table`, as [`texts`] gives them.
-fn of_key<'t>(table: &'t Table, key: &str) -> Vec<(u32, &'t str)> {
+pub(super) fn of_key<'t>(table: &'t Table, key: &str) -> Vec<(u32, &'t str)> {
     table
         .entry(key)
         .map_or_else(Vec::new, |entry| texts(&entry.value, entry.line))
@@ -485,5 +489,6 @@ pub(super) fn units(table: &Table) -> Units {
         fix: words("fix"),
         line: table.line,
         inherited: None,
+        beside: None,
     }
 }

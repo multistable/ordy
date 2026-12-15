@@ -137,7 +137,7 @@ fn cut(record: &Record) -> Option<&'static str> {
 ///
 /// # Errors
 ///
-/// An [`Unread`] at the first line that is not a record of version 0,
+/// An [`Unread`] at the first line that is not a record of version 1,
 /// that names fewer breaches or rules than it counts, that holds a name
 /// which is not read as one module, or that is a second record of a
 /// commit.

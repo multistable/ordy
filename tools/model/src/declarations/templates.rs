@@ -131,7 +131,7 @@ pub(super) fn faults(document: &Table, declared: &[(&str, &Table, u32)]) -> Vec<
 /// Returns the faults of `form`, a rule of a template, of its texts read
 /// from the shallowest unit of each of `homes`: a text that writes no
 /// selector there, and a universe that is no plain set.
-fn relative(form: &Table, homes: &[String]) -> Vec<Fault> {
+pub(super) fn relative(form: &Table, homes: &[String]) -> Vec<Fault> {
     let mut found = Vec::new();
     for key in ["from", "to", "avoiding", "members", "universe"] {
         let Some(entry) = form.entry(key) else {

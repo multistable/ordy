@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The second layers of the cases `docs/spec/cases/u13-a-package-over-two-roots.md` and `docs/spec/cases/u14-a-name-that-two-projects-hold.md`: their two forbids declared in a root file, each line run by the program over the history that the case states, and each declared rule's breaches and verdict held to the first layer's; and of `docs/spec/cases/u12-a-small-library.md`, whose layers one `[[units]]` declares.
+//! The second layers of the cases `docs/spec/cases/u13-a-package-over-two-roots.md` and `docs/spec/cases/u14-a-name-that-two-projects-hold.md`: their two forbids declared in a root file, each line run by the program over the history that the case states, and each declared rule's breaches and verdict held to the first layer's; of `docs/spec/cases/u12-a-small-library.md`, whose layers one `[[units]]` declares; and of `docs/spec/cases/u02-layered-monorepo.md`, said once by a template, a match and a local file.
 
 use std::collections::BTreeMap;
 
@@ -18,6 +18,9 @@ const TWO_ROOTS: &str =
 /// The case of one name that two projects hold.
 const ONE_NAME: &str =
     include_str!("../../../../../../../docs/spec/cases/u14-a-name-that-two-projects-hold.md");
+
+/// The case of a layered monorepo.
+const LAYERED: &str = include_str!("../../../../../../../docs/spec/cases/u02-layered-monorepo.md");
 
 /// The case of a small library of one package.
 const SMALL_LIBRARY: &str =
@@ -83,11 +86,16 @@ type Answered = (Vec<String>, Record, String);
 
 /// Runs the second layer of `case` in a fresh folder named `name`: makes its history and its working tree with `git`, and runs each of its lines.
 fn ran(case: &str, name: &str) -> Result<Answered, String> {
+    ran_waiting(case, name, 0)
+}
+
+/// Runs the second layer of `case`, as [`ran`] does, where it waits for `waiting` sections of a page, none of which its lines need.
+fn ran_waiting(case: &str, name: &str, waiting: usize) -> Result<Answered, String> {
     let text = block(case, "toml layer-2");
     let second = DeTable::parse(&text).map_err(|error| error.to_string())?;
     let layer = second.get_ref();
     let waits = at(layer, "waits_for")?.as_array().map(|waits| waits.len());
-    if waits != Some(0) {
+    if waits != Some(waiting) {
         return Err(format!("the second layer waits for {waits:?} sections"));
     }
     let history = at(layer, "history")?.as_table().ok_or("no history")?;
@@ -213,4 +221,76 @@ fn the_units_of_a_small_library_tell_each_layer_s_breach_at_the_step_that_goes_u
     ]
     .into();
     assert_eq!(breaches, expected);
+}
+
+/// Each line of the second layer of the case of a layered monorepo exits as the case states, and the rules that its root file, its template and `billing`'s local file make find the first layer's breaches, with its verdicts: the structure said once, with no door.
+///
+/// Scenario: the case's second layer is made with `git`, its history a commit of no code and its tree the shop's files with a root `ordy.toml`, a template applied to `contexts/*` on two levels, open vendors, and `contexts/billing/ordy.toml`, which reads the client and the vendor `post`; each of its lines is run by the program.
+///
+/// Expected behavior:
+/// - the second layer waits for one section of a page, the door's, and each line exits as the case states: `ordy check` `4`, `ordy describe check` and `ordy why` `0`;
+/// - `billing/domain-loads-no-client`, `vendors-are-peers` and `billing/levels`, the first layer's `context-map/billing-loads-no-orders`, have the first layer's breaches and verdicts;
+/// - every other rule that the declarations make is kept, no finding of the declarations is told, and the record's local files name `contexts/billing/ordy.toml`, of the unit `billing`, with two grants and no rule.
+#[test]
+fn the_layered_monorepo_said_once_gives_the_first_layer_s_breaches() {
+    let (wrong, record, _) = ran_waiting(LAYERED, "case-layered", 1).unwrap();
+    let layer = block(LAYERED, "toml layer-1");
+    let first = DeTable::parse(&layer).unwrap();
+
+    assert_eq!(wrong, Vec::<String>::new());
+    let native = |id: &str| match id {
+        "context-map/billing-loads-no-orders" => "billing/levels".to_owned(),
+        other => other.to_owned(),
+    };
+    let expected: Breaches = judged(first.get_ref())
+        .unwrap()
+        .into_iter()
+        .map(|(rule, breaches)| (native(&rule), breaches))
+        .collect();
+    let breaches = found(&record);
+    for (id, stated) in &expected {
+        assert_eq!(breaches.get(id), Some(stated), "{id}");
+    }
+    let held: Verdicts = record
+        .rules
+        .items()
+        .iter()
+        .map(|rule| (rule.id.clone(), Some(rule.verdict)))
+        .collect();
+    let stated: Verdicts = tables(at(first.get_ref(), "judged").unwrap())
+        .unwrap()
+        .into_iter()
+        .map(|judgment| {
+            let rule = text(at(judgment, "rule").unwrap()).unwrap();
+            let said = text(at(judgment, "verdict").unwrap()).unwrap();
+            (native(rule), verdict(said))
+        })
+        .collect();
+    for (id, verdict) in &stated {
+        assert_eq!(held.get(id), Some(verdict), "{id}");
+    }
+    let others = held
+        .iter()
+        .filter(|(id, _)| !stated.contains_key(*id) && !id.starts_with("ordy/"));
+    assert!(
+        others
+            .clone()
+            .all(|(_, verdict)| *verdict == Some(Verdict::Kept)),
+        "{held:?}"
+    );
+    assert!(record.declarations.is_empty(), "{:?}", record.declarations);
+    let local: Vec<_> = record
+        .local_files
+        .iter()
+        .map(|local| {
+            (
+                local.file.as_str(),
+                local.units.clone(),
+                local.rules.len(),
+                local.grants,
+            )
+        })
+        .collect();
+    let units = vec!["billing".to_owned()];
+    assert_eq!(local, [("contexts/billing/ordy.toml", units, 0, 2)]);
 }

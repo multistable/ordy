@@ -126,15 +126,15 @@ fn a_reader_ignores_a_field_that_it_does_not_know_in_every_object() {
     assert_eq!(read, Ok(example()));
 }
 
-/// A reader refuses a version that it does not know before any other field, and reads version 0 in its plain spelling alone.
+/// A reader refuses a version that it does not know before any other field, and reads version 1 in its plain spelling alone.
 ///
-/// Scenario: the example record is read with `format_version` given as `1`, the text `"0"`, `-1`, `0.5`, `null` and `4294967296`, which is 0 once it is cut to 32 bits, and with none; then with `1` and no `producer`; then as it is, its version `0`; then with the version written into the line in each other spelling of the number 0: a fraction, `0.0`; an exponent in either case, `0e0` and `0E0`; a sign, `-0`; and `1e-400` and `-1e-330`, which the parser rounds to 0.
+/// Scenario: the example record is read with `format_version` given as `0`, the version before it, `2`, the text `"1"`, `-1`, `0.5`, `null` and `4294967297`, which is 1 once it is cut to 32 bits, and with none; then with `2` and no `producer`; then as it is, its version `1`; then with the version written into the line in each other spelling of the number 1: a fraction, `1.0`; an exponent in either case, `1e0` and `1E0`; `10e-1` and `0.1e1`; and `1.0000000000000000000001`, which the parser rounds to 1.
 ///
 /// Expected behavior:
-/// - each of the seven is refused as an unknown version, holding what the record gave: `1`, `"0"`, `-1`, `0.5`, `null`, `4294967296` and `nothing`;
-/// - the record of version `1` with no producer is refused for its version, and not for the field;
-/// - the record that writes `0` is read as the example;
-/// - each of the six spellings that is not plain is refused as an unknown version, holding the number as the parser reads it: `0.0`, `0.0`, `0.0`, `-0.0`, `0.0` and `-0.0`.
+/// - each of the eight is refused as an unknown version, holding what the record gave: `0`, `2`, `"1"`, `-1`, `0.5`, `null`, `4294967297` and `nothing`;
+/// - the record of version `2` with no producer is refused for its version, and not for the field;
+/// - the record that writes `1` is read as the example;
+/// - each of the six spellings that is not plain is refused as an unknown version, holding the number as the parser reads it, `1.0`.
 #[test]
 fn a_reader_refuses_a_version_that_it_does_not_know_before_any_other_field() {
     let given = |version: Option<Value>| {
@@ -147,33 +147,34 @@ fn a_reader_refuses_a_version_that_it_does_not_know_before_any_other_field() {
         })
     };
     let versions = [
-        (Some(json!(1)), "1"),
-        (Some(json!("0")), "\"0\""),
+        (Some(json!(0)), "0"),
+        (Some(json!(2)), "2"),
+        (Some(json!("1")), "\"1\""),
         (Some(json!(-1)), "-1"),
         (Some(json!(0.5)), "0.5"),
         (Some(Value::Null), "null"),
-        (Some(json!(4_294_967_296_u64)), "4294967296"),
+        (Some(json!(4_294_967_297_u64)), "4294967297"),
         (None, "nothing"),
     ];
     let unknown_and_bare = planted(|value| {
         let object = value.as_object_mut().unwrap();
-        object.insert("format_version".to_owned(), json!(1));
+        object.insert("format_version".to_owned(), json!(2));
         object.remove("producer");
     });
     let spelt = |spelling: &str| {
         EXAMPLE.replacen(
-            "\"format_version\":0",
+            "\"format_version\":1",
             &format!("\"format_version\":{spelling}"),
             1,
         )
     };
     let spellings = [
-        ("0.0", "0.0"),
-        ("0e0", "0.0"),
-        ("0E0", "0.0"),
-        ("-0", "-0.0"),
-        ("1e-400", "0.0"),
-        ("-1e-330", "-0.0"),
+        "1.0",
+        "1e0",
+        "1E0",
+        "10e-1",
+        "0.1e1",
+        "1.0000000000000000000001",
     ];
 
     for (version, shown) in versions {
@@ -186,14 +187,14 @@ fn a_reader_refuses_a_version_that_it_does_not_know_before_any_other_field() {
     }
     assert_eq!(
         Record::read(&unknown_and_bare),
-        Err(RecordError::UnknownVersion("1".to_owned()))
+        Err(RecordError::UnknownVersion("2".to_owned()))
     );
     assert_eq!(Record::read(EXAMPLE), Ok(example()));
-    for (spelling, shown) in spellings {
+    for spelling in spellings {
         let read = Record::read(&spelt(spelling));
         assert_eq!(
             read,
-            Err(RecordError::UnknownVersion(shown.to_owned())),
+            Err(RecordError::UnknownVersion("1.0".to_owned())),
             "{spelling}"
         );
     }
@@ -201,26 +202,26 @@ fn a_reader_refuses_a_version_that_it_does_not_know_before_any_other_field() {
 
 /// A record that nests 64 levels is read, and one that nests 65 is refused for its depth before its version is read.
 ///
-/// Scenario: the example record gains a field that it does not know, a list nested 63 levels deep, so that the line nests 64 levels with its own object; then one nested a level deeper; then the deeper one with `format_version` 1.
+/// Scenario: the example record gains a field that it does not know, a list nested 63 levels deep, so that the line nests 64 levels with its own object; then one nested a level deeper; then the deeper one with `format_version` 2.
 ///
 /// Expected behavior:
 /// - the record of 64 levels is read as the example;
-/// - the record of 65 levels is refused for its depth, and so is the one of 65 levels whose version is 1.
+/// - the record of 65 levels is refused for its depth, and so is the one of 65 levels whose version is 2.
 #[test]
 fn a_record_of_64_levels_is_read_and_one_of_65_is_refused_for_its_depth() {
     let nested = |levels: usize, version: u32| {
         let deep = format!("{}{}", "[".repeat(levels), "]".repeat(levels));
         EXAMPLE.replacen(
-            "{\"format_version\":0",
+            "{\"format_version\":1",
             &format!("{{\"format_version\":{version},\"planted\":{deep}"),
             1,
         )
     };
 
     let (at, past, past_and_later) = (
-        Record::read(&nested(63, 0)),
-        Record::read(&nested(64, 0)),
+        Record::read(&nested(63, 1)),
         Record::read(&nested(64, 1)),
+        Record::read(&nested(64, 2)),
     );
 
     assert_eq!(at, Ok(example()));

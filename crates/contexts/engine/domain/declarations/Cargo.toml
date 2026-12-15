@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 [package]
 name = "ordy-declarations"
-description = "What a root file declares: its keys, closed, and their reading into rules, with no file access."
+description = "What rule files declare: their keys, closed, and their reading into rules, with no file access."
 version = "0.0.5"
 edition.workspace = true
 rust-version.workspace = true

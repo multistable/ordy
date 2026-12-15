@@ -21,6 +21,7 @@ fn judged(finding: Finding) -> Judged {
             shallow: false,
         },
         configuration: None,
+        local_files: Vec::new(),
         refuses: true,
         totals: Totals {
             new: 1,

@@ -7,6 +7,7 @@ use graph::{Atoms, Certainty, FileId, Followed, Graph, Point, Role, Selector, Se
 use rules::{Declaration, Form, Place, Universe, universe_files};
 
 use crate::findings::Emptied;
+use crate::local::folder_of;
 use crate::resolve::{Found, Granted, Grants, Says};
 
 /// A constraint as a grant is weighed against it: its id, the files of its
@@ -15,6 +16,11 @@ use crate::resolve::{Found, Granted, Grants, Says};
 struct Constraint<R: Role> {
     /// The rule's id.
     id: String,
+    /// Where it is declared; none of a rule that the program declares.
+    place: Option<Place>,
+    /// The folder of the file that declares it, from the top: the top's,
+    /// empty, for the root and for a rule that the program declares.
+    folder: String,
     /// The files of its subject.
     subject: Set<R>,
     /// The files of its second set.
@@ -78,7 +84,7 @@ pub fn weighed<R: Role>(
         fix: None,
         alone: Emptied::Nothing,
     };
-    for ((_, entry, _), granted) in by_entry(grants) {
+    for ((_, _, entry, _), granted) in by_entry(grants) {
         let weighed: Vec<(&Granted, Option<Sides<R>>)> = granted
             .iter()
             .map(|grant| (*grant, sides(graph, grant, &judged, (&read, &every))))
@@ -98,7 +104,7 @@ pub fn weighed<R: Role>(
             };
             told.extend(taking.map(|(grant, _)| at(grant, unused(grant))));
         }
-        for (grant, by) in overridden(graph, &weighed, &constraints) {
+        for (grant, (by, place)) in overridden(graph, &weighed, &constraints) {
             told.push(at(
                 grant,
                 Says::Overridden {
@@ -106,6 +112,7 @@ pub fn weighed<R: Role>(
                     echoed: grant.echoed.clone(),
                     to: grant.to_echoed.clone(),
                     by,
+                    place,
                 },
             ));
         }
@@ -117,18 +124,38 @@ pub fn weighed<R: Role>(
     found
 }
 
-/// Returns `grants` by their entries: by the line of their table, the
-/// entry and its place among its key's, so that a template's entry is one
-/// across every `[[units]]` that applies it.
-fn by_entry(grants: &[Granted]) -> BTreeMap<(u32, &Grants, usize), Vec<&Granted>> {
-    let mut by_entry: BTreeMap<(u32, &Grants, usize), Vec<&Granted>> = BTreeMap::new();
+/// An entry by which grants are told: the file and the line of its
+/// table, the entry and its place among its key's.
+type EntryKey<'g> = (&'g str, u32, &'g Grants, usize);
+
+/// Returns `grants` by their entries: by the file and the line of their
+/// table, the entry and its place among its key's, so that a template's
+/// entry is one across every `[[units]]` that applies it.
+fn by_entry(grants: &[Granted]) -> BTreeMap<EntryKey<'_>, Vec<&Granted>> {
+    let mut by_entry: BTreeMap<EntryKey<'_>, Vec<&Granted>> = BTreeMap::new();
     for grant in grants {
-        by_entry
-            .entry((grant.place.line, &grant.entry, grant.slot))
-            .or_default()
-            .push(grant);
+        let key = (
+            grant.place.file.as_str(),
+            grant.place.line,
+            &grant.entry,
+            grant.slot,
+        );
+        by_entry.entry(key).or_default().push(grant);
     }
     by_entry
+}
+
+/// Returns whether a rule declared in the folder `folder` stands above a
+/// grant declared in `home`, or beside it: a constraint wins over a grant
+/// of the same file or of a file beneath its folder, and one beneath the
+/// grant's tightens its own subtree without overriding it (15.6 of
+/// `docs/spec/rules.md`).
+fn ancestral(folder: &str, home: &str) -> bool {
+    folder.is_empty()
+        || folder == home
+        || home
+            .strip_prefix(folder)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// Returns `told`, the findings of one entry, one for each unit; or, of a
@@ -180,8 +207,14 @@ fn constraint<'f, R: Role>(
         .iter()
         .map(|grant| Some((read(&grant.path, followed)?, read(&grant.to, followed)?)))
         .collect::<Option<_>>()?;
+    let file = declared
+        .place
+        .as_ref()
+        .map_or("", |place| place.file.as_str());
     Some(Constraint {
         id: rule.id.clone(),
+        place: declared.place.clone(),
+        folder: folder_of(file).to_owned(),
         subject: within(read(&subject.set, followed)?),
         to: within(read(to, followed)?),
         granted,
@@ -205,6 +238,9 @@ fn used<R: Role>(atoms: &Atoms<'_, R>, grant: &Granted, every: &Followed) -> boo
         .set(&named, strict, None)
         .is_ok_and(|set| set.files(atoms.graph()).next().is_some())
 }
+
+/// The rule that overrides a grant: its id, and where it is declared.
+type Overriding = (String, Option<Place>);
 
 /// The two sides of a grant on a graph: the files that may name, and the
 /// files that they may name.
@@ -233,15 +269,16 @@ fn sides<'f, R: Role>(
 
 /// Returns each grant of `weighed`, the grants of one entry, one for each
 /// unit, with its sides, that takes a pair out of its rule, with the id of
-/// the rule that overrides it, where each such grant takes only pairs that
-/// one rule of `constraints`, other than its own, forbids. None where one
+/// the rule that overrides it, the first by its id whatever the order of
+/// `constraints`, where each such grant takes only pairs that one rule of
+/// `constraints`, other than its own, forbids. None where one
 /// such grant is not so overridden, or none takes a pair (13.13 of
 /// `docs/spec/rules.md`).
 fn overridden<'g, R: Role>(
     graph: &Graph<'_, R>,
     weighed: &[(&'g Granted, Option<Sides<R>>)],
     constraints: &[Constraint<R>],
-) -> Vec<(&'g Granted, String)> {
+) -> Vec<(&'g Granted, Overriding)> {
     let mut by = Vec::new();
     for (grant, sides) in weighed {
         let Some((from, to)) = sides else {
@@ -256,8 +293,10 @@ fn overridden<'g, R: Role>(
         let meets = |set: &Set<R>, files: &[FileId<R>]| {
             files.iter().any(|file| set.holds_file(graph, *file))
         };
-        let covering = constraints.iter().find(|constraint| {
+        let home = folder_of(&grant.place.file);
+        let covering = constraints.iter().filter(|constraint| {
             constraint.id != grant.rule
+                && ancestral(&constraint.folder, home)
                 && holds(&constraint.subject, from)
                 && holds(&constraint.to, to)
                 && constraint
@@ -265,8 +304,8 @@ fn overridden<'g, R: Role>(
                     .iter()
                     .all(|(path, by)| !meets(by, from) || !meets(path, to))
         });
-        match covering {
-            Some(covering) => by.push((*grant, covering.id.clone())),
+        match covering.min_by(|one, other| one.id.cmp(&other.id)) {
+            Some(covering) => by.push((*grant, (covering.id.clone(), covering.place.clone()))),
             None => return Vec::new(),
         }
     }

@@ -133,7 +133,7 @@ fn an_oracle_s_own_refusal_of_a_rule_is_not_judged_and_no_failure() {
         r#"{"kind": "contract", "commit": "c1", "id": "gone", "type": "forbidden", "verdict": "invalid", "message": "Module 'app.gone' does not exist.", "breaches": []}"#,
         "\n",
     );
-    let record = r#"{"format_version":0,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"no-client","mode":"hold","verdict":"kept"},{"id":"gone","mode":"hold","verdict":"not_judged"}],"findings":[]}"#;
+    let record = r#"{"format_version":1,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"no-client","mode":"hold","verdict":"kept"},{"id":"gone","mode":"hold","verdict":"not_judged"}],"findings":[]}"#;
     let files = |oracle: String| {
         [
             ("oracle.jsonl", oracle),

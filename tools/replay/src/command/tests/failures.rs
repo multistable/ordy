@@ -5,7 +5,7 @@ use super::given::{KEPT, ORACLE, broken, ran, sides};
 
 /// A file that cannot be read, or is not of its format, is a failed comparer: one line on standard error, and exit `2`.
 ///
-/// Scenario: the members are three runs: the records' path names no file; the explanations' file holds a line that is not JSON; the records' file holds a record of version 1.
+/// Scenario: the members are three runs: the records' path names no file; the explanations' file holds a line that is not JSON; the records' file holds a record of version 2.
 ///
 /// Expected behavior:
 /// - each prints nothing on standard output, and on standard error the one line beside it, which names the file and, for a file read, the line;
@@ -30,9 +30,9 @@ fn a_file_that_cannot_be_read_or_is_not_of_its_format_is_a_failed_comparer() {
         (
             ran(
                 "verdicts oracle.jsonl records.jsonl",
-                &sides(&good.replace("\"format_version\":0", "\"format_version\":1")),
+                &sides(&good.replace("\"format_version\":1", "\"format_version\":2")),
             ),
-            "error: `records.jsonl`, line 2: The record states `format_version` 1, and this reader reads version 0. Read the record with a reader of its own version.",
+            "error: `records.jsonl`, line 2: The record states `format_version` 2, and this reader reads version 1. Read the record with a reader of its own version.",
         ),
     ];
 

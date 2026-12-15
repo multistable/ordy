@@ -176,7 +176,7 @@ fn a_declared_rule_is_rendered_with_its_place_and_the_exit_s_word_says_why() {
                 json!({ "count": 0, "total": 0, "truncated": false, "findings": none });
         }
         result["rules"]["rules"][1]["declared"] = json!({ "file": "ordy.toml", "line": 9 });
-        result["declarations"] = json!([{
+        result["declarations"] = json!({ "findings": [{
             "code": "ordy/no-missing-import",
             "says": "matches_nothing",
             "file": "ordy.toml",
@@ -184,7 +184,7 @@ fn a_declared_rule_is_rendered_with_its_place_and_the_exit_s_word_says_why() {
             "message": "The path `gone` names no file.",
             "fix": "Take it out.",
             "refuses": true,
-        }]);
+        }] });
         rendered_check(result)
     };
 

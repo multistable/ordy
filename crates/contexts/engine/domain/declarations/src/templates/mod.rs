@@ -13,7 +13,7 @@ mod read;
 mod tighter;
 
 pub use given::{Given, Instances, Judges, Sets};
-pub(crate) use given::{instances, record};
+pub(crate) use given::{given, instances, record};
 pub(crate) use parts::of_template;
 pub(crate) use read::applied;
 pub use read::{Inherited, Limits, Template};
