@@ -15,7 +15,9 @@
 //! of many members costs its members and not its pairs, but where two
 //! graphs of the base name one member file apart, where the paid breaches
 //! of every graph of the base are counted a pair at a time; `listed.rs`
-//! counts those of a forbid, each listed as the judgment finds it.
+//! counts those of a forbid by their identities and certainties, as the
+//! judgment of a check finds them, each chain found only where it is
+//! asked for.
 
 mod groups;
 mod listed;

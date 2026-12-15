@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use graph::{
-    Binding, Certainty, FileId, Followed, Graph, Kind, Point, Position, Role, Selector, Set, Signs,
-    Unbound, UnitId, View,
+    Atoms, Binding, Certainty, FileId, Followed, Graph, Kind, Point, Position, Role, Selector, Set,
+    Signs, Unbound, UnitId, View,
 };
 
 use super::Reading;
@@ -51,6 +51,10 @@ pub(crate) type Members<R> = (Subjected, Rc<[Held<R>]>);
 pub(crate) struct Asked<'bytes, R: Role> {
     /// The graph.
     graph: Graph<'bytes, R>,
+    /// The graph with what each glob and kind asked of it names,
+    /// kept: a pattern that the sets of many rules share, as a glob that
+    /// each of many units reads alike, is found once.
+    atoms: Atoms<'bytes, R>,
     /// Each universe asked, with its files; none for every file.
     universes: Vec<(Key, Option<Set<R>>)>,
     /// Where each set asked stands in `sets`.
@@ -91,6 +95,7 @@ impl<'bytes, R: Role> Asked<'bytes, R> {
     pub(crate) const fn new(graph: &Graph<'bytes, R>) -> Self {
         Self {
             graph: *graph,
+            atoms: Atoms::of(graph),
             universes: Vec::new(),
             keys: BTreeMap::new(),
             sets: Vec::new(),
@@ -205,16 +210,15 @@ impl<'bytes, R: Role> Asked<'bytes, R> {
         signs: Signs<'_>,
         binding: Option<Binding<'_, R>>,
     ) -> Result<Set<R>, Unbound> {
-        let graph = &self.graph;
         let set = match self
             .universes
             .get(universe)
             .and_then(|(_, files)| files.as_ref())
         {
-            Some(files) => selector.set_within(graph, signs, binding, files)?,
-            None => selector.set(graph, signs, binding)?,
+            Some(files) => self.atoms.set_within(selector, signs, binding, files)?,
+            None => self.atoms.set(selector, signs, binding)?,
         };
-        Ok(set.into_files(graph))
+        Ok(set.into_files(&self.graph))
     }
 
     /// Returns the members of `subject` within the universe numbered
@@ -240,9 +244,9 @@ impl<'bytes, R: Role> Asked<'bytes, R> {
         }
         let named = match subject.grain {
             Grain::Units if subject.set.names_units() => {
-                let set = subject
-                    .set
-                    .set(&self.graph, reading.signs(followed), None)?;
+                let set = self
+                    .atoms
+                    .set(&subject.set, reading.signs(followed), None)?;
                 Some(set.units(&self.graph).collect())
             }
             Grain::Units | Grain::Files => None,

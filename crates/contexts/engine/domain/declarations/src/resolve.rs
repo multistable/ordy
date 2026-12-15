@@ -229,8 +229,11 @@ fn settled(mut resolved: Resolved) -> Resolved {
         (&one.place, &one.template, &one.id).cmp(&(&other.place, &other.template, &other.id))
     });
     resolved.grants.sort_by(|one, other| {
-        let key = |grant: &Granted| (grant.place.line, grant.entry.clone(), grant.unit.clone());
-        key(one).cmp(&key(other))
+        let (key, other_key) = (
+            (one.place.line, &one.entry, &one.unit),
+            (other.place.line, &other.entry, &other.unit),
+        );
+        key.cmp(&other_key)
     });
     resolved
 }

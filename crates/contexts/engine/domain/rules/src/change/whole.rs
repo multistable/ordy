@@ -114,8 +114,8 @@ enum Of<'a> {
     /// An acyclic rule at the grain of units, or with a set to avoid,
     /// which holds its views.
     Mutual(Box<Mutual<'a>>),
-    /// A forbid.
-    Listed(Listed),
+    /// A forbid, which holds the head's judgment of it.
+    Listed(Listed<'a>),
 }
 
 /// A rule set judged on a head and on each graph of its base, its breaches

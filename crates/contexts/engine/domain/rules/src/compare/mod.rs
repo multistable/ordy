@@ -12,5 +12,5 @@ mod states;
 mod tests;
 
 pub(crate) use cause::Causes;
-pub(crate) use states::{Across, Certainties, certainties};
+pub(crate) use states::{Across, Certainties};
 pub use states::{Compared, State, Stated, compare};
