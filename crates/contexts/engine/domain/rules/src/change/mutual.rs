@@ -84,11 +84,12 @@ impl<'a> Mutual<'a> {
             one.place(&names);
             other.place(&names);
         }
-        let on_head = paired(&strict, &lenient);
-        let on_bases: Vec<Pairs> = on_bases
-            .iter()
-            .map(|(one, other)| paired(one, other))
-            .collect();
+        let on_head = paired(&mut head.asked, rule, (&mut strict, &mut lenient))?;
+        let on_bases: Vec<Pairs> = bases
+            .iter_mut()
+            .zip(&mut on_bases)
+            .map(|(base, (one, other))| paired(&mut base.asked, rule, (one, other)))
+            .collect::<Result<_, Unbound>>()?;
         let (base, paid) = against(&on_head, &on_bases, names.len());
         let mut judged = Self {
             standing: Standing {
@@ -151,27 +152,30 @@ impl<'a> Mutual<'a> {
     }
 
     /// Returns each pair of the head of `state`, in the order of their
-    /// fingerprints, as a handle of the rule at `at`.
-    fn handles(&self, at: usize, state: State) -> Vec<Handle> {
+    /// fingerprints, as a handle of the rule at `at`, a row of names at a
+    /// time as they are asked for.
+    fn handles(&self, at: usize, state: State) -> impl Iterator<Item = Handle> + use<> {
         let (certain, possible) = self.stood(state);
         let either = certain.with(&possible, |one, other| one | other);
-        let mut handles = Vec::new();
-        for first in 0..self.names.len() {
-            for second in either.ones(first).filter(|second| *second > first) {
-                let certainty = if certain.holds(first, second) {
-                    Certainty::Certain
-                } else {
-                    Certainty::Possible
-                };
-                handles.push(Handle {
-                    rule: at,
-                    breach: Which::Members(first, second),
-                    certainty,
-                    state,
-                });
-            }
-        }
-        handles
+        (0..self.names.len()).flat_map(move |first| {
+            let later = either.ones(first).filter(|second| *second > first);
+            let row: Vec<(usize, Certainty)> = later
+                .map(|second| {
+                    let surely = if certain.holds(first, second) {
+                        Certainty::Certain
+                    } else {
+                        Certainty::Possible
+                    };
+                    (second, surely)
+                })
+                .collect();
+            row.into_iter().map(move |(second, certainty)| Handle {
+                rule: at,
+                breach: Which::Members(first, second),
+                certainty,
+                state,
+            })
+        })
     }
 
     /// Returns the leads of `rule`, at `at` of its rule set, as those of a
@@ -186,7 +190,7 @@ impl<'a> Mutual<'a> {
         if self.standing.new.total() == 0 {
             return Vec::new();
         }
-        let handles = self.handles(at, State::New);
+        let handles: Vec<Handle> = self.handles(at, State::New).collect();
         let built = self.proved(&rule.id, &handles);
         let new: Vec<(&Breach<Head>, Handle)> = handles
             .iter()
@@ -198,9 +202,7 @@ impl<'a> Mutual<'a> {
 
     /// Returns the first `many` owed breaches, of the rule at `at`.
     pub(super) fn owed(&self, at: usize, many: usize) -> Vec<Handle> {
-        let mut owed = self.handles(at, State::Owed);
-        owed.truncate(many);
-        owed
+        self.handles(at, State::Owed).take(many).collect()
     }
 
     /// Returns the first `many` breaches of the base that the head pays, of

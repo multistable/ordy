@@ -21,7 +21,10 @@ pub(super) struct Side<'a, R: Role> {
     at: Vec<Option<usize>>,
     /// The view.
     view: View<'a, R>,
-    /// The set to avoid, where the rule has one.
+    /// The reading.
+    reading: Reading,
+    /// The set to avoid, once asked: where the rule has one and the side
+    /// has a pair without it.
     avoided: Option<Set<R>>,
 }
 
@@ -38,8 +41,8 @@ fn route<R: Role>(chain: &Witness<R>) -> Vec<Node<R>> {
 }
 
 impl<'a, R: Role> Side<'a, R> {
-    /// Returns what `rule` asks of `asked` on `reading`: its members, its
-    /// view and its set to avoid, no name placed yet.
+    /// Returns what `rule` asks of `asked` on `reading`: its members and
+    /// its view, no name placed yet, and its set to avoid not asked yet.
     ///
     /// # Errors
     ///
@@ -53,25 +56,20 @@ impl<'a, R: Role> Side<'a, R> {
         let universe = asked.universe(&rule.universe);
         let followed = &rule.followed;
         let (_, members) = asked.members(rule.form.subject(), universe, reading, followed)?;
-        let avoided = match &rule.form {
-            Form::Acyclic {
-                avoiding: Some(avoiding),
-                ..
-            } => {
-                if avoiding.names_a_member() {
-                    return Err(Unbound);
-                }
-                let at = asked.set(avoiding, universe, reading.flipped(), followed)?;
-                let set = asked.get(at).cloned();
-                Some(set.unwrap_or_else(|| Set::of_files([], [])))
-            }
-            Form::Acyclic { avoiding: None, .. } | Form::Forbid { .. } => None,
-        };
+        if let Form::Acyclic {
+            avoiding: Some(avoiding),
+            ..
+        } = &rule.form
+            && avoiding.names_a_member()
+        {
+            return Err(Unbound);
+        }
         Ok(Self {
             members,
             at: Vec::new(),
             view: asked.view(universe, reading.positive(), followed),
-            avoided,
+            reading,
+            avoided: None,
         })
     }
 
@@ -98,13 +96,21 @@ impl<'a, R: Role> Side<'a, R> {
         self.members.get(at)
     }
 
-    /// Returns, for each name, the names of the members that its member
-    /// reaches and that reach it on the side: from one closure of the view
-    /// with a column for each name, and, where the rule avoids a set, of
-    /// those, the members that each reaches by a walk back from it that
-    /// takes no step in the set, since a set to avoid adds no breach
-    /// (1.32).
-    pub(super) fn partners(&self) -> Rows {
+    /// Returns, for each name, the names of the members of `rule` that its
+    /// member reaches and that reach it on the side: from one closure of the
+    /// view with a column for each name, and, where the rule avoids a set,
+    /// of those, the members that each reaches by a walk back from it that
+    /// takes no step in the set, which is asked of `asked` only where the
+    /// closure finds a pair, since a set to avoid adds no breach (1.32).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unbound`] where the set to avoid names the member in hand.
+    pub(super) fn partners(
+        &mut self,
+        asked: &mut Asked<'a, R>,
+        rule: &Rule,
+    ) -> Result<Rows, Unbound> {
         let names = self.at.len();
         let columns: Vec<Set<R>> = (0..names)
             .map(|name| self.held(name).map_or_else(|| Set::of_files([], []), own))
@@ -126,10 +132,23 @@ impl<'a, R: Role> Side<'a, R> {
             }
         }
         let partners = reaches.mutual();
-        match &self.avoided {
-            Some(avoided) if !partners.is_empty() => self.avoiding(&partners, avoided),
-            Some(_) | None => partners,
+        let Form::Acyclic {
+            avoiding: Some(avoiding),
+            ..
+        } = &rule.form
+        else {
+            return Ok(partners);
+        };
+        if partners.is_empty() {
+            return Ok(partners);
         }
+        let universe = asked.universe(&rule.universe);
+        let at = asked.set(avoiding, universe, self.reading.flipped(), &rule.followed)?;
+        let avoided = asked.get(at).cloned();
+        let avoided = avoided.unwrap_or_else(|| Set::of_files([], []));
+        let found = self.avoiding(&partners, &avoided);
+        self.avoided = Some(avoided);
+        Ok(found)
     }
 
     /// Returns, of `partners`, the pairs of members that reach each other
@@ -208,21 +227,30 @@ pub(super) struct Pairs {
     pub(super) certain: Rows,
 }
 
-/// Returns the pairs of `strict` and `lenient`, the two readings of one
-/// graph: the lenient reading's only where the strict one finds a pair, as
-/// a rule set is judged.
-pub(super) fn paired<R: Role>(strict: &Side<'_, R>, lenient: &Side<'_, R>) -> Pairs {
-    let found = strict.partners();
+/// Returns the pairs of `rule` on `strict` and `lenient`, the two readings
+/// of the graph of `asked`: the lenient reading's only where the strict one
+/// finds a pair, as a rule set is judged.
+///
+/// # Errors
+///
+/// Returns [`Unbound`] where the rule's set to avoid names the member in
+/// hand.
+pub(super) fn paired<'a, R: Role>(
+    asked: &mut Asked<'a, R>,
+    rule: &Rule,
+    (strict, lenient): (&mut Side<'a, R>, &mut Side<'a, R>),
+) -> Result<Pairs, Unbound> {
+    let found = strict.partners(asked, rule)?;
     if found.is_empty() {
         let certain = Rows::new(found.names);
-        return Pairs {
+        return Ok(Pairs {
             any: found,
             certain,
-        };
+        });
     }
-    let certain = lenient.partners();
-    Pairs {
+    let certain = lenient.partners(asked, rule)?;
+    Ok(Pairs {
         any: found.with(&certain, |one, other| one | other),
         certain,
-    }
+    })
 }
