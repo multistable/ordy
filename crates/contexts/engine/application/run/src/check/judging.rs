@@ -2,6 +2,7 @@
 //! The rules judged on a head and on each graph of its base: each rule's verdict on the head and its counts, whether the check refuses the change, what of each declaration matches nothing, and the breaches that it names, each of the head's with its state and, where it is new, its cause (section 7 of `docs/spec/rules.md`: 7.11 and 7.12 for the files that a move pairs, 7.13 for several bases). No more than the named ones are built: every other is counted (4.1 of `docs/spec/check.md`).
 
 use std::collections::BTreeSet;
+use std::num::NonZeroU32;
 
 use graph::{Alignment, Base, Certainty, Graph, Head, Hop as Hopped, Signs, UnitId};
 use rules::{
@@ -160,23 +161,35 @@ const fn verdict(judged: Judged) -> Verdict {
     }
 }
 
-/// Returns where the author acts on `built`, whose chain on `head` is
-/// `chain`: at the import that it is named for; for a new breach named for
-/// none, at the first hop of its cause that keeps a line, or else its
-/// cause's first; and where it has no cause, at its chain's first (4.2 of
-/// `docs/spec/record.md`).
-fn span(head: &Graph<'_, Head>, built: &Built, chain: &[Hopped<Head>]) -> (String, Option<u32>) {
+/// Returns where the author acts on `built`, whose finding on `head` is
+/// `finding`: at the import that it is named for; for a new breach named
+/// for none, at the first hop of its cause that keeps a line, or else its
+/// cause's first; where it has no cause, at its chain's first; and where
+/// its chain has no hop, at the finding's own span, the member's file of
+/// the second set (4.2 of `docs/spec/record.md`, 1.5 of
+/// `docs/spec/rules.md`).
+fn span(
+    head: &Graph<'_, Head>,
+    built: &Built,
+    finding: &rules::Finding<'_, Head>,
+) -> (String, Option<u32>) {
     let lined = |each: &&Hopped<Head>| hop(head, each).line.is_some();
     let first = built
         .import
         .as_ref()
         .or_else(|| built.cause.iter().find(lined))
         .or_else(|| built.cause.first())
-        .or_else(|| chain.first());
-    first.map_or_else(Default::default, |first| {
-        let first = hop(head, first);
-        (first.file, first.line)
-    })
+        .or_else(|| finding.chain.first());
+    first.map_or_else(
+        || {
+            let file = head.path(finding.span.file).unwrap_or_default();
+            (file.to_owned(), finding.span.line.map(NonZeroU32::get))
+        },
+        |first| {
+            let first = hop(head, first);
+            (first.file, first.line)
+        },
+    )
 }
 
 /// Returns the finding of `built`, a breach of `rule` on `head` in
@@ -200,7 +213,7 @@ fn found(
         sure: sure(built.breach.certainty),
         new: state == State::New,
         message: message(rule, &built.breach.identity, state),
-        span: span(head, built, &finding.chain),
+        span: span(head, built, &finding),
         chain: finding.chain.iter().map(|each| hop(head, each)).collect(),
         cause,
         why: rule.why.clone(),

@@ -17,7 +17,9 @@ use ports_suite::tree::{Folder, Prepared};
 
 use crate::git::{commit, git, listed_by_git, states};
 use crate::home::{at_home, listed, these};
-use crate::room::{FOLLOWED, Locked, apart, asked, holding, of_one_file, room};
+use crate::room::{
+    FOLLOWED, Locked, apart, asked, holding, of_one_file, past_the_limit, room, spelled, wide,
+};
 
 /// Why a configuration whose way leaves the folder that holds it refuses.
 const LEAVES: &str =
@@ -254,6 +256,35 @@ fn a_configuration_that_the_system_will_not_place_refuses_the_repository_by_the_
     let no_permission = not_entered.expect_err("the test's user cannot enter the folder");
     assert_eq!(unplaced, refusal("config", &name_too_long.to_string()));
     assert_eq!(behind, refusal("config", &no_permission.to_string()));
+}
+
+/// A configuration whose way passes the system's limit as a whole refuses the repository by the file's name, in the system's words, and is never taken for none.
+///
+/// Scenario: a repository holds `main.py`. Its `config` is moved to the end of a chain of folders under a wide name, as many letters `é` as a name of the system holds, in the folder `far` of its own folder, each named with 250 letters, until the file's path through them passes what the system reads as one path; a link in its place leads to it through a short link in each folder of the chain. The system is asked what stands at the wide name and at the file by the way's whole path, and the repository is asked for.
+///
+/// Expected behavior:
+/// - the wide name stands, a folder, and the system says that the way's whole path is too long;
+/// - the repository is refused as unreadable: the refusal opens with the repository's own `config`, and gives those words.
+#[test]
+fn a_configuration_whose_way_passes_the_limit_as_a_whole_refuses_the_repository_by_the_file_s_name()
+{
+    let far = of_one_file("configuration-far");
+    let own = far.path().join(".git");
+    let named = own.join("far").join(wide());
+    std::fs::create_dir_all(&named).expect("the folders are made");
+    let reached = past_the_limit(&named, &own.join("config")).expect("the file is moved");
+    let way = reached
+        .strip_prefix(&own)
+        .expect("the file stands in its own folder");
+    symlink(way, own.join("config")).expect("the link is made");
+    let told = std::fs::metadata(own.join(spelled(way))).map(|_| ());
+
+    let refused = asked(far.path());
+
+    assert!(named.is_dir(), "{}", named.display());
+    let too_long = told.expect_err("the system reads no path that long");
+    assert_eq!(too_long.kind(), std::io::ErrorKind::InvalidFilename);
+    assert_eq!(refused, refusal("config", &too_long.to_string()));
 }
 
 /// A configuration inside the repository that cannot be read refuses the repository by the file's name, and gives no listing in silence.
