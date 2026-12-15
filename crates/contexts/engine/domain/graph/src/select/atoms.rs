@@ -31,7 +31,7 @@ pub(super) enum Atom {
 /// # Examples
 ///
 /// ```
-/// use graph::{Atoms, Builder, Certainty, Followed, Graph, Head, Kind, Point, Selector, Signs};
+/// use ordy_graph::{Atoms, Builder, Certainty, Followed, Graph, Head, Kind, Point, Selector, Signs};
 ///
 /// let mut builder = Builder::default();
 /// for path in ["shop/a/const.py", "shop/b/const.py", "shop/b/api.py"] {
