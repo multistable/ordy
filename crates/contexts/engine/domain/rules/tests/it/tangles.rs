@@ -101,6 +101,23 @@ fn renamed(drawn: &Drawn, moves: &model::rules::Moves) -> Result<Drawn, String> 
         .map_err(|malformed| format!("{malformed:?}"))
 }
 
+/// Returns `drawn` with a file of no edge at the new path of each file that
+/// `moves` takes from it, where it holds none: a graph of the base against
+/// which no move pairs, since it holds each move's new path, so that a
+/// moved file keeps its own path there, and one breach is under two pairs
+/// of the head's keys across two graphs (7.11 and 7.13 of
+/// `docs/spec/rules.md`).
+fn beside(drawn: &Drawn, moves: &model::rules::Moves) -> Result<Drawn, String> {
+    let mut files = drawn.files().to_vec();
+    for (from, path) in moves.each() {
+        if files.iter().any(|file| file == from) && !files.iter().any(|file| file == path) {
+            files.push(path.to_owned());
+        }
+    }
+    Drawn::new(files, drawn.edges().to_vec(), drawn.units().to_vec())
+        .map_err(|malformed| format!("{malformed:?}"))
+}
+
 /// How often a drawn acyclic rule avoids a set.
 #[derive(Clone, Copy)]
 enum Avoids {
@@ -174,7 +191,12 @@ fn holds_over(seeds: Range<u64>, avoids: Avoids) -> Outcome {
             (head, model::rules::Moves::default())
         };
         if bases.len() == 1 && moves.each().next().is_some() && random.one_in(2) {
-            bases.push(renamed(&base, &moves)?);
+            let second = match random.below(3) {
+                0 => renamed(&base, &moves)?,
+                1 => beside(&base, &moves)?,
+                _ => base.clone(),
+            };
+            bases.push(second);
         }
         let inner = random.one_in(2).then_some("in");
         let mut rules: Vec<Rule> = defaults().into_iter().map(|default| default.rule).collect();
@@ -222,7 +244,7 @@ fn holds_over(seeds: Range<u64>, avoids: Avoids) -> Outcome {
 
 /// Each pair of an acyclic rule at the grain of units, counted new, owed or paid by the sets of the members that each member reaches and is reached by, is the one that the whole comparison lists, and each built is the one that it builds, with its proof and its cause.
 ///
-/// Scenario: over the seeds 0 to 149, and in the test below over the next 150, a base of `tangled`, of twelve to thirty files with one or two rings and many more edges, whose files three to ten units hold, but one in six, and once in two a unit inside each, of every other of its files, so that members nest; once in three a second graph of the base, changed from the first; a head changed from the first, its files moved once in two; and, where it is moved and the base has no second graph, once in two a second graph that is the first with the moved files at their new paths, so that two graphs of the base name one pair of the head's by two identities. The rules are an acyclic rule, at the grain of units twice in three, over the units or files that hold a source file or some files, avoiding a few files, their reach or their dependents, once in three at the grain of units and always at the grain of files, and the two default rules.
+/// Scenario: over the seeds 0 to 149, and in the test below over the next 150, a base of `tangled`, of twelve to thirty files with one or two rings and many more edges, whose files three to ten units hold, but one in six, and once in two a unit inside each, of every other of its files, so that members nest; once in three a second graph of the base, changed from the first; a head changed from the first, its files moved once in two; and, where it is moved and the base has no second graph, once in two a second graph, each as likely: the first with the moved files at their new paths, so that two graphs of the base name one pair of the head's keys by two identities; the first with a file beside at each move's new path, so that two pairs of keys name one identity; or the first again, so that the two name each pair alike. The rules are an acyclic rule, at the grain of units twice in three, over the units or files that hold a source file or some files, avoiding a few files, their reach or their dependents, once in three at the grain of units and always at the grain of files, and the two default rules.
 ///
 /// Expected behavior:
 /// - each rule's standing, its owed breaches and the first two of them, its paid ones and the first of them, and the new ones that stand for the others are those of the whole comparison;

@@ -168,18 +168,16 @@ impl<'a> Mutual<'a> {
 
     /// Returns how many breaches of the base the head pays, each identity
     /// once, as certain where some graph of the base pays it as certain
-    /// (7.6, 7.13). Where each graph of the base names each member by its
-    /// key, or one graph is all, a pair of keys is one identity, and the
-    /// rows of every graph are joined a word at a time; otherwise two graphs
-    /// may name one pair of keys by two identities, as a file that one
-    /// moves and the other holds at its new path is, and each pair is named
-    /// by the graph that pays it.
+    /// (7.6, 7.13). Where, across every graph of the base, each key is named
+    /// by one name and each name stands at one key, a pair of keys is one
+    /// identity, and the rows of every graph are joined a word at a time;
+    /// otherwise two graphs may name one pair of keys by two identities, as
+    /// a file that one moves and the other holds at its new path is, or one
+    /// identity by two pairs of keys, as a file that one moves and the other
+    /// keeps where it holds a file at the move's new path too, and each pair
+    /// is named by the graph that pays it.
     fn paid_split(&self) -> Split {
-        let keyed = |paid: &Paid| {
-            let mut named = paid.named.iter().zip(&self.keys);
-            named.all(|(member, key)| member.as_ref().is_none_or(|member| member.name() == key))
-        };
-        if self.paid.len() > 1 && !self.paid.iter().all(keyed) {
+        if !one_to_one(&self.paid, self.keys.len()) {
             return paid_by_name(&self.paid, self.keys.len());
         }
         let names = self.keys.len();
@@ -406,6 +404,28 @@ fn paid(
         possible: possible.with(&head.any, |one, other| one & !other),
         named: named.collect(),
     }
+}
+
+/// Returns whether, across the graphs of the base whose pays are `paid`,
+/// over `keys` keys, each key is named by one name and each name stands at
+/// one key, so that a pair of keys is one identity on every graph.
+fn one_to_one(paid: &[Paid], keys: usize) -> bool {
+    let mut names: Vec<Option<&str>> = vec![None; keys];
+    let mut places: BTreeMap<&str, usize> = BTreeMap::new();
+    for on_base in paid {
+        let members = on_base.named.iter().enumerate();
+        for (key, member) in members.filter_map(|(key, member)| Some((key, member.as_ref()?))) {
+            let name = member.name();
+            let Some(held) = names.get_mut(key) else {
+                return false;
+            };
+            if held.is_some_and(|held| held != name) || *places.entry(name).or_insert(key) != key {
+                return false;
+            }
+            *held = Some(name);
+        }
+    }
+    true
 }
 
 /// Returns how many breaches the graphs of the base whose pays are `paid`,
