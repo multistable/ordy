@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""The tests of `ordy.recorder`: each runs a suite in a pytest of its own."""
+"""The tests of `ordy.recorder`: each runs a suite of its own, recorded."""
 
 import json
-import os
 from collections.abc import Callable
 from pathlib import Path
+from typing import Final
 
 import pytest
 
@@ -29,11 +29,13 @@ def table():
 """A module that reads a file beside it once, on the first call."""
 
 
+OPTIONS: Final = ("-p", "ordy.recorder", "--ordy-recording=out/recording.jsonl")
+"""The words that record a run, into a folder that does not exist."""
+
+
 def record(pytester: pytest.Pytester, *words: str) -> pytest.RunResult:
-    """Runs the suite under the recorder, with `words` after its own options."""
-    return pytester.runpytest_subprocess(
-        "-p", "ordy.recorder", "--ordy-recording=out/recording.jsonl", *words
-    )
+    """Runs the suite under the recorder in this process, with `words` after its own options."""
+    return pytester.runpytest_inprocess(*OPTIONS, *words)
 
 
 def read(folder: Path) -> tuple[dict[str, object], list[str], Uses]:
@@ -53,17 +55,17 @@ def test_a_run_writes_a_recording_of_its_commit(pytester: pytest.Pytester, commi
     """A run under the recorder writes a recording of the commit that is checked out.
 
     Scenario: a suite of one test module that opens a data file is committed,
-    and run with `--ordy-recording=` a file in a folder that does not exist.
+    and run in a process of its own, as a person runs one.
 
     Expected behavior:
     - the first line states version `0`, the commit's full id and a whole run;
     - it names the one test module, which opened the data file;
     - the run says how many test modules it recorded.
     """
-    body = "def test_one():\n    assert open('data.txt').read() == 'x'\n"
+    body = "def test_one():\n    open('data.txt').close()\n"
     made = commit(pytester.path, {"test_a.py": body, "data.txt": "x"})
 
-    run = record(pytester)
+    run = pytester.runpytest_subprocess(*OPTIONS)
     head, tests, uses = read(pytester.path)
 
     assert (head["format_version"], head["commit"], head["whole"]) == (0, made, True)
@@ -83,7 +85,7 @@ def test_two_runs_at_one_commit_write_the_same_bytes(
     Expected behavior:
     - the second recording holds the bytes of the first.
     """
-    body = "def test_one():\n    open('data.txt')\n"
+    body = "def test_one():\n    open('data.txt').close()\n"
     commit(pytester.path, {"test_a.py": body, "data.txt": "x", ".gitignore": "out\n"})
 
     record(pytester)
@@ -104,7 +106,7 @@ def test_without_its_option_the_recorder_does_nothing(pytester: pytest.Pytester)
     """
     pytester.makepyfile(test_a=PASSES)
 
-    run = pytester.runpytest_subprocess("-p", "ordy.recorder")
+    run = pytester.runpytest_inprocess("-p", "ordy.recorder")
 
     run.assert_outcomes(passed=1)
     run.stdout.no_fnmatch_line("*ordy*")
@@ -150,8 +152,8 @@ def test_the_option_as_two_words_is_refused(pytester: pytest.Pytester, commit: C
 
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(suite)
-        joined = pytester.runpytest_subprocess("-p", "ordy.recorder", f"--ordy-recording={target}")
-        parted = pytester.runpytest_subprocess(
+        joined = pytester.runpytest_inprocess("-p", "ordy.recorder", f"--ordy-recording={target}")
+        parted = pytester.runpytest_inprocess(
             "-p", "ordy.recorder", "--ordy-recording", str(target)
         )
 
@@ -172,6 +174,7 @@ def test_a_run_over_several_processes_is_refused(pytester: pytest.Pytester, comm
     """
     plugin = "def pytest_addoption(parser):\n    parser.addoption('--dist', default='no')\n"
     commit(pytester.path, {"test_a.py": PASSES, "spread.py": plugin})
+    pytester.syspathinsert()
 
     spread = record(pytester, "-p", "spread", "--dist", "load")
     alone = record(pytester, "-p", "spread", "--dist", "no")
@@ -186,7 +189,7 @@ def test_a_run_over_several_processes_is_refused(pytester: pytest.Pytester, comm
     ("files", "words"),
     [
         ({"test_b.py": "import missing\n"}, ()),
-        ({"test_b.py": "def test_b():\n    raise KeyboardInterrupt\n"}, ()),
+        ({"test_b.py": "import pytest\ndef test_b():\n    pytest.exit('enough')\n"}, ()),
         ({"test_b.py": "def test_b():\n    assert False\n"}, ("-x",)),
     ],
     ids=["a file that fails as it is collected", "an interrupt", "a stop at the first failure"],
@@ -228,7 +231,7 @@ def test_a_module_that_did_not_run_whole_is_left_out(
     - the first three are named, and their files have a line;
     - the last three are not, and their files have none.
     """
-    opens = "import pytest\nopen(__file__.replace('.py', '.json'))\n"
+    opens = "import pytest\nopen(__file__.replace('.py', '.json')).close()\n"
     skip = "@pytest.mark.skip\ndef test_skip():\n    pass\n"
     bodies = {
         "passes": PASSES,
@@ -266,7 +269,7 @@ def test_what_a_file_keeps_is_credited_to_the_file(
     """
     conftest = (
         "import pytest\n@pytest.fixture(scope='session', autouse=True)\n"
-        "def kept():\n    return open('kept.txt').read()\n"
+        "def kept():\n    open('kept.txt').close()\n"
     )
     commit(
         pytester.path,
@@ -299,12 +302,14 @@ def test_what_no_test_did_is_credited_to_the_run(pytester: pytest.Pytester, comm
     - the second by the conftest and the run;
     - the third by the run alone, whose test no module of tests holds.
     """
-    conftest = "open('load.txt')\ndef pytest_sessionstart():\n    open('hook.txt')\n"
+    conftest = (
+        "open('load.txt').close()\ndef pytest_sessionstart():\n    open('hook.txt').close()\n"
+    )
     commit(
         pytester.path,
         {
             "conftest.py": conftest,
-            "shop.py": '"""\n>>> _ = open("doc.txt")\n"""\n',
+            "shop.py": '"""\n>>> open("doc.txt").close()\n"""\n',
             "test_a.py": PASSES,
             **dict.fromkeys(("load.txt", "hook.txt", "doc.txt"), ""),
         },
@@ -333,8 +338,8 @@ def test_a_fixture_that_a_plugin_keeps_is_credited_to_the_run(
     """
     plugin = (
         "import pytest\n"
-        "@pytest.fixture(scope='session')\ndef wide():\n    open('wide.txt')\n"
-        "@pytest.fixture\ndef narrow():\n    open('narrow.txt')\n"
+        "@pytest.fixture(scope='session')\ndef wide():\n    open('wide.txt').close()\n"
+        "@pytest.fixture\ndef narrow():\n    open('narrow.txt').close()\n"
     )
     outside = pytester.mkdir("outside")
     (outside / "outer.py").write_text(plugin, encoding="utf-8")
@@ -347,7 +352,7 @@ def test_a_fixture_that_a_plugin_keeps_is_credited_to_the_run(
             "narrow.txt": "",
         },
     )
-    monkeypatch.setenv("PYTHONPATH", f"{outside}{os.pathsep}{os.environ.get('PYTHONPATH', '')}")
+    pytester.syspathinsert(outside)
     monkeypatch.chdir(inside)
 
     record(pytester, "-p", "outer").assert_outcomes(passed=1)

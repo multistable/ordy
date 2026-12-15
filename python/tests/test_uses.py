@@ -3,6 +3,7 @@
 
 import gc
 import importlib.util
+import inspect
 import os
 import sqlite3
 import subprocess
@@ -13,7 +14,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
-from types import ModuleType
+from types import FunctionType, ModuleType
 
 import pytest
 
@@ -178,6 +179,38 @@ def test_a_module_loaded_before_is_credited_to_the_run(
         pass
 
     assert by_path(uses) == {"early_.py": {"loaded": {RUN}}}
+
+
+def test_what_hypothesis_reads_of_a_loaded_module_is_no_use(tmp_path: Path) -> None:
+    """A module whose text Hypothesis reads, for the constants in it, is not opened by that.
+
+    Scenario: with no test in hand, a function that bears the name of
+    Hypothesis' module asks `inspect` for the file of a loaded module, reads
+    it, and reads a data file; then the same function of another library does.
+
+    Expected behavior:
+    - by the first, the run opened the data file, and the module has no use;
+    - by the second, the run opened the module too.
+    """
+
+    def read(module: ModuleType, data: Path) -> None:
+        Path(str(inspect.getsourcefile(module))).read_bytes()
+        data.read_bytes()
+
+    (tmp_path / "shop_.py").touch()
+    (tmp_path / "data.json").touch()
+    shop = load(tmp_path / "shop_.py")
+    names = {"Path": Path, "inspect": inspect, "str": str}
+    mine = FunctionType(read.__code__, names | {"__name__": "hypothesis.internal.constants_ast"})
+    other = FunctionType(read.__code__, names | {"__name__": "library"})
+
+    with heard(tmp_path, test=None) as uses:
+        mine(shop, tmp_path / "data.json")
+        before = by_path(uses)
+        other(shop, tmp_path / "data.json")
+
+    assert before == {"data.json": {"opened": {RUN}}}
+    assert by_path(uses)["shop_.py"] == {"checked": {RUN}, "opened": {RUN}}
 
 
 def test_a_data_file_that_a_loader_reads_is_opened(tmp_path: Path) -> None:
@@ -376,8 +409,10 @@ def test_a_fault_is_kept_and_does_not_reach_the_code_that_is_heard(
     (tmp_path / "a").write_text("x", encoding="utf-8")
     uses = Uses(str(tmp_path.resolve()))
     uses.start()
-    read, there = (tmp_path / "a").read_text(encoding="utf-8"), (tmp_path / "a").exists()
-    uses.stop()
+    try:
+        read, there = (tmp_path / "a").read_text(encoding="utf-8"), (tmp_path / "a").exists()
+    finally:
+        uses.stop()
 
     assert (read, there) == ("x", True)
     assert uses.fault == "RuntimeError('broken')"

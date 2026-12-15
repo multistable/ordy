@@ -48,7 +48,18 @@ STARTS: Final = frozenset(
 """The audit events of a program, or of an interpreter, that starts and that nothing here hears."""
 
 PLUMBING: Final = frozenset(
-    {"codecs", "genericpath", "glob", "io", "ntpath", "os", "pathlib", "posixpath", "tokenize"}
+    {
+        "codecs",
+        "genericpath",
+        "glob",
+        "inspect",
+        "io",
+        "ntpath",
+        "os",
+        "pathlib",
+        "posixpath",
+        "tokenize",
+    }
 )
 """The standard library's modules that reach a file for whoever called them."""
 
@@ -73,8 +84,16 @@ EXISTENCE: Final = frozenset(
 RESOLVERS: Final = frozenset({"_joinrealpath", "realpath", "resolve"})
 """The functions of `PLUMBING` that follow a path's links: the path is named, and not used yet."""
 
-IMPORTERS: Final = ("_frozen_importlib", "importlib._bootstrap", "_pytest.assertion.rewrite")
-"""The modules that find a module and read its text: that its code then runs is what is told."""
+IMPORTERS: Final = (
+    "_frozen_importlib",
+    "_pytest.assertion.rewrite",
+    "hypothesis.internal.constants_ast",
+    "importlib._bootstrap",
+)
+"""The modules that read a module's text because it is loaded: that its code runs is what is told.
+
+Hypothesis' reads the constants of each module that is loaded, to draw its examples from.
+"""
 
 INSTALLED: Final = ("importlib.metadata", "importlib_metadata", "pkg_resources")
 """The modules that look in the folders of Python's path for what is installed there."""

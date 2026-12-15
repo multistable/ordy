@@ -48,6 +48,7 @@ ordy impact --recording recording.jsonl
 - A use that Python tells nobody of: a file that a compiled extension opens by itself. Where nobody else was seen to open the file, a change of it runs everything; where somebody was, the test that used the extension is missing from what the recording credits.
 - What an installed library keeps from one test to the next: a file that it read for one test, and hands to a second without asking for the file's time, is credited to the first, and to the files whose code was running then.
 - A use that the recorded run did not make, as a test that another system, another version of Python or another setting would run otherwise: record where the tests run.
+- What Hypothesis draws. It reads the constants of every module of the repository that is loaded, to draw examples from, and that is no test's use: a change of a module may move the examples of a test that reaches nothing of it, and does not owe it.
 - Network, environment variables, the clock and any other thing that is no path.
 - A run over several processes (1.4), and a run on Windows, which no test holds.
 - The text of what the run says at its end.
