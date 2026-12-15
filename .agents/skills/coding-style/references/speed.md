@@ -18,8 +18,6 @@ Exemplar: `DiskCaches`, in [`handle.rs`](../../../../crates/contexts/engine/infr
 
 Held by nothing yet, for the work left undone. A fast path is held equal to the plain way where its crate's hub says, as the frozen graph is by `crates/contexts/engine/domain/graph/tests/it/model.rs`.
 
-Sources: [how uv got so fast](https://nesbitt.io/2025/12/26/how-uv-got-so-fast), and [Talk Python To Me, episode 453](https://talkpython.fm/453), on uv: a port of pip line by line into Rust would not be nearly as fast, since the speed comes from caching, data structures and the design.
-
 ## Measure, then profile, then change one thing
 
 **Measure first, find where the time goes with a profiler, then change one thing and measure again,** so that the time is spent where it was found to go, never where it was guessed to go.
@@ -27,7 +25,7 @@ Sources: [how uv got so fast](https://nesbitt.io/2025/12/26/how-uv-got-so-fast),
 In Rust:
 
 - Measure a build with `--release`, on inputs named by their path and revision, after one warm run, and keep the median of several runs.
-- A sampling profiler, such as perf or samply, shows where the time goes; Cachegrind counts the instructions of each function; DHAT finds the places that allocate most.
+- A sampling profiler shows where the time goes, a profiler that counts instructions shows what each function costs, and a profiler of the heap finds the places that allocate most.
 - On a machine that other work loads, compare the CPU time that the program used over all its threads, or its count of instructions, and never the wall time alone, which moves with the load.
 - Change one thing at a time: two changes measured together say nothing of either.
 
@@ -35,22 +33,18 @@ Exemplar: the parser's benchmark, [`benches/parse/`](../../../../crates/contexts
 
 Held by nothing yet.
 
-Sources: the [Rust Performance Book](https://nnethercote.github.io/perf-book/print.html), its chapters on benchmarking and profiling; [Microsoft's Rust guidelines on performance](https://microsoft.github.io/rust-guidelines/guidelines/performance/index.html), on the hot path.
-
 ## One pool of worker threads
 
 **Work on many items runs on one pool of worker threads, made once, never on a thread for each item, and an item that needs a deep stack gets it as the pool's stack size,** since a thread's start and its stack are paid again for every item that starts one.
 
 In Rust:
 
-- Start the workers once, as many as `Threads` allows and never more than there are items, each given its stack by `std::thread::Builder::stack_size`; each worker takes the next item from one shared counter until none is left. With rayon, `ThreadPoolBuilder` sets `num_threads` and `stack_size` once, for every worker of the pool.
+- Start the workers once, as many as `Threads` allows and never more than there are items, each given its stack by `std::thread::Builder::stack_size`; each worker takes the next item from one shared counter until none is left. A pool that a library gives is built once in the same way, with its number of workers and its stack size set.
 - Size the stack for the deepest item that the next rule's bound admits. Never start a thread to give one item a stack of its own.
 
 Exemplar: `on_threads`, in [`facts.rs`](../../../../crates/contexts/engine/application/run/src/build/facts.rs), starts its readers once for a build, each with the stack that it is given, and each reader takes the next file from one counter.
 
 Held by nothing yet.
-
-Source: rayon's [`ThreadPoolBuilder`](https://docs.rs/rayon/*/rayon/struct.ThreadPoolBuilder.html).
 
 ## Bound depth as input is read
 
@@ -66,15 +60,13 @@ Exemplar: [`depth.rs`](../../../../crates/contexts/engine/infrastructure/parse-r
 
 Held by `a_statement_at_the_bound_is_read_and_one_block_more_is_a_cap_at_its_line` and the other tests of [`limits.rs`](../../../../crates/contexts/engine/infrastructure/parse-ruff/tests/it/bounds/limits.rs), for the extractor; nothing yet elsewhere.
 
-Source: [the benchmarks of Ruff's change that bounds its parser's recursion](https://codspeed.io/astral-sh/ruff/branches/parse-recursion-limit).
-
 ## A fast hasher for the program's own keys
 
 **A map keyed by the program's own values hashes with a fast hasher, named by one type alias, and a map whose keys an outsider picks keeps the standard one,** since the standard hasher pays on every lookup for a defence that only an outsider's keys need.
 
 In Rust:
 
-- The standard `HashMap` hashes with SipHash 1-3, which resists keys chosen to collide and is slow on short keys such as numbers. FxHash, which rustc uses, and foldhash are fast, and claim no such resistance.
+- The standard `HashMap` hashes with a hasher that resists keys chosen to collide, and is slow on short keys such as numbers. A fast non-cryptographic hasher claims no such resistance.
 - The program's own keys are those that it made: the ids that it numbered, the numbers of interned names. Text read from a file is its author's, and so is a key built of it.
 - One type alias in the crate names the map with its hasher, so that the choice is made in one place and a plain `HashMap` stands out.
 - Such a map is looked up and never iterated, as the rule that no answer depends on order asks, in the root [`AGENTS.md`](../../../../AGENTS.md). Where an order is needed, a `BTreeMap` or a sorted `Vec` gives it.
@@ -84,8 +76,6 @@ Exemplar: `Interner`, in [`intern.rs`](../../../../crates/contexts/engine/domain
 
 Held by `iter_over_hash_type`, for a map that is iterated; nothing yet for the hasher.
 
-Sources: the Rust Performance Book's [chapter on hashing](https://nnethercote.github.io/perf-book/hashing.html); [FxHash, the hash function of rustc](https://nnethercote.github.io/2021/12/08/a-brutally-effective-hash-function-in-rust.html); [foldhash](https://docs.rs/crate/foldhash/latest).
-
 ## Walk a tree in parallel, and look again only at what changed
 
 **A tree is walked on several threads, each with a state of its own that is merged once all are done, and only what can have changed is looked at again,** so that a walk costs only what is new, on threads that never wait on one another.
@@ -93,14 +83,11 @@ Sources: the Rust Performance Book's [chapter on hashing](https://nnethercote.gi
 In Rust:
 
 - Each worker gathers what it finds in a state of its own, such as a `Vec`, and the states are joined once the workers end, into one stated order, such as a `BTreeMap` by path. A lock or a channel that every worker shares makes them wait on one another at each item.
-- The parallel walk of the crate `ignore` gives each thread a visitor of its own, which needs no lock.
-- A stamp that a kept memory or git's index already holds for a file or a folder proves it unchanged: take what was kept, and ask the disk again for the rest alone.
+- A stamp that a kept memory or a repository's index already holds for a file or a folder proves it unchanged: take what was kept, and ask the disk again for the rest alone.
 
 Exemplars: `on_threads`, in [`facts.rs`](../../../../crates/contexts/engine/application/run/src/build/facts.rs), keeps what each reader gives by its path, whichever thread read it; `GitTree`, in [`handle.rs`](../../../../crates/contexts/engine/infrastructure/tree-git/src/tree/handle.rs), takes each folder whose stamp is unchanged from the memory that an earlier run kept.
 
 Held by nothing yet, for the speed. That a tree given the memory of its folders lists what one given none lists is held by the tests of [`tests/it/memory/`](../../../../crates/contexts/engine/infrastructure/tree-git/tests/it/memory/mod.rs), of `ordy-tree-git`.
-
-Source: the crate `ignore`'s [`WalkParallel`](https://docs.rs/ignore/0.4.20/ignore/struct.WalkParallel.html).
 
 ## Allocate less in hot loops
 
@@ -112,13 +99,11 @@ In Rust:
 - Give a collection its capacity where its length is known, with `Vec::with_capacity`.
 - Keep each name once, under a number, and pass the number.
 - Keep the nodes of a structure in one `Vec`, an arena, and refer to each by its index, never by a `Box` or an `Rc` of its own.
-- Borrow where no copy is needed: a `&str`, or a `Cow` that copies only when it must change. DHAT finds a `clone` or a `format!` that a hot loop pays for.
+- Borrow where no copy is needed: a `&str`, or a `Cow` that copies only when it must change. A profiler of the heap finds a `clone` or a `format!` that a hot loop pays for.
 
 Exemplars: `Interner`, in [`intern.rs`](../../../../crates/contexts/engine/domain/graph/src/build/intern.rs), keeps each text once, under a number; `blanked`, in [`extract.rs`](../../../../crates/contexts/engine/infrastructure/parse-ruff/src/extract.rs), borrows a file's text where it leaves nothing out.
 
 Held by nothing yet.
-
-Sources: the Rust Performance Book's [chapter on heap allocations](https://nnethercote.github.io/perf-book/heap-allocations.html); [Microsoft's Rust guidelines on performance](https://microsoft.github.io/rust-guidelines/guidelines/performance/index.html), on reusing allocations.
 
 ## A change for speed states its cost
 
@@ -127,8 +112,6 @@ Sources: the Rust Performance Book's [chapter on heap allocations](https://nneth
 In the pull request:
 
 - A section `## Speed` of its description, beside those of [the template](../../../../.github/pull_request_template.md), states the command, the build, the inputs by name and revision, the measure and how many runs gave it, and the machine's load; then, for each input, the cost expected and the costs measured before and after.
-- The benchmark is a program of the tree that anyone can run. The parser's is [`benches/parse/`](../../../../crates/contexts/engine/infrastructure/parse-ruff/benches/parse/main.rs), which `cargo bench -p ordy-parse-ruff --bench parse` runs, and the workflow [`bench.yml`](../../../../.github/workflows/bench.yml) runs it on one of GitHub's hosted runners, when it is started by hand.
+- The benchmark is a program of the tree that anyone can run. The parser's is [`benches/parse/`](../../../../crates/contexts/engine/infrastructure/parse-ruff/benches/parse/main.rs), which `cargo bench -p ordy-parse-ruff --bench parse` runs, and the workflow [`bench.yml`](../../../../.github/workflows/bench.yml) runs it in CI, when it is started by hand.
 
 Held by nothing yet.
-
-Sources: the [Rust Performance Book](https://nnethercote.github.io/perf-book/print.html), its chapter on benchmarking: inputs that stand for real use, and measures that vary less than wall time; [Ruff's benchmarks on CodSpeed](https://codspeed.io/astral-sh/ruff/branches/parse-recursion-limit), which measure each change to Ruff.
