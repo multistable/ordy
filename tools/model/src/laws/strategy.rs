@@ -23,6 +23,7 @@ mod moving;
 mod outside;
 mod sets;
 mod spelled;
+mod templated;
 mod universes;
 
 pub use change::change;

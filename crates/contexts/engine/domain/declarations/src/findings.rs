@@ -70,6 +70,19 @@ pub enum Of {
     Rule,
 }
 
+/// What taking out each text of a key that names nothing would leave
+/// empty, so that a fix says what to take out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Emptied {
+    /// Nothing: another text of its level, or of its key, names something.
+    Nothing,
+    /// Its level of `layers` or `levels`: no text of that level names
+    /// anything, while one of another level does.
+    Level,
+    /// Its key: no text of the key names anything.
+    Key,
+}
+
 /// A finding of the declarations about units: what it is about, what it
 /// says, where it is declared, and the words that its declaration gives it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -86,10 +99,9 @@ pub struct Found {
     pub why: Option<String>,
     /// What to do, where the declaration says it.
     pub fix: Option<String>,
-    /// Of a text that names nothing, whether taking out each text of its
-    /// key that names nothing would leave the key empty; of a layer or a
-    /// level's name, its level.
-    pub alone: bool,
+    /// Of a text that names nothing, what taking out each text that names
+    /// nothing would leave empty.
+    pub alone: Emptied,
 }
 
 impl Found {
@@ -102,13 +114,13 @@ impl Found {
             says,
             why: None,
             fix: None,
-            alone: false,
+            alone: Emptied::Nothing,
         }
     }
 
     /// Returns the finding of `units` that its key `of` names nothing at
-    /// `pattern`, `alone` where every text of the key does.
-    pub(crate) fn nothing(units: &Units, (of, alone): (Of, bool), pattern: String) -> Self {
+    /// `pattern`, which taking out leaves `alone` empty.
+    pub(crate) fn nothing(units: &Units, (of, alone): (Of, Emptied), pattern: String) -> Self {
         Self {
             alone,
             ..Self::of(units, Says::MatchesNothing(of, pattern))

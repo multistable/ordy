@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A check's answer and its refusals, in the engine's own words (`docs/spec/check.md`).
 
-use declarations::Of;
+use declarations::{Emptied, Of};
 use rules::{Mode, Place, Split, Unmatched};
 
 use crate::profile::Profile;
@@ -158,9 +158,10 @@ pub struct Misdeclared {
 pub enum Wrong {
     /// A pattern of a rule, or the rule, matches nothing.
     Unmatched(Unmatched),
-    /// A text of a `[[units]]`'s key `of` that names nothing: whether every
-    /// text of its key does, and the pattern, in its canonical form.
-    NoUnit(Of, bool, String),
+    /// A text of a `[[units]]`'s key `of` that names nothing: what taking
+    /// out each such text leaves empty, and the pattern, in its canonical
+    /// form.
+    NoUnit(Of, Emptied, String),
     /// A child of an exhaustive unit that no layer declares, by its path
     /// from the top, or a unit of an exhaustive match on no level, as
     /// `unit:` and its name; with the words of the declaration's

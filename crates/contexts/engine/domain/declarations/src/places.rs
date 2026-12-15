@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Position, Selector, Sign};
 
+use crate::findings::Emptied;
 use crate::resolve::{Found, Of, Unit};
 use crate::templates::Inherited;
-use crate::units::{PublishedTo, Units};
+use crate::units::{Level, PublishedTo, Units};
 
 /// Returns each path that may be a unit, a folder or a module, with the
 /// places of the files that it holds: those under the folder, and the
@@ -73,7 +74,7 @@ pub(crate) fn matched(
             nothing.push(Selector::written_path(glob));
         }
     }
-    let alone = nothing.len() == units.matched.len();
+    let alone = emptied(nothing.len(), units.matched.len());
     found.extend(
         nothing
             .into_iter()
@@ -255,7 +256,7 @@ impl Unmatched<'_> {
             };
             let mut key = |of, texts: Vec<&String>, others: bool| {
                 let nothing: Vec<&&String> = texts.iter().filter(|text| !names(text)).collect();
-                let alone = !others && nothing.len() == texts.len();
+                let alone = emptied(nothing.len(), texts.len() + usize::from(others));
                 for text in nothing {
                     found.push(Found::nothing(units, (of, alone), echo(text)));
                 }
@@ -274,16 +275,9 @@ impl Unmatched<'_> {
                 key(Of::To, entry.to.iter().collect(), false);
             }
             if !layered {
-                for level in &units.layers {
-                    let lacking = level
-                        .members
-                        .iter()
-                        .filter(|layer| !self.held.contains(layer));
-                    let lacking: Vec<&String> = lacking.collect();
-                    let alone = lacking.len() == level.members.len();
-                    for layer in lacking {
-                        found.push(Found::nothing(units, (Of::Layer, alone), echo(layer)));
-                    }
+                let held = |layer: &String| self.held.contains(layer);
+                for (layer, alone) in lacking(&units.layers, held) {
+                    found.push(Found::nothing(units, (Of::Layer, alone), echo(layer)));
                 }
             }
             let except: Vec<&String> = if excepted {
@@ -295,25 +289,60 @@ impl Unmatched<'_> {
                 .iter()
                 .filter(|text| !self.children.contains(text.trim_matches('/')))
                 .collect();
-            let alone = childless.len() == except.len();
+            let alone = emptied(childless.len(), except.len());
             for text in childless {
                 found.push(Found::nothing(units, (Of::Except, alone), echo(text)));
             }
         }
-        for level in &units.levels {
-            let unnamed = level
-                .members
-                .iter()
-                .filter(|member| !self.names.contains(*member));
-            let unnamed: Vec<&String> = unnamed.collect();
-            let alone = unnamed.len() == level.members.len();
-            for member in unnamed {
-                let unit = Selector::written_unit(member);
-                found.push(Found::nothing(units, (Of::Level, alone), unit));
-            }
+        let named = |member: &String| self.names.contains(member);
+        for (member, alone) in lacking(&units.levels, named) {
+            let unit = Selector::written_unit(member);
+            found.push(Found::nothing(units, (Of::Level, alone), unit));
         }
         found
     }
+}
+
+/// Returns what taking out the `lacking` texts of a key of `held` texts,
+/// those that name nothing, leaves empty: the key where they are all of
+/// them, and nothing else.
+pub(crate) const fn emptied(lacking: usize, held: usize) -> Emptied {
+    if lacking == held {
+        Emptied::Key
+    } else {
+        Emptied::Nothing
+    }
+}
+
+/// Returns each member of `levels` that `names` says names nothing, with
+/// what taking out every such member leaves empty: `layers` or `levels`
+/// where none names anything; else its level where none of its level does
+/// (13.9 of `docs/spec/rules.md`).
+pub(crate) fn lacking(
+    levels: &[Level],
+    names: impl Fn(&String) -> bool,
+) -> Vec<(&String, Emptied)> {
+    let every = levels
+        .iter()
+        .flat_map(|level| &level.members)
+        .all(|member| !names(member));
+    let mut found = Vec::new();
+    for level in levels {
+        let lacking: Vec<&String> = level
+            .members
+            .iter()
+            .filter(|member| !names(member))
+            .collect();
+        let alone = if every {
+            Emptied::Key
+        } else if lacking.len() == level.members.len() {
+            Emptied::Level
+        } else {
+            Emptied::Nothing
+        };
+        found.extend(lacking.into_iter().map(|member| (member, alone)));
+    }
+    found
 }
 
 /// A part of a match's path that stands in for a part with a `*` while a

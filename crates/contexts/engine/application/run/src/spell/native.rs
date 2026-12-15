@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The spelling of a check in the native reading: the engine's judgement of a change, as a record (section 4 of `docs/spec/check.md`, `docs/spec/record.md`).
 
-use declarations::Of;
+use declarations::{Emptied, Of};
 use formats::{
     Base, BaseFrom, Configuration, Counts, DeclarationFinding, Lines, MATCHES_NOTHING, Mode,
     NOT_EXHAUSTIVE, OVERRIDDEN, PROGRAM, Place, Record, RuleRecord, SAME_NAME, Shown, Span, State,
@@ -136,29 +136,35 @@ fn finding(finding: &Finding) -> formats::Finding {
 
 /// Returns the words of a text of the key `of` of the `[[units]]` of `code`
 /// that names nothing, `pattern`: its fix spelled as that key takes its
-/// texts, so that writing what it says is read; and, where every text of
-/// the key names nothing, `alone`, to take out the key, or the table or the
-/// entry that must hold it, since taking the texts out would leave it
-/// empty.
-fn naming_nothing(code: &str, (of, alone): (Of, bool), pattern: &str) -> Told {
-    let fix = match (of, alone) {
+/// texts, so that writing what it says is read; and, where taking out each
+/// text that names nothing empties what `alone` says, to take out that
+/// instead: the key, or the table or the entry that must hold it, or a
+/// level of `layers` or `levels`.
+fn naming_nothing(code: &str, (of, alone): (Of, Emptied), pattern: &str) -> Told {
+    let fix = match (of, alone == Emptied::Key) {
         (Of::Match, false) => {
             "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take it out of `match`."
         }
         (Of::Match, true) => {
             "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take the `[[units]]` out, since no path of its `match` names a folder or a module."
         }
+        (Of::Layer, false) if alone == Emptied::Level => {
+            "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take its level out of `layers`, since no unit holds any layer of that level."
+        }
         (Of::Layer, false) => {
             "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take it out of `layers`."
         }
         (Of::Layer, true) => {
-            "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take its level out of `layers`, since no unit holds any layer of that level, and `layers` too where that leaves it empty."
+            "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take `layers` out, since no unit holds any of its layers."
+        }
+        (Of::Level, false) if alone == Emptied::Level => {
+            "Name a unit of the match by its name, a module's without `.py`, or take its level out of `levels`, since no name of that level is a unit of the match."
         }
         (Of::Level, false) => {
             "Name a unit of the match by its name, a module's without `.py`, or take it out of `levels`."
         }
         (Of::Level, true) => {
-            "Name a unit of the match by its name, a module's without `.py`, or take its level out of `levels`, since no name of that level is a unit of the match, and `levels` too where that leaves it empty."
+            "Name a unit of the match by its name, a module's without `.py`, or take `levels` out, since none of its names is a unit of the match."
         }
         (Of::Reads, false) => {
             "Name folders, files or units that exist, a module by its file, or take it out of `reads`."

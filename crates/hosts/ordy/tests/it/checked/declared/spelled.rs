@@ -17,8 +17,8 @@ const TREE: [(&str, &str); 5] = [
 /// The fix of a `match` of one path that names nothing.
 const MATCH_FIX: &str = "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take the `[[units]]` out, since no path of its `match` names a folder or a module.";
 
-/// The fix of a layer that names nothing.
-const LAYERS_FIX: &str = "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take it out of `layers`.";
+/// The fix of a layer that names nothing, alone on its level.
+const LAYERS_FIX: &str = "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take its level out of `layers`, since no unit holds any layer of that level.";
 
 /// The findings of the declarations, each its word, its name and its fix, and the check's exit.
 type Told = (Vec<(String, Option<String>, String)>, Option<i32>);
@@ -111,7 +111,7 @@ fn a_level_is_told_to_name_a_unit_by_its_name() {
     let wrong = told(&room, &units("util.py")).unwrap();
     let right = told(&room, &units("util")).unwrap();
 
-    let fix = "Name a unit of the match by its name, a module's without `.py`, or take it out of `levels`.";
+    let fix = "Name a unit of the match by its name, a module's without `.py`, or take its level out of `levels`, since no name of that level is a unit of the match.";
     assert_eq!(
         wrong.0,
         [(

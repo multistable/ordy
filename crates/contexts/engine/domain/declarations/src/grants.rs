@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use graph::{Certainty, FileId, Followed, Graph, Point, Role, Selector, Set, Signs};
 use rules::{Declaration, Form, Place, Universe, universe_files};
 
+use crate::findings::Emptied;
 use crate::resolve::{Found, Granted, Grants, Says};
 
 /// A constraint as a grant is weighed against it: its id, the files of its
@@ -72,7 +73,7 @@ pub fn weighed<R: Role>(
         says,
         why: None,
         fix: None,
-        alone: false,
+        alone: Emptied::Nothing,
     };
     for ((_, entry, _), granted) in by_entry(grants) {
         let weighed: Vec<(&Granted, Option<Sides<R>>)> = granted

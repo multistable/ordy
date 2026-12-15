@@ -11,6 +11,6 @@ mod parts;
 mod read;
 
 pub use given::{Given, Judges, Sets};
-pub(crate) use parts::{Applying, nothing};
+pub(crate) use parts::of_template;
 pub(crate) use read::applied;
 pub use read::{Inherited, Limits, Template};

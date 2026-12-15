@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A template read and applied: what it gives each unit of a `[[units]]` that applies it, the rules that it gives each unit, what of it names nothing in every unit, and the refusals of its text (section 14 of `docs/spec/rules.md`, sections 3 and 5 of `docs/spec/documents.md`).
 
-use ordy_declarations::{Entry, Of, Says, Table, Value, read, resolve};
+use ordy_declarations::{Emptied, Entry, Of, Says, Table, Value, read, resolve};
 use rules::Form;
 
 /// Returns the text `text` as a value.
@@ -107,7 +107,7 @@ fn context() -> Table {
 /// - the `[[units]]` holds the template's layers, and reads `../kernel`, the template's, before `..`; the template states its layers and one text of `reads`, and is told of by `//shop/*`;
 /// - the template's rule has the limit 1, and the template the limit 2 for `reads`;
 /// - each of `billing`, `sales` and `util` has the rule `<unit>/domain-names-no-api`, declared at line 60, `sales`'s from `shop/sales/domain` to `shop/sales/api.py`; `sales/layers/domain` is declared at the `[[units]]`'s line, 2;
-/// - `../kernel` names nothing in any unit: one finding, of the template's line, 50, by `//shop/*`, alone in its key.
+/// - `../kernel` names nothing in any unit: one finding, of the template's line, 50, by `//shop/*`, which empties its key.
 #[test]
 fn a_template_gives_each_unit_its_keys_and_its_rules_named_by_the_unit() {
     let units = table(
@@ -185,7 +185,7 @@ fn a_template_gives_each_unit_its_keys_and_its_rules_named_by_the_unit() {
         .find(|rule| rule.rule.id == "sales/layers/domain")
         .unwrap();
     assert_eq!(layer.place.as_ref().map(|place| place.line), Some(2));
-    let found: Vec<(u32, &str, &Says, bool)> = made
+    let found: Vec<(u32, &str, &Says, Emptied)> = made
         .found
         .iter()
         .map(|found| {
@@ -198,7 +198,7 @@ fn a_template_gives_each_unit_its_keys_and_its_rules_named_by_the_unit() {
         })
         .collect();
     let kernel = Says::MatchesNothing(Of::Reads, "//shop/kernel".to_owned());
-    assert_eq!(found, [(50, "//shop/*", &kernel, true)]);
+    assert_eq!(found, [(50, "//shop/*", &kernel, Emptied::Key)]);
 }
 
 /// A part of a template that some of the units applying it lack is no finding, and one that all of them lack is one finding of the template, read across every `[[units]]` that applies it.
@@ -206,7 +206,7 @@ fn a_template_gives_each_unit_its_keys_and_its_rules_named_by_the_unit() {
 /// Scenario: `shop/sales` and `shop/billing` each apply a template whose layers are `api`, which `sales` alone holds, and `ghost`, which neither does, and whose rule at line 60 forbids `extra`, which `billing` alone holds, and `ghost/x`, which neither does.
 ///
 /// Expected behavior:
-/// - the findings are of the template's line, 50, by `//shop/billing, //shop/sales`: the layer `ghost`, alone on its level, echoed from both; and of the rule's line, 60, by the same: `ghost/x`, echoed from both;
+/// - the findings are of the template's line, 50, by `//shop/billing, //shop/sales`: the layer `ghost`, which empties its level, echoed from both; and of the rule's line, 60, by the same: `ghost/x`, echoed from both;
 /// - `api` and `extra` are no finding.
 #[test]
 fn a_part_that_some_units_lack_is_no_finding_and_one_that_all_lack_is_one() {
@@ -236,7 +236,7 @@ fn a_part_that_some_units_lack_is_no_finding_and_one_that_all_lack_is_one() {
 
     let made = resolve(&declarations, &PATHS);
 
-    let found: Vec<(u32, &str, &Says, bool)> = made
+    let found: Vec<(u32, &str, &Says, Emptied)> = made
         .found
         .iter()
         .map(|found| {
@@ -259,38 +259,51 @@ fn a_part_that_some_units_lack_is_no_finding_and_one_that_all_lack_is_one() {
     );
     assert_eq!(
         found,
-        [(50, code, &ghost, true), (60, code, &ghost_x, false)]
+        [
+            (50, code, &ghost, Emptied::Level),
+            (60, code, &ghost_x, Emptied::Nothing)
+        ]
     );
 }
 
-/// A layer, or a level's name, that names nothing is told alone where its level holds no other that names something, so that its fix takes the level out, and is no other otherwise.
+/// A layer that names nothing empties its level where no other of its level names something, so that its fix takes the level out; nothing where one does; and `layers` where none of any level does.
 ///
-/// Scenario: `shop/*` has the layers `domain`, then the peers `api` and `ghost`, then `nothing`; only `sales` holds `api`, and no unit holds `ghost` or `nothing`.
+/// Scenario: `shop/*` has the layers `domain`, then the peers `api` and `ghost`, then a table whose `open` holds `nothing` alone; only `sales` holds `api`, and no unit holds `ghost` or `nothing`; then, again, with the layers `ghost` and `nothing` alone.
 ///
 /// Expected behavior:
-/// - `ghost` is found not alone, since `api` stands on its level;
-/// - `nothing` is found alone, since it is its level's one member.
+/// - `ghost` empties nothing, since `api` stands on its level;
+/// - `nothing` empties its level, its table's `open`;
+/// - with no other layer, each empties `layers`.
 #[test]
-fn a_layer_that_names_nothing_is_alone_where_its_level_holds_nothing_else() {
+fn a_layer_that_names_nothing_empties_its_level_where_its_level_holds_nothing_else() {
+    let open = Value::Table(table(3, &[("open", texts(3, &["nothing"]))]));
     let layers = Value::List(vec![
         (3, text("domain")),
         (3, texts(3, &["api", "ghost"])),
-        (3, text("nothing")),
+        (3, open),
     ]);
-    let units = table(2, &[("match", text("shop/*")), ("layers", layers)]);
-    let document = table(1, &[("units", Value::List(vec![(2, Value::Table(units))]))]);
-    let declarations = read(&document, "ordy.toml").unwrap();
+    let lacking = texts(3, &["ghost", "nothing"]);
 
-    let made = resolve(&declarations, &PATHS);
+    let [some, none] = [layers, lacking].map(|layers| {
+        let units = table(2, &[("match", text("shop/*")), ("layers", layers)]);
+        let document = table(1, &[("units", Value::List(vec![(2, Value::Table(units))]))]);
+        let made = resolve(&read(&document, "ordy.toml").unwrap(), &PATHS);
+        let found = made.found.into_iter();
+        found
+            .map(|found| (found.says, found.alone))
+            .collect::<Vec<_>>()
+    });
 
-    let found: Vec<(&Says, bool)> = made
-        .found
-        .iter()
-        .map(|found| (&found.says, found.alone))
-        .collect();
     let ghost = Says::MatchesNothing(Of::Layer, "//shop/*/ghost".to_owned());
     let nothing = Says::MatchesNothing(Of::Layer, "//shop/*/nothing".to_owned());
-    assert_eq!(found, [(&ghost, false), (&nothing, true)]);
+    assert_eq!(
+        some,
+        [
+            (ghost.clone(), Emptied::Nothing),
+            (nothing.clone(), Emptied::Level)
+        ]
+    );
+    assert_eq!(none, [(ghost, Emptied::Key), (nothing, Emptied::Key)]);
 }
 
 /// Each fault of a template's text, or of what a `[[units]]` says beside its template, is refused with what the file holds and what to write.

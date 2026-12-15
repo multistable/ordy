@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The rules that templates give units, judged by a check: each named by its unit, an acyclic rule among them, the findings of a template's entry told once, and two rules of one id that units of other names make refused, whether judged or not (section 14 and 13.9 of `docs/spec/rules.md`).
 
-use declarations::{Entry, Of, Table, Value};
+use declarations::{Emptied, Entry, Of, Table, Value};
 
 use super::super::declared::{asked, declaring, rule, set, text};
 use super::super::judged;
@@ -208,7 +208,7 @@ fn a_template_s_layer_that_no_unit_holds_is_told_of_the_template() {
         .iter()
         .map(|found| (found.code.as_str(), found.place.line, &found.what))
         .collect();
-    let ghost = Wrong::NoUnit(Of::Layer, true, "//shop/*/ghost".to_owned());
+    let ghost = Wrong::NoUnit(Of::Layer, Emptied::Level, "//shop/*/ghost".to_owned());
     assert_eq!(found, [("//shop/*", 20, &ghost)]);
 }
 

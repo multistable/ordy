@@ -7,12 +7,12 @@ use graph::{Followed, Point, Selector};
 use rules::{Declaration, Forbids, Form, Grain, Place, Rule, Subject, Universe};
 
 use crate::closure::closure;
-pub use crate::findings::{Found, Of, Says};
+pub use crate::findings::{Emptied, Found, Of, Says};
 use crate::places::{
     Unmatched, candidates, children, echoed_child, matched, names_any, units_of_match,
 };
 use crate::read::Declarations;
-use crate::templates::{Applying, Template, nothing};
+use crate::templates::{Template, of_template};
 use crate::units::{Level, Units};
 
 /// A unit that declarations make on a head: its name, its path, and its
@@ -242,7 +242,7 @@ fn settled(mut resolved: Resolved) -> Resolved {
 /// with their captures, the names of its units, the layers that one of
 /// them holds, and, where it is exhaustive, its units' children by their
 /// last parts.
-type Table<'u> = (
+pub(crate) type Table<'u> = (
     &'u Units,
     Vec<(String, Vec<String>)>,
     BTreeSet<String>,
@@ -272,39 +272,6 @@ fn tables<'u>(
         tables.push((units, paths, names, held, children));
     }
     tables
-}
-
-/// Returns what of `template` names nothing in every unit of the
-/// `[[units]]` of `tables` that apply it, on a head whose files are at
-/// `paths`, in their order, and whose units are named `every` (14.6 of
-/// `docs/spec/rules.md`).
-fn of_template(
-    template: &Template,
-    tables: &[Table<'_>],
-    (paths, every): (&[&str], &BTreeSet<&str>),
-) -> Vec<Found> {
-    let applies = |units: &Units| {
-        units
-            .inherited
-            .as_ref()
-            .is_some_and(|inherited| inherited.name == template.name)
-    };
-    let applying: Vec<&Table<'_>> = tables.iter().filter(|table| applies(table.0)).collect();
-    let Some((units, ..)) = applying.first() else {
-        return Vec::new();
-    };
-    let parts = Applying {
-        matched: applying
-            .iter()
-            .flat_map(|table| table.1.iter().map(|(path, _)| path.as_str()))
-            .collect(),
-        held: applying
-            .iter()
-            .flat_map(|table| table.3.iter().copied())
-            .collect(),
-        children: applying.iter().flat_map(|table| &table.4).collect(),
-    };
-    nothing(units, template, &parts, (paths, every))
 }
 
 /// Returns the selector that `text` writes, from the folder at `home`.

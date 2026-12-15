@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 
 use graph::{Position, Selector};
 
-use crate::places::{echoed, names_any, standing};
-use crate::resolve::{Found, Of, Says};
+use crate::findings::Emptied;
+use crate::places::{echoed, emptied, lacking, names_any, standing};
+use crate::resolve::{Found, Of, Says, Table};
 use crate::units::Units;
 
 use super::read::Template;
@@ -44,7 +45,7 @@ pub(crate) fn nothing(
         return Vec::new();
     }
     let mut found = Vec::new();
-    let mut nothing = |place: &rules::Place, (of, alone): (Of, bool), pattern: String| {
+    let mut nothing = |place: &rules::Place, (of, alone): (Of, Emptied), pattern: String| {
         found.push(Found {
             place: place.clone(),
             code: inherited.code.clone(),
@@ -57,16 +58,9 @@ pub(crate) fn nothing(
     let at = &inherited.place;
     let echo = |text: &String| echoed(text, &inherited.homes);
     if inherited.layers {
-        for level in &units.layers {
-            let lacking: Vec<&String> = level
-                .members
-                .iter()
-                .filter(|layer| !applying.held.contains(layer))
-                .collect();
-            let alone = lacking.len() == level.members.len();
-            for layer in lacking {
-                nothing(at, (Of::Layer, alone), echo(layer));
-            }
+        let held = |layer: &String| applying.held.contains(layer);
+        for (layer, alone) in lacking(&units.layers, held) {
+            nothing(at, (Of::Layer, alone), echo(layer));
         }
     }
     let names = |text: &String| {
@@ -77,7 +71,7 @@ pub(crate) fn nothing(
     };
     let mut key = |of, texts: Vec<&String>, others: bool| {
         let lacking: Vec<&&String> = texts.iter().filter(|text| !names(text)).collect();
-        let alone = !others && lacking.len() == texts.len();
+        let alone = emptied(lacking.len(), texts.len() + usize::from(others));
         for text in lacking {
             nothing(at, (of, alone), echo(text));
         }
@@ -103,7 +97,7 @@ pub(crate) fn nothing(
                 !applying.children.contains(&last)
             })
             .collect();
-        let alone = childless.len() == except.len();
+        let alone = emptied(childless.len(), except.len());
         for text in childless {
             nothing(at, (Of::Except, alone), echo(text));
         }
@@ -111,7 +105,7 @@ pub(crate) fn nothing(
     for given in &template.given {
         for text in given.texts() {
             for pattern in unmatched(text, applying, (paths, every), &inherited.homes) {
-                nothing(&given.place, (Of::Rule, false), pattern);
+                nothing(&given.place, (Of::Rule, Emptied::Nothing), pattern);
             }
         }
     }
@@ -184,4 +178,37 @@ fn unmatched(
         .filter(|(names, forms)| !names && !forms.is_empty())
         .map(|(_, forms)| forms.join(", "))
         .collect()
+}
+
+/// Returns what of `template` names nothing in every unit of the
+/// `[[units]]` of `tables` that apply it, on a head whose files are at
+/// `paths`, in their order, and whose units are named `every` (14.6 of
+/// `docs/spec/rules.md`).
+pub(crate) fn of_template(
+    template: &Template,
+    tables: &[Table<'_>],
+    (paths, every): (&[&str], &BTreeSet<&str>),
+) -> Vec<Found> {
+    let applies = |units: &Units| {
+        units
+            .inherited
+            .as_ref()
+            .is_some_and(|inherited| inherited.name == template.name)
+    };
+    let applying: Vec<&Table<'_>> = tables.iter().filter(|table| applies(table.0)).collect();
+    let Some((units, ..)) = applying.first() else {
+        return Vec::new();
+    };
+    let parts = Applying {
+        matched: applying
+            .iter()
+            .flat_map(|table| table.1.iter().map(|(path, _)| path.as_str()))
+            .collect(),
+        held: applying
+            .iter()
+            .flat_map(|table| table.3.iter().copied())
+            .collect(),
+        children: applying.iter().flat_map(|table| &table.4).collect(),
+    };
+    nothing(units, template, &parts, (paths, every))
 }

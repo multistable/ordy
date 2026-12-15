@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The templates of a configuration, `[templates.<name>]`: each declared, the faults of their text, and what each gives the `[[units]]` that apply it, each read from section 14 of `docs/spec/rules.md` and sections 3 and 5 of `docs/spec/documents.md`.
 
+use std::collections::BTreeSet;
+
 use crate::selector;
 
 use super::document::{Table, Value};
 use super::faults::{Fault, Wrong};
 use super::given::{Given, given};
-use super::places::matched_code;
-use super::read::Mode;
+use super::places::{Head, echoed, matched_code, names_any};
+use super::read::{Declarations, Mode};
+use super::resolve::{Found, Says, Unit};
 use super::units::{Each, Inherited, Units, homes, keyed, shallowest};
 
 /// A template: its name, the rules that it gives each unit, the limits of
@@ -378,4 +381,98 @@ fn merged(
         inherited: Some(inherited),
         ..units
     }
+}
+
+/// Returns what of `template` names nothing in every unit of the
+/// `[[units]]` of `declarations` that apply it, of the units `made` on
+/// `head`, whose units are named `every`: each of its layers, its texts of
+/// `reads`, `publishes` and its entries with a `to`, of its
+/// `exhaustive.except`, and each path or unit of a rule that it gives;
+/// none where those `[[units]]` make no unit (14.6).
+pub(super) fn of_template(
+    template: &Template,
+    declarations: &Declarations,
+    (made, head): (&[(Unit, Option<usize>)], &Head<'_>),
+    every: &BTreeSet<&str>,
+) -> Vec<Found> {
+    let applying: Vec<usize> = declarations
+        .units
+        .iter()
+        .enumerate()
+        .filter(|(_, units)| {
+            units
+                .inherited
+                .as_ref()
+                .is_some_and(|inherited| inherited.name == template.name)
+        })
+        .map(|(at, _)| at)
+        .collect();
+    let units: Vec<&String> = made
+        .iter()
+        .filter(|(_, of)| of.is_some_and(|of| applying.contains(&of)))
+        .map(|(unit, _)| &unit.path)
+        .collect();
+    let first = applying.first().and_then(|at| declarations.units.get(*at));
+    let (Some(first), Some(inherited)) = (first, first.and_then(|units| units.inherited.as_ref()))
+    else {
+        return Vec::new();
+    };
+    if units.is_empty() {
+        return Vec::new();
+    }
+    let nothing = |line: u32, pattern: String| Found {
+        line,
+        code: inherited.code.clone(),
+        says: Says::MatchesNothing(pattern),
+    };
+    let echo = |text: &String| echoed(text, &inherited.homes);
+    let mut found = Vec::new();
+    if inherited.layers {
+        let layers = first.layers.iter().flat_map(|level| &level.members);
+        for layer in layers {
+            let anywhere = units
+                .iter()
+                .any(|unit| head.places.contains_key(&format!("{unit}/{layer}")));
+            if !anywhere {
+                found.push(nothing(inherited.line, echo(layer)));
+            }
+        }
+    }
+    let reads = first.reads.iter().take(inherited.reads);
+    let publishes = first.publishes.iter().take(inherited.publishes);
+    let to = first.publishes_to.iter().take(inherited.publishes_to);
+    let to = to.flat_map(|(path, to)| std::iter::once(path).chain(to));
+    for text in reads.chain(publishes).chain(to) {
+        let any = units.iter().any(|unit| {
+            selector::read(text, unit).is_ok_and(|set| names_any(&set, head.paths, every))
+        });
+        if !any {
+            found.push(nothing(inherited.line, echo(text)));
+        }
+    }
+    if inherited.exhaustive {
+        let mut children: BTreeSet<String> = BTreeSet::new();
+        for unit in &units {
+            let prefix = format!("{unit}/");
+            let below = head
+                .places
+                .keys()
+                .filter_map(|path| path.strip_prefix(&prefix));
+            children.extend(below.filter(|rest| !rest.contains('/')).map(str::to_owned));
+        }
+        for text in first.exhaustive.iter().flatten() {
+            if !children.contains(text.trim_matches('/')) {
+                found.push(nothing(inherited.line, echo(text)));
+            }
+        }
+    }
+    for given in &template.given {
+        let lacking = given.unmatched(&units, (head.paths, every), &inherited.homes);
+        found.extend(
+            lacking
+                .into_iter()
+                .map(|pattern| nothing(given.line, pattern)),
+        );
+    }
+    found
 }
