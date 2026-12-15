@@ -79,7 +79,7 @@ const WORDS: [&str; 5] = ["reads", "publishes", "layers", "levels", "exhaustive"
 pub(super) const DEFAULTS: &[&str] = &["ordy/no-cycle-at-import", "ordy/no-missing-import"];
 
 /// Every key of every table.
-pub(super) const KEYS: [Key; 121] = [
+pub(super) const KEYS: [Key; 150] = [
     (TOP, "format_version", false, Holds::Version),
     (TOP, "decline", false, Holds::EachOf(DEFAULTS, true)),
     (TOP, "forbid", false, Holds::Tables),
@@ -271,4 +271,51 @@ pub(super) const KEYS: [Key; 121] = [
     ("template.acyclic", "why", false, Holds::Words),
     ("template.acyclic", "fix", false, Holds::Words),
     ("template.acyclic", "exceptions", false, Holds::Limit),
+    (LOCAL, "format_version", false, Holds::Version),
+    (LOCAL, "reads", false, Holds::Paths),
+    (LOCAL, "publishes", false, Holds::Published),
+    (LOCAL, "forbid", false, Holds::Tables),
+    (LOCAL, "acyclic", false, Holds::Tables),
+    ("local.forbid", "id", true, Holds::Id),
+    ("local.forbid", "from", true, Holds::Relative),
+    ("local.forbid", "to", true, Holds::Relative),
+    ("local.forbid", "avoiding", false, Holds::Relative),
+    ("local.forbid", "direct", false, Holds::Flag),
+    ("local.forbid", "when", false, Holds::OneOf(POINTS)),
+    (
+        "local.forbid",
+        "mechanisms",
+        false,
+        Holds::EachOf(MECHANISMS, false),
+    ),
+    ("local.forbid", "tests", false, Holds::Flag),
+    ("local.forbid", "universe", false, Holds::Relative),
+    ("local.forbid", "mode", false, Holds::OneOf(MODES)),
+    ("local.forbid", "possible", false, Holds::OneOf(MODES)),
+    ("local.forbid", "why", false, Holds::Words),
+    ("local.forbid", "fix", false, Holds::Words),
+    ("local.acyclic", "id", true, Holds::Id),
+    ("local.acyclic", "members", true, Holds::Relative),
+    ("local.acyclic", "avoiding", false, Holds::Relative),
+    ("local.acyclic", "when", false, Holds::OneOf(POINTS)),
+    (
+        "local.acyclic",
+        "mechanisms",
+        false,
+        Holds::EachOf(MECHANISMS, false),
+    ),
+    ("local.acyclic", "tests", false, Holds::Flag),
+    ("local.acyclic", "universe", false, Holds::Relative),
+    ("local.acyclic", "mode", false, Holds::OneOf(MODES)),
+    ("local.acyclic", "possible", false, Holds::OneOf(MODES)),
+    ("local.acyclic", "why", false, Holds::Words),
+    ("local.acyclic", "fix", false, Holds::Words),
 ];
+
+/// The name of a local file's top, as a table: an `ordy.toml` in a folder
+/// beneath the codebase's top (section 8 of the documents page).
+pub(super) const LOCAL: &str = "local";
+
+/// The keys of the configuration's top that stand in the root alone, which
+/// a local file is refused for.
+pub(super) const ROOT_ALONE: &[&str] = &["decline", "units", "templates", "impact"];

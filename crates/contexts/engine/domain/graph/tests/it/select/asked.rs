@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use model::graph::{Certainty as Sure, External, Followed as Follows, Kind as Of};
 use model::laws::{Hand, Mix, Random, followed, set, spelled, tree};
 use ordy_graph::{
-    Binding, Builder, Certainty, Fails, FileId, Followed, Graph, Head, Kind, Loads, Point,
+    Atoms, Binding, Builder, Certainty, Fails, FileId, Followed, Graph, Head, Kind, Loads, Point,
     Selector, Set, Signs,
 };
 
@@ -288,12 +288,43 @@ fn by_the_model_as_files(named: Result<model::Set, model::Unbound>, graph: &mode
     by_the_model(Ok(nodes))
 }
 
+/// Returns what `selector` names within the files of `universe` on
+/// `graph`, read at the signs of `positive` and `negative`
+/// following `followed`, with the member and the siblings of `hands` in
+/// hand where `hand` says: asked alone, and twice through the graph's
+/// atoms, the second time with what each of its globs and kinds
+/// names kept from the first.
+fn asked_within(
+    graph: &Graph<'_, Head>,
+    selector: &Selector,
+    (positive, negative, followed): (Sure, Sure, &Followed),
+    (hand, hands): (Hand, &[Vec<FileId<Head>>; 4]),
+    universe: &model::graph::Files,
+) -> [Named; 3] {
+    let signs = Signs {
+        positive: certainty(positive),
+        negative: certainty(negative),
+        followed,
+    };
+    let binding = (hand == Hand::Member).then_some(Binding {
+        member: &hands[0],
+        siblings: &hands[1],
+        member_flipped: &hands[2],
+        siblings_flipped: &hands[3],
+    });
+    let within = Set::of_files(files(graph, universe), []);
+    let atoms = Atoms::of(graph);
+    let through = || by_the_engine(graph, atoms.set_within(selector, signs, binding, &within));
+    let alone = by_the_engine(graph, selector.set_within(graph, signs, binding, &within));
+    [alone, through(), through()]
+}
+
 /// A drawn selector names within a drawn universe the set that the model's names on the graph of the universe's files alone, a set of units given as its files.
 ///
-/// Scenario: over the seeds 0 to 2,999, a tree is drawn and frozen; a universe is drawn, each file in it twice in three, and the model's graph of those files alone taken; a selector of that graph is drawn, joined to missing names once in four, with `self` and `siblings(self)` where a member is in hand, once in two, and spelled from a drawn folder; signs are drawn as the model draws them, and the files of the member and of its siblings drawn among the universe's. The model asks the text of the universe's graph, and the engine asks it of the whole tree within the universe.
+/// Scenario: over the seeds 0 to 2,999, a tree is drawn and frozen; a universe is drawn, each file in it twice in three, and the model's graph of those files alone taken; a selector of that graph is drawn, joined to missing names once in four, with `self` and `siblings(self)` where a member is in hand, once in two, and spelled from a drawn folder; signs are drawn as the model draws them, and the files of the member and of its siblings drawn among the universe's. The model asks the text of the universe's graph, and the engine asks it of the whole tree within the universe: alone, and twice through the tree's atoms, the second time with what each of its globs and kinds names kept from the first.
 ///
 /// Expected behavior:
-/// - the engine's set is the model's, a set of files with the same files and external packages; or neither names one, with no member in hand;
+/// - the engine's set is the model's, a set of files with the same files and external packages; or neither names one, with no member in hand; and so is the set that it names through its atoms;
 /// - one set in four at least holds a file, one in fifty at least an external package, and one in forty at least a missing name.
 #[test]
 fn a_drawn_selector_names_within_a_universe_the_set_that_the_model_names_on_its_graph() {
@@ -351,26 +382,20 @@ fn a_drawn_selector_names_within_a_universe_the_set_that_the_model_names_on_its_
             ),
             &modelled,
         );
-        let by_engine = by_the_engine(
+        let [by_engine, first, kept] = asked_within(
             &graph,
-            Selector::read(&text, home).unwrap().set_within(
-                &graph,
-                Signs {
-                    positive: certainty(positive),
-                    negative: certainty(negative),
-                    followed: &following,
-                },
-                (hand == Hand::Member).then_some(Binding {
-                    member: &engine_hands[0],
-                    siblings: &engine_hands[1],
-                    member_flipped: &engine_hands[2],
-                    siblings_flipped: &engine_hands[3],
-                }),
-                &Set::of_files(files(&graph, &universe), []),
-            ),
+            &Selector::read(&text, home).unwrap(),
+            (positive, negative, &following),
+            (hand, &engine_hands),
+            &universe,
         );
 
         assert_eq!(by_engine, by_model, "{seed}: {text:?} from {home:?}");
+        assert_eq!(
+            [&first, &kept],
+            [&by_model; 2],
+            "{seed}: {text:?} from {home:?}"
+        );
         if let Some((_, paths, packages)) = by_engine {
             held[0] += usize::from(!paths.is_empty());
             held[1] += usize::from(!packages.is_empty());

@@ -9,7 +9,7 @@ use ports::{Caches, Changes, Entry, Parser, Projects, ReadThrough, Revisions, Tr
 
 use super::asked::Asked;
 use super::building::Building;
-use crate::build::{self, Linked, Said};
+use crate::build::{self, Linked, Readers, Said};
 use crate::impact::Unimpacted;
 use crate::question::Unanswered;
 use crate::resolve::{Side, Unresolved, refused, unbuilt};
@@ -123,17 +123,18 @@ where
 {
     /// Returns the head `tree`, listed as `listed` through `through`,
     /// written from `base` and the change from it, its files read through
-    /// `cache`, under the roots `given`; none where the base's layer of
-    /// names does not answer the change. Counts the head as it was had.
+    /// `cache` on `readers`, under the roots `given`; none where the base's
+    /// layer of names does not answer the change. Counts the head as it was
+    /// had.
     pub(super) fn written_from<T: Tree + Sync>(
         &self,
         (tree, listed, through): (&T, &build::Listed<'_>, &ReadThrough<'_>),
         (base, changes): (&build::Base<'_>, &Changes),
-        cache: Option<&C::Cache>,
+        (cache, readers): (Option<&C::Cache>, &Readers),
         given: &[String],
     ) -> Option<(Snapshot, Said, Linked)> {
         let outside = self.outside();
-        let reading = (&outside.parser, cache, outside.threads);
+        let reading = (&outside.parser, cache, readers);
         let heads = (tree, listed, through);
         match build::overlaid(heads, base, changes, reading, (&outside.projects, given)) {
             Ok(head) => {

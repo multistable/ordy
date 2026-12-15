@@ -4,9 +4,7 @@
 //! taken once for each pair of its parts would not end within the time that
 //! a test is given.
 
-use ordy_parse_ruff::extract;
-
-use crate::given::at;
+use crate::given::{at, extracted};
 
 /// A place on a long line is found without counting the line again for each place.
 ///
@@ -23,7 +21,7 @@ fn a_place_on_a_long_line_is_found_without_counting_the_line_again() {
         "a=1;".repeat(100_000)
     );
 
-    let facts = extract(text.as_bytes());
+    let facts = extracted(text.as_bytes());
 
     assert_eq!(facts.header.caps, []);
     assert_eq!(facts.definitions.len(), 100_001);
@@ -52,7 +50,7 @@ fn a_place_on_a_long_line_is_found_without_counting_the_line_again() {
 fn a_use_is_given_to_the_imports_that_wait_for_it_once() {
     let text = format!("{}{}", "import x\n".repeat(50_000), "x\n".repeat(50_000));
 
-    let facts = extract(text.as_bytes());
+    let facts = extracted(text.as_bytes());
 
     assert_eq!(facts.header.caps, []);
     assert_eq!(facts.imports.len(), 50_000);
@@ -78,7 +76,7 @@ fn a_comprehension_s_own_names_are_looked_up_and_never_looked_through() {
     let own = own.join(", ");
     let text = format!("import n0\ny = [({own}) for ({own}) in z]\n");
 
-    let facts = extract(text.as_bytes());
+    let facts = extracted(text.as_bytes());
 
     assert_eq!(facts.header.caps, []);
     assert_eq!(facts.imports.len(), 1);
@@ -102,7 +100,7 @@ fn a_comprehension_s_own_names_are_looked_up_and_never_looked_through() {
 fn a_run_of_continued_lines_is_one_indentation_read_once() {
     let text = format!(")\n{}import after\n", "\\\n".repeat(2_000_000));
 
-    let facts = extract(text.as_bytes());
+    let facts = extracted(text.as_bytes());
 
     assert_eq!(facts.header.caps, []);
     assert_eq!(
@@ -131,7 +129,7 @@ fn a_string_and_a_chain_are_kept_once_by_a_lookup() {
         .concat();
     let text = format!("import m\ndef f():\n{run}{run}");
 
-    let facts = extract(text.as_bytes());
+    let facts = extracted(text.as_bytes());
 
     assert_eq!(facts.header.caps, []);
     assert_eq!((facts.strings.len(), facts.chains.len()), (SIZE, SIZE));
@@ -165,7 +163,7 @@ fn the_folding_of_a_file_makes_at_most_its_fuel() {
         .collect();
     let text = format!("{}{}", assigned.concat(), written.concat());
 
-    let facts = extract(text.as_bytes());
+    let facts = extracted(text.as_bytes());
 
     assert_eq!(facts.header.caps, []);
     let first = facts.folded.first();
@@ -218,7 +216,7 @@ fn the_facts_keep_a_shared_value_no_more_often_than_the_fuel_pays_for() {
         wide.join(" + ")
     );
 
-    let facts = extract(text.as_bytes());
+    let facts = extracted(text.as_bytes());
 
     assert_eq!(facts.header.caps, []);
     let held: usize = facts

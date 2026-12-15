@@ -51,7 +51,9 @@ fn a_text_matches_nothing_where_its_selector_names_no_file() {
             Says::NotExhaustive(_)
             | Says::SameName(_)
             | Says::Unused { .. }
-            | Says::Overridden { .. } => None,
+            | Says::Overridden { .. }
+            | Says::NotAUnit(_)
+            | Says::Outside(..) => None,
         })
         .collect();
     assert_eq!(

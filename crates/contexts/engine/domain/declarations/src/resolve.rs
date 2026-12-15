@@ -4,10 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Followed, Point, Selector};
-use rules::{Declaration, Forbids, Form, Grain, Place, Rule, Subject, Universe};
+use rules::{Declaration, Forbids, Form, Grain, Rule, Subject, Universe};
 
 use crate::closure::closure;
 pub use crate::findings::{Emptied, Found, Of, Says};
+use crate::local::{Local, Within, added, unplaced};
 use crate::places::{
     Unmatched, candidates, children, echoed_child, matched, names_any, units_of_match,
 };
@@ -15,112 +16,10 @@ use crate::read::Declarations;
 use crate::templates::{Instances, instances, of_template, record};
 use crate::units::{Level, Units};
 
-/// A unit that declarations make on a head: its name, its path, and its
-/// files, by their places among the head's paths.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unit {
-    /// Its name.
-    pub name: String,
-    /// The path of its folder or module, from the codebase's top.
-    pub path: String,
-    /// Its files, by their places among the paths given, in their order.
-    pub files: Vec<usize>,
-}
-
-/// An entry of a `[[units]]` that grants, as written: of its `reads`, of
-/// its `publishes`, or a path that its `publishes` gives a `to`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Grants {
-    /// A text of `reads`.
-    Reads(String),
-    /// A text of `publishes`.
-    Publishes(String),
-    /// The path of an entry of `publishes` with a `to`.
-    PublishesTo(String),
-}
-
-/// A grant that a `[[units]]` makes for one of its units: an entry, the
-/// closure rule that it takes pairs out of, and those pairs, each a source
-/// file of `from` that may name a source file of `to` (13.4, 13.5 and
-/// 13.12 of `docs/spec/rules.md`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Granted {
-    /// Where the `[[units]]` is declared, or, of a template's entry, the
-    /// template.
-    pub place: Place,
-    /// Of a template's entry, the code of a finding about it: the matches
-    /// of the `[[units]]` that apply the template, since no one rule is
-    /// its subject (14.7 of `docs/spec/rules.md`).
-    pub template: Option<String>,
-    /// The entry's text in its canonical form, read from the match, as a
-    /// finding echoes it.
-    pub echoed: String,
-    /// The entry.
-    pub entry: Grants,
-    /// The entry's place among the entries of its key, from 0, so that two
-    /// entries that write the same text are two grants.
-    pub slot: usize,
-    /// The line of the entry, where a finding about it stands.
-    pub line: u32,
-    /// The texts of the entry's `to`, each in its canonical form read from
-    /// the match, joined by `, `; none for an entry with no `to`.
-    pub to_echoed: Option<String>,
-    /// The unit, by its name.
-    pub unit: String,
-    /// The id of the rule that the entry takes pairs out of.
-    pub rule: String,
-    /// The files that may name.
-    pub from: Selector,
-    /// The files that they may name.
-    pub to: Selector,
-}
-
-impl Grants {
-    /// Returns the entry's text, as written.
-    #[must_use]
-    pub fn text(&self) -> &str {
-        match self {
-            Self::Reads(text) | Self::Publishes(text) | Self::PublishesTo(text) => text,
-        }
-    }
-}
-
-/// A rule of a unit judged on no graph: the rule, the unit's name, and why.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Refused {
-    /// The rule.
-    pub declaration: Declaration,
-    /// The name of the unit whose rule it is.
-    pub unit: String,
-    /// Why it is judged on no graph.
-    pub why: String,
-}
-
-/// What declarations make on a head.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Resolved {
-    /// The units, in the order of their names: none of a name that two
-    /// hold.
-    pub units: Vec<Unit>,
-    /// The rules of the units, structural and given by their templates, in
-    /// the order of their ids.
-    pub rules: Vec<Declaration>,
-    /// The rules of the units judged on no graph, with why: those of a unit
-    /// whose name, or a layer's, another unit has; in the order of their
-    /// ids and units.
-    pub refused: Vec<Refused>,
-    /// The findings of the declarations, in the order of their places.
-    pub found: Vec<Found>,
-    /// The grants of the units whose rules are judged, by their places,
-    /// entries and units.
-    pub grants: Vec<Granted>,
-    /// Each rule that a template gives, with the ids of the rules that it
-    /// gives units, judged or not, in the order of their places.
-    pub given: Vec<Instances>,
-}
+pub use crate::resolved::{Attached, Granted, Grants, Refused, Resolved, Unit};
 
 /// Why a rule of a unit whose name another unit has is judged on no graph.
-const SAME_NAME: &str = "Two units have this rule's unit's name, so the rule names no one unit. Give each unit a name of its own: with the `name` of its `[[units]]`, or, where no `*` of a `match` tells two of its paths apart, with a `[[units]]` for each.";
+pub(crate) const SAME_NAME: &str = "Two units have this rule's unit's name, so the rule names no one unit. Give each unit a name of its own: with the `name` of its `[[units]]`, or, where no `*` of a `match` tells two of its paths apart, with a `[[units]]` for each.";
 
 /// Returns what `declarations` make on a head whose files are at `paths`,
 /// given in the order of their paths (13.2 to 13.8 of `docs/spec/rules.md`).
@@ -151,13 +50,25 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
         by_declaration.entry(*at).or_default().insert(&unit.name);
     }
     let mut resolved = Resolved::default();
+    let locals = declarations
+        .locals
+        .iter()
+        .map(|local| (local.folder.as_str(), local));
+    let locals: BTreeMap<&str, &Local> = locals.collect();
     for (unit, at) in &made {
-        let Some(units) = declarations.units.get(*at) else {
+        let declared = declarations.units.get(*at);
+        let tangled = tangled(declared, &unit.name, &twice);
+        let local = locals.get(unit.path.as_str()).copied();
+        let weighed = ((sorted.as_slice(), paths, &every), tangled);
+        let merged = added(
+            unit,
+            (declared, local),
+            weighed,
+            (&mut resolved, &mut found),
+        );
+        let Some(units) = merged.as_ref().or(declared) else {
             continue;
         };
-        let layers = units.layers.iter().flat_map(|level| &level.members);
-        let mut layered = layers.map(|layer| format!("{}/{layer}", unit.name));
-        let tangled = twice.contains(&unit.name) || layered.any(|name| twice.contains(&name));
         if twice.contains(&unit.name) {
             let unit = Selector::written_unit(&unit.name);
             found.push(Found::of(units, Says::SameName(unit)));
@@ -167,26 +78,12 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
         let mut grants = Vec::new();
         let raised = (&mut found, &mut grants);
         let mut rules = structural(units, unit, named, (&places, &sorted), raised);
-        let instances = instances(declarations, units, unit);
-        for (instances, made) in &instances {
-            record(&mut resolved.given, instances, made);
-        }
-        rules.extend(instances.into_iter().map(|(_, made)| made));
-        for rule in rules {
-            if tangled {
-                resolved.refused.push(Refused {
-                    declaration: rule,
-                    unit: unit.name.clone(),
-                    why: SAME_NAME.to_owned(),
-                });
-            } else {
-                resolved.rules.push(rule);
-            }
-        }
-        if !tangled {
-            resolved.grants.extend(grants);
-        }
+        let (given, within) = given_to(declarations, (units, unit), &mut resolved.given);
+        rules.extend(given);
+        kept(&mut resolved, (unit, tangled), (rules, within, grants));
     }
+    let homes: BTreeSet<&str> = made.iter().map(|(unit, _)| unit.path.as_str()).collect();
+    unplaced(declarations, &homes, (&mut resolved, &mut found));
     resolved.units = made
         .into_iter()
         .map(|(unit, _)| unit)
@@ -196,6 +93,66 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
     found.dedup();
     resolved.found = found;
     settled(resolved)
+}
+
+/// Returns the rules that the template of `units`, of `declarations`, gives
+/// `unit`, each also as a rule that speaks for the unit; and adds each to
+/// `given`, with the rule that gives it (14.4 and 15.5 of
+/// `docs/spec/rules.md`).
+fn given_to(
+    declarations: &Declarations,
+    (units, unit): (&Units, &Unit),
+    given: &mut Vec<Instances>,
+) -> (Vec<Declaration>, Vec<Within>) {
+    let instances = instances(declarations, units, unit);
+    let mut within = Vec::new();
+    for (instances, made) in &instances {
+        record(given, instances, made);
+        let by = (
+            instances.code.clone(),
+            instances.id.clone(),
+            instances.place.clone(),
+        );
+        within.push(Within {
+            rule: made.rule.id.clone(),
+            unit: unit.name.clone(),
+            given: Some(by),
+        });
+    }
+    let made = instances.into_iter().map(|(_, made)| made).collect();
+    (made, within)
+}
+
+/// Adds to `resolved` the rules of `unit`, its grants and its rules that
+/// speak for it: judged, or, where `tangled` says that its name, or a
+/// layer's, another unit has, its rules judged on no graph and nothing else.
+fn kept(
+    resolved: &mut Resolved,
+    (unit, tangled): (&Unit, bool),
+    (rules, within, grants): (Vec<Declaration>, Vec<Within>, Vec<Granted>),
+) {
+    if !tangled {
+        resolved.rules.extend(rules);
+        resolved.within.extend(within);
+        resolved.grants.extend(grants);
+        return;
+    }
+    resolved
+        .refused
+        .extend(rules.into_iter().map(|rule| Refused {
+            declaration: rule,
+            unit: unit.name.clone(),
+            why: SAME_NAME.to_owned(),
+        }));
+}
+
+/// Returns whether the rules of `unit`, which `units` declares where a
+/// match's, are judged on no graph: where its name, or one of its layers',
+/// is among the names that two units have, `twice`.
+fn tangled(units: Option<&Units>, unit: &str, twice: &BTreeSet<String>) -> bool {
+    let layers = units.into_iter().flat_map(|units| &units.layers);
+    let mut layered = layers.flat_map(|level| &level.members);
+    twice.contains(unit) || layered.any(|layer| twice.contains(&format!("{unit}/{layer}")))
 }
 
 /// Returns the names that two units of `made` have.
@@ -229,8 +186,32 @@ fn settled(mut resolved: Resolved) -> Resolved {
         (&one.place, &one.template, &one.id).cmp(&(&other.place, &other.template, &other.id))
     });
     resolved.grants.sort_by(|one, other| {
-        let key = |grant: &Granted| (grant.place.line, grant.entry.clone(), grant.unit.clone());
-        key(one).cmp(&key(other))
+        let (key, other_key) = (
+            (one.place.line, &one.entry, &one.unit),
+            (other.place.line, &other.entry, &other.unit),
+        );
+        key.cmp(&other_key)
+    });
+    resolved
+        .declared
+        .sort_by(|one, other| one.rule.id.cmp(&other.rule.id));
+    resolved
+        .within
+        .sort_by(|one, other| (&one.rule, &one.unit).cmp(&(&other.rule, &other.unit)));
+    resolved.within.dedup();
+    resolved
+        .locals
+        .sort_by(|one, other| (&one.file, &one.units).cmp(&(&other.file, &other.units)));
+    // A file in the folder of two units, which nest both ways, is told once,
+    // with each unit and the rules that it makes for each.
+    resolved.locals.dedup_by(|later, first| {
+        let same = later.file == first.file;
+        if same {
+            first.units.append(&mut later.units);
+            first.rules.append(&mut later.rules);
+            first.rules.sort();
+        }
+        same
     });
     resolved
 }

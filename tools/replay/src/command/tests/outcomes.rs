@@ -121,7 +121,7 @@ fn a_breach_spelled_by_paths_and_an_acyclic_pair_in_the_other_order_compare_equa
         )
     };
     let record = format!(
-        r#"{{"format_version":0,"producer":"ordy 0.1.0","commit":"c1","rules":[{{"id":"cycles","mode":"hold","verdict":"broken"}},{{"id":"no-client","mode":"hold","verdict":"broken"}}],"findings":[{},{}]}}"#,
+        r#"{{"format_version":1,"producer":"ordy 0.1.0","commit":"c1","rules":[{{"id":"cycles","mode":"hold","verdict":"broken"}},{{"id":"no-client","mode":"hold","verdict":"broken"}}],"findings":[{},{}]}}"#,
         finding("cycles", "app/a", "app/b"),
         finding("no-client", "billing/ledger", "billing/client.py")
     );
@@ -217,7 +217,7 @@ fn a_file_and_its_stub_compare_equal_with_one_pair_of_modules() {
             )
         };
         format!(
-            r#"{{"format_version":0,"producer":"ordy 0.1.0","commit":"{commit}","rules":[{{"id":"no-client","mode":"hold","verdict":"broken"}}],"findings":[{},{}]}}"#,
+            r#"{{"format_version":1,"producer":"ordy 0.1.0","commit":"{commit}","rules":[{{"id":"no-client","mode":"hold","verdict":"broken"}}],"findings":[{},{}]}}"#,
             finding("app/client.py"),
             finding("app/client.pyi")
         )
@@ -263,9 +263,9 @@ fn a_pair_explained_the_other_way_round_covers_nothing_where_the_rule_is_not_acy
         "\n",
     );
     let records = concat!(
-        r#"{"format_version":0,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"r","mode":"hold","verdict":"kept"}],"findings":[]}"#,
+        r#"{"format_version":1,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"r","mode":"hold","verdict":"kept"}],"findings":[]}"#,
         "\n",
-        r#"{"format_version":0,"producer":"ordy 0.1.0","commit":"c2","rules":[{"id":"r","mode":"hold","verdict":"broken"}],"findings":[{"code":"r","mode":"hold","verdict":"broken","state":"new","message":"m.","span":{"file":"app/a.py","line":1},"chain":[],"fingerprint":["app/a","app/b.py"]}]}"#,
+        r#"{"format_version":1,"producer":"ordy 0.1.0","commit":"c2","rules":[{"id":"r","mode":"hold","verdict":"broken"}],"findings":[{"code":"r","mode":"hold","verdict":"broken","state":"new","message":"m.","span":{"file":"app/a.py","line":1},"chain":[],"fingerprint":["app/a","app/b.py"]}]}"#,
         "\n",
     );
     let files = [

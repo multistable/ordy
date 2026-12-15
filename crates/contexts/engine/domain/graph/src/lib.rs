@@ -196,7 +196,9 @@ pub use overlay::{Gives, Overlay, OverlayError};
 pub use roots::{
     Dropped, Found, Passed, Project, Root, Rooted, Source, StatedRoot, States, Unfound, Why, roots,
 };
-pub use select::{Binding, Place, Position, Reason, Refusal, Selector, Set, Sign, Signs, Unbound};
+pub use select::{
+    Atoms, Binding, Place, Position, Reason, Refusal, Selector, Set, Sign, Signs, Unbound,
+};
 pub use snapshot::{Fault, OpenError, Section, Snapshot, VERSION, Version};
 pub use stdlib::standard_library;
 pub use view::{Closure, Components, Condensed, Cut, Followed, Point, View};

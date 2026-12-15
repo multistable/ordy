@@ -8,6 +8,7 @@ use crate::rules::{Forbids, Form, Grain, Rule, Subject, Universe};
 use crate::selector::Selector;
 
 use super::closure::closure;
+use super::local::{beside, unplaced};
 use super::places::{Head, echoed_child, matched, matched_code, places, unmatched, written_unit};
 use super::read::{Declaration, Declarations};
 use super::templates::{Template, of_template};
@@ -36,6 +37,11 @@ pub enum Says {
     NotExhaustive(String),
     /// Two units have one name.
     SameName(String),
+    /// A local file in a folder that is no unit: the folder (15.1).
+    NotAUnit(String),
+    /// A local file's text of `publishes`, or `path`, that names no file of
+    /// its unit, or none for a rule: and the unit's name (15.4, 15.5).
+    Outside(Option<String>, String),
 }
 
 /// A finding of the declarations about units: its line, what it is about,
@@ -111,7 +117,18 @@ pub struct Resolved {
     /// The grants of the units whose rules are judged, by their lines,
     /// entries and units.
     pub grants: Vec<Granted>,
+    /// The rules that local files declare, made for their units, but those
+    /// of a unit whose name another has, in the order of their ids.
+    pub declared: Vec<Declaration>,
+    /// Each local file, in the order of their paths: its path, the units
+    /// whose folder holds it, the ids of its rules and how many grants it
+    /// states.
+    pub locals: Vec<Placed>,
 }
+
+/// A local file as a head places it: its path, the units whose folder
+/// holds it, the ids of its rules and how many grants it states.
+pub type Placed = (String, Vec<String>, Vec<String>, usize);
 
 /// Returns the union of the units named `names`, in order; none where
 /// there is none.
@@ -184,14 +201,25 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
     }
     let mut resolved = Resolved::default();
     for (unit, at) in &made {
-        let Some((at, units)) = at.and_then(|at| Some((at, declarations.units.get(at)?))) else {
+        let declared_units = at.and_then(|at| declarations.units.get(at));
+        let layered = declared_units.into_iter();
+        let mut layered =
+            layered.flat_map(|units| units.layers.iter().flat_map(|level| &level.members));
+        let named_twice =
+            twice(&unit.name) || layered.any(|layer| twice(&format!("{}/{layer}", unit.name)));
+        let local = declarations
+            .locals
+            .iter()
+            .find(|held| held.folder == unit.path);
+        let added = local.map(|local| beside(declared_units, unit, local, (&head, &every)));
+        let raised = (&mut resolved, &mut found);
+        let merged = added_to(raised, (local, added), (unit, named_twice));
+        let Some(at) = *at else {
             continue;
         };
-        let layered = units.layers.iter().flat_map(|level| &level.members);
-        let tangled = twice(&unit.name)
-            || layered
-                .into_iter()
-                .any(|layer| twice(&format!("{}/{layer}", unit.name)));
+        let Some(units) = merged.as_ref().or(declared_units) else {
+            continue;
+        };
         if twice(&unit.name) {
             found.insert(Found {
                 line: units.line,
@@ -199,26 +227,23 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
                 says: Says::SameName(written_unit(&unit.name)),
             });
         }
-        let mine: BTreeSet<&str> = made
-            .iter()
-            .filter(|(_, of)| *of == Some(at))
-            .map(|(unit, _)| unit.name.as_str())
-            .collect();
+        let of_at = made.iter().filter(|(_, of)| *of == Some(at));
+        let mine: BTreeSet<&str> = of_at.map(|(unit, _)| unit.name.as_str()).collect();
         let mut grants = Vec::new();
         let raised = (&mut found, &mut grants);
         let mut rules = structural(units, unit, (&mine, &every), &head, raised);
         rules.extend(given(declarations, units, unit));
-        for rule in rules {
-            if tangled {
-                resolved.refused.push((rule, unit.name.clone()));
-            } else {
-                resolved.rules.push(rule);
-            }
-        }
-        if !tangled {
+        if named_twice {
+            resolved
+                .refused
+                .extend(rules.into_iter().map(|rule| (rule, unit.name.clone())));
+        } else {
+            resolved.rules.extend(rules);
             resolved.grants.extend(grants);
         }
     }
+    let homes: Vec<&str> = made.iter().map(|(unit, _)| unit.path.as_str()).collect();
+    unplaced(declarations, &homes, (&mut resolved.locals, &mut found));
     resolved.units = made
         .iter()
         .filter(|(unit, _)| !twice(&unit.name))
@@ -226,6 +251,36 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
         .collect();
     resolved.found = found;
     settled(resolved)
+}
+
+/// Adds to `resolved` and `found` what `local`, the local file of `unit`,
+/// adds to it, `added`: its rules, judged on no graph where the unit's
+/// name, or a layer's, another unit has, as `twice` says; its findings; and
+/// the file with its unit, rules and grants. Returns the unit's declaration
+/// with the file's grants, where the unit has one.
+fn added_to(
+    (resolved, found): (&mut Resolved, &mut BTreeSet<Found>),
+    (local, added): (Option<&super::local::Local>, Option<super::local::Added>),
+    (unit, twice): (&Unit, bool),
+) -> Option<Units> {
+    let (merged, rules, told) = added.unwrap_or_default();
+    found.extend(told);
+    if let Some(local) = local {
+        let ids = rules.iter().map(|rule| rule.rule.id.clone()).collect();
+        let grants = local.reads.len() + local.publishes.len() + local.publishes_to.len();
+        let named = vec![unit.name.clone()];
+        resolved
+            .locals
+            .push((local.file.clone(), named, ids, grants));
+    }
+    for rule in rules {
+        if twice {
+            resolved.refused.push((rule, unit.name.clone()));
+        } else {
+            resolved.declared.push(rule);
+        }
+    }
+    merged
 }
 
 /// Returns `resolved` with its units in the order of their names, its rules
@@ -245,6 +300,19 @@ fn settled(mut resolved: Resolved) -> Resolved {
     resolved.grants.sort_by(|one, other| {
         let key = |grant: &Granted| (grant.line, grant.entry.clone(), grant.unit.clone());
         key(one).cmp(&key(other))
+    });
+    resolved
+        .declared
+        .sort_by(|one, other| one.rule.id.cmp(&other.rule.id));
+    resolved.locals.sort();
+    resolved.locals.dedup_by(|later, first| {
+        let same = later.0 == first.0;
+        if same {
+            first.1.append(&mut later.1);
+            first.2.append(&mut later.2);
+            first.2.sort();
+        }
+        same
     });
     resolved
 }
@@ -283,6 +351,7 @@ pub(super) fn declared(
         why: words.0.clone(),
         fix: words.1.clone(),
         line: Some(units.line),
+        file: None,
     }
 }
 

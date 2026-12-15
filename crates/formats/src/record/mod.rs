@@ -19,9 +19,9 @@ mod write;
 mod tests;
 
 pub use check::{
-    Base, BaseFrom, Configuration, Counts, DeclarationFinding, Lines, MATCHES_NOTHING,
-    NOT_EXHAUSTIVE, OVERRIDDEN, Paid, Place, SAME_NAME, SHOWN, Shown, Split, UNITS_NEST, UNUSED,
-    Undecided,
+    BENEATH_THE_TOP, Base, BaseFrom, Configuration, Counts, DeclarationFinding, Lines, LocalFile,
+    MATCHES_NOTHING, NOT_A_UNIT, NOT_EXHAUSTIVE, OUTSIDE, OVERRIDDEN, Paid, Place, Related,
+    SAME_NAME, SHOWN, Shown, Split, UNITS_NEST, UNUSED, Undecided,
 };
 pub use read::RecordError;
 pub use run::{Finding, Hop, IgnoredPath, RECORD_VERSION, Record, RuleRecord, Span};

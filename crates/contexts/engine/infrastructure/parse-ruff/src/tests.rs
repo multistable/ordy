@@ -2,17 +2,51 @@
 //! The tests of what no file given to the extractor shows: the tables of
 //! Unicode that the parser reads names with, at the versions that the
 //! workspace's lock file holds; a reading that stops with a panic; and the
-//! stack that the parser states, held to the one that it parses on.
+//! stack that the parser states, which its caller gives it.
 
+use std::cell::Cell;
 use std::num::NonZeroU32;
 
-use facts::{ParseStatus, Unparsed};
+use facts::{Facts, ParseStatus, Unparsed};
 
 use ports::Parser as _;
 
 use crate::Ruff;
-use crate::extract::{STACK, TABLES, on_a_stack_of_its_own};
+use crate::extract::{STACK, TABLES, caught, extract};
 use crate::syntax::stopped;
+
+thread_local! {
+    /// Whether a reading on this thread stops with a panic, as a parser that
+    /// fails would.
+    static STOPS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Stops with a panic that says `the parser stopped here`, where a test
+/// of this thread asked for it: the extractor calls it as it starts a
+/// reading.
+pub(crate) fn stopping() {
+    assert!(!STOPS.get(), "the parser stopped here");
+}
+
+/// Returns what `read` gives, run on a thread whose stack is the one that
+/// the parser states, as the engine's readers are: the extractor reads on
+/// the thread that calls it, and spends the depth of a text there.
+pub(crate) fn on_the_parser_s_stack<T: Send>(read: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(STACK)
+            .spawn_scoped(scope, read)
+            .unwrap()
+            .join()
+            .unwrap_or_else(|stopped| std::panic::resume_unwind(stopped))
+    })
+}
+
+/// Returns the facts of the file whose bytes are `bytes`, read on the
+/// parser's stack.
+pub(crate) fn extracted(bytes: &[u8]) -> Facts {
+    on_the_parser_s_stack(|| extract(bytes))
+}
 
 /// The workspace's lock file, which Cargo writes one package after the
 /// other, each under `[[package]]` with a line for its name and one for its
@@ -64,7 +98,7 @@ fn the_lock_file_holds_each_of_unicode_s_tables_at_the_extractor_s_version() {
 
 /// A reading that stops with a panic is answered with the words that it stopped with, as a place refused on the first line.
 ///
-/// Scenario: two readings are run on a stack of their own: one that gives 7, and one that stops with a panic that says `the parser stopped here`; the parse status of a text whose reading stopped with those words is asked.
+/// Scenario: two readings are run under the catch that the extractor reads a file under: one that gives 7, and one that stops with a panic that says `the parser stopped here`; the parse status of a text whose reading stopped with those words is asked.
 ///
 /// Expected behavior:
 /// - the first reading gives 7;
@@ -74,8 +108,8 @@ fn the_lock_file_holds_each_of_unicode_s_tables_at_the_extractor_s_version() {
 fn a_reading_that_stops_with_a_panic_is_answered_with_its_words() {
     let said = "the parser stopped here";
 
-    let given = on_a_stack_of_its_own(|| 7);
-    let ended = on_a_stack_of_its_own(|| -> u8 { panic!("the parser stopped here") });
+    let given = caught(|| 7);
+    let ended = caught(|| -> u8 { panic!("the parser stopped here") });
 
     assert_eq!(given, Ok(7));
     assert_eq!(ended, Err(said.to_owned()));
@@ -86,6 +120,30 @@ fn a_reading_that_stops_with_a_panic_is_answered_with_its_words() {
             message: said.to_owned(),
         }])
     );
+}
+
+/// A file whose reading stops with a panic is refused on its first line in the words that it stopped with, and says nothing else.
+///
+/// Scenario: on a thread of the parser's stack, the readings of the thread are made to stop with a panic that says `the parser stopped here`, as a parser that fails would, and the extractor is given `import os` and a line end.
+///
+/// Expected behavior:
+/// - the extractor answers, and the facts are refused at one place, line 1, in those words;
+/// - they hold no import.
+#[test]
+fn a_file_whose_reading_stops_with_a_panic_is_refused_in_the_words_that_it_stopped_with() {
+    let facts = on_the_parser_s_stack(|| {
+        STOPS.set(true);
+        extract(b"import os\n")
+    });
+
+    assert_eq!(
+        facts.header.parse,
+        ParseStatus::Invalid(vec![Unparsed {
+            line: NonZeroU32::MIN,
+            message: "the parser stopped here".to_owned(),
+        }])
+    );
+    assert_eq!(facts.imports, []);
 }
 
 /// The parser states the stack that it parses a file on, which the engine's readers take.

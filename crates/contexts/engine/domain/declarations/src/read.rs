@@ -9,7 +9,8 @@ use rules::{
 
 use crate::document::{Table, Value};
 use crate::fault::{Fault, Reason};
-use crate::keys::Keyed;
+use crate::keys::{Keyed, ROOT_ALONE};
+use crate::local::Local;
 use crate::templates::{Template, applied};
 use crate::units::{Units, units};
 use crate::values::{At, Faults};
@@ -33,6 +34,9 @@ pub struct Declarations {
     pub units: Vec<Units>,
     /// Its templates, in the order of their names.
     pub templates: Vec<Template>,
+    /// The local files beneath the top, in the order of their paths: what
+    /// each declares beside the root (section 15 of `docs/spec/rules.md`).
+    pub locals: Vec<Local>,
 }
 
 impl Declarations {
@@ -124,6 +128,7 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
             .collect(),
         units: matches,
         templates,
+        locals: Vec::new(),
     }
 }
 
@@ -133,7 +138,11 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
 pub(crate) fn held(faults: &mut Faults, at: At<'_>) {
     let (keyed, table) = (at.keyed, at.table);
     for entry in &table.entries {
-        if !keyed.held(at.template).contains(&entry.key.as_str()) {
+        let alone = keyed == Keyed::Local && ROOT_ALONE.contains(&entry.key.as_str());
+        if alone {
+            let key = entry.key.clone();
+            faults.push(Reason::RootAlone { key }.at(entry.line));
+        } else if !keyed.held(at.template).contains(&entry.key.as_str()) {
             let unknown = Reason::UnknownKey {
                 table: keyed,
                 path: at.path(&entry.key),
@@ -205,7 +214,8 @@ fn rule(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Declaration> {
         | Keyed::Template
         | Keyed::Exceptions
         | Keyed::TemplateForbid
-        | Keyed::TemplateAcyclic => None,
+        | Keyed::TemplateAcyclic
+        | Keyed::Local => None,
         Keyed::Forbid => forbid(faults, at, forbids),
         Keyed::Acyclic => {
             let avoiding = key("avoiding").and_then(|key| faults.selector(&key));

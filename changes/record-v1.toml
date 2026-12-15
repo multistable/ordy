@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["record.v1"]
+text = "`ordy check` writes `record.v1`, in place of `record.v0`: its `declarations` is an object of `findings`, the findings of the declarations, and `files`, the local files read, each with its units, its rules and its grants; and a finding may carry `related`, the places that it relates beside its own, as an `overridden` relates the rule that overrides its grant."

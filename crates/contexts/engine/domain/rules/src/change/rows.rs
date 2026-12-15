@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A square of bits over the names of a rule's members, for each name a set of names, joined a word at a time.
 
-/// How many bits a word holds.
-const WORD: usize = u64::BITS as usize;
+use crate::judge::WORD;
 
 /// A square of bits over the names of a rule's members: for each name, a
 /// set of names.

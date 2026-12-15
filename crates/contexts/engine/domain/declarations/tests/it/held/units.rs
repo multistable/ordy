@@ -4,11 +4,12 @@
 use graph::Point;
 use model::declarations as drawn;
 use model::laws::{Random, paths as drawn_paths, units_document};
-use ordy_declarations::{Found, Granted, Grants, Level, Says, Units, read, resolve};
+use ordy_declarations::{Level, Units, read, resolve};
 use rules::Mode;
 
+use super::made::{drawn_grant, drawn_units, found, grant, units_with_files};
 use super::templates::{Templated, drawn_template, template, templated};
-use super::{declaration, selector, table, wrong};
+use super::{declaration, table, wrong};
 
 /// The seeds of the test.
 const SEEDS: std::ops::Range<u64> = 0..2000;
@@ -203,93 +204,13 @@ fn drawn_said(units: &drawn::Units) -> Said {
     }
 }
 
-/// Returns the model's word for what a finding of the engine `says`, of
-/// those that the engine's units make on paths alone; none for what a
-/// grant is on a graph.
-fn says(says: &Says) -> Option<drawn::Says> {
-    match says {
-        Says::MatchesNothing(_, pattern) => Some(drawn::Says::MatchesNothing(pattern.clone())),
-        Says::NotExhaustive(path) => Some(drawn::Says::NotExhaustive(path.clone())),
-        Says::SameName(unit) => Some(drawn::Says::SameName(unit.clone())),
-        Says::Unused { .. } | Says::Overridden { .. } => None,
-    }
-}
-
-/// Returns the finding `found` in the model's words.
-fn found(found: &Found) -> Option<drawn::Found> {
-    Some(drawn::Found {
-        line: found.place.line,
-        code: found.code.clone(),
-        says: says(&found.says)?,
-    })
-}
-
-/// Returns `grant`, an engine's grant, as the model writes it: its line,
-/// its match, its entry, its unit, its rule, and its two sets in their
-/// canonical forms.
-fn grant(grant: &Granted) -> (u32, String, String, String, String, String, String) {
-    let entry = match &grant.entry {
-        Grants::Reads(text) => format!("reads {text}"),
-        Grants::Publishes(text) => format!("publishes {text}"),
-        Grants::PublishesTo(text) => format!("publishes to {text}"),
-    };
-    (
-        grant.place.line,
-        grant.echoed.clone(),
-        entry,
-        grant.unit.clone(),
-        grant.rule.clone(),
-        grant.from.to_string(),
-        grant.to.to_string(),
-    )
-}
-
-/// Returns `granted`, a model's grant, as [`grant`] writes an engine's.
-fn drawn_grant(granted: &drawn::Granted) -> (u32, String, String, String, String, String, String) {
-    let entry = match &granted.entry {
-        drawn::Grants::Reads(text) => format!("reads {text}"),
-        drawn::Grants::Publishes(text) => format!("publishes {text}"),
-        drawn::Grants::PublishesTo(text) => format!("publishes to {text}"),
-    };
-    let canonical = |set| selector(set).map_or_else(String::new, |set| set.to_string());
-    (
-        granted.line,
-        granted.echoed.clone(),
-        entry,
-        granted.unit.clone(),
-        granted.rule.clone(),
-        canonical(&granted.from),
-        canonical(&granted.to),
-    )
-}
-
-/// A unit as both sides write it: its name, its path and the paths of its
-/// files.
-type Written = (String, String, Vec<String>);
-
-/// Returns the engine's `units`, on a head whose files are at `paths`, as
-/// the model writes its own.
-fn units_with_files(units: &[ordy_declarations::Unit], paths: &[String]) -> Vec<Written> {
-    let written = |unit: &ordy_declarations::Unit| {
-        let files = unit.files.iter().filter_map(|at| paths.get(*at).cloned());
-        (unit.name.clone(), unit.path.clone(), files.collect())
-    };
-    units.iter().map(written).collect()
-}
-
-/// Returns the model's `units`, each with its files.
-fn drawn_units(units: &[drawn::Unit]) -> Vec<Written> {
-    let written = |unit: &drawn::Unit| (unit.name.clone(), unit.path.clone(), unit.files.clone());
-    units.iter().map(written).collect()
-}
-
 /// Asserts that what the engine reads of `drawn`, `here`, and makes of it on
 /// a head whose files are at `paths` is what the model reads, `expected`,
 /// and makes: the units read with what their templates give them, the
 /// templates, the units made with their files, the rules, those judged on
 /// no graph with their units, the findings and the grants; and returns
 /// what the engine makes, with its findings in the model's words.
-fn held_equal(
+pub(super) fn held_equal(
     seed: u64,
     (drawn, paths): (&drawn::Table, &[String]),
     (found_here, expected): (&ordy_declarations::Declarations, &drawn::Declarations),
@@ -337,6 +258,20 @@ fn held_equal(
     let grants: Vec<_> = made.grants.iter().map(grant).collect();
     let grants_by_model: Vec<_> = by_model.grants.iter().map(drawn_grant).collect();
     assert_eq!(grants, grants_by_model, "seed {seed}: {drawn:?}");
+    assert_eq!(
+        Some(made.declared.clone()),
+        declared(&by_model.declared),
+        "seed {seed}: {drawn:?}"
+    );
+    let locals: Vec<_> = made
+        .locals
+        .iter()
+        .map(|local| {
+            let rules = local.rules.clone();
+            (local.file.clone(), local.units.clone(), rules, local.grants)
+        })
+        .collect();
+    assert_eq!(locals, by_model.locals, "seed {seed}: {drawn:?}");
     (made, findings)
 }
 
@@ -393,6 +328,7 @@ fn units_are_read_and_made_on_a_head_as_the_model_reads_and_makes_them() {
                 drawn::Says::MatchesNothing(_) => 0,
                 drawn::Says::NotExhaustive(_) => 1,
                 drawn::Says::SameName(_) => 2,
+                drawn::Says::NotAUnit(_) | drawn::Says::Outside(..) => continue,
             };
             if let Some(count) = kinds.get_mut(kind) {
                 *count += 1;

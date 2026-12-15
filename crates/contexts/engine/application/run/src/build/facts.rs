@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each file of a codebase read ahead: its facts, from the tree's cache where an earlier run kept them, else from its bytes, on several threads at once; and what a file read before gave, its content id and, where they are kept, its bytes, so that no file is read twice.
+//! Each file of a codebase read ahead: its facts, from the tree's cache where an earlier run kept them, else from its bytes, on the engine's readers; and what a file read before gave, its content id and, where they are kept, its bytes, so that no file is read twice.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use facts::{ContentId, Extractor, Facts};
 use ports::{Cache, Kept, Parser, Tree, TreeError, TreePath};
 
-use super::threads::Threads;
+use super::readers::{NoReader, Readers};
 
 /// Holds what a file read before its facts are asked gave: the content id of its bytes, and the bytes, where they are kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,37 +105,24 @@ fn kept_or_read(
 /// path, each kept in `cache` where one is given; a file that `read` holds
 /// was read before, and is not read again where what it gave is enough,
 /// and is taken out of `read`, its bytes let go once its facts are made, so
-/// that at most one file's bytes for each thread are held beyond those not
-/// yet reached; each file is read once, on one of `threads` threads, as [`on_threads`]
-/// says, each thread asked with the stack that `parser` states its reading
-/// takes, so that, where the system refuses the parser a thread of its own
-/// and it reads on the one that called it, the reading holds at the
-/// parser's bound of depth.
+/// that at most one file's bytes for each reader are held beyond those not
+/// yet reached; each file is read once, on one of `readers`, as
+/// [`Readers::each`] says, whose stack is the one that `parser` states its
+/// reading takes, so that the reading holds at the parser's bound of depth.
+///
+/// # Errors
+///
+/// [`NoReader`], where the system gave no thread to read on: no file is
+/// read.
 pub(super) fn ahead<'t>(
     tree: &(impl Tree + Sync),
     parser: &(impl Parser + Sync),
     files: &[&'t TreePath],
-    threads: Threads,
+    readers: &Readers,
     cache: Option<&impl Cache>,
     read: &mut Read<'_>,
-) -> BTreeMap<&'t TreePath, Result<Facts, TreeError>> {
-    spread(tree, parser, files, threads, cache, read, &|_, _| true)
-}
-
-/// Returns what [`ahead`] returns, where `grants` says, of each thread in
-/// the order that they are asked for, from 0, and the bytes of the stack
-/// that it is asked with, whether the system gives it, before the system
-/// is asked: where it says no, the system is taken to refuse that thread.
-pub(super) fn spread<'t>(
-    tree: &(impl Tree + Sync),
-    parser: &(impl Parser + Sync),
-    files: &[&'t TreePath],
-    threads: Threads,
-    cache: Option<&impl Cache>,
-    read: &mut Read<'_>,
-    grants: &dyn Fn(usize, usize) -> bool,
-) -> BTreeMap<&'t TreePath, Result<Facts, TreeError>> {
-    // Each file read before is moved to its own slot, so that the thread that takes the file takes its bytes, and lets them go with them.
+) -> Result<BTreeMap<&'t TreePath, Result<Facts, TreeError>>, NoReader> {
+    // Each file read before is moved to its own slot, so that the reader that takes the file takes its bytes, and lets them go with them.
     let slots: BTreeMap<&TreePath, Mutex<Option<Hashed>>> = files
         .iter()
         .filter_map(|path| Some((*path, Mutex::new(Some(read.remove(*path)?)))))
@@ -147,68 +133,5 @@ pub(super) fn spread<'t>(
             .and_then(|slot| slot.lock().ok().and_then(|mut slot| slot.take()));
         kept_or_read(tree, parser, cache, hashed, path)
     };
-    on_threads(files, threads, parser.stack(), grants, &one)
-}
-
-/// Returns what `one` gives of each of `files`, by its path: each file is
-/// given to `one` once, on one of `threads` threads, each asked of the
-/// system with `stack` bytes of stack, and never on more threads than
-/// there are files; `grants` says, as for [`spread`], whether the system
-/// gives each thread.
-///
-/// A thread takes the next file that no thread has taken, so that a
-/// thread that met a long file is passed by the others. What a file gives
-/// is kept by its path, and so is the same whichever thread read it and in
-/// whichever order the files were read. Where the system refuses a thread,
-/// no more are asked of it, and the thread that called reads what the
-/// others leave.
-pub(super) fn on_threads<'t, R: Send>(
-    files: &[&'t TreePath],
-    threads: Threads,
-    stack: usize,
-    grants: &dyn Fn(usize, usize) -> bool,
-    one: &(dyn Fn(&TreePath) -> R + Sync),
-) -> BTreeMap<&'t TreePath, R> {
-    let threads = threads.get().min(files.len());
-    if threads <= 1 {
-        return files.iter().map(|path| (*path, one(path))).collect();
-    }
-    let next = AtomicUsize::new(0);
-    let taken = || files.get(next.fetch_add(1, Ordering::Relaxed)).copied();
-    let reading = || {
-        std::iter::from_fn(taken)
-            .map(|path| (path, one(path)))
-            .collect::<Vec<_>>()
-    };
-    std::thread::scope(|scope| {
-        let mut spawned = Vec::with_capacity(threads);
-        for asked in 0..threads {
-            let opened = grants(asked, stack)
-                .then(|| {
-                    std::thread::Builder::new()
-                        .stack_size(stack)
-                        .spawn_scoped(scope, reading)
-                        .ok()
-                })
-                .flatten();
-            match opened {
-                Some(opened) => spawned.push(opened),
-                None => break,
-            }
-        }
-        let left = if spawned.len() < threads {
-            reading()
-        } else {
-            Vec::new()
-        };
-        spawned
-            .into_iter()
-            .flat_map(|reader| {
-                reader
-                    .join()
-                    .unwrap_or_else(|stopped| std::panic::resume_unwind(stopped))
-            })
-            .chain(left)
-            .collect()
-    })
+    readers.each(files, &one)
 }
