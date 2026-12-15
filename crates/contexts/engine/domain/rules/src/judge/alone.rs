@@ -3,12 +3,13 @@
 
 use std::collections::BTreeSet;
 
-use graph::{Cut, Followed, Node, Role, Set, Unbound, View, Witness};
+use graph::{Cut, Followed, Node, Role, Set, Unbound, View};
 
 use super::Reading;
 use super::asked::{Asked, Held};
+use super::chained::own;
 use super::plan::{Ask, Target};
-use super::{naming, reaching};
+use super::{chained, naming, reaching};
 use crate::breach::{Forbidden, Identity, Proof};
 use crate::rule::{Forbids, Form, Rule};
 use crate::verdict::Found;
@@ -130,7 +131,6 @@ fn cycles_avoiding<R: Role>(
     ask: &Ask<R>,
     avoided: &Set<R>,
 ) -> Found<R> {
-    let own = |held: &Held<R>| Set::of_files(held.files.iter().copied(), []);
     let every = Set::of_files(
         ask.members
             .iter()
@@ -157,15 +157,7 @@ fn cycles_avoiding<R: Role>(
         })
         .collect();
     let chain = |from: &Held<R>, to: &Held<R>| {
-        let chains = view.chains(&own(from), &own(to), avoided);
-        chains.into_iter().min_by(|one, other| {
-            let route = |chain: &Witness<R>| -> Vec<Node<R>> {
-                std::iter::once(chain.start)
-                    .chain(chain.hops.iter().filter_map(graph::Hop::to))
-                    .collect()
-            };
-            (one.hops.len(), route(one)).cmp(&(other.hops.len(), route(other)))
-        })
+        chained::chains_to(view, from, [(0, to)], avoided).remove(&0)
     };
     let mut found = Found::new();
     for (at, held) in ask.members.iter().enumerate() {

@@ -5,6 +5,7 @@ use graph::{Alignment, Certainty, Graph, Head, Hop, Packages, Unbound};
 
 use super::groups::Walked;
 use super::listed::Listed;
+use super::mutual::{Mutual, mutual};
 use super::tangled::{Tangled, tangled};
 use crate::breach::{Breach, Identity};
 use crate::compare::{Across, Causes, State};
@@ -82,6 +83,10 @@ pub(super) enum Which {
     /// The two members of an acyclic rule, by the places of their files on
     /// the head, the one first by its path first.
     Pair(graph::FileId<Head>, graph::FileId<Head>),
+    /// The two members of an acyclic rule held by the sets of its members,
+    /// by the places of their keys among those of every graph, the one first
+    /// by its name first.
+    Members(usize, usize),
     /// The breach at a place of the rule's judgment.
     At(usize),
 }
@@ -103,10 +108,13 @@ pub struct Built {
 
 /// One rule judged, or its set that names the member in hand where none
 /// is.
-enum Of {
-    /// An acyclic rule at the grain of files.
+enum Of<'a> {
+    /// An acyclic rule at the grain of files with no set to avoid.
     Tangled(Tangled),
-    /// A rule of another form or grain.
+    /// An acyclic rule at the grain of units, or with a set to avoid,
+    /// which holds its views.
+    Mutual(Box<Mutual<'a>>),
+    /// A forbid.
     Listed(Listed),
 }
 
@@ -153,7 +161,7 @@ pub struct Changes<'a> {
     /// The rules.
     rules: &'a [Rule],
     /// Each rule judged, in their order.
-    each: Vec<Result<Of, Unbound>>,
+    each: Vec<Result<Of<'a>, Unbound>>,
     /// The new breaches of each rule that stand for the others.
     leads: Vec<Vec<Handle>>,
 }
@@ -172,7 +180,7 @@ impl<'a> Changes<'a> {
             .collect();
         let listed: Vec<Rule> = rules
             .iter()
-            .filter(|rule| !tangled(rule))
+            .filter(|rule| !tangled(rule) && !mutual(rule))
             .cloned()
             .collect();
         let across: Vec<Across<'_>> = aligned
@@ -181,11 +189,14 @@ impl<'a> Changes<'a> {
             .map(|(aligned, packages)| Across { aligned, packages })
             .collect();
         let mut listed = Listed::all(head, &across, &listed).into_iter();
-        let each: Vec<Result<Of, Unbound>> = rules
+        let each: Vec<Result<Of<'a>, Unbound>> = rules
             .iter()
             .map(|rule| {
                 if tangled(rule) {
                     Tangled::of(rule, &mut on_head, &mut on_bases, aligned).map(Of::Tangled)
+                } else if mutual(rule) {
+                    Mutual::of(rule, &mut on_head, &mut on_bases, aligned)
+                        .map(|mutual| Of::Mutual(Box::new(mutual)))
                 } else {
                     listed.next().unwrap_or(Err(Unbound)).map(Of::Listed)
                 }
@@ -218,6 +229,7 @@ impl<'a> Changes<'a> {
         let each = self.rules.iter().zip(&self.each).enumerate();
         each.map(|(at, (rule, of))| match of {
             Ok(Of::Tangled(tangled)) => tangled.leads((at, rule), &self.head, &mut causes),
+            Ok(Of::Mutual(mutual)) => mutual.leads((at, rule), &mut causes),
             Ok(Of::Listed(listed)) => listed.leads((at, rule), &mut causes),
             Err(Unbound) => Vec::new(),
         })
@@ -230,20 +242,20 @@ impl<'a> Changes<'a> {
     pub fn standing(&self, at: usize) -> Option<Standing> {
         match self.each.get(at)?.as_ref().ok()? {
             Of::Tangled(tangled) => Some(tangled.standing),
+            Of::Mutual(mutual) => Some(mutual.standing),
             Of::Listed(listed) => Some(listed.standing),
         }
     }
 
     /// Returns the **leads** of the rule at `at`, the new breaches that
     /// stand for all of its new ones: each whose own two ends an import
-    /// that the change adds joins, at its certainty; of a rule other than
-    /// an acyclic rule of files with no set to avoid, also each whose chain
-    /// holds an import that
-    /// the change adds and that no lead before it holds, the certain before
-    /// the possible, then the shorter proof before the longer, then by
-    /// fingerprint; or, where the rule has new breaches and none of those,
-    /// its first. The certain ones come before the possible, and then each
-    /// by its fingerprint.
+    /// that the change adds joins, at its certainty, of an acyclic rule its
+    /// two members, from a file of one to a file of the other; of a forbid,
+    /// also each whose chain holds an import that the change adds and that
+    /// no lead before it holds, the certain before the possible, then the
+    /// shorter proof before the longer, then by fingerprint; or, where the
+    /// rule has new breaches and none of those, its first. The certain ones
+    /// come before the possible, and then each by its fingerprint.
     #[must_use]
     pub fn leads(&self, at: usize) -> &[Handle] {
         self.leads.get(at).map_or(&[], Vec::as_slice)
@@ -255,6 +267,7 @@ impl<'a> Changes<'a> {
     pub fn owed(&self, at: usize, many: usize) -> Vec<Handle> {
         match self.each.get(at) {
             Some(Ok(Of::Tangled(tangled))) => tangled.owed(at, many),
+            Some(Ok(Of::Mutual(mutual))) => mutual.owed(at, many),
             Some(Ok(Of::Listed(listed))) => listed.owed(at, many),
             Some(Err(Unbound)) | None => Vec::new(),
         }
@@ -268,6 +281,7 @@ impl<'a> Changes<'a> {
         let rule = self.rules.get(at).map_or("", |rule| rule.id.as_str());
         match self.each.get(at) {
             Some(Ok(Of::Tangled(tangled))) => tangled.paid(rule, self.aligned, many),
+            Some(Ok(Of::Mutual(mutual))) => mutual.paid(rule, many),
             Some(Ok(Of::Listed(listed))) => listed.paid(many),
             Some(Err(Unbound)) | None => Vec::new(),
         }
@@ -285,6 +299,7 @@ impl<'a> Changes<'a> {
                 let rule = self.rules.get(handle.rule)?;
                 let breach = match self.each.get(handle.rule)?.as_ref().ok()? {
                     Of::Tangled(tangled) => tangled.built(rule, &self.head, *handle)?,
+                    Of::Mutual(mutual) => mutual.built(rule, *handle)?,
                     Of::Listed(listed) => listed.built(*handle)?,
                 };
                 Some(caused(rule, breach, handle.state, &mut causes))

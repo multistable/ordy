@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "record.v0"]
+text = "A declared forbid without `direct = true` whose subject and second set share a file, as `from = \"//a\"` and `to = \"//a/b\"`, has, as it had, a breach of each member that holds a file of the second set, by that file alone and a chain of no hop, certain where the two sets share the file on the lenient reading and possible where they share it on the strict reading alone; its finding's `span` now stands at that file, with no `line`, where its `file` was empty, so that the record is read back by the program's own reader and `--human` renders it, where it printed the line's fields."
