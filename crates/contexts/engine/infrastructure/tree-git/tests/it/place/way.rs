@@ -5,18 +5,20 @@
 //! are counted against its steps down; a link's target is steps, and no
 //! part of a path that the system is asked, so two links with long
 //! targets, a deep path and a repository whose own path the system cannot
-//! write out whole are each judged; and the links followed are as many as
-//! the system follows on one path, and one more is the system not saying.
+//! write out whole are each judged; a way that the system will not take
+//! as a whole, through a wide name that stands, is refused; and the links
+//! followed are as many as the system follows on one path, and one more
+//! is the system not saying.
 
 use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use ports_suite::tree::Prepared;
 
-use super::made::{STATED, drafted, in_place_of_the_kept, past_the_limit, refusal_at, state};
+use super::made::{KEPT, STATED, drafted, in_place_of_the_kept, refusal_at, state};
 use crate::git::listed_by_git;
 use crate::home::{at_home, listed, paths, these};
-use crate::room::{FOLLOWED, LIMIT, holding, opened};
+use crate::room::{FOLLOWED, LIMIT, holding, opened, past_the_limit, spelled, wide};
 
 /// Puts at `link` a link to `target`, in place of whatever stands there.
 fn leads(link: &Path, target: &Path) -> std::io::Result<()> {
@@ -262,4 +264,37 @@ fn a_repository_whose_own_path_the_system_cannot_write_out_whole_is_judged_as_an
 
     assert!(std::fs::canonicalize(&top).is_err());
     assert_eq!(by_the_short_path, Ok(these(["main.py", "policy/hidden"])));
+}
+
+/// A file of rules whose way, through a wide name that stands, passes the system's limit as a whole refuses the working tree in the system's words, and its rules are never taken for none.
+///
+/// Scenario: a repository holds `extra.py` and `main.py`, none recorded, and its own `info/exclude` names `extra.py`. That file is moved to the end of a chain of folders under a wide name, as many letters `é` as a name of the system holds, in the folder `far` of its own folder `info`, each named with 250 letters, until its path through them passes what the system reads as one path; a link in its place leads to it through a short link in each folder of the chain. The system is asked what stands at the wide name and at the file by the way's whole path, and the working tree is asked for.
+///
+/// Expected behavior:
+/// - the wide name stands, a folder, and the system says that the way's whole path is too long;
+/// - the working tree is refused as unreadable, by the repository's own `info/exclude`, in those words, and does not list `extra.py`.
+#[test]
+fn a_file_of_rules_whose_way_through_a_wide_name_passes_the_limit_refuses() {
+    let files = Prepared::new()
+        .file("extra.py", "extra = 1\n")
+        .file("main.py", "main = 1\n");
+    let folder = holding("way-wide-past-the-limit", &files);
+    let info = folder.path().join(".git/info");
+    std::fs::create_dir_all(&info).expect("the folder is made");
+    std::fs::write(info.join("exclude"), "extra.py\n").expect("the rules are written");
+    let named = info.join("far").join(wide());
+    std::fs::create_dir_all(&named).expect("the folders are made");
+    let reached = past_the_limit(&named, &info.join("exclude")).expect("the file is moved");
+    let way = reached
+        .strip_prefix(&info)
+        .expect("the file stands in `info`");
+    symlink(way, info.join("exclude")).expect("the link is made");
+    let told = std::fs::metadata(info.join(spelled(way))).map(|_| ());
+
+    let refusal = refusal_at(folder.path());
+
+    assert!(named.is_dir(), "{}", named.display());
+    let too_long = told.expect_err("the system reads no path that long");
+    assert_eq!(too_long.kind(), std::io::ErrorKind::InvalidFilename);
+    assert_eq!(refusal, Some((KEPT.to_owned(), too_long.to_string())));
 }
