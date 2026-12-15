@@ -25,4 +25,4 @@ written.workspace = true
 # pinned exactly, and takes no feature: the schemas it reads carry no
 # reference to fetch.
 [dev-dependencies]
-jsonschema = { version = "=0.62.0", default-features = false }
+jsonschema = { version = "=0.65.0", default-features = false }
