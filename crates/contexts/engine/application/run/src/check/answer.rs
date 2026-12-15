@@ -158,9 +158,9 @@ pub struct Misdeclared {
 pub enum Wrong {
     /// A pattern of a rule, or the rule, matches nothing.
     Unmatched(Unmatched),
-    /// A text of a `[[units]]`'s key `of` that names nothing: the pattern,
-    /// in its canonical form.
-    NoUnit(Of, String),
+    /// A text of a `[[units]]`'s key `of` that names nothing: whether every
+    /// text of its key does, and the pattern, in its canonical form.
+    NoUnit(Of, bool, String),
     /// A child of an exhaustive unit that no layer declares, by its path
     /// from the top, or a unit of an exhaustive match on no level, as
     /// `unit:` and its name; with the words of the declaration's

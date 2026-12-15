@@ -167,7 +167,7 @@ fn a_level_that_names_no_unit_refuses_and_every_other_rule_is_judged() {
         .iter()
         .map(|found| (found.code.as_str(), found.place.line, &found.what))
         .collect();
-    let ghost = Wrong::NoUnit(Of::Level, "unit:ghost".to_owned());
+    let ghost = Wrong::NoUnit(Of::Level, false, "unit:ghost".to_owned());
     assert_eq!(found, [("//shop/*", 1, &ghost)]);
     assert!(judged.refuses);
     let verdicts: Vec<(&str, Option<Verdict>)> = judged
@@ -331,4 +331,41 @@ fn a_units_cycle_is_proved_by_the_first_chain_of_its_length() {
             ("shop/b/b1.py", "shop/a/a1.py")
         ]]
     );
+}
+
+/// Of the rules of units that share a name, which are judged on no graph, the one kept does not depend on the order of the `[[units]]`: the first by its mode, words and place.
+///
+/// Scenario: `shop/sales` and `lib/sales` are each matched by a `[[units]]` of its own, `shop/*` in `mode = "report"` and `lib/*` holding as rules do; the two are read in one order, then in the other.
+///
+/// Expected behavior:
+/// - `sales/reads` is carried once each way, not judged, of the same mode both ways.
+#[test]
+fn the_kept_rule_of_units_of_one_name_does_not_depend_on_their_order() {
+    let files = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("lib/__init__.py", ""),
+        ("lib/sales/__init__.py", ""),
+    ];
+    let shop = |line| {
+        let entries = vec![
+            text("match", line + 1, "shop/*"),
+            text("mode", line + 2, "report"),
+        ];
+        rule("units", line, entries)
+    };
+    let lib = |line| rule("units", line, vec![text("match", line + 1, "lib/*")]);
+    let kept = |document| -> Vec<(String, Option<Verdict>, rules::Mode)> {
+        let judged = judged(&asked((&files, &files), document)).unwrap();
+        let rules = judged.rules.iter().filter(|rule| rule.id == "sales/reads");
+        rules
+            .map(|rule| (rule.id.clone(), rule.verdict, rule.mode))
+            .collect()
+    };
+
+    let one_way = kept(declaring(vec![shop(1), lib(5)]));
+    let other_way = kept(declaring(vec![lib(1), shop(5)]));
+
+    assert_eq!(one_way.len(), 1, "{one_way:?}");
+    assert_eq!(one_way, other_way);
 }

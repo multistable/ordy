@@ -136,32 +136,56 @@ fn finding(finding: &Finding) -> formats::Finding {
 
 /// Returns the words of a text of the key `of` of the `[[units]]` of `code`
 /// that names nothing, `pattern`: its fix spelled as that key takes its
-/// texts, so that writing what it says is read.
-fn naming_nothing(code: &str, of: Of, pattern: &str) -> Told {
-    let fix = match of {
-        Of::Match => {
+/// texts, so that writing what it says is read; and, where every text of
+/// the key names nothing, `alone`, to take out the key, or the table or the
+/// entry that must hold it, since taking the texts out would leave it
+/// empty.
+fn naming_nothing(code: &str, (of, alone): (Of, bool), pattern: &str) -> Told {
+    let fix = match (of, alone) {
+        (Of::Match, false) => {
             "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take it out of `match`."
         }
-        Of::MatchAlone => {
-            "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take the `[[units]]` out, since its `match` holds this path alone."
+        (Of::Match, true) => {
+            "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take the `[[units]]` out, since no path of its `match` names a folder or a module."
         }
-        Of::Layer => {
+        (Of::Layer, false) => {
             "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take it out of `layers`."
         }
-        Of::Level => {
+        (Of::Layer, true) => {
+            "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take `layers` out, since no unit holds any of its layers."
+        }
+        (Of::Level, false) => {
             "Name a unit of the match by its name, a module's without `.py`, or take it out of `levels`."
         }
-        Of::Text => {
-            "Name folders, files or units that exist, a module by its file, or take the pattern out of the declaration."
+        (Of::Level, true) => {
+            "Name a unit of the match by its name, a module's without `.py`, or take `levels` out, since none of its names is a unit of the match."
         }
-        Of::To => {
+        (Of::Reads, false) => {
+            "Name folders, files or units that exist, a module by its file, or take it out of `reads`."
+        }
+        (Of::Reads, true) => {
+            "Name folders, files or units that exist, a module by its file, or take `reads` out, since none of its texts names a file."
+        }
+        (Of::Publishes, false) => {
+            "Name folders, files or units that exist, a module by its file, or take it out of `publishes`."
+        }
+        (Of::Publishes, true) => {
+            "Name folders, files or units that exist, a module by its file, or take `publishes` out, since none of its texts names a file."
+        }
+        (Of::Path, _) => {
+            "Name folders, files or units that exist, a module by its file, or take its entry out of `publishes`, and `publishes` too where that leaves it empty."
+        }
+        (Of::To, false) => {
             "Name a folder, or `unit:` and a unit's name, never a file, or take it out of the `to`."
         }
-        Of::ToAlone => {
-            "Name a folder, or `unit:` and a unit's name, never a file, or take its entry out of `publishes`, since its `to` holds this text alone, and `publishes` too where that leaves it empty."
+        (Of::To, true) => {
+            "Name a folder, or `unit:` and a unit's name, never a file, or take its entry out of `publishes`, since no text of its `to` names a unit or a folder, and `publishes` too where that leaves it empty."
         }
-        Of::Except => {
+        (Of::Except, false) => {
             "Name a child as `layers` names it, a folder by its name and a module without `.py`, or take it out of `exhaustive.except`."
+        }
+        (Of::Except, true) => {
+            "Name a child as `layers` names it, a folder by its name and a module without `.py`, or write `exhaustive = true` in place of its table, since none of its texts names a child."
         }
     };
     let message = match of {
@@ -170,7 +194,7 @@ fn naming_nothing(code: &str, of: Of, pattern: &str) -> Told {
                 "`{pattern}`, of the `exhaustive.except` of `{code}`, names no child of a unit."
             )
         }
-        Of::Match | Of::MatchAlone | Of::Layer | Of::Level | Of::Text | Of::To | Of::ToAlone => {
+        Of::Match | Of::Layer | Of::Level | Of::Reads | Of::Publishes | Of::Path | Of::To => {
             format!("`{pattern}`, declared of `{code}`, names nothing of the codebase.")
         }
     };
@@ -264,7 +288,7 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
     let code = &found.code;
     let (says, name, message, fix) = match &found.what {
         Wrong::Unmatched(unmatched) => matching_nothing(code, unmatched),
-        Wrong::NoUnit(of, pattern) => naming_nothing(code, *of, pattern),
+        Wrong::NoUnit(of, alone, pattern) => naming_nothing(code, (*of, *alone), pattern),
         Wrong::NotExhaustive { child, .. } => (
             NOT_EXHAUSTIVE,
             Some(child.clone()),

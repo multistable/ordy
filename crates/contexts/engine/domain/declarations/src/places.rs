@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Position, Selector, Sign};
 
-use crate::resolve::{Found, Of, Says, Unit};
+use crate::resolve::{Found, Of, Unit};
 use crate::units::Units;
 
 /// Returns each path that may be a unit, a folder or a module, with the
@@ -44,11 +44,7 @@ pub(crate) fn matched(
     found: &mut Vec<Found>,
 ) -> Vec<(String, Vec<String>)> {
     let mut matched: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let of = if units.matched.len() == 1 {
-        Of::MatchAlone
-    } else {
-        Of::Match
-    };
+    let mut nothing = Vec::new();
     for glob in &units.matched {
         let mut any = false;
         if glob.contains('*') {
@@ -73,12 +69,15 @@ pub(crate) fn matched(
             any = true;
         }
         if !any {
-            found.push(Found::of(
-                units,
-                Says::MatchesNothing(of, Selector::written_path(glob)),
-            ));
+            nothing.push(Selector::written_path(glob));
         }
     }
+    let alone = nothing.len() == units.matched.len();
+    found.extend(
+        nothing
+            .into_iter()
+            .map(|glob| Found::nothing(units, (Of::Match, alone), glob)),
+    );
     matched.into_iter().collect()
 }
 
@@ -241,42 +240,68 @@ impl Unmatched<'_> {
         paths: &[&str],
         every: &BTreeSet<&str>,
     ) -> Vec<Found> {
-        let at = |of, pattern: String| Found::of(units, Says::MatchesNothing(of, pattern));
         let mut found = Vec::new();
+        let echo = |text: &String| echoed(text, &units.matched);
         if !self.matched.is_empty() {
-            let entries = units.publishes_to.iter();
-            let path = entries.clone().map(|entry| (Of::Text, &entry.path));
-            let to = entries.flat_map(|entry| {
-                let of = if entry.to.len() == 1 {
-                    Of::ToAlone
-                } else {
-                    Of::To
-                };
-                entry.to.iter().map(move |text| (of, text))
-            });
-            let texts = units.reads.iter().chain(&units.publishes);
-            for (of, text) in texts.map(|text| (Of::Text, text)).chain(path).chain(to) {
-                let any_file = self.matched.iter().any(|(home, _)| {
+            let names = |text: &String| {
+                self.matched.iter().any(|(home, _)| {
                     Selector::read(text, home).is_ok_and(|set| names_any(&set, paths, every))
-                });
-                if !any_file {
-                    found.push(at(of, echoed(text, &units.matched)));
+                })
+            };
+            let mut key = |of, texts: &[&String], others: bool| {
+                let nothing: Vec<&&String> = texts.iter().filter(|text| !names(text)).collect();
+                let alone = !others && nothing.len() == texts.len();
+                for text in nothing {
+                    found.push(Found::nothing(units, (of, alone), echo(text)));
                 }
+            };
+            key(Of::Reads, &units.reads.iter().collect::<Vec<_>>(), false);
+            let entries = !units.publishes_to.is_empty();
+            key(
+                Of::Publishes,
+                &units.publishes.iter().collect::<Vec<_>>(),
+                entries,
+            );
+            for entry in &units.publishes_to {
+                key(Of::Path, &[&entry.path], false);
+                key(Of::To, &entry.to.iter().collect::<Vec<_>>(), false);
             }
-            for layer in units.layers.iter().flat_map(|level| &level.members) {
-                if !self.held.contains(layer) {
-                    found.push(at(Of::Layer, echoed(layer, &units.matched)));
-                }
+            let layers: Vec<&String> = units
+                .layers
+                .iter()
+                .flat_map(|level| &level.members)
+                .collect();
+            let lacking: Vec<&&String> = layers
+                .iter()
+                .filter(|layer| !self.held.contains(**layer))
+                .collect();
+            let alone = lacking.len() == layers.len();
+            for layer in lacking {
+                found.push(Found::nothing(units, (Of::Layer, alone), echo(layer)));
             }
-            let except = units.exhaustive.iter().flatten();
-            for text in except.filter(|text| !self.children.contains(text.trim_matches('/'))) {
-                found.push(at(Of::Except, echoed(text, &units.matched)));
+            let except: Vec<&String> = units.exhaustive.iter().flatten().collect();
+            let childless: Vec<&&String> = except
+                .iter()
+                .filter(|text| !self.children.contains(text.trim_matches('/')))
+                .collect();
+            let alone = childless.len() == except.len();
+            for text in childless {
+                found.push(Found::nothing(units, (Of::Except, alone), echo(text)));
             }
         }
-        for member in units.levels.iter().flat_map(|level| &level.members) {
-            if !self.names.contains(member) {
-                found.push(at(Of::Level, Selector::written_unit(member)));
-            }
+        let members: Vec<&String> = units
+            .levels
+            .iter()
+            .flat_map(|level| &level.members)
+            .collect();
+        let unnamed: Vec<&&String> = members
+            .iter()
+            .filter(|member| !self.names.contains(**member))
+            .collect();
+        let alone = unnamed.len() == members.len();
+        for member in unnamed {
+            let unit = Selector::written_unit(member);
+            found.push(Found::nothing(units, (Of::Level, alone), unit));
         }
         found
     }

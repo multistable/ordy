@@ -15,6 +15,7 @@ mod configured;
 mod declared;
 mod grants;
 mod heads;
+mod ids;
 mod ignored;
 mod moved;
 mod named;

@@ -232,7 +232,7 @@ fn what_an_exhaustive_unit_s_findings_say_to_write_is_what_the_table_takes() {
         })
         .collect();
     let spelled = "Put it on a layer, or name `extra` in the unit's `exhaustive.except`, as `layers` names it.";
-    let no_child = "Name a child as `layers` names it, a folder by its name and a module without `.py`, or take it out of `exhaustive.except`.";
+    let no_child = "Name a child as `layers` names it, a folder by its name and a module without `.py`, or write `exhaustive = true` in place of its table, since none of its texts names a child.";
     assert_eq!(
         told,
         [

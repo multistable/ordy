@@ -79,6 +79,7 @@ pub fn weighed<R: Role>(
         says,
         why: None,
         fix: None,
+        alone: false,
     };
     for ((_, entry, _), granted) in by_entry {
         let weighed: Vec<(&Granted, Option<Sides<R>>)> = granted

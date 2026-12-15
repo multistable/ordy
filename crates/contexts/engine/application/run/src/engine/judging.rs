@@ -125,6 +125,7 @@ where
         // named or not; and one that a base names otherwise, or not at all,
         // is moved into what they judge (4.3 of `docs/spec/check.md`).
         let rules = declarations.judged();
+        let refused = ids_once(&rules, &made, file)?;
         let weighed: Vec<_> = rules.iter().chain(&made.rules).cloned().collect();
         let unread = check::unread_of(&head, &said, &weighed);
         let named = |path: &str| head.file(path).and_then(|file| head.module(file));
@@ -137,7 +138,6 @@ where
         let graphs: Vec<(Graph<'_, Base>, &check::Moves)> =
             base_graphs.into_iter().zip(&moved).collect();
         let outside = (said.installers.as_slice(), linked.ignored.as_slice());
-        let refused = once_each(&made.refused);
         let ruling = (
             (rules.as_slice(), made.rules.as_slice()),
             refused.as_slice(),
@@ -196,7 +196,7 @@ fn misdeclared(found: &Found) -> Misdeclared {
         code: found.code.clone(),
         place: found.place.clone(),
         what: match &found.says {
-            Says::MatchesNothing(of, pattern) => Wrong::NoUnit(*of, pattern.clone()),
+            Says::MatchesNothing(of, pattern) => Wrong::NoUnit(*of, found.alone, pattern.clone()),
             Says::NotExhaustive(child) => Wrong::NotExhaustive {
                 child: child.clone(),
                 why: found.why.clone(),
@@ -215,6 +215,50 @@ fn misdeclared(found: &Found) -> Misdeclared {
             } => Wrong::Overridden((key(grant), echoed.clone()), to.clone(), by.clone()),
         },
     }
+}
+
+/// Returns the rules of units that share a name, judged on no graph, each
+/// once (see [`once_each`]), and refuses a configuration two of whose rules
+/// have one id, of `declared`, the rules that it declares and the default
+/// rules, and of `made`, those that its units make and those refused: a record carries each rule's id once (6.1 of
+/// `docs/spec/record.md`), as two declared rules never share one. Two units
+/// of other names make one id where a name holds a `/` or a layer is a
+/// path, as `x/layers` beside the layer `reads` of `x`.
+///
+/// # Errors
+///
+/// [`Unjudged::InvalidConfiguration`] at the line of the second rule, which
+/// names the id and both lines.
+fn ids_once(
+    declared: &[rules::Declaration],
+    made: &Resolved,
+    file: Option<&str>,
+) -> Result<Vec<(rules::Declaration, String)>, Unjudged> {
+    let kept = once_each(&made.refused);
+    let refused = kept.iter().map(|(rule, _)| rule);
+    let mut seen: BTreeMap<&str, Option<u32>> = BTreeMap::new();
+    for rule in declared.iter().chain(&made.rules).chain(refused) {
+        let line = rule.place.as_ref().map(|place| place.line);
+        let Some(first) = seen.insert(&rule.rule.id, line) else {
+            continue;
+        };
+        let at = |line: Option<u32>| {
+            line.map_or_else(|| "the program".to_owned(), |line| format!("line {line}"))
+        };
+        let why = Why::words("The rule id `")
+            .quoting(&rule.rule.id)
+            .then(&format!(
+                "` is made twice, at {} and at {}, since a unit's name holds a `/` or a layer is a path. Give one of the units another name with `name`.",
+                at(first),
+                at(line)
+            ));
+        return Err(Unjudged::InvalidConfiguration {
+            file: file.unwrap_or_default().to_owned(),
+            line,
+            why: Because::of(why),
+        });
+    }
+    Ok(kept)
 }
 
 /// Returns `refused`, the rules judged on no graph with why, each id once:

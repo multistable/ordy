@@ -15,7 +15,7 @@ const TREE: [(&str, &str); 5] = [
 ];
 
 /// The fix of a `match` of one path that names nothing.
-const MATCH_FIX: &str = "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take the `[[units]]` out, since its `match` holds this path alone.";
+const MATCH_FIX: &str = "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take the `[[units]]` out, since no path of its `match` names a folder or a module.";
 
 /// The fix of a layer that names nothing.
 const LAYERS_FIX: &str = "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take it out of `layers`.";
@@ -236,7 +236,7 @@ fn a_to_is_told_to_name_a_folder_or_a_unit() {
     let wrong = told(&room, &published("../util")).unwrap();
     let right = told(&room, &published("unit:util")).unwrap();
 
-    let fix = "Name a folder, or `unit:` and a unit's name, never a file, or take its entry out of `publishes`, since its `to` holds this text alone, and `publishes` too where that leaves it empty.";
+    let fix = "Name a folder, or `unit:` and a unit's name, never a file, or take its entry out of `publishes`, since no text of its `to` names a unit or a folder, and `publishes` too where that leaves it empty.";
     let nothing = wrong
         .0
         .iter()
@@ -335,5 +335,74 @@ fn taking_out_what_a_fix_says_leaves_a_configuration_that_is_read() {
     );
     for followed in [one_left, none_left, to_left, entry_out] {
         assert_eq!(followed, (Vec::new(), Some(0)));
+    }
+}
+
+/// Where every text of a key names nothing, the fix says to take out the key, or the table or the entry that must hold it, so that following it never leaves a key that holds nothing, and the configuration is read.
+///
+/// Scenario: seven configurations over the tree of `TREE`, each with a key every text of which names nothing: `layers`, `levels`, `exhaustive.except`, `reads`, `publishes`, a `match` of two paths and a `to` of two texts; then each with what the fix says taken out.
+///
+/// Expected behavior:
+/// - each fix says to take out its key, the `[[units]]` for a `match`, or the entry for a `to`, or, for `exhaustive.except`, which its table must hold, to write `exhaustive = true`;
+/// - each configuration that follows it gives no finding, and the check exits `0`.
+#[test]
+fn where_every_text_of_a_key_names_nothing_the_fix_takes_the_key_out() {
+    let room = Room::changed("spelled-keys", &TREE).unwrap();
+    let sales = "[[units]]\nmatch = \"shop/sales\"\n";
+    let shop = "[[units]]\nmatch = \"shop/*\"\nopen = true\n";
+    let cases: [(String, &str, String); 7] = [
+        (
+            format!("{sales}open = true\nlayers = [\"ghost\"]\n"),
+            "or take `layers` out, since no unit holds any of its layers.",
+            format!("{sales}open = true\n"),
+        ),
+        (
+            format!("{shop}levels = [\"ghost\"]\n"),
+            "or take `levels` out, since none of its names is a unit of the match.",
+            shop.to_owned(),
+        ),
+        (
+            format!(
+                "{sales}open = true\nlayers = [\"web\", \"domain\"]\nexhaustive = {{ except = [\"ghost\"] }}\n"
+            ),
+            "or write `exhaustive = true` in place of its table, since none of its texts names a child.",
+            format!("{sales}open = true\nlayers = [\"web\", \"domain\"]\nexhaustive = true\n"),
+        ),
+        (
+            format!("{sales}reads = [\"../nowhere\"]\n"),
+            "or take `reads` out, since none of its texts names a file.",
+            sales.to_owned(),
+        ),
+        (
+            format!("{sales}publishes = [\"nowhere\"]\n"),
+            "or take `publishes` out, since none of its texts names a file.",
+            sales.to_owned(),
+        ),
+        (
+            "[[units]]\nmatch = [\"shop/ghost\", \"shop/nowhere\"]\nopen = true\n".to_owned(),
+            "or take the `[[units]]` out, since no path of its `match` names a folder or a module.",
+            String::new(),
+        ),
+        (
+            format!(
+                "{shop}publishes = [{{ path = \"domain.py\", to = [\"../ghost\", \"../nowhere\"] }}]\n"
+            ),
+            "and `publishes` too where that leaves it empty.",
+            shop.to_owned(),
+        ),
+    ];
+
+    let told: Vec<(Told, Told)> = cases
+        .iter()
+        .map(|(wrong, _, followed)| (told(&room, wrong).unwrap(), told(&room, followed).unwrap()))
+        .collect();
+
+    for ((wrong, followed), (_, out, _)) in told.iter().zip(&cases) {
+        assert!(!wrong.0.is_empty(), "{wrong:?}");
+        assert!(
+            wrong.0.iter().all(|(_, _, fix)| fix.ends_with(out)),
+            "{out}: {wrong:?}"
+        );
+        assert_eq!(*followed, (Vec::new(), Some(0)), "{out}");
     }
 }

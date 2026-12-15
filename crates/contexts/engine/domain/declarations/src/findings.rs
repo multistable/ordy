@@ -49,19 +49,20 @@ pub enum Of {
     /// `match`: a folder or a module from the top, a package by its folder
     /// and a module without `.py`.
     Match,
-    /// A `match` of one path, which the table cannot hold without.
-    MatchAlone,
     /// `layers`: a folder or a module inside the unit, a package by its
     /// folder and a module without `.py`.
     Layer,
     /// `levels`: a unit of the match, by its name.
     Level,
-    /// `reads`, `publishes` or a `path`: a selector, a module by its file.
-    Text,
+    /// `reads`: a selector, a module by its file.
+    Reads,
+    /// A text of `publishes`: a selector, a module by its file.
+    Publishes,
+    /// The `path` of an entry of `publishes`: a selector, a module by its
+    /// file, which the entry cannot hold without.
+    Path,
     /// A `to`: a folder, or `unit:` and a unit's name, never a file.
     To,
-    /// A `to` of one text, which its entry cannot hold without.
-    ToAlone,
     /// `exhaustive.except`: a child of a unit, as `layers` names it.
     Except,
 }
@@ -82,6 +83,9 @@ pub struct Found {
     pub why: Option<String>,
     /// What to do, where the declaration says it.
     pub fix: Option<String>,
+    /// Of a text that names nothing, whether every text of its key names
+    /// nothing, so that taking them out would leave the key empty.
+    pub alone: bool,
 }
 
 impl Found {
@@ -94,6 +98,16 @@ impl Found {
             says,
             why: None,
             fix: None,
+            alone: false,
+        }
+    }
+
+    /// Returns the finding of `units` that its key `of` names nothing at
+    /// `pattern`, `alone` where every text of the key does.
+    pub(crate) fn nothing(units: &Units, (of, alone): (Of, bool), pattern: String) -> Self {
+        Self {
+            alone,
+            ..Self::of(units, Says::MatchesNothing(of, pattern))
         }
     }
 }
