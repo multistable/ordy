@@ -190,11 +190,12 @@ fn constraint<'f, R: Role>(
 
 /// Returns whether, through `grant`, a file of its `from` names a file of
 /// its `to`, by an edge of an import statement up to `mentioned`, possible
-/// or certain: whether a file of `from` is among the importers of `to`,
-/// walked from `to`, the files that the entry's path names, and not from
-/// `from`, every file of the units of its `to`.
+/// or certain: whether a file of `from` is among the importers of the
+/// files of `to`, walked from those files, which the entry's path names,
+/// and not from `from`, every file of the units of its `to`; an external
+/// package of the path is none of them (13.12 of `docs/spec/rules.md`).
 fn used<R: Role>(atoms: &Atoms<'_, R>, grant: &Granted, every: &Followed) -> bool {
-    let named = grant.from.clone().and(grant.to.clone().importers());
+    let named = grant.from.clone().and(grant.to.clone().files().importers());
     let strict = Signs {
         positive: Certainty::Possible,
         negative: Certainty::Certain,

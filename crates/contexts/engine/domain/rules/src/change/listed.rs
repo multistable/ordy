@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use graph::{Base, Certainty, Graph, Head, Hop, Unbound};
 
 use super::whole::{Handle, Split, Standing, Which};
-use crate::breach::{Breach, Identity};
+use crate::breach::{Breach, Identity, Proof};
 use crate::compare::{Across, Causes, Certainties, State};
 use crate::judge::{Counted, Tally, tallied};
 use crate::rule::Rule;
@@ -158,20 +158,22 @@ impl<'a> Listed<'a> {
 
     /// Returns the leads of `rule`, at `at` of its rule set, the new
     /// breaches that stand for all of its new ones, as [`led`] finds them
-    /// against every one of `causes`: each new breach is built, and no
-    /// other.
+    /// against every one of `causes`: each new breach is built, the chains
+    /// of one member from one search, and no other.
     pub(super) fn leads(
         &self,
         (at, rule): (usize, &Rule),
         causes: &mut [Causes<'_>],
     ) -> Vec<Handle> {
-        let new: Vec<(Breach<Head>, Handle)> = self
-            .handles(at, State::New)
-            .filter_map(|(breach, handle)| Some((self.breach(breach)?, handle)))
-            .collect();
-        let new: Vec<(&Breach<Head>, Handle)> = new
+        let new: Vec<(&Counted<Head>, Handle)> = self.handles(at, State::New).collect();
+        let counted: Vec<&Counted<Head>> = new.iter().map(|(breach, _)| *breach).collect();
+        let found = self.proved.chains(&counted);
+        let new: Vec<(&Proof<Head>, Handle)> = new
             .iter()
-            .map(|(breach, handle)| (breach, *handle))
+            .zip(&found)
+            .filter_map(|((breach, handle), found)| {
+                Some((found.as_ref().or(breach.built())?, *handle))
+            })
             .collect();
         led(&new, rule, causes)
     }
@@ -207,7 +209,7 @@ impl<'a> Listed<'a> {
 /// breach holds such a hop, the first leads. They are given in the order of
 /// their certainties and then their fingerprints.
 pub(super) fn led(
-    new: &[(&Breach<Head>, Handle)],
+    new: &[(&Proof<Head>, Handle)],
     rule: &Rule,
     causes: &mut [Causes<'_>],
 ) -> Vec<Handle> {
@@ -221,9 +223,9 @@ pub(super) fn led(
             .collect()
     };
     let reads = [read(Certainty::Certain), read(Certainty::Possible)];
-    let adds = |breach: &Breach<Head>, hop: &Hop<Head>| {
+    let adds = |certainty: Certainty, hop: &Hop<Head>| {
         let [certain, possible] = &reads;
-        let read = match breach.certainty {
+        let read = match certainty {
             Certainty::Certain => certain,
             Certainty::Possible => possible,
         };
@@ -232,18 +234,18 @@ pub(super) fn led(
             .zip(read)
             .all(|(cause, read)| cause.adds(read, hop))
     };
-    let mut new: Vec<(usize, &Breach<Head>, Handle)> = new
+    let mut new: Vec<(usize, &Proof<Head>, Handle)> = new
         .iter()
         .enumerate()
-        .map(|(place, (breach, handle))| (place, *breach, *handle))
+        .map(|(place, (proof, handle))| (place, *proof, *handle))
         .collect();
-    new.sort_by_key(|(_, breach, _)| (breach.certainty, breach.proof.hops().count()));
+    new.sort_by_key(|(_, proof, handle)| (handle.certainty, proof.hops().count()));
     let mut held: Vec<Hop<Head>> = Vec::new();
     let mut leads: Vec<(usize, Handle)> = Vec::new();
-    for (place, breach, handle) in &new {
-        let mut hops = breach.proof.hops();
-        if hops.any(|hop| !held.contains(hop) && adds(breach, hop)) {
-            let added = breach.proof.hops().filter(|hop| adds(breach, hop));
+    for (place, proof, handle) in &new {
+        let mut hops = proof.hops();
+        if hops.any(|hop| !held.contains(hop) && adds(handle.certainty, hop)) {
+            let added = proof.hops().filter(|hop| adds(handle.certainty, hop));
             held.extend(added.copied());
             leads.push((*place, *handle));
         }

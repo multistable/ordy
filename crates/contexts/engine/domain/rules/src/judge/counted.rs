@@ -4,11 +4,12 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use graph::{Certainty, Followed, Graph, Node, Role, Set, Unbound, View};
+use graph::{Certainty, Cut, Followed, Graph, Node, Role, Set, Unbound, View};
 
 use super::Reading;
+use super::alone;
 use super::asked::{Asked, Held};
-use super::columns::{Shared, counted, nodes, sifted};
+use super::columns::{Shared, counted, nodes, sifted, union};
 use super::plan::{self, Ask};
 use super::whole::{UNIT_GRAPH_PAYS, one_graph};
 use crate::breach::{Identity, Proof};
@@ -27,6 +28,16 @@ pub(crate) struct Counted<R: Role> {
     proved: Proved<R>,
 }
 
+impl<R: Role> Counted<R> {
+    /// Returns its proof, where it was built as its rule was judged.
+    pub(crate) const fn built(&self) -> Option<&Proof<R>> {
+        match &self.proved {
+            Proved::Built(proof) => Some(proof),
+            Proved::Unbuilt { .. } => None,
+        }
+    }
+}
+
 /// How a breach is proved.
 enum Proved<R: Role> {
     /// By its proof, built as the rule was judged.
@@ -41,6 +52,11 @@ enum Proved<R: Role> {
         node: Node<R>,
     },
 }
+
+/// The breaches to prove of each member on each reading, by the reading's
+/// place, the strict first, and the member's: each by its place among those
+/// asked, with the node that it reaches.
+type Wanted<R> = BTreeMap<(usize, usize), Vec<(usize, Node<R>)>>;
 
 /// What finds the chain of a breach that one reading found of a forbid on
 /// reaching: the view of the rule on it, its members, and its set to
@@ -87,28 +103,68 @@ impl<R: Role> Default for Read<'_, R> {
 }
 
 impl<'a, R: Role> Tally<'a, R> {
-    /// Returns the proof of `breach`, a breach of this rule: as the rule
-    /// was judged, or the chain from its member's files to what it reaches,
-    /// found now on the view of the reading that found it, as the judgment
-    /// of [`judge_all`](super::judge_all) proves it (3.1, 3.2).
+    /// Returns the proof of `breach`, a breach of this rule: as the rule was
+    /// judged, or as [`Tally::chains`] finds it.
     pub(crate) fn proof(&self, breach: &Counted<R>) -> Option<Proof<R>> {
-        let (member, node) = match &breach.proved {
-            Proved::Built(proof) => return Some(proof.clone()),
-            Proved::Unbuilt { member, node } => (*member, *node),
-        };
-        let reading = match breach.certainty {
-            Certainty::Certain => 1,
-            Certainty::Possible => 0,
-        };
-        let chained = self.chained.get(reading)?.as_ref()?;
-        let held = chained.members.get(member)?;
-        let from = Set::of_files(held.files.iter().copied(), []);
-        let to = match node {
-            Node::File(file) => Set::of_files([file], []),
-            Node::External(package) => Set::of_files([], [package]),
-        };
-        let chains = chained.view.chains(&from, &to, &chained.avoided);
-        chains.into_iter().next().map(Proof::Chain)
+        match breach.built() {
+            Some(proof) => Some(proof.clone()),
+            None => self.chains(&[breach]).pop().flatten(),
+        }
+    }
+
+    /// Returns the chain of each of `breaches`, breaches of this rule, in
+    /// their order, of each that was counted with none: from its member's
+    /// files to what it reaches, found now on the view of the reading that
+    /// found it, as the judgment of [`judge_all`](super::judge_all) proves
+    /// it (3.1, 3.2); none of a breach proved as the rule was judged. The
+    /// chains of one member on one reading are read from one search from
+    /// its files, each the chain of a search for its end alone, so that
+    /// proving many breaches costs a search for each member and not one
+    /// for each breach.
+    pub(crate) fn chains(&self, breaches: &[&Counted<R>]) -> Vec<Option<Proof<R>>> {
+        let mut proofs: Vec<Option<Proof<R>>> = breaches.iter().map(|_| None).collect();
+        let mut wanted: Wanted<R> = BTreeMap::new();
+        for (place, breach) in breaches.iter().enumerate() {
+            match &breach.proved {
+                Proved::Built(_) => {}
+                Proved::Unbuilt { member, node } => {
+                    let reading = match breach.certainty {
+                        Certainty::Certain => 1,
+                        Certainty::Possible => 0,
+                    };
+                    let ends = wanted.entry((reading, *member)).or_default();
+                    ends.push((place, *node));
+                }
+            }
+        }
+        for ((reading, member), ends) in wanted {
+            let chained = self.chained.get(reading).and_then(Option::as_ref);
+            let Some((chained, held)) =
+                chained.and_then(|chained| Some((chained, chained.members.get(member)?)))
+            else {
+                continue;
+            };
+            let from = Set::of_files(held.files.iter().copied(), []);
+            let to = Set::of_files(
+                ends.iter().filter_map(|(_, node)| match node {
+                    Node::File(file) => Some(*file),
+                    Node::External(_) => None,
+                }),
+                ends.iter().filter_map(|(_, node)| match node {
+                    Node::External(package) => Some(*package),
+                    Node::File(_) => None,
+                }),
+            );
+            let chains = chained.view.chains(&from, &to, &chained.avoided);
+            for (place, node) in ends {
+                let at = chains.binary_search_by_key(&node, graph::Witness::end);
+                let chain = at.ok().and_then(|at| chains.get(at)).cloned();
+                if let Some(slot) = proofs.get_mut(place) {
+                    *slot = chain.map(Proof::Chain);
+                }
+            }
+        }
+        proofs
     }
 
     /// Returns the tally of the two readings' breaches, joined as a
@@ -156,9 +212,10 @@ impl<'a, R: Role> Tally<'a, R> {
 /// that a form that many units share costs one closure and not one for each
 /// unit, a set to avoid split only where one closure of the view without it
 /// shows a forbid that avoids it reaching its second set; its breaches'
-/// chains are found only where [`Tally::proof`] asks for one. Every other rule is judged as `judge_all` judges it, and so is
-/// a group of forbids whose closure would take more than `UNIT_GRAPH_PAYS`
-/// words, each breach with its proof.
+/// chains are found only where [`Tally::chains`] asks for them. Every other
+/// rule is judged as `judge_all` judges it, and so is a group of forbids
+/// whose closure would cost more than walking the view for each of them,
+/// or take more than `UNIT_GRAPH_PAYS` words, each breach with its proof.
 pub(crate) fn tallied<'a, R: Role>(
     graph: &Graph<'a, R>,
     rules: &[Rule],
@@ -170,18 +227,21 @@ pub(crate) fn tallied<'a, R: Role>(
         .iter()
         .map(|read| read.as_ref().is_ok_and(|read| !read.found.is_empty()))
         .collect();
-    let lenient = if one_graph(graph) {
-        None
+    let lenient: Vec<Option<Result<Read<'a, R>, Unbound>>> = if one_graph(graph) {
+        rules.iter().map(|_| None).collect()
     } else {
-        Some(read(&mut asked, rules, Reading::Lenient, &broken))
+        let read = read(&mut asked, rules, Reading::Lenient, &broken);
+        read.into_iter().map(Some).collect()
     };
-    let mut lenient = lenient.map(Vec::into_iter);
+    // Each rule's two readings are joined by its place, so that a rule
+    // judged on no graph leaves every other rule's readings its own.
     strict
         .into_iter()
-        .map(|strict| {
+        .zip(lenient)
+        .map(|(strict, lenient)| {
             let strict = strict?;
-            let lenient = match lenient.as_mut() {
-                Some(each) => each.next().unwrap_or_else(|| Ok(Read::default()))?,
+            let lenient = match lenient {
+                Some(lenient) => lenient?,
                 None => Read {
                     found: strict
                         .found
@@ -244,39 +304,13 @@ fn read<'a, R: Role>(
         Reading::Strict => UNIT_GRAPH_PAYS,
         Reading::Lenient => usize::MAX,
     };
-    let groups = sifted(asked, groups, (reading, pays));
-    let files = asked.graph().files().len();
-    for ((universe, point, labels, avoided), asks) in groups {
-        let named: Vec<&str> = labels.iter().map(String::as_str).collect();
-        let view = asked.view(
-            universe,
-            reading.positive(),
-            &Followed::naming(point, &named),
+    for (shared, asks) in sifted(asked, groups, (reading, pays)) {
+        grouped_found(
+            asked,
+            (rules, reading, pays),
+            (shared, asks),
+            (&mut found, &mut listed),
         );
-        let avoided = avoided
-            .and_then(|at| asked.get(at).cloned())
-            .unwrap_or_else(|| Set::of_files([], []));
-        let nodes = nodes(asked, &asks);
-        if nodes.len().div_ceil(64).saturating_mul(files) > UNIT_GRAPH_PAYS {
-            for ask in &asks {
-                set(&mut listed, ask.rule);
-            }
-            continue;
-        }
-        for (at, (breaches, members)) in counted(asked, rules, (&view, &avoided), (asks, &nodes)) {
-            let found_by = breaches.into_iter();
-            let read = Read {
-                found: found_by
-                    .map(|(identity, (member, node))| (identity, Proved::Unbuilt { member, node }))
-                    .collect(),
-                chained: Some(Chained {
-                    view: view.clone(),
-                    members,
-                    avoided: avoided.clone(),
-                }),
-            };
-            put(&mut found, at, Ok(read));
-        }
     }
     let judged = plan::found(asked, rules, reading, (&listed, &[]), pays);
     for (at, one) in judged.into_iter().enumerate() {
@@ -285,6 +319,68 @@ fn read<'a, R: Role>(
         }
     }
     found
+}
+
+/// Puts in `found` what `reading` finds of each forbid of `asks`, which
+/// share `shared`, a view and a set to avoid: from one closure of the view
+/// split at the set, where it costs no more than a walk of the view for
+/// each forbid; and otherwise as a rule set judged alone finds them, each
+/// that avoids a set judged alone, and each other marked in `listed` to be
+/// judged so with the rest.
+fn grouped_found<'a, R: Role>(
+    asked: &mut Asked<'a, R>,
+    (rules, reading, pays): (&[Rule], Reading, usize),
+    ((universe, point, labels, avoided), asks): (Shared, Vec<Ask<R>>),
+    (found, listed): (&mut [Result<Read<'a, R>, Unbound>], &mut [bool]),
+) {
+    let files = asked.graph().files().len();
+    let union = union(asked, &asks);
+    let columns = union.file_count(asked.graph()) + union.externals().count();
+    // One closure split at the set costs a word for each 64 columns on
+    // each file; a forbid judged alone, a walk of the view: the closure
+    // is taken only where it costs no more than those walks.
+    let words = columns.div_ceil(64);
+    if words > asks.len() || words.saturating_mul(files) > UNIT_GRAPH_PAYS {
+        match avoided {
+            Some(_) => {
+                for ask in asks {
+                    let at = ask.rule;
+                    let one = alone::found(asked, rules, reading, ask, (&Cut::of([]), pays));
+                    put(found, at, one.map(built));
+                }
+            }
+            None => {
+                for ask in &asks {
+                    set(listed, ask.rule);
+                }
+            }
+        }
+        return;
+    }
+    let named: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let view = asked.view(
+        universe,
+        reading.positive(),
+        &Followed::naming(point, &named),
+    );
+    let avoided = avoided
+        .and_then(|at| asked.get(at).cloned())
+        .unwrap_or_else(|| Set::of_files([], []));
+    let nodes = nodes(asked.graph(), &union);
+    for (at, (breaches, members)) in counted(asked, rules, (&view, &avoided), (asks, &nodes)) {
+        let found_by = breaches.into_iter();
+        let read = Read {
+            found: found_by
+                .map(|(identity, (member, node))| (identity, Proved::Unbuilt { member, node }))
+                .collect(),
+            chained: Some(Chained {
+                view: view.clone(),
+                members,
+                avoided: avoided.clone(),
+            }),
+        };
+        put(found, at, Ok(read));
+    }
 }
 
 /// Returns `found`, each breach with its proof, as what a reading finds.

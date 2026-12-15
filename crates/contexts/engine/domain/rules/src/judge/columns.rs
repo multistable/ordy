@@ -71,23 +71,38 @@ pub(super) fn sifted<R: Role>(
     kept
 }
 
-/// Returns the nodes of the second sets that `asks` ask, each once, in
-/// their order: a file before an external package, each by its id.
-pub(super) fn nodes<R: Role>(asked: &Asked<'_, R>, asks: &[Ask<R>]) -> Vec<Node<R>> {
+/// Returns the files and the external packages of the second sets that
+/// `asks` ask, each once, as one set: read before any column is made, so
+/// that their count can bound the closure.
+pub(super) fn union<R: Role>(asked: &Asked<'_, R>, asks: &[Ask<R>]) -> Set<R> {
     let graph = asked.graph();
-    let mut nodes: BTreeSet<Node<R>> = BTreeSet::new();
-    let mut add = |set: &Set<R>| {
-        nodes.extend(set.files(graph).map(Node::File));
-        nodes.extend(set.externals().map(Node::External));
-    };
+    let mut statics: BTreeSet<usize> = BTreeSet::new();
+    let mut union = Set::of_files([], []);
     for ask in asks {
         match &ask.target {
-            Target::Static(at) => asked.get(*at).into_iter().for_each(&mut add),
-            Target::PerMember(sets) => sets.iter().for_each(&mut add),
+            Target::Static(at) => {
+                if statics.insert(*at)
+                    && let Some(set) = asked.get(*at)
+                {
+                    union = union.union(set.clone(), graph);
+                }
+            }
+            Target::PerMember(sets) => {
+                for set in sets {
+                    union = union.union(set.clone(), graph);
+                }
+            }
             Target::Members => {}
         }
     }
-    nodes.into_iter().collect()
+    union
+}
+
+/// Returns the nodes of `union`, the second sets of a group, in their
+/// order: a file before an external package, each by its id.
+pub(super) fn nodes<R: Role>(graph: &Graph<'_, R>, union: &Set<R>) -> Vec<Node<R>> {
+    let files = union.files(graph).map(Node::File);
+    files.chain(union.externals().map(Node::External)).collect()
 }
 
 /// Returns the breaches of each forbid of `asks`, which follow `view` and

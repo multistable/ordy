@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The forbids that one form gives many members, as a template gives each of its units a rule of its own, judged together: each counted and built as the whole comparison lists it, and what they cost, one closure of their view, split at the set that they avoid where one of them may be broken, for all of them, a pattern that their sets share matched once, and a chain built only where a breach is named (1.32 and 7.14 of `docs/spec/rules.md`, 4.6 of `docs/spec/check.md`).
+//! The forbids that one form gives many members, as a template gives each of its units a rule of its own, judged together: each counted and built as the whole comparison lists it, and what they cost, one closure of their view, split at the set that they avoid where one of them may be broken, for all of them, a pattern that their sets share matched once, and a chain built only where a breach is named or new, the new ones' chains from one search for each member; `costs.rs`, what many new breaches cost, and forbids that each avoid a set of their own (1.32 and 7.14 of `docs/spec/rules.md`, 4.6 of `docs/spec/check.md`).
 
 use std::ops::Range;
 
@@ -9,32 +9,47 @@ use model::rules::{Forbids, Form, Rule as Drawn};
 use ordy_rules::{Changes, Identity, Member, Proof, Rule, defaults};
 
 use crate::changes::{differs, whole};
+
+mod costs;
 use crate::components::tangled;
 use crate::engine::{frozen, rule};
 
 /// Returns two to six forbids on reaching of one form drawn on `graph`:
 /// one second set, set to avoid twice in three, point and universe, and a
 /// subject of each its own, as a template gives each unit, `u0/form` on;
-/// and, beside them, a rule that `laws::rule` draws.
+/// before them, once in two, one of the form judged on no graph, its set
+/// to avoid holding `self`, `off/form`; and, beside them, a rule that
+/// `laws::rule` draws.
 fn forms(random: &mut Random, graph: &model::Graph) -> Vec<Drawn> {
     let to = laws::selector(random, graph, 2, Hand::Member);
     let avoiding = (!random.one_in(3)).then(|| laws::selector(random, graph, 1, Hand::Nothing));
     let followed = laws::followed(random);
     let universe = laws::universe(random, graph);
-    let mut drawn: Vec<Drawn> = (0..2 + random.below(5))
-        .map(|at| Drawn {
-            id: format!("u{at}/form"),
-            form: Form::Forbid {
-                subject: laws::subject(random, graph),
-                to: to.clone(),
-                forbids: Forbids::Reaching,
-                avoiding: avoiding.clone(),
-                granted: Vec::new(),
-            },
-            followed: followed.clone(),
-            universe: universe.clone(),
-        })
-        .collect();
+    let off = random.one_in(2).then(|| Drawn {
+        id: "off/form".to_owned(),
+        form: Form::Forbid {
+            subject: laws::subject(random, graph),
+            to: to.clone(),
+            forbids: Forbids::Reaching,
+            avoiding: Some(model::Selector::Member),
+            granted: Vec::new(),
+        },
+        followed: followed.clone(),
+        universe: universe.clone(),
+    });
+    let mut drawn: Vec<Drawn> = off.into_iter().collect();
+    drawn.extend((0..2 + random.below(5)).map(|at| Drawn {
+        id: format!("u{at}/form"),
+        form: Form::Forbid {
+            subject: laws::subject(random, graph),
+            to: to.clone(),
+            forbids: Forbids::Reaching,
+            avoiding: avoiding.clone(),
+            granted: Vec::new(),
+        },
+        followed: followed.clone(),
+        universe: universe.clone(),
+    }));
     drawn.push(laws::rule(random, graph));
     drawn
 }
@@ -97,7 +112,7 @@ fn holds_over(seeds: Range<u64>) -> Outcome {
 
 /// The forbids that one form gives many members, judged together on one closure of their view, are each counted and built as the whole comparison lists each alone.
 ///
-/// Scenario: over the seeds 0 to 99, and in the test below over the next 100, a base drawn by `laws::graph`, or once in three by `tangled`; once in two a second graph of it, changed from the first; a head changed from the first, its files moved once in two. The rules are two to six forbids on reaching of one form, one second set, set to avoid twice in three, point and universe, each with a subject of its own, as a template gives each of its units; a rule that `laws::rule` draws; and the two default rules, all judged together.
+/// Scenario: over the seeds 0 to 99, and in the test below over the next 100, a base drawn by `laws::graph`, or once in three by `tangled`; once in two a second graph of it, changed from the first; a head changed from the first, its files moved once in two. The rules are two to six forbids on reaching of one form, one second set, set to avoid twice in three, point and universe, each with a subject of its own, as a template gives each of its units; before them once in two one of the form judged on no graph, its set to avoid holding `self`; a rule that `laws::rule` draws; and the two default rules, all judged together.
 ///
 /// Expected behavior:
 /// - a rule is judged on no graph exactly where the whole comparison judges it on none;
