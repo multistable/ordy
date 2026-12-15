@@ -15,7 +15,7 @@ use model::laws::{
     verdicts_are_three_valued, what_a_file_names_it_reaches,
     what_matches_nothing_is_read_from_the_head_and_no_edge,
 };
-use model::rules::Form;
+use model::rules::{self, Breach, Form, Proof};
 
 use crate::engine::Engine;
 
@@ -69,6 +69,35 @@ fn the_engine_lists_every_breach_as_the_model_does() {
     });
 
     assert!(held(&outcome), "{outcome:?}");
+}
+
+/// The law that lists every breach meets forbids that a member breaks by a file of its own second set, whose proof is that file alone, so that the engine lists those breaches as the model does (1.5 of `docs/spec/rules.md`).
+///
+/// Scenario: over the seeds 0 to 999, the base, the head and the rule that `lists_every_breach_as_the_model_does` draws for the engine are drawn again, and the model judges the rule on each graph.
+///
+/// Expected behavior:
+/// - on one seed in twenty or more, the model lists a breach whose chain is the file that it reaches alone.
+#[test]
+fn the_listing_law_meets_members_that_breach_by_a_file_of_their_own_second_set() {
+    let mut met = 0_usize;
+    for seed in SEEDS {
+        let mut random = Random::new(seed);
+        let base = laws::graph(&mut random, Mix::Mixed);
+        let head = laws::changed(&mut random, &base);
+        let rule = laws::judged(&mut random, &Engine, |random| laws::rule(random, &base));
+
+        let judged = [&base, &head].map(|graph| rules::judge(&rule, graph));
+
+        let alone =
+            |breach: &Breach| matches!(&breach.proof, Proof::Chain(route) if route.len() == 1);
+        let mut breaches = judged
+            .iter()
+            .flatten()
+            .flat_map(|judgment| &judgment.breaches);
+        met += usize::from(breaches.any(alone));
+    }
+
+    assert!(met * 20 >= 1000, "{met}");
 }
 
 /// The engine judges a rule with a cut as the model does: its routes and what its members name follow no edge of the cut.
