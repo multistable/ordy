@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A tree as one reading: what it remembers of the disk, what it looks
-//! at in each request, and what two trees of one repository tell of each
-//! other.
+//! at in each request, what it reads by what its listing saw, and what
+//! two trees of one repository tell of each other.
 
-use ports::{Changes, Stands, Tree, TreeError, TreePath};
+use std::os::unix::fs::symlink;
+
+use ports::{Changes, Stamp, Stands, Tree, TreeError, TreePath};
 use ports_suite::tree::{Folder, Prepared, assert_holds};
 
 use crate::git::{add, checkout, repository};
@@ -303,6 +305,95 @@ fn two_working_trees_of_one_repository_tell_no_edit_that_was_made_between_them()
         Ok(Changes {
             added: vec![late],
             ..Changes::default()
+        })
+    );
+}
+
+/// A file that a listing looked at is read as it stands when it is asked, whatever changed at its path since.
+///
+/// Scenario: on a clean checkout of the suite's head, a working tree is listed and gives the stamp of `pkg/edited.py`; then `pkg/edited.py` is written again in place, longer; `pkg/twin_a.py` is replaced by another file renamed over it; `pkg/copy.py` is removed; `pkg/twin_b.py` is replaced by a link to a file outside the repository; `a.py` is replaced by a folder; and `pkg/kept.py` is moved to `pkg/kept_away.py`, written longer there, and a link to it is put at `pkg/kept.py`. The same tree is asked for the bytes of each, and of `pkg/sub/after.py`, which nothing changed, then listed once more and asked for the stamp of `pkg/edited.py`.
+///
+/// Expected behavior:
+/// - `pkg/sub/after.py` gives the head's bytes;
+/// - `pkg/edited.py` and `pkg/twin_a.py` give the bytes that stand there now;
+/// - `pkg/copy.py` and `a.py` are refused as no such file;
+/// - `pkg/twin_b.py` and `pkg/kept.py` are refused as not a file, and never give the bytes that their links lead to;
+/// - after the second listing, the stamp of `pkg/edited.py` is what the system says of it now, and not the first listing's.
+#[test]
+fn a_file_that_a_listing_looked_at_is_read_as_it_stands_whatever_changed_at_its_path_since() {
+    let folder = checkout(room(), "reading-changed-since", &Prepared::head());
+    let outside = Folder::fresh(room(), "reading-changed-since-outside");
+    std::fs::create_dir_all(outside.path()).expect("the folder is made");
+    std::fs::write(outside.path().join("o.py"), "from outside\n").expect("the file is written");
+    let top = folder.path();
+    let path = |text: &str| TreePath::new(text).expect("the path is a path");
+    let tree = working(&folder).expect("the repository has a working tree");
+    let _ = tree.entries().expect("the tree lists its entries");
+    let first = tree.stamp(&path("pkg/edited.py"));
+    std::fs::write(top.join("pkg/edited.py"), "x = 'written again, longer'\n")
+        .expect("the file is written");
+    std::fs::write(top.join("pkg/twin_a.new"), "twin = 'replaced'\n").expect("the file is written");
+    std::fs::rename(top.join("pkg/twin_a.new"), top.join("pkg/twin_a.py"))
+        .expect("the file is renamed");
+    std::fs::remove_file(top.join("pkg/copy.py")).expect("the file is removed");
+    std::fs::remove_file(top.join("pkg/twin_b.py")).expect("the file is removed");
+    symlink(outside.path().join("o.py"), top.join("pkg/twin_b.py")).expect("the link is made");
+    std::fs::remove_file(top.join("a.py")).expect("the file is removed");
+    std::fs::create_dir(top.join("a.py")).expect("the folder is made");
+    std::fs::rename(top.join("pkg/kept.py"), top.join("pkg/kept_away.py"))
+        .expect("the file is moved");
+    std::fs::write(top.join("pkg/kept_away.py"), "import os\nimport sys\n")
+        .expect("the file is written");
+    symlink("kept_away.py", top.join("pkg/kept.py")).expect("the link is made");
+
+    let read = |text: &str| tree.bytes(&path(text));
+    let unchanged = read("pkg/sub/after.py");
+    let (edited, replaced) = (read("pkg/edited.py"), read("pkg/twin_a.py"));
+    let (removed, folder_now) = (read("pkg/copy.py"), read("a.py"));
+    let (outward, moved) = (read("pkg/twin_b.py"), read("pkg/kept.py"));
+    let _ = tree.entries().expect("the tree lists its entries");
+    let again = tree.stamp(&path("pkg/edited.py"));
+
+    assert_eq!(unchanged, Ok(b"moved = 'whole'\n".to_vec()));
+    assert_eq!(edited, Ok(b"x = 'written again, longer'\n".to_vec()));
+    assert_eq!(replaced, Ok(b"twin = 'replaced'\n".to_vec()));
+    for (refused, text) in [(removed, "pkg/copy.py"), (folder_now, "a.py")] {
+        assert_eq!(refused, Err(TreeError::NoSuchFile { path: path(text) }));
+    }
+    for (refused, text) in [(outward, "pkg/twin_b.py"), (moved, "pkg/kept.py")] {
+        assert_eq!(refused, Err(TreeError::NotAFile { path: path(text) }));
+    }
+    let now = std::fs::symlink_metadata(top.join("pkg/edited.py")).expect("the file stands");
+    assert_eq!(again, Some(Stamp::of(&now)));
+    assert!(first.is_some() && again != first);
+}
+
+/// A folder above a file that a listing looked at, moved since and a link to it put in its place, leads the read to that same file.
+///
+/// Scenario: on a clean checkout of the suite's head, a working tree is listed; then the folder `pkg/sub` is moved to `pkg/sub_away`, which changes no file in it, and a link to it is put at `pkg/sub`. The same tree, and a second tree made after that, are each asked for the bytes of `pkg/sub/after.py`.
+///
+/// Expected behavior:
+/// - the first tree gives the head's bytes: the folders above a file that its listing looked at are not looked at again, and the file that opens is the one that the listing saw, unchanged;
+/// - the second tree, whose listing finds the link, refuses the path as no such file.
+#[test]
+fn a_folder_above_a_looked_at_file_moved_and_linked_in_its_place_leads_to_that_same_file() {
+    let folder = checkout(room(), "reading-folder-moved", &Prepared::head());
+    let top = folder.path();
+    let after = TreePath::new("pkg/sub/after.py").expect("the path is a path");
+    let first = working(&folder).expect("the repository has a working tree");
+    let _ = first.entries().expect("the tree lists its entries");
+    std::fs::rename(top.join("pkg/sub"), top.join("pkg/sub_away")).expect("the folder is moved");
+    symlink("sub_away", top.join("pkg/sub")).expect("the link is made");
+
+    let read = first.bytes(&after);
+    let second = working(&folder).expect("the repository has a working tree");
+    let _ = second.entries().expect("the tree lists its entries");
+
+    assert_eq!(read, Ok(b"moved = 'whole'\n".to_vec()));
+    assert_eq!(
+        second.bytes(&after),
+        Err(TreeError::NoSuchFile {
+            path: after.clone()
         })
     );
 }

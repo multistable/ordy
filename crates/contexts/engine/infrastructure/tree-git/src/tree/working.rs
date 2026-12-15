@@ -69,6 +69,7 @@
 //! bytes on disk.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use ports::{Entry, Ignoring, Stamp, Stands, Token, TreeError, TreePath};
@@ -188,6 +189,43 @@ pub(super) fn place(disk: &mut Disk, path: &TreePath) -> Result<PathBuf, TreeErr
 /// stand on disk.
 pub(super) fn read(place: &Path, path: &TreePath) -> Result<Vec<u8>, TreeError> {
     std::fs::read(place).map_err(|error| file(path, &error))
+}
+
+/// Returns the bytes of the file at `path` of the working tree whose top
+/// is `top`, where the file that opens there is the one that a listing
+/// looked at, unchanged: where the system says of it, once it is open, the
+/// stamp that the listing took, `looked`, its device and record, size,
+/// times and mode alike. None where it gives another stamp, where it
+/// cannot be opened or looked at, and on a system whose stamps name no
+/// record, which is not of Unix's kind: the path is then found as
+/// [`place`] finds it.
+///
+/// So neither the folders above the file nor the file are looked at by
+/// their path again, and the bytes are read through the handle that gave
+/// the stamp. A file removed since the listing opens no more, and one
+/// replaced, or made a link to another file, opens another record. A
+/// change to the file's own record, a write, a move or a link made to it,
+/// moves its stamp, save within one tick of the system's clock, as
+/// `Stamp` says: a file written in place within that tick is read as it
+/// stands all the same, and one moved within it, a link to it put in its
+/// place, is read through that link.
+pub(super) fn as_looked(
+    top: &Path,
+    path: &TreePath,
+    looked: Stamp,
+) -> Option<Result<Vec<u8>, TreeError>> {
+    if !cfg!(unix) {
+        return None;
+    }
+    let place = top.join(gix::path::from_byte_slice(path.as_bytes()).ok()?);
+    let mut opened = std::fs::File::open(place).ok()?;
+    let now = opened.metadata().ok()?;
+    if Stamp::of(&now) != looked {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    let read = opened.read_to_end(&mut bytes);
+    Some(read.map(|_| bytes).map_err(|error| file(path, &error)))
 }
 
 /// Returns the target of the link at `place`, as the link states it.
