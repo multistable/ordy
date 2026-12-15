@@ -217,17 +217,26 @@ fn counts(text: &mut String, rule: &RuleRecord) {
     }
 }
 
-/// Writes onto `text` a finding of the declarations: where the rule is declared and what was found, and then what to do.
+/// Writes onto `text` a finding of the declarations: where the rule is declared and what was found, then each place that it relates, and then what to do.
 fn misdeclared(text: &mut String, found: &DeclarationFinding) {
     let _ = writeln!(
         text,
-        "{} at {}:{}\n  {}\n  fix: {}",
+        "{} at {}:{}\n  {}",
         plain(&found.says),
         plain(&found.declared.file),
         found.declared.line,
         plain(&found.message),
-        plain(&found.fix),
     );
+    for related in &found.related {
+        let _ = writeln!(
+            text,
+            "  related: {} at {}:{}",
+            plain(&related.code),
+            plain(&related.declared.file),
+            related.declared.line,
+        );
+    }
+    let _ = writeln!(text, "  fix: {}", plain(&found.fix));
 }
 
 /// Returns why the check of `record` refuses the change, in the exit's words, where the record says that it refuses it, and `None` where it refuses nothing (5.1 of `docs/spec/check.md`). The record decides: the words name the first cause that the rules and the declarations that it names show, a held rule's new certain breach or its not being judged, a new possible breach of a rule that holds them too, or a declaration that names what is not in the codebase, and else say that a rule that it does not name refuses.

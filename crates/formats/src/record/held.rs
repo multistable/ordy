@@ -4,8 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    DeclarationFinding, Finding, MATCHES_NOTHING, Mode, NOT_EXHAUSTIVE, Place, Record, RecordError,
-    RuleRecord, SAME_NAME, Shown, Split, State, UNITS_NEST, Verdict,
+    BENEATH_THE_TOP, DeclarationFinding, Finding, MATCHES_NOTHING, Mode, NOT_A_UNIT,
+    NOT_EXHAUSTIVE, OUTSIDE, Place, Record, RecordError, Related, RuleRecord, SAME_NAME, Shown,
+    Split, State, UNITS_NEST, Verdict,
 };
 
 /// Returns the refusal of statement `statement` at `name`.
@@ -167,21 +168,37 @@ pub(super) fn held(record: &Record) -> Result<(), RecordError> {
 }
 
 /// Returns whether `found`, a finding of the declarations, stands where its
-/// rule, declared at `declared`, lets it: where the rule is, or, of a word
-/// that tells of an entry, `unused` or `overridden`, or one that this
-/// reader does not know, in the rule's file at its line or below it, at
-/// the line of the entry (6.9).
-fn holds_its_place(declared: Option<&Place>, found: &DeclarationFinding) -> bool {
+/// rule, declared at `declared`, lets it: where the rule is, as a finding
+/// of the rule itself does, `outside` among them; or, of a word that tells
+/// of an entry, `unused` or `overridden`, or one that this reader does not
+/// know, in the rule's file at its line or below it, at the line of the
+/// entry, or in a file that `listed`, the record's `declarations.files`,
+/// says (6.9).
+fn holds_its_place(
+    declared: Option<&Place>,
+    found: &DeclarationFinding,
+    listed: &impl Fn(&str) -> bool,
+) -> bool {
     let place = &found.declared;
-    let known = [MATCHES_NOTHING, NOT_EXHAUSTIVE, SAME_NAME, UNITS_NEST];
+    let known = [
+        MATCHES_NOTHING,
+        NOT_EXHAUSTIVE,
+        SAME_NAME,
+        UNITS_NEST,
+        OUTSIDE,
+        NOT_A_UNIT,
+        BENEATH_THE_TOP,
+    ];
     let of_an_entry = !known.contains(&found.says.as_str());
     declared.is_some_and(|declared| {
         declared == place
-            || (of_an_entry && declared.file == place.file && declared.line <= place.line)
+            || (of_an_entry
+                && ((declared.file == place.file && declared.line <= place.line)
+                    || listed(&place.file)))
     })
 }
 
-/// Refuses `record` where a rule that refuses possible breaches is not held, or where a finding, or a finding of the declarations, is declared elsewhere than the rule of its code, which `rules` names unless it names fewer than it counts; a finding of the declarations whose code is a match from the top, `//` and its path, which no rule's id can be, is about a `[[units]]` and no rule (6.9).
+/// Refuses `record` where a rule that refuses possible breaches is not held, or where a finding, or a finding of the declarations, is declared elsewhere than the rule of its code, which `rules` names unless it names fewer than it counts; a finding of the declarations whose code is a match from the top, `//` and its path, which no rule's id can be, is about a `[[units]]` and no rule; and where a place that a finding of the declarations relates stands in a file that is neither the configuration's nor one of `declarations.files` (6.9).
 fn declared_once(record: &Record) -> Result<(), RecordError> {
     let rules = record.rules.items();
     if let Some(rule) = rules
@@ -199,16 +216,29 @@ fn declared_once(record: &Record) -> Result<(), RecordError> {
     let unheld_finding = of_findings
         .into_iter()
         .find(|(code, place)| places.get(code).map_or(!cut, |declared| declared != place));
+    let local = |file: &str| record.local_files.iter().any(|local| local.file == file);
+    let root = record.configuration.as_ref().map(|root| root.file.as_str());
     let unheld_declaration = record
         .declarations
         .iter()
         .filter(|found| !found.code.starts_with("//"))
         .find(|found| {
             let declared = places.get(found.code.as_str());
-            declared.map_or(!cut, |declared| !holds_its_place(*declared, found))
+            declared.map_or(!cut, |declared| !holds_its_place(*declared, found, &local))
         })
         .map(|found| (found.code.as_str(), Some(&found.declared)));
-    match unheld_finding.or(unheld_declaration) {
+    let unheld_related = record.declarations.iter().find_map(|found| {
+        let elsewhere = |related: &&Related| {
+            let file = related.declared.file.as_str();
+            root != Some(file) && !local(file)
+        };
+        found
+            .related
+            .iter()
+            .find(elsewhere)
+            .map(|related| (related.code.as_str(), Some(&related.declared)))
+    });
+    match unheld_finding.or(unheld_declaration).or(unheld_related) {
         Some((code, _)) => Err(unheld("6.9", code)),
         None => Ok(()),
     }

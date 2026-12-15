@@ -16,6 +16,7 @@ mod impacting;
 mod judging;
 mod memory;
 mod port;
+mod scoped;
 
 #[cfg(test)]
 mod tests;

@@ -16,6 +16,7 @@ mod findings;
 mod ids;
 mod keys;
 mod layers;
+mod local;
 mod nothing;
 mod refused;
 mod shared;
@@ -327,7 +328,7 @@ fn the_record_names_its_rules_by_id_and_its_findings_of_the_declarations_by_plac
         .as_array()
         .cloned()
         .unwrap_or_default();
-    let found = result["declarations"]
+    let found = result["declarations"]["findings"]
         .as_array()
         .cloned()
         .unwrap_or_default();

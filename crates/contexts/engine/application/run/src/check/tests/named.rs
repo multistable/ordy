@@ -10,7 +10,8 @@ use ports::MemoryProjects;
 use rules::{Declaration, Forbids, Form, Grain, Mode, Rule, Subject, Universe};
 
 use super::{engine, history, judged};
-use crate::check::judging::{NAMED, Ruled, ruled};
+use crate::check::judging::{NAMED, Ruled};
+use crate::check::ruled;
 use crate::check::{Finding, Judged, Verdict};
 
 /// A file by its path and its bytes.

@@ -4,12 +4,13 @@
 use declarations::{Emptied, Of};
 use formats::{
     Base, BaseFrom, Configuration, Counts, DeclarationFinding, Lines, MATCHES_NOTHING, Mode,
-    NOT_EXHAUSTIVE, OVERRIDDEN, PROGRAM, Place, Record, RuleRecord, SAME_NAME, Shown, Span, State,
-    UNITS_NEST, UNUSED, Verdict,
+    NOT_EXHAUSTIVE, OVERRIDDEN, PROGRAM, Place, Record, Related, RuleRecord, SAME_NAME, Shown,
+    Span, State, UNITS_NEST, UNUSED, Verdict,
 };
 use graph::Selector;
 use rules::{Split, Unmatched};
 
+use super::local::{beneath_the_top, not_a_unit, outside};
 use super::profile::spelled as profiled;
 use super::question::hop;
 use super::refused::Refused;
@@ -237,7 +238,10 @@ fn worded(what: &Wrong, message: String, fix: &str) -> (String, String) {
         | Wrong::UnitsNest(..)
         | Wrong::Unused { .. }
         | Wrong::Overridden(..)
-        | Wrong::Unmembered(_) => (message, fix.to_owned()),
+        | Wrong::Unmembered(_)
+        | Wrong::NotAUnit(_)
+        | Wrong::Outside(..)
+        | Wrong::BeneathTheTop(_) => (message, fix.to_owned()),
     }
 }
 
@@ -261,7 +265,7 @@ fn exhaustive(child: &str) -> String {
 
 /// The words of a finding of the declarations: what it says, the pattern
 /// that it is about, what was found, and what to do.
-type Told = (&'static str, Option<String>, String, &'static str);
+pub(super) type Told = (&'static str, Option<String>, String, &'static str);
 
 /// Returns the words of what of the declared rule `code` matches nothing,
 /// `unmatched`: a path or a unit named in its canonical form, a path from
@@ -353,6 +357,9 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
             ),
             "Take the entry out, or change the rule that forbids what it grants.",
         ),
+        Wrong::NotAUnit(folder) => not_a_unit(&found.place.file, folder),
+        Wrong::Outside(text, unit) => outside(code, text.as_deref(), unit),
+        Wrong::BeneathTheTop(file) => beneath_the_top(file),
     };
     let (message, fix) = worded(&found.what, message, fix);
     DeclarationFinding {
@@ -363,6 +370,15 @@ fn declaration(found: &Misdeclared) -> DeclarationFinding {
         message,
         fix,
         refuses: found.what.refuses(),
+        related: found
+            .related
+            .iter()
+            .map(|(by, at)| Related {
+                code: by.clone(),
+                declared: place(at),
+                message: format!("The rule `{by}` forbids every pair that the grant takes."),
+            })
+            .collect(),
     }
 }
 
@@ -402,6 +418,16 @@ fn recorded(judged: &Judged, version: &str) -> Record {
                 table: configured.table.clone(),
                 declined: configured.declined.clone(),
             }),
+        local_files: judged
+            .local_files
+            .iter()
+            .map(|local| formats::LocalFile {
+                file: local.file.clone(),
+                units: local.units.clone(),
+                rules: local.rules.clone(),
+                grants: u64::try_from(local.grants).unwrap_or(u64::MAX),
+            })
+            .collect(),
         rules: shown(judged.totals.rules, &judged.rules, rule),
         findings: shown(judged.totals.new, &judged.new, finding),
         owed: Some(shown(judged.totals.owed, &judged.owed, finding)),

@@ -181,6 +181,7 @@ fn example() -> Judged {
             shallow: false,
         },
         configuration: None,
+        local_files: Vec::new(),
         refuses: true,
         totals: Totals {
             rules: 2,

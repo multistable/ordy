@@ -7,13 +7,13 @@ use serde_json::{Map, Value};
 
 use super::held::held;
 use super::parts::{
-    base, configuration, counts, declaration, declared, lines, paid, shown, undecided,
+    base, configuration, counts, declaration, declared, lines, local_files, paid, shown, undecided,
 };
 use crate::depth::levels;
 use crate::version::reads_as;
 use crate::{
-    DEPTH, Edge, Finding, Hop, HopWord, IgnoredPath, Mode, RECORD_VERSION, Record, RuleRecord,
-    Span, State, Verdict,
+    DEPTH, DeclarationFinding, Edge, Finding, Hop, HopWord, IgnoredPath, LocalFile, Mode,
+    RECORD_VERSION, Record, RuleRecord, Span, State, Verdict,
 };
 
 /// Why a line was not read as a record.
@@ -294,6 +294,27 @@ fn cause(value: &Value) -> Result<Vec<u64>, RecordError> {
         .collect()
 }
 
+/// Returns what `part`, a record's `declarations`, holds: its `findings`
+/// and its `files`, each a list of one item or more where it holds it, and
+/// one of the two at least.
+fn declarations(part: &Value) -> Result<(Vec<DeclarationFinding>, Vec<LocalFile>), RecordError> {
+    let expected = "an object of `findings` and `files`, each a list of one object or more, one of them at least, or absent";
+    let fields = part
+        .as_object()
+        .filter(|fields| fields.contains_key("findings") || fields.contains_key("files"))
+        .ok_or(refuse("declarations", expected))?;
+    let findings = match fields.get("findings") {
+        None => Vec::new(),
+        Some(Value::Array(items)) if !items.is_empty() => items
+            .iter()
+            .map(declaration)
+            .collect::<Result<Vec<_>, _>>()?,
+        Some(_) => return Err(refuse("declarations.findings", expected)),
+    };
+    let files = fields.get("files").map(local_files).transpose()?;
+    Ok((findings, files.unwrap_or_default()))
+}
+
 impl Record {
     /// Reads `line`, one record, with or without its line feed.
     ///
@@ -303,8 +324,8 @@ impl Record {
     /// spelling before it reads any other field, refuses a value outside those that the page
     /// lists for a field, and refuses a record that does not hold together
     /// as section 6 of `docs/spec/record.md` says, of what it names and of what it counts. The version is read in its
-    /// plain spelling alone, so `0` is version 0, and `0.0`, `-0` and the
-    /// text `"0"` are not. The rules
+    /// plain spelling alone, so `1` is version 1, and `1.0`, `1e0` and the
+    /// text `"1"` are not. The rules
     /// named are returned in the order of their ids, and the findings in the order
     /// of their codes and then their fingerprints, whatever order the record
     /// gave them in.
@@ -335,6 +356,10 @@ impl Record {
         };
         let base = fields.get("base").map(base).transpose()?;
         let configuration = fields.get("configuration").map(configuration).transpose()?;
+        let (mut declarations, local_files) = match fields.get("declarations") {
+            None => (Vec::new(), Vec::new()),
+            Some(part) => declarations(part)?,
+        };
         let refuses = fields
             .get("refuses")
             .and_then(Value::as_bool)
@@ -345,17 +370,6 @@ impl Record {
         let findings = shown(part(&fields, "findings"), "findings", "findings", |item| {
             object(item, "findings").and_then(finding)
         })?;
-        let mut declarations = match fields.get("declarations") {
-            None => Vec::new(),
-            Some(Value::Array(items)) if !items.is_empty() => items
-                .iter()
-                .map(declaration)
-                .collect::<Result<Vec<_>, _>>()?,
-            Some(_) => {
-                let expected = "a list of one object or more, or absent";
-                return Err(refuse("declarations", expected));
-            }
-        };
         declarations
             .sort_by(|one, other| (&one.code, &one.message).cmp(&(&other.code, &other.message)));
         let owed = fields
@@ -378,6 +392,7 @@ impl Record {
             refuses,
             base,
             configuration,
+            local_files,
             rules: rules.ordered(|rule| rule.id.clone()),
             findings: findings.ordered(|found| (found.code.clone(), found.fingerprint.clone())),
             declarations,

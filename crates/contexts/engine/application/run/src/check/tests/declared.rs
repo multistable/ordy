@@ -313,6 +313,7 @@ fn what_of_a_declared_rule_names_nothing_is_a_finding_and_every_rule_is_judged()
             line,
         },
         what: Wrong::Unmatched(what),
+        related: Vec::new(),
     };
     assert_eq!(
         judged.declarations,

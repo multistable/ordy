@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The rules judged on a head and on each graph of its base: each rule's verdict on the head and its counts, whether the check refuses the change, what of each declaration matches nothing, and the breaches that it names, each of the head's with its state and, where it is new, its cause (section 7 of `docs/spec/rules.md`: 7.11 and 7.12 for the files that a move pairs, 7.13 for several bases). No more than the named ones are built: every other is counted (4.1 of `docs/spec/check.md`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use graph::{Alignment, Base, Certainty, Graph, Head, Hop as Hopped, Signs, UnitId};
@@ -23,10 +23,15 @@ use crate::question::{Sure, hop, word};
 const UNBOUND: &str = "The rule holds `self` or `siblings(self)` where no member is in hand: in the set that gives its members, or in the set to avoid. Name that set by its paths, units and kinds, and keep the two for the second set.";
 
 /// What [`ruled_with`] judges: the declared rules and those that units
-/// make, the rules judged on no graph with why, and the findings of the
-/// declarations that units raise.
+/// make, each rule held to its unit, by its id, judged in place of the one
+/// declared (15.5 of `docs/spec/rules.md`), the rules judged on no graph
+/// with why, and the findings of the declarations that units raise.
 pub(crate) type Ruling<'r> = (
-    (&'r [Declaration], &'r [Declaration]),
+    (
+        &'r [Declaration],
+        &'r [Declaration],
+        &'r BTreeMap<String, Rule>,
+    ),
     &'r [(Declaration, String)],
     Vec<Misdeclared>,
 );
@@ -293,6 +298,7 @@ fn nothing(head: &Graph<'_, Head>, rule: &Declaration) -> Vec<Misdeclared> {
             code: rule.rule.id.clone(),
             place: place.clone(),
             what: Wrong::Unmatched(what),
+            related: Vec::new(),
         })
         .collect()
 }
@@ -334,29 +340,6 @@ fn by_place(found: impl Iterator<Item = Misdeclared>) -> Vec<Misdeclared> {
     found
 }
 
-/// Returns what `rules` say of `head` compared with each of `bases`, one
-/// at least, each with the moves that take its files to the head's (7.11
-/// and 7.12 of `docs/spec/rules.md`): a rule that holds missing names where 1.38 of
-/// `docs/spec/rules.md` refuses them is judged on no graph, and says
-/// where; each other rule is judged on the head and on each base, as 7.13
-/// there joins several bases, its breaches counted new, owed and paid; the
-/// breaches that the check names are found, with the cause of each new
-/// one; and, of a rule whose second set holds missing names, the missing
-/// imports that it leaves undecided, with the first of `outside`, the
-/// head's files that install names; each finding of a missing import whose
-/// file would stand at an ignored path with the rule that ignores it, as
-/// the second of `outside` says; and what of the declaration of each
-/// rule judged matches nothing.
-#[cfg(test)]
-pub(crate) fn ruled(
-    head: &Graph<'_, Head>,
-    bases: &[(Graph<'_, Base>, &Moves)],
-    rules: &[Declaration],
-    outside: (&[String], &[IgnoredAt]),
-) -> Ruled {
-    ruled_with(head, bases, ((rules, &[]), &[], Vec::new()), outside)
-}
-
 /// Returns the alignment of `head` with each of `bases`, through its moves.
 fn aligned<'g, 'b>(
     head: &Graph<'g, Head>,
@@ -396,6 +379,7 @@ fn sorted_out<'r>(
                 code: rule.rule.id.clone(),
                 place: place.clone(),
                 what: Wrong::UnitsNest(outer, inner),
+                related: Vec::new(),
             });
         } else {
             judged.push(rule);
@@ -404,15 +388,25 @@ fn sorted_out<'r>(
     (judged, unjudged, nested)
 }
 
-/// Returns what [`ruled`] returns, of `rules` beside `refused`, rules
-/// judged on no graph with why, and `found`, the findings of the
-/// declarations that units raise: a declared rule whose members are units
-/// that nest is judged on no graph too, with a finding of its own (13.10
-/// of `docs/spec/rules.md`).
+/// Returns what `rules` say of `head` compared with each of `bases`, one
+/// at least, each with the moves that take its files to the head's (7.11
+/// and 7.12 of `docs/spec/rules.md`): a rule that holds missing names where
+/// 1.38 there refuses them is judged on no graph, and says where; each
+/// other rule is judged on the head and on each base, as 7.13 there joins
+/// several bases, its breaches counted new, owed and paid; the breaches
+/// that the check names are found, with the cause of each new one; the
+/// missing imports that a rule leaves undecided, with the head's files that
+/// install names, the first of `outside`; each finding of a missing import
+/// whose file would stand at an ignored path with the rule that ignores it,
+/// the second; and what of the declaration of each rule judged matches
+/// nothing. Of `rules`, `refused`, rules judged on no graph with why, and
+/// `found`, the findings of the declarations that units raise: a declared
+/// rule whose members are units that nest is judged on no graph too, with a
+/// finding of its own (13.10 of `docs/spec/rules.md`).
 pub(crate) fn ruled_with(
     head: &Graph<'_, Head>,
     bases: &[(Graph<'_, Base>, &Moves)],
-    ((rules, made), refused, misdeclared): Ruling<'_>,
+    ((rules, made, narrowed), refused, misdeclared): Ruling<'_>,
     (installers, ignored): (&[String], &[IgnoredAt]),
 ) -> Ruled {
     // A rule that units make is no declaration of its own: what of it
@@ -420,7 +414,8 @@ pub(crate) fn ruled_with(
     let made_ids: BTreeSet<&str> = made.iter().map(|rule| rule.rule.id.as_str()).collect();
     let (judged, mut unjudged, nested) = sorted_out(head, rules.iter().chain(made));
     unjudged.extend(refused.iter().map(|(rule, why)| (rule, why.clone())));
-    let asked: Vec<Rule> = judged.iter().map(|rule| rule.rule.clone()).collect();
+    let within = |rule: &&Declaration| narrowed.get(&rule.rule.id).unwrap_or(&rule.rule).clone();
+    let asked: Vec<Rule> = judged.iter().map(within).collect();
     let aligned = aligned(head, bases);
     let changes = Changes::of(head, &aligned, &asked);
     let stands = judged.iter().enumerate().map(|(place, rule)| Each {

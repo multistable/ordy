@@ -9,6 +9,9 @@ use declarations::{Emptied, Of};
 
 use crate::check::{Verdict, Wrong};
 
+mod ends;
+mod local;
+mod scope;
 mod templated;
 
 /// Returns the entry of `key` at `line` with the texts `texts`, in order.

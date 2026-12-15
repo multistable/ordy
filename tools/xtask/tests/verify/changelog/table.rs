@@ -146,9 +146,9 @@ fn the_committed_table_holds_the_nineteen_surfaces_of_the_tree_each_with_its_tie
             ),
             registry,
             row(
-                "record.v0",
+                "record.v1",
                 Tier::Preview,
-                "crates/formats/schemas/record.v0.json"
+                "crates/formats/schemas/record.v1.json"
             ),
             row("import ordy", Tier::Preview, "python/src/ordy/__init__.py"),
             row(

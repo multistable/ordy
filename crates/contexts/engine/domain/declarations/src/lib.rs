@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a root file declares: its keys, closed, and their reading into rules, with no file access.
+//! What rule files declare: their keys, closed, and their reading into rules, with no file access.
 //!
 //! `document.rs` holds a [`Table`] as a file's reader gives it: each
 //! [`Entry`] with its line, and its [`Value`]. `keys.rs` holds the closed
@@ -10,8 +10,11 @@
 //! declare it, and the default rules that it declines; `values.rs` reads
 //! one key's value. A [`Fault`] is what the text alone shows to be wrong,
 //! at its line, with its [`Reason`]. [`Declarations::judged`] is the rule
-//! set of a check. The statements are those of `docs/spec/documents.md` and
-//! of section 12 of `docs/spec/rules.md`.
+//! set of a check. [`read_local`] reads a local file, an `ordy.toml` beneath
+//! the top, which [`resolve`] gives to the unit whose folder holds it, and
+//! [`within`] holds each rule that speaks for one unit to it on a head. The
+//! statements are those of `docs/spec/documents.md` and of sections 12 to 15
+//! of `docs/spec/rules.md`.
 //!
 //! # Examples
 //!
@@ -64,10 +67,12 @@ mod fault;
 mod findings;
 mod grants;
 mod keys;
+mod local;
 mod places;
 mod published;
 mod read;
 mod resolve;
+mod resolved;
 mod templates;
 mod units;
 mod values;
@@ -77,8 +82,11 @@ pub use document::{Entry, Table, Value};
 pub use fault::{Fault, QUOTED, Reason, Templated, quoted, unwritten};
 pub use grants::weighed;
 pub use keys::Keyed;
+pub use local::{Beside, Held, Local, Within, folder_of, read_local, within};
 pub use read::{Declarations, VERSION, read};
-pub use resolve::{Emptied, Found, Granted, Grants, Of, Refused, Resolved, Says, Unit, resolve};
+pub use resolve::{
+    Attached, Emptied, Found, Granted, Grants, Of, Refused, Resolved, Says, Unit, resolve,
+};
 pub use templates::{Given, Inherited, Instances, Judges, Limits, Sets, Template};
 pub use units::{Level, Mechanisms, PublishedTo, Units, Words};
 pub use why::Why;
