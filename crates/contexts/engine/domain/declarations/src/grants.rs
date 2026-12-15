@@ -7,6 +7,7 @@ use graph::{Certainty, FileId, Followed, Graph, Point, Role, Selector, Set, Sign
 use rules::{Declaration, Form, Place, Universe, universe_files};
 
 use crate::findings::Emptied;
+use crate::local::folder_of;
 use crate::resolve::{Found, Granted, Grants, Says};
 
 /// A constraint as a grant is weighed against it: its id, the files of its
@@ -15,6 +16,9 @@ use crate::resolve::{Found, Granted, Grants, Says};
 struct Constraint<R: Role> {
     /// The rule's id.
     id: String,
+    /// The folder of the file that declares it, from the top: the top's,
+    /// empty, for the root and for a rule that the program declares.
+    folder: String,
     /// The files of its subject.
     subject: Set<R>,
     /// The files of its second set.
@@ -75,7 +79,7 @@ pub fn weighed<R: Role>(
         fix: None,
         alone: Emptied::Nothing,
     };
-    for ((_, entry, _), granted) in by_entry(grants) {
+    for ((_, _, entry, _), granted) in by_entry(grants) {
         let weighed: Vec<(&Granted, Option<Sides<R>>)> = granted
             .iter()
             .map(|grant| (*grant, sides(graph, grant, &judged, (&read, &every))))
@@ -114,18 +118,38 @@ pub fn weighed<R: Role>(
     found
 }
 
-/// Returns `grants` by their entries: by the line of their table, the
-/// entry and its place among its key's, so that a template's entry is one
-/// across every `[[units]]` that applies it.
-fn by_entry(grants: &[Granted]) -> BTreeMap<(u32, &Grants, usize), Vec<&Granted>> {
-    let mut by_entry: BTreeMap<(u32, &Grants, usize), Vec<&Granted>> = BTreeMap::new();
+/// An entry by which grants are told: the file and the line of its
+/// table, the entry and its place among its key's.
+type EntryKey<'g> = (&'g str, u32, &'g Grants, usize);
+
+/// Returns `grants` by their entries: by the file and the line of their
+/// table, the entry and its place among its key's, so that a template's
+/// entry is one across every `[[units]]` that applies it.
+fn by_entry(grants: &[Granted]) -> BTreeMap<EntryKey<'_>, Vec<&Granted>> {
+    let mut by_entry: BTreeMap<EntryKey<'_>, Vec<&Granted>> = BTreeMap::new();
     for grant in grants {
-        by_entry
-            .entry((grant.place.line, &grant.entry, grant.slot))
-            .or_default()
-            .push(grant);
+        let key = (
+            grant.place.file.as_str(),
+            grant.place.line,
+            &grant.entry,
+            grant.slot,
+        );
+        by_entry.entry(key).or_default().push(grant);
     }
     by_entry
+}
+
+/// Returns whether a rule declared in the folder `folder` stands above a
+/// grant declared in `home`, or beside it: a constraint wins over a grant
+/// of the same file or of a file beneath its folder, and one beneath the
+/// grant's tightens its own subtree without overriding it (15.6 of
+/// `docs/spec/rules.md`).
+fn ancestral(folder: &str, home: &str) -> bool {
+    folder.is_empty()
+        || folder == home
+        || home
+            .strip_prefix(folder)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// Returns `told`, the findings of one entry, one for each unit; or, of a
@@ -177,8 +201,13 @@ fn constraint<'f, R: Role>(
         .iter()
         .map(|grant| Some((read(&grant.path, followed)?, read(&grant.to, followed)?)))
         .collect::<Option<_>>()?;
+    let file = declared
+        .place
+        .as_ref()
+        .map_or("", |place| place.file.as_str());
     Some(Constraint {
         id: rule.id.clone(),
+        folder: folder_of(file).to_owned(),
         subject: within(read(&subject.set, followed)?),
         to: within(read(to, followed)?),
         granted,
@@ -250,8 +279,10 @@ fn overridden<'g, R: Role>(
         let meets = |set: &Set<R>, files: &[FileId<R>]| {
             files.iter().any(|file| set.holds_file(graph, *file))
         };
+        let home = folder_of(&grant.place.file);
         let covering = constraints.iter().find(|constraint| {
             constraint.id != grant.rule
+                && ancestral(&constraint.folder, home)
                 && holds(&constraint.subject, from)
                 && holds(&constraint.to, to)
                 && constraint

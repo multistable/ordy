@@ -23,6 +23,7 @@ pub(super) fn example() -> Record {
             shallow: false,
         }),
         configuration: None,
+        local_files: Vec::new(),
         rules: Shown::of(vec![
             RuleRecord {
                 id: "billing/ledger-stays-pure".to_owned(),

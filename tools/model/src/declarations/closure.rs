@@ -7,6 +7,7 @@ use crate::graph::{Kind, Point};
 use crate::rules::{Forbids, Form, Grain, Grant, Subject};
 use crate::selector::{self, Selector};
 
+use super::local::Beside;
 use super::places::{Head, echoed, names_any};
 use super::read::Declaration;
 use super::resolve::{Granted, Grants, Unit, declared};
@@ -15,6 +16,7 @@ use super::units::Units;
 /// What the entries of a unit grant: the sets of its `reads` and of its
 /// `publishes`, the grants of its rule of `publishes`, one for each entry
 /// with a `to`, and the grant of each entry.
+#[derive(Default)]
 struct Entries {
     /// The sets of `reads` that name a file.
     reads: Vec<Selector>,
@@ -25,6 +27,24 @@ struct Entries {
     /// The grant of each entry.
     grants: Vec<Granted>,
 }
+
+/// Returns where an entry of `units` stands, and the paths that it is read
+/// from as a finding echoes it: of a local file's, which `local` says, its
+/// top and its folder; of its template's, which `theirs` says, the
+/// template's line and homes; else the table's.
+fn placed(units: &Units, (theirs, local): Owned) -> (u32, Vec<String>) {
+    let template = units.inherited.as_ref().filter(|_| theirs);
+    match units.beside.as_ref().filter(|_| local) {
+        Some(beside) => (1, vec![beside.folder.clone()]),
+        None => template.map_or_else(
+            || (units.line, units.matched.clone()),
+            |held| (held.line, held.homes.clone()),
+        ),
+    }
+}
+
+/// Whether an entry is its template's, and whether it is a local file's.
+type Owned = (bool, bool);
 
 /// Returns what the entries of `unit`, which `units` declares, grant on
 /// `head`, each read from the unit's folder where it names a file: of
@@ -40,34 +60,39 @@ fn entries(units: &Units, unit: &Unit, head: &Head<'_>, every: &BTreeSet<&str>) 
         let sources = Selector::Kind(Kind::Source);
         Selector::intersection(Selector::difference(set, own.clone()), sources)
     };
-    let mut made = Entries {
-        reads: Vec::new(),
-        publishes: Vec::new(),
-        granted: Vec::new(),
-        grants: Vec::new(),
-    };
+    let mut made = Entries::default();
     let inherited = units.inherited.as_ref();
-    let grant = |(entry, theirs): (Grants, bool), rule: &str, from: Selector, to: Selector| {
-        let template = inherited.filter(|_| theirs);
-        let homes = template.map_or(&units.matched, |held| &held.homes);
-        Granted {
-            line: template.map_or(units.line, |held| held.line),
-            echoed: echoed(entry.text(), homes),
-            entry,
-            unit: unit.name.clone(),
-            rule: format!("{}/{rule}", unit.name),
-            from,
-            to,
-        }
-    };
+    let grant =
+        |(entry, theirs, local): (Grants, bool, bool), rule: &str, from: Selector, to: Selector| {
+            let (line, homes) = placed(units, (theirs, local));
+            Granted {
+                line,
+                echoed: echoed(entry.text(), &homes),
+                entry,
+                unit: unit.name.clone(),
+                rule: format!("{}/{rule}", unit.name),
+                from,
+                to,
+            }
+        };
     let theirs = |count: fn(&super::units::Inherited) -> usize, slot: usize| {
         inherited.is_some_and(|held| slot < count(held))
+    };
+    let local = |count: fn(&Beside) -> usize, slot: usize| {
+        units
+            .beside
+            .as_ref()
+            .is_some_and(|held| slot >= count(held))
     };
     let files = Selector::files_of(own.clone());
     let everyone = Selector::difference(Selector::Kind(Kind::Source), own.clone());
     for (slot, text) in units.reads.iter().enumerate() {
         if let Some(set) = read(text) {
-            let entry = (Grants::Reads(text.clone()), theirs(|held| held.reads, slot));
+            let entry = (
+                Grants::Reads(text.clone()),
+                theirs(|held| held.reads, slot),
+                local(|held| held.reads, slot),
+            );
             made.grants
                 .push(grant(entry, "reads", files.clone(), outside(set.clone())));
             made.reads.push(set);
@@ -78,6 +103,7 @@ fn entries(units: &Units, unit: &Unit, head: &Head<'_>, every: &BTreeSet<&str>) 
             let entry = (
                 Grants::Publishes(text.clone()),
                 theirs(|held| held.publishes, slot),
+                local(|held| held.publishes, slot),
             );
             made.grants
                 .push(grant(entry, "publishes", everyone.clone(), set.clone()));
@@ -91,6 +117,7 @@ fn entries(units: &Units, unit: &Unit, head: &Head<'_>, every: &BTreeSet<&str>) 
             let entry = (
                 Grants::PublishesTo(path.clone()),
                 theirs(|held| held.publishes_to, slot),
+                local(|held| held.publishes_to, slot),
             );
             made.grants.push(grant(
                 entry,

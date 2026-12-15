@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 use super::read::{optional, refuse, text};
 use crate::profile::{bounded, count, cycles, listed, object, used_root};
 use crate::{
-    Base, BaseFrom, Configuration, Counts, DeclarationFinding, Files, Lines, Missing, Paid, Place,
-    RecordError, Shown, Split, Undecided,
+    Base, BaseFrom, Configuration, Counts, DeclarationFinding, Files, Lines, LocalFile, Missing,
+    Paid, Place, RecordError, Shown, Split, Undecided,
 };
 
 /// What a bounded part of a record must hold, said once for each.
@@ -110,6 +110,54 @@ pub(super) fn configuration(part: &Value) -> Result<Configuration, RecordError> 
         table,
         declined,
     })
+}
+
+/// Returns the local files that `part` states, in the order of their paths: a list of one object or more, each with `file`, a text, `unit`, a text, where it holds one, `rules`, a list of one text or more, where it holds one, and `grants`, a whole number.
+pub(super) fn local_files(part: &Value) -> Result<Vec<LocalFile>, RecordError> {
+    const FIELD: &str = "local_files";
+    let refused = || {
+        refuse(
+            FIELD,
+            "a list of one object or more, each with `file`, `unit` where it has one, `rules` where it declares one, and `grants`, or absent",
+        )
+    };
+    let Value::Array(items) = part else {
+        return Err(refused());
+    };
+    if items.is_empty() {
+        return Err(refused());
+    }
+    let mut read = Vec::new();
+    for item in items {
+        let fields = item.as_object().ok_or_else(refused)?;
+        let unit = match fields.get("unit") {
+            None => None,
+            Some(Value::String(unit)) if !unit.is_empty() => Some(unit.clone()),
+            Some(_) => return Err(refused()),
+        };
+        let rules = match fields.get("rules") {
+            None => Vec::new(),
+            Some(Value::Array(ids)) if !ids.is_empty() => ids
+                .iter()
+                .map(|id| {
+                    let id = id.as_str().filter(|id| !id.is_empty());
+                    id.map(str::to_owned).ok_or_else(refused)
+                })
+                .collect::<Result<Vec<String>, RecordError>>()?,
+            Some(_) => return Err(refused()),
+        };
+        read.push(LocalFile {
+            file: text(fields, "file", FIELD).map_err(|_| refused())?,
+            unit,
+            rules,
+            grants: fields
+                .get("grants")
+                .and_then(Value::as_u64)
+                .ok_or_else(refused)?,
+        });
+    }
+    read.sort_by(|one, other| one.file.cmp(&other.file));
+    Ok(read)
 }
 
 /// Returns where a rule is declared, as `part`, the value of `field`, states it.

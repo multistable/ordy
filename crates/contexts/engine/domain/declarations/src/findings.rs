@@ -40,6 +40,14 @@ pub enum Says {
         /// The id of the rule that forbids its pairs.
         by: String,
     },
+    /// A local file in a folder that is no unit: the folder, from the top
+    /// with `//` (15.1 of `docs/spec/rules.md`).
+    NotAUnit(String),
+    /// A text of a local file's `publishes`, or a `path`, in its canonical
+    /// form, that names no file of its unit; or, with none, a rule that
+    /// speaks for one unit and of which neither end lies inside it: and the
+    /// unit's name (15.4, 15.5 of `docs/spec/rules.md`).
+    Outside(Option<String>, String),
 }
 
 /// The key of a `[[units]]` whose text names nothing, each spelled as it

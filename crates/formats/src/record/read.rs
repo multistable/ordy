@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 
 use super::held::held;
 use super::parts::{
-    base, configuration, counts, declaration, declared, lines, paid, shown, undecided,
+    base, configuration, counts, declaration, declared, lines, local_files, paid, shown, undecided,
 };
 use crate::depth::levels;
 use crate::version::reads_as;
@@ -335,6 +335,8 @@ impl Record {
         };
         let base = fields.get("base").map(base).transpose()?;
         let configuration = fields.get("configuration").map(configuration).transpose()?;
+        let local_files = fields.get("local_files").map(local_files);
+        let local_files = local_files.transpose()?.unwrap_or_default();
         let refuses = fields
             .get("refuses")
             .and_then(Value::as_bool)
@@ -378,6 +380,7 @@ impl Record {
             refuses,
             base,
             configuration,
+            local_files,
             rules: rules.ordered(|rule| rule.id.clone()),
             findings: findings.ordered(|found| (found.code.clone(), found.fingerprint.clone())),
             declarations,

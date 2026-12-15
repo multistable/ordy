@@ -72,6 +72,7 @@ fn judged(commit: &str, judgement: Judgement) -> Judged {
             shallow: false,
         },
         configuration: None,
+        local_files: Vec::new(),
         refuses: judgement.refused.is_some() || judgement.new.certain > 0,
         totals: Totals {
             rules: 1,

@@ -4,8 +4,8 @@
 use serde_json::{Map, Value};
 
 use crate::{
-    Base, Configuration, Counts, DeclarationFinding, Edge, HopWord, Lines, Mode, Paid, Place,
-    Shown, State, Undecided, Verdict,
+    Base, Configuration, Counts, DeclarationFinding, Edge, HopWord, Lines, LocalFile, Mode, Paid,
+    Place, Shown, State, Undecided, Verdict,
 };
 
 /// The version of the record's format, which every record carries as `format_version`.
@@ -30,6 +30,8 @@ pub struct Record {
     pub base: Option<Base>,
     /// The configuration that the run read, where it read one.
     pub configuration: Option<Configuration>,
+    /// The local files that the run read, in the order of their paths.
+    pub local_files: Vec<LocalFile>,
     /// Each finding of the declarations, in the order of their codes and then their messages.
     pub declarations: Vec<DeclarationFinding>,
     /// The rules that the run was asked to judge, those that it names in the order of their ids.

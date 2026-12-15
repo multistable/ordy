@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 use super::example::{edited, example, planted};
 use super::schema::validator;
 use crate::{
-    Configuration, DeclarationFinding, MATCHES_NOTHING, NOT_EXHAUSTIVE, OVERRIDDEN, Place, Record,
-    RecordError, SAME_NAME, Shown, UNITS_NEST, UNUSED,
+    Configuration, DeclarationFinding, LocalFile, MATCHES_NOTHING, NOT_EXHAUSTIVE, OUTSIDE,
+    OVERRIDDEN, Place, Record, RecordError, SAME_NAME, Shown, UNITS_NEST, UNUSED,
 };
 
 /// Returns the place at `line` of `ordy.toml`.
@@ -244,5 +244,87 @@ fn below_as(record: &mut Record, says: &str) {
     if let Some(found) = record.declarations.first_mut() {
         found.declared = place(12);
         says.clone_into(&mut found.says);
+    }
+}
+
+/// A record that names local files is written and read back, and meets the committed schema; a finding of an entry of a unit's rule may stand in a local file of that unit, at the entry's line, and in no other file; and each fault of `local_files` is refused at the field.
+///
+/// Scenario: the record of declared rules names the local file `billing/ordy.toml` of the unit `billing`, with one rule and two grants, and `shop/ordy.toml` of no unit; its finding of the declarations is an `overridden` of `billing/no-cycles`, declared at line 9 of `ordy.toml`, standing at line 2 of `billing/ordy.toml`, beside an `outside` of the folder `//billing` there. The same record is then read with no local files, with the local file of another unit, and with `local_files` given as an empty list, as an item with no `grants`, and as an item whose `unit` is empty.
+///
+/// Expected behavior:
+/// - the first is read back as it was, and meets `record.v0`;
+/// - with no local files, and with the local file of `sales`, it is refused for 6.9, naming `billing/no-cycles`;
+/// - each fault of `local_files` is refused at that field.
+#[test]
+fn a_record_of_local_files_is_read_back_and_places_an_entry_s_finding_in_its_unit_s_file() {
+    let mut record = declared();
+    record.local_files = vec![
+        LocalFile {
+            file: "billing/ordy.toml".to_owned(),
+            unit: Some("billing".to_owned()),
+            rules: vec!["billing/no-gift".to_owned()],
+            grants: 2,
+        },
+        LocalFile {
+            file: "shop/ordy.toml".to_owned(),
+            unit: None,
+            rules: Vec::new(),
+            grants: 1,
+        },
+    ];
+    let local = Place {
+        file: "billing/ordy.toml".to_owned(),
+        line: 2,
+    };
+    if let Some(found) = record.declarations.first_mut() {
+        found.declared = local.clone();
+        OVERRIDDEN.clone_into(&mut found.says);
+    }
+    record.declarations.insert(
+        0,
+        DeclarationFinding {
+            code: "//billing".to_owned(),
+            says: OUTSIDE.to_owned(),
+            name: Some("//sales/api".to_owned()),
+            declared: local,
+            message: "`//sales/api` names no file of `billing`.".to_owned(),
+            fix: "Take it out.".to_owned(),
+            refuses: true,
+        },
+    );
+    let line = record.value().to_string();
+    let mut alone = record.clone();
+    alone.local_files.clear();
+    let mut other = record.clone();
+    if let Some(file) = other.local_files.first_mut() {
+        file.unit = Some("sales".to_owned());
+    }
+    let faulty = |part: Value| {
+        let mut value = record.value();
+        value["local_files"] = part;
+        Record::read(&value.to_string())
+    };
+
+    assert_eq!(Record::read(&line), Ok(record.clone()));
+    assert!(validator().is_valid(&record.value()));
+    for unheld in [alone, other] {
+        assert_eq!(
+            Record::read(&unheld.value().to_string()),
+            Err(RecordError::Unheld {
+                statement: "6.9",
+                name: "billing/no-cycles".to_owned(),
+            })
+        );
+    }
+    for part in [
+        json!([]),
+        json!([{ "file": "billing/ordy.toml" }]),
+        json!([{ "file": "billing/ordy.toml", "unit": "", "grants": 0 }]),
+    ] {
+        let refused = faulty(part.clone());
+        assert!(
+            matches!(&refused, Err(RecordError::Field { field, .. }) if *field == "local_files"),
+            "{part}: {refused:?}"
+        );
     }
 }

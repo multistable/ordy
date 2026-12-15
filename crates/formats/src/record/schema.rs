@@ -238,6 +238,25 @@ fn finding_schema(modes: &[&str], states: &[&str]) -> Value {
     })
 }
 
+/// Returns the schema of a record's local files.
+fn local_files_schema() -> Value {
+    json!({
+        "description": "The local files that the run read, each an `ordy.toml` in a folder beneath the top: its path, the unit whose folder holds it, where one does, the ids of the rules that it declares there, where it declares one, and how many grants it states.",
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {
+                "file": text(),
+                "unit": text(),
+                "rules": { "type": "array", "items": text(), "minItems": 1 },
+                "grants": { "type": "integer", "minimum": 0 }
+            },
+            "required": ["file", "grants"]
+        },
+        "minItems": 1
+    })
+}
+
 /// Returns the JSON Schema of a record, version 0.
 #[must_use]
 pub fn record_schema() -> Value {
@@ -270,6 +289,7 @@ pub fn record_schema() -> Value {
                 },
                 "required": ["file"]
             },
+            "local_files": local_files_schema(),
             "declarations": {
                 "type": "array",
                 "items": { "$ref": "#/$defs/Declaration" },

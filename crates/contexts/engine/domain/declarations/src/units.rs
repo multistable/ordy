@@ -7,6 +7,7 @@ use rules::{Mode, Place};
 use crate::document::Value;
 use crate::fault::Reason;
 use crate::keys::Keyed;
+use crate::local::Beside;
 pub use crate::published::PublishedTo;
 use crate::published::published;
 use crate::templates::Inherited;
@@ -104,6 +105,10 @@ pub struct Units {
     /// The template that it applies, and what of its keys that template
     /// states; none where it applies none.
     pub inherited: Option<Inherited>,
+    /// Of one unit, the local file in its folder, where its grants stand
+    /// among the unit's; none before units are made, and where no local
+    /// file stands there.
+    pub beside: Option<Beside>,
 }
 
 /// Reads the `[[units]]` of `at`, in the file at `file`; none where a key
@@ -177,6 +182,7 @@ pub(crate) fn keys(faults: &mut Faults, at: At<'_>, file: &str, homes: &[String]
             line: at.table.line,
         },
         inherited: None,
+        beside: None,
     }
 }
 

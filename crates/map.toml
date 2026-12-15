@@ -154,7 +154,7 @@ says = "What every adapter of a port must do."
 # on each other, and neither depends on `declarations`.
 
 [crate."engine.domain.declarations"]
-says = "What a root file declares: its keys, closed, and their reading into rules, with no file access."
+says = "What rule files declare: their keys, closed, and their reading into rules, with no file access."
 # Plumbing with no policy, by which the refusal of a key names the key of its
 # table nearest to the one written.
 may_also_depend_on = ["engine.domain.rules", "engine.domain.graph", "utils.spelling"]

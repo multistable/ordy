@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    DeclarationFinding, Finding, MATCHES_NOTHING, Mode, NOT_EXHAUSTIVE, Place, Record, RecordError,
-    RuleRecord, SAME_NAME, Shown, Split, State, UNITS_NEST, Verdict,
+    DeclarationFinding, Finding, LocalFile, MATCHES_NOTHING, Mode, NOT_EXHAUSTIVE, Place, Record,
+    RecordError, RuleRecord, SAME_NAME, Shown, Split, State, UNITS_NEST, Verdict,
 };
 
 /// Returns the refusal of statement `statement` at `name`.
@@ -170,14 +170,29 @@ pub(super) fn held(record: &Record) -> Result<(), RecordError> {
 /// rule, declared at `declared`, lets it: where the rule is, or, of a word
 /// that tells of an entry, `unused` or `overridden`, or one that this
 /// reader does not know, in the rule's file at its line or below it, at
-/// the line of the entry (6.9).
-fn holds_its_place(declared: Option<&Place>, found: &DeclarationFinding) -> bool {
+/// the line of the entry, or in a local file of `locals` whose unit's rule
+/// it is (6.9).
+fn holds_its_place(
+    declared: Option<&Place>,
+    found: &DeclarationFinding,
+    locals: &[LocalFile],
+) -> bool {
     let place = &found.declared;
     let known = [MATCHES_NOTHING, NOT_EXHAUSTIVE, SAME_NAME, UNITS_NEST];
     let of_an_entry = !known.contains(&found.says.as_str());
+    let local = locals.iter().any(|local| {
+        local.file == place.file
+            && local.unit.as_ref().is_some_and(|unit| {
+                found
+                    .code
+                    .strip_prefix(unit.as_str())
+                    .is_some_and(|rest| rest.starts_with('/'))
+            })
+    });
     declared.is_some_and(|declared| {
         declared == place
-            || (of_an_entry && declared.file == place.file && declared.line <= place.line)
+            || (of_an_entry
+                && ((declared.file == place.file && declared.line <= place.line) || local))
     })
 }
 
@@ -205,7 +220,8 @@ fn declared_once(record: &Record) -> Result<(), RecordError> {
         .filter(|found| !found.code.starts_with("//"))
         .find(|found| {
             let declared = places.get(found.code.as_str());
-            declared.map_or(!cut, |declared| !holds_its_place(*declared, found))
+            let locals = record.local_files.as_slice();
+            declared.map_or(!cut, |declared| !holds_its_place(*declared, found, locals))
         })
         .map(|found| (found.code.as_str(), Some(&found.declared)));
     match unheld_finding.or(unheld_declaration) {

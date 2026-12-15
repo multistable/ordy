@@ -70,7 +70,7 @@ pub(super) fn push(table: &mut Table, key: &str, value: Value) {
 /// key now and then; its id the `place`th of three, or any once in ten;
 /// once in a while an id kept for a later version, a path that a unit
 /// cannot read, or a limit below 0.
-fn given(random: &mut Random, form: &str, place: usize) -> Table {
+pub(super) fn given(random: &mut Random, form: &str, place: usize) -> Table {
     let forbid = form == "forbid";
     let ids = ["out-of-domain", "no-infra", "apart"];
     let mut id = text(ids.get(place).copied().unwrap_or("apart"));

@@ -6,8 +6,15 @@ use ports::{
     MemoryCaches, MemoryFolders, MemoryProjects, MemoryRevisions, MemoryTree, Revision, TreePath,
 };
 
-use crate::build::Threads;
+use std::collections::BTreeMap;
+
+use ::rules::Declaration;
+use graph::{Base, Graph, Head};
+
+use crate::build::{IgnoredAt, Threads};
+use crate::check::judging::Ruled;
 use crate::check::{Judged, Unjudged};
+use crate::check::{Moves, ruled_with};
 use crate::engine::{Asked, Building, Engine, Outside};
 
 mod bases;
@@ -85,6 +92,20 @@ pub(crate) fn engine_of(
         caches: MemoryCaches::new(),
         threads: Threads::ONE,
     })
+}
+
+/// Returns what `rules` say of `head` compared with each of `bases`, as
+/// [`ruled_with`](crate::check::ruled_with) says it, with no rule that units
+/// make and none held to its unit.
+pub(crate) fn ruled(
+    head: &Graph<'_, Head>,
+    bases: &[(Graph<'_, Base>, &Moves)],
+    rules: &[Declaration],
+    outside: (&[String], &[IgnoredAt]),
+) -> Ruled {
+    let narrowed = BTreeMap::new();
+    let ruling = ((rules, &[][..], &narrowed), &[][..], Vec::new());
+    ruled_with(head, bases, ruling, outside)
 }
 
 /// Returns the check of `shop` that `engine` answers, against the default

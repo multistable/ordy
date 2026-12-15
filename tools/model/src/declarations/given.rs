@@ -35,6 +35,9 @@ pub struct Given {
     pub limit: u64,
     /// The line of its table.
     pub line: u32,
+    /// The local file that declares it, where one does; none of a
+    /// template's.
+    pub file: Option<String>,
 }
 
 /// The sets of a rule that a template gives, as written.
@@ -93,6 +96,7 @@ pub(super) fn given(key: &str, table: &Table) -> Option<Given> {
         fix: words("fix"),
         limit,
         line: table.line,
+        file: None,
     })
 }
 
@@ -163,6 +167,7 @@ impl Given {
             why: self.why.clone(),
             fix: self.fix.clone(),
             line: Some(self.line),
+            file: self.file.clone(),
         })
     }
 

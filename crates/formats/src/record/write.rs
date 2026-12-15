@@ -5,8 +5,8 @@ use serde_json::{Map, Value, json};
 
 use crate::profile::used_value;
 use crate::{
-    Base, Configuration, Counts, DeclarationFinding, Finding, IgnoredPath, Lines, Mode, Paid,
-    Place, RECORD_VERSION, Record, RuleRecord, Shown, Split, Undecided,
+    Base, Configuration, Counts, DeclarationFinding, Finding, IgnoredPath, Lines, LocalFile, Mode,
+    Paid, Place, RECORD_VERSION, Record, RuleRecord, Shown, Split, Undecided,
 };
 
 /// Returns `shown`, a bounded part of a record, as a JSON value: `count`, `total`, `truncated`, and its items under `key`, each written by `item`.
@@ -154,6 +154,20 @@ fn configuration(configuration: &Configuration) -> Value {
     Value::Object(fields)
 }
 
+/// Returns `local`, a local file, as a JSON value: its `file`, its `unit` where its folder is one, its `rules` where it declares one, and its `grants`.
+fn local_file(local: &LocalFile) -> Value {
+    let mut fields = Map::new();
+    fields.insert("file".to_owned(), json!(local.file));
+    if let Some(unit) = &local.unit {
+        fields.insert("unit".to_owned(), json!(unit));
+    }
+    if !local.rules.is_empty() {
+        fields.insert("rules".to_owned(), json!(local.rules));
+    }
+    fields.insert("grants".to_owned(), json!(local.grants));
+    Value::Object(fields)
+}
+
 /// Returns `paid` as a JSON value: its code and its fingerprint.
 fn paid(paid: &Paid) -> Value {
     json!({ "code": paid.code, "fingerprint": paid.fingerprint })
@@ -197,6 +211,10 @@ impl Record {
         }
         if let Some(read) = &self.configuration {
             fields.insert("configuration".to_owned(), configuration(read));
+        }
+        if !self.local_files.is_empty() {
+            let files = self.local_files.iter().map(local_file).collect();
+            fields.insert("local_files".to_owned(), Value::Array(files));
         }
         if !self.declarations.is_empty() {
             fields.insert(
