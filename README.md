@@ -6,7 +6,7 @@
 
 What a change costs depends on structure: how much else you have to read, test and worry about when you touch one file. Every import adds a little. No single one looks like a problem, so a codebase tangles one reasonable import at a time, until few of its parts can change on their own. In [a study of one company's product](https://dspace.mit.edu/handle/1721.1/79551), differences in architectural complexity could account for a 50% drop in productivity and three times the defect density.
 
-ordy lets you write your architecture down as rules, and checks every change against them. It follows imports through any number of files, so it sees what one line really pulls in.
+ordy lets you write your architecture down as rules, and checks every change against them. It follows imports through any number of files, so it sees what one line really pulls in. And it is fast enough to run after every edit: about 0.2 seconds on Django, and about a second on a codebase of 20,000 files.
 
 ## One rule, checked on every change
 
@@ -39,7 +39,18 @@ BROKEN prices-stay-pure: shop/prices.py can now load shop/database.py.
   fix: Pass the order in as an argument.
 ```
 
-In a real codebase the path is longer and harder to spot. In Django, importing one template helper into `dateparse.py`, which only parses dates, makes it load the database layer, six imports away. ordy reads all 2,943 of Django's Python files in about half a second on a laptop, so it can run on every change.
+In a real codebase the path is longer and harder to spot. In Django, importing one template helper into `dateparse.py`, which only parses dates, makes it load the database layer, six imports away. A rule with `when = "at-import"`, which judges only what loads along with a module, refuses that change.
+
+## Fast enough to run after every edit
+
+| Codebase | Python files | First check | After an edit |
+|---|---|---|---|
+| pytest | 274 | 0.1 s | under 0.1 s |
+| Django | 2,943 | 0.5 s | 0.2 s |
+| Airflow | 8,697 | 4.1 s | 1.5 s |
+| Home Assistant | 20,686 | 2.9 s | 1.0 s |
+
+These are median times for `ordy check` with one rule, on an Apple M5 Max laptop, so yours will differ. Later checks are quicker because ordy keeps what it has already read.
 
 ## Declare the architecture you want
 
@@ -54,11 +65,11 @@ If you use [import-linter](https://github.com/import-linter/import-linter), you 
 In a clone of a Python repository, using [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uvx --prerelease allow ordy profile --human   # the shape of your codebase: its size, its cycles
-uvx --prerelease allow ordy check --human     # your change against the default branch
+uvx --prerelease allow ordy profile --human
+uvx --prerelease allow ordy check --human
 ```
 
-With no rules of your own, `check` still refuses new import cycles in your source files, and imports there of your own modules that don't exist.
+`profile` shows the shape of your codebase: its size and its import cycles. `check` judges your change against the default branch. With no rules of your own, it still refuses new import cycles in your source files, and catches many imports of your own modules that don't exist.
 
 It exits with 4 when it refuses a change, so it works as a CI step: fetch the full git history, and add `--base origin/main`. In a repository with no remote, add `--base main`.
 
