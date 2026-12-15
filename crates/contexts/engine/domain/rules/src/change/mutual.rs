@@ -1,39 +1,69 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The breaches of an acyclic rule at the grain of units, held as the members that each member reaches and is reached by, on each reading of the head and of each graph of its base: two members are a breach exactly where each is in the other's set (1.6 of `docs/spec/rules.md`), and a unit is named by its name on every graph (7.12 and 13.1 there), so new, owed and paid are counted by the arithmetic of those sets, and a pair is built only where it is asked for (7.2, 7.6 and 7.13 there).
+//! The breaches of an acyclic rule held as the members that each member reaches and is reached by, on each reading of the head and of each graph of its base: one at the grain of units, or with a set to avoid at either grain. Two members are a breach exactly where each is in the other's set (1.6 and 1.32 of `docs/spec/rules.md`), so new, owed and paid are counted by the arithmetic of those sets, each member keyed as the head names it (7.12 and 13.1 there), and a pair is built only where it is named or asked for (7.2, 7.6, 7.13 and 7.14 there).
 //!
-//! Members that reach each other are no components at this grain: a unit's
-//! files may stand in several components, so one unit may pair with two that
-//! do not pair with each other.
+//! Members that reach each other are no components here: a unit's files may
+//! stand in several components, and a route may not step through a set to
+//! avoid, so one member may pair with two that do not pair with each other.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Base, Certainty, Head, Unbound, Witness};
+use graph::{Alignment, Base, Certainty, Head, Hop, Unbound, Witness};
 
 use super::groups::Walked;
-use super::listed::led;
 use super::rows::Rows;
 use super::sides::{Pairs, Side, paired};
 use super::whole::{Handle, Split, Standing, Which};
 use crate::breach::{Breach, Identity, Member, Proof};
 use crate::compare::{Causes, State};
-use crate::judge::Reading;
+use crate::judge::{Held, Reading};
 use crate::rule::{Form, Grain, Rule};
 use crate::verdict::Verdict;
 
 /// Returns whether `rule` is held as the sets of its members: an acyclic
-/// rule at the grain of units.
+/// rule at the grain of units, or with a set to avoid.
 pub(super) fn mutual(rule: &Rule) -> bool {
-    matches!(&rule.form, Form::Acyclic { subject, .. } if subject.grain == Grain::Units)
+    matches!(
+        &rule.form,
+        Form::Acyclic { subject, avoiding } if subject.grain == Grain::Units || avoiding.is_some()
+    )
 }
 
-/// An acyclic rule at the grain of units, judged on a head and on each
-/// graph of its base, its pairs held by the places of their names.
+/// Returns the key of `held`, a member of a graph of the base paired with
+/// the head as `aligned` says: a unit's name, or the path of the head's file
+/// paired with a member file, or, where none is, its own path, at which the
+/// head holds no file, since a file of each at one path is paired (7.11,
+/// 7.12).
+fn key(aligned: &Alignment<'_, '_>, held: &Held<Base>) -> String {
+    match &held.member {
+        Member::Unit(name) => name.clone(),
+        Member::File(path) => {
+            let paired = held.files.first().and_then(|file| aligned.head_file(*file));
+            let graph = aligned.head();
+            let named = paired.and_then(|file| graph.path(file));
+            named.map_or_else(|| path.clone(), str::to_owned)
+        }
+    }
+}
+
+/// What one graph of the base pays: the pairs that the head pays, the
+/// certain ones and the possible ones, and the member of each key there,
+/// by which a paid breach is named (7.6).
+struct Paid {
+    /// The pairs paid as certain.
+    certain: Rows,
+    /// The pairs paid as possible.
+    possible: Rows,
+    /// The member of each key on the graph of the base.
+    named: Vec<Option<Member>>,
+}
+
+/// An acyclic rule held as the sets of its members, judged on a head and on
+/// each graph of its base, its pairs held by the places of their keys.
 pub(super) struct Mutual<'a> {
     /// What the rule counts.
     pub(super) standing: Standing,
-    /// The names of the members of every graph and reading, in their
-    /// order.
-    names: Vec<String>,
+    /// The keys of the members of every graph and reading, in their order.
+    keys: Vec<String>,
     /// The head's strict reading.
     strict: Side<'a, Head>,
     /// The head's lenient reading.
@@ -42,14 +72,14 @@ pub(super) struct Mutual<'a> {
     head: Pairs,
     /// The pairs that some graph of the base holds.
     base: Pairs,
-    /// The base's pairs that the head pays, certain where some graph of the
-    /// base pays one as certain, and the others.
-    paid: (Rows, Rows),
+    /// What each graph of the base pays.
+    paid: Vec<Paid>,
 }
 
 impl<'a> Mutual<'a> {
     /// Returns `rule` judged on `head` and on each of `bases`, the graphs
-    /// of its base.
+    /// of its base, each paired with the head as `aligned` says at its
+    /// place.
     ///
     /// # Errors
     ///
@@ -59,38 +89,45 @@ impl<'a> Mutual<'a> {
         rule: &Rule,
         head: &mut Walked<'a, Head>,
         bases: &mut [Walked<'_, Base>],
+        aligned: &[Alignment<'_, '_>],
     ) -> Result<Self, Unbound> {
-        let mut strict = Side::asked(&mut head.asked, rule, Reading::Strict)?;
-        let mut lenient = Side::asked(&mut head.asked, rule, Reading::Lenient)?;
+        let named = |held: &Held<Head>| held.member.name().to_owned();
+        let mut strict = Side::asked(&mut head.asked, rule, Reading::Strict, named)?;
+        let mut lenient = Side::asked(&mut head.asked, rule, Reading::Lenient, named)?;
         let mut on_bases: Vec<(Side<'_, Base>, Side<'_, Base>)> = bases
             .iter_mut()
-            .map(|base| {
-                let strict = Side::asked(&mut base.asked, rule, Reading::Strict)?;
-                Ok((
-                    strict,
-                    Side::asked(&mut base.asked, rule, Reading::Lenient)?,
-                ))
+            .zip(aligned)
+            .map(|(base, aligned)| {
+                let keyed = |held: &Held<Base>| key(aligned, held);
+                let strict = Side::asked(&mut base.asked, rule, Reading::Strict, keyed)?;
+                let lenient = Side::asked(&mut base.asked, rule, Reading::Lenient, keyed)?;
+                Ok((strict, lenient))
             })
             .collect::<Result<_, Unbound>>()?;
-        let mut names: Vec<String> = strict.names().chain(lenient.names()).collect();
+        let mut keys: Vec<String> = strict.keys().chain(lenient.keys()).cloned().collect();
         for (one, other) in &on_bases {
-            names.extend(one.names().chain(other.names()));
+            keys.extend(one.keys().chain(other.keys()).cloned());
         }
-        names.sort_unstable();
-        names.dedup();
-        strict.place(&names);
-        lenient.place(&names);
+        keys.sort_unstable();
+        keys.dedup();
+        strict.place(&keys);
+        lenient.place(&keys);
         for (one, other) in &mut on_bases {
-            one.place(&names);
-            other.place(&names);
+            one.place(&keys);
+            other.place(&keys);
         }
         let on_head = paired(&mut head.asked, rule, (&mut strict, &mut lenient))?;
-        let on_bases: Vec<Pairs> = bases
+        let pairs: Vec<Pairs> = bases
             .iter_mut()
             .zip(&mut on_bases)
             .map(|(base, (one, other))| paired(&mut base.asked, rule, (one, other)))
             .collect::<Result<_, Unbound>>()?;
-        let (base, paid) = against(&on_head, &on_bases, names.len());
+        let base = held(&pairs, keys.len());
+        let paid = pairs
+            .iter()
+            .zip(&on_bases)
+            .map(|(pairs, sides)| paid(pairs, &on_head, sides, keys.len()))
+            .collect();
         let mut judged = Self {
             standing: Standing {
                 verdict: if !on_head.certain.is_empty() {
@@ -104,7 +141,7 @@ impl<'a> Mutual<'a> {
                 owed: Split::default(),
                 paid: Split::default(),
             },
-            names,
+            keys,
             strict,
             lenient,
             head: on_head,
@@ -125,9 +162,17 @@ impl<'a> Mutual<'a> {
                 possible: possible.pairs(),
             };
         }
+        let names = self.keys.len();
+        let mut certain = Rows::new(names);
+        let mut possible = Rows::new(names);
+        for paid in &self.paid {
+            certain = certain.with(&paid.certain, |one, other| one | other);
+            possible = possible.with(&paid.possible, |one, other| one | other);
+        }
+        let possible = possible.with(&certain, |one, other| one & !other);
         standing.paid = Split {
-            certain: self.paid.0.pairs(),
-            possible: self.paid.1.pairs(),
+            certain: certain.pairs(),
+            possible: possible.pairs(),
         };
         self.standing = standing;
     }
@@ -157,7 +202,7 @@ impl<'a> Mutual<'a> {
     fn handles(&self, at: usize, state: State) -> impl Iterator<Item = Handle> + use<> {
         let (certain, possible) = self.stood(state);
         let either = certain.with(&possible, |one, other| one | other);
-        (0..self.names.len()).flat_map(move |first| {
+        (0..self.keys.len()).flat_map(move |first| {
             let later = either.ones(first).filter(|second| *second > first);
             let row: Vec<(usize, Certainty)> = later
                 .map(|second| {
@@ -178,10 +223,12 @@ impl<'a> Mutual<'a> {
         })
     }
 
-    /// Returns the leads of `rule`, at `at` of its rule set, as those of a
-    /// rule whose breaches are listed are found: of its new breaches, each
-    /// built, each whose proof holds a hop that the head adds against every
-    /// one of `causes` and that no lead before it holds.
+    /// Returns the leads of `rule`, at `at` of its rule set, as an acyclic
+    /// rule's are found: each new breach whose two members an import that
+    /// the head adds against every one of `causes` joins, from a file of one
+    /// to a file of the other, on the reading that finds the breach; or,
+    /// where none is, the first new breach, a certain one before a possible
+    /// one. None is built.
     pub(super) fn leads(
         &self,
         (at, rule): (usize, &Rule),
@@ -190,14 +237,41 @@ impl<'a> Mutual<'a> {
         if self.standing.new.total() == 0 {
             return Vec::new();
         }
-        let handles: Vec<Handle> = self.handles(at, State::New).collect();
-        let built = self.proved(&rule.id, &handles);
-        let new: Vec<(&Breach<Head>, Handle)> = handles
-            .iter()
-            .zip(&built)
-            .filter_map(|(handle, breach)| Some((breach.as_ref()?, *handle)))
-            .collect();
-        led(&new, rule, causes)
+        let (certain, possible) = self.stood(State::New);
+        let mut leads: Vec<Handle> = Vec::new();
+        for (certainty, new) in [
+            (Certainty::Certain, &certain),
+            (Certainty::Possible, &possible),
+        ] {
+            if new.is_empty() {
+                continue;
+            }
+            let read: Vec<_> = causes
+                .iter_mut()
+                .map(|cause| cause.read(rule, certainty))
+                .collect();
+            let added = |edge| {
+                let mut each = causes.iter().zip(&read);
+                each.all(|(cause, read)| cause.adds(read, &Hop::File(edge)))
+            };
+            let joined = self.side(certainty).joined(new, added);
+            leads.extend(joined.into_iter().map(|(first, second)| Handle {
+                rule: at,
+                breach: Which::Members(first, second),
+                certainty,
+                state: State::New,
+            }));
+        }
+        if leads.is_empty() {
+            let first = if self.standing.new.certain > 0 {
+                Certainty::Certain
+            } else {
+                Certainty::Possible
+            };
+            let mut new = self.handles(at, State::New);
+            leads.extend(new.find(|handle| handle.certainty == first));
+        }
+        leads
     }
 
     /// Returns the first `many` owed breaches, of the rule at `at`.
@@ -206,26 +280,16 @@ impl<'a> Mutual<'a> {
     }
 
     /// Returns the first `many` breaches of the base that the head pays, of
-    /// the rule `id`, in the order of their fingerprints.
+    /// the rule `id`, in the order of their fingerprints, each named by its
+    /// members on the graph of the base that pays it, and each once.
     pub(super) fn paid(&self, id: &str, many: usize) -> Vec<Identity> {
-        let (certain, possible) = &self.paid;
-        let either = certain.with(possible, |one, other| one | other);
-        let named = |at: usize| self.names.get(at).cloned();
-        let mut paid = Vec::new();
-        for first in 0..self.names.len() {
-            for second in either.ones(first).filter(|second| *second > first) {
-                if paid.len() == many {
-                    return paid;
-                }
-                if let (Some(one), Some(other)) = (named(first), named(second)) {
-                    paid.push(Identity::Acyclic {
-                        rule: id.to_owned(),
-                        first: Member::Unit(one),
-                        second: Member::Unit(other),
-                    });
-                }
-            }
+        let mut paid: Vec<Identity> = Vec::new();
+        for on_base in &self.paid {
+            paid.extend(first_paid(id, on_base, many));
         }
+        paid.sort_by(|one, other| one.fingerprint().cmp(&other.fingerprint()));
+        paid.dedup();
+        paid.truncate(many);
         paid
     }
 
@@ -288,28 +352,82 @@ impl<'a> Mutual<'a> {
     }
 }
 
-/// Returns, against `head`'s pairs, the pairs that some graph of `bases`
-/// holds, and those of the base that the head pays: a certain one where
-/// the head holds no certain pair of its names, and a possible one where
-/// it holds none, each paid once and as certain where some graph pays it
-/// as certain (7.6, 7.13); over `names` names.
-fn against(head: &Pairs, bases: &[Pairs], names: usize) -> (Pairs, (Rows, Rows)) {
-    let mut on_base = Pairs {
+/// Returns the pairs that some graph of the base holds, of `bases`' pairs,
+/// over `names` keys: a certain one where some graph holds it as certain,
+/// and any where some graph holds it at all (7.2, 7.13).
+fn held(bases: &[Pairs], names: usize) -> Pairs {
+    let mut held = Pairs {
         any: Rows::new(names),
         certain: Rows::new(names),
     };
-    let mut paid = (Rows::new(names), Rows::new(names));
     for base in bases {
-        on_base.any = on_base.any.with(&base.any, |one, other| one | other);
-        on_base.certain = on_base
-            .certain
-            .with(&base.certain, |one, other| one | other);
-        let certain = base.certain.with(&head.certain, |one, other| one & !other);
-        let possible = base.any.with(&base.certain, |any, certain| any & !certain);
-        let possible = possible.with(&head.any, |one, other| one & !other);
-        paid.0 = paid.0.with(&certain, |one, other| one | other);
-        paid.1 = paid.1.with(&possible, |one, other| one | other);
+        held.any = held.any.with(&base.any, |one, other| one | other);
+        held.certain = held.certain.with(&base.certain, |one, other| one | other);
     }
-    paid.1 = paid.1.with(&paid.0, |one, other| one & !other);
-    (on_base, paid)
+    held
+}
+
+/// Returns what one graph of the base pays, whose pairs are `pairs` and
+/// whose two readings are `sides`, against `head`'s pairs, over `keys`
+/// keys: a certain pair where the head holds no certain pair of its keys,
+/// and a possible one where it holds none (7.6).
+fn paid(
+    pairs: &Pairs,
+    head: &Pairs,
+    (strict, lenient): &(Side<'_, Base>, Side<'_, Base>),
+    keys: usize,
+) -> Paid {
+    let member = |key: usize| strict.held(key).or_else(|| lenient.held(key));
+    let named = (0..keys).map(|key| member(key).map(|one| one.member.clone()));
+    let possible = pairs
+        .any
+        .with(&pairs.certain, |any, certain| any & !certain);
+    Paid {
+        certain: pairs.certain.with(&head.certain, |one, other| one & !other),
+        possible: possible.with(&head.any, |one, other| one & !other),
+        named: named.collect(),
+    }
+}
+
+/// Returns the first `many` breaches that `paid`, of one graph of the base,
+/// pays of the rule `id`, in the order of their fingerprints there: its
+/// members are taken in the order of their names, and of each the partners
+/// whose names come after its own, in that order, so that no more rows are
+/// read than the breaches named need.
+fn first_paid(id: &str, paid: &Paid, many: usize) -> Vec<Identity> {
+    let either = paid.certain.with(&paid.possible, |one, other| one | other);
+    let mut order: Vec<(&str, usize)> = paid
+        .named
+        .iter()
+        .enumerate()
+        .filter_map(|(key, member)| Some((member.as_ref()?.name(), key)))
+        .collect();
+    order.sort_unstable();
+    let mut found: Vec<Identity> = Vec::new();
+    for (name, key) in order {
+        let (Some(first), true) = (
+            paid.named.get(key).and_then(Option::as_ref),
+            found.len() < many,
+        ) else {
+            break;
+        };
+        let mut later: Vec<&Member> = either
+            .ones(key)
+            .filter_map(|other| paid.named.get(other)?.as_ref())
+            .filter(|other| other.name() > name)
+            .collect();
+        later.sort_unstable_by(|one, other| one.name().cmp(other.name()));
+        let left = many.saturating_sub(found.len());
+        found.extend(
+            later
+                .into_iter()
+                .take(left)
+                .map(|second| Identity::Acyclic {
+                    rule: id.to_owned(),
+                    first: first.clone(),
+                    second: second.clone(),
+                }),
+        );
+    }
+    found
 }

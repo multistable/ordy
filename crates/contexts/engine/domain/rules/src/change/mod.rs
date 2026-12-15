@@ -7,12 +7,13 @@
 //! `tangled.rs` counts the breaches of an acyclic rule at the grain of
 //! files by the components that its members share, in both readings, which
 //! `groups.rs` finds, so that a cycle of many files costs its files and not
-//! its pairs; `mutual.rs` those of an acyclic rule at the grain of units by
-//! the members that each member reaches and is reached by on each reading,
-//! which `sides.rs` reads, held as the squares of bits of `rows.rs`, so
-//! that a tangle of many units costs its units and not its pairs;
-//! `listed.rs` counts those of every other rule, each listed as the
-//! judgment finds it.
+//! its pairs; `mutual.rs` those of every other acyclic rule, at the grain of
+//! units or with a set to avoid, by the members that each member reaches
+//! and is reached by on each reading, which `sides.rs` reads from one
+//! closure of the view, split at the set to avoid, held as the squares of
+//! bits of `rows.rs`, so that a tangle of many members costs its members
+//! and not its pairs; `listed.rs` counts those of a forbid, each listed as
+//! the judgment finds it.
 
 mod groups;
 mod listed;

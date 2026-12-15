@@ -7,7 +7,7 @@ use graph::{Closure, ExternalId, FileId, Node, Role, Set, View, Witness};
 
 use super::asked::{Asked, Held, Subjected};
 use super::plan::{Ask, Target};
-use super::{cycles, units};
+use super::{chained, cycles, units};
 use crate::breach::{Forbidden, Identity, Proof};
 use crate::rule::Rule;
 use crate::verdict::Found;
@@ -341,14 +341,16 @@ impl<R: Role> Judged<'_, '_, R> {
                 there.iter().filter(back).copied().collect()
             })
             .collect();
-        let mut owner: BTreeMap<FileId<R>, usize> = BTreeMap::new();
-        for (at, held) in members.iter().enumerate() {
-            owner.extend(held.files.iter().map(|file| (*file, at)));
-        }
+        let none = Set::of_files([], []);
         let chains: Vec<BTreeMap<usize, Witness<R>>> = members
             .iter()
             .zip(&partners)
-            .map(|(held, partners)| self.chains_to(held, partners, members, &owner))
+            .map(|(held, partners)| {
+                let to = partners
+                    .iter()
+                    .filter_map(|partner| Some((*partner, members.get(*partner)?)));
+                chained::chains_to(self.view, held, to, &none)
+            })
             .collect();
         let mut found = Found::new();
         for (at, held) in members.iter().enumerate() {
@@ -378,55 +380,4 @@ impl<R: Role> Judged<'_, '_, R> {
         }
         found
     }
-
-    /// Returns the chain from the files of `from` to those of each member
-    /// of `members` placed at `partners`, by one search on the view: of
-    /// the chains to a member's files, the shortest, and of the shortest
-    /// the first; `owner` gives each member's file its place.
-    fn chains_to(
-        &self,
-        from: &Held<R>,
-        partners: &[usize],
-        members: &[Held<R>],
-        owner: &BTreeMap<FileId<R>, usize>,
-    ) -> BTreeMap<usize, Witness<R>> {
-        let mut chains: BTreeMap<usize, Witness<R>> = BTreeMap::new();
-        if partners.is_empty() {
-            return chains;
-        }
-        let targets = partners
-            .iter()
-            .filter_map(|partner| members.get(*partner))
-            .flat_map(|held| held.files.iter().copied());
-        let route = |chain: &Witness<R>| -> Vec<Node<R>> {
-            std::iter::once(chain.start)
-                .chain(chain.hops.iter().filter_map(graph::Hop::to))
-                .collect()
-        };
-        let found = self.view.chains(
-            &own(from),
-            &Set::of_files(targets, []),
-            &Set::of_files([], []),
-        );
-        for chain in found {
-            let Node::File(end) = chain.end() else {
-                continue;
-            };
-            let Some(partner) = owner.get(&end).copied() else {
-                continue;
-            };
-            let shorter = chains.get(&partner).is_none_or(|held| {
-                (chain.hops.len(), route(&chain)) < (held.hops.len(), route(held))
-            });
-            if shorter {
-                chains.insert(partner, chain);
-            }
-        }
-        chains
-    }
-}
-
-/// Returns the set of the files of `held`.
-fn own<R: Role>(held: &Held<R>) -> Set<R> {
-    Set::of_files(held.files.iter().copied(), [])
 }

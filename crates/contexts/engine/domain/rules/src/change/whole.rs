@@ -83,9 +83,9 @@ pub(super) enum Which {
     /// The two members of an acyclic rule, by the places of their files on
     /// the head, the one first by its path first.
     Pair(graph::FileId<Head>, graph::FileId<Head>),
-    /// The two members of an acyclic rule at the grain of units, by the
-    /// places of their names among those of every graph, the one first by
-    /// its name first.
+    /// The two members of an acyclic rule held by the sets of its members,
+    /// by the places of their keys among those of every graph, the one first
+    /// by its name first.
     Members(usize, usize),
     /// The breach at a place of the rule's judgment.
     At(usize),
@@ -111,10 +111,10 @@ pub struct Built {
 enum Of<'a> {
     /// An acyclic rule at the grain of files with no set to avoid.
     Tangled(Tangled),
-    /// An acyclic rule at the grain of units, which holds its views.
+    /// An acyclic rule at the grain of units, or with a set to avoid,
+    /// which holds its views.
     Mutual(Box<Mutual<'a>>),
-    /// A forbid, or an acyclic rule at the grain of files with a set to
-    /// avoid.
+    /// A forbid.
     Listed(Listed),
 }
 
@@ -195,7 +195,7 @@ impl<'a> Changes<'a> {
                 if tangled(rule) {
                     Tangled::of(rule, &mut on_head, &mut on_bases, aligned).map(Of::Tangled)
                 } else if mutual(rule) {
-                    Mutual::of(rule, &mut on_head, &mut on_bases)
+                    Mutual::of(rule, &mut on_head, &mut on_bases, aligned)
                         .map(|mutual| Of::Mutual(Box::new(mutual)))
                 } else {
                     listed.next().unwrap_or(Err(Unbound)).map(Of::Listed)
@@ -249,14 +249,13 @@ impl<'a> Changes<'a> {
 
     /// Returns the **leads** of the rule at `at`, the new breaches that
     /// stand for all of its new ones: each whose own two ends an import
-    /// that the change adds joins, at its certainty; of a rule other than
-    /// an acyclic rule of files with no set to avoid, also each whose chain
-    /// holds an import that
-    /// the change adds and that no lead before it holds, the certain before
-    /// the possible, then the shorter proof before the longer, then by
-    /// fingerprint; or, where the rule has new breaches and none of those,
-    /// its first. The certain ones come before the possible, and then each
-    /// by its fingerprint.
+    /// that the change adds joins, at its certainty, of an acyclic rule its
+    /// two members, from a file of one to a file of the other; of a forbid,
+    /// also each whose chain holds an import that the change adds and that
+    /// no lead before it holds, the certain before the possible, then the
+    /// shorter proof before the longer, then by fingerprint; or, where the
+    /// rule has new breaches and none of those, its first. The certain ones
+    /// come before the possible, and then each by its fingerprint.
     #[must_use]
     pub fn leads(&self, at: usize) -> &[Handle] {
         self.leads.get(at).map_or(&[], Vec::as_slice)

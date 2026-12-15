@@ -8,12 +8,14 @@
 //! grain of files from the view's components instead; `naming.rs` judges
 //! a forbid with `direct = true` by the edges into its second set; `alone.rs` judges a
 //! forbid with a set to avoid, and a rule with a cut, on its own view;
+//! `chained.rs` finds the chain from one member to each of many;
 //! `units.rs` asks the
 //! unit graph where its cost bound says that it pays; `reading.rs` holds
 //! the two readings, and `whole.rs` judges a rule set with them.
 
 mod alone;
 mod asked;
+mod chained;
 mod cycles;
 mod naming;
 mod plan;
@@ -27,6 +29,7 @@ mod tests;
 
 pub use asked::universe_files;
 pub(crate) use asked::{Asked, Held};
+pub(crate) use chained::{chains_to, own};
 pub(crate) use cycles::cycle;
 pub(crate) use reading::Reading;
 pub use units::{OnUnits, on_units};

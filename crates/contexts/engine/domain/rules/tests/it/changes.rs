@@ -7,12 +7,13 @@ use std::ops::Range;
 use graph::{Alignment, Base, Certainty, Graph, Head, Hop, Unbound};
 use model::laws::{self, Case, Mix, Outcome, Random, check};
 use ordy_rules::{
-    Breach, Built, Changes, Form, Grain, Handle, Identity, Judgment, Rule, Split, Standing, State,
+    Breach, Built, Changes, Form, Handle, Identity, Judgment, Rule, Split, Standing, State,
     compare, defaults, judge_all,
 };
 
 use crate::components::{acyclic, tangled};
 use crate::engine::{frozen, rule};
+use crate::joined::joined;
 
 /// A breach of the head with its cause.
 type Caused = (Breach<Head>, Vec<Hop<Head>>);
@@ -29,6 +30,8 @@ pub(crate) struct Whole {
     pub(crate) owed: Vec<Caused>,
     /// The paid breaches.
     pub(crate) paid: Vec<Identity>,
+    /// The new breaches that stand for the others.
+    leads: Vec<Caused>,
 }
 
 /// What one graph of the base says of a breach: its state, and its cause.
@@ -104,11 +107,13 @@ pub(crate) fn whole(
     };
     let mut paid: Vec<Identity> = paid.into_keys().collect();
     paid.sort_by(|one, other| one.fingerprint().cmp(&other.fingerprint()));
+    let leads = leading(&new, rule, |breach| joined(head, aligned, rule, breach));
     Ok(Whole {
         standing,
         new,
         owed,
         paid,
+        leads,
     })
 }
 
@@ -122,29 +127,18 @@ fn length(breach: &Breach<Head>) -> usize {
 }
 
 /// Returns the breaches of `new`, of `rule`, that stand for the others, as the page
-/// of `Changes::leads` says: of an acyclic rule of files with no set to
-/// avoid, each one route of whose proof is
-/// one import of its cause; of any other, taken the certain before the
-/// possible, then the shorter proof before the longer, each whose cause
-/// holds a hop that the cause of none taken before it holds; or, where none
-/// is, the first; the certain ones before the possible.
-fn leading(new: &[Caused], rule: &Rule) -> Vec<Caused> {
-    let tangled = matches!(
-        &rule.form,
-        Form::Acyclic { subject, avoiding: None } if subject.grain == Grain::Files
-    );
-    let direct = |(breach, cause): &&Caused| {
-        let alone = |hops: &[Hop<Head>]| matches!(hops, [hop] if cause.contains(hop));
-        match &breach.proof {
-            ordy_rules::Proof::Chain(chain) => alone(&chain.hops),
-            ordy_rules::Proof::Hop(hop) => cause.contains(hop),
-            ordy_rules::Proof::Cycle { there, back } => alone(&there.hops) || alone(&back.hops),
-        }
-    };
+/// of `Changes::leads` says: of an acyclic rule, each that `joined` says an
+/// import that the change adds joins, between its two members; of a forbid,
+/// taken the certain before the possible, then the shorter proof before the
+/// longer, each whose cause holds a hop that the cause of none taken before
+/// it holds; or, where none is, the first; the certain ones before the
+/// possible.
+fn leading(new: &[Caused], rule: &Rule, joined: impl Fn(&Breach<Head>) -> bool) -> Vec<Caused> {
+    let acyclic = matches!(&rule.form, Form::Acyclic { .. });
     let mut ordered: Vec<_> = new.iter().collect();
     ordered.sort_by_key(|(breach, _)| breach.certainty);
     let mut taken: Vec<&Caused> = Vec::new();
-    if !tangled {
+    if !acyclic {
         let mut shortest = ordered.clone();
         shortest.sort_by_key(|(breach, _)| (breach.certainty, length(breach)));
         let mut held: Vec<Hop<Head>> = Vec::new();
@@ -159,8 +153,8 @@ fn leading(new: &[Caused], rule: &Rule) -> Vec<Caused> {
         .iter()
         .copied()
         .filter(|caused| {
-            if tangled {
-                direct(caused)
+            if acyclic {
+                joined(&caused.0)
             } else {
                 taken.contains(caused)
             }
@@ -184,7 +178,7 @@ fn pairs(built: Vec<Built>) -> Vec<Caused> {
 /// `whole`; none where they say the same.
 pub(crate) fn differs(
     changes: &Changes<'_>,
-    (at, rule): (usize, &Rule),
+    (at, _): (usize, &Rule),
     whole: &Whole,
 ) -> Option<String> {
     let every = usize::MAX;
@@ -210,8 +204,8 @@ pub(crate) fn differs(
     }
     let leads = changes.leads(at);
     let new = leads.iter().all(|lead: &Handle| lead.state == State::New);
-    let (built, leading) = (pairs(changes.built(leads)), leading(&whole.new, rule));
-    (built != leading || !new).then(|| format!("the leads {built:?} are not {leading:?}"))
+    let built = pairs(changes.built(leads));
+    (built != whole.leads || !new).then(|| format!("the leads {built:?} are not {:?}", whole.leads))
 }
 
 /// Returns the outcome of the property that what is counted and built of each change drawn from `seeds` is what the whole comparison lists, as [`what_is_counted_and_built_of_a_change_is_what_the_whole_comparison_lists`] states. The 1,500 seeds run in ten tests of 150, so that each takes a second or two.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The breaches of a forbid, and of an acyclic rule at the grain of files with a set to avoid, each listed as the judgment finds it, and counted by their standing against every graph of the base (7.2, 7.6 and 7.13 of `docs/spec/rules.md`).
+//! The breaches of a forbid, each listed as the judgment finds it, and counted by their standing against every graph of the base (7.2, 7.6 and 7.13 of `docs/spec/rules.md`).
 
 use std::collections::BTreeMap;
 
