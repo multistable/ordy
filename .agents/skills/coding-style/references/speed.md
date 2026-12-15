@@ -39,13 +39,13 @@ Held by nothing yet.
 
 In Rust:
 
-- Start the workers once, as many as `Threads` allows and never more than there are items, each given its stack by `std::thread::Builder::stack_size`; each worker takes the next item from one shared counter until none is left. A pool that a library gives is built once in the same way, with its number of workers and its stack size set.
+- Make the pool once, the first time there is work for it, and keep it for every later step: rayon's `ThreadPoolBuilder` sets its number of workers, as many as `Threads` allows, and each worker's stack. Then hand it every item, and each goes to one of its workers, never to a thread of its own.
 - Size the stack for the deepest item that the next rule's bound admits. Never start a thread to give one item a stack of its own.
 - The pool lives where [`placing.md`](../../architecture/references/placing.md) admits what reaches a thread, never in a domain crate, whose work stays on one thread and is spread over the pool by its caller.
 
-Exemplar: `on_threads`, in [`facts.rs`](../../../../crates/contexts/engine/application/run/src/build/facts.rs), starts its readers once for the files that it is given, never one for each file, each with the stack that it is given, and each reader takes the next file from one counter.
+Exemplar: `Readers`, in [`readers.rs`](../../../../crates/contexts/engine/application/run/src/build/readers.rs), makes one pool for an engine, the first time that a step has files to read, with as many workers as its threads and the stack that the parser states its reading takes, and keeps it for every later step and build; each file is read once, on one of its workers and never on the thread that asks.
 
-Held by nothing yet.
+Held by `the_system_is_asked_for_the_readers_once_whatever_the_files_and_the_steps`, `an_engine_reads_every_build_on_the_readers_that_its_first_build_made`, `an_engine_s_readers_are_as_many_as_the_threads_that_its_outside_gives` and `an_engine_reads_on_readers_with_the_parser_s_stack_and_none_on_the_thread_that_asks`, in [`spawned.rs`](../../../../crates/contexts/engine/application/run/src/build/tests/spawned.rs), for an engine's readers; nothing yet elsewhere.
 
 ## Bound depth as input is read
 
@@ -59,7 +59,7 @@ In Rust:
 
 Exemplar: [`depth.rs`](../../../../crates/contexts/engine/infrastructure/parse-ruff/src/syntax/depth.rs), of the extractor, counts how deep a text nests before the parser reads it, and [the extractor's hub](../../../../crates/contexts/engine/infrastructure/parse-ruff/AGENTS.md) says what a statement past `DEPTH` gives.
 
-Held by `a_statement_at_the_bound_is_read_and_one_block_more_is_a_cap_at_its_line` and the other tests of [`limits.rs`](../../../../crates/contexts/engine/infrastructure/parse-ruff/tests/it/bounds/limits.rs), for the extractor; nothing yet elsewhere.
+Held by `a_statement_at_the_bound_is_read_and_one_block_more_is_a_cap_at_its_line` and the other tests of [`limits.rs`](../../../../crates/contexts/engine/infrastructure/parse-ruff/tests/it/bounds/limits.rs), for the extractor's bound, and by `a_reading_at_the_bound_fits_on_the_stack_that_the_parser_states`, in [`stack.rs`](../../../../crates/contexts/engine/infrastructure/parse-ruff/tests/it/bounds/stack.rs), for the stack that holds a reading at it; nothing yet elsewhere.
 
 ## A fast hasher for the program's own keys
 

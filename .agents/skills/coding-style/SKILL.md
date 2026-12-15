@@ -77,8 +77,8 @@ A rule states its principle once, in words that hold for any language. The mecha
 |---|---|
 | Before work is made faster, it is left undone where it can be | nothing yet |
 | Measure, then profile, then change one thing, by CPU time or instructions where the machine is loaded | nothing yet |
-| Many items run on one pool of worker threads, made once, never a thread for each; a deep stack is the pool's stack size | nothing yet |
-| Depth is bounded as input is read, before the stack | `a_statement_at_the_bound_is_read_and_one_block_more_is_a_cap_at_its_line`, for the extractor; nothing yet elsewhere |
+| Many items run on one pool of worker threads, made once, never a thread for each; a deep stack is the pool's stack size | the tests of `crates/contexts/engine/application/run/src/build/tests/spawned.rs`, for an engine's readers; nothing yet elsewhere |
+| Depth is bounded as input is read, before the stack | `a_statement_at_the_bound_is_read_and_one_block_more_is_a_cap_at_its_line` and `a_reading_at_the_bound_fits_on_the_stack_that_the_parser_states`, for the extractor; nothing yet elsewhere |
 | A map of the program's own keys hashes fast, by one type alias, and is never iterated; an outsider's keys keep the standard hasher | `iter_over_hash_type`, for the iteration; nothing yet for the hasher |
 | A tree is walked in parallel, each thread's state merged afterwards, and only what can have changed is looked at again | nothing yet |
 | A hot loop allocates less: it reuses buffers, interns names and keeps arenas | nothing yet |
