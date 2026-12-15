@@ -29,7 +29,7 @@ Then a change adds one line to `prices.py`:
 from shop.orders import latest_order
 ```
 
-It doesn't mention the database, but `ordy check` sees where it leads and refuses it:
+It doesn't mention the database, but `ordy check` sees where it leads and refuses it (output shortened):
 
 ```text
 BROKEN prices-stay-pure: shop/prices.py can now load shop/database.py.
@@ -39,15 +39,15 @@ BROKEN prices-stay-pure: shop/prices.py can now load shop/database.py.
   fix: Pass the order in as an argument.
 ```
 
-In a real codebase the path is longer and harder to spot. In Django, importing one template helper into a small date utility brings in the database layer, six imports away. ordy reads all 2,943 of Django's Python files in under half a second, so it can run on every change.
+In a real codebase the path is longer and harder to spot. In Django, importing one template helper into `dateparse.py`, which only parses dates, makes it load the database layer, six imports away. ordy reads all 2,943 of Django's Python files in about half a second on a laptop, so it can run on every change.
 
 ## Declare the architecture you want
 
-You don't have to clean up first. A rule can already be broken when you write it: ordy reports the old breaches and fails only on new ones. So you can declare the architecture you want, not just the one you have, and it stops getting worse from the first day.
+You don't have to clean up first. A rule about your code can already be broken when you write it: `ordy check` reports the old breaches and fails only on new ones. So you can declare the architecture you want, not just the one you have, and it stops getting worse from the first day. The files and folders a rule names do have to exist.
 
-Rules that nobody checks don't hold. [A 2026 study](https://arxiv.org/abs/2611.29916) of import rules written down for AI agents found that nearly one in five was already broken on the day it was written, and almost all of those stayed broken.
+A rule that only lives in a document can be false from the start. [A 2026 study](https://arxiv.org/abs/2611.29916) of import rules written down for AI agents found that nearly one in five was already broken on the day it was written, and almost all of those stayed broken.
 
-If you use [import-linter](https://github.com/import-linter/import-linter), you already have rules like these. `ordy check --compat` runs your existing contracts as they are.
+If you use [import-linter](https://github.com/import-linter/import-linter), you already have rules like these. `ordy check --compat` reads the contracts you already have and judges the whole codebase by them. [A few things](https://github.com/multistable/ordy/blob/main/docs/spec/compat.md) differ, such as contract types you wrote yourself, which it doesn't run.
 
 ## Try it
 
@@ -58,7 +58,11 @@ uvx --prerelease allow ordy profile --human   # the shape of your codebase: its 
 uvx --prerelease allow ordy check --human     # your change against the default branch
 ```
 
-With no rules of your own, `check` still refuses new import cycles and imports of modules that don't exist. It exits with 4 when it refuses a change, so it works as a CI step. If the repository has no remote, add `--base main`.
+With no rules of your own, `check` still refuses new import cycles in your source files, and imports there of your own modules that don't exist.
+
+It exits with 4 when it refuses a change, so it works as a CI step: fetch the full git history, and add `--base origin/main`. In a repository with no remote, add `--base main`.
+
+To install it, run `uv tool install --prerelease allow ordy` or `pip install --pre ordy`.
 
 ## Ask before you change something
 
