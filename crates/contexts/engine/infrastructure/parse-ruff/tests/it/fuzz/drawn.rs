@@ -9,6 +9,8 @@ use std::ops::Range;
 use facts::{Facts, ParseStatus};
 use ordy_parse_ruff::extract;
 
+use crate::given::on_the_parser_s_stack;
+
 /// The sources that the mutations start from: the public sample of the
 /// benchmark, and the three sources of the goldens.
 pub(super) const SOURCES: [&str; 4] = [
@@ -117,10 +119,10 @@ impl Census {
 
 /// Returns the facts of `bytes`, after asserting that a second reading of
 /// the same bytes gives the same facts, and that the facts encode and read
-/// back as written.
+/// back as written; both readings on the parser's stack.
 pub(super) fn assert_answered(bytes: &[u8]) -> Facts {
-    let facts = extract(bytes);
-    assert_eq!(extract(bytes), facts, "{bytes:?}");
+    let (facts, again) = on_the_parser_s_stack(|| (extract(bytes), extract(bytes)));
+    assert_eq!(again, facts, "{bytes:?}");
     let encoded = facts.encode();
     let read = encoded.as_deref().map(Facts::decode);
     assert_eq!(read, Ok(Ok(facts.clone())), "{bytes:?}");
