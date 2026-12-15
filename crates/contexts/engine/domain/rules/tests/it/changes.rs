@@ -20,15 +20,15 @@ type Caused = (Breach<Head>, Vec<Hop<Head>>);
 /// What the whole comparison of one rule says: its standing, each new
 /// breach and each owed one with its cause, and the identity of each paid
 /// one, each in the order of their fingerprints.
-struct Whole {
+pub(crate) struct Whole {
     /// The standing.
     standing: Standing,
     /// The new breaches.
-    new: Vec<Caused>,
+    pub(crate) new: Vec<Caused>,
     /// The owed breaches.
-    owed: Vec<Caused>,
+    pub(crate) owed: Vec<Caused>,
     /// The paid breaches.
-    paid: Vec<Identity>,
+    pub(crate) paid: Vec<Identity>,
 }
 
 /// What one graph of the base says of a breach: its state, and its cause.
@@ -51,7 +51,7 @@ fn counted(breaches: impl Iterator<Item = Certainty>) -> Split {
 /// graph of the base owes it, the cause of a new one is each hop that is
 /// in its cause against every one, and a paid one is certain where some
 /// graph holds it as certain (7.13).
-fn whole(
+pub(crate) fn whole(
     head: &Graph<'_, Head>,
     aligned: &[Alignment<'_, '_>],
     rule: &Rule,
@@ -182,7 +182,11 @@ fn pairs(built: Vec<Built>) -> Vec<Caused> {
 
 /// Returns what differs between `changes` at the place `at`, of `rule`, and
 /// `whole`; none where they say the same.
-fn differs(changes: &Changes<'_>, (at, rule): (usize, &Rule), whole: &Whole) -> Option<String> {
+pub(crate) fn differs(
+    changes: &Changes<'_>,
+    (at, rule): (usize, &Rule),
+    whole: &Whole,
+) -> Option<String> {
     let every = usize::MAX;
     if changes.standing(at) != Some(whole.standing) {
         return Some(format!(

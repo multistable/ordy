@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The breaches of a rule that is no acyclic rule at the grain of files, each listed as the judgment finds it, and counted by their standing against every graph of the base (7.2, 7.6 and 7.13 of `docs/spec/rules.md`).
+//! The breaches of a forbid, and of an acyclic rule at the grain of files with a set to avoid, each listed as the judgment finds it, and counted by their standing against every graph of the base (7.2, 7.6 and 7.13 of `docs/spec/rules.md`).
 
 use std::collections::BTreeMap;
 
@@ -134,65 +134,15 @@ impl Listed {
     }
 
     /// Returns the leads of `rule`, at `at` of its rule set, the new
-    /// breaches that stand for all of its new ones. Of the new breaches,
-    /// the certain before the possible, then the shorter proof before the
-    /// longer, then by fingerprint, each leads whose proof holds a hop that
-    /// the head adds against every one of `causes` and that no lead before
-    /// it holds: so a breach whose own two ends a hop that the change adds
-    /// joins leads for it, and each hop that the change adds on the chain
-    /// of a new breach is in a lead. Where no new breach holds such a hop,
-    /// the first leads. They are given in the order of their certainties
-    /// and then their fingerprints.
+    /// breaches that stand for all of its new ones, as [`led`] finds them
+    /// against every one of `causes`.
     pub(super) fn leads(
         &self,
         (at, rule): (usize, &Rule),
         causes: &mut [Causes<'_>],
     ) -> Vec<Handle> {
-        if self.standing.new.total() == 0 {
-            return Vec::new();
-        }
-        let mut read = |certainty| -> Vec<_> {
-            causes
-                .iter_mut()
-                .map(|cause| cause.read(rule, certainty))
-                .collect()
-        };
-        let reads = [read(Certainty::Certain), read(Certainty::Possible)];
-        let adds = |breach: &Breach<Head>, hop: &Hop<Head>| {
-            let [certain, possible] = &reads;
-            let read = match breach.certainty {
-                Certainty::Certain => certain,
-                Certainty::Possible => possible,
-            };
-            causes
-                .iter()
-                .zip(read)
-                .all(|(cause, read)| cause.adds(read, hop))
-        };
-        let mut new: Vec<(usize, &Breach<Head>, Handle)> = self
-            .handles(at, State::New)
-            .enumerate()
-            .map(|(place, (breach, handle))| (place, breach, handle))
-            .collect();
-        new.sort_by_key(|(_, breach, _)| (breach.certainty, breach.proof.hops().count()));
-        let mut held: Vec<Hop<Head>> = Vec::new();
-        let mut leads: Vec<(usize, Handle)> = Vec::new();
-        for (place, breach, handle) in &new {
-            let mut hops = breach.proof.hops();
-            if hops.any(|hop| !held.contains(hop) && adds(breach, hop)) {
-                let added = breach.proof.hops().filter(|hop| adds(breach, hop));
-                held.extend(added.copied());
-                leads.push((*place, *handle));
-            }
-        }
-        if leads.is_empty() {
-            let first = new
-                .iter()
-                .min_by_key(|(place, _, handle)| (handle.certainty, *place));
-            leads.extend(first.map(|(place, _, handle)| (*place, *handle)));
-        }
-        leads.sort_by_key(|(place, handle)| (handle.certainty, *place));
-        leads.into_iter().map(|(_, handle)| handle).collect()
+        let new: Vec<(&Breach<Head>, Handle)> = self.handles(at, State::New).collect();
+        led(&new, rule, causes)
     }
 
     /// Returns the first `many` owed breaches, of the rule at `at`.
@@ -210,7 +160,69 @@ impl Listed {
     pub(super) fn built(&self, handle: Handle) -> Option<Breach<Head>> {
         match handle.breach {
             Which::At(place) => self.head.get(place).map(|(breach, _)| breach.clone()),
-            Which::Pair(_, _) => None,
+            Which::Pair(_, _) | Which::Members(_, _) => None,
         }
     }
+}
+
+/// Returns the leads of `rule` among `new`, its new breaches each with its
+/// handle, in the order of their fingerprints: the new breaches that stand
+/// for all of them. Of the new breaches, the certain before the possible,
+/// then the shorter proof before the longer, then by fingerprint, each
+/// leads whose proof holds a hop that the head adds against every one of
+/// `causes` and that no lead before it holds: so a breach whose own two
+/// ends a hop that the change adds joins leads for it, and each hop that
+/// the change adds on the chain of a new breach is in a lead. Where no new
+/// breach holds such a hop, the first leads. They are given in the order of
+/// their certainties and then their fingerprints.
+pub(super) fn led(
+    new: &[(&Breach<Head>, Handle)],
+    rule: &Rule,
+    causes: &mut [Causes<'_>],
+) -> Vec<Handle> {
+    if new.is_empty() {
+        return Vec::new();
+    }
+    let mut read = |certainty| -> Vec<_> {
+        causes
+            .iter_mut()
+            .map(|cause| cause.read(rule, certainty))
+            .collect()
+    };
+    let reads = [read(Certainty::Certain), read(Certainty::Possible)];
+    let adds = |breach: &Breach<Head>, hop: &Hop<Head>| {
+        let [certain, possible] = &reads;
+        let read = match breach.certainty {
+            Certainty::Certain => certain,
+            Certainty::Possible => possible,
+        };
+        causes
+            .iter()
+            .zip(read)
+            .all(|(cause, read)| cause.adds(read, hop))
+    };
+    let mut new: Vec<(usize, &Breach<Head>, Handle)> = new
+        .iter()
+        .enumerate()
+        .map(|(place, (breach, handle))| (place, *breach, *handle))
+        .collect();
+    new.sort_by_key(|(_, breach, _)| (breach.certainty, breach.proof.hops().count()));
+    let mut held: Vec<Hop<Head>> = Vec::new();
+    let mut leads: Vec<(usize, Handle)> = Vec::new();
+    for (place, breach, handle) in &new {
+        let mut hops = breach.proof.hops();
+        if hops.any(|hop| !held.contains(hop) && adds(breach, hop)) {
+            let added = breach.proof.hops().filter(|hop| adds(breach, hop));
+            held.extend(added.copied());
+            leads.push((*place, *handle));
+        }
+    }
+    if leads.is_empty() {
+        let first = new
+            .iter()
+            .min_by_key(|(place, _, handle)| (handle.certainty, *place));
+        leads.extend(first.map(|(place, _, handle)| (*place, *handle)));
+    }
+    leads.sort_by_key(|(place, handle)| (handle.certainty, *place));
+    leads.into_iter().map(|(_, handle)| handle).collect()
 }

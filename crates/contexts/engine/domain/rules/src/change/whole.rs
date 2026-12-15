@@ -5,6 +5,7 @@ use graph::{Alignment, Certainty, Graph, Head, Hop, Packages, Unbound};
 
 use super::groups::Walked;
 use super::listed::Listed;
+use super::mutual::{Mutual, mutual};
 use super::tangled::{Tangled, tangled};
 use crate::breach::{Breach, Identity};
 use crate::compare::{Across, Causes, State};
@@ -82,6 +83,10 @@ pub(super) enum Which {
     /// The two members of an acyclic rule, by the places of their files on
     /// the head, the one first by its path first.
     Pair(graph::FileId<Head>, graph::FileId<Head>),
+    /// The two members of an acyclic rule at the grain of units, by the
+    /// places of their names among those of every graph, the one first by
+    /// its name first.
+    Members(usize, usize),
     /// The breach at a place of the rule's judgment.
     At(usize),
 }
@@ -103,10 +108,13 @@ pub struct Built {
 
 /// One rule judged, or its set that names the member in hand where none
 /// is.
-enum Of {
-    /// An acyclic rule at the grain of files.
+enum Of<'a> {
+    /// An acyclic rule at the grain of files with no set to avoid.
     Tangled(Tangled),
-    /// A rule of another form or grain.
+    /// An acyclic rule at the grain of units, which holds its views.
+    Mutual(Box<Mutual<'a>>),
+    /// A forbid, or an acyclic rule at the grain of files with a set to
+    /// avoid.
     Listed(Listed),
 }
 
@@ -153,7 +161,7 @@ pub struct Changes<'a> {
     /// The rules.
     rules: &'a [Rule],
     /// Each rule judged, in their order.
-    each: Vec<Result<Of, Unbound>>,
+    each: Vec<Result<Of<'a>, Unbound>>,
     /// The new breaches of each rule that stand for the others.
     leads: Vec<Vec<Handle>>,
 }
@@ -172,7 +180,7 @@ impl<'a> Changes<'a> {
             .collect();
         let listed: Vec<Rule> = rules
             .iter()
-            .filter(|rule| !tangled(rule))
+            .filter(|rule| !tangled(rule) && !mutual(rule))
             .cloned()
             .collect();
         let across: Vec<Across<'_>> = aligned
@@ -181,11 +189,14 @@ impl<'a> Changes<'a> {
             .map(|(aligned, packages)| Across { aligned, packages })
             .collect();
         let mut listed = Listed::all(head, &across, &listed).into_iter();
-        let each: Vec<Result<Of, Unbound>> = rules
+        let each: Vec<Result<Of<'a>, Unbound>> = rules
             .iter()
             .map(|rule| {
                 if tangled(rule) {
                     Tangled::of(rule, &mut on_head, &mut on_bases, aligned).map(Of::Tangled)
+                } else if mutual(rule) {
+                    Mutual::of(rule, &mut on_head, &mut on_bases)
+                        .map(|mutual| Of::Mutual(Box::new(mutual)))
                 } else {
                     listed.next().unwrap_or(Err(Unbound)).map(Of::Listed)
                 }
@@ -218,6 +229,7 @@ impl<'a> Changes<'a> {
         let each = self.rules.iter().zip(&self.each).enumerate();
         each.map(|(at, (rule, of))| match of {
             Ok(Of::Tangled(tangled)) => tangled.leads((at, rule), &self.head, &mut causes),
+            Ok(Of::Mutual(mutual)) => mutual.leads((at, rule), &mut causes),
             Ok(Of::Listed(listed)) => listed.leads((at, rule), &mut causes),
             Err(Unbound) => Vec::new(),
         })
@@ -230,6 +242,7 @@ impl<'a> Changes<'a> {
     pub fn standing(&self, at: usize) -> Option<Standing> {
         match self.each.get(at)?.as_ref().ok()? {
             Of::Tangled(tangled) => Some(tangled.standing),
+            Of::Mutual(mutual) => Some(mutual.standing),
             Of::Listed(listed) => Some(listed.standing),
         }
     }
@@ -255,6 +268,7 @@ impl<'a> Changes<'a> {
     pub fn owed(&self, at: usize, many: usize) -> Vec<Handle> {
         match self.each.get(at) {
             Some(Ok(Of::Tangled(tangled))) => tangled.owed(at, many),
+            Some(Ok(Of::Mutual(mutual))) => mutual.owed(at, many),
             Some(Ok(Of::Listed(listed))) => listed.owed(at, many),
             Some(Err(Unbound)) | None => Vec::new(),
         }
@@ -268,6 +282,7 @@ impl<'a> Changes<'a> {
         let rule = self.rules.get(at).map_or("", |rule| rule.id.as_str());
         match self.each.get(at) {
             Some(Ok(Of::Tangled(tangled))) => tangled.paid(rule, self.aligned, many),
+            Some(Ok(Of::Mutual(mutual))) => mutual.paid(rule, many),
             Some(Ok(Of::Listed(listed))) => listed.paid(many),
             Some(Err(Unbound)) | None => Vec::new(),
         }
@@ -285,6 +300,7 @@ impl<'a> Changes<'a> {
                 let rule = self.rules.get(handle.rule)?;
                 let breach = match self.each.get(handle.rule)?.as_ref().ok()? {
                     Of::Tangled(tangled) => tangled.built(rule, &self.head, *handle)?,
+                    Of::Mutual(mutual) => mutual.built(rule, *handle)?,
                     Of::Listed(listed) => listed.built(*handle)?,
                 };
                 Some(caused(rule, breach, handle.state, &mut causes))
