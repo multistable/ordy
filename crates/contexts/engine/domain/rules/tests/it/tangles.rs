@@ -293,28 +293,54 @@ fn what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_l
 
 /// The pairs of an acyclic rule that avoids a set, read from one closure of its view split at the set, are those that reach each other by routes that take no step in it, as the whole comparison finds them by a search from each member, at both grains, and each is built as it builds it.
 ///
-/// Scenario: over the seeds 300 to 449, as in [`what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists`], but the drawn rule always avoids a set: a few files, their reach or their dependents.
+/// Scenario: over the seeds 300 to 374, and in the test below over the next 75, as in [`what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists`], but the drawn rule always avoids a set: a few files, their reach or their dependents.
 ///
 /// Expected behavior:
 /// - each rule's standing, its breaches owed, new and paid, and each built, are those of the whole comparison;
 /// - the property holds on enough cases able to fail.
 #[test]
 fn the_pairs_of_a_view_split_at_a_set_to_avoid_are_those_that_avoid_it() {
-    let outcome = holds_over(300..450, Avoids::Always, Second::Drawn);
+    let outcome = holds_over(300..375, Avoids::Always, Second::Drawn);
+
+    assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
+}
+
+/// The pairs of a view split at a set to avoid are those that avoid it, on the next 75 seeds.
+///
+/// Scenario: as in [`the_pairs_of_a_view_split_at_a_set_to_avoid_are_those_that_avoid_it`], over the seeds 375 to 449.
+///
+/// Expected behavior:
+/// - the property holds there, on enough cases able to fail.
+#[test]
+fn the_pairs_of_a_view_split_at_a_set_to_avoid_are_those_that_avoid_it_from_375() {
+    let outcome = holds_over(375..450, Avoids::Always, Second::Drawn);
 
     assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
 }
 
 /// Two graphs of the base that name a member apart, the head's move pairing against one of them alone, count each breach that the head pays once, as certain where either pays it as certain, as the whole comparison does.
 ///
-/// Scenario: over the seeds 450 to 599, as in [`what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists`], but the head's files are always moved, and the base always has a second graph, changed from the first, with the first moved file and some of the others at their new paths.
+/// Scenario: over the seeds 450 to 524, and in the test below over the next 75, as in [`what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists`], but the head's files are always moved, and the base always has a second graph, changed from the first, with the first moved file and some of the others at their new paths.
 ///
 /// Expected behavior:
 /// - each rule's standing, its breaches owed, new and paid, and each built, are those of the whole comparison;
 /// - the property holds on enough cases able to fail.
 #[test]
 fn a_breach_that_two_graphs_name_apart_is_paid_once_at_its_surest() {
-    let outcome = holds_over(450..600, Avoids::OnceInThree, Second::ChangedApart);
+    let outcome = holds_over(450..525, Avoids::OnceInThree, Second::ChangedApart);
+
+    assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
+}
+
+/// A breach that two graphs name apart is paid once at its surest, on the next 75 seeds.
+///
+/// Scenario: as in [`a_breach_that_two_graphs_name_apart_is_paid_once_at_its_surest`], over the seeds 525 to 599.
+///
+/// Expected behavior:
+/// - the property holds there, on enough cases able to fail.
+#[test]
+fn a_breach_that_two_graphs_name_apart_is_paid_once_at_its_surest_from_525() {
+    let outcome = holds_over(525..600, Avoids::OnceInThree, Second::ChangedApart);
 
     assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
 }
