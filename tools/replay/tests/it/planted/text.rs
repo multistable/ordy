@@ -44,7 +44,7 @@ fn a_selector_given_as_text_names_the_set_that_the_written_form_says() {
 /// Scenario: the planted set is named by `reach(a.py`, by `a.py unoin b.py`, and by two different operators with no parentheses.
 ///
 /// Expected behavior:
-/// - each fails once, at the set's line, 25, with the byte at which the text is refused and why.
+/// - each fails once, at the set's line, 24, with the byte at which the text is refused and why.
 #[test]
 fn a_text_that_is_no_selector_is_a_failure_with_its_byte_and_reason() {
     for (text, at, why) in [
@@ -59,7 +59,7 @@ fn a_text_that_is_no_selector_is_a_failure_with_its_byte_and_reason() {
         assert_eq!(
             failures(text),
             [format!(
-                "planted.md:25: `{text}` is refused at its byte {at}: {why}."
+                "planted.md:24: `{text}` is refused at its byte {at}: {why}."
             )]
         );
     }
@@ -70,7 +70,7 @@ fn a_text_that_is_no_selector_is_a_failure_with_its_byte_and_reason() {
 /// Scenario: the planted set is named by a path, a glob, a unit and an external package that no graph of the layer holds, alone, and by selectors that hold one as the second operand of each operation, as the argument of each call, and as a set to avoid.
 ///
 /// Expected behavior:
-/// - each fails once, at the set's line, 25, with the atom and what it names none of.
+/// - each fails once, at the set's line, 24, with the atom and what it names none of.
 #[test]
 fn an_atom_of_a_text_that_names_nothing_is_a_failure_wherever_it_stands() {
     for (text, atom, what) in [
@@ -93,7 +93,7 @@ fn an_atom_of_a_text_that_names_nothing_is_a_failure_wherever_it_stands() {
         assert_eq!(
             failures(text),
             [format!(
-                "planted.md:25: `{atom}` is no {what} of any graph of the layer, so it names nothing."
+                "planted.md:24: `{atom}` is no {what} of any graph of the layer, so it names nothing."
             )],
             "{text}"
         );
@@ -129,6 +129,6 @@ fn a_unit_of_a_text_is_one_of_the_layer_by_its_name_or_a_glob() {
     assert_eq!(failed("unit:src/*"), Vec::<String>::new());
     assert_eq!(
         failed("unit:lib/*"),
-        ["planted.md:26: `lib/*` is no unit of any graph of the layer, so it names nothing."]
+        ["planted.md:25: `lib/*` is no unit of any graph of the layer, so it names nothing."]
     );
 }

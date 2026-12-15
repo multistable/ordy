@@ -33,7 +33,6 @@ missing = [["pkg/core.py", "pkg.gone", "at import"]]
 id = "app-reaches-no-package-file"
 form = "forbid"
 subject = ["app.py"]
-grain = "files"
 to = ["pkg/__init__.py"]
 
 [[judged]]
@@ -172,7 +171,7 @@ fn a_graph_that_keeps_otherwise_than_it_states_or_gives_a_stray_key_is_refused_a
 
 /// A case whose statement imports from a package a name that the package's
 /// file binds at its top level, beside a module of that name. Its statement
-/// stands on line 8, its `binds` on line 10 and its verdict on line 22.
+/// stands on line 8, its `binds` on line 10 and its verdict on line 21.
 const BOUND: &str = r#"# A name that a package's file binds
 
 ```toml layer-1
@@ -188,7 +187,6 @@ binds = [["p/__init__.py", "n"]]
 id = "q-loads-no-n"
 form = "forbid"
 subject = ["q.py"]
-grain = "files"
 to = ["p/n.py"]
 
 [[judged]]
@@ -230,8 +228,8 @@ fn bound(from: &str, to: &str) -> Result<(usize, usize), Vec<String>> {
 ///
 /// Expected behavior:
 /// - as given, with `__getattr__` bound, and with the star import, the case holds, having compared one judgment and no set;
-/// - with no name bound, the case fails first at its verdict, then on line 21: the edge is certain, and the forbid broken;
-/// - with the package's file importing `n` itself, it fails first at its verdict, then on line 23, in the same words.
+/// - with no name bound, the case fails first at its verdict, then on line 20: the edge is certain, and the forbid broken;
+/// - with the package's file importing `n` itself, it fails first at its verdict, then on line 22, in the same words.
 #[test]
 fn a_name_that_a_package_s_file_makes_gives_a_possible_edge_in_a_case_unless_it_loads_the_module() {
     let asked = "  { in = \"q.py\", from = \"p\", names = [\"n\"] },\n";
@@ -252,7 +250,7 @@ fn a_name_that_a_package_s_file_makes_gives_a_possible_edge_in_a_case_unless_it_
         )))
     };
     assert_eq!(possible, [Ok((1, 0)), Ok((1, 0)), Ok((1, 0))]);
-    assert_eq!(certain, [broken(21), broken(23)]);
+    assert_eq!(certain, [broken(20), broken(22)]);
 }
 
 /// An item of `binds` that names no file of the graph, or a name that no file can bind, is refused at its line.

@@ -43,13 +43,18 @@ fn sources() -> Subject {
 #[test]
 fn the_line_of_a_breach_says_what_its_rule_judges_and_now_where_the_change_makes_it() {
     let points = [Point::AtImport, Point::Loaded, Point::Mentioned];
-    let acyclic = |point| declared(Form::Acyclic { subject: sources() }, point);
+    let cycles = Form::Acyclic {
+        subject: sources(),
+        avoiding: None,
+    };
+    let acyclic = |point| declared(cycles.clone(), point);
     let forbid = |forbids, point| {
         let form = Form::Forbid {
             subject: sources(),
             to: Selector::of_kind(Kind::Source),
             forbids,
             avoiding: None,
+            granted: Vec::new(),
         };
         declared(form, point)
     };

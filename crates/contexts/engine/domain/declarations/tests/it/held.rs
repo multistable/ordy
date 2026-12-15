@@ -7,14 +7,16 @@ use model::laws::{Mix, Model, Random, document, graph as drawn_graph, misdeclare
 use model::rules as given;
 use ordy_declarations::{Declarations, Entry, Reason, Table, Value, read};
 use rules::{
-    Declaration, Forbids, Form, Grain, Mode, Named, Place, Rule, Subject, Universe, defaults,
+    Declaration, Forbids, Form, Grain, Grant, Mode, Named, Place, Rule, Subject, Universe, defaults,
 };
+
+mod units;
 
 /// The seeds of each test here.
 const SEEDS: std::ops::Range<u64> = 0..2000;
 
 /// Returns the table of the model's `table`.
-fn table(given: &drawn::Table) -> Table {
+pub(super) fn table(given: &drawn::Table) -> Table {
     Table {
         line: given.line,
         entries: given
@@ -47,7 +49,7 @@ fn value(given: &drawn::Value) -> Value {
 }
 
 /// Returns the selector of the model's `set`, read from its canonical text; none where no text writes it.
-fn selector(set: &model::Selector) -> Option<Selector> {
+pub(super) fn selector(set: &model::Selector) -> Option<Selector> {
     Selector::read(&model::selector::canonical(set)?, "").ok()
 }
 
@@ -67,12 +69,24 @@ fn plain(plain: &given::Plain) -> model::Selector {
     }
 }
 
+/// Returns the model's `grant` as the engine holds it; none where a set of
+/// it is one that no configuration writes.
+fn grant(grant: &given::Grant) -> Option<Grant> {
+    Some(Grant {
+        path: selector(&grant.path)?,
+        to: selector(&grant.to)?,
+    })
+}
+
 /// Returns the rule that the model's `declared` declares in `ordy.toml`; none where it is of a form, or holds a set, that no configuration declares.
-fn declaration(declared: &drawn::Declaration) -> Option<Declaration> {
+pub(super) fn declaration(declared: &drawn::Declaration) -> Option<Declaration> {
     let files = |subject: &given::Subject| {
         Some(Subject {
             set: selector(&subject.set)?,
-            grain: Grain::Files,
+            grain: match subject.grain {
+                given::Grain::Files => Grain::Files,
+                given::Grain::Units => Grain::Units,
+            },
         })
     };
     let rule = &declared.rule;
@@ -82,6 +96,7 @@ fn declaration(declared: &drawn::Declaration) -> Option<Declaration> {
             to,
             forbids,
             avoiding,
+            granted,
         } => Form::Forbid {
             subject: files(subject)?,
             to: selector(to)?,
@@ -93,9 +108,14 @@ fn declaration(declared: &drawn::Declaration) -> Option<Declaration> {
                 Some(set) => Some(selector(set)?),
                 None => None,
             },
+            granted: granted.iter().map(grant).collect::<Option<_>>()?,
         },
-        given::Form::Acyclic { subject } => Form::Acyclic {
+        given::Form::Acyclic { subject, avoiding } => Form::Acyclic {
             subject: files(subject)?,
+            avoiding: match avoiding {
+                Some(set) => Some(selector(set)?),
+                None => None,
+            },
         },
         given::Form::Bound { .. } => return None,
     };
@@ -137,7 +157,7 @@ fn declaration(declared: &drawn::Declaration) -> Option<Declaration> {
 }
 
 /// Returns the model's word for `reason`.
-const fn wrong(reason: &Reason) -> drawn::Wrong {
+pub(super) const fn wrong(reason: &Reason) -> drawn::Wrong {
     match reason {
         Reason::UnknownKey { .. } => drawn::Wrong::UnknownKey,
         Reason::Shape { .. } => drawn::Wrong::Shape,
@@ -152,6 +172,10 @@ const fn wrong(reason: &Reason) -> drawn::Wrong {
         Reason::Unknown { .. } => drawn::Wrong::Unknown,
         Reason::PossibleUnderReport => drawn::Wrong::PossibleUnderReport,
         Reason::Version { .. } => drawn::Wrong::Version,
+        Reason::Match { .. } => drawn::Wrong::Match,
+        Reason::Name { .. } => drawn::Wrong::Name,
+        Reason::Layer { .. } => drawn::Wrong::Layer,
+        Reason::Consumer { .. } => drawn::Wrong::Consumer,
     }
 }
 
@@ -180,6 +204,7 @@ fn a_configuration_declares_the_rules_that_the_model_reads_of_it() {
                 .map(declaration)
                 .collect::<Option<_>>()
                 .unwrap(),
+            units: Vec::new(),
         };
         assert_eq!(found, by_model, "seed {seed}: {drawn:?}");
         let ids: Vec<String> = found.judged().into_iter().map(|one| one.rule.id).collect();

@@ -272,7 +272,7 @@ impl Implementation for WrongSets {
                 strip(&mut subject.set);
                 strip(to);
             }
-            Form::Acyclic { subject } => strip(&mut subject.set),
+            Form::Acyclic { subject, .. } => strip(&mut subject.set),
             Form::Bound { subject, count, .. } => {
                 if let Some(Subject { set, .. }) = subject {
                     strip(set);

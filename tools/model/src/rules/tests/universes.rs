@@ -130,6 +130,7 @@ fn a_forbid_that_names_its_universe_judges_the_files_that_the_set_names_of_eithe
         to: Selector::paths(&["b"]),
         forbids: Forbids::Reaching,
         avoiding: None,
+        granted: Vec::new(),
     };
 
     let with_the_test = judge(&naming(form.clone(), &["a", "b", "t"]), &given).unwrap();
@@ -191,9 +192,11 @@ fn a_forbid_with_direct_and_an_acyclic_rule_judge_in_the_universe_that_they_name
         to: Selector::paths(&["b", "x", "t"]),
         forbids: Forbids::Naming,
         avoiding: None,
+        granted: Vec::new(),
     };
     let acyclic = Form::Acyclic {
         subject: of_files(&["a", "b", "x"]),
+        avoiding: None,
     };
 
     let named = judge(&naming(direct, &universe), &given).unwrap();
@@ -298,9 +301,11 @@ fn a_universe_that_names_no_file_leaves_a_rule_nothing_to_judge() {
             to: Selector::paths(&["b"]),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         },
         Form::Acyclic {
             subject: of_files(&["a", "b"]),
+            avoiding: None,
         },
         bound(
             Some(of_files(&["a", "b"])),
@@ -361,6 +366,7 @@ fn a_rule_of_which_the_page_states_nothing_turns_twice_as_its_universe_widens() 
         to: Selector::paths(&["a"]),
         forbids: Forbids::Reaching,
         avoiding: None,
+        granted: Vec::new(),
     };
     let once = Form::Bound {
         subject: None,
@@ -397,6 +403,7 @@ fn a_universe_named_by_kind_is_judged_as_the_universe_of_that_kind() {
             to: Selector::paths(&["b"]),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         };
         judge(&rule(form, universe), &given).unwrap()
     };
@@ -453,6 +460,7 @@ fn a_rule_is_judged_on_a_base_that_holds_none_of_its_universe_s_files() {
         to: Selector::paths(&["b"]),
         forbids: Forbids::Reaching,
         avoiding: None,
+        granted: Vec::new(),
     });
     let lower = in_u(Form::Bound {
         subject: None,

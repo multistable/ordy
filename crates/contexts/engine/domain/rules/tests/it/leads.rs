@@ -62,6 +62,7 @@ fn forbid(from: &str, to: &str) -> Rule {
             to: set(to),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         },
         followed: Followed::up_to(Point::Loaded),
         universe: Universe::Sources,

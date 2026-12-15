@@ -36,7 +36,7 @@ pub(crate) struct WrongDeclared(pub(crate) Raised);
 /// Returns the subject of `rule`, where it has one.
 const fn subject_of(rule: &Rule) -> Option<&Subject> {
     match &rule.form {
-        Form::Forbid { subject, .. } | Form::Acyclic { subject } => Some(subject),
+        Form::Forbid { subject, .. } | Form::Acyclic { subject, .. } => Some(subject),
         Form::Bound { subject, .. } => subject.as_ref(),
     }
 }
@@ -159,14 +159,17 @@ fn with_subject(rule: &Rule, atom: fn(&Selector) -> Selector) -> Rule {
             to,
             forbids,
             avoiding,
+            granted,
         } => Form::Forbid {
             subject: unread(subject),
             to: to.clone(),
             forbids: *forbids,
             avoiding: avoiding.clone(),
+            granted: granted.clone(),
         },
-        Form::Acyclic { subject } => Form::Acyclic {
+        Form::Acyclic { subject, avoiding } => Form::Acyclic {
             subject: unread(subject),
+            avoiding: avoiding.clone(),
         },
         Form::Bound {
             subject,

@@ -25,7 +25,7 @@ pub fn beside_outside(random: &mut Random, graph: &Graph) -> Rule {
     };
     let choice = random.below(7);
     let (Form::Forbid { subject, .. }
-    | Form::Acyclic { subject }
+    | Form::Acyclic { subject, .. }
     | Form::Bound {
         subject: Some(subject),
         ..

@@ -18,14 +18,23 @@ use crate::resolve::edited;
 /// could be one for an edge that the graph lacks. A file that no edge goes
 /// to is in no cycle, so it is none of an acyclic rule; and a rule whose
 /// subject, or a forbid's set to avoid, names the member in hand is judged
-/// on no graph, and weighs no file.
-fn weighed(head: &Graph<'_, Head>, rule: &Rule) -> BTreeSet<FileId<Head>> {
-    let avoiding = match &rule.form {
-        Form::Forbid { avoiding, .. } => avoiding.as_ref(),
-        Form::Acyclic { .. } => None,
-    };
+/// on no graph, and weighs no file. Of the files `among`, of which those
+/// that an edge goes to are `entered`, it returns those that it weighs;
+/// the set of its members is read only where one of them may be one.
+fn weighed(
+    head: &Graph<'_, Head>,
+    rule: &Rule,
+    (among, entered): (&BTreeSet<FileId<Head>>, &BTreeSet<FileId<Head>>),
+) -> BTreeSet<FileId<Head>> {
+    let avoiding = rule.form.avoiding();
     if rule.form.subject().set.names_a_member() || avoiding.is_some_and(Selector::names_a_member) {
         return BTreeSet::new();
+    }
+    let within: BTreeSet<FileId<Head>> = universe_files(head, &rule.universe)
+        .filter(|file| among.contains(file))
+        .collect();
+    if within.is_subset(entered) || matches!(rule.form, Form::Acyclic { .. }) {
+        return within.intersection(entered).copied().collect();
     }
     let signs = Signs {
         positive: Certainty::Possible,
@@ -40,8 +49,9 @@ fn weighed(head: &Graph<'_, Head>, rule: &Rule) -> BTreeSet<FileId<Head>> {
             .map_or_else(|_| BTreeSet::new(), |set| set.files(head).collect()),
         Form::Acyclic { .. } => BTreeSet::new(),
     };
-    universe_files(head, &rule.universe)
-        .filter(|file| members.contains(file) || head.edges_to(*file).next().is_some())
+    within
+        .into_iter()
+        .filter(|file| members.contains(file) || entered.contains(file))
         .collect()
 }
 
@@ -71,10 +81,19 @@ pub(crate) fn unread_of<'g>(
     if unread.is_empty() {
         return BTreeSet::new();
     }
+    let entered: BTreeSet<FileId<Head>> = unread
+        .iter()
+        .copied()
+        .filter(|file| head.edges_to(*file).next().is_some())
+        .collect();
     let mut judged: BTreeSet<FileId<Head>> = BTreeSet::new();
     for rule in rules.iter().filter(|rule| rule.mode != Mode::Report) {
+        if judged.len() == unread.len() {
+            break;
+        }
         if rule.place.is_some() {
-            judged.extend(weighed(head, &rule.rule).intersection(&unread));
+            let left: BTreeSet<FileId<Head>> = unread.difference(&judged).copied().collect();
+            judged.extend(weighed(head, &rule.rule, (&left, &entered)));
         } else {
             judged.extend(unread.iter().filter(|file| head.module(**file).is_some()));
         }

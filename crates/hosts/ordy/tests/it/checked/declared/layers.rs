@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The case `docs/spec/cases/u02-layered-monorepo.md` as a root file: its first layer's rules, written as this version declares them, over a tree whose text gives the first layer's edges, find the breaches that the case records.
 //!
-//! This version declares no unit, so each rule names files: the peers of
-//! the vendors are two rules, one for each, and the context map's one rule
-//! names the two contexts' folders.
+//! The root file declares the contexts and the vendors as units, so that
+//! the vendors' peers are one rule judged unit by unit, as the case's, and
+//! each breach is held with its member.
 
 use std::collections::BTreeMap;
 
@@ -46,42 +46,46 @@ const TREE: [(&str, &str); 10] = [
     ("vendors/post/api.py", ""),
 ];
 
-/// The first layer's rules as a root file declares them.
+/// The first layer's units and rules as a root file declares them.
 const CONFIGURATION: &str = "\
+[[units]]
+match = \"contexts/*\"
+open = true
+
+[[units]]
+match = \"vendors/*\"
+open = true
+
 [[forbid]]
 id = \"domain-loads-no-client\"
 from = \"contexts/billing/domain\"
 to = \"clients/http.py\"
 
 [[forbid]]
-id = \"pay-loads-no-post\"
-from = \"vendors/pay\"
-to = \"vendors/post\"
-
-[[forbid]]
-id = \"post-loads-no-pay\"
-from = \"vendors/post\"
-to = \"vendors/pay\"
+id = \"vendors-are-peers\"
+from = \"unit:pay union unit:post\"
+to = \"siblings(self)\"
 
 [[forbid]]
 id = \"billing-loads-no-orders\"
-from = \"contexts/billing\"
-to = \"contexts/orders\"
+from = \"unit:billing\"
+to = \"unit:orders\"
 ";
 
 /// The case's rule that each declared rule restates.
-const RESTATED: [(&str, &str); 4] = [
+const RESTATED: [(&str, &str); 3] = [
     ("domain-loads-no-client", "billing/domain-loads-no-client"),
-    ("pay-loads-no-post", "vendors-are-peers"),
-    ("post-loads-no-pay", "vendors-are-peers"),
+    ("vendors-are-peers", "vendors-are-peers"),
     (
         "billing-loads-no-orders",
         "context-map/billing-loads-no-orders",
     ),
 ];
 
-/// A breach as the case records one: the file or the package that it reaches, the files of its chain, and its certainty.
-pub(super) type Breach = (String, Vec<String>, String);
+/// A breach as the case records one: its member, a file or a unit's name;
+/// the file or the package that it reaches; the files of its chain; and its
+/// certainty.
+pub(super) type Breach = (String, String, Vec<String>, String);
 
 /// Returns each rule of the first layer `layer` with the breaches that it records, in order.
 pub(super) fn judged(layer: &DeTable<'_>) -> Result<BTreeMap<String, Vec<Breach>>, String> {
@@ -94,6 +98,7 @@ pub(super) fn judged(layer: &DeTable<'_>) -> Result<BTreeMap<String, Vec<Breach>
                 .iter()
                 .map(|file| text(file.get_ref()).map(str::to_owned));
             breaches.push((
+                text(at(breach, "member")?)?.to_owned(),
                 text(at(breach, "reached")?)?.to_owned(),
                 chain.collect::<Result<Vec<String>, String>>()?,
                 text(at(breach, "certainty")?)?.to_owned(),
@@ -107,11 +112,12 @@ pub(super) fn judged(layer: &DeTable<'_>) -> Result<BTreeMap<String, Vec<Breach>
 
 /// The first layer of the layered monorepo, declared in a root file, gives the breaches that the case records.
 ///
-/// Scenario: the case's first layer is read for the breaches of each of its three rules. A repository holds its nine files and the client's package, whose text gives its edges, all of it new against a base whose files import nothing; `ordy.toml` declares the three rules, the vendors' as one forbid for each.
+/// Scenario: the case's first layer is read for the breaches of each of its three rules. A repository holds its nine files and the client's package, whose text gives its edges, all of it new against a base whose files import nothing; `ordy.toml` declares the contexts and the vendors as open units, and the three rules, the vendors' and the context map's over units.
 ///
 /// Expected behavior:
-/// - the domain's rule finds the case's two breaches, both possible, each over the case's chain, and the rule is possibly broken;
-/// - the vendors' two rules together find its one, certain;
+/// - each breach is the case's, by its member, what it reaches, its chain and its certainty;
+/// - the domain's rule finds the case's two breaches, both possible, one for each file, and the rule is possibly broken;
+/// - the vendors' rule finds its one, certain, of the unit `pay`;
 /// - the context map's rule is kept;
 /// - the check exits `4`, for the vendors' breach.
 #[test]
@@ -137,6 +143,7 @@ fn the_layered_monorepo_s_first_layer_declared_in_a_root_file_gives_its_recorded
                 Verdict::Kept | Verdict::Broken | Verdict::NotJudged => "certain",
             };
             breaches.push((
+                finding.fingerprint[0].clone(),
                 finding.fingerprint[1].clone(),
                 super::route(finding)
                     .into_iter()
@@ -159,8 +166,7 @@ fn the_layered_monorepo_s_first_layer_declared_in_a_root_file_gives_its_recorded
         verdicts,
         BTreeMap::from([
             ("domain-loads-no-client", Verdict::PossiblyBroken),
-            ("pay-loads-no-post", Verdict::Broken),
-            ("post-loads-no-pay", Verdict::Kept),
+            ("vendors-are-peers", Verdict::Broken),
             ("billing-loads-no-orders", Verdict::Kept),
         ])
     );

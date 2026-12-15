@@ -31,10 +31,10 @@ fn compared() -> String {
 
 /// Every judgment and every set of a case is compared, not the first alone.
 ///
-/// Scenario: the planted case gains, after its set, a second judgment of its rule that expects it kept with no breach, on line 28, and a second set that expects the dependents of `c.py` to be `c.py` alone, on line 34; the first judgment and the first set are as written.
+/// Scenario: the planted case gains, after its set, a second judgment of its rule that expects it kept with no breach, on line 27, and a second set that expects the dependents of `c.py` to be `c.py` alone, on line 33; the first judgment and the first set are as written.
 ///
 /// Expected behavior:
-/// - three failures, each of the second judgment or the second set: its verdict at line 31, its unlisted breach at line 29, and the set at line 37.
+/// - three failures, each of the second judgment or the second set: its verdict at line 30, its unlisted breach at line 28, and the set at line 36.
 #[test]
 fn every_judgment_and_every_set_is_compared() {
     let text = planted(
@@ -45,9 +45,9 @@ fn every_judgment_and_every_set_is_compared() {
     assert_eq!(
         failures(&text, &Model),
         [
-            "planted.md:31: The verdict is Broken, where the case expects Kept.".to_owned(),
-            format!("planted.md:29: The implementation gives a breach that the case does not list: {BREACH} None."),
-            r#"planted.md:37: The selector names {"a.py", "b.py", "c.py"}, where the case expects {"c.py"}."#.to_owned(),
+            "planted.md:30: The verdict is Broken, where the case expects Kept.".to_owned(),
+            format!("planted.md:28: The implementation gives a breach that the case does not list: {BREACH} None."),
+            r#"planted.md:36: The selector names {"a.py", "b.py", "c.py"}, where the case expects {"c.py"}."#.to_owned(),
         ]
     );
 }
@@ -57,8 +57,8 @@ fn every_judgment_and_every_set_is_compared() {
 /// Scenario: the planted judgment, compared against its own graph with its breach owed, expects the verdict possibly broken; then the planted breach, as written, is given as possible.
 ///
 /// Expected behavior:
-/// - the compared judgment holds with the verdict broken, and fails at the verdict's line, 19, with possibly broken;
-/// - the possible breach fails at its line, 20, giving the model's certain breach of its identity.
+/// - the compared judgment holds with the verdict broken, and fails at the verdict's line, 18, with possibly broken;
+/// - the possible breach fails at its line, 19, giving the model's certain breach of its identity.
 #[test]
 fn a_verdict_where_a_base_is_named_and_a_breach_s_certainty_are_each_compared() {
     let possibly = compared().replacen("verdict = \"broken\"", "verdict = \"possibly broken\"", 1);
@@ -70,12 +70,12 @@ fn a_verdict_where_a_base_is_named_and_a_breach_s_certainty_are_each_compared() 
     assert_eq!(failures(&compared(), &Model), Vec::<String>::new());
     assert_eq!(
         failures(&possibly, &Model),
-        ["planted.md:19: The verdict is Broken, where the case expects PossiblyBroken."]
+        ["planted.md:18: The verdict is Broken, where the case expects PossiblyBroken."]
     );
     assert_eq!(
         failures(&uncertain, &Model),
         [format!(
-            r#"planted.md:20: The implementation gives no such breach: the case expects Breach {{ identity: Forbid {{ rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }}, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Possible }} None, and for its identity the implementation gives Some(({BREACH}, None))."#
+            r#"planted.md:19: The implementation gives no such breach: the case expects Breach {{ identity: Forbid {{ rule: "a-reaches-no-c", member: File("a.py"), reached: File("c.py") }}, proof: Chain(["a.py", "b.py", "c.py"]), certainty: Possible }} None, and for its identity the implementation gives Some(({BREACH}, None))."#
         )]
     );
 }
@@ -85,7 +85,7 @@ fn a_verdict_where_a_base_is_named_and_a_breach_s_certainty_are_each_compared() 
 /// Scenario: the planted judgment, compared against its own graph, is checked on an implementation whose judgments list no breach and whose comparisons are the model's.
 ///
 /// Expected behavior:
-/// - one failure, at the judgment's line, 16, that gives the empty list and the comparison's one breach.
+/// - one failure, at the judgment's line, 15, that gives the empty list and the comparison's one breach.
 #[test]
 fn a_judgment_that_lists_other_breaches_than_its_comparison_is_a_failure() {
     let found = failures(&compared(), &Unlisting);
@@ -93,18 +93,18 @@ fn a_judgment_that_lists_other_breaches_than_its_comparison_is_a_failure() {
     assert_eq!(
         found,
         [format!(
-            "planted.md:16: The implementation's judgment lists [], and its comparison with the base gives [{BREACH}]: the two differ."
+            "planted.md:15: The implementation's judgment lists [], and its comparison with the base gives [{BREACH}]: the two differ."
         )]
     );
 }
 
 /// A rule's sign and what the unit graph shows of it are compared where the case states them.
 ///
-/// Scenario: the planted judgment states that its forbid holds on smaller graphs, on line 18, and that the unit graph of its graph, which has no unit, shows a breach and so nothing, on line 19; it is checked on the model, and on an implementation that answers every rule as holding on both and kept on the unit graph.
+/// Scenario: the planted judgment states that its forbid holds on smaller graphs, on line 17, and that the unit graph of its graph, which has no unit, shows a breach and so nothing, on line 18; it is checked on the model, and on an implementation that answers every rule as holding on both and kept on the unit graph.
 ///
 /// Expected behavior:
 /// - on the model the case holds;
-/// - on the other, a failure at line 18 for the sign and one at line 19 for the unit graph.
+/// - on the other, a failure at line 17 for the sign and one at line 18 for the unit graph.
 #[test]
 fn a_rule_s_sign_and_the_unit_graph_s_answer_are_compared_where_stated() {
     let text = planted(
@@ -116,8 +116,8 @@ fn a_rule_s_sign_and_the_unit_graph_s_answer_are_compared_where_stated() {
     assert_eq!(
         failures(&text, &Unsigned),
         [
-            "planted.md:18: The rule holds OnBoth, where the case expects OnSmaller.",
-            "planted.md:19: The unit graph shows Kept of the rule, where the case expects NotShown.",
+            "planted.md:17: The rule holds OnBoth, where the case expects OnSmaller.",
+            "planted.md:18: The unit graph shows Kept of the rule, where the case expects NotShown.",
         ]
     );
 }
@@ -127,19 +127,16 @@ fn a_rule_s_sign_and_the_unit_graph_s_answer_are_compared_where_stated() {
 /// Scenario: the planted rule's second set is made `d.py`, which the graph does not hold; then its subject is made the unit `app`, at the grain of units, which the graph does not have.
 ///
 /// Expected behavior:
-/// - the path fails at its line, 13;
+/// - the path fails at its line, 12;
 /// - the unit fails at its line, 11.
 #[test]
 fn a_path_or_a_unit_that_names_nothing_is_a_failure() {
     let path = planted(r#"to = ["c.py"]"#, r#"to = ["d.py"]"#);
-    let unit = planted(
-        "subject = [\"a.py\"]\ngrain = \"files\"",
-        "subject = { unit = \"app\" }\ngrain = \"units\"",
-    );
+    let unit = planted("subject = [\"a.py\"]", "subject = { unit = \"app\" }");
 
     assert_eq!(
         failures(&path, &Model),
-        ["planted.md:13: `d.py` is no file of any graph of the layer, so it names nothing."]
+        ["planted.md:12: `d.py` is no file of any graph of the layer, so it names nothing."]
     );
     assert_eq!(
         failures(&unit, &Model),

@@ -4,6 +4,7 @@
 use std::fmt;
 use std::marker::PhantomData;
 
+use super::forest::Forest;
 use crate::id::Role;
 use crate::snapshot::{Entering, Sections, Snapshot, Towards};
 
@@ -22,6 +23,9 @@ pub struct Graph<'bytes, R: Role> {
     pub(super) sections: Sections<'bytes>,
     /// The snapshot, which keeps what is derived from its bytes.
     snapshot: &'bytes Snapshot,
+    /// The units given after the freeze, in place of the snapshot's, where
+    /// some are.
+    pub(super) forest: Option<&'bytes Forest<R>>,
     /// The role whose ids the graph gives and takes.
     role: PhantomData<fn() -> R>,
 }
@@ -33,7 +37,20 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
         Self {
             sections: snapshot.sections(),
             snapshot,
+            forest: None,
             role: PhantomData,
+        }
+    }
+
+    /// Returns the same graph with the units of `forest` in place of its
+    /// own: the same files and edges, and units that may nest (4.2 of
+    /// `docs/spec/graph.md`). The snapshot is not changed, so a kept graph
+    /// serves every set of units.
+    #[must_use]
+    pub const fn with_units(self, forest: &'bytes Forest<R>) -> Self {
+        Self {
+            forest: Some(forest),
+            ..self
         }
     }
 

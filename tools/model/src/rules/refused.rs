@@ -35,7 +35,7 @@ impl Rule {
                 avoiding,
                 ..
             } => vec![Some(&subject.set), Some(to), avoiding.as_ref()],
-            Form::Acyclic { subject } => vec![Some(&subject.set)],
+            Form::Acyclic { subject, avoiding } => vec![Some(&subject.set), avoiding.as_ref()],
             Form::Bound { subject, count, .. } => {
                 vec![subject.as_ref().map(|subject| &subject.set), Some(count)]
             }
@@ -56,11 +56,14 @@ impl Rule {
                 to,
                 forbids,
                 avoiding,
+                ..
             } => {
                 let reaching = matches!(forbids, Forbids::Reaching).then_some(to);
                 (Some(&subject.set), reaching, avoiding.as_ref(), None)
             }
-            Form::Acyclic { subject } => (Some(&subject.set), None, None, None),
+            Form::Acyclic { subject, avoiding } => {
+                (Some(&subject.set), None, avoiding.as_ref(), None)
+            }
             Form::Bound { subject, count, .. } => (
                 subject.as_ref().map(|subject| &subject.set),
                 None,

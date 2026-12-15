@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A forbid with a set to avoid, against 1.32 to 1.34, 1.23 and 4.2 of `docs/spec/rules.md`.
+//! A forbid and an acyclic rule with a set to avoid, against 1.32 to 1.34, 1.23 and 4.2 of `docs/spec/rules.md`.
 
 use crate::graph::Certainty::{Certain, Possible};
 use crate::graph::{EVERY, External, Followed, Graph, Loads};
@@ -43,6 +43,7 @@ fn forbid(subject: &[&str], to: Selector, forbids: Forbids, avoiding: Option<Sel
             to,
             forbids,
             avoiding,
+            granted: Vec::new(),
         },
         followed: Followed::up_to(EVERY.up_to),
         universe: Universe::Sources,
@@ -256,4 +257,55 @@ fn a_set_to_avoid_is_negative_and_its_paths_are_patterns() {
         gone.into_iter().collect::<Vec<_>>(),
         vec![Unmatched::Path("gone".to_owned())]
     );
+}
+
+/// An acyclic rule with a set to avoid breaches only where two members reach each other by routes there and back that take no step in the set; a member's own file still starts and ends one.
+///
+/// Scenario: `a` loads `p`, `p` loads `b` and `b` loads `a`, certainly; the members are `a` and `b`, judged avoiding nothing, avoiding `p`, and avoiding `a` and `b` themselves.
+///
+/// Expected behavior:
+/// - avoiding nothing, `a` and `b` are a breach, there through `p` and back by one hop;
+/// - avoiding `p`, they are none: every route from `a` to `b` steps through it;
+/// - avoiding the members alone, they are a breach as before, since neither is a step.
+#[test]
+fn an_acyclic_rule_with_a_set_to_avoid_breaches_by_routes_that_take_no_step_in_it() {
+    let graph = graph(
+        &["a", "b", "p"],
+        &[
+            ("a", "p", Certain),
+            ("p", "b", Certain),
+            ("b", "a", Certain),
+        ],
+        &[],
+    );
+    let judged = |avoiding: &[&str]| {
+        let rule = Rule {
+            id: "pure".to_owned(),
+            form: Form::Acyclic {
+                subject: of_files(&["a", "b"]),
+                avoiding: (!avoiding.is_empty()).then(|| Selector::paths(avoiding)),
+            },
+            followed: Followed::up_to(EVERY.up_to),
+            universe: Universe::Sources,
+        };
+        judge(&rule, &graph).unwrap().breaches
+    };
+    let cycle = Breach {
+        identity: Identity::Acyclic {
+            rule: "pure".to_owned(),
+            first: Member::File("a".to_owned()),
+            second: Member::File("b".to_owned()),
+        },
+        proof: Proof::Cycle {
+            there: files(&["a", "p", "b"]),
+            back: files(&["b", "a"]),
+        },
+        certainty: Certain,
+    };
+
+    let (open, round, own) = (judged(&[]), judged(&["p"]), judged(&["a", "b"]));
+
+    assert_eq!(open, std::slice::from_ref(&cycle));
+    assert_eq!(round, []);
+    assert_eq!(own, [cycle]);
 }

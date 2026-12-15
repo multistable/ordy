@@ -19,7 +19,7 @@ use super::universe;
 pub(super) fn unmatched(rule: &Rule, graph: &Graph) -> Declared {
     let (subject, other) = match &rule.form {
         Form::Forbid { subject, to, .. } => (Some(subject), Some(to)),
-        Form::Acyclic { subject } => (Some(subject), None),
+        Form::Acyclic { subject, .. } => (Some(subject), None),
         Form::Bound { subject, count, .. } => (subject.as_ref(), Some(count)),
     };
     let mut held: Vec<Unmatched> = match &rule.universe {
@@ -33,6 +33,10 @@ pub(super) fn unmatched(rule: &Rule, graph: &Graph) -> Declared {
     );
     held.extend(other.into_iter().flat_map(patterns));
     if let Form::Forbid {
+        avoiding: Some(set),
+        ..
+    }
+    | Form::Acyclic {
         avoiding: Some(set),
         ..
     } = &rule.form

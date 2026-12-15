@@ -53,7 +53,6 @@ certain = [
 id = "one-host-per-router"
 form = "bound"
 subject = "//contexts/*/api/router.py"
-grain = "files"
 count = "importers(self) intersect //hosts"
 at_least = 1
 at_most = 1
@@ -62,7 +61,6 @@ at_most = 1
 id = "two-tests-per-router"
 form = "bound"
 subject = "//contexts/*/api/router.py"
-grain = "files"
 count = "dependents(self) intersect kind:test"
 at_least = 2
 tests = true
@@ -78,7 +76,6 @@ tests = true
 id = "kernel-loads-no-router"
 form = "forbid"
 subject = ["kernel/app.py"]
-grain = "files"
 to = "//contexts/*/api/router.py"
 
 [[rules]]

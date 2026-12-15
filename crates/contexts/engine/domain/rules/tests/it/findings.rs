@@ -69,6 +69,7 @@ fn forbid(id: &str, subject: &str, to: &str, forbids: Forbids) -> Result<Rule, F
             to,
             forbids,
             avoiding: None,
+            granted: Vec::new(),
         },
     ))
 }
@@ -246,6 +247,7 @@ fn of_a_unit_s_files_that_name_a_package_the_first_by_its_path_proves_the_breach
             to: Selector::read("ext:httpx", "")?,
             forbids: Forbids::Naming,
             avoiding: None,
+            granted: Vec::new(),
         },
     );
 
@@ -279,7 +281,16 @@ fn the_breach_of_an_acyclic_rule_is_one_finding_with_its_chain_there_and_back() 
         grain: Grain::Files,
     };
 
-    let cycle = said(&graph, &rule("y", Form::Acyclic { subject }))?;
+    let cycle = said(
+        &graph,
+        &rule(
+            "y",
+            Form::Acyclic {
+                subject,
+                avoiding: None,
+            },
+        ),
+    )?;
 
     let hops = vec![hop("lib/c.py", "lib/d.py"), hop("lib/d.py", "lib/c.py")];
     let print = ["lib/c.py", "lib/d.py"];

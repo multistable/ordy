@@ -45,6 +45,7 @@ fn forbid(subject: Selector, to: Selector) -> Form {
         to,
         forbids: Forbids::Reaching,
         avoiding: None,
+        granted: Vec::new(),
     }
 }
 
@@ -134,6 +135,7 @@ fn a_rule_matches_nothing_where_nothing_of_its_subject_names_a_file_of_its_unive
                     set: Selector::unit("empty"),
                     grain: Grain::Files,
                 },
+                avoiding: None,
             },
             Universe::Sources,
         ),
@@ -209,6 +211,7 @@ fn what_matches_nothing_is_the_head_s_alone_and_a_rule_that_is_an_error_has_no_f
                     set: Selector::Member,
                     grain: Grain::Files,
                 },
+                avoiding: None,
             },
             Universe::Sources,
         ),

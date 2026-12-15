@@ -10,6 +10,7 @@ use crate::selector::Selector;
 use super::document::Table;
 use super::faults::{Fault, faults, set, universe};
 use super::keys::DEFAULTS;
+use super::units::Units;
 
 /// What a rule does with its new breaches (12.6 of the rules page).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -44,6 +45,8 @@ pub struct Declarations {
     pub declined: BTreeSet<String>,
     /// Its rules, in the order of their lines.
     pub rules: Vec<Declaration>,
+    /// What it declares of units, in the order of their lines.
+    pub units: Vec<Units>,
 }
 
 /// Returns what `document`, a configuration's top, declares.
@@ -68,6 +71,11 @@ pub fn read(document: &Table) -> Result<Declarations, BTreeSet<Fault>> {
             .map(str::to_owned)
             .collect(),
         rules,
+        units: document
+            .tables("units")
+            .into_iter()
+            .map(super::units::units)
+            .collect(),
     })
 }
 
@@ -93,7 +101,10 @@ pub fn defaults() -> Vec<Declaration> {
     };
     let forms = [
         (
-            Form::Acyclic { subject: sources() },
+            Form::Acyclic {
+                subject: sources(),
+                avoiding: None,
+            },
             Followed::naming(Point::AtImport, &[IMPORT_STATEMENT]),
         ),
         (
@@ -102,6 +113,7 @@ pub fn defaults() -> Vec<Declaration> {
                 to: Selector::missing(None),
                 forbids: Forbids::Naming,
                 avoiding: None,
+                granted: Vec::new(),
             },
             Followed::up_to(Point::Mentioned),
         ),
@@ -129,9 +141,13 @@ pub fn defaults() -> Vec<Declaration> {
 /// reach, and an acyclic rule where it names its members.
 fn declared(table: &Table) -> Option<Declaration> {
     let named = |key: &str| table.entry(key).and_then(|entry| set(&entry.value));
-    let files = |set| Subject {
+    let files = |set: Selector| Subject {
+        grain: if set.names_units() {
+            Grain::Units
+        } else {
+            Grain::Files
+        },
         set,
-        grain: Grain::Files,
     };
     let direct = table.says("direct");
     let form = match (named("from"), named("to"), named("members")) {
@@ -144,9 +160,11 @@ fn declared(table: &Table) -> Option<Declaration> {
                 Forbids::Reaching
             },
             avoiding: named("avoiding"),
+            granted: Vec::new(),
         },
         (_, _, members) => Form::Acyclic {
             subject: files(members?),
+            avoiding: named("avoiding"),
         },
     };
     let point = match table.text("when") {

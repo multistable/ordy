@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A forbid with a set to avoid, and a rule judged with a cut, each judged on its own view: a forbid that avoids by one walk back from its second set and a search from each member that it hits, and any other rule as a group of one on the view without its cut (1.32 to 1.36 of `docs/spec/rules.md`).
 
-use graph::{Cut, Followed, Node, Role, Set, Unbound, View};
+use std::collections::BTreeSet;
+
+use graph::{Cut, Followed, Node, Role, Set, Unbound, View, Witness};
 
 use super::Reading;
 use super::asked::{Asked, Held};
@@ -48,6 +50,17 @@ pub(super) fn found<R: Role>(
                 .cloned()
                 .unwrap_or_else(|| Set::of_files([], []));
             Ok(avoiding_found(asked, rule, &view, &ask, &avoided))
+        }
+        Form::Acyclic {
+            avoiding: Some(avoiding),
+            ..
+        } => {
+            let at = asked.set(avoiding, ask.universe, reading.flipped(), &rule.followed)?;
+            let avoided = asked
+                .get(at)
+                .cloned()
+                .unwrap_or_else(|| Set::of_files([], []));
+            Ok(cycles_avoiding(rule, &view, &ask, &avoided))
         }
         Form::Forbid { .. } | Form::Acyclic { .. } => {
             let one = reaching::found(asked, rules, &view, vec![ask], pays);
@@ -98,6 +111,77 @@ fn avoiding_found<R: Role>(
         for chain in searched.chains(&from, to, avoided) {
             if let Some(reached) = reached(view, to, chain.end()) {
                 found.insert(identity(rule, held, reached), Proof::Chain(chain));
+            }
+        }
+    }
+    found
+}
+
+/// Returns the breaches of `rule`, an acyclic rule with a set to avoid, on
+/// `view`: each pair of members of `ask` that reach each other by routes
+/// there and back that take no step in `avoided`, the one first in the
+/// order of the members first, proved by the chain there and the chain
+/// back, each the shortest and of the shortest the first (1.6, 1.32). One
+/// search from each member finds the members that it reaches; a pair that
+/// reach each other is then searched for its two chains.
+fn cycles_avoiding<R: Role>(
+    rule: &Rule,
+    view: &View<'_, R>,
+    ask: &Ask<R>,
+    avoided: &Set<R>,
+) -> Found<R> {
+    let own = |held: &Held<R>| Set::of_files(held.files.iter().copied(), []);
+    let every = Set::of_files(
+        ask.members
+            .iter()
+            .flat_map(|held| held.files.iter().copied()),
+        [],
+    );
+    let reached: Vec<BTreeSet<usize>> = ask
+        .members
+        .iter()
+        .map(|held| {
+            let ends = view.chains(&own(held), &every, avoided);
+            ends.iter()
+                .filter_map(|chain| match chain.end() {
+                    Node::File(file) => Some(file),
+                    Node::External(_) => None,
+                })
+                .flat_map(|file| {
+                    let holders = ask.members.iter().enumerate();
+                    holders
+                        .filter(move |(_, other)| other.files.contains(&file))
+                        .map(|(at, _)| at)
+                })
+                .collect()
+        })
+        .collect();
+    let chain = |from: &Held<R>, to: &Held<R>| {
+        let chains = view.chains(&own(from), &own(to), avoided);
+        chains.into_iter().min_by(|one, other| {
+            let route = |chain: &Witness<R>| -> Vec<Node<R>> {
+                std::iter::once(chain.start)
+                    .chain(chain.hops.iter().filter_map(graph::Hop::to))
+                    .collect()
+            };
+            (one.hops.len(), route(one)).cmp(&(other.hops.len(), route(other)))
+        })
+    };
+    let mut found = Found::new();
+    for (at, held) in ask.members.iter().enumerate() {
+        for (other, back_held) in ask.members.iter().enumerate().skip(at + 1) {
+            let both = reached.get(at).is_some_and(|set| set.contains(&other))
+                && reached.get(other).is_some_and(|set| set.contains(&at));
+            if !both {
+                continue;
+            }
+            if let (Some(there), Some(back)) = (chain(held, back_held), chain(back_held, held)) {
+                let identity = Identity::Acyclic {
+                    rule: rule.id.clone(),
+                    first: held.member.clone(),
+                    second: back_held.member.clone(),
+                };
+                found.insert(identity, Proof::Cycle { there, back });
             }
         }
     }

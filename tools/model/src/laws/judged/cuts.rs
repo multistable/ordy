@@ -112,7 +112,7 @@ fn walks(rule: &Rule) -> bool {
             sets.extend([&subject.set, to]);
             sets.extend(avoiding);
         }
-        Form::Acyclic { subject } => sets.push(&subject.set),
+        Form::Acyclic { subject, .. } => sets.push(&subject.set),
         Form::Bound { subject, count, .. } => {
             sets.extend(subject.iter().map(|subject| &subject.set));
             sets.push(count);

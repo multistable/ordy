@@ -15,7 +15,9 @@ use super::random::Random;
 mod change;
 mod derived;
 mod documents;
+mod granted;
 mod judged;
+mod matched;
 mod missing;
 mod moving;
 mod outside;
@@ -27,6 +29,7 @@ pub use change::change;
 pub use derived::{between, changed, lacking, larger, learnt, renamed, rewired, shuffled, smaller};
 pub use documents::{document, lined, misdeclared, reordered};
 pub use judged::{judged, until};
+pub use matched::{paths, units_document};
 pub use moving::moved;
 pub use outside::beside_outside;
 pub use sets::{grown, set, tree, wide_rule};
@@ -318,7 +321,8 @@ pub fn subject(random: &mut Random, graph: &Graph) -> Subject {
 /// The rule follows the edges that [`followed`] draws; a forbid then says
 /// `direct = true` once in three; the rule's universe is that of
 /// [`universe`]; and a forbid has, once in three, a set to avoid that names
-/// no member.
+/// no member, and so has an acyclic rule, drawn from a stream of its own,
+/// as are a forbid's grants where it says `direct = true`.
 #[must_use]
 pub fn rule(random: &mut Random, graph: &Graph) -> Rule {
     let mut form = if random.one_in(3) {
@@ -333,9 +337,11 @@ pub fn rule(random: &mut Random, graph: &Graph) -> Rule {
                 },
                 forbids: Forbids::Reaching,
                 avoiding: None,
+                granted: Vec::new(),
             },
             1 => Form::Acyclic {
                 subject: subject(random, graph),
+                avoiding: None,
             },
             _ => {
                 let subject = (!random.one_in(3)).then(|| subject(random, graph));
@@ -376,6 +382,20 @@ pub fn rule(random: &mut Random, graph: &Graph) -> Rule {
         && random.one_in(3)
     {
         *avoiding = Some(selector(random, graph, 1, Hand::Nothing));
+    }
+    // A forbid with `direct = true` draws its grants from a stream of its
+    // own, so that every other draw stays as it was.
+    let drawn = granted::grants(&form, &universe, graph);
+    if let Form::Forbid { granted, .. } = &mut form {
+        *granted = drawn;
+    }
+    // An acyclic rule draws its set to avoid from a stream of its own, so
+    // that every other draw stays as it was.
+    if matches!(form, Form::Acyclic { .. }) {
+        let random = &mut missing::stream_of(&(&form, &universe, graph));
+        if let (Form::Acyclic { avoiding, .. }, true) = (&mut form, random.one_in(3)) {
+            *avoiding = Some(selector(random, graph, 1, Hand::Nothing));
+        }
     }
     Rule {
         id: "rule".to_owned(),
@@ -452,6 +472,7 @@ pub fn at_a_negative_place(random: &mut Random, graph: &Graph) -> Form {
             to: Selector::difference(other, named),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         },
         1 => Form::Bound {
             subject: Some(subject),

@@ -211,6 +211,8 @@ impl<'bytes, R: Role> Asked<'_, 'bytes, R> {
     fn named(self, node: &Node) -> Result<Set<R>, Unbound> {
         Ok(match node {
             Node::Path(path) => Set::of_files(among::named(&self.graph, path), []),
+            // A name without a star stands for itself alone (1.12, 1.13).
+            Node::Unit(name) if !name.contains('*') => Set::of_units(self.graph.unit(name)),
             Node::Unit(name) => Set::of_units(self.graph.units().filter(|unit| {
                 self.graph
                     .unit_name(*unit)

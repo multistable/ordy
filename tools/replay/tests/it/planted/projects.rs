@@ -31,14 +31,12 @@ written = [
 id = "a-reaches-no-other-utils"
 form = "forbid"
 subject = ["a/main.py"]
-grain = "files"
 to = ["b/utils.py"]
 
 [[rules]]
 id = "c-reaches-no-utils"
 form = "forbid"
 subject = ["c/main.py"]
-grain = "files"
 to = ["a/utils.py", "b/utils.py"]
 
 [[judged]]
@@ -214,7 +212,6 @@ binds = [["b/pkg/__init__.py", "__path__"]]
 id = "c-reaches-no-module"
 form = "forbid"
 subject = ["c/main.py"]
-grain = "files"
 to = ["a/pkg/m.py"]
 
 [[judged]]

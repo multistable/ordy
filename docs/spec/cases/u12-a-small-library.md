@@ -8,7 +8,7 @@ Each layer is one module of the package `tally`. A layer may load those below it
 
 `service` also names a type, for type checkers only, from `tally/compat.py`, a module that the library no longer has: an import that would fail where a type checker reads it, and that a run of the library never runs. The maintainer wants each such name caught, by a forbid with `direct = true` into missing names: no source file writes a missing name (1.16 of [`selector.md`](../selector.md)), each by one statement, `direct = true`, up to `mentioned`, so that a name for types only counts (1.37 of [`rules.md`](../rules.md)). `service` breaks it with `tally.compat.Alias`, the name that its statement looks up, proved by that statement.
 
-- **Sketch, [`rules.md`](../rules.md) 9:** `layers` as the smallest configuration, a table of `pyproject.toml`, with each layer a module.
+The smallest configuration of these layers is one `[[units]]` of `pyproject.toml`'s `[tool.ordy]`, whose match is the package and whose layers are its modules (section 13 of [`rules.md`](../rules.md)); the second layer writes it.
 
 ```toml layer-1
 [graphs.tree]
@@ -28,21 +28,18 @@ missing = [["tally/service.py", "tally.compat.Alias", "for types only"]]
 id = "layers/core-loads-nothing-above"
 form = "forbid"
 subject = ["tally/core.py"]
-grain = "files"
 to = ["tally/cli.py", "tally/service.py"]
 
 [[rules]]
 id = "layers/service-loads-no-cli"
 form = "forbid"
 subject = ["tally/service.py"]
-grain = "files"
 to = ["tally/cli.py"]
 
 [[rules]]
 id = "names/each-name-a-module"
 form = "forbid"
 subject = "kind:source"
-grain = "files"
 to = "missing:"
 direct = true
 when = "mentioned"
@@ -75,13 +72,10 @@ breaches = [
 
 ## Layer 2: the terminal
 
-`--human` is an option of every command (5.1 of [`output.md`](../output.md)). The answers are sketches:
-
-- **Sketch, [`output.md`](../output.md) 6.1:** each answer below, and each command below but `ordy why`, which section 1 of [`questions.md`](../questions.md) states; no other leaf of the output page's tree is a command below.
-- **Sketch, [`output.md`](../output.md) 7.5:** the rendering for a person, which is not covered.
+The package is one unit, `tally`, declared by a `[[units]]` of `[tool.ordy]` whose `layers` are its three modules, top first; each layer is a unit of its own, `tally/cli`, `tally/service` and `tally/core`, and a module is a unit as a folder is (13.2 of [`rules.md`](../rules.md)). The unit makes the rules `tally/layers/service` and `tally/layers/core`: each layer loads no layer above it, avoiding the other layers, so that each breach is told once, at the step that goes up (13.6 there). So `core` breaks its rule once, by `tally/cli.py` through `tally/__init__.py`, and not by `tally/service.py`, which it reaches only through `cli`; `service` breaks its own by `tally/cli.py`. The unit is closed, and names nothing outside it, so `tally/reads` and `tally/publishes` are kept (13.4, 13.5 there). The missing name `tally.compat.Alias` is the default rule's breach, `ordy/no-missing-import`, which counts a name for types only; and the package's modules load each other at import through `__init__.py`, which the default `ordy/no-cycle-at-import` finds. The history holds `pyproject.toml` with no configuration; the working tree adds the configuration and the package, so that every breach of the head is new.
 
 ```toml layer-2
-waits_for = ["output.md 6.1", "output.md 7.5", "rules.md 9"]
+waits_for = []
 
 [tree]
 "pyproject.toml" = '''
@@ -99,15 +93,28 @@ layers = ["cli", "service", "core"]
 "tally/core.py" = "from tally import __version__\nfrom tally import output\n"
 "tally/output.py" = "from tally.cli import console\n"
 
-[[commands]]
-line = "ordy check --human"
-words = ["check", "--human"]
-exit = 4
-answer = "Sketch: three breaches rendered for a person, each with its chain through `tally/__init__.py`, and the fix: import the version from a module that imports nothing."
+[history]
+remote = "origin"
+branch = "main"
+
+[history.commit]
+"pyproject.toml" = "[project]\nname = \"tally\"\nversion = \"0.3.0\"\n"
 
 [[commands]]
-line = "ordy why tally/core.py --to tally/cli.py --human"
-words = ["why", "tally/core.py", "--to", "tally/cli.py", "--human"]
+line = "ordy check"
+words = ["check"]
+exit = 4
+answer = "One line, a result: the configuration `pyproject.toml`, table `tool.ordy`; `tally/layers/core` broken by `tally/cli.py`, chain `tally/core.py`, `tally/__init__.py`, `tally/cli.py`; `tally/layers/service` broken by `tally/cli.py`, chain `tally/service.py`, `tally/__init__.py`, `tally/cli.py`; `tally/reads` and `tally/publishes` kept; `ordy/no-missing-import` broken by `tally.compat.Alias`, and `ordy/no-cycle-at-import` broken; every breach new, and the change refused."
+
+[[commands]]
+line = "ordy describe check"
+words = ["describe", "check"]
 exit = 0
-answer = "Sketch: the chain `tally/core.py`, `tally/__init__.py`, `tally/cli.py`, rendered."
+answer = "The leaf `check`, which holds the default rules and the rules that the repository declares."
+
+[[commands]]
+line = "ordy why tally/core.py --to tally/cli.py"
+words = ["why", "tally/core.py", "--to", "tally/cli.py"]
+exit = 0
+answer = "The chain `tally/core.py`, `tally/__init__.py`, `tally/cli.py`."
 ```

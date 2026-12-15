@@ -287,6 +287,7 @@ fn the_imports_and_the_importers_of_self_are_unbound_where_no_member_is_in_hand(
             to,
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         })
     };
     let in_subject = forbid(Selector::imports(Selector::Member), Selector::paths(&["b"]));

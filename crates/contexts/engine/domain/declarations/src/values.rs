@@ -53,7 +53,7 @@ pub(crate) struct Key<'d> {
 
 impl Key<'_> {
     /// Returns the key's path under the configuration's top.
-    fn path(&self) -> String {
+    pub(crate) fn path(&self) -> String {
         self.at.0.path(self.at.1, &self.entry.key)
     }
 }
@@ -82,6 +82,47 @@ impl Faults {
     /// Adds the fault of `reason` at the line of `key`, where it is stated.
     pub(crate) fn add(&mut self, key: Option<Key<'_>>, reason: Reason) {
         self.0.extend(key.map(|key| reason.at(key.entry.line)));
+    }
+
+    /// Adds that `key` holds `value`, and not what it `wants`.
+    pub(crate) fn shape_of(
+        &mut self,
+        key: &Key<'_>,
+        (line, value): (u32, &Value),
+        wants: &'static str,
+    ) {
+        self.shape(key, (line, value), wants);
+    }
+
+    /// Returns the table that `key` holds.
+    pub(crate) fn table<'d>(&mut self, key: &Key<'d>) -> Option<&'d Table> {
+        if let Value::Table(table) = &key.entry.value {
+            return Some(table);
+        }
+        self.shape(key, (key.entry.line, &key.entry.value), "a table");
+        None
+    }
+
+    /// Returns the texts that `key` holds, each with its line: a text, or
+    /// an array of texts, one at least, none of them empty.
+    pub(crate) fn paths<'d>(&mut self, key: &Key<'d>) -> Option<Vec<(u32, &'d str)>> {
+        self.filled(key, &[Value::List(Vec::new()), Value::Text(String::new())]);
+        let texts = if let Value::Text(text) = &key.entry.value {
+            vec![(key.entry.line, text.as_str())]
+        } else {
+            self.texts(key, "a string, or an array of strings")?
+        };
+        for (line, text) in &texts {
+            if text.is_empty() {
+                self.push(Reason::Empty { key: key.path() }.at(*line));
+            }
+        }
+        Some(
+            texts
+                .into_iter()
+                .filter(|(_, text)| !text.is_empty())
+                .collect(),
+        )
     }
 
     /// Adds that `key` holds `value`, and not what it `wants`.

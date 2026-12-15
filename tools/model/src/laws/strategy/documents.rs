@@ -102,6 +102,7 @@ fn written(random: &mut Random, rule: &Rule, number: usize) -> Option<(&'static 
             to,
             forbids,
             avoiding,
+            ..
         } if subject.grain == Grain::Files => {
             entries.push(entry("from", listed(random, &subject.set)?));
             entries.push(entry("to", listed(random, to)?));
@@ -113,8 +114,11 @@ fn written(random: &mut Random, rule: &Rule, number: usize) -> Option<(&'static 
             }
             "forbid"
         }
-        Form::Acyclic { subject } if subject.grain == Grain::Files => {
+        Form::Acyclic { subject, avoiding } if subject.grain == Grain::Files => {
             entries.push(entry("members", listed(random, &subject.set)?));
+            if let Some(avoided) = avoiding {
+                entries.push(entry("avoiding", Value::Text(set(avoided)?)));
+            }
             "acyclic"
         }
         Form::Forbid { .. } | Form::Acyclic { .. } | Form::Bound { .. } => return None,
@@ -266,7 +270,7 @@ fn broken_once(random: &mut Random, document: &mut Table) {
             table.entries.remove(place);
         }
         1 => {
-            let keys = ["form", "too", "units", "modes", "exceptions", "x"];
+            let keys = ["form", "too", "unit", "modes", "exceptions", "x"];
             let key = random.pick(&keys).copied().unwrap_or_default();
             if let Some(entry) = table.entries.get_mut(place) {
                 key.clone_into(&mut entry.key);

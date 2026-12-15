@@ -45,10 +45,7 @@ pub type Declared = BTreeSet<Unmatched>;
 /// finding is stated (1.29, 1.33).
 pub fn declared<R: Role>(rule: &Rule, head: &Graph<'_, R>) -> Result<Declared, Unbound> {
     let subject = &rule.form.subject().set;
-    let avoiding = match &rule.form {
-        Form::Forbid { avoiding, .. } => avoiding.as_ref(),
-        Form::Acyclic { .. } => None,
-    };
+    let avoiding = rule.form.avoiding();
     if subject.names_a_member() || avoiding.is_some_and(Selector::names_a_member) {
         return Err(Unbound);
     }

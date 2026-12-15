@@ -10,6 +10,7 @@ use rules::{
 use crate::document::{Table, Value};
 use crate::fault::{Fault, Reason};
 use crate::keys::Keyed;
+use crate::units::{Units, units};
 use crate::values::{At, Faults};
 
 /// The version of the format that this version reads.
@@ -26,6 +27,8 @@ pub struct Declarations {
     pub declined: Vec<String>,
     /// The rules that it declares, in the order of their lines.
     pub rules: Vec<Declaration>,
+    /// What it declares of units, in the order of their lines.
+    pub units: Vec<Units>,
 }
 
 impl Declarations {
@@ -87,6 +90,19 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
     }
     tables.sort_by_key(|at| at.table.line);
     same_ids(faults, &tables);
+    let matches = key("units").map_or_else(Vec::new, |key| faults.tables(&key));
+    let matches: Vec<Units> = matches
+        .into_iter()
+        .zip(1..)
+        .filter_map(|(table, place)| {
+            let at = At {
+                keyed: Keyed::Units,
+                place,
+                table,
+            };
+            units(faults, at, file)
+        })
+        .collect();
     Declarations {
         declined: DECLINED
             .iter()
@@ -97,13 +113,14 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
             .into_iter()
             .filter_map(|at| rule(faults, at, file))
             .collect(),
+        units: matches,
     }
 }
 
 /// Finds each key of the table `at` that a table of its kind does not
 /// hold, with the key spelled nearest to it, and each that it must hold and
 /// does not.
-fn held(faults: &mut Faults, at: At<'_>) {
+pub(crate) fn held(faults: &mut Faults, at: At<'_>) {
     let (keyed, table) = (at.keyed, at.table);
     for entry in &table.entries {
         if !keyed.keys().contains(&entry.key.as_str()) {
@@ -140,12 +157,16 @@ fn same_ids(faults: &mut Faults, tables: &[At<'_>]) {
     }
 }
 
-/// Returns the subject whose members are the files of `set`.
-const fn files(set: Selector) -> Subject {
-    Subject {
-        set,
-        grain: Grain::Files,
-    }
+/// Returns the subject of `set`, whose grain is its sort: its units where
+/// it names units, and its files otherwise (1.3 and 12.1 of
+/// `docs/spec/rules.md`).
+fn sorted(set: Selector) -> Subject {
+    let grain = if set.names_units() {
+        Grain::Units
+    } else {
+        Grain::Files
+    };
+    Subject { set, grain }
 }
 
 /// Reads the rule that the table `at` of the file at `file` declares; none
@@ -161,13 +182,26 @@ fn rule(faults: &mut Faults, at: At<'_>, file: &str) -> Option<Declaration> {
         Some(false) | None => Forbids::Reaching,
     };
     let form = match keyed {
-        Keyed::Top => None,
+        Keyed::Top
+        | Keyed::Units
+        | Keyed::When
+        | Keyed::Mechanisms
+        | Keyed::Why
+        | Keyed::Fix
+        | Keyed::Exhaustive
+        | Keyed::Layers
+        | Keyed::Levels
+        | Keyed::Publishes => None,
         Keyed::Forbid => forbid(faults, at, forbids),
-        Keyed::Acyclic => key("members")
-            .and_then(|key| faults.selector(&key))
-            .map(|set| Form::Acyclic {
-                subject: files(set),
-            }),
+        Keyed::Acyclic => {
+            let avoiding = key("avoiding").and_then(|key| faults.selector(&key));
+            key("members")
+                .and_then(|key| faults.selector(&key))
+                .map(|set| Form::Acyclic {
+                    subject: sorted(set),
+                    avoiding,
+                })
+        }
     };
     let followed = followed(faults, at, forbids);
     let universe = universe(faults, at);
@@ -196,10 +230,11 @@ fn forbid(faults: &mut Faults, at: At<'_>, forbids: Forbids) -> Option<Form> {
     let mut set = |key| at.key(key).and_then(|key| faults.selector(&key));
     let (subject, to, avoiding) = (set("from"), set("to"), set("avoiding"));
     Some(Form::Forbid {
-        subject: files(subject?),
+        subject: sorted(subject?),
         to: to?,
         forbids,
         avoiding,
+        granted: Vec::new(),
     })
 }
 
@@ -241,7 +276,7 @@ fn universe(faults: &mut Faults, at: At<'_>) -> Universe {
 /// Reads what the rule of `at` does with its new breaches: it holds the
 /// certain ones unless `mode` says `report`, and the possible ones too
 /// where `possible` says `hold` (12.6).
-fn mode(faults: &mut Faults, at: At<'_>) -> Mode {
+pub(crate) fn mode(faults: &mut Faults, at: At<'_>) -> Mode {
     let possible = at.key("possible");
     let holds = at.key("mode").and_then(|key| faults.holds(&key));
     let holds_possible = possible.as_ref().and_then(|key| faults.holds(key));

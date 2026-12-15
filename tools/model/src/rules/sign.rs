@@ -65,9 +65,12 @@ pub fn holds(rule: &Rule) -> Holds {
             }
             signs.extend(members);
         }
-        Form::Acyclic { subject } => {
+        Form::Acyclic { subject, avoiding } => {
             signs.insert(Sign::Positive);
             reads(&subject.set, Sign::Positive, &none, &mut signs);
+            if let Some(avoided) = avoiding {
+                reads(avoided, Sign::Negative, &none, &mut signs);
+            }
         }
         Form::Bound {
             subject,

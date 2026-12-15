@@ -58,15 +58,25 @@
 //! # Ok::<(), ordy_declarations::Fault>(())
 //! ```
 
+mod closure;
 mod document;
 mod fault;
+mod findings;
+mod grants;
 mod keys;
+mod places;
+mod published;
 mod read;
+mod resolve;
+mod units;
 mod values;
 mod why;
 
 pub use document::{Entry, Table, Value};
 pub use fault::{Fault, QUOTED, Reason, quoted, unwritten};
+pub use grants::weighed;
 pub use keys::Keyed;
 pub use read::{Declarations, VERSION, read};
+pub use resolve::{Found, Granted, Grants, Of, Resolved, Says, Unit, resolve};
+pub use units::{Level, Mechanisms, PublishedTo, Units, Words};
 pub use why::Why;

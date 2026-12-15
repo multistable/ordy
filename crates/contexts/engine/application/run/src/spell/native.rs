@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The spelling of a check in the native reading: the engine's judgement of a change, as a record (section 4 of `docs/spec/check.md`, `docs/spec/record.md`).
 
+use declarations::Of;
 use formats::{
     Base, BaseFrom, Configuration, Counts, DeclarationFinding, Lines, MATCHES_NOTHING, Mode,
-    PROGRAM, Place, Record, RuleRecord, Shown, Span, State, Verdict,
+    NOT_EXHAUSTIVE, OVERRIDDEN, PROGRAM, Place, Record, RuleRecord, SAME_NAME, Shown, Span, State,
+    UNITS_NEST, UNUSED, Verdict,
 };
+use graph::Selector;
 use rules::{Split, Unmatched};
 
 use super::profile::spelled as profiled;
 use super::question::hop;
 use super::refused::Refused;
-use crate::check::{self, Finding, Judged, Judgement, MatchesNothing};
+use crate::check::{self, Finding, Judged, Judgement, Misdeclared, Wrong};
 use crate::engine::{Asked, Engine};
 use crate::question::Sure;
 use crate::resolve::BaseAsked;
@@ -131,39 +134,211 @@ fn finding(finding: &Finding) -> formats::Finding {
     }
 }
 
-/// Returns `found`, a finding of the declarations, in the published
-/// language: what names nothing, and what to do, which loosens no rule.
-fn declaration(found: &MatchesNothing) -> DeclarationFinding {
-    let code = &found.code;
-    let name = match &found.what {
-        Unmatched::Path(path) => Some(path.clone()),
-        Unmatched::Unit(name) => Some(format!("unit:{name}")),
-        Unmatched::Rule => None,
+/// Returns the words of a text of the key `of` of the `[[units]]` of `code`
+/// that names nothing, `pattern`: its fix spelled as that key takes its
+/// texts, so that writing what it says is read; and, where every text of
+/// the key names nothing, `alone`, to take out the key, or the table or the
+/// entry that must hold it, since taking the texts out would leave it
+/// empty.
+fn naming_nothing(code: &str, (of, alone): (Of, bool), pattern: &str) -> Told {
+    let fix = match (of, alone) {
+        (Of::Match, false) => {
+            "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take it out of `match`."
+        }
+        (Of::Match, true) => {
+            "Name a folder, a package by its folder, or a module without `.py`, from the top, with `*` for any part, or take the `[[units]]` out, since no path of its `match` names a folder or a module."
+        }
+        (Of::Layer, false) => {
+            "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take it out of `layers`."
+        }
+        (Of::Layer, true) => {
+            "Name a folder or a module inside the unit as `layers` names it, a package by its folder and a module without `.py`, or take `layers` out, since no unit holds any of its layers."
+        }
+        (Of::Level, false) => {
+            "Name a unit of the match by its name, a module's without `.py`, or take it out of `levels`."
+        }
+        (Of::Level, true) => {
+            "Name a unit of the match by its name, a module's without `.py`, or take `levels` out, since none of its names is a unit of the match."
+        }
+        (Of::Reads, false) => {
+            "Name folders, files or units that exist, a module by its file, or take it out of `reads`."
+        }
+        (Of::Reads, true) => {
+            "Name folders, files or units that exist, a module by its file, or take `reads` out, since none of its texts names a file."
+        }
+        (Of::Publishes, false) => {
+            "Name folders, files or units that exist, a module by its file, or take it out of `publishes`."
+        }
+        (Of::Publishes, true) => {
+            "Name folders, files or units that exist, a module by its file, or take `publishes` out, since none of its texts names a file."
+        }
+        (Of::Path, _) => {
+            "Name folders, files or units that exist, a module by its file, or take its entry out of `publishes`, and `publishes` too where that leaves it empty."
+        }
+        (Of::To, false) => {
+            "Name a folder, or `unit:` and a unit's name, never a file, or take it out of the `to`."
+        }
+        (Of::To, true) => {
+            "Name a folder, or `unit:` and a unit's name, never a file, or take its entry out of `publishes`, since no text of its `to` names a unit or a folder, and `publishes` too where that leaves it empty."
+        }
+        (Of::Except, false) => {
+            "Name a child as `layers` names it, a folder by its name and a module without `.py`, or take it out of `exhaustive.except`."
+        }
+        (Of::Except, true) => {
+            "Name a child as `layers` names it, a folder by its name and a module without `.py`, or write `exhaustive = true` in place of its table, since none of its texts names a child."
+        }
     };
-    let (message, fix) = match &found.what {
-        Unmatched::Path(path) => (
-            format!("The path `{path}` of the rule `{code}` names no file of the codebase."),
-            "Name a file or a folder that exists, as it stands now where it moved, or take the path out of the rule.",
+    let message = match of {
+        Of::Except => {
+            format!(
+                "`{pattern}`, of the `exhaustive.except` of `{code}`, names no child of a unit."
+            )
+        }
+        Of::Match | Of::Layer | Of::Level | Of::Reads | Of::Publishes | Of::Path | Of::To => {
+            format!("`{pattern}`, declared of `{code}`, names nothing of the codebase.")
+        }
+    };
+    (MATCHES_NOTHING, Some(pattern.to_owned()), message, fix)
+}
+
+/// Returns the message and the fix of a finding of the declarations that
+/// says `what`, given `message` and `fix`: a unit's that is not exhaustive
+/// with its declaration's own why after the message, and its own fix or
+/// the spelling that its table takes; any other's as given.
+fn worded(what: &Wrong, message: String, fix: &str) -> (String, String) {
+    match what {
+        Wrong::NotExhaustive {
+            child,
+            why,
+            fix: declared,
+        } => (
+            why.as_ref()
+                .map_or_else(|| message.clone(), |why| format!("{message} {why}")),
+            declared.clone().unwrap_or_else(|| exhaustive(child)),
         ),
-        Unmatched::Unit(name) => (
-            format!("The unit `unit:{name}` of the rule `{code}` names no unit of the codebase."),
-            "This version declares no unit: name the files by their paths.",
-        ),
+        Wrong::Unmatched(_)
+        | Wrong::NoUnit(..)
+        | Wrong::SameName(_)
+        | Wrong::UnitsNest(..)
+        | Wrong::Unused { .. }
+        | Wrong::Overridden(..) => (message, fix.to_owned()),
+    }
+}
+
+/// Returns what to do with `child`, which an exhaustive `[[units]]` holds on
+/// no layer or level, in the spelling that the table takes: a child named
+/// in `exhaustive.except` as `layers` names it, a module without `.py`; a
+/// unit on no level put on one.
+fn exhaustive(child: &str) -> String {
+    if child.starts_with("unit:") {
+        return "Put the unit on a level of the match's `levels`.".to_owned();
+    }
+    let last = child.rsplit('/').next().unwrap_or(child);
+    let spelled = last
+        .strip_suffix(".pyi")
+        .or_else(|| last.strip_suffix(".py"))
+        .unwrap_or(last);
+    format!(
+        "Put it on a layer, or name `{spelled}` in the unit's `exhaustive.except`, as `layers` names it."
+    )
+}
+
+/// The words of a finding of the declarations: what it says, the pattern
+/// that it is about, what was found, and what to do.
+type Told = (&'static str, Option<String>, String, &'static str);
+
+/// Returns the words of what of the declared rule `code` matches nothing,
+/// `unmatched`: a path or a unit named in its canonical form, a path from
+/// the top with `//` (12.11 of `docs/spec/rules.md`), or the rule itself.
+fn matching_nothing(code: &str, unmatched: &Unmatched) -> Told {
+    match unmatched {
+        Unmatched::Path(path) => {
+            let path = Selector::written_path(path);
+            (
+                MATCHES_NOTHING,
+                Some(path.clone()),
+                format!("The path `{path}` of the rule `{code}` names no file of the codebase."),
+                "Name a file or a folder that exists, as it stands now where it moved, or take the path out of the rule.",
+            )
+        }
+        Unmatched::Unit(name) => {
+            let unit = Selector::written_unit(name);
+            (
+                MATCHES_NOTHING,
+                Some(unit.clone()),
+                format!("The unit `{unit}` of the rule `{code}` names no unit of the codebase."),
+                "Name a unit that a `[[units]]` declares, by its name, or take it out of the rule.",
+            )
+        }
         Unmatched::Rule => (
+            MATCHES_NOTHING,
+            None,
             format!(
                 "The rule `{code}` has no member: its first set names no file that the rule judges."
             ),
             "Name files that the rule judges: source files alone, unless it states `tests = true` or a `universe`.",
         ),
+    }
+}
+
+/// Returns `found`, a finding of the declarations, in the published
+/// language: what it says, the pattern it is about, and what to do, which
+/// loosens no rule (2.4 of `docs/spec/record.md`).
+fn declaration(found: &Misdeclared) -> DeclarationFinding {
+    let code = &found.code;
+    let (says, name, message, fix) = match &found.what {
+        Wrong::Unmatched(unmatched) => matching_nothing(code, unmatched),
+        Wrong::NoUnit(of, alone, pattern) => naming_nothing(code, (*of, *alone), pattern),
+        Wrong::NotExhaustive { child, .. } => (
+            NOT_EXHAUSTIVE,
+            Some(child.clone()),
+            format!("`{child}`, declared exhaustive by `{code}`, is on no layer or level."),
+            "",
+        ),
+        Wrong::SameName(unit) => (
+            SAME_NAME,
+            Some(unit.clone()),
+            format!(
+                "Two units have the name `{unit}`, of `{code}`, so their rules name no one unit and are not judged."
+            ),
+            "Give each unit a name of its own, with the `name` of its `[[units]]`.",
+        ),
+        Wrong::UnitsNest(outer, inner) => (
+            UNITS_NEST,
+            Some(Selector::written_unit(inner)),
+            format!(
+                "The rule `{code}` judges units, and `{outer}` holds `{inner}`, so the rule is not judged."
+            ),
+            "Name units that do not hold one another, or name their files instead.",
+        ),
+        Wrong::Unused { path, to } => (
+            UNUSED,
+            Some(path.clone()),
+            format!(
+                "`publishes` gives `{path}` to `{to}`, of the rule `{code}`, and no file of that `to` names it."
+            ),
+            "Take the entry out, or name in its `to` the units or folders whose files name its path.",
+        ),
+        Wrong::Overridden((key, text), to, by) => (
+            OVERRIDDEN,
+            Some(text.clone()),
+            format!(
+                "The `{key}` entry `{text}`{} of the rule `{code}` grants only what the rule `{by}` forbids, which wins.",
+                to.as_ref()
+                    .map_or_else(String::new, |to| format!(" to `{to}`"))
+            ),
+            "Take the entry out, or change the rule that forbids what it grants.",
+        ),
     };
+    let (message, fix) = worded(&found.what, message, fix);
     DeclarationFinding {
         code: code.clone(),
-        says: MATCHES_NOTHING.to_owned(),
+        says: says.to_owned(),
         name,
         declared: place(&found.place),
         message,
-        fix: fix.to_owned(),
-        refuses: true,
+        fix,
+        refuses: found.what.refuses(),
     }
 }
 

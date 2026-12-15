@@ -54,6 +54,7 @@ fn forbid(to: Selector, forbids: Forbids, up_to: Point) -> Rule {
             to,
             forbids,
             avoiding: None,
+            granted: Vec::new(),
         },
         followed: Followed::up_to(up_to),
         universe: Universe::Sources,
@@ -155,6 +156,7 @@ fn a_forbid_names_a_package_by_one_edge_and_no_route_passes_one() {
             to: Selector::reach(Selector::external("google")),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         },
         ..forbid(
             Selector::external("google"),
@@ -204,6 +206,7 @@ fn the_unit_graph_holds_the_edges_into_packages() {
             to: Selector::external("httpx"),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         },
         followed: EVERY.clone(),
         ..forbid(
@@ -218,6 +221,7 @@ fn the_unit_graph_holds_the_edges_into_packages() {
             to: Selector::external("requests"),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         },
         ..of_u.clone()
     };
@@ -258,6 +262,7 @@ fn a_package_of_the_second_set_on_the_strict_reading_alone_gives_a_possible_brea
             ),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         },
         ..forbid(
             Selector::external("httpx"),
@@ -293,6 +298,7 @@ fn a_unit_mate_s_package_is_named_by_each_file_of_the_unit_on_the_unit_graph() {
             to: Selector::external("httpx"),
             forbids: Forbids::Naming,
             avoiding: None,
+            granted: Vec::new(),
         },
         ..forbid(
             Selector::external("httpx"),

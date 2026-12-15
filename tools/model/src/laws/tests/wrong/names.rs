@@ -134,6 +134,7 @@ fn at_every_point(rule: &Rule, subject: &Subject, to: &Selector) -> Rule {
             to: pinned(to, point),
             forbids: Forbids::Naming,
             avoiding: None,
+            granted: Vec::new(),
         },
         followed: Followed {
             up_to: Point::Mentioned,
@@ -161,7 +162,7 @@ impl Implementation for WrongHop {
                     subject,
                     to,
                     forbids: Forbids::Naming,
-                    avoiding: _,
+                    ..
                 },
                 Hop::DirectAtEveryPoint,
             ) => Model.judge(graph, &at_every_point(rule, subject, to)),

@@ -19,7 +19,7 @@ type Member<'h, R> = (&'h Held<R>, FileId<R>);
 /// one file.
 pub(super) fn judged<R: Role>(rules: &[Rule], ask: &Ask<R>) -> bool {
     let files = rules.get(ask.rule).is_some_and(
-        |rule| matches!(&rule.form, Form::Acyclic { subject } if subject.grain == Grain::Files),
+        |rule| matches!(&rule.form, Form::Acyclic { subject, .. } if subject.grain == Grain::Files),
     );
     files && matches!(ask.target, Target::Members)
 }

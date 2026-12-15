@@ -308,7 +308,7 @@ fn breach(
             },
             Proof::Chain(texts(at, fields.required("chain")?)?),
         ),
-        Form::Acyclic { subject } => (
+        Form::Acyclic { subject, .. } => (
             Identity::Acyclic {
                 rule: id,
                 first: member(at, fields.required("first")?, subject.grain)?,

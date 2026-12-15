@@ -99,8 +99,8 @@ pub use signs::{a_rule_holds_where_its_sign_says, a_rule_of_wider_sets_holds_whe
 pub use strategy::{
     Hand, MECHANISMS, Mix, at_a_negative_place, beside_outside, between, broken, change, changed,
     document, edge, followed, graph, grown, judged, lacking, larger, later, learnt, lined,
-    misdeclared, moved, named, nested, renamed, reordered, rewired, rule, selector, set, shuffled,
-    smaller, spelled, subject, tree, universe, until, wide_rule,
+    misdeclared, moved, named, nested, paths, renamed, reordered, rewired, rule, selector, set,
+    shuffled, smaller, spelled, subject, tree, units_document, universe, until, wide_rule,
 };
 pub use units::the_unit_graph_proves_kept_alone;
 pub use verdicts::verdicts_are_three_valued;

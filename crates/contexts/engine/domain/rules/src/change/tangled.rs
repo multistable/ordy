@@ -14,9 +14,13 @@ use crate::rule::{Form, Grain, Rule};
 use crate::verdict::Verdict;
 
 /// Returns whether `rule` is judged by the components of its view: an
-/// acyclic rule at the grain of files.
+/// acyclic rule at the grain of files with no set to avoid, whose routes
+/// the components do not see.
 pub(super) fn tangled(rule: &Rule) -> bool {
-    matches!(&rule.form, Form::Acyclic { subject } if subject.grain == Grain::Files)
+    matches!(
+        &rule.form,
+        Form::Acyclic { subject, avoiding: None } if subject.grain == Grain::Files
+    )
 }
 
 /// What a file of the head is against the base: its own groups, and those

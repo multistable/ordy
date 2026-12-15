@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 use crate::graph::{Certainty, File, Files, Graph, Kind, Point};
 use crate::laws::{Case, Implementation, Mix, Random, graph, rule};
 use crate::rules::{
-    Breach, Forbids, Form, Grain, Identity, Judgment, Member, Proof, Rule, Side, Subject, Universe,
-    Verdict,
+    Breach, Forbids, Form, Grain, Grant, Identity, Judgment, Member, Proof, Rule, Side, Subject,
+    Universe, Verdict,
 };
 use crate::selector::{Node, Selector};
 
@@ -124,7 +124,13 @@ fn in_hand(subject: &Subject, graph: &Graph, reading: Reading<'_>) -> Option<Vec
 /// path (1.37).
 fn forbidden(
     id: &str,
-    (subject, to, forbids, avoiding): (&Subject, &Selector, Forbids, Option<&Selector>),
+    (subject, to, forbids, avoiding, granted): (
+        &Subject,
+        &Selector,
+        Forbids,
+        Option<&Selector>,
+        &[Grant],
+    ),
     graph: &Graph,
     reading: Reading<'_>,
     found: &mut Found,
@@ -133,6 +139,12 @@ fn forbidden(
         Some(set) => nodes(set, graph, flipped(reading), None)?.0,
         None => Files::new(),
     };
+    let mut grants = Vec::new();
+    for grant in granted {
+        let path = nodes(&grant.path, graph, flipped(reading), None)?.0;
+        let to = nodes(&grant.to, graph, flipped(reading), None)?.0;
+        grants.push((path, to));
+    }
     let every = edges(graph, reading.0, reading.2, reading.3);
     let routes = (&every, &avoided);
     let names = named(graph, reading.0, reading.3, reading.2.up_to);
@@ -144,7 +156,18 @@ fn forbidden(
         for reached in files {
             let proof = match forbids {
                 Forbids::Reaching => chain(routes, own, &Files::from([reached.clone()])),
-                Forbids::Naming => hop(&names, own, &reached),
+                Forbids::Naming => {
+                    let own: Files = own
+                        .iter()
+                        .filter(|file| {
+                            !grants
+                                .iter()
+                                .any(|(path, to)| path.contains(&reached) && to.contains(*file))
+                        })
+                        .cloned()
+                        .collect();
+                    hop(&names, &own, &reached)
+                }
             };
             add(found, (id, &hand.member, Node::File(reached)), proof);
         }
@@ -183,22 +206,26 @@ fn add(found: &mut Found, (id, member, reached): (&str, &Member, Node), route: O
 }
 
 /// Adds to `found` each breach of an acyclic rule of `subject`: two members,
-/// each with a route to the other.
+/// each with a route to the other, taking no step in the set to avoid
+/// `avoiding` where it has one (1.32).
 fn cyclic(
     id: &str,
-    subject: &Subject,
+    (subject, avoiding): (&Subject, Option<&Selector>),
     graph: &Graph,
     reading: Reading<'_>,
     found: &mut Found,
 ) -> Option<()> {
+    let avoided = match avoiding {
+        Some(set) => nodes(set, graph, flipped(reading), None)?.0,
+        None => Files::new(),
+    };
     let given = members(subject, graph, reading)?;
     for (first, there_from) in &given {
         for (second, back_from) in given.iter().filter(|(second, _)| *second > first) {
             let routes = edges(graph, reading.0, reading.2, reading.3);
-            let none = Files::new();
             if let (Some(there), Some(back)) = (
-                chain((&routes, &none), there_from, back_from),
-                chain((&routes, &none), back_from, there_from),
+                chain((&routes, &avoided), there_from, back_from),
+                chain((&routes, &avoided), back_from, there_from),
             ) {
                 found.insert(
                     Identity::Acyclic {
@@ -291,14 +318,21 @@ fn read(rule: &Rule, graph: &Graph, (positive, negative): (Certainty, Certainty)
             to,
             forbids,
             avoiding,
+            granted,
         } => forbidden(
             &rule.id,
-            (subject, to, *forbids, avoiding.as_ref()),
+            (subject, to, *forbids, avoiding.as_ref(), granted),
             graph,
             reading,
             &mut found,
         ),
-        Form::Acyclic { subject } => cyclic(&rule.id, subject, graph, reading, &mut found),
+        Form::Acyclic { subject, avoiding } => cyclic(
+            &rule.id,
+            (subject, avoiding.as_ref()),
+            graph,
+            reading,
+            &mut found,
+        ),
         Form::Bound {
             subject,
             count,

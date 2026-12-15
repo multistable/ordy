@@ -48,11 +48,20 @@ pub enum Form {
         /// The set to avoid, where the forbid has one: a member breaches only
         /// by a route no step of which is in it (1.32).
         avoiding: Option<Selector>,
+        /// What a forbid with `direct = true` lets through: each file of a
+        /// grant's path that a file of its `to` names, as a unit's closure
+        /// publishes to its consumers (13.5 of `docs/spec/rules.md`). A
+        /// forbid on reaching holds none.
+        granted: Vec<Grant>,
     },
-    /// No two members of `subject` reach each other (1.6).
+    /// No two members of `subject` reach each other (1.6), or, with a set
+    /// to avoid, by routes that take no step in it (1.32).
     Acyclic {
         /// The members.
         subject: Subject,
+        /// The set to avoid, where the rule has one: two members breach
+        /// only by routes there and back no step of which is in it (1.32).
+        avoiding: Option<Selector>,
     },
     /// The count holds at most, or at least, `limit` files: for each member
     /// of `subject`, or once where there is none (1.7).
@@ -67,6 +76,17 @@ pub enum Form {
         /// The limit, a whole number of files.
         limit: usize,
     },
+}
+
+/// A grant of a forbid with `direct = true`: the files of `path` that the
+/// files of `to` may name, which the forbid's second set holds for the
+/// others (13.5 of `docs/spec/rules.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Grant {
+    /// The files granted.
+    pub path: Selector,
+    /// The files that may name them.
+    pub to: Selector,
 }
 
 /// A rule's subject: a set, and the grain of its members (1.3).

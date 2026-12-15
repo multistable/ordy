@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The second layers of the cases `docs/spec/cases/u13-a-package-over-two-roots.md` and `docs/spec/cases/u14-a-name-that-two-projects-hold.md`: their two forbids declared in a root file, each line run by the program over the history that the case states, and each declared rule's breaches and verdict held to the first layer's.
+//! The second layers of the cases `docs/spec/cases/u13-a-package-over-two-roots.md` and `docs/spec/cases/u14-a-name-that-two-projects-hold.md`: their two forbids declared in a root file, each line run by the program over the history that the case states, and each declared rule's breaches and verdict held to the first layer's; and of `docs/spec/cases/u12-a-small-library.md`, whose layers one `[[units]]` declares.
 
 use std::collections::BTreeMap;
 
@@ -18,6 +18,10 @@ const TWO_ROOTS: &str =
 /// The case of one name that two projects hold.
 const ONE_NAME: &str =
     include_str!("../../../../../../../docs/spec/cases/u14-a-name-that-two-projects-hold.md");
+
+/// The case of a small library of one package.
+const SMALL_LIBRARY: &str =
+    include_str!("../../../../../../../docs/spec/cases/u12-a-small-library.md");
 
 /// Returns the id that a root file gives the first layer's rule `id`: the same, with `-` for each `/`, since a declared rule's id is one part.
 fn declared(id: &str) -> String {
@@ -65,11 +69,8 @@ fn found(record: &Record) -> BTreeMap<String, Vec<Breach>> {
             Verdict::Kept | Verdict::Broken | Verdict::NotJudged => "certain",
         };
         let route = super::route(finding).into_iter().map(str::to_owned);
-        breaches.push((
-            finding.fingerprint.get(1).cloned().unwrap_or_default(),
-            route.collect(),
-            certainty.to_owned(),
-        ));
+        let part = |at: usize| finding.fingerprint.get(at).cloned().unwrap_or_default();
+        breaches.push((part(0), part(1), route.collect(), certainty.to_owned()));
     }
     for breaches in found.values_mut() {
         breaches.sort();
@@ -143,7 +144,7 @@ fn said(case: &str, name: &str) -> Result<Said, String> {
 ///
 /// Expected behavior:
 /// - the second layer waits for no section of a page, and each line exits as the case states: `ordy check` `4`, `ordy describe check` and `ordy why` `0`;
-/// - in the record of `ordy check`, each declared rule, by the first layer's id with `-` for `/`, has the first layer's breaches, each by what it reaches, its chain and its certainty, and the first layer's verdict;
+/// - in the record of `ordy check`, each declared rule, by the first layer's id with `-` for `/`, has the first layer's breaches, each by its member, what it reaches, its chain and its certainty, and the first layer's verdict;
 /// - the description of `check` says that it holds the rules that the repository declares.
 #[test]
 fn the_root_file_of_a_package_over_two_roots_gives_the_first_layer_s_breaches() {
@@ -179,4 +180,37 @@ fn the_root_file_of_a_name_that_two_projects_hold_gives_the_first_layer_s_breach
         described.contains("the rules that the repository declares"),
         "{described}"
     );
+}
+
+/// Each line of the second layer of the case of a small library exits as the case states, and the rules that its one `[[units]]` makes find what the case says: each layer's breach told once, at the step that goes up.
+///
+/// Scenario: the case's second layer is made with `git`, its history a `pyproject.toml` with no configuration and its tree the package with a `[[tool.ordy.units]]` whose layers are its three modules; each of its lines is run by the program.
+///
+/// Expected behavior:
+/// - the second layer waits for no section of a page, and each line exits as the case states: `ordy check` `4`, `ordy describe check` and `ordy why` `0`;
+/// - `tally/layers/core` is broken by `tally/cli.py` alone, by the chain through `tally/__init__.py`, and `tally/layers/service` by `tally/cli.py`, by the same step;
+/// - `tally/reads` and `tally/publishes` are kept, and no rule but these four is declared.
+#[test]
+fn the_units_of_a_small_library_tell_each_layer_s_breach_at_the_step_that_goes_up() {
+    let (wrong, record, _) = ran(SMALL_LIBRARY, "case-small-library").unwrap();
+
+    assert_eq!(wrong, Vec::<String>::new());
+    let breaches = found(&record);
+    let step = |from: &str| {
+        let chain = [from, "tally/__init__.py", "tally/cli.py"].map(str::to_owned);
+        vec![(
+            from.to_owned(),
+            "tally/cli.py".to_owned(),
+            chain.to_vec(),
+            "certain".to_owned(),
+        )]
+    };
+    let expected: Breaches = [
+        ("tally/layers/core".to_owned(), step("tally/core.py")),
+        ("tally/layers/service".to_owned(), step("tally/service.py")),
+        ("tally/publishes".to_owned(), Vec::new()),
+        ("tally/reads".to_owned(), Vec::new()),
+    ]
+    .into();
+    assert_eq!(breaches, expected);
 }

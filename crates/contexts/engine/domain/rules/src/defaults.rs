@@ -44,7 +44,10 @@ pub fn defaults() -> [Declaration; 2] {
         held(
             Rule {
                 id: NO_CYCLE_AT_IMPORT.to_owned(),
-                form: Form::Acyclic { subject: sources() },
+                form: Form::Acyclic {
+                    subject: sources(),
+                    avoiding: None,
+                },
                 followed: Followed::naming(Point::AtImport, &[IMPORT_STATEMENT]),
                 universe: Universe::Sources,
             },
@@ -59,6 +62,7 @@ pub fn defaults() -> [Declaration; 2] {
                     to: Selector::every_missing(),
                     forbids: Forbids::Naming,
                     avoiding: None,
+                    granted: Vec::new(),
                 },
                 followed: Followed::up_to(Point::Mentioned),
                 universe: Universe::Sources,

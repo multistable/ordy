@@ -83,7 +83,7 @@ fn imports_follow_their_own_point_or_their_rule_s_in_a_case() {
 /// Scenario: the planted case's set is given the imports of `a.py` with the mechanisms `import statement`.
 ///
 /// Expected behavior:
-/// - it fails once, at the set's selector's line, 25, as no key of its table.
+/// - it fails once, at the set's selector's line, 24, as no key of its table.
 #[test]
 fn imports_given_mechanisms_are_refused_at_their_line() {
     let given = planted(
@@ -96,7 +96,7 @@ fn imports_given_mechanisms_are_refused_at_their_line() {
     assert_eq!(
         failures,
         Err(vec![
-            "planted.md:25: `mechanisms` is no key of this table.".to_owned()
+            "planted.md:24: `mechanisms` is no key of this table.".to_owned()
         ])
     );
 }
@@ -116,7 +116,6 @@ certain = [["a.py", "t.py"], ["t.py", "b.py"]]
 id = "a-reaches-no-b"
 form = "forbid"
 subject = ["a.py"]
-grain = "files"
 to = ["b.py"]
 tests = false
 
@@ -124,7 +123,6 @@ tests = false
 id = "a-loads-no-b"
 form = "forbid"
 subject = ["a.py"]
-grain = "files"
 to = ["b.py"]
 direct = false
 tests = true
@@ -133,7 +131,6 @@ tests = true
 id = "a-reaches-three"
 form = "bound"
 subject = ["a.py"]
-grain = "files"
 count = { reach = "self" }
 at_least = 3
 at_most = 2
@@ -208,7 +205,7 @@ fn keys_said_false_read_as_left_out_and_a_bound_s_two_sides_take_its_universe() 
 /// Scenario: the planted case's forbid is given `tests = "yes"` after its `to`.
 ///
 /// Expected behavior:
-/// - it fails once, at that line, 14, as neither `true` nor `false`.
+/// - it fails once, at that line, 13, as neither `true` nor `false`.
 #[test]
 fn a_rule_s_tests_that_is_no_truth_is_refused_at_its_line() {
     let given = planted("to = [\"c.py\"]", "to = [\"c.py\"]\ntests = \"yes\"");
@@ -218,7 +215,7 @@ fn a_rule_s_tests_that_is_no_truth_is_refused_at_its_line() {
     assert_eq!(
         failures,
         Err(vec![
-            "planted.md:14: The value is neither `true` nor `false`.".to_owned()
+            "planted.md:13: The value is neither `true` nor `false`.".to_owned()
         ])
     );
 }
@@ -228,7 +225,7 @@ fn a_rule_s_tests_that_is_no_truth_is_refused_at_its_line() {
 /// Scenario: the planted case's set is given the selector `kind:test` with the point `loaded` beside it, a key that a kind does not take.
 ///
 /// Expected behavior:
-/// - it fails once, at the set's selector's line, 25, saying what a table of a selector holds.
+/// - it fails once, at the set's selector's line, 24, saying what a table of a selector holds.
 #[test]
 fn a_table_of_one_operator_and_a_key_beside_it_is_refused_at_its_line() {
     let given = planted(
@@ -240,6 +237,6 @@ fn a_table_of_one_operator_and_a_key_beside_it_is_refused_at_its_line() {
 
     assert_eq!(
         failures,
-        Err(vec!["planted.md:25: A table of a selector holds one operator, and nothing else but the point and the mechanisms of a reach or of dependents, and the point of imports or of importers.".to_owned()])
+        Err(vec!["planted.md:24: A table of a selector holds one operator, and nothing else but the point and the mechanisms of a reach or of dependents, and the point of imports or of importers.".to_owned()])
     );
 }

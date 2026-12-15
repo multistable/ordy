@@ -68,14 +68,12 @@ const POSITIVE: Reads = Reads {
 #[must_use]
 pub fn holds(rule: &Rule) -> Holds {
     let members = reads(&rule.form.subject().set, Reads::default());
+    let avoided = rule.form.avoiding().map_or_else(Reads::default, |set| {
+        reads(set, Reads::default()).at(Sign::Other)
+    });
     let reads = match &rule.form {
-        Form::Forbid { to, avoiding, .. } => {
-            let avoided = avoiding.as_ref().map_or_else(Reads::default, |set| {
-                reads(set, Reads::default()).at(Sign::Other)
-            });
-            POSITIVE.and(members).and(reads(to, members)).and(avoided)
-        }
-        Form::Acyclic { .. } => POSITIVE.and(members),
+        Form::Forbid { to, .. } => POSITIVE.and(members).and(reads(to, members)).and(avoided),
+        Form::Acyclic { .. } => POSITIVE.and(members).and(avoided),
     };
     match (reads.positive, reads.negative) {
         (true, false) => Holds::OnSmaller,

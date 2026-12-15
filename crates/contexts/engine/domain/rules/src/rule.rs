@@ -46,22 +46,50 @@ pub enum Form {
         /// The set to avoid, where the forbid has one: a member breaches only
         /// by a route no step of which is in it (1.32).
         avoiding: Option<Selector>,
+        /// What a forbid with `direct = true` lets through: each file of a
+        /// grant's path that a file of its `to` names, as a unit's closure
+        /// publishes to its consumers (13.5 of `docs/spec/rules.md`). A
+        /// forbid on reaching holds none.
+        granted: Vec<Grant>,
     },
-    /// No two members of `subject` reach each other (1.6).
+    /// No two members of `subject` reach each other (1.6), or, with a set
+    /// to avoid, by routes that take no step in it (1.32).
     Acyclic {
         /// The members.
         subject: Subject,
+        /// The set to avoid, where the rule has one: two members breach
+        /// only by routes there and back no step of which is in it (1.32).
+        avoiding: Option<Selector>,
     },
 }
 
 impl Form {
+    /// Returns the rule's set to avoid, where it has one (1.32).
+    #[must_use]
+    pub const fn avoiding(&self) -> Option<&Selector> {
+        match self {
+            Self::Forbid { avoiding, .. } | Self::Acyclic { avoiding, .. } => avoiding.as_ref(),
+        }
+    }
+
     /// Returns the rule's subject.
     #[must_use]
     pub const fn subject(&self) -> &Subject {
         match self {
-            Self::Forbid { subject, .. } | Self::Acyclic { subject } => subject,
+            Self::Forbid { subject, .. } | Self::Acyclic { subject, .. } => subject,
         }
     }
+}
+
+/// A grant of a forbid with `direct = true`: the files of `path` that the
+/// files of `to` may name, which the forbid's second set holds for the
+/// others (13.5 of `docs/spec/rules.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Grant {
+    /// The files granted.
+    pub path: Selector,
+    /// The files that may name them.
+    pub to: Selector,
 }
 
 /// A rule's subject: a set, and the grain of its members (1.3).
@@ -131,18 +159,11 @@ impl Rule {
     #[must_use]
     pub fn misplaced(&self) -> Option<Misplaced> {
         let subject = self.form.subject().set.holds_missing();
-        let (to, avoiding) = match &self.form {
-            Form::Forbid {
-                to,
-                forbids,
-                avoiding,
-                ..
-            } => (
-                Some((to, *forbids)),
-                avoiding.as_ref().is_some_and(Selector::holds_missing),
-            ),
-            Form::Acyclic { .. } => (None, false),
+        let to = match &self.form {
+            Form::Forbid { to, forbids, .. } => Some((to, *forbids)),
+            Form::Acyclic { .. } => None,
         };
+        let avoiding = self.form.avoiding().is_some_and(Selector::holds_missing);
         let reaching =
             to.is_some_and(|(to, forbids)| forbids == Forbids::Reaching && to.holds_missing());
         let walked = to.is_some_and(|(to, _)| to.walks_missing());
@@ -159,13 +180,13 @@ impl Rule {
     /// Returns the rule's sets: its subject's, then a forbid's second set
     /// and its set to avoid.
     fn sets(&self) -> impl Iterator<Item = &Selector> {
-        let (to, avoiding) = match &self.form {
-            Form::Forbid { to, avoiding, .. } => (Some(to), avoiding.as_ref()),
-            Form::Acyclic { .. } => (None, None),
+        let to = match &self.form {
+            Form::Forbid { to, .. } => Some(to),
+            Form::Acyclic { .. } => None,
         };
         std::iter::once(&self.form.subject().set)
             .chain(to)
-            .chain(avoiding)
+            .chain(self.form.avoiding())
     }
 }
 

@@ -10,9 +10,9 @@ use model::{
 /// A case that holds on the model: `a.py` reaches `c.py` through `b.py`, so
 /// that its forbid is broken by one breach, and the reach of `a.py` names the
 /// three files. Its first layer's text starts on line 4, its judgment on
-/// line 16, its breach on line 20, its expected set on line 26, and its
-/// second layer's one command line on line 34; the sketch of its prose
-/// stands after its second layer, on line 40.
+/// line 15, its breach on line 19, its expected set on line 25, and its
+/// second layer's one command line on line 33; the sketch of its prose
+/// stands after its second layer, on line 39.
 pub(crate) const PLANTED: &str = r#"# A planted case
 
 ```toml layer-1
@@ -24,7 +24,6 @@ certain = [["a.py", "b.py"], ["b.py", "c.py"]]
 id = "a-reaches-no-c"
 form = "forbid"
 subject = ["a.py"]
-grain = "files"
 to = ["c.py"]
 
 [[judged]]

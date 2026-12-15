@@ -143,7 +143,7 @@ fn counted(drawn: fn(&mut Random, &Graph) -> Rule, seeds: Range<u64>) -> Drawn {
                 *form += 1;
             }
         } else if let Form::Forbid { subject, .. }
-        | Form::Acyclic { subject }
+        | Form::Acyclic { subject, .. }
         | Form::Bound {
             subject: Some(subject),
             ..

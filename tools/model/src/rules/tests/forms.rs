@@ -61,6 +61,7 @@ fn a_forbid_breaches_each_member_and_file_it_reaches_with_the_chain() {
         to: Selector::paths(&["c", "a"]),
         forbids: Forbids::Reaching,
         avoiding: None,
+        granted: Vec::new(),
     });
 
     let judged = judge(&forbid, &graph);
@@ -104,6 +105,7 @@ fn a_forbid_from_each_unit_to_its_siblings_breaches_each_unit_that_reaches_anoth
             to: Selector::Siblings,
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         })
     };
 
@@ -146,7 +148,12 @@ fn an_acyclic_rule_breaches_each_pair_of_members_that_reach_each_other_with_the_
         ],
         &[("u", &["a"]), ("v", &["b", "c"])],
     );
-    let of = |subject| rule(Form::Acyclic { subject });
+    let of = |subject| {
+        rule(Form::Acyclic {
+            subject,
+            avoiding: None,
+        })
+    };
 
     let on_files = judge(&of(of_files(&["a", "b", "c"])), &graph).unwrap();
     let on_units = judge(&of(of_units(&["a", "b", "c"])), &graph).unwrap();
@@ -308,12 +315,14 @@ fn a_rule_that_names_a_member_where_none_is_in_hand_is_an_error() {
         to: Selector::paths(&["a"]),
         forbids: Forbids::Reaching,
         avoiding: None,
+        granted: Vec::new(),
     });
     let in_acyclic = rule(Form::Acyclic {
         subject: Subject {
             set: Selector::union(Selector::paths(&["a"]), Selector::Member),
             grain: Grain::Files,
         },
+        avoiding: None,
     });
     let in_bound = rule(Form::Bound {
         subject: None,
@@ -326,6 +335,7 @@ fn a_rule_that_names_a_member_where_none_is_in_hand_is_an_error() {
         to: Selector::Member,
         forbids: Forbids::Reaching,
         avoiding: None,
+        granted: Vec::new(),
     });
 
     let unbound = [&in_subject, &in_acyclic, &in_bound].map(|rule| judge(rule, &graph));
@@ -377,9 +387,11 @@ fn a_rule_follows_the_edges_up_to_its_point() {
         to: Selector::paths(&["c"]),
         forbids: Forbids::Reaching,
         avoiding: None,
+        granted: Vec::new(),
     };
     let acyclic = Form::Acyclic {
         subject: of_files(&["a", "b"]),
+        avoiding: None,
     };
     let bound = |count| Form::Bound {
         subject: None,
@@ -454,6 +466,7 @@ fn a_rule_follows_the_mechanisms_that_it_names_and_a_bound_declared_with_them_gi
             to: Selector::paths(&["c"]),
             forbids: Forbids::Reaching,
             avoiding: None,
+            granted: Vec::new(),
         })
     };
     let parent_alone = Followed::naming(Point::AtImport, &["parent package"]);
