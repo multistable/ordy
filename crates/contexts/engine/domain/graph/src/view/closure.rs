@@ -49,14 +49,22 @@ impl<R: Role> Closure<R> {
         self.columns
     }
 
+    /// Returns the words of the columns that `file` reaches a file or an
+    /// external package of, column `c` the bit `c % 64` of the word
+    /// `c / 64`; none where the graph holds no such file.
+    #[must_use]
+    pub fn row(&self, file: FileId<R>) -> &[u64] {
+        self.condensed.of(file).map_or(&[][..], |number| {
+            let start = number * self.words;
+            self.bits.get(start..start + self.words).unwrap_or_default()
+        })
+    }
+
     /// Returns the columns that `file` reaches a file or an external
     /// package of, in their order; none where the graph holds no such
     /// file.
     pub fn reached(&self, file: FileId<R>) -> impl Iterator<Item = usize> + use<'_, R> {
-        let row = self.condensed.of(file).map_or(&[][..], |number| {
-            let start = number * self.words;
-            self.bits.get(start..start + self.words).unwrap_or_default()
-        });
+        let row = self.row(file);
         row.iter().enumerate().flat_map(|(at, word)| {
             std::iter::successors(Some(*word).filter(|bits| *bits != 0), |left| {
                 Some(left & (left - 1)).filter(|left| *left != 0)

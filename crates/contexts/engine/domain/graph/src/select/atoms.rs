@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! One graph with what each path, glob and kind of the selectors asked of it names, each found once, so that a pattern that many selectors share costs its files once and not once for each (1.2 and 1.8 to 1.12 of `docs/spec/selector.md`).
+//! One graph with what each glob and kind of the selectors asked of it names, each found once, so that a pattern that many selectors share costs its files once and not once for each (1.2 and 1.8 to 1.12 of `docs/spec/selector.md`).
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -23,10 +23,11 @@ pub(super) enum Atom {
     Kind(Kind),
 }
 
-/// A graph, with the files that each path, glob and kind of the selectors
-/// asked of it names, found the first time that one is asked and kept: a
-/// selector asked through it names what [`Selector::set`] and
-/// [`Selector::set_within`] name.
+/// A graph, with the files that each glob and kind of the selectors asked
+/// of it names, found the first time that one is asked and kept, a path
+/// with no `*` found by its binary searches each time: a selector asked
+/// through it names what [`Selector::set`] and [`Selector::set_within`]
+/// name.
 ///
 /// # Examples
 ///
@@ -106,8 +107,15 @@ impl<'bytes, R: Role> Atoms<'bytes, R> {
     }
 
     /// Returns the files that `atom` names on the graph: kept, or found and
-    /// kept.
+    /// kept; a path with no `*`, which a few binary searches find, is found
+    /// each time and never kept, so that the memory kept is the globs' and
+    /// the kinds' alone.
     pub(super) fn files(&self, atom: Atom) -> Row<FileId<R>> {
+        if let Atom::Path(path) = &atom
+            && !path.contains('*')
+        {
+            return named(&self.graph, &atom);
+        }
         if let Some(files) = self.found.borrow().get(&atom) {
             return files.clone();
         }

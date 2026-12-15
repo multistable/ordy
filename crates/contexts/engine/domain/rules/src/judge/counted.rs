@@ -9,7 +9,7 @@ use graph::{Certainty, Cut, Followed, Graph, Node, Role, Set, Unbound, View};
 use super::Reading;
 use super::alone;
 use super::asked::{Asked, Held};
-use super::columns::{Shared, counted, distinct, nodes, sifted, union};
+use super::columns::{Shared, Way, counted, nodes, sifted, union, way};
 use super::plan::{self, Ask};
 use super::whole::{UNIT_GRAPH_PAYS, one_graph};
 use crate::breach::{Identity, Proof};
@@ -222,7 +222,7 @@ pub(crate) fn tallied<'a, R: Role>(
 ) -> Vec<Result<Tally<'a, R>, Unbound>> {
     let mut asked = Asked::new(graph);
     let every = vec![true; rules.len()];
-    let strict = read(&mut asked, rules, Reading::Strict, &every);
+    let (strict, _) = read(&mut asked, rules, Reading::Strict, &every);
     let broken: Vec<bool> = strict
         .iter()
         .map(|read| read.as_ref().is_ok_and(|read| !read.found.is_empty()))
@@ -230,7 +230,7 @@ pub(crate) fn tallied<'a, R: Role>(
     let lenient: Vec<Option<Result<Read<'a, R>, Unbound>>> = if one_graph(graph) {
         rules.iter().map(|_| None).collect()
     } else {
-        let read = read(&mut asked, rules, Reading::Lenient, &broken);
+        let (read, _) = read(&mut asked, rules, Reading::Lenient, &broken);
         read.into_iter().map(Some).collect()
     };
     // Each rule's two readings are joined by its place, so that a rule
@@ -269,6 +269,10 @@ impl<R: Role> Proved<R> {
     }
 }
 
+/// What one reading finds of each rule of a rule set, and the way that
+/// each forbid on reaching was judged, each by the rule's place.
+type Readings<'a, R> = (Vec<Result<Read<'a, R>, Unbound>>, Vec<Option<Way>>);
+
 /// Returns what `reading` finds of each rule of `rules` that `which`
 /// names, in their order: nothing of a rule that it does not name.
 fn read<'a, R: Role>(
@@ -276,9 +280,10 @@ fn read<'a, R: Role>(
     rules: &[Rule],
     reading: Reading,
     which: &[bool],
-) -> Vec<Result<Read<'a, R>, Unbound>> {
+) -> Readings<'a, R> {
     let mut found: Vec<Result<Read<'a, R>, Unbound>> =
         rules.iter().map(|_| Ok(Read::default())).collect();
+    let mut ways: Vec<Option<Way>> = rules.iter().map(|_| None).collect();
     let mut groups: BTreeMap<Shared, Vec<Ask<R>>> = BTreeMap::new();
     let mut listed = vec![false; rules.len()];
     for (at, rule) in rules.iter().enumerate() {
@@ -305,12 +310,18 @@ fn read<'a, R: Role>(
         Reading::Lenient => usize::MAX,
     };
     for (shared, asks) in sifted(asked, groups, (reading, pays)) {
-        grouped_found(
+        let places: Vec<usize> = asks.iter().map(|ask| ask.rule).collect();
+        let way = grouped_found(
             asked,
             (rules, reading, pays),
             (shared, asks),
             (&mut found, &mut listed),
         );
+        for at in places {
+            if let Some(slot) = ways.get_mut(at) {
+                *slot = Some(way);
+            }
+        }
     }
     let judged = plan::found(asked, rules, reading, (&listed, &[]), pays);
     for (at, one) in judged.into_iter().enumerate() {
@@ -318,49 +329,39 @@ fn read<'a, R: Role>(
             put(&mut found, at, one.map(built));
         }
     }
-    found
+    (found, ways)
 }
 
 /// Puts in `found` what `reading` finds of each forbid of `asks`, which
-/// share `shared`, a view and a set to avoid: from one closure of the view
-/// split at the set, with a column for each node of their second sets,
-/// where [`Costed`] says that it costs no more; and otherwise as a rule set
-/// judged alone finds them, each that avoids a set judged alone, and each
-/// other marked in `listed` to be judged so with the rest. Where their
-/// second sets hold no node, none of them has a breach.
+/// share `shared`, a view and a set to avoid, judged the way that [`way`]
+/// chooses, and returns that way: from one closure of the view split at
+/// the set, with a column for each node of their second sets; each walked
+/// back from alone; or, of forbids that avoid no set, marked in `listed`,
+/// to be judged with the rest of the rule set.
 fn grouped_found<'a, R: Role>(
     asked: &mut Asked<'a, R>,
     (rules, reading, pays): (&[Rule], Reading, usize),
     ((universe, point, labels, avoided), asks): (Shared, Vec<Ask<R>>),
     (found, listed): (&mut [Result<Read<'a, R>, Unbound>], &mut [bool]),
-) {
+) -> Way {
     let union = union(asked, &asks);
-    let columns = union.file_count(asked.graph()) + union.externals().count();
-    if columns == 0 {
-        return;
-    }
-    let costed = Costed {
-        files: asked.graph().files().len(),
-        each: columns.div_ceil(64),
-        distinct: distinct(&asks).div_ceil(64),
-        forbids: asks.len(),
-    };
-    if !costed.pays(avoided) {
-        match avoided {
-            Some(_) => {
-                for ask in asks {
-                    let at = ask.rule;
-                    let one = alone::found(asked, rules, reading, ask, (&Cut::of([]), pays));
-                    put(found, at, one.map(built));
-                }
+    let way = way(asked, (&asks, avoided), &union);
+    match way {
+        Way::Listed => {
+            for ask in &asks {
+                set(listed, ask.rule);
             }
-            None => {
-                for ask in &asks {
-                    set(listed, ask.rule);
-                }
-            }
+            return way;
         }
-        return;
+        Way::Walks => {
+            for ask in asks {
+                let at = ask.rule;
+                let one = alone::found(asked, rules, reading, ask, (&Cut::of([]), pays));
+                put(found, at, one.map(built));
+            }
+            return way;
+        }
+        Way::Closure => {}
     }
     let named: Vec<&str> = labels.iter().map(String::as_str).collect();
     let view = asked.view(
@@ -386,44 +387,17 @@ fn grouped_found<'a, R: Role>(
         };
         put(found, at, Ok(read));
     }
+    way
 }
 
-/// What the ways of judging a group of forbids of one view and one set to
-/// avoid cost, each in words of 64 bits for each file of the view, its
-/// time and the memory that it holds counted together (7.16 of
-/// `docs/spec/rules.md`): one closure with a column for each node of their
-/// second sets takes a pass for its components and one for each word of
-/// its columns, and holds those words, `1 + 2 * each`; walking back from
-/// the second set of each forbid that avoids a set takes a pass for each
-/// and holds one, `forbids + 1`; and one closure with a column for each
-/// distinct second set of forbids that avoid none, as a rule set judged
-/// alone takes it, `1 + 2 * distinct`. No closure holds more than
-/// `UNIT_GRAPH_PAYS` words.
-pub(super) struct Costed {
-    /// How many files the view's graph holds.
-    pub(super) files: usize,
-    /// The words of a column for each node of the second sets.
-    pub(super) each: usize,
-    /// The words of a column for each distinct second set.
-    pub(super) distinct: usize,
-    /// How many forbids the group holds.
-    pub(super) forbids: usize,
-}
-
-impl Costed {
-    /// Returns whether the closure with a column for each node costs no
-    /// more than the other way, for a group whose forbids avoid the set
-    /// numbered `avoided`, or none, and holds no more than
-    /// `UNIT_GRAPH_PAYS` words: so never for one forbid that avoids a set,
-    /// whose one walk costs two where the closure costs three at least.
-    pub(super) fn pays(&self, avoided: Option<usize>) -> bool {
-        let closure = 1 + 2 * self.each;
-        let other = match avoided {
-            Some(_) => self.forbids + 1,
-            None => 1 + 2 * self.distinct,
-        };
-        closure <= other && self.each.saturating_mul(self.files) <= UNIT_GRAPH_PAYS
-    }
+/// Returns the way that the strict reading of `graph` judges each rule of
+/// `rules` that is a forbid on reaching and that one closure of its view
+/// may show broken, in their order; none of any other.
+#[cfg(test)]
+pub(super) fn ways<R: Role>(graph: &Graph<'_, R>, rules: &[Rule]) -> Vec<Option<Way>> {
+    let mut asked = Asked::new(graph);
+    let every = vec![true; rules.len()];
+    read(&mut asked, rules, Reading::Strict, &every).1
 }
 
 /// Returns `found`, each breach with its proof, as what a reading finds.

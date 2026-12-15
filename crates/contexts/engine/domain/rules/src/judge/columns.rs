@@ -4,12 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use graph::{Cut, Followed, Graph, Node, Point, Role, Set, View};
+use graph::{Cut, ExternalId, Followed, Graph, Node, Point, Role, Set, View};
 
 use super::Reading;
 use super::asked::{Asked, Held};
 use super::plan::{Ask, Target};
 use super::reaching;
+use super::whole::UNIT_GRAPH_PAYS;
 use crate::breach::{Forbidden, Identity};
 use crate::rule::Rule;
 
@@ -98,24 +99,6 @@ pub(super) fn union<R: Role>(asked: &Asked<'_, R>, asks: &[Ask<R>]) -> Set<R> {
     union
 }
 
-/// Returns how many distinct second sets `asks` ask: each set asked for
-/// every member once, and each member's own, as a closure with a column
-/// for each second set takes them.
-pub(super) fn distinct<R: Role>(asks: &[Ask<R>]) -> usize {
-    let mut statics: BTreeSet<usize> = BTreeSet::new();
-    let mut each = 0;
-    for ask in asks {
-        match &ask.target {
-            Target::Static(at) => {
-                statics.insert(*at);
-            }
-            Target::PerMember(sets) => each += sets.len(),
-            Target::Members => {}
-        }
-    }
-    statics.len() + each
-}
-
 /// Returns the nodes of `union`, the second sets of a group, in their
 /// order: a file before an external package, each by its id.
 pub(super) fn nodes<R: Role>(graph: &Graph<'_, R>, union: &Set<R>) -> Vec<Node<R>> {
@@ -130,7 +113,9 @@ pub(super) fn nodes<R: Role>(graph: &Graph<'_, R>, union: &Set<R>) -> Vec<Node<R
 /// at the set, a column for each of `nodes`. Each file of the set stands
 /// as two there (1.32): the file of the split view, which ends routes and
 /// follows no edge out; and, where it is a member's, one that starts them,
-/// read from what its own edges reach.
+/// read from what its own edges reach. A member's row is read a word at a
+/// time, joined over its files, and met with the words of its forbid's
+/// second set, so that only the nodes that are breaches are named.
 pub(super) fn counted<R: Role>(
     asked: &Asked<'_, R>,
     rules: &[Rule],
@@ -140,7 +125,10 @@ pub(super) fn counted<R: Role>(
     let graph = asked.graph();
     let split = split(view, avoided);
     let closure = split.closure_on(nodes);
+    let words = nodes.len().div_ceil(WORD);
     let column = |node: Node<R>| nodes.binary_search(&node).ok();
+    let mut masks: BTreeMap<usize, Vec<u64>> = BTreeMap::new();
+    let mut row = vec![0_u64; words];
     let mut found = Vec::new();
     for ask in asks {
         let Some(rule) = rules.get(ask.rule) else {
@@ -148,40 +136,89 @@ pub(super) fn counted<R: Role>(
         };
         let mut breaches: BTreeMap<Identity, (usize, Node<R>)> = BTreeMap::new();
         for (member, held) in ask.members.iter().enumerate() {
-            let to = match &ask.target {
-                Target::Static(at) => asked.get(*at),
-                Target::PerMember(sets) => sets.get(member),
-                Target::Members => None,
+            let own;
+            let mask = match &ask.target {
+                Target::Static(at) => {
+                    let set = asked.get(*at);
+                    masks
+                        .entry(*at)
+                        .or_insert_with(|| mask(graph, set, nodes))
+                        .as_slice()
+                }
+                Target::PerMember(sets) => {
+                    own = mask(graph, sets.get(member), nodes);
+                    own.as_slice()
+                }
+                Target::Members => continue,
             };
-            let Some(to) = to else {
-                continue;
-            };
-            let mut reached: BTreeSet<usize> = BTreeSet::new();
+            row.fill(0);
             for file in &held.files {
-                reached.extend(closure.reached(*file));
+                join(&mut row, closure.row(*file));
                 if avoided.holds_file(graph, *file) {
                     for edge in view.edges_from(*file) {
-                        reached.extend(closure.reached(edge.to));
+                        join(&mut row, closure.row(edge.to));
                     }
                     let out = view.externals_from(*file);
-                    reached.extend(out.filter_map(|edge| column(Node::External(edge.package))));
+                    for at in out.filter_map(|edge| column(Node::External(edge.package))) {
+                        if let Some(word) = row.get_mut(at / WORD) {
+                            *word |= 1 << (at % WORD);
+                        }
+                    }
                 }
             }
-            for node in reached.into_iter().filter_map(|at| nodes.get(at).copied()) {
-                let Some(forbidden) = forbidden(graph, to, node) else {
-                    continue;
-                };
-                let identity = Identity::Forbid {
-                    rule: rule.id.clone(),
-                    member: held.member.clone(),
-                    reached: forbidden,
-                };
-                breaches.insert(identity, (member, node));
+            for (at, (word, wanted)) in row.iter().zip(mask).enumerate() {
+                let mut hits = word & wanted;
+                while hits != 0 {
+                    let place = at * WORD + hits.trailing_zeros() as usize;
+                    hits &= hits - 1;
+                    let Some(node) = nodes.get(place).copied() else {
+                        continue;
+                    };
+                    let Some(forbidden) = forbidden(graph, node) else {
+                        continue;
+                    };
+                    let identity = Identity::Forbid {
+                        rule: rule.id.clone(),
+                        member: held.member.clone(),
+                        reached: forbidden,
+                    };
+                    breaches.insert(identity, (member, node));
+                }
             }
         }
         found.push((ask.rule, (breaches, Rc::clone(&ask.members))));
     }
     found
+}
+
+/// How many columns one word holds.
+const WORD: usize = u64::BITS as usize;
+
+/// Joins `more` into `row`.
+fn join(row: &mut [u64], more: &[u64]) {
+    for (word, other) in row.iter_mut().zip(more) {
+        *word |= other;
+    }
+}
+
+/// Returns the words of the columns of `nodes` that `set` holds, a file or
+/// an external package of it; none where there is no set.
+fn mask<R: Role>(graph: &Graph<'_, R>, set: Option<&Set<R>>, nodes: &[Node<R>]) -> Vec<u64> {
+    let mut words = vec![0_u64; nodes.len().div_ceil(WORD)];
+    let Some(set) = set else {
+        return words;
+    };
+    let packages: BTreeSet<ExternalId<R>> = set.externals().collect();
+    for (at, node) in nodes.iter().enumerate() {
+        let held = match node {
+            Node::File(file) => set.holds_file(graph, *file),
+            Node::External(package) => packages.contains(package),
+        };
+        if let (true, Some(word)) = (held, words.get_mut(at / WORD)) {
+            *word |= 1 << (at % WORD);
+        }
+    }
+    words
 }
 
 /// Returns `view` split at `avoided`, as [`counted`] reads it: with no
@@ -203,16 +240,107 @@ fn split<'a, R: Role>(view: &View<'a, R>, avoided: &Set<R>) -> View<'a, R> {
     view.clone().without(&Cut::of(out))
 }
 
-/// Returns what of the second set `to` the node `node` is, where it is one
-/// of its files or its external packages.
-fn forbidden<R: Role>(graph: &Graph<'_, R>, to: &Set<R>, node: Node<R>) -> Option<Forbidden> {
+/// Returns `node`, a node of a second set, as a breach names what it
+/// reaches: a file by its path, an external package by its dotted name.
+fn forbidden<R: Role>(graph: &Graph<'_, R>, node: Node<R>) -> Option<Forbidden> {
     match node {
-        Node::File(file) if to.holds_file(graph, file) => {
-            Some(Forbidden::File(graph.path(file)?.to_owned()))
-        }
-        Node::External(package) if to.externals().any(|held| held == package) => {
+        Node::File(file) => Some(Forbidden::File(graph.path(file)?.to_owned())),
+        Node::External(package) => {
             Some(Forbidden::Package(graph.external_name(package)?.to_owned()))
         }
-        Node::File(_) | Node::External(_) => None,
+    }
+}
+
+/// The way that a check judges the forbids on reaching of one view and
+/// one set to avoid (7.16 of `docs/spec/rules.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Way {
+    /// One closure of the view split at the set, with a column for each
+    /// node of their second sets.
+    Closure,
+    /// Each forbid walked back from alone, as a rule set judged alone
+    /// judges a forbid that avoids a set.
+    Walks,
+    /// Judged with the rest of the rule set, one closure with a column for
+    /// each distinct second set: the way of forbids that avoid no set.
+    Listed,
+}
+
+/// Returns the way that the forbids of `asks`, which avoid the set
+/// numbered `avoided`, or none, and whose second sets are `union`, are
+/// judged: of forbids that avoid no set, with the rest of the rule set;
+/// and otherwise one closure split at the set where [`Costed`] says that it
+/// costs no more than walking back from each.
+pub(super) fn way<R: Role>(
+    asked: &Asked<'_, R>,
+    (asks, avoided): (&[Ask<R>], Option<usize>),
+    union: &Set<R>,
+) -> Way {
+    if avoided.is_none() {
+        return Way::Listed;
+    }
+    let graph = asked.graph();
+    let columns = union.file_count(graph) + union.externals().count();
+    let read = asks.iter().flat_map(|ask| {
+        let own = match &ask.target {
+            Target::PerMember(_) => WORD_BITS,
+            Target::Static(_) | Target::Members => 0,
+        };
+        ask.members
+            .iter()
+            .map(move |held| held.files.len() + 1 + own)
+    });
+    let costed = Costed {
+        files: graph.files().len(),
+        each: columns.div_ceil(WORD_BITS),
+        forbids: asks.len(),
+        read: read.sum(),
+    };
+    if costed.pays() {
+        Way::Closure
+    } else {
+        Way::Walks
+    }
+}
+
+/// How many columns one word holds.
+const WORD_BITS: usize = u64::BITS as usize;
+
+/// What the two ways of judging forbids that share a set to avoid cost, in
+/// words of 64 bits, the time that a way takes and the memory that it
+/// holds counted together (7.16 of `docs/spec/rules.md`). One closure split
+/// at the set, with a column for each node of their second sets, takes a
+/// pass over the view's files for its components and one for each word of
+/// its columns, holds those words, and then reads, for each member of each
+/// forbid, those words for each of its files and once more to meet its
+/// forbid's second set, and, where the member has a second set of its own,
+/// the 64 columns of each word to read that set: `files * (1 + 2 * each) +
+/// read * each`. Walking back from the second set of each forbid takes a
+/// pass over the view's files for each and holds one: `files * (forbids +
+/// 1)`. No closure may hold more than `UNIT_GRAPH_PAYS` words, 128 MiB,
+/// the most memory that the choice may spend.
+pub(super) struct Costed {
+    /// How many files the view's graph holds.
+    pub(super) files: usize,
+    /// The words of a column for each node of the second sets.
+    pub(super) each: usize,
+    /// How many forbids share the set.
+    pub(super) forbids: usize,
+    /// For each member of each forbid, how many files it holds and one
+    /// more, and 64 where it has a second set of its own, summed.
+    pub(super) read: usize,
+}
+
+impl Costed {
+    /// Returns whether the closure costs no more than the walks and holds
+    /// no more than `UNIT_GRAPH_PAYS` words: so never for one forbid, whose
+    /// one walk costs two passes where the closure costs three at least.
+    pub(super) fn pays(&self) -> bool {
+        let closure = self
+            .files
+            .saturating_mul(1 + 2 * self.each)
+            .saturating_add(self.read.saturating_mul(self.each));
+        let walks = self.files.saturating_mul(self.forbids + 1);
+        closure <= walks && self.each.saturating_mul(self.files) <= UNIT_GRAPH_PAYS
     }
 }
