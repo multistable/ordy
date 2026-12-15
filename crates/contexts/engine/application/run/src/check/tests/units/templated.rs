@@ -330,3 +330,148 @@ fn a_template_s_rule_with_no_member_in_any_unit_is_told_once() {
     assert_eq!(found, [("//shop/*", 30, &none)]);
     assert!(judged.refuses);
 }
+
+/// Returns a template's forbid at `line`, of the id `id`, from `from` to `..`, as an item of its array.
+fn apart(line: u32, id: &str, from: &str) -> (u32, Value) {
+    let given = Table {
+        line,
+        entries: vec![
+            text("id", line + 1, id),
+            text("from", line + 2, from),
+            text("to", line + 3, ".."),
+        ],
+    };
+    (line, Value::Table(given))
+}
+
+/// Returns the template at `line`, open, holding the forbids `forbids`.
+fn holding(line: u32, forbids: Vec<(u32, Value)>) -> Value {
+    Value::Table(Table {
+        line,
+        entries: vec![
+            set("open", line + 1),
+            Entry {
+                key: "forbid".to_owned(),
+                line: line + 2,
+                value: Value::List(forbids),
+            },
+        ],
+    })
+}
+
+/// Returns the findings of the declarations of `judged` that a rule of a template has no member: each code, line and rule.
+fn unmembered(judged: &crate::check::Judged) -> Vec<(&str, u32, &Wrong)> {
+    judged
+        .declarations
+        .iter()
+        .filter(|found| matches!(found.what, Wrong::Unmembered(_)))
+        .map(|found| (found.code.as_str(), found.place.line, &found.what))
+        .collect()
+}
+
+/// A rule that a template gives has no member where every instance of it that is judged has none: the instances of units judged on no graph, which share a name, are not counted.
+///
+/// Scenario: `shop/sales`, and `shop/*` named `*`, each apply a template whose forbid `extra`, at line 30, is from `extra.py`, which `sales` alone holds; the two `sales` units share their name and are judged on no graph, and `billing` and `kernel` lack `extra.py`.
+///
+/// Expected behavior:
+/// - the declarations hold that `extra` has no member, of `//shop/*, //shop/sales`, at line 30.
+#[test]
+fn a_template_s_rule_has_no_member_where_no_judged_instance_has_one() {
+    let files: [(&str, &str); 7] = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/extra.py", "x = 1\n"),
+        ("shop/billing/__init__.py", ""),
+        ("shop/billing/b.py", "x = 1\n"),
+        ("shop/kernel/__init__.py", ""),
+        ("shop/kernel/k.py", "x = 1\n"),
+    ];
+    let sales = rule(
+        "units",
+        1,
+        vec![
+            text("match", 2, "shop/sales"),
+            text("template", 3, "context"),
+        ],
+    );
+    let every = rule(
+        "units",
+        10,
+        vec![
+            text("match", 11, "shop/*"),
+            text("name", 12, "*"),
+            text("template", 13, "context"),
+        ],
+    );
+    let mut document = declaring(vec![sales, every]);
+    document.entries.push(Entry {
+        key: "templates".to_owned(),
+        line: 19,
+        value: Value::Table(Table {
+            line: 19,
+            entries: vec![Entry {
+                key: "context".to_owned(),
+                line: 20,
+                value: holding(20, vec![apart(30, "extra", "extra.py")]),
+            }],
+        }),
+    });
+
+    let judged = judged(&asked((&files, &files), document)).unwrap();
+
+    let none = Wrong::Unmembered("extra".to_owned());
+    assert_eq!(unmembered(&judged), [("//shop/*, //shop/sales", 30, &none)]);
+}
+
+/// The rules that two templates give are told apart by their templates, though their ids are one.
+///
+/// Scenario: `shop/sales` applies the template `first`, whose forbid `tests-apart`, at line 30, is from `tests/test_*.py`, test files that a rule of source files does not judge; `shop/billing` applies `second`, whose forbid `tests-apart`, at line 60, is from `b.py`, which `billing` holds.
+///
+/// Expected behavior:
+/// - the declarations hold that `tests-apart` has no member once, of `//shop/sales`, at line 30, and nothing of `second`'s.
+#[test]
+fn the_rules_of_two_templates_of_one_id_are_told_apart() {
+    let files: [(&str, &str); 6] = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/a.py", "x = 1\n"),
+        ("shop/sales/tests/test_a.py", "x = 1\n"),
+        ("shop/billing/__init__.py", ""),
+        ("shop/billing/b.py", "x = 1\n"),
+    ];
+    let sales = rule(
+        "units",
+        1,
+        vec![text("match", 2, "shop/sales"), text("template", 3, "first")],
+    );
+    let billing = rule(
+        "units",
+        10,
+        vec![
+            text("match", 11, "shop/billing"),
+            text("template", 12, "second"),
+        ],
+    );
+    let mut document = declaring(vec![sales, billing]);
+    let template = |name: &str, line: u32, from: &str| Entry {
+        key: name.to_owned(),
+        line,
+        value: holding(line, vec![apart(line + 10, "tests-apart", from)]),
+    };
+    document.entries.push(Entry {
+        key: "templates".to_owned(),
+        line: 19,
+        value: Value::Table(Table {
+            line: 19,
+            entries: vec![
+                template("first", 20, "tests/test_*.py"),
+                template("second", 50, "b.py"),
+            ],
+        }),
+    });
+
+    let judged = judged(&asked((&files, &files), document)).unwrap();
+
+    let none = Wrong::Unmembered("tests-apart".to_owned());
+    assert_eq!(unmembered(&judged), [("//shop/sales", 30, &none)]);
+}

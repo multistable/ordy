@@ -7,11 +7,11 @@ use super::{table, text, texts, top};
 
 /// A `[[units]]` may state a key beside its template only where it tightens the template's value, stated or left at its default: each loosening is refused, naming the template's value, and each tightening is read, the unit's value standing; a unit's words stand beside its template's.
 ///
-/// Scenario: one key at a time, a `[[units]]` of `shop/*` beside the template `context`: `mode = "report"` beside none, and `mode = "hold"` beside `report`; `possible = "report"` beside `hold`, and `"hold"` beside none; `when.layers = "at-import"` beside none, and `"mentioned"` beside `"loaded"`; `mechanisms.layers` of `import statement` beside none, and of `import statement` and `string` beside `import statement`; `open = true` beside none, and `false` beside `true`; `exhaustive = false` beside `true`, and `true` beside a table that excepts `extra`; and `why.layers` beside the template's.
+/// Scenario: one key at a time, a `[[units]]` of `shop/*` beside the template `context`: `mode = "report"` beside none, and `mode = "hold"` beside `report`; `possible = "report"` beside `hold`, and `"hold"` beside none; `when.layers = "at-import"` beside none, and `"mentioned"` beside `"loaded"`; `mechanisms.layers` of `import statement` beside none, and of `import statement` and `string` beside `import statement`; `open = true` beside none, and `false` beside `true`; `exhaustive = false` beside `true`, and `true` beside a table that excepts `extra`; `why.layers` beside the template's; and `why.reads` and `fix.reads` beside the template's, on a head of `shop/sales/a.py`.
 ///
 /// Expected behavior:
 /// - each loosening is refused at its line, naming its key and what the template says: `hold`, `hold`, `loaded`, `every mechanism`, `false` and `true`;
-/// - each tightening is read: the mode `hold`, then `hold` with possible breaches, the point `mentioned`, the two mechanisms, a closed unit, an exhaustive one excepting nothing, and the unit's own words.
+/// - each tightening is read: the mode `hold`, then `hold` with possible breaches, the point `mentioned`, the two mechanisms, a closed unit, an exhaustive one excepting nothing, and the unit's own words, which `sales/reads` takes too.
 #[test]
 fn a_units_may_tighten_its_template_and_never_loosen_it() {
     let applied = |mine: (&str, Value), theirs: Option<(&str, Value)>| {
@@ -92,6 +92,23 @@ fn a_units_may_tighten_its_template_and_never_loosen_it() {
     let worded = units((&why(4).0, why(4).1), Some((&why(51).0, why(51).1)))
         .why
         .layers;
+    let reads = |line, said: &str| Value::Table(table(line, &[("reads", text(said))]));
+    let both = [("why", reads(4, "mine")), ("fix", reads(5, "mine"))];
+    let theirs = table(
+        50,
+        &[("why", reads(51, "theirs")), ("fix", reads(52, "theirs"))],
+    );
+    let held = [("match", text("shop/*")), ("template", text("context"))];
+    let own = table(2, &[held.as_slice(), both.as_slice()].concat());
+    let declarations = read(&top(vec![own], vec![("context", theirs)]), "ordy.toml").unwrap();
+    let applied = declarations.units.first().unwrap();
+    let paths = ["shop/sales/a.py"];
+    let resolved = ordy_declarations::resolve(&declarations, &paths);
+    let closed = resolved
+        .rules
+        .iter()
+        .find(|rule| rule.rule.id == "sales/reads")
+        .unwrap();
 
     assert_eq!(
         loosened,
@@ -112,15 +129,25 @@ fn a_units_may_tighten_its_template_and_never_loosen_it() {
     assert_eq!(labelled.layers, ["import statement", "string"]);
     assert_eq!((open, exhaustive), (false, Some(Vec::new())));
     assert_eq!(worded.as_deref(), Some("mine"));
+    assert_eq!(
+        (applied.why.reads.as_deref(), applied.fix.reads.as_deref()),
+        (Some("mine"), Some("mine"))
+    );
+    assert_eq!(
+        (closed.why.as_deref(), closed.fix.as_deref()),
+        (Some("mine"), Some("mine"))
+    );
 }
 
-/// A template holds no key of `levels`, since a template makes no rule of levels: its `when.levels` is refused as a key that the table does not hold; and a `[[units]]` that applies it states its own `when.levels` freely, with no template's value to tighten.
+/// A template holds no key of `levels`, since a template makes no rule of levels: its `when.levels` and its `exceptions.levels` are refused as keys that their tables do not hold, and its `mode` never reaches the rule of levels; and a `[[units]]` that applies it states its own `when.levels` freely, with no template's value to tighten.
 ///
-/// Scenario: a `[[units]]` of `shop/*` with `levels` of `sales` over `billing` applies the template `context`, which states nothing, and states `when.levels = "at-import"`; then the template states `when.levels = "mentioned"` on line 52.
+/// Scenario: a `[[units]]` of `shop/*` with `levels` of `sales` over `billing` applies the template `context`, which states nothing, and states `when.levels = "at-import"`; then the template states `when.levels = "mentioned"` on line 52; then `exceptions.levels = 1` on line 52; then `mode = "report"`, on a head of `sales` and `billing`.
 ///
 /// Expected behavior:
 /// - the first is read, its point of levels `at-import`;
-/// - the second is refused for the key `templates.context.when.levels`, the nearest `templates.context.when.layers`.
+/// - the second is refused for the key `templates.context.when.levels`, the nearest `templates.context.when.layers`;
+/// - the third for `templates.context.exceptions.levels`, the nearest `templates.context.exceptions.layers`;
+/// - with the template's `mode = "report"`, `billing/levels` holds, and `billing/reads` and `billing/publishes` report.
 #[test]
 fn a_template_holds_no_key_of_levels_and_a_unit_states_them_freely() {
     let levels = Value::List(vec![(4, text("sales")), (4, text("billing"))]);
@@ -144,16 +171,50 @@ fn a_template_holds_no_key_of_levels_and_a_unit_states_them_freely() {
             Value::Table(table(51, &[("levels", text("mentioned"))])),
         )],
     );
-    let held = top(vec![units], vec![("context", stated)]);
+    let held = top(vec![units.clone()], vec![("context", stated)]);
+    let limited = table(
+        50,
+        &[(
+            "exceptions",
+            Value::Table(table(51, &[("levels", Value::Whole(1))])),
+        )],
+    );
+    let limited = top(vec![units.clone()], vec![("context", limited)]);
+    let reporting = top(
+        vec![units],
+        vec![("context", table(50, &[("mode", text("report"))]))],
+    );
 
     let read_early = read(&early, "ordy.toml").unwrap();
     let refused =
         read(&held, "ordy.toml").map_or_else(|fault| fault.to_string(), |_| String::new());
+    let refused_limit =
+        read(&limited, "ordy.toml").map_or_else(|fault| fault.to_string(), |_| String::new());
+    let paths = ["shop/sales/a.py", "shop/billing/b.py"];
+    let made = ordy_declarations::resolve(&read(&reporting, "ordy.toml").unwrap(), &paths);
+    let modes: Vec<(&str, rules::Mode)> = made
+        .rules
+        .iter()
+        .filter(|rule| rule.rule.id.starts_with("billing/"))
+        .map(|rule| (rule.rule.id.as_str(), rule.mode))
+        .collect();
 
     let point = read_early.units.first().and_then(|units| units.when_levels);
     assert_eq!(point, Some(graph::Point::AtImport));
     assert_eq!(
         refused,
         "Line 52: No key of a unit's `when` is `templates.context.when.levels`. The nearest is `templates.context.when.layers`."
+    );
+    assert_eq!(
+        refused_limit,
+        "Line 52: No key of a template's `exceptions` is `templates.context.exceptions.levels`. The nearest is `templates.context.exceptions.layers`."
+    );
+    assert_eq!(
+        modes,
+        [
+            ("billing/levels", rules::Mode::Hold),
+            ("billing/publishes", rules::Mode::Report),
+            ("billing/reads", rules::Mode::Report)
+        ]
     );
 }

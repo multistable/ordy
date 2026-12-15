@@ -361,7 +361,13 @@ fn levelled(
     let rules = ordered(&units.levels, &on_levels)
         .into_iter()
         .filter(|(_, member)| *member == unit.name)
-        .map(|(form, member)| declared(units, (format!("{member}/levels"), form), followed, words))
+        .map(|(form, member)| Declaration {
+            mode: units
+                .inherited
+                .as_ref()
+                .map_or(units.mode, |held| held.mode),
+            ..declared(units, (format!("{member}/levels"), form), followed, words)
+        })
         .collect();
     let on_a_level = on_levels
         .iter()

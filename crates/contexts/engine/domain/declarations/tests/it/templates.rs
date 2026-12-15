@@ -205,37 +205,27 @@ fn a_template_gives_each_unit_its_keys_and_its_rules_named_by_the_unit() {
 
 /// A part of a template that some of the units applying it lack is no finding, and one that all of them lack is one finding of the template, read across every `[[units]]` that applies it.
 ///
-/// Scenario: `shop/sales` and `shop/billing` each apply a template whose layers are `api`, which `sales` alone holds, and `ghost`, which neither does, whose rule at line 60 forbids `extra`, which `billing` alone holds, and `ghost/x`, which neither does, and whose rule at line 70 is from `ghost` alone.
+/// Scenario: `shop/sales` and `shop/billing` each apply a template whose layers are `api`, which `sales` alone holds, and `ghost`, which neither does, whose rule at line 60 forbids `extra`, which `billing` alone holds, and `ghost/x`, which neither does, whose rule at line 70 is from `ghost` alone, and whose rule at line 80 is from `ghost.py union domain`, one text of which `domain` names something.
 ///
 /// Expected behavior:
-/// - the findings are of the template's line, 50, by `//shop/billing, //shop/sales`: the layer `ghost`, which empties its level, echoed from both; of the rule's line, 60, by the same: `ghost/x`, which empties nothing; and of line 70: `ghost`, which empties its key, the rule's `from`;
+/// - the findings are of the template's line, 50, by `//shop/billing, //shop/sales`: the layer `ghost`, which empties its level, echoed from both; of the rule's line, 60, by the same: `ghost/x`, which empties nothing; of line 70: `ghost`, which empties its key, the rule's `from`; and of line 80: `ghost.py`, which empties nothing, since its text holds `domain` too;
 /// - `api` and `extra` are no finding.
 #[test]
 fn a_part_that_some_units_lack_is_no_finding_and_one_that_all_lack_is_one() {
-    let given = table(
-        60,
-        &[
-            ("id", text("apart")),
-            ("from", text(".")),
-            ("to", texts(63, &["extra", "ghost/x"])),
-        ],
-    );
-    let lone = table(
-        70,
-        &[
-            ("id", text("lone")),
-            ("from", text("ghost")),
-            ("to", text("..")),
-        ],
-    );
+    let rule = |line: u32, id: &str, from: &str, to: Value| {
+        let given = table(line, &[("id", text(id)), ("from", text(from)), ("to", to)]);
+        (line, Value::Table(given))
+    };
+    let forbids = vec![
+        rule(60, "apart", ".", texts(63, &["extra", "ghost/x"])),
+        rule(70, "lone", "ghost", text("..")),
+        rule(80, "half", "ghost.py union domain", text("..")),
+    ];
     let template = table(
         50,
         &[
             ("layers", texts(51, &["api", "ghost"])),
-            (
-                "forbid",
-                Value::List(vec![(60, Value::Table(given)), (70, Value::Table(lone))]),
-            ),
+            ("forbid", Value::List(forbids)),
         ],
     );
     let applying = |line: u32, home: &str| {
@@ -266,6 +256,10 @@ fn a_part_that_some_units_lack_is_no_finding_and_one_that_all_lack_is_one() {
         Of::Layer,
         "//shop/billing/ghost, //shop/sales/ghost".to_owned(),
     );
+    let half_ghost = Says::MatchesNothing(
+        Of::Rule,
+        "//shop/billing/ghost.py, //shop/sales/ghost.py".to_owned(),
+    );
     let lone = Says::MatchesNothing(
         Of::Rule,
         "//shop/billing/ghost, //shop/sales/ghost".to_owned(),
@@ -279,7 +273,8 @@ fn a_part_that_some_units_lack_is_no_finding_and_one_that_all_lack_is_one() {
         [
             (50, code, &ghost, Emptied::Level),
             (60, code, &ghost_x, Emptied::Nothing),
-            (70, code, &lone, Emptied::Key)
+            (70, code, &lone, Emptied::Key),
+            (80, code, &half_ghost, Emptied::Nothing)
         ]
     );
 }

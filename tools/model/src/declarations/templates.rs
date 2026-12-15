@@ -297,6 +297,7 @@ fn merged(
         reads: own.reads.len(),
         publishes: own.publishes.len(),
         publishes_to: own.publishes_to.len(),
+        mode: units.mode,
     };
     let mechanisms = units.mechanisms;
     Units {

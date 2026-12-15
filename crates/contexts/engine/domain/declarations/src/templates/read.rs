@@ -66,6 +66,10 @@ pub struct Inherited {
     pub publishes: usize,
     /// How many of the first entries with a `to` are the template's.
     pub publishes_to: usize,
+    /// What the rule of the match's levels does with its new breaches: by
+    /// the `[[units]]`'s own `mode` and `possible`, which a template never
+    /// reaches.
+    pub mode: Mode,
 }
 
 /// A template as the top declares it: its name, its table and its line.
@@ -136,6 +140,7 @@ pub(crate) fn applied<'d>(
             reads: 0,
             publishes: 0,
             publishes_to: 0,
+            mode: Mode::Hold,
         };
         read.push((at, own, inherited));
     }
@@ -239,6 +244,7 @@ fn merged(
     inherited.reads = own.reads.len();
     inherited.publishes = own.publishes.len();
     inherited.publishes_to = own.publishes_to.len();
+    inherited.mode = units.mode;
     let first = |mine: Vec<&'static str>, theirs: &[&'static str]| {
         if mine.is_empty() {
             theirs.to_vec()

@@ -113,3 +113,61 @@ fn a_key_that_a_units_states_beside_its_template_s_is_refused() {
         "{line}"
     );
 }
+
+/// What a finding of a template's rule says, read back from the record: a rule whose one text of `from` names nothing is told to take the key out, and the rule; and a rule with no member in any unit says so, of the template's units.
+///
+/// Scenario: `shop/*` applies a template, open, whose forbid `lone`, at line 8, is from `ghost` alone, which no unit holds, and whose forbid `tested`, at line 13, is from `tests/test_*.py`, test files that a rule of source files does not judge.
+///
+/// Expected behavior:
+/// - `//shop/*/ghost` matches nothing, of `//shop/*`, at line 8, with the fix that takes its key out, and the rule where the key is its `from`, `to` or `members`;
+/// - `tested` and `lone` have no member, each told once at its line, with no name, in the words of a template's rule.
+#[test]
+fn a_template_s_rule_s_findings_say_what_to_write() {
+    let tree = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/api.py", ""),
+        ("shop/sales/tests/test_api.py", ""),
+        ("shop/billing/__init__.py", ""),
+        ("shop/billing/api.py", ""),
+    ];
+    let room = Room::changed("declared-templates-words", &tree).unwrap();
+    let configuration = "[[units]]\nmatch = \"shop/*\"\ntemplate = \"context\"\n\n[templates.context]\nopen = true\n\n[[templates.context.forbid]]\nid = \"lone\"\nfrom = \"ghost\"\nto = \"api.py\"\n\n[[templates.context.forbid]]\nid = \"tested\"\nfrom = \"tests/test_*.py\"\nto = \"api.py\"\n";
+
+    let printed = room.under(configuration).unwrap();
+
+    let record = recorded(&printed).unwrap();
+    let mut found: Vec<(Option<&str>, u64, &str, &str)> = record
+        .declarations
+        .iter()
+        .map(|found| {
+            (
+                found.name.as_deref(),
+                found.declared.line,
+                found.message.as_str(),
+                found.fix.as_str(),
+            )
+        })
+        .collect();
+    found.sort_unstable();
+    let none = |id: &str| {
+        format!(
+            "The rule `{id}` that a template gives the units of `//shop/*` has no member in any of them: its first set names no file that it judges."
+        )
+    };
+    let judges = "Name files that the rule judges: source files alone, unless it states `tests = true` or a `universe`.";
+    let (lone, tested) = (none("lone"), none("tested"));
+    assert_eq!(
+        found,
+        [
+            (None, 8, lone.as_str(), judges),
+            (None, 13, tested.as_str(), judges),
+            (
+                Some("//shop/*/ghost"),
+                8,
+                "`//shop/*/ghost`, of a rule that a template gives the units of `//shop/*`, names nothing in any of them.",
+                "Name a file or a folder that a unit of the template holds, by its path from the unit, or a unit that a `[[units]]` declares, or take its key out, since it is the key's one text, and the rule too where that key is its `from`, `to` or `members`."
+            ),
+        ]
+    );
+}

@@ -115,7 +115,7 @@ pub struct Resolved {
     /// entries and units.
     pub grants: Vec<Granted>,
     /// Each rule that a template gives, with the ids of the rules that it
-    /// gives units whose rules are judged, in the order of their places.
+    /// gives units, judged or not, in the order of their places.
     pub given: Vec<Instances>,
 }
 
@@ -168,10 +168,8 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
         let raised = (&mut found, &mut grants);
         let mut rules = structural(units, unit, named, (&places, &sorted), raised);
         let instances = instances(declarations, units, unit);
-        if !tangled {
-            for (instances, made) in &instances {
-                record(&mut resolved.given, instances, made);
-            }
+        for (instances, made) in &instances {
+            record(&mut resolved.given, instances, made);
         }
         rules.extend(instances.into_iter().map(|(_, made)| made));
         for rule in rules {
@@ -227,9 +225,9 @@ fn settled(mut resolved: Resolved) -> Resolved {
         let key = |refused: &Refused| (refused.declaration.rule.id.clone(), refused.unit.clone());
         key(one).cmp(&key(other))
     });
-    resolved
-        .given
-        .sort_by(|one, other| (&one.place, &one.id).cmp(&(&other.place, &other.id)));
+    resolved.given.sort_by(|one, other| {
+        (&one.place, &one.template, &one.id).cmp(&(&other.place, &other.template, &other.id))
+    });
     resolved.grants.sort_by(|one, other| {
         let key = |grant: &Granted| (grant.place.line, grant.entry.clone(), grant.unit.clone());
         key(one).cmp(&key(other))
@@ -388,7 +386,13 @@ fn levelled(
     let rules = ordered(&units.levels, &on_levels)
         .into_iter()
         .filter(|(_, id)| *id == unit.name)
-        .map(|(form, id)| declared(format!("{id}/levels"), form, point.clone(), words))
+        .map(|(form, id)| Declaration {
+            mode: units
+                .inherited
+                .as_ref()
+                .map_or(units.mode, |held| held.mode),
+            ..declared(format!("{id}/levels"), form, point.clone(), words)
+        })
         .collect();
     let on_a_level = on_levels
         .iter()

@@ -102,6 +102,9 @@ pub struct Inherited {
     pub publishes: usize,
     /// How many of the first entries with a `to` are the template's.
     pub publishes_to: usize,
+    /// What the rule of the match's levels does with its new breaches: by
+    /// the table's own `mode` and `possible`.
+    pub mode: Mode,
 }
 
 /// Returns the texts that `value` holds: its one text, or the texts of its

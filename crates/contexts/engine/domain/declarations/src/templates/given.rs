@@ -326,6 +326,8 @@ fn judges(faults: &mut Faults, at: At<'_>, homes: &[String]) -> Option<Judges> {
 /// whose units' rules are judged (14.6 of `docs/spec/rules.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Instances {
+    /// The template's name.
+    pub template: String,
     /// The code of a finding about the template: the matches of the
     /// `[[units]]` that apply it.
     pub code: String,
@@ -333,7 +335,8 @@ pub struct Instances {
     pub id: String,
     /// Where the rule is declared.
     pub place: Place,
-    /// The ids of its instances, in the order of their units.
+    /// The ids of its instances, judged or not, in the order of their
+    /// units.
     pub rules: Vec<String>,
 }
 
@@ -353,6 +356,7 @@ pub(crate) fn instances(
     let given = template.into_iter().flat_map(|template| &template.given);
     let made = given.filter_map(|given| {
         let instances = Instances {
+            template: inherited.name.clone(),
             code: inherited.code.clone(),
             id: given.id.clone(),
             place: given.place.clone(),
@@ -363,11 +367,12 @@ pub(crate) fn instances(
     made.collect()
 }
 
-/// Adds `made`, an instance of the rule `instances`, to `given`.
+/// Adds `made`, an instance of the rule `instances`, to `given`, a rule
+/// being known by its template and its id.
 pub(crate) fn record(given: &mut Vec<Instances>, instances: &Instances, made: &Declaration) {
     let held = given
         .iter_mut()
-        .find(|held| held.place == instances.place && held.id == instances.id);
+        .find(|held| held.template == instances.template && held.id == instances.id);
     match held {
         Some(held) => held.rules.push(made.rule.id.clone()),
         None => given.push(Instances {

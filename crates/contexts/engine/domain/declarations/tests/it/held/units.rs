@@ -15,8 +15,9 @@ const SEEDS: std::ops::Range<u64> = 0..2000;
 
 /// A template applied, as both readings say it: its name, its line, its
 /// code, its homes, and whether it states the layers and `exhaustive`, and
-/// how many texts of `reads`, `publishes` and entries with a `to`.
-type Applied = (String, u32, String, Vec<String>, [usize; 5]);
+/// how many texts of `reads`, `publishes` and entries with a `to`; and the
+/// mode of the match's levels.
+type Applied = (String, u32, String, Vec<String>, [usize; 5], String);
 
 /// Levels, each its members and whether they may load each other.
 type Levels = Vec<(Vec<String>, bool)>;
@@ -126,6 +127,7 @@ fn said(units: &Units) -> Said {
                     held.publishes,
                     held.publishes_to,
                 ],
+                format!("{:?}", held.mode),
             )
         }),
     }
@@ -195,6 +197,7 @@ fn drawn_said(units: &drawn::Units) -> Said {
                     held.publishes,
                     held.publishes_to,
                 ],
+                format!("{:?}", held.mode),
             )
         }),
     }
