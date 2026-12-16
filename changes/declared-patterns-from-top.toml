@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "changed"
-breaks = false
-surfaces = ["ordy check", "record.v1"]
-text = "A finding of the declarations that a path of a declared rule matches nothing now names it in its canonical form, from the top with `//`, as `//shop/nothing`, where it named `shop/nothing`, in its `message` and in the record's `name`, as every answer echoes a pattern. The `code` of a finding of the declarations is the id of the rule that it is about, or, where no rule is, a path from the top with `//`, which no rule's id can be: of a `[[units]]`, the table's `match`; of a template, the matches of the tables that apply it; and of a file beneath the top, or of an exception or an accept, its file's folder; and the record's reader holds it so."
