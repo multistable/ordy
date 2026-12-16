@@ -18,6 +18,7 @@ mod way;
 
 use imported::After;
 pub(super) use imported::Outcomes;
+pub(super) use memo::Learnt;
 use memo::Memo;
 pub(super) use way::Way;
 use way::{Every, merged};

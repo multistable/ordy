@@ -13,12 +13,25 @@ use super::relink::fuller;
 use crate::written::{Written, in_projects, written};
 
 /// Runs each piece on the thread that asks, the last piece first, and
-/// counts the pieces that it ran.
+/// counts the pieces that it ran and the most that it was given at once.
 struct Backwards {
     /// How many pieces it says that it runs at once.
     width: usize,
     /// How many pieces it ran.
     ran: AtomicUsize,
+    /// The most pieces that it was given at once.
+    most: AtomicUsize,
+}
+
+impl Backwards {
+    /// Returns a spread of `width`, nothing run yet.
+    const fn of(width: usize) -> Self {
+        Self {
+            width,
+            ran: AtomicUsize::new(0),
+            most: AtomicUsize::new(0),
+        }
+    }
 }
 
 impl Spread for Backwards {
@@ -28,6 +41,7 @@ impl Spread for Backwards {
 
     fn each<T: Sync, U: Send>(&self, items: &[T], one: &(dyn Fn(&T) -> U + Sync)) -> Vec<U> {
         self.ran.fetch_add(items.len(), Ordering::Relaxed);
+        self.most.fetch_max(items.len(), Ordering::Relaxed);
         let mut given: Vec<U> = items.iter().rev().map(one).collect();
         given.reverse();
         given
@@ -132,10 +146,7 @@ fn linking_in_pieces_gives_the_content_that_linking_in_turn_gives() {
         });
 
         for width in [2, 3, 7] {
-            let spread = Backwards {
-                width,
-                ran: AtomicUsize::new(0),
-            };
+            let spread = Backwards::of(width);
             let pieces = linked(&drawn, &files, &|codebase| {
                 link_spread(codebase, &ignored, &spread).ok()
             });
@@ -151,4 +162,34 @@ fn linking_in_pieces_gives_the_content_that_linking_in_turn_gives() {
         unworked_calls >= 500,
         "{unworked_calls} calls not worked out"
     );
+}
+
+/// Linking reads at most eight pieces at once, however wide the spread.
+///
+/// Scenario: 40 codebases drawn from the seeds 0 to 39, each with conftests, test modules, strings, declarations and calls, are linked in pieces on spreads that say that they run 4 and 18 at once, each of which notes the most pieces that it was given at once.
+///
+/// Expected behavior:
+/// - the spread of 4 is given 4 pieces at once at most, and some codebase gives it 4;
+/// - the spread of 18 is given 8 at most, and some codebase gives it 8.
+#[test]
+fn linking_reads_at_most_eight_pieces_at_once() {
+    let (four, eighteen) = (Backwards::of(4), Backwards::of(18));
+    for seed in 0..40 {
+        let mut rng = Rng::with_seed(seed);
+        let drawn = if seed % 2 == 0 {
+            written(&mut rng)
+        } else {
+            in_projects(&mut rng)
+        };
+        let files = fuller(&drawn, &mut rng);
+        for spread in [&four, &eighteen] {
+            let _ = linked(&drawn, &files, &|codebase| {
+                link_spread(codebase, &ignored, spread).ok()
+            });
+        }
+    }
+
+    let most = [&four, &eighteen].map(|spread| spread.most.load(Ordering::Relaxed));
+
+    assert_eq!(most, [4, 8]);
 }

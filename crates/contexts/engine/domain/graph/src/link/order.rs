@@ -9,8 +9,10 @@ use crate::roots::{Found, Rooted};
 
 #[cfg(test)]
 pub(super) mod counted;
+mod folded;
 mod standing;
 
+pub(super) use folded::{Learnt, Renumbered};
 pub(super) use standing::admits;
 
 /// One place in which a part is looked up: a root or a package's folder,
