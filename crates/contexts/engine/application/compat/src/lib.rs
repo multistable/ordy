@@ -6,11 +6,13 @@
 //! contract's options from it, or from a `pyproject.toml`'s table; `fields/` and `contract.rs` make each
 //! contract as import-linter does; `table/` finds grimp's modules in the
 //! graph's files and makes the graph of them that contracts are judged on;
-//! `modules.rs` names that graph's files by their modules; `ignores.rs` reads ignored imports into a cut;
+//! `modules.rs` names that graph's files by their modules, each name split once into the tree of
+//! its parts of `modules/names.rs`, on which module expressions are matched; `ignores.rs` reads ignored imports into a cut;
 //! `translate/` reads each contract into rules, and finds an exhaustive
 //! contract's undeclared modules; `nominate.rs` ports grimp's
 //! nomination of the imports that break cycles; `check.rs` judges them all,
-//! `chains.rs` lists each pair's chains, and `report.rs` holds the answer.
+//! `chains.rs` lists each pair's chains, and `report.rs` holds the answer;
+//! the pieces that depend on none of each other run on `graph`'s `Spread`.
 
 mod chains;
 mod check;

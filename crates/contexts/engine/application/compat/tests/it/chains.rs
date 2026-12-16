@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The chains of a pair, which share no import: the shortest route from the importing module to the imported one with no step in either, and of the shortest the first; then the same without that route's imports; until none is left; listed in the order of their modules (4.2, 4.3 and 5.1 of `docs/spec/compat.md`).
 
-use graph::{Graph, Head};
+use graph::{Graph, Head, InTurn};
 use ordy_compat::{Given, Report, check_modules, options};
 
 use super::cases::{Listed, built};
@@ -32,7 +32,7 @@ fn checked(
         "[importlinter]\nroot_package = shop\ninclude_external_packages = True\n{contracts}"
     );
     let read = options(&Given::Ini(text)).unwrap().unwrap();
-    check_modules(&graph, &read).unwrap()
+    check_modules(&graph, &read, &InTurn).unwrap()
 }
 
 /// Returns each pair of each contract of `report`, in order, by its contract's id, its importer and its imported, with its chains, each written as its modules joined by ` -> `.

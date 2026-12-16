@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An exhaustive `layers` contract refused as import-linter 2.15 refuses it: its fields first, then the want of a container (3.2 of `docs/spec/compat.md`); and of several containers that the graph does not hold, the first by name (4.3 there).
 
-use graph::{Graph, Head};
+use graph::{Graph, Head, InTurn};
 use ordy_compat::{Given, Verdict, check_modules, options};
 
 use super::cases::{Listed, built};
@@ -23,7 +23,7 @@ fn verdict(ini: &str) -> Verdict {
     let snapshot = built(&modules);
     let graph: Graph<'_, Head> = Graph::of(&snapshot);
     let read = options(&Given::Ini(ini.to_owned())).unwrap().unwrap();
-    let mut report = check_modules(&graph, &read).unwrap();
+    let mut report = check_modules(&graph, &read, &InTurn).unwrap();
     report.contracts.remove(0).verdict
 }
 

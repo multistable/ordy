@@ -1,5 +1,5 @@
 The compatible reading: import-linter 2.15's contracts, read from the file that it reads, translated into native rules and judged on the graph, and answered in import-linter's terms (`docs/spec/compat.md`).
-A crate of the engine's `application`, which `run` alone depends on (`crates/map.toml`). It reads a contract file's text or a `pyproject.toml`'s table, makes each contract as import-linter 2.15 makes it, reads it into the rules of `rules` with a cut for its ignored imports, judges them all on one graph, that of grimp's modules, which it builds from the graph's files and edges, and names each breach by the pair of modules that it stands under. It reads no file and spells no line: `run` hands it the file's text and spells its report.
+A crate of the engine's `application`, which `run` alone depends on (`crates/map.toml`). It reads a contract file's text or a `pyproject.toml`'s table, makes each contract as import-linter 2.15 makes it, reads it into the rules of `rules` with a cut for its ignored imports, judges them all on one graph, that of grimp's modules, which it builds from the graph's files and edges, and names each breach by the pair of modules that it stands under. It reads no file, makes no thread and spells no line: `run` hands it the file's text and what runs its pieces, and spells its report.
 
 ## Rules
 
@@ -8,6 +8,8 @@ A crate of the engine's `application`, which `run` alone depends on (`crates/map
 - **The INI form is read as Python's `configparser` reads it, and its cases are Python 3.15's answers,** so that a file reads here as it reads for import-linter. Held by `src/ini/tests.rs`.
 - **A contract is read into native rules and judged; no contract is judged by code of its own,** so that the compatible reading and the native one cannot differ in what a rule means. A contract that cannot be read so is `NotJudged` with its reason, and never kept. Held by `tests/it/upstream.rs`, for each custom contract.
 - **An ignored import is a cut that the contract's own rules are judged without, never an edge taken out of the graph,** so that no other contract sees it. Held by `tests/it/upstream.rs` and `tests/it/corpus.rs`.
+- **Each module name is split once for a check, into a tree of its parts, on which every contract's module expressions and ignored imports are matched,** so that reading the contracts costs the modules once and not once for each contract. Held by `src/modules/tests.rs`, against the plain reading of 3.6 of the page.
+- **Each contract is read into rules, and its pairs and nominated imports found, apart from every other, on the `Spread` that `run` hands, and what each gives is kept at its place,** so that no answer depends on which piece runs first or where. Held by `a_report_is_the_same_whichever_order_its_pieces_run_in` of `tests/it/corpus.rs`.
 - **The nomination of `acyclic_siblings` is grimp's, and an exhaustive contract's undeclared modules are import-linter's, each ported inside this crate alone,** so that no native rule takes their grain. Held by `tests/it/upstream.rs` and `tests/it/corpus.rs`.
 
 ## Language
@@ -23,7 +25,7 @@ Owns:
 - **module table**: grimp 3.20's modules, found in the graph's files on the path of its roots, `Table`, in `src/table/`; the graph of grimp's imports is built on it.
 - **ignored import**: an import expression of a contract, read into a cut of its rules.
 
-Reads from below: rule, forbid, subject, grain, universe, avoiding, cut, breach, identity, proof, chain, as [`rules`](../../domain/rules/AGENTS.md) defines them; graph, view, file, external package, edge, point and follows, as [`graph`](../../domain/graph/AGENTS.md) does; a tool's table, `Tool`, from `ports`.
+Reads from below: rule, forbid, subject, grain, universe, avoiding, cut, breach, identity, proof, chain, as [`rules`](../../domain/rules/AGENTS.md) defines them; graph, view, file, external package, edge, point, follows and spread (`Spread`, `InTurn`), as [`graph`](../../domain/graph/AGENTS.md) does; a tool's table, `Tool`, from `ports`.
 
 Reads from the specification: module, module expression, import expression, layer, container, root package, as [`docs/spec/compat.md`](../../../../../docs/spec/compat.md) uses import-linter's words.
 

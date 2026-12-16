@@ -11,33 +11,7 @@ use super::super::strings;
 use super::super::walk::Lookups;
 use super::{Files, Linking, missing};
 use crate::build::Builder;
-
-/// Runs pieces of work that need nothing of one another: what the caller
-/// gives it to run on, a pool of threads or none.
-pub trait Spread {
-    /// Returns how many pieces it runs at once: one where it runs them in
-    /// turn.
-    fn width(&self) -> usize;
-
-    /// Returns what `one` gives of each piece, from 0 to `pieces`, in the
-    /// order of the pieces: each piece given to `one` once, in any order
-    /// and on any thread, and what it gives kept at its place.
-    fn spread<R: Send>(&self, pieces: usize, one: &(dyn Fn(usize) -> R + Sync)) -> Vec<R>;
-}
-
-/// Runs each piece in turn, on the thread that asks.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct InTurn;
-
-impl Spread for InTurn {
-    fn width(&self) -> usize {
-        1
-    }
-
-    fn spread<R: Send>(&self, pieces: usize, one: &(dyn Fn(usize) -> R + Sync)) -> Vec<R> {
-        (0..pieces).map(one).collect()
-    }
-}
+use crate::spread::Spread;
 
 /// How many pieces a spread of each width reads the files in: four for
 /// each that it runs at once, in four waves, each as many pieces as it runs
@@ -145,8 +119,7 @@ pub(super) fn edges<'index, 'given>(
     };
     let (mut pending, mut at_import) = (Vec::new(), Vec::new());
     for wave in runs.chunks(spread.width().max(1)) {
-        let run = |piece: usize| one(wave.get(piece).cloned().unwrap_or_default());
-        for (given, waiting, loading, asks) in spread.spread(wave.len(), &run) {
+        for (given, waiting, loading, asks) in spread.each(wave, &|run| one(run.clone())) {
             builder.absorb(given);
             pending.extend(waiting);
             at_import.extend(loading);
@@ -194,8 +167,7 @@ pub(super) fn strings<'index, 'given>(
         (given, own.asks)
     };
     for wave in runs.chunks(spread.width().max(1)) {
-        let run = |piece: usize| one(wave.get(piece).cloned().unwrap_or_default());
-        for (given, asks) in spread.spread(wave.len(), &run) {
+        for (given, asks) in spread.each(wave, &|run| one(run.clone())) {
             builder.absorb(given);
             linking.asks.extend(asks);
         }

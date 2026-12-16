@@ -26,9 +26,9 @@ impl Spread for Backwards {
         self.width
     }
 
-    fn spread<R: Send>(&self, pieces: usize, one: &(dyn Fn(usize) -> R + Sync)) -> Vec<R> {
-        self.ran.fetch_add(pieces, Ordering::Relaxed);
-        let mut given: Vec<R> = (0..pieces).rev().map(one).collect();
+    fn each<T: Sync, U: Send>(&self, items: &[T], one: &(dyn Fn(&T) -> U + Sync)) -> Vec<U> {
+        self.ran.fetch_add(items.len(), Ordering::Relaxed);
+        let mut given: Vec<U> = items.iter().rev().map(one).collect();
         given.reverse();
         given
     }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A codebase as written, read into a builder: each file with its kind and its module name, what each dotted name gives, the names that several files bear, and each import, read on every order of the roots that counts for its file, as its edges, an edge into an external package or a missing import (2.21 to 2.27, 2.36 and 2.53 to 2.59 of `docs/spec/graph.md`); `read/files.rs` what it reads of each file once, `read/imports.rs` what each import of a file gives, `read/spread.rs` the files read in pieces, `read/missing.rs` the missing imports once every file is read, and `read/relink.rs` some files linked alone.
+//! A codebase as written, read into a builder: each file with its kind and its module name, what each dotted name gives, the names that several files bear, and each import, read on every order of the roots that counts for its file, as its edges, an edge into an external package or a missing import (2.21 to 2.27, 2.36 and 2.53 to 2.59 of `docs/spec/graph.md`); `read/files.rs` what it reads of each file once, `read/imports.rs` what each import of a file gives, `read/pieces.rs` the files read in pieces, `read/missing.rs` the missing imports once every file is read, and `read/relink.rs` some files linked alone.
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,17 +19,17 @@ use super::table::{Asker, given as given_names};
 use super::walk::{Lookups, Outcomes};
 use crate::build::{AskedBy, Builder};
 use crate::kind::TEST_NAMES;
+use crate::spread::{InTurn, Spread};
 use crate::stdlib::{NAMES, READ};
 
 mod files;
 mod imports;
 mod missing;
+mod pieces;
 mod relink;
-mod spread;
 
 pub(super) use files::Files;
 pub use relink::{Entering, Missed, Relinked, Relinking, Row, Rows, extends_its_path};
-pub use spread::{InTurn, Spread};
 
 /// The number of what linking gives: raised with every change to what
 /// [`link`], [`roots`](crate::roots), [`kind`](crate::kind) and a freeze
@@ -211,8 +211,8 @@ pub fn link_spread(
     let mut linking = Linking::of(codebase, lookups, &basedirs, &files);
     linking.names(&mut builder, &|_| true, Within::Every);
     linking.bear(&mut builder);
-    spread::edges((&mut linking, &files), &mut builder, ignored, spread);
-    spread::strings((&mut linking, &files), &mut builder, spread);
+    pieces::edges((&mut linking, &files), &mut builder, ignored, spread);
+    pieces::strings((&mut linking, &files), &mut builder, spread);
     for (file, name, by) in &linking.asks {
         if let Some(path) = linking.path(*file) {
             builder.asked(path, name, *by);

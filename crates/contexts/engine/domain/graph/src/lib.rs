@@ -168,6 +168,7 @@ mod roots;
 mod row;
 mod select;
 mod snapshot;
+mod spread;
 mod stdlib;
 mod view;
 
@@ -187,11 +188,11 @@ pub use graph::{
 pub use id::{Base, ExternalId, FileId, Head, MechanismId, Role, UnitId};
 pub use kind::{Kind, kind, test_module};
 pub use link::{
-    Asks, BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Entering, IMPORT_STATEMENT, InTurn,
-    LINKER, LINKER_READS, LazyMode, MECHANISMS, Missed, Moves, NameLayer, PARENT_PACKAGE, PROGRAM,
-    PathChange, Relinked, Relinking, Row, Rows, STRING, Spread, TOP, Twice, Within, Written,
-    basedirs, extends_its_path, head_overlay, link, link_ignoring, link_spread, may_move, moves,
-    names_moved, read_alike,
+    Asks, BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Entering, IMPORT_STATEMENT, LINKER,
+    LINKER_READS, LazyMode, MECHANISMS, Missed, Moves, NameLayer, PARENT_PACKAGE, PROGRAM,
+    PathChange, Relinked, Relinking, Row, Rows, STRING, TOP, Twice, Within, Written, basedirs,
+    extends_its_path, head_overlay, link, link_ignoring, link_spread, may_move, moves, names_moved,
+    read_alike,
 };
 pub use overlay::{Gives, Overlay, OverlayError};
 pub use roots::{
@@ -201,5 +202,6 @@ pub use select::{
     Atoms, Binding, Place, Position, Reason, Refusal, Selector, Set, Sign, Signs, Unbound,
 };
 pub use snapshot::{Fault, OpenError, Section, Snapshot, VERSION, Version};
+pub use spread::{InTurn, Spread};
 pub use stdlib::standard_library;
 pub use view::{Closure, Components, Condensed, Cut, Followed, Point, View};

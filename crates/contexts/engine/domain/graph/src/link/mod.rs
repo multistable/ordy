@@ -17,8 +17,8 @@
 //! a way; `fold.rs` what an import gives over the orders that count;
 //! `read.rs` the whole codebase read into a [`Builder`](crate::Builder),
 //! each edge with its statement's line, `read/files.rs` what it reads of
-//! each file once, and `read/spread.rs` its files read in pieces on a
-//! [`Spread`] that the caller gives; `read/relink.rs` some of
+//! each file once, and `read/pieces.rs` its files read in pieces on a
+//! [`Spread`](crate::Spread) that the caller gives; `read/relink.rs` some of
 //! its files linked alone, from the facts of the files that their lookups
 //! read; `strings/` what a file's strings
 //! and declarations load besides what its statements load (2.69 to 2.76);
@@ -58,7 +58,7 @@ pub use changed::{
 pub use codebase::{Codebase, LazyMode, TOP, Twice, Written, read_alike};
 pub use pytest::{BASEDIR, CONFTEST};
 pub use read::{
-    Entering, IMPORT_STATEMENT, InTurn, LINKER, LINKER_READS, MECHANISMS, Missed, PARENT_PACKAGE,
-    Relinked, Relinking, Row, Rows, Spread, extends_its_path, link, link_ignoring, link_spread,
+    Entering, IMPORT_STATEMENT, LINKER, LINKER_READS, MECHANISMS, Missed, PARENT_PACKAGE, Relinked,
+    Relinking, Row, Rows, extends_its_path, link, link_ignoring, link_spread,
 };
 pub use strings::{DECLARED, DISCOVERY, PROGRAM, STRING};
