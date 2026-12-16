@@ -173,7 +173,13 @@ fn rule_schema(modes: &[&str], verdicts: &[&str]) -> Value {
                 },
                 "required": ["total", "installed", "caught", "in_a_module", "no_module_name", "installers"]
             },
-            "refused": text()
+            "refused": text(),
+            "accepted": split(),
+            "masked": {
+                "description": "How many imports that the rule's exceptions mask on the head are breaches of it or steps of one, each once.",
+                "type": "integer",
+                "minimum": 0
+            }
         },
         "required": ["id", "mode", "verdict"]
     })
@@ -242,7 +248,13 @@ fn finding_schema(modes: &[&str], states: &[&str]) -> Value {
             "why": text(),
             "fix": text(),
             "fingerprint": { "type": "array", "items": text() },
-            "ignored_path": { "$ref": "#/$defs/IgnoredPath" }
+            "ignored_path": { "$ref": "#/$defs/IgnoredPath" },
+            "accept": {
+                "description": "The accept that takes on an accepted breach: where it stands, why, and who owes it.",
+                "type": "object",
+                "properties": { "file": text(), "line": line(), "why": text(), "owner": text() },
+                "required": ["file", "line", "why", "owner"]
+            }
         },
         "required": ["code", "mode", "verdict", "state", "message", "span", "chain", "fingerprint"]
     })

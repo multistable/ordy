@@ -43,12 +43,12 @@ Owns:
 - **building**: the engine that builds the graph asked from the outside, `Building`.
 - **written head**: a revision's head written from its one merge base where its **layer of names**, its names asked sealed (`Layer`), answers the change; else **linked whole**. `heads_had` counts `written`, `taken`, `linked whole`, `not one base`, `change unread` or a `Whole`.
 - **outside**: what the engine reads through, `Outside`.
-- **threads**: how many threads read a codebase's files at once, `Threads`: the machine's, or fewer as its host asks.
+- **threads**: how many threads read a codebase's files, link them or check them at once, `Threads`: the machine's or fewer.
 - **engine in memory**: the engine that answers what a test gave it, `InMemory`, none of `ports`' in-memory forms.
 - **spelling**: an answer in the engine's own words written in the published language.
 - **build**: the reading of a tree into what its codebase says, by `listed` and `read_listed`: the codebase as read, `AsRead`, and `Said`.
 
-Reads from below: the report, from `compat`; refusal, reason and the published results, from `formats`; distance, from `spelling`; tree, working tree, entry, parser, reader of projects' files, reading and beside, from `ports`; parse status and cap, from `facts`; linking, kind, root, project, roots found, statement counts, unresolved call, view, component, selector, sign, witness and reached, from `graph`.
+Reads from below: the report, from `compat`; refusal, reason and the published results, from `formats`; distance, from `spelling`; tree, working tree, entry, parser, reader of projects' files, reading and beside, from `ports`; parse status and cap, from `facts`; linking, spread, kind, root, project, roots found, statement counts, unresolved call, view, component, selector, sign, witness and reached, from `graph`.
 
 Reads from the specification: profile, cycle, size, not admitted, cap, capped and of the standard library, each as `docs/spec/profile.md` defines it; file, kind, nested tree, environment, left out, a path through a link, cut at the bound, invalid, passed over, dropped, judged and missing import, as `docs/spec/graph.md` does.
 

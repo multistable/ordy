@@ -11,7 +11,7 @@ use ports::{
 
 use super::asked::Asked;
 use super::contracts::contracts;
-use super::frozen::frozen;
+use super::frozen::{again, frozen};
 use super::heads::Heads;
 use super::port::Engine;
 use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Said, Threads};
@@ -160,6 +160,39 @@ pub(super) fn opened(builder: Builder) -> Result<Snapshot, BuildError> {
     builder.freeze()
 }
 
+/// Returns the graph `taken`, taken from where the last run of the tree's place kept it, with what the codebase listed as `listed` says beside its facts, as `taken` keeps it, and what linking found, its roots found anew under the roots `given`.
+///
+/// # Errors
+///
+/// [`Unanswered::Unbuilt`], when the codebase has no roots for a fault of the engine's own, as [`frozen`] says.
+fn taken_as_built(
+    folder: &str,
+    listed: &build::Listed<'_>,
+    taken: build::Taken,
+    given: &[String],
+) -> Result<(Snapshot, Said, Linked), Unanswered> {
+    let said = listed.said(
+        taken.projects,
+        taken.unread,
+        (taken.installers, taken.unresolved),
+        taken.contents,
+    );
+    let files: Vec<&str> = said
+        .bytes_of
+        .iter()
+        .map(|(path, _)| path.as_str())
+        .collect();
+    let found = build::roots_found(&files, &said.projects, given)
+        .map_err(|unfound| unbuilt(folder, &unfound))?;
+    let linked = Linked {
+        found,
+        statements: taken.statements,
+        ignored: taken.ignored,
+        layer: taken.layer,
+    };
+    Ok((taken.snapshot, said, linked))
+}
+
 impl<W, P, J, C, R> Building<W, P, J, C, R>
 where
     W: WorkingTrees,
@@ -291,34 +324,15 @@ where
         let taken = here
             .as_ref()
             .map(|here| build::taken(&outside.caches, here));
-        // A graph not taken leaves what was read for its key, so that no file is read twice.
-        let hashed = match taken {
-            Some(Err(hashed)) => hashed,
-            None => build::Read::new(),
+        // A graph not taken leaves what was read for its key, so that no file is read twice, and the record kept where its key differs.
+        let missed = match taken {
+            Some(Err(missed)) => missed,
+            None => build::Missed::new(),
             Some(Ok(taken)) => {
                 if from_base.is_some() {
                     self.had("taken");
                 }
-                let said = listed.said(
-                    taken.projects,
-                    taken.unread,
-                    (taken.installers, taken.unresolved),
-                    taken.contents,
-                );
-                let files: Vec<&str> = said
-                    .bytes_of
-                    .iter()
-                    .map(|(path, _)| path.as_str())
-                    .collect();
-                let found = build::roots_found(&files, &said.projects, given)
-                    .map_err(|unfound| unbuilt(folder, &unfound))?;
-                let linked = Linked {
-                    found,
-                    statements: taken.statements,
-                    ignored: taken.ignored,
-                    layer: taken.layer,
-                };
-                return Ok((taken.snapshot, said, linked));
+                return taken_as_built(folder, &listed, taken, given);
             }
         };
         let cache = place.as_ref().and_then(|place| self.cache_of(tree, place));
@@ -339,14 +353,24 @@ where
             parser,
             projects,
             readers,
-            (cache.as_ref(), hashed),
+            (cache.as_ref(), missed.read),
         )
         .map_err(refused)?;
+        // The last graph is taken again where linking reads the codebase alike, as the facts that the cache kept for the last content ids say: asked before the cache is written, which drops them.
+        let alike = missed.last.and_then(|last| {
+            let (here, cache) = (here.as_ref()?, cache.as_ref()?);
+            build::alike(*last, here, &read, (cache, parser.extractor()))
+        });
         // What the write did, written, unchanged or not written and why, is the run's record's, which no command writes yet: the answer is the same whatever it did. It is written before linking, so that the cache's bytes are let go before linking's peak.
         let _ = cache.map(Cache::write);
-        let (snapshot, said, linked) = frozen(folder, &read, given, &|path| tree.ignored(path))?;
-        #[cfg(test)]
-        super::heads::saw_linked(snapshot.as_bytes());
+        let (snapshot, said, linked) = if let Some(alike) = alike {
+            again(folder, &read, given, alike)?
+        } else {
+            let linked = frozen(folder, &read, given, &|path| tree.ignored(path), readers)?;
+            #[cfg(test)]
+            super::heads::saw_linked(linked.0.as_bytes());
+            linked
+        };
         if let Some(here) = &here {
             // What the write did changes no answer, as for the cache of the facts.
             let built = (
@@ -446,11 +470,12 @@ where
             .map(|root| root.folder)
             .collect();
         let graph = Graph::<Head>::of(&snapshot);
-        let report =
-            compat::check(&graph, &folders, &options).map_err(|why| Unchecked::Unread {
+        let report = compat::check(&graph, &folders, &options, self.readers()).map_err(|why| {
+            Unchecked::Unread {
                 file: file.clone(),
                 why,
-            })?;
+            }
+        })?;
         Ok(Checked { file, report })
     }
 

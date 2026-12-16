@@ -14,8 +14,10 @@
 //! their second sets, which `columns.rs` reads, each chain found only
 //! where it is asked for;
 //! `units.rs` asks the
-//! unit graph where its cost bound says that it pays; `reading.rs` holds
-//! the two readings, and `whole.rs` judges a rule set with them.
+//! unit graph where its cost bound says that it pays; `steps.rs` finds
+//! which of an exception's imports are breaches or steps of one;
+//! `reading.rs` holds the two readings, and `whole.rs` judges a rule set
+//! with them.
 
 mod alone;
 mod asked;
@@ -27,6 +29,7 @@ mod naming;
 mod plan;
 mod reaching;
 mod reading;
+mod steps;
 mod units;
 mod whole;
 
@@ -40,5 +43,6 @@ pub(crate) use columns::WORD;
 pub(crate) use counted::{Counted, Tally, tallied};
 pub(crate) use cycles::cycle;
 pub(crate) use reading::Reading;
+pub use steps::{Imports, Stepping, steps};
 pub use units::{OnUnits, on_units};
 pub use whole::{judge, judge_all, judge_all_without};

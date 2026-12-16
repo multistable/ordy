@@ -75,6 +75,51 @@ impl fmt::Display for Twice {
 
 impl std::error::Error for Twice {}
 
+/// Returns whether linking reads the same of `one` and `other`, two files'
+/// facts: every part but their headers, which say what read the bytes,
+/// which bytes and how far, and which linking never reads; so that a file
+/// whose facts are read alike to the facts that it was linked from links
+/// as it did.
+#[must_use]
+pub fn read_alike(one: &Facts, other: &Facts) -> bool {
+    // Each part is named, so that a part added to the facts is read here, or said not to be.
+    let Facts {
+        header: _,
+        enclosures,
+        definitions,
+        imports,
+        lazy_modules,
+        all,
+        strings,
+        chains,
+        fixtures,
+        requests,
+        pytest_plugins,
+        pragmas,
+        folded,
+        catching,
+        installs,
+        main_guards,
+        calls,
+    } = one;
+    *enclosures == other.enclosures
+        && *definitions == other.definitions
+        && *imports == other.imports
+        && *lazy_modules == other.lazy_modules
+        && *all == other.all
+        && *strings == other.strings
+        && *chains == other.chains
+        && *fixtures == other.fixtures
+        && *requests == other.requests
+        && *pytest_plugins == other.pytest_plugins
+        && *pragmas == other.pragmas
+        && *folded == other.folded
+        && *catching == other.catching
+        && *installs == other.installs
+        && *main_guards == other.main_guards
+        && *calls == other.calls
+}
+
 /// Returns whether `first` and `second`, two files given for one path,
 /// are of one kind and say the same.
 fn same(first: &Written<'_>, second: &Written<'_>) -> bool {

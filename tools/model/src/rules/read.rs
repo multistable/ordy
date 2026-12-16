@@ -199,7 +199,7 @@ fn proved(
             naming_package((graph, cut), files, package, followed.up_to)
         }
         (Node::Missing(name), Forbids::Naming) => {
-            writing(graph, files, name, (followed.up_to, positive))
+            writing((graph, cut), files, name, (followed.up_to, positive))
         }
         (Node::Missing(_), Forbids::Reaching) => None,
     }
@@ -213,7 +213,7 @@ fn proved(
 /// `docs/spec/graph.md`), which the graph of `positive` holds only where
 /// it is the possible graph.
 fn writing(
-    graph: &Graph,
+    (graph, cut): (&Graph, &Cut),
     files: &Files,
     name: &str,
     (point, positive): (Point, Certainty),
@@ -224,6 +224,7 @@ fn writing(
             graph.writing_names().any(|import| {
                 import.file == **file
                     && import.name == name
+                    && !cut.cuts_missing(file, name)
                     && point.includes(import.loads)
                     && import.certainty <= positive
             })

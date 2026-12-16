@@ -126,6 +126,8 @@ fn rule(id: &str, verdict: Judging, new: usize, undecided: Option<Undecided>) ->
         paid: Split::default(),
         undecided,
         refused: None,
+        accepted: None,
+        masked: None,
     }
 }
 
@@ -155,6 +157,7 @@ fn example() -> Judged {
         fix: Some(cycle.2.to_owned()),
         fingerprint: [vouchers.to_owned(), wallet.to_owned()],
         ignored: None,
+        accepted: None,
     };
     let files = Files {
         source: 3,

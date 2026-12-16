@@ -2,7 +2,7 @@
 //! One way in which the orders of a group take a prefix of a dotted name, and the ways that are alike made one (2.54 of `docs/spec/graph.md`).
 
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::super::lookup::{Path, Stands};
 #[cfg(test)]
@@ -41,7 +41,7 @@ pub(in crate::link) struct Way {
     pub(in crate::link) every: Every,
     /// The files that some of its orders load and others do not, or
     /// load for one prefix more than the others.
-    pub(in crate::link) some: Rc<[usize]>,
+    pub(in crate::link) some: Arc<[usize]>,
     /// The orders of the way: what each assumes.
     pub(in crate::link) group: Group,
 }
@@ -98,7 +98,7 @@ impl Way {
             open: self.open && stands.namespace(),
             passes: self.passes,
             every: every.into(),
-            some: Rc::clone(&self.some),
+            some: Arc::clone(&self.some),
             group,
         }
     }

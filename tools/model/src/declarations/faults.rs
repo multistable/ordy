@@ -76,6 +76,13 @@ pub enum Wrong {
     /// A key of the top that a local file holds, which stands in the root
     /// alone.
     RootAlone,
+    /// An end of an exception or an accept named by a set that follows
+    /// edges, names the member in hand, or, of its first end, names an
+    /// external package or a missing name.
+    Ends,
+    /// An exception that marks itself: it is design by being one, and
+    /// debt is an accept's.
+    Marked,
 }
 
 /// Returns the fault for which a configuration whose faults are `found` is
@@ -93,7 +100,7 @@ const RESERVED: [&str; 4] = ["reads", "publishes", "layers", "levels"];
 /// Returns every fault of `document`, a configuration's top.
 pub(super) fn faults(document: &Table) -> BTreeSet<Fault> {
     let mut tables = vec![(TOP, document)];
-    for name in ["forbid", "acyclic", "units"] {
+    for name in ["forbid", "acyclic", "units", "exceptions", "accept"] {
         tables.extend(document.tables(name).into_iter().map(|rule| (name, rule)));
     }
     let templates = super::templates::declared(document);
@@ -135,6 +142,7 @@ pub(super) fn faults(document: &Table) -> BTreeSet<Fault> {
     let units = document.tables("units").into_iter();
     found.extend(units.flat_map(|units| super::units::faults(units, &super::units::homes(units))));
     found.extend(super::templates::faults(document, &templates));
+    found.extend(super::aside::faults(document, ""));
     found
 }
 
@@ -154,6 +162,15 @@ pub(super) fn of_local(document: &Table, folder: &str) -> BTreeSet<Fault> {
         }
     }
     found.extend(same_ids(&forms));
+    for name in ["exceptions", "accept"] {
+        found.extend(
+            document
+                .tables(name)
+                .into_iter()
+                .flat_map(|table| of_table(name, table)),
+        );
+    }
+    found.extend(super::aside::faults(document, folder));
     found.extend(super::units::keyed(document, &homes));
     found
 }
@@ -214,6 +231,7 @@ fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
 /// adding to `found` the faults of a table that it holds.
 fn wrong_of(entry: &Entry, holds: Holds, found: &mut Vec<Fault>) -> Option<Wrong> {
     match (holds, &entry.value) {
+        (Holds::Marked, _) => Some(Wrong::Marked),
         (Holds::Limit, Value::Whole(..0)) => Some(Wrong::Limit),
         (Holds::Table(name), Value::Table(table)) => {
             found.extend(of_table(name, table));
@@ -340,6 +358,7 @@ fn of_item(item: &Value, holds: Holds) -> Option<Wrong> {
             | Holds::Id
             | Holds::OneOf(_)
             | Holds::Elsewhere
+            | Holds::Marked
             | Holds::Table(_)
             | Holds::Exhaustive
             | Holds::Templates

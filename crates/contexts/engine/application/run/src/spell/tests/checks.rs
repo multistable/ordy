@@ -76,6 +76,7 @@ fn a_hop_and_a_span_are_spelled_with_a_line_where_the_edge_keeps_one() {
                 fix: Some("Move it.".to_owned()),
                 fingerprint: [test.to_owned(), "shop/a.py".to_owned()],
                 ignored: None,
+                accepted: None,
             })),
         );
         let native = crate::native(&engine, &Asked::here(), None, super::AT).unwrap();

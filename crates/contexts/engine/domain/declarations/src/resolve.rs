@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use graph::{Followed, Point, Selector};
 use rules::{Declaration, Forbids, Form, Grain, Rule, Subject, Universe};
 
+use crate::aside::{Homes, homed, placed};
 use crate::closure::closure;
 pub use crate::findings::{Emptied, Found, Of, Says};
 use crate::local::{Local, Within, added, unplaced};
@@ -50,6 +51,7 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
         by_declaration.entry(*at).or_default().insert(&unit.name);
     }
     let mut resolved = Resolved::default();
+    let mut homes = Homes::new();
     let locals = declarations
         .locals
         .iter()
@@ -79,11 +81,14 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
         let raised = (&mut found, &mut grants);
         let mut rules = structural(units, unit, named, (&places, &sorted), raised);
         let (given, within) = given_to(declarations, (units, unit), &mut resolved.given);
+        homed(&mut homes, declarations, (units, unit), (&rules, &given));
         rules.extend(given);
         kept(&mut resolved, (unit, tangled), (rules, within, grants));
     }
-    let homes: BTreeSet<&str> = made.iter().map(|(unit, _)| unit.path.as_str()).collect();
-    unplaced(declarations, &homes, (&mut resolved, &mut found));
+    let folders: BTreeSet<&str> = made.iter().map(|(unit, _)| unit.path.as_str()).collect();
+    unplaced(declarations, &folders, (&mut resolved, &mut found));
+    let units: Vec<&Unit> = made.iter().map(|(unit, _)| unit).collect();
+    placed(declarations, homes, &units, (&mut resolved, &mut found));
     resolved.units = made
         .into_iter()
         .map(|(unit, _)| unit)

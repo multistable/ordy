@@ -12,6 +12,7 @@ use crate::selector::{Own, Selector};
 
 use super::random::Random;
 
+mod asides;
 mod change;
 mod derived;
 mod documents;
@@ -27,6 +28,7 @@ mod spelled;
 mod templated;
 mod universes;
 
+pub use asides::{Beside, beside};
 pub use change::change;
 pub use derived::{between, changed, lacking, larger, learnt, renamed, rewired, shuffled, smaller};
 pub use documents::{document, lined, misdeclared, reordered};

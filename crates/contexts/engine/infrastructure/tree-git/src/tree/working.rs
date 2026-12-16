@@ -75,7 +75,7 @@ use std::path::{Path, PathBuf};
 
 use ports::{Entry, Ignoring, Stamp, Stands, Token, TreeError, TreePath};
 
-use super::disk::{Disk, Found, What};
+use super::disk::{AT_ONCE, Disk, Found, What};
 use super::failure::file;
 use super::place::at_most;
 use super::rules::Excludes;
@@ -89,30 +89,67 @@ pub(crate) const TARGET: usize = 4095;
 
 /// Returns every entry of the working tree, in the order of their paths:
 /// the paths of `index` that stand on disk, and the untracked paths that
-/// `rules` do not ignore.
-pub(super) fn entries(
+/// `rules` do not ignore; with the look ahead of the threads that `ahead`
+/// starts, where the memory of the tree's folders leaves it anything, as
+/// `disk/ahead.rs` says, which changes no entry.
+pub(super) fn entries<'pool>(
     index: &gix::index::State,
     rules: &mut dyn Rules,
     disk: &mut Disk,
     stamps: &mut BTreeMap<TreePath, Option<Stamp>>,
+    ahead: impl FnOnce() -> Option<&'pool rayon::ThreadPool>,
+) -> Result<Vec<Entry>, TreeError> {
+    let pool = disk.look_ahead(ahead);
+    let listed = listing(index, rules, disk, stamps, pool);
+    disk.forget_ahead();
+    listed
+}
+
+/// Returns every entry of the working tree as [`entries`] does, each path
+/// decided in turn, the files of each [`AT_ONCE`] of the index's paths
+/// looked at ahead on `ahead`'s threads, where it is given, before they
+/// are decided.
+fn listing(
+    index: &gix::index::State,
+    rules: &mut dyn Rules,
+    disk: &mut Disk,
+    stamps: &mut BTreeMap<TreePath, Option<Stamp>>,
+    ahead: Option<&rayon::ThreadPool>,
 ) -> Result<Vec<Entry>, TreeError> {
     let mut held: BTreeMap<TreePath, Stands> = BTreeMap::new();
     // The index's paths at which a folder stands now: what is beneath one
     // is the walk's to find.
     let mut replaced = BTreeSet::new();
-    for tracked in index.entries() {
-        // A folder that a sparse index holds in place of its files never
-        // stands on disk, and its path, which ends in `/`, is no path.
-        if tracked.mode.is_sparse() {
-            continue;
-        }
-        let path = TreePath::new(tracked.path(index).to_vec())?;
-        match disk.tracked(&path)? {
+    let mut decide = |path: Result<TreePath, TreeError>, look, disk: &mut Disk| {
+        match disk.tracked(&path?, look)? {
             Some(found) if found.what == What::Folder => {
                 replaced.insert(found.path);
             }
             Some(found) => hold(&mut held, stamps, found)?,
             None => {}
+        }
+        Ok::<(), TreeError>(())
+    };
+    for window in index.entries().chunks(AT_ONCE) {
+        // A folder that a sparse index holds in place of its files never
+        // stands on disk, and its path, which ends in `/`, is no path.
+        let paths = window
+            .iter()
+            .filter(|tracked| !tracked.mode.is_sparse())
+            .map(|tracked| TreePath::new(tracked.path(index).to_vec()));
+        match ahead {
+            Some(pool) => {
+                let paths: Vec<Result<TreePath, TreeError>> = paths.collect();
+                let looks = disk.look_at_files(pool, &paths);
+                for (path, look) in paths.into_iter().zip(looks) {
+                    decide(path, look, disk)?;
+                }
+            }
+            None => {
+                for path in paths {
+                    decide(path, None, disk)?;
+                }
+            }
         }
     }
     for found in disk.untracked(&replaced, rules)? {

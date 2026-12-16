@@ -7,7 +7,7 @@ use model::laws::{Random, paths as drawn_paths, units_document};
 use ordy_declarations::{Level, Units, read, resolve};
 use rules::Mode;
 
-use super::made::{drawn_grant, drawn_units, found, grant, units_with_files};
+use super::made::{aside, drawn_aside, drawn_grant, drawn_units, found, grant, units_with_files};
 use super::templates::{Templated, drawn_template, template, templated};
 use super::{declaration, table, wrong};
 
@@ -272,6 +272,11 @@ pub(super) fn held_equal(
         })
         .collect();
     assert_eq!(locals, by_model.locals, "seed {seed}: {drawn:?}");
+    let mut asides: Vec<_> = made.asides.iter().map(aside).collect();
+    let mut asides_by_model: Vec<_> = by_model.asides.iter().map(drawn_aside).collect();
+    asides.sort();
+    asides_by_model.sort();
+    assert_eq!(asides, asides_by_model, "seed {seed}: {drawn:?}");
     (made, findings)
 }
 
@@ -328,7 +333,9 @@ fn units_are_read_and_made_on_a_head_as_the_model_reads_and_makes_them() {
                 drawn::Says::MatchesNothing(_) => 0,
                 drawn::Says::NotExhaustive(_) => 1,
                 drawn::Says::SameName(_) => 2,
-                drawn::Says::NotAUnit(_) | drawn::Says::Outside(..) => continue,
+                drawn::Says::NotAUnit(_)
+                | drawn::Says::Outside(..)
+                | drawn::Says::OverLimit(..) => continue,
             };
             if let Some(count) = kinds.get_mut(kind) {
                 *count += 1;

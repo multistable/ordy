@@ -31,7 +31,7 @@ impl Implementation for WrongCut {
             Cuts::FilesAlone => {
                 let files = Cut {
                     files: cut.files.clone(),
-                    packages: std::collections::BTreeSet::new(),
+                    ..Cut::default()
                 };
                 Model.judge_without(graph, rule, &files)
             }

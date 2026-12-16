@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A codebase as written, read into a builder: each file with its kind and its module name, what each dotted name gives, the names that several files bear, and each import, read on every order of the roots that counts for its file, as its edges, an edge into an external package or a missing import (2.21 to 2.27, 2.36 and 2.53 to 2.59 of `docs/spec/graph.md`); `read/imports.rs` gives it what each import of a file gives, `read/missing.rs` the missing imports once every file is read, and `read/relink.rs` some files linked alone.
+//! A codebase as written, read into a builder: each file with its kind and its module name, what each dotted name gives, the names that several files bear, and each import, read on every order of the roots that counts for its file, as its edges, an edge into an external package or a missing import (2.21 to 2.27, 2.36 and 2.53 to 2.59 of `docs/spec/graph.md`); `read/files.rs` what it reads of each file once, `read/imports.rs` what each import of a file gives, `read/pieces.rs` the files read in pieces, `read/missing.rs` the missing imports once every file is read, and `read/relink.rs` some files linked alone.
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,25 +7,28 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::changed::Within;
 use super::codebase::{Codebase, Twice, Written, twice};
 use super::fold::{Asks, Folded, folded};
-use super::lazy::LazyModules;
 use super::lookup::{Lookup, Path, Stands};
 use super::makes::Makes;
 use super::names::{KEYWORDS, Named};
-use super::order::{Group, NOTHING};
+use super::order::Group;
 use super::pytest;
-use super::statement::{Asked, Reader, Statement};
+use super::statement::{Asked, Statement};
 use super::strings;
 use super::sure::{Asking, Known, Sure, may_make};
 use super::table::{Asker, given as given_names};
 use super::walk::{Lookups, Outcomes};
 use crate::build::{AskedBy, Builder};
 use crate::kind::TEST_NAMES;
+use crate::spread::{InTurn, Spread};
 use crate::stdlib::{NAMES, READ};
 
+mod files;
 mod imports;
 mod missing;
+mod pieces;
 mod relink;
 
+pub(super) use files::Files;
 pub use relink::{Entering, Missed, Relinked, Relinking, Row, Rows, extends_its_path};
 
 /// The number of what linking gives: raised with every change to what
@@ -175,6 +178,27 @@ pub fn link_ignoring(
     codebase: &Codebase<'_>,
     ignored: &dyn Fn(&str) -> bool,
 ) -> Result<Builder, Twice> {
+    link_spread(codebase, ignored, &InTurn)
+}
+
+/// Returns the content of the graph of `codebase`, as [`link_ignoring`]
+/// gives it, the statements, strings, declarations and calls of its files
+/// read in pieces on `spread`: what must be read whole, each file's module
+/// name, the orders that count for it and what it makes, the names that
+/// dotted names give and those that several files bear, is read once
+/// first, and every piece reads it and nothing that another piece makes;
+/// what each piece gives is given to the builder in the order of the
+/// pieces, which is the order of the files, so that the content is the one
+/// that reading every file in turn gives, whatever the spread.
+///
+/// # Errors
+///
+/// As [`link`] says.
+pub fn link_spread(
+    codebase: &Codebase<'_>,
+    ignored: &dyn Fn(&str) -> bool,
+    spread: &impl Spread,
+) -> Result<Builder, Twice> {
     let (index, orders) = Lookup::of(codebase);
     twice(codebase, |path| index.first(path))?;
     let mut builder = Builder::default();
@@ -182,13 +206,13 @@ pub fn link_ignoring(
         builder.file(file.path, file.kind);
     }
     let basedirs = pytest::Basedirs::of(codebase, &index);
-    let read = vec![true; codebase.files.len()];
-    let lookups = Lookups::new(&index, orders);
-    let mut linking = Linking::of(codebase, lookups, &basedirs, read);
+    let mut lookups = Lookups::new(&index, orders);
+    let files = Files::of(codebase, &mut lookups, vec![true; codebase.files.len()]);
+    let mut linking = Linking::of(codebase, lookups, &basedirs, &files);
     linking.names(&mut builder, &|_| true, Within::Every);
     linking.bear(&mut builder);
-    linking.edges(&mut builder, ignored);
-    strings::give(&mut linking, &mut builder, (&|_| true, &|_, _| true));
+    pieces::edges((&mut linking, &files), &mut builder, ignored, spread);
+    pieces::strings((&mut linking, &files), &mut builder, spread);
     for (file, name, by) in &linking.asks {
         if let Some(path) = linking.path(*file) {
             builder.asked(path, name, *by);
@@ -199,9 +223,8 @@ pub fn link_ignoring(
     Ok(builder)
 }
 
-/// A codebase while it is linked: its lookups, each file's module name
-/// and the orders that count for it, its imports as they are written,
-/// and what each file makes.
+/// A codebase while it is linked: its lookups, what linking reads of each
+/// file once, and what is asked of them as its statements are read.
 pub(super) struct Linking<'index, 'given> {
     /// The codebase.
     pub(super) codebase: &'index Codebase<'given>,
@@ -209,18 +232,20 @@ pub(super) struct Linking<'index, 'given> {
     pub(super) lookups: Lookups<'index, 'given>,
     /// Each file's module name, by the file's place; none for a path
     /// given before, which is read once.
-    pub(super) named: Vec<Option<Named<'given>>>,
+    pub(super) named: &'index [Option<Named<'given>>],
     /// For each file, the orders that count among those that have its
     /// own project first (2.56).
-    own: Vec<Group>,
-    /// For each file, the orders that count with the projects in any
-    /// order, once a statement of it is read so (2.59).
-    any: Vec<Option<Group>>,
+    own: &'index [Group],
+    /// For each file, by its place, the orders that count with the
+    /// projects in any order, once a statement of it is read so (2.59):
+    /// kept for the few files that read one, so that a piece of the
+    /// codebase holds nothing for each file of the rest.
+    any: BTreeMap<usize, Group>,
     /// Each file's imports, as they are written; none for a path given
     /// before.
-    statements: Vec<Vec<Statement<'given>>>,
+    statements: &'index [Vec<Statement<'given>>],
     /// What each file makes at its top level whatever the order (2.24).
-    makes: Vec<Makes<'given>>,
+    makes: &'index [Makes<'given>],
     /// The basedirs that each file's statements are read through (2.79).
     pub(super) basedirs: &'index pytest::Basedirs<'given>,
     /// Which file loads which, as asked so far (2.24).
@@ -228,7 +253,7 @@ pub(super) struct Linking<'index, 'given> {
     /// Whether each file's facts are read, by the file's place: a file
     /// whose facts are not read has no module name, statement or name
     /// that it makes here.
-    read: Vec<bool>,
+    read: &'index [bool],
     /// The files whose facts were not read and were asked for so far.
     wanted: Cell<BTreeSet<usize>>,
     /// Each dotted name that a file's lookups asked, by the file's place,
@@ -238,60 +263,25 @@ pub(super) struct Linking<'index, 'given> {
 
 impl<'index, 'given> Linking<'index, 'given> {
     /// Returns `codebase`, whose statements are read through `basedirs`,
-    /// with, for each file whose facts `read` says are read, the orders
-    /// that count for it found and its imports read as they are written:
-    /// none for a path given before, which says what its first file says
-    /// and is read once. A file whose facts are not read costs nothing
-    /// more than its place.
+    /// with `files`, what linking reads of each of its files once, and
+    /// `lookups`, nothing asked of them yet.
     pub(super) fn of(
         codebase: &'index Codebase<'given>,
-        mut lookups: Lookups<'index, 'given>,
+        lookups: Lookups<'index, 'given>,
         basedirs: &'index pytest::Basedirs<'given>,
-        read: Vec<bool>,
+        files: &'index Files<'given>,
     ) -> Self {
-        let files = codebase.files.len();
-        let mut named = Vec::with_capacity(files);
-        let mut own = Vec::with_capacity(files);
-        let mut statements: Vec<Vec<Statement<'given>>> = Vec::with_capacity(files);
-        for (place, file) in codebase.files.iter().enumerate() {
-            if !read.get(place).copied().unwrap_or(false) {
-                named.push(None);
-                own.push(NOTHING);
-                statements.push(Vec::new());
-                continue;
-            }
-            let name = Named::of(file.path, place, &mut lookups);
-            let module = name.as_ref().map(Named::module);
-            let first = lookups.index().stands_first(place);
-            own.push(lookups.counted(first, place, module.as_deref()));
-            let lazy = LazyModules::of(file.facts);
-            let reader = Reader {
-                facts: file.facts,
-                named: name.as_ref(),
-                lazy: &lazy,
-                mode: codebase.lazy,
-            };
-            let read = |import| Statement::read(import, &reader);
-            let once = lookups.index().first(file.path) == Some(place);
-            let imports = file.facts.imports.iter().filter(|_| once);
-            statements.push(imports.map(read).collect());
-            named.push(name);
-        }
-        let made = codebase.files.iter().zip(&statements).zip(&read);
-        let makes = made
-            .map(|((file, own), read)| read.then(|| Makes::of(file.facts, own)).unwrap_or_default())
-            .collect();
         Self {
             codebase,
             lookups,
-            named,
-            own,
-            any: vec![None; files],
-            statements,
-            makes,
+            named: &files.named,
+            own: &files.own,
+            any: BTreeMap::new(),
+            statements: &files.statements,
+            makes: &files.makes,
             basedirs,
             sure: Sure::default(),
-            read,
+            read: &files.read,
             wanted: Cell::default(),
             asks: Vec::new(),
         }
@@ -308,7 +298,7 @@ impl<'index, 'given> Linking<'index, 'given> {
         asking: &dyn Fn(usize) -> bool,
         within: Within<'_>,
     ) {
-        let files = self.codebase.files.iter().zip(&self.named).enumerate();
+        let files = self.codebase.files.iter().zip(self.named).enumerate();
         for (_, (file, named)) in files.filter(|(place, _)| asking(*place)) {
             if let Some(module) = named.as_ref().map(Named::module)
                 && within.holds(&module)
@@ -384,14 +374,12 @@ impl<'index, 'given> Linking<'index, 'given> {
         if let Some(read) = lookups.imported_own_first((first, own), basedir, name, from) {
             return read;
         }
-        let any = self.any.get(file).copied().flatten().unwrap_or_else(|| {
+        let any = self.any.get(&file).copied().unwrap_or_else(|| {
             let named = self.named.get(file).and_then(Option::as_ref);
             let module = named.map(Named::module);
             self.lookups.counted(None, file, module.as_deref())
         });
-        if let Some(kept) = self.any.get_mut(file) {
-            *kept = Some(any);
-        }
+        self.any.insert(file, any);
         self.lookups.imported((None, any), basedir, name, from)
     }
 
@@ -422,9 +410,9 @@ impl<'index, 'given> Linking<'index, 'given> {
     /// ways on the orders that count (2.57, 2.58).
     pub(super) fn gives(&mut self, outcomes: &Outcomes, asked: &Asked<'_>) -> Folded {
         let known = Known {
-            statements: &self.statements,
-            makes: &self.makes,
-            read: &self.read,
+            statements: self.statements,
+            makes: self.makes,
+            read: self.read,
             wanted: &self.wanted,
         };
         let may_make = |file: usize, name: &str| may_make(known, file, name);
@@ -466,7 +454,7 @@ impl<'index, 'given> Linking<'index, 'given> {
     fn bear(&mut self, builder: &mut Builder) {
         let mut bearers: BTreeMap<String, BTreeMap<&str, usize>> = BTreeMap::new();
         let files = self.codebase.files.iter().enumerate();
-        for ((place, file), named) in files.zip(&self.named) {
+        for ((place, file), named) in files.zip(self.named) {
             if let Some(named) = named {
                 let files = bearers.entry(named.module()).or_default();
                 files.entry(file.path).or_insert(place);

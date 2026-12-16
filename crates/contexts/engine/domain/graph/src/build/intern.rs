@@ -68,6 +68,11 @@ impl Interner {
         Some(number)
     }
 
+    /// Returns the number of `text`, where it is kept.
+    pub(super) fn get(&self, text: &str) -> Option<u32> {
+        self.numbers.get(text).copied()
+    }
+
     /// Returns how many texts are kept.
     pub(super) const fn len(&self) -> usize {
         self.texts.len()

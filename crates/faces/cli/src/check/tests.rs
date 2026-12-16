@@ -57,6 +57,8 @@ fn rule(verdict: Option<Judging>, new: (usize, usize), owed: (usize, usize)) -> 
         paid: Split::default(),
         undecided: None,
         refused: verdict.is_none().then(|| "It cannot be judged.".to_owned()),
+        accepted: None,
+        masked: None,
     }
 }
 

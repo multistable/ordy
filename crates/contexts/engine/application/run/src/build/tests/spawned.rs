@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The readers that the files are read on: asked of the system once, as many as the run reads with, each with the stack that the parser states, and read on by every step and every build of an engine; one where the system refuses one of them, and none, and no file read, where it refuses that too; and no file read on the thread that asks.
+//! The readers that the files are read on: asked of the system once, as many as the run reads with, each with the stack that the parser states, and read on by every step and every build of an engine; one where the system refuses one of them, and none, and no file read, where it refuses that too; and no file read on the thread that asks. The pieces of linking and of the compatible reading run on the same readers, as many at once as they are, in their order.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
 
 use facts::{Extractor, Facts};
+use graph::Spread;
 use ports::{MemoryCaches, MemoryFolders, MemoryParser, MemoryProjects, Parser, TreePath};
 
 use super::threads::{Refusing, plain, threads};
@@ -331,4 +332,83 @@ fn where_the_system_gives_no_thread_of_the_parser_s_stack_the_question_is_unread
         "{why}"
     );
     assert_eq!(readings(&on).0, 0);
+}
+
+/// The pieces of a check run on the readers, each once, and give what each gave in their order; one piece runs on the thread that asks and makes no pool.
+///
+/// Scenario: readers of 4 threads, made through a seam that counts the threads asked of the system and gives each, run 300 pieces, each giving its number twice over with the thread that ran it; then readers of 4 that no step has made yet run one piece, and none.
+///
+/// Expected behavior:
+/// - the 300 pieces give 0, 2, 4 and on to 598, in their order;
+/// - they run on 4 threads at most, none the thread that asked, and 4 threads are asked of the system;
+/// - the one piece gives its own and runs on the thread that asked, and no piece makes the readers' pool.
+#[test]
+fn the_pieces_of_a_check_run_on_the_readers_in_their_order() {
+    let parser = MemoryParser::new(blank());
+    let counted = Mutex::new(0_usize);
+    let readers = Readers::granted(threads(4), parser.stack(), &|_, _| {
+        *counted.lock().unwrap() += 1;
+        true
+    });
+    let pieces: Vec<usize> = (0..300).collect();
+    let later = Readers::new(threads(4), parser.stack());
+
+    let ran = Spread::each(&readers, &pieces, &|piece| {
+        (piece * 2, std::thread::current().id())
+    });
+    let alone = Spread::each(&later, &[7_usize], &|piece| {
+        (*piece, std::thread::current().id())
+    });
+    let none = Spread::each(&later, &[] as &[usize], &|piece| *piece);
+
+    let given: Vec<usize> = ran.iter().map(|(given, _)| *given).collect();
+    assert_eq!(given, (0..300).map(|piece| piece * 2).collect::<Vec<_>>());
+    let on: HashSet<ThreadId> = ran.iter().map(|(_, thread)| *thread).collect();
+    assert!(on.len() <= 4);
+    assert!(!on.contains(&std::thread::current().id()));
+    assert_eq!(counted.into_inner().unwrap(), 4);
+    assert_eq!(alone, [(7, std::thread::current().id())]);
+    assert_eq!(none, Vec::<usize>::new());
+    assert!(!later.asked());
+}
+
+/// Where the system gives no reader, the pieces of a check run in turn on the thread that asks, and give what they would on the readers.
+///
+/// Scenario: readers of 4 threads, made through a seam that refuses every thread, run 5 pieces, each giving its number twice over with the thread that ran it.
+///
+/// Expected behavior:
+/// - the pieces give 0, 2, 4, 6 and 8, in their order, each on the thread that asked.
+#[test]
+fn where_the_system_gives_no_reader_the_pieces_of_a_check_run_in_turn() {
+    let parser = MemoryParser::new(blank());
+    let none = Readers::granted(threads(4), parser.stack(), &|_, _| false);
+    let pieces: Vec<usize> = (0..5).collect();
+
+    let ran = Spread::each(&none, &pieces, &|piece| {
+        (piece * 2, std::thread::current().id())
+    });
+
+    let here = std::thread::current().id();
+    assert_eq!(
+        ran,
+        (0..5).map(|piece| (piece * 2, here)).collect::<Vec<_>>()
+    );
+}
+
+/// The readers say that they run as many pieces at once as they have threads, whether or not the system gave them, so that linking cuts the codebase into as many.
+///
+/// Scenario: readers of one thread, readers of four made by a system that gives every thread, and readers of four made by one that refuses every thread.
+///
+/// Expected behavior:
+/// - they say that they run one, four and four pieces at once.
+#[test]
+fn the_readers_run_as_many_pieces_at_once_as_they_have_threads() {
+    let parser = MemoryParser::new(blank());
+    let one = Readers::new(Threads::ONE, parser.stack());
+    let given = Readers::granted(threads(4), parser.stack(), &|_, _| true);
+    let refused = Readers::granted(threads(4), parser.stack(), &|_, _| false);
+
+    let widths = [&one, &given, &refused].map(Spread::width);
+
+    assert_eq!(widths, [1, 4, 4]);
 }

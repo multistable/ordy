@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Contracts checked on one graph: each read into rules, every rule judged at once with its contract's cut, each breach named by the pair of modules that it stands under in import-linter's terms, and each pair's chains, which share no import (5.1 and 5.2 of `docs/spec/compat.md`).
+//! Contracts checked on one graph: each read into rules, every rule judged at once with its contract's cut, each breach named by the pair of modules that it stands under in import-linter's terms, and each pair's chains, which share no import (5.1 and 5.2 of `docs/spec/compat.md`); the contracts read, and their pairs found, each apart from the others on a [`Spread`].
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Certainty, Cut, FileId, Graph, Head, Hop, Node, Role, Set, Signs, View, Witness};
-use rules::{Breach, Forbidden, Forbids, Form, Member, Proof, judge_all_without};
+use graph::{
+    Certainty, Cut, FileId, Graph, Head, Hop, Node, Role, Set, Signs, Spread, View, Witness,
+};
+use rules::{Breach, Forbidden, Forbids, Form, Judgment, Member, Proof, judge_all_without};
 
 use crate::chains::apart;
 use crate::contract::{Contract, made};
@@ -17,7 +19,8 @@ use crate::translate::{Paired, Session, Side, Translated, translated, within};
 
 /// Returns the contracts of `options` checked on the graph of grimp 3.20's
 /// modules, read from `graph`, whose roots are the folders `folders`, in
-/// the order that stands for Python's path.
+/// the order that stands for Python's path, the pieces that depend on none
+/// of each other run on `spread`.
 ///
 /// # Errors
 ///
@@ -28,6 +31,7 @@ pub fn check<R: Role>(
     graph: &Graph<'_, R>,
     folders: &[String],
     options: &Options,
+    spread: &impl Spread,
 ) -> Result<Report, String> {
     let roots = options.roots();
     let table = Table::of(graph, folders, &roots)?;
@@ -37,17 +41,22 @@ pub fn check<R: Role>(
         external: options.says("include_external_packages"),
     };
     let snapshot = built(graph, &reader)?;
-    check_modules(&Graph::<Head>::of(&snapshot), options)
+    check_modules(&Graph::<Head>::of(&snapshot), options, spread)
 }
 
 /// Returns the contracts of `options` checked on `graph`, whose files are
-/// grimp's modules already, as a graph recorded from grimp holds them.
+/// grimp's modules already, as a graph recorded from grimp holds them, the
+/// pieces that depend on none of each other run on `spread`.
 ///
 /// # Errors
 ///
 /// Why no contract is checked, as import-linter stops: no root package
 /// named, or one that the graph does not hold.
-pub fn check_modules<R: Role>(graph: &Graph<'_, R>, options: &Options) -> Result<Report, String> {
+pub fn check_modules<R: Role>(
+    graph: &Graph<'_, R>,
+    options: &Options,
+    spread: &impl Spread,
+) -> Result<Report, String> {
     let roots = options.roots();
     let modules = Modules::of(graph, &roots);
     let external = options.says("include_external_packages");
@@ -59,7 +68,7 @@ pub fn check_modules<R: Role>(graph: &Graph<'_, R>, options: &Options) -> Result
         .iter()
         .map(|declared| made(declared, &custom))
         .collect();
-    Ok(checked(&modules, &session, &contracts))
+    Ok(checked(&modules, &session, &contracts, spread))
 }
 
 /// Returns the modules on `side` that `node` is of.
@@ -233,17 +242,19 @@ fn pairs_of<R: Role>(
     }
 }
 
-/// Returns the pairs that each contract of `read` is broken by, every rule
-/// judged at once with its contract's cut, each pair's chains searched on
-/// `view`, and the contracts of which a rule is unbound.
-fn judged<R: Role>(
-    modules: &Modules<'_, '_, R>,
-    view: &View<'_, R>,
-    read: &[Translated<R>],
-) -> (Vec<Found>, BTreeSet<usize>) {
+/// What each rule of a contract is judged: its judgment, or none where
+/// the rule is unbound.
+type Judged<R> = Vec<Option<Judgment<R>>>;
+
+/// A contract, with what it is read into and how its rules are judged.
+type Of<'c, R> = (&'c Contract, (&'c Translated<R>, &'c Judged<R>));
+
+/// Returns the judgments of the rules of each contract of `read`, in the
+/// order of its rules, every rule judged at once with its contract's cut.
+fn judged<R: Role>(modules: &Modules<'_, '_, R>, read: &[Translated<R>]) -> Vec<Judged<R>> {
     let mut rules = Vec::new();
     let mut cuts: Vec<Cut<R>> = Vec::new();
-    let mut owner: Vec<(usize, &Paired, &Cut<R>)> = Vec::new();
+    let mut owner: Vec<usize> = Vec::new();
     for (at, translated) in read.iter().enumerate() {
         if let Translated::Rules {
             rules: paired, cut, ..
@@ -252,25 +263,46 @@ fn judged<R: Role>(
             for one in paired {
                 rules.push(one.rule.clone());
                 cuts.push(cut.clone());
-                owner.push((at, one, cut));
+                owner.push(at);
             }
         }
     }
-    let judged = judge_all_without(modules.graph(), &rules, &cuts);
-    let mut found: Vec<Found> = vec![BTreeMap::new(); read.len()];
-    let mut unbound: BTreeSet<usize> = BTreeSet::new();
-    for ((at, one, cut), judgment) in owner.into_iter().zip(judged) {
-        match (judgment, found.get_mut(at)) {
-            (Ok(judgment), Some(pairs)) => {
-                pairs_of(modules, (one, &judgment.breaches), (view, cut), pairs);
-            }
-            (Ok(_), None) => {}
-            (Err(_), _) => {
-                unbound.insert(at);
+    let mut judged: Vec<Judged<R>> = read.iter().map(|_| Vec::new()).collect();
+    for (at, judgment) in owner
+        .into_iter()
+        .zip(judge_all_without(modules.graph(), &rules, &cuts))
+    {
+        if let Some(of_contract) = judged.get_mut(at) {
+            of_contract.push(judgment.ok());
+        }
+    }
+    judged
+}
+
+/// Returns the pairs that the rules of `translated` are broken by, as
+/// `judged` judges them in their order, each pair's chains searched on
+/// `view`, and whether one of them is unbound.
+fn found<R: Role>(
+    modules: &Modules<'_, '_, R>,
+    view: &View<'_, R>,
+    (translated, judged): (&Translated<R>, &Judged<R>),
+) -> (Found, bool) {
+    let mut pairs: Found = BTreeMap::new();
+    let mut unbound = false;
+    if let Translated::Rules {
+        rules: paired, cut, ..
+    } = translated
+    {
+        for (one, judgment) in paired.iter().zip(judged) {
+            match judgment {
+                Some(judgment) => {
+                    pairs_of(modules, (one, &judgment.breaches), (view, cut), &mut pairs);
+                }
+                None => unbound = true,
             }
         }
     }
-    (found, unbound)
+    (pairs, unbound)
 }
 
 /// Returns `contract` checked: `translated`, what it is read into, with
@@ -280,7 +312,7 @@ fn judged<R: Role>(
 fn one<R: Role>(
     modules: &Modules<'_, '_, R>,
     (view, whole): (&View<'_, R>, &Imports),
-    (contract, translated): (&Contract, Translated<R>),
+    (contract, translated): (&Contract, &Translated<R>),
     (found, unbound): (Found, bool),
 ) -> Checked {
     let mut checked = Checked {
@@ -295,16 +327,16 @@ fn one<R: Role>(
         warnings: Vec::new(),
     };
     match translated {
-        Translated::NotJudged(why) => checked.verdict = Verdict::NotJudged(why),
+        Translated::NotJudged(why) => checked.verdict = Verdict::NotJudged(why.clone()),
         Translated::Rules {
             ignored,
             warnings,
             undeclared,
             ..
         } => {
-            checked.ignored = ignored;
-            checked.warnings = warnings;
-            checked.undeclared = undeclared;
+            checked.ignored = *ignored;
+            checked.warnings.clone_from(warnings);
+            checked.undeclared.clone_from(undeclared);
             checked.pairs = found
                 .into_iter()
                 .map(|((importer, imported), mut chains)| {
@@ -330,10 +362,10 @@ fn one<R: Role>(
             ignored,
             warnings,
         } => {
-            checked.ignored = ignored;
-            checked.warnings = warnings;
+            checked.ignored = *ignored;
+            checked.warnings.clone_from(warnings);
             let cut_imports =
-                (!cut.is_empty()).then(|| Imports::of(modules, &view.clone().without(&cut)));
+                (!cut.is_empty()).then(|| Imports::of(modules, &view.clone().without(cut)));
             let imports = cut_imports.as_ref().unwrap_or(whole);
             checked.cycles = packages
                 .iter()
@@ -362,18 +394,20 @@ fn twice(contracts: &[Checked]) -> Vec<String> {
 }
 
 /// Returns `contracts` checked on the graph of `modules`, read in
-/// `session`.
+/// `session`: each contract read into rules on `spread`, every rule judged
+/// at once, and each contract's pairs and nominated imports found on
+/// `spread`, each apart from the others.
 #[must_use]
 pub(crate) fn checked<R: Role>(
     modules: &Modules<'_, '_, R>,
     session: &Session,
     contracts: &[Contract],
+    spread: &impl Spread,
 ) -> Report {
     let graph = modules.graph();
-    let read: Vec<Translated<R>> = contracts
-        .iter()
-        .map(|contract| translated(modules, session, contract))
-        .collect();
+    let read: Vec<Translated<R>> = spread.each(contracts, &|contract| {
+        translated(modules, session, contract)
+    });
     let view = graph.view(Certainty::Possible, &session.followed);
     let universe = graph.files().filter(|file| {
         modules
@@ -384,22 +418,13 @@ pub(crate) fn checked<R: Role>(
     let rules_view = view
         .clone()
         .within(&Set::of_files(universe.iter().copied(), []));
-    let (found, unbound) = judged(modules, &rules_view, &read);
+    let judged = judged(modules, &read);
     let whole = Imports::of(modules, &view);
-    let contracts: Vec<Checked> = contracts
-        .iter()
-        .zip(read)
-        .zip(found)
-        .enumerate()
-        .map(|(at, ((contract, translated), found))| {
-            one(
-                modules,
-                (&view, &whole),
-                (contract, translated),
-                (found, unbound.contains(&at)),
-            )
-        })
-        .collect();
+    let each: Vec<Of<'_, R>> = contracts.iter().zip(read.iter().zip(&judged)).collect();
+    let contracts: Vec<Checked> = spread.each(&each, &|(contract, of_contract)| {
+        let found = found(modules, &rules_view, *of_contract);
+        one(modules, (&view, &whole), (contract, of_contract.0), found)
+    });
     let files = universe.len();
     let twice = twice(&contracts);
     Report {

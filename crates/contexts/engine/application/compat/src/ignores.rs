@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use graph::{Cut, FileId, Followed, Node, Role, View};
 
 use crate::contract::Ignored;
-use crate::fields::{Alerting, Expression};
+use crate::fields::Alerting;
 use crate::modules::Modules;
 
 /// A contract's ignored imports, read.
@@ -18,26 +18,6 @@ pub(crate) struct Read<R: Role> {
     /// A warning for each ignored import that matches none, where the
     /// contract asks to be warned.
     pub(crate) warnings: Vec<String>,
-}
-
-/// Returns whether the module `name` matches `expression`.
-fn matched(expression: &Expression, name: &str) -> bool {
-    let pattern: Vec<&str> = expression.parts().collect();
-    let parts: Vec<&str> = name.split('.').collect();
-    named(&pattern, &parts)
-}
-
-/// Returns whether `parts` match `pattern`, as a module expression reads.
-fn named(pattern: &[&str], parts: &[&str]) -> bool {
-    match (pattern.split_first(), parts.split_first()) {
-        (None, None) => true,
-        (Some((&"**", rest)), Some(_)) => {
-            (1..=parts.len()).any(|taken| named(rest, parts.get(taken..).unwrap_or_default()))
-        }
-        (Some((&"*", rest)), Some((_, left))) => named(rest, left),
-        (Some((part, rest)), Some((held, left))) => part == held && named(rest, left),
-        (Some(_), None) | (None, Some(_)) => false,
-    }
 }
 
 /// Returns the cut that `ignored` makes on the modules `modules`, among the
@@ -61,6 +41,9 @@ pub(crate) fn read<R: Role>(
     let mut warnings = Vec::new();
     for import in &ignored.imports {
         let importers: Vec<String> = modules.expand(&import.importer);
+        // What the imported expression names is read once, and each import
+        // of each importer is looked up in it.
+        let imported = modules.matched(&import.imported);
         let mut found = false;
         for importer in importers {
             let Some(from) = modules.file(&importer) else {
@@ -70,7 +53,7 @@ pub(crate) fn read<R: Role>(
                 let Some(to) = modules.name(edge.to) else {
                     continue;
                 };
-                if matched(&import.imported, to) {
+                if imported.names_file(modules, edge.to) {
                     found = true;
                     edges.insert((from, Node::File(edge.to)));
                     imports.insert((importer.clone(), to.to_owned()));
@@ -83,7 +66,7 @@ pub(crate) fn read<R: Role>(
                 let Some(package) = graph.external_name(edge.package) else {
                     continue;
                 };
-                if matched(&import.imported, package) {
+                if imported.names_package(package) {
                     found = true;
                     edges.insert((from, Node::External(edge.package)));
                     imports.insert((importer.clone(), package.to_owned()));

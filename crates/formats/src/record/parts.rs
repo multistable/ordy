@@ -255,6 +255,22 @@ pub(super) fn counts(fields: &Map<String, Value>) -> Result<Option<Counts>, Reco
     }
 }
 
+/// Returns how many of a rule's owed breaches accepts take on, of its record `fields`: none where it carries none.
+pub(super) fn accepted(fields: &Map<String, Value>) -> Result<Option<Split>, RecordError> {
+    if !fields.contains_key("accepted") {
+        return Ok(None);
+    }
+    split(fields, "accepted", "rules.accepted").map(Some)
+}
+
+/// Returns how many imports a rule's exceptions mask, of its record `fields`: none where it carries none.
+pub(super) fn masked(fields: &Map<String, Value>) -> Result<Option<u64>, RecordError> {
+    if !fields.contains_key("masked") {
+        return Ok(None);
+    }
+    whole(fields, "masked", "rules.masked").map(Some)
+}
+
 /// Returns what a rule left undecided, as `part` states it.
 pub(super) fn undecided(part: &Value) -> Result<Undecided, RecordError> {
     let field = "rules.undecided";

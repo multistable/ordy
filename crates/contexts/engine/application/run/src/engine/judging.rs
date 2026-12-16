@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use declarations::{Attached, Declarations, Found, Grants, Resolved, Says, Why, resolve};
+use declarations::{
+    Attached, Declarations, Found, Grants, Placed, Resolved, Says, Taken, Why, resolve,
+};
 use graph::{Alignment, Base, Builder, FileId, Forest, Graph, Head};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
@@ -135,11 +137,14 @@ where
         let mut told = findings(&head, &made, &weighed);
         told.extend(scope.found.iter().map(misdeclared));
         told.extend(beneath);
-        let ruling = (
-            (rules.as_slice(), made_rules.as_slice(), &scope.narrowed),
-            refused.as_slice(),
-            told,
+        let standing = self.standing(folder, &bases, &made.asides);
+        let declared = (
+            &rules[..],
+            &made_rules[..],
+            &scope.narrowed,
+            (&made.asides[..], &standing[..]),
         );
+        let ruling = (declared, refused.as_slice(), told);
         let checked = check::ruled_with(&head, &graphs, ruling, outside);
         Ok(Judged {
             commit: resolved.head,
@@ -157,6 +162,36 @@ where
             profile: build::profiled(&snapshot, &said, &linked, tree.revision()),
             contracts: contracts(tree, projects, folder, None).is_ok(),
         })
+    }
+
+    /// Returns, of each of `asides`, the head's exceptions and accepts,
+    /// whether a tree of `bases`, the base's trees of the folder at
+    /// `folder`, declares it too: a standing one, which the change does
+    /// not add (16.6 of `docs/spec/rules.md`). Where a base's declarations
+    /// do not read, every accept of the head is standing, so that it takes
+    /// on only what the base owes and growth is new: a check that cannot
+    /// read the base loosens nothing (3.11 of `docs/spec/check.md`). The
+    /// bases are read only where the head holds an accept, the one aside
+    /// that standing changes.
+    fn standing<T: Tree, S>(&self, folder: &str, bases: &[(T, S)], asides: &[Placed]) -> Vec<bool> {
+        let accept = |placed: &Placed| matches!(placed.aside.taken, Taken::Accept { .. });
+        if !asides.iter().any(accept) {
+            return vec![false; asides.len()];
+        }
+        let projects = &self.outside().projects;
+        let read = |tree: &T| {
+            let entries = self.entries_of(folder, tree).ok()?;
+            let listed = through(folder, &entries).ok()?;
+            let (_, declarations, _, _) = configured((tree, &listed), projects, folder).ok()?;
+            Some(declarations)
+        };
+        let declared: Option<Vec<Declarations>> =
+            bases.iter().map(|(tree, _)| read(tree)).collect();
+        let Some(declared) = declared else {
+            return asides.iter().map(accept).collect();
+        };
+        let standing = |placed: &Placed| declared.iter().any(|base| base.declares(&placed.aside));
+        asides.iter().map(standing).collect()
     }
 }
 
@@ -243,6 +278,7 @@ fn misdeclared(found: &Found) -> Misdeclared {
             place: Some(place),
             ..
         } => vec![(by.clone(), place.clone())],
+        Says::OverLimit(limited) => vec![(found.code.clone(), limited.place.clone())],
         Says::MatchesNothing(..)
         | Says::NotExhaustive(_)
         | Says::SameName(_)
@@ -276,6 +312,7 @@ fn misdeclared(found: &Found) -> Misdeclared {
             } => Wrong::Overridden((key(grant), echoed.clone()), to.clone(), by.clone()),
             Says::NotAUnit(folder) => Wrong::NotAUnit(folder.clone()),
             Says::Outside(text, unit) => Wrong::Outside(text.clone(), unit.clone()),
+            Says::OverLimit(limited) => Wrong::OverLimit(limited.clone()),
         },
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An import as the orders of a group take the name that it is looked up by: each way of the whole name, or, for `from a.b import c`, each way of `a.b.c` apart for each way of `a.b` (2.21, 2.52, 2.54 and 2.59 of `docs/spec/graph.md`).
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::super::order::Group;
 use super::{Kept, Lookups, Start, Until, Way};
@@ -9,7 +9,7 @@ use super::{Kept, Lookups, Start, Until, Way};
 /// A name read after each way of a prefix, apart for each of them: with
 /// each way of the longer name, the file that the last part of the prefix
 /// is on the way that it comes from, where it is one.
-pub(in crate::link) type After = Rc<[(Option<usize>, Way)]>;
+pub(in crate::link) type After = Arc<[(Option<usize>, Way)]>;
 
 /// An import as the orders of a group take the name that it is looked up
 /// by (2.54): each way of the whole name; or, for `from a.b import c`,
@@ -20,7 +20,7 @@ pub(in crate::link) struct Outcomes {
     pub(in crate::link) first: Option<u32>,
     /// The ways of the whole name, for an import that is no `from a.b
     /// import c`.
-    whole: Rc<[Way]>,
+    whole: Arc<[Way]>,
     /// The ways of `a.b.c`, each with the file of `a.b` on it.
     after: After,
 }
@@ -40,13 +40,12 @@ impl Lookups<'_, '_> {
     /// apart for each way of the prefix: so that `from a.b import c` is
     /// read with the file that each way gives for `a.b` (2.52).
     fn after(&mut self, state: usize, name: &str, whole: &str) -> After {
-        if let Some(known) = self.afters.get(&(state, name.into())) {
-            return Rc::clone(known);
+        let asked = (state, Box::from(name));
+        let below = self.below().and_then(|below| below.afters.get(&asked));
+        if let Some(known) = below.or_else(|| self.memo.afters.get(&asked)) {
+            return Arc::clone(known);
         }
-        let read = self
-            .states
-            .get(state)
-            .map(|state| (state.first, state.parts));
+        let read = self.state(state).map(|state| (state.first, state.parts));
         let (first, parts) = read.unwrap_or_default();
         let mut after = Vec::new();
         for way in self.ways(state).iter() {
@@ -54,7 +53,7 @@ impl Lookups<'_, '_> {
             after.extend(taken.into_iter().map(|taken| (way.file(), taken)));
         }
         let after: After = after.into();
-        self.afters.insert((state, name.into()), Rc::clone(&after));
+        self.memo.afters.insert(asked, Arc::clone(&after));
         after
     }
 
@@ -74,7 +73,7 @@ impl Lookups<'_, '_> {
             return Some(Outcomes {
                 first: start.0,
                 whole: self.ways(state),
-                after: Rc::from([]),
+                after: Arc::from([]),
             });
         };
         let module = name.rsplit_once('.').map_or(name, |(module, _)| module);
@@ -85,7 +84,7 @@ impl Lookups<'_, '_> {
         }
         Some(Outcomes {
             first: start.0,
-            whole: Rc::from([]),
+            whole: Arc::from([]),
             after,
         })
     }
@@ -106,8 +105,8 @@ impl Lookups<'_, '_> {
         let read = self.import(start, name, from, Until::TheEnd);
         read.unwrap_or_else(|| Outcomes {
             first,
-            whole: Rc::from([]),
-            after: Rc::from([]),
+            whole: Arc::from([]),
+            after: Arc::from([]),
         })
     }
 
