@@ -91,6 +91,7 @@ fn the_strategies_draw_configurations_that_read_and_every_fault_of_one_that_does
         Wrong::Unknown,
         Wrong::PossibleUnderReport,
         Wrong::Version,
+        Wrong::Ends,
     ];
     assert_eq!(faults, BTreeSet::from(every));
 }

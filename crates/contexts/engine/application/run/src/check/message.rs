@@ -11,7 +11,7 @@ pub(super) fn message(declaration: &Declaration, identity: &Identity, state: Sta
     let point = declaration.rule.followed.point();
     let now = match state {
         State::New => "now ",
-        State::Owed => "",
+        State::Owed | State::Accepted => "",
     };
     match identity {
         Identity::Acyclic { .. } => match point {

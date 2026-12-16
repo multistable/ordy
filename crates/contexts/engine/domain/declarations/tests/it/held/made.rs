@@ -2,7 +2,7 @@
 //! What units make on a head, as the engine and the reference model each write it, so that the two are compared: a finding in the model's words, a grant, and a unit with its files.
 
 use model::declarations as drawn;
-use ordy_declarations::{Found, Granted, Grants, Says};
+use ordy_declarations::{Found, Granted, Grants, Placed, Says, Taken};
 
 use super::selector;
 
@@ -16,6 +16,12 @@ pub(super) fn says(says: &Says) -> Option<drawn::Says> {
         Says::SameName(unit) => Some(drawn::Says::SameName(unit.clone())),
         Says::NotAUnit(folder) => Some(drawn::Says::NotAUnit(folder.clone())),
         Says::Outside(text, unit) => Some(drawn::Says::Outside(text.clone(), unit.clone())),
+        Says::OverLimit(limited) => Some(drawn::Says::OverLimit(
+            limited.limit,
+            limited.template.clone(),
+            limited.rule.clone(),
+            limited.place.line,
+        )),
         Says::Unused { .. } | Says::Overridden { .. } => None,
     }
 }
@@ -91,4 +97,67 @@ pub(super) fn units_with_files(
 pub(super) fn drawn_units(units: &[drawn::Unit]) -> Vec<Written> {
     let written = |unit: &drawn::Unit| (unit.name.clone(), unit.path.clone(), unit.files.clone());
     units.iter().map(written).collect()
+}
+
+/// An exception or an accept set aside, as both sides write it: its file,
+/// its line, what it sets aside, the rule that it names as written, its two
+/// ends in their canonical forms, why, the id that it names, the rule that
+/// it sets aside and the unit whose own file holds it.
+pub(super) type Aside = (
+    String,
+    u32,
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+);
+
+/// Returns the engine's `placed` as the model writes it, the root's file
+/// `ordy.toml`.
+pub(super) fn aside(placed: &Placed) -> Aside {
+    let taken = match &placed.aside.taken {
+        Taken::Exception => "exception".to_owned(),
+        Taken::Accept { owner } => format!("accept {owner}"),
+    };
+    (
+        placed.aside.place.file.clone(),
+        placed.aside.place.line,
+        taken,
+        placed.aside.rule.clone(),
+        placed.aside.from.to_string(),
+        placed.aside.to.to_string(),
+        placed.aside.why.clone(),
+        placed.named.clone(),
+        placed.rule.clone(),
+        placed.unit.clone(),
+    )
+}
+
+/// Returns the model's `placed` as [`aside`] writes an engine's.
+pub(super) fn drawn_aside(placed: &drawn::SetAside) -> Aside {
+    let taken = match &placed.aside.taken {
+        drawn::Taken::Exception => "exception".to_owned(),
+        drawn::Taken::Accept(owner) => format!("accept {owner}"),
+    };
+    let canonical = |set| selector(set).map_or_else(String::new, |set| set.to_string());
+    (
+        placed
+            .aside
+            .file
+            .clone()
+            .unwrap_or_else(|| "ordy.toml".to_owned()),
+        placed.aside.line,
+        taken,
+        placed.aside.rule.clone(),
+        canonical(&placed.aside.from),
+        canonical(&placed.aside.to),
+        placed.aside.why.clone(),
+        placed.named.clone(),
+        placed.rule.clone(),
+        placed.unit.clone(),
+    )
 }

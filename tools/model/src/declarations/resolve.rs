@@ -42,6 +42,10 @@ pub enum Says {
     /// A local file's text of `publishes`, or `path`, that names no file of
     /// its unit, or none for a rule: and the unit's name (15.4, 15.5).
     Outside(Option<String>, String),
+    /// More exceptions of a unit's rule than its template's limit: the
+    /// limit, the template, what it limits and the line where it declares
+    /// that (16.3).
+    OverLimit(u64, String, String, u32),
 }
 
 /// A finding of the declarations about units: its line, what it is about,
@@ -124,6 +128,9 @@ pub struct Resolved {
     /// whose folder holds it, the ids of its rules and how many grants it
     /// states.
     pub locals: Vec<Placed>,
+    /// Each exception and accept, set aside, in the order of their files
+    /// and lines (section 16).
+    pub asides: Vec<super::aside::SetAside>,
 }
 
 /// A local file as a head places it: its path, the units whose folder
@@ -182,10 +189,7 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
     for (at, units) in declarations.units.iter().enumerate() {
         made.extend(matched(units, at, &head, &mut found));
     }
-    let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
-    for (unit, _) in &made {
-        *counted.entry(unit.name.as_str()).or_default() += 1;
-    }
+    let counted = counted(&made);
     let twice = |name: &str| counted.get(name).is_some_and(|count| *count > 1);
     let every: BTreeSet<&str> = made.iter().map(|(unit, _)| unit.name.as_str()).collect();
     for (at, units) in declarations.units.iter().enumerate() {
@@ -200,6 +204,7 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
         found.extend(of_template(template, declarations, (&made, &head), &every));
     }
     let mut resolved = Resolved::default();
+    let mut homes_of = super::aside::Homes::new();
     for (unit, at) in &made {
         let declared_units = at.and_then(|at| declarations.units.get(at));
         let layered = declared_units.into_iter();
@@ -232,7 +237,9 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
         let mut grants = Vec::new();
         let raised = (&mut found, &mut grants);
         let mut rules = structural(units, unit, (&mine, &every), &head, raised);
-        rules.extend(given(declarations, units, unit));
+        let given = given(declarations, units, unit);
+        super::aside::homed(&mut homes_of, declarations, (units, unit), (&rules, &given));
+        rules.extend(given);
         if named_twice {
             resolved
                 .refused
@@ -244,6 +251,7 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
     }
     let homes: Vec<&str> = made.iter().map(|(unit, _)| unit.path.as_str()).collect();
     unplaced(declarations, &homes, (&mut resolved.locals, &mut found));
+    super::aside::placed(declarations, (homes_of, &made), (&mut resolved, &mut found));
     resolved.units = made
         .iter()
         .filter(|(unit, _)| !twice(&unit.name))
@@ -251,6 +259,15 @@ pub fn resolve(declarations: &Declarations, paths: &[String]) -> Resolved {
         .collect();
     resolved.found = found;
     settled(resolved)
+}
+
+/// Returns how many units of `made` have each name.
+fn counted(made: &[(Unit, Option<usize>)]) -> BTreeMap<&str, usize> {
+    let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
+    for (unit, _) in made {
+        *counted.entry(unit.name.as_str()).or_default() += 1;
+    }
+    counted
 }
 
 /// Adds to `resolved` and `found` what `local`, the local file of `unit`,

@@ -4,6 +4,7 @@
 use graph::Selector;
 use rules::{Declaration, Place};
 
+use crate::aside::Placed;
 use crate::findings::Found;
 use crate::local::Within;
 use crate::templates::Instances;
@@ -122,6 +123,10 @@ pub struct Resolved {
     /// Each local file, in the order of their paths, with the unit whose
     /// folder holds it and what it declares there.
     pub locals: Vec<Attached>,
+    /// Each exception and accept of the root and of the local files,
+    /// placed, in the order of their places (section 16 of
+    /// `docs/spec/rules.md`).
+    pub asides: Vec<Placed>,
 }
 
 /// A local file as a head places it: its path, the units whose folder it

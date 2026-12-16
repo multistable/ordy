@@ -104,6 +104,7 @@ pub(crate) fn whole(
         new: counted(new.iter().map(|(breach, _)| breach.certainty)),
         owed: counted(owed.iter().map(|(breach, _)| breach.certainty)),
         paid: counted(paid.values().copied()),
+        accepted: Split::default(),
     };
     let mut paid: Vec<Identity> = paid.into_keys().collect();
     paid.sort_by(|one, other| one.fingerprint().cmp(&other.fingerprint()));

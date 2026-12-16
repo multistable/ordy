@@ -238,7 +238,9 @@ fn one(faults: &mut Faults, at: At<'_>, file: &str, homes: &[String]) -> Option<
         | Keyed::Publishes
         | Keyed::Template
         | Keyed::Exceptions
-        | Keyed::Local => None,
+        | Keyed::Local
+        | Keyed::Exception
+        | Keyed::Accept => None,
     };
     let followed = followed(faults, at, forbids);
     let judges = judges(faults, at, homes);

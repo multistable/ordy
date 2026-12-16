@@ -25,13 +25,9 @@ pub(super) fn example() -> Record {
         configuration: None,
         local_files: Vec::new(),
         rules: Shown::of(vec![
-            RuleRecord {
-                id: "billing/ledger-stays-pure".to_owned(),
-                mode: Mode::Hold,
-                holds_possible: false,
-                declared: None,
-                verdict: Verdict::Broken,
-                counts: Some(Counts {
+            rule(
+                ("billing/ledger-stays-pure", Mode::Hold, Verdict::Broken),
+                Counts {
                     new: Split {
                         certain: 1,
                         possible: 0,
@@ -41,20 +37,12 @@ pub(super) fn example() -> Record {
                         certain: 1,
                         possible: 0,
                     },
-                }),
-                undecided: None,
-                refused: None,
-            },
-            RuleRecord {
-                id: "billing/no-cycles".to_owned(),
-                mode: Mode::Report,
-                holds_possible: false,
-                declared: None,
-                verdict: Verdict::Kept,
-                counts: Some(Counts::default()),
-                undecided: None,
-                refused: None,
-            },
+                },
+            ),
+            rule(
+                ("billing/no-cycles", Mode::Report, Verdict::Kept),
+                Counts::default(),
+            ),
         ]),
         findings: Shown::of(vec![Finding {
             code: "billing/ledger-stays-pure".to_owned(),
@@ -80,6 +68,7 @@ pub(super) fn example() -> Record {
             fingerprint: vec!["billing/ledger".to_owned(), "billing/client.py".to_owned()],
             cause: Some(vec![0]),
             ignored_path: None,
+            accept: None,
         }]),
         owed: Some(Shown::of(Vec::new())),
         paid: Some(Shown::of(vec![Paid {
@@ -88,6 +77,22 @@ pub(super) fn example() -> Record {
         }])),
         profile: None,
         declarations: Vec::new(),
+    }
+}
+
+/// Returns the rule's record of `id` in `mode` with `verdict`, that no file declares, of `counts`.
+fn rule((id, mode, verdict): (&str, Mode, Verdict), counts: Counts) -> RuleRecord {
+    RuleRecord {
+        id: id.to_owned(),
+        mode,
+        holds_possible: false,
+        declared: None,
+        verdict,
+        counts: Some(counts),
+        undecided: None,
+        refused: None,
+        accepted: None,
+        masked: None,
     }
 }
 

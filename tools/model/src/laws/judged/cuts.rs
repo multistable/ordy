@@ -48,7 +48,7 @@ pub fn a_cut_leaves_out_its_edges_alone(
         &(&rule, &graph, &cut, &judged, &model),
     )?;
     if !walks(&rule) {
-        let without = graph.without(&cut.files, &cut.packages);
+        let without = graph.without(&cut.files, &cut.packages, &cut.missing);
         let on_without = Model.judge(&without, &rule).map_err(|_| refused(&rule))?;
         law(
             model == on_without,
@@ -69,7 +69,7 @@ pub fn a_cut_leaves_out_its_edges_alone(
         "rules 1.36",
         &(&rule, &graph, &cut, &model, &uncut),
     )?;
-    let cuts = !cut.files.is_empty() || !cut.packages.is_empty();
+    let cuts = !cut.files.is_empty() || !cut.packages.is_empty() || !cut.missing.is_empty();
     Ok(if cuts && !uncut.breaches.is_empty() {
         met(true)
     } else {
@@ -78,8 +78,9 @@ pub fn a_cut_leaves_out_its_edges_alone(
 }
 
 /// Returns a cut of `graph`: each pair of a file and a file that it has an
-/// edge to, and each pair of a file and an external package that it has an
-/// edge into, once in three.
+/// edge to, each pair of a file and an external package that it has an
+/// edge into, and each pair of a file and a missing name that it writes,
+/// once in three.
 #[must_use]
 pub fn cut(random: &mut Random, graph: &Graph) -> Cut {
     let files: BTreeSet<(File, File)> = graph
@@ -92,9 +93,14 @@ pub fn cut(random: &mut Random, graph: &Graph) -> Cut {
         .iter()
         .map(|edge| (edge.file.clone(), edge.package.clone()))
         .collect();
+    let missing: BTreeSet<(File, String)> = graph
+        .writing_names()
+        .map(|import| (import.file.clone(), import.name.clone()))
+        .collect();
     Cut {
         files: files.into_iter().filter(|_| random.one_in(3)).collect(),
         packages: packages.into_iter().filter(|_| random.one_in(3)).collect(),
+        missing: missing.into_iter().filter(|_| random.one_in(3)).collect(),
     }
 }
 

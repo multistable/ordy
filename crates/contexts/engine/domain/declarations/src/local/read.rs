@@ -3,6 +3,7 @@
 
 use rules::Place;
 
+use crate::aside::{Aside, asides};
 use crate::document::Table;
 use crate::fault::{Fault, Reason};
 use crate::keys::Keyed;
@@ -29,6 +30,9 @@ pub struct Local {
     /// Its rules, `[[forbid]]` and `[[acyclic]]`, in the order of their
     /// lines, each made for its unit as a template's rule is.
     pub given: Vec<Given>,
+    /// Its exceptions and accepts, in the order of their lines, each set
+    /// read from its folder (section 16 of `docs/spec/rules.md`).
+    pub asides: Vec<Aside>,
 }
 
 impl Local {
@@ -87,6 +91,7 @@ pub fn read_local(document: &Table, file: &str) -> Result<Local, Fault> {
         published(&mut faults, &key, at, &homes)
     });
     let given = given(&mut faults, at, file, &homes);
+    let asides = asides(&mut faults, at, (file, &folder));
     match faults.first() {
         Some(fault) => Err(fault),
         None => Ok(Local {
@@ -96,6 +101,7 @@ pub fn read_local(document: &Table, file: &str) -> Result<Local, Fault> {
             publishes,
             publishes_to,
             given,
+            asides,
         }),
     }
 }
