@@ -206,16 +206,27 @@ fn an_exception_masks_a_moved_file_s_import_on_the_base_by_its_pair() {
     assert_eq!(told(&judged), []);
 }
 
-/// A base whose configuration is refused declares no accept: those of the head are new, and take on all that they name.
+/// A base whose declarations do not read makes every accept of the head standing: it takes on only what the base owes, and growth is new, so that a check that cannot read the base loosens nothing.
 ///
-/// Scenario: as the standing case above, the base's root holding the same tables and a key that this version does not know.
+/// Scenario: as the standing case above, the head's root declaring the forbid and the accept, and the base's root the same with an exception that holds `mark`, which this version refuses.
 ///
 /// Expected behavior:
-/// - no breach new, seven owed and accepted; no finding of the declarations.
+/// - five breaches new, two owed and accepted, as of a standing accept; no finding of the declarations; the check refuses.
 #[test]
-fn a_base_whose_configuration_is_refused_declares_no_accept() {
+fn a_base_whose_configuration_is_refused_makes_every_accept_standing() {
     let mut base = accepted();
-    base.entries.push(text("frobnicate", 20, "yes"));
+    let marked = Table {
+        line: 20,
+        entries: vec![
+            text("rule", 21, RULE),
+            text("from", 21, "shop/domain/a.py"),
+            text("to", 21, "shop/infra/x.py"),
+            text("mark", 21, "debt"),
+            text("why", 21, "It is debt."),
+        ],
+    };
+    base.entries
+        .extend(declaring(vec![("exceptions", marked)]).entries);
 
     let judged = checked_apart(
         (&domain(&BASE), &domain(&HEAD)),
@@ -226,9 +237,10 @@ fn a_base_whose_configuration_is_refused_declares_no_accept() {
     let rule = judgement(&judged);
     assert_eq!(
         (rule.new, rule.owed, rule.accepted),
-        (certain(0), certain(7), Some(certain(7)))
+        (certain(5), certain(2), Some(certain(2)))
     );
     assert_eq!(told(&judged), []);
+    assert!(judged.refuses);
 }
 
 /// An exception whose first end names a file where the change moved it masks on the base its imports into a package and of a missing name too, each paired across the move by the package's name and the missing name.

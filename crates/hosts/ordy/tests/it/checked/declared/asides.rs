@@ -56,7 +56,7 @@ why = \"It names the kernel.\"
 /// - the record is read back, and refuses the change;
 /// - `billing/names-no-sales` is broken, with no breach new, one certain owed and one certain accepted;
 /// - its one owed finding is `accepted`, of `shop/billing/ledger.py` and `shop/sales/order.py`, with the accept at the local file's line 7, its why and its owner;
-/// - one finding of the declarations: `exception_matches_nothing` of `billing/names-no-sales` at the local file's line 14.
+/// - one finding of the declarations: `exception_matches_nothing` of `billing/names-no-sales` at the local file's line 14, saying what an exception masks, of every exception alike.
 #[test]
 fn an_accepted_breach_and_an_exception_of_nothing_are_written_and_read_back() {
     let room = Room::changed("declared-asides", &TREE).unwrap();
@@ -122,6 +122,7 @@ fn an_accepted_breach_and_an_exception_of_nothing_are_written_and_read_back() {
                 found.code.as_str(),
                 found.declared.file.as_str(),
                 found.declared.line,
+                found.message.as_str(),
             )
         })
         .collect();
@@ -131,7 +132,8 @@ fn an_accepted_breach_and_an_exception_of_nothing_are_written_and_read_back() {
             "exception_matches_nothing",
             "billing/names-no-sales",
             "shop/billing/ordy.toml",
-            14
+            14,
+            "The exception masks no import that is a breach of the rule `billing/names-no-sales` on the head, or a step of one, with an end in its unit where a unit's file holds it."
         )]
     );
 }

@@ -167,24 +167,29 @@ where
     /// Returns, of each of `asides`, the head's exceptions and accepts,
     /// whether a tree of `bases`, the base's trees of the folder at
     /// `folder`, declares it too: a standing one, which the change does
-    /// not add; none where a base's declarations do not read (16.6 of
-    /// `docs/spec/rules.md`). The bases are read only where the head holds
-    /// an accept, the one aside that standing changes.
+    /// not add (16.6 of `docs/spec/rules.md`). Where a base's declarations
+    /// do not read, every accept of the head is standing, so that it takes
+    /// on only what the base owes and growth is new: a check that cannot
+    /// read the base loosens nothing (3.11 of `docs/spec/check.md`). The
+    /// bases are read only where the head holds an accept, the one aside
+    /// that standing changes.
     fn standing<T: Tree, S>(&self, folder: &str, bases: &[(T, S)], asides: &[Placed]) -> Vec<bool> {
         let accept = |placed: &Placed| matches!(placed.aside.taken, Taken::Accept { .. });
         if !asides.iter().any(accept) {
             return vec![false; asides.len()];
         }
         let projects = &self.outside().projects;
-        let declared: Vec<Declarations> = bases
-            .iter()
-            .filter_map(|(tree, _)| {
-                let entries = self.entries_of(folder, tree).ok()?;
-                let listed = through(folder, &entries).ok()?;
-                let (_, declarations, _, _) = configured((tree, &listed), projects, folder).ok()?;
-                Some(declarations)
-            })
-            .collect();
+        let read = |tree: &T| {
+            let entries = self.entries_of(folder, tree).ok()?;
+            let listed = through(folder, &entries).ok()?;
+            let (_, declarations, _, _) = configured((tree, &listed), projects, folder).ok()?;
+            Some(declarations)
+        };
+        let declared: Option<Vec<Declarations>> =
+            bases.iter().map(|(tree, _)| read(tree)).collect();
+        let Some(declared) = declared else {
+            return asides.iter().map(accept).collect();
+        };
         let standing = |placed: &Placed| declared.iter().any(|base| base.declares(&placed.aside));
         asides.iter().map(standing).collect()
     }

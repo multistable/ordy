@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Exceptions and accepts judged by a check: an exception masks its rule's imports on each graph and is counted by its mark, an accept takes on breaches that stay owed and never new, each beside its rule and up to a template's limit, and each that sets nothing aside is told at its line (section 16 of `docs/spec/rules.md`).
+//! Exceptions and accepts judged by a check: an exception masks its rule's imports on each graph and is counted, an accept takes on breaches that stay owed and never new, each beside its rule and up to a template's limit, and each that sets nothing aside is told at its line (section 16 of `docs/spec/rules.md`).
 
 use declarations::{Entry, Table, Value};
 use ports::MemoryProjects;

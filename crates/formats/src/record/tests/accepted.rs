@@ -117,3 +117,30 @@ fn accepted_breaches_and_masked_imports_are_written_read_back_and_held_together(
     ];
     assert_eq!(said, ["6.10", "6.10", "6.10", "6.7", "6.5"]);
 }
+
+/// A rule's `masked` is read as one whole number that is not negative: an object of marks, a negative number and a text are refused at its field.
+///
+/// Scenario: the record of `accepted` is read with its rule's `masked` made, one at a time, `{"design": 2, "debt": 1}`, `-1` and `"3"`.
+///
+/// Expected behavior:
+/// - each is refused at the field `rules.masked`.
+#[test]
+fn a_rule_s_masked_that_is_no_whole_number_is_refused_at_its_field() {
+    let value: Value = serde_json::from_str(&accepted().value().to_string()).unwrap();
+    let refused = |masked: Value| {
+        let mut value = value.clone();
+        value["rules"]["rules"][0]["masked"] = masked;
+        match Record::read(&value.to_string()) {
+            Err(RecordError::Field { field, .. }) => field,
+            other => panic!("{other:?}"),
+        }
+    };
+
+    let said = [
+        refused(json!({"design": 2, "debt": 1})),
+        refused(json!(-1)),
+        refused(json!("3")),
+    ];
+
+    assert_eq!(said, ["rules.masked", "rules.masked", "rules.masked"]);
+}
