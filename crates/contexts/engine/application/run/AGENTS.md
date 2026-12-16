@@ -43,7 +43,7 @@ Owns:
 - **building**: the engine that builds the graph asked from the outside, `Building`.
 - **written head**: a revision's head written from its one merge base where its **layer of names**, its names asked sealed (`Layer`), answers the change; else **linked whole**. `heads_had` counts `written`, `taken`, `linked whole`, `not one base`, `change unread` or a `Whole`.
 - **outside**: what the engine reads through, `Outside`.
-- **threads**: how many threads read a codebase's files or run a check's pieces at once, `Threads`: the machine's or fewer.
+- **threads**: how many threads read a codebase's files, link them or check them at once, `Threads`: the machine's or fewer.
 - **engine in memory**: the engine that answers what a test gave it, `InMemory`, none of `ports`' in-memory forms.
 - **spelling**: an answer in the engine's own words written in the published language.
 - **build**: the reading of a tree into what its codebase says, by `listed` and `read_listed`: the codebase as read, `AsRead`, and `Said`.
