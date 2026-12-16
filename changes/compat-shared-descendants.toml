@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy check"]
-text = "`ordy check --compat` refuses a `layers` contract two of whose elements in one container, and an `independence` contract two of whose modules, stand one inside the other, as `pkg.**` beside one of the modules that it names, in grimp's words, `Modules have shared descendants.`, as import-linter 2.15 refuses it, so that the contract is not judged, whatever its imports, and the check exits `1`, where it judged such a contract; and a contract file of many contracts holds far less memory, as a drawn file of 49 contracts on a large tree, whose warm check peaked at about 0.5 GB where it peaked at 1.6 GB."

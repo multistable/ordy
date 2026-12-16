@@ -5,7 +5,7 @@
 # distribution: the package, with the extension module inside it.
 [project]
 name = "ordy-api"
-version = "0.1.0a4"
+version = "0.1.0a5"
 description = "The Python package of ordy."
 requires-python = ">=3.11"
 license = "MIT OR Apache-2.0"
@@ -15,7 +15,7 @@ license = "MIT OR Apache-2.0"
 # by no stage of `verify`, so the last pattern matches nothing there.
 license-files = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE", "THIRD-PARTY-NOTICES*"]
 # The program, at this same version: its distribution is `ordy`.
-dependencies = ["ordy==0.1.0a4"]
+dependencies = ["ordy==0.1.0a5"]
 
 # maturin builds the wheel: the package under `src/`, with the extension
 # module of `crates/hosts/pymodule` inside it as `ordy._native`. The tool
