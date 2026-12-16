@@ -48,6 +48,14 @@ fn assert_reviewed(case: &str, lines: &[String]) -> String {
     assert_edited(case, RECORDED, &written.join("\\n"))
 }
 
+/// Returns the finding of the record line `line`, which is of
+/// `0123456789`, no commit of the pull request.
+fn of_no_commit(line: &str) -> String {
+    format!(
+        "{CHANGES}, and the record line `{line}` of the section `## Review` is of `0123456789`, which is no commit of the pull request, so it is no read. — fix: Name in its `head` the commit of the pull request that the review read, or take the line out, then run `cargo xtask land --check 83` again."
+    )
+}
+
 /// Returns the finding of a held path whose last record line is of the
 /// head `read`.
 fn last_of(read: &str) -> String {
@@ -125,9 +133,10 @@ fn a_first_a_second_and_a_follow_up_of_the_head_land_a_change_to_a_held_path() {
 /// A whole read of either kind, in any order among the others, lands a
 /// change to a held path whose last record line is of the head.
 ///
-/// Scenario: the record lines are, in turn: a `second` of `9f16a8886c`
-/// and then a `first` of the head; a `first` of `9f16a8886c` and a `first`
-/// of the head; two identical `first` lines of the head; one `second` of
+/// Scenario: the record lines are, in turn: a `follow-up` of `9f16a8886c`
+/// and then a `first` of the head; a `second` of `9f16a8886c` and then a
+/// `first` of the head; a `first` of `9f16a8886c` and a `first` of the
+/// head; two identical `first` lines of the head; one `second` of
 /// the head alone; and a `first` of `9f16a8886c`, a `second` of
 /// `ee08f38cc3`, a `first` of `bade2bf132` and a `follow-up` of the head.
 ///
@@ -140,6 +149,7 @@ fn a_first_a_second_and_a_follow_up_of_the_head_land_a_change_to_a_held_path() {
 fn a_whole_read_of_either_kind_in_any_order_lands_a_change_to_a_held_path() {
     let head = line("first", "afe4349ab4");
     let cases = [
+        vec![line("follow-up", "9f16a8886c"), head.clone()],
         vec![line("second", "9f16a8886c"), head.clone()],
         vec![line("first", "9f16a8886c"), head.clone()],
         vec![head.clone(), head],
@@ -190,37 +200,50 @@ fn follow_ups_with_no_first_or_second_hold_a_change_to_a_held_path() {
 }
 
 /// A record line of a head that is no commit of the pull request is no
-/// read, and a finding of its own.
+/// read, and a finding of its own, whatever its kind.
 ///
-/// Scenario: the record lines are a `first` of `0123456789`, which is no
-/// commit of the pull request, and a `follow-up` of the head.
+/// Scenario: the record lines are, in turn: a `first` of `0123456789`,
+/// which is no commit of the pull request, and a `follow-up` of the head;
+/// a `first` of `9f16a8886c`, a `second` of `0123456789` and a `follow-up`
+/// of the head; and a `first` of `9f16a8886c`, a `follow-up` of
+/// `0123456789` and a `follow-up` of the head.
 ///
 /// Expected behavior:
 /// - each text that the scenario changes stands once in the recorded answers;
-/// - it exits with findings;
-/// - standard output holds exactly two findings: the `first`'s, quoted,
-///   which is of no commit of the pull request; then that no `first` or
-///   `second` stands.
+/// - each exits with findings;
+/// - standard output of the first holds exactly two findings: the
+///   `first`'s, quoted, which is of no commit of the pull request; then
+///   that no `first` or `second` stands;
+/// - standard output of the second and of the third holds exactly the one
+///   finding of the line of `0123456789`, quoted.
 #[test]
 fn a_record_line_of_no_commit_of_the_pull_request_is_no_read() {
     let first = line("first", "0123456789");
-    let case = assert_reviewed(
-        &assert_nearer(),
-        &[first.clone(), line("follow-up", "afe4349ab4")],
-    );
+    let second = line("second", "0123456789");
+    let follow_up = line("follow-up", "0123456789");
+    let head = line("follow-up", "afe4349ab4");
+    let read = line("first", "9f16a8886c");
+    let cases = [
+        (
+            vec![first.clone(), head.clone()],
+            vec![of_no_commit(&first), NO_FIRST.to_owned()],
+        ),
+        (
+            vec![read.clone(), second.clone(), head.clone()],
+            vec![of_no_commit(&second)],
+        ),
+        (
+            vec![read, follow_up.clone(), head],
+            vec![of_no_commit(&follow_up)],
+        ),
+    ];
 
-    let run = checked(&case);
+    for (lines, found) in &cases {
+        let run = checked(&assert_reviewed(&assert_nearer(), lines));
 
-    assert_eq!(run.exit, Exit::Findings);
-    assert_eq!(
-        run.out,
-        [
-            format!(
-                "{CHANGES}, and the record line `{first}` of the section `## Review` is of `0123456789`, which is no commit of the pull request, so it is no read. — fix: Name in its `head` the commit of the pull request that the review read, or take the line out, then run `cargo xtask land --check 83` again."
-            ),
-            NO_FIRST.to_owned(),
-        ]
-    );
+        assert_eq!(run.exit, Exit::Findings, "{lines:?}");
+        assert_eq!(&run.out, found, "{lines:?}");
+    }
 }
 
 /// The last record line is the last in the text, whatever its kind and
