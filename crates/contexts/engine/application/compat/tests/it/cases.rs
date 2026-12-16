@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
-use ordy_compat::{Given, InTurn, Verdict, check_modules, options};
+use graph::{Builder, Certainty, Graph, Head, InTurn, Kind, Loads, Snapshot};
+use ordy_compat::{Given, Verdict, check_modules, options};
 
 /// One recorded case.
 #[derive(Default)]

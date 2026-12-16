@@ -39,6 +39,13 @@ impl ContentId {
     pub const fn bytes(&self) -> &[u8; 32] {
         &self.0
     }
+
+    /// Returns the id whose 32 bytes are `digest`, as [`ContentId::bytes`]
+    /// gave them: an id kept as its bytes, read back.
+    #[must_use]
+    pub const fn from_digest(digest: [u8; 32]) -> Self {
+        Self(digest)
+    }
 }
 
 impl fmt::Display for ContentId {

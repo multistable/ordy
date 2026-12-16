@@ -25,7 +25,7 @@ use super::super::order::Orders;
 use super::super::pytest::{Basedirs, Folders};
 use super::super::walk::Lookups;
 use super::super::{pytest, strings};
-use super::{Linking, missing};
+use super::{Files, Linking, missing};
 use crate::build::{Builder, kept_once};
 use crate::edge::{Certainty, Loads, Manner, rows_of};
 use crate::graph::Fails;
@@ -198,10 +198,11 @@ impl<'paths> Relinking<'paths> {
             found: self.found,
             lazy: self.lazy,
         };
-        let lookups = Lookups::new(&self.index, self.orders.clone());
+        let mut lookups = Lookups::new(&self.index, self.orders.clone());
         // Each file's module name and orders are read from its path, which the lookups of the names need of every file.
         let named = vec![true; self.files.len()];
-        let mut linking = Linking::of(&codebase, lookups, &self.basedirs, named);
+        let files = Files::of(&codebase, &mut lookups, named);
+        let mut linking = Linking::of(&codebase, lookups, &self.basedirs, &files);
         let mut builder = Builder::default();
         linking.names(&mut builder, &|_| true, within);
         builder.given_names()
@@ -258,8 +259,9 @@ impl<'paths> Relinking<'paths> {
             lazy: self.lazy,
         };
         let read = given.iter().map(Option::is_some).collect();
-        let lookups = Lookups::new(&self.index, self.orders.clone());
-        let mut linking = Linking::of(&codebase, lookups, &self.basedirs, read);
+        let mut lookups = Lookups::new(&self.index, self.orders.clone());
+        let files = Files::of(&codebase, &mut lookups, read);
+        let mut linking = Linking::of(&codebase, lookups, &self.basedirs, &files);
         let first = |(place, (path, _)): &(usize, &(&str, Kind))| {
             self.index.first(path) == Some(*place) && linked.contains(path)
         };

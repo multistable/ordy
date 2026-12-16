@@ -11,8 +11,8 @@
 //! `translate/` reads each contract into rules, and finds an exhaustive
 //! contract's undeclared modules; `nominate.rs` ports grimp's
 //! nomination of the imports that break cycles; `check.rs` judges them all,
-//! `chains.rs` lists each pair's chains, `spread.rs` runs the pieces that depend on none of each other,
-//! and `report.rs` holds the answer.
+//! `chains.rs` lists each pair's chains, and `report.rs` holds the answer;
+//! the pieces that depend on none of each other run on `graph`'s `Spread`.
 
 mod chains;
 mod check;
@@ -25,7 +25,6 @@ mod modules;
 mod nominate;
 mod options;
 mod report;
-mod spread;
 mod table;
 mod translate;
 
@@ -35,4 +34,3 @@ pub use given::{FILES, Given, options};
 pub use nominate::Nominated;
 pub use options::Options;
 pub use report::{Checked, Pair, Report, Verdict};
-pub use spread::{InTurn, Spread};

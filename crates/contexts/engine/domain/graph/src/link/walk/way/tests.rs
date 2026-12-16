@@ -2,7 +2,7 @@
 //! Ways that are alike made one, held on drawn ways to what the files of the one way are said to be, read file by file (2.54 of `docs/spec/graph.md`).
 
 use std::collections::BTreeSet;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use fastrand::Rng;
 
@@ -25,8 +25,8 @@ fn loading(every: &[usize], some: &[usize]) -> Way {
 }
 
 /// Returns the files that `way` is said to load: those on every order, each as many times as it loads it, and those on some.
-fn files(way: &Way) -> (Rc<[usize]>, Rc<[usize]>) {
-    (way.every.files().into(), Rc::clone(&way.some))
+fn files(way: &Way) -> (Arc<[usize]>, Arc<[usize]>) {
+    (way.every.files().into(), Arc::clone(&way.some))
 }
 
 /// Ways that are alike are one way, which loads a file on every order as many times as the fewest of them, and on some where one of them does, or loads it once more.
@@ -69,7 +69,7 @@ fn ways_that_are_alike_are_one_way_of_the_files_that_each_loads_and_those_that_s
             oftener |= least > 0 && most > least;
             twice |= least > 1;
         }
-        let expected = (Rc::from(every), some.into_iter().collect());
+        let expected = (Arc::from(every), some.into_iter().collect());
         let found: Vec<_> = one.iter().map(files).collect();
         assert_eq!(found, [expected], "seed {seed}");
         census[0] += usize::from(oftener);

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The readers that the files are read on: asked of the system once, as many as the run reads with, each with the stack that the parser states, and read on by every step and every build of an engine; one where the system refuses one of them, and none, and no file read, where it refuses that too; and no file read on the thread that asks. The pieces of the compatible reading run on the same readers, in their order.
+//! The readers that the files are read on: asked of the system once, as many as the run reads with, each with the stack that the parser states, and read on by every step and every build of an engine; one where the system refuses one of them, and none, and no file read, where it refuses that too; and no file read on the thread that asks. The pieces of linking and of the compatible reading run on the same readers, as many at once as they are, in their order.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
 
-use compat::Spread;
 use facts::{Extractor, Facts};
+use graph::Spread;
 use ports::{MemoryCaches, MemoryFolders, MemoryParser, MemoryProjects, Parser, TreePath};
 
 use super::threads::{Refusing, plain, threads};
@@ -393,4 +393,22 @@ fn where_the_system_gives_no_reader_the_pieces_of_a_check_run_in_turn() {
         ran,
         (0..5).map(|piece| (piece * 2, here)).collect::<Vec<_>>()
     );
+}
+
+/// The readers say that they run as many pieces at once as they have threads, whether or not the system gave them, so that linking cuts the codebase into as many.
+///
+/// Scenario: readers of one thread, readers of four made by a system that gives every thread, and readers of four made by one that refuses every thread.
+///
+/// Expected behavior:
+/// - they say that they run one, four and four pieces at once.
+#[test]
+fn the_readers_run_as_many_pieces_at_once_as_they_have_threads() {
+    let parser = MemoryParser::new(blank());
+    let one = Readers::new(Threads::ONE, parser.stack());
+    let given = Readers::granted(threads(4), parser.stack(), &|_, _| true);
+    let refused = Readers::granted(threads(4), parser.stack(), &|_, _| false);
+
+    let widths = [&one, &given, &refused].map(Spread::width);
+
+    assert_eq!(widths, [1, 4, 4]);
 }

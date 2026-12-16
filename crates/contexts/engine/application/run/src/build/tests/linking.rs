@@ -12,7 +12,7 @@ pub(super) fn profile_of(read: &AsRead, given: &[&str]) -> Result<Profile, graph
     let given: Vec<String> = given.iter().map(|root| (*root).to_owned()).collect();
     let files: Vec<&str> = read.files.iter().map(|(path, _)| path.as_str()).collect();
     let found = roots_found(&files, &read.projects, &given)?;
-    let builder = linked(read, &found, &|_| false).unwrap();
+    let builder = linked(read, &found, &|_| false, &graph::InTurn).unwrap();
     let said = read.said(builder.unresolved_calls());
     let statements = builder.statements();
     let snapshot = builder.freeze().unwrap();

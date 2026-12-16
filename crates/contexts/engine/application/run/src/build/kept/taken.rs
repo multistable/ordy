@@ -83,15 +83,34 @@ fn taken_fixed(
     })
 }
 
-/// Returns the graph that `caches` keep at `here`, where the key that the tree gives now is the key that it was kept under, or, for a fixed revision, where its files and the context are those that it was kept under; else each file read for the key, with what it gave, so that a run that links anew reads no file twice: none where no graph was kept or what was kept cannot be read, some where a file's bytes cannot be read, where the key differs or where the snapshot does not open. Where a file was read for its content id, for its stamp was not the one kept or not settled, the graph taken is kept again with the stamps that the tree gives now.
+/// Holds why no graph was taken: each file read for the key, with what it gave, so that a run that links anew reads no file twice; and the record that the last run of a tree that no history holds kept at its place, where its key is not the one that the tree gives now, from which [`alike`](super::alike) may take the graph again once the codebase is read.
+#[derive(Debug)]
+pub(crate) struct Missed<'t> {
+    /// Each file read for the key, with what it gave.
+    pub(crate) read: Read<'t>,
+    /// The record that the last run kept, where its key differs.
+    pub(crate) last: Option<Box<Record>>,
+}
+
+impl Missed<'_> {
+    /// Returns what a run that read no file and kept no record misses.
+    pub(crate) fn new() -> Self {
+        Self {
+            read: Read::new(),
+            last: None,
+        }
+    }
+}
+
+/// Returns the graph that `caches` keep at `here`, where the key that the tree gives now is the key that it was kept under, or, for a fixed revision, where its files and the context are those that it was kept under; else each file read for the key, with what it gave, so that a run that links anew reads no file twice: none where no graph was kept or what was kept cannot be read, some where a file's bytes cannot be read, where the key differs or where the snapshot does not open; and the record kept, where the key differs. Where a file was read for its content id, for its stamp was not the one kept or not settled, the graph taken is kept again with the stamps that the tree gives now.
 ///
 /// # Errors
 ///
-/// Each file read for the key, with what it gave, where no graph is taken.
+/// [`Missed`], where no graph is taken.
 pub(crate) fn taken<'t, T: Tree + Sync>(
     caches: &impl Caches,
     here: &Here<'_, 't, T>,
-) -> Result<Taken, Read<'t>> {
+) -> Result<Taken, Missed<'t>> {
     let Here {
         place,
         files,
@@ -102,20 +121,22 @@ pub(crate) fn taken<'t, T: Tree + Sync>(
         readers,
     } = *here;
     if let Some(files) = files {
-        return taken_fixed(caches, place, files, context).ok_or_else(Read::new);
+        return taken_fixed(caches, place, files, context).ok_or_else(Missed::new);
     }
     let Some(record) = caches.graph(place, context).and_then(Record::decode) else {
-        return Err(Read::new());
+        return Err(Missed::new());
     };
     let needed = listed.needed();
     let now = caches.begun();
     let projects = listed.projects();
     let Found { contents, read } = key::contents(tree, &record, &needed, &projects, now, readers);
     let Some(contents) = contents else {
-        return Err(read);
+        let last = Some(Box::new(record));
+        return Err(Missed { read, last });
     };
     if key::key(context, entries, &contents, &tree.rules_read()) != record.key {
-        return Err(read);
+        let last = Some(Box::new(record));
+        return Err(Missed { read, last });
     }
     let Record {
         key,
@@ -132,7 +153,7 @@ pub(crate) fn taken<'t, T: Tree + Sync>(
         ..
     } = record;
     let Ok(snapshot) = Snapshot::open(snapshot) else {
-        return Err(read);
+        return Err(Missed { read, last: None });
     };
     let contents: BTreeMap<&TreePath, [u8; 32]> = contents.into_iter().collect();
     if !read.is_empty() {

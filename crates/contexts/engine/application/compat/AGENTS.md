@@ -24,9 +24,8 @@ Owns:
 - **not judged**: a contract that the reading cannot judge, with its reason.
 - **module table**: grimp 3.20's modules, found in the graph's files on the path of its roots, `Table`, in `src/table/`; the graph of grimp's imports is built on it.
 - **ignored import**: an import expression of a contract, read into a cut of its rules.
-- **spread**: what runs a check's pieces that depend on none of each other, each once and on whatever thread, what each gives kept at its place, `Spread`; `InTurn` runs them one after another on the thread that asks.
 
-Reads from below: rule, forbid, subject, grain, universe, avoiding, cut, breach, identity, proof, chain, as [`rules`](../../domain/rules/AGENTS.md) defines them; graph, view, file, external package, edge, point and follows, as [`graph`](../../domain/graph/AGENTS.md) does; a tool's table, `Tool`, from `ports`.
+Reads from below: rule, forbid, subject, grain, universe, avoiding, cut, breach, identity, proof, chain, as [`rules`](../../domain/rules/AGENTS.md) defines them; graph, view, file, external package, edge, point, follows and spread (`Spread`, `InTurn`), as [`graph`](../../domain/graph/AGENTS.md) does; a tool's table, `Tool`, from `ports`.
 
 Reads from the specification: module, module expression, import expression, layer, container, root package, as [`docs/spec/compat.md`](../../../../../docs/spec/compat.md) uses import-linter's words.
 

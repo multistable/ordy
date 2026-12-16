@@ -464,7 +464,7 @@ impl Builder {
     }
 
     /// Returns the number of `path`, and notes where no number is left.
-    fn path(&mut self, path: &str) -> Option<u32> {
+    pub(super) fn path(&mut self, path: &str) -> Option<u32> {
         let number = self.paths.number(path);
         if number.is_none() {
             self.full = true;
