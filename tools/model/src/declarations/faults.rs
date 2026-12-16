@@ -80,6 +80,9 @@ pub enum Wrong {
     /// edges, names the member in hand, or, of its first end, names an
     /// external package or a missing name.
     Ends,
+    /// An exception that marks itself: it is design by being one, and
+    /// debt is an accept's.
+    Marked,
 }
 
 /// Returns the fault for which a configuration whose faults are `found` is
@@ -228,6 +231,7 @@ fn of_value(entry: &Entry, holds: Holds) -> Vec<Fault> {
 /// adding to `found` the faults of a table that it holds.
 fn wrong_of(entry: &Entry, holds: Holds, found: &mut Vec<Fault>) -> Option<Wrong> {
     match (holds, &entry.value) {
+        (Holds::Marked, _) => Some(Wrong::Marked),
         (Holds::Limit, Value::Whole(..0)) => Some(Wrong::Limit),
         (Holds::Table(name), Value::Table(table)) => {
             found.extend(of_table(name, table));
@@ -354,6 +358,7 @@ fn of_item(item: &Value, holds: Holds) -> Option<Wrong> {
             | Holds::Id
             | Holds::OneOf(_)
             | Holds::Elsewhere
+            | Holds::Marked
             | Holds::Table(_)
             | Holds::Exhaustive
             | Holds::Templates

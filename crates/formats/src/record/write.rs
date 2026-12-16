@@ -105,8 +105,7 @@ fn rule(rule: &RuleRecord) -> Value {
         fields.insert("accepted".to_owned(), accepted);
     }
     if let Some(masked) = rule.masked {
-        let masked = json!({ "design": masked.design, "debt": masked.debt });
-        fields.insert("masked".to_owned(), masked);
+        fields.insert("masked".to_owned(), json!(masked));
     }
     Value::Object(fields)
 }

@@ -370,22 +370,6 @@ impl<'a> Mutual<'a> {
         }
     }
 
-    /// Returns whether the head holds the breach of `handle`, a handle of
-    /// a judgment of the same rule on the same graphs, whose keys are this
-    /// one's: its members are read with no cut.
-    pub(super) fn finds(&self, handle: Handle) -> bool {
-        let Which::Members(first, second) = handle.breach else {
-            return false;
-        };
-        self.head.any.holds(first, second)
-    }
-
-    /// Returns a handle of each new breach of the head, of the rule at
-    /// `at`.
-    pub(super) fn new_handles(&self, at: usize) -> Vec<Handle> {
-        self.handles(at, State::New).collect()
-    }
-
     /// Returns the first `many` owed breaches, of the rule at `at`, those
     /// that an accept takes on among them, in the order of their keys.
     pub(super) fn owed(&self, at: usize, many: usize) -> Vec<Handle> {
@@ -395,7 +379,7 @@ impl<'a> Mutual<'a> {
             .collect();
         owed.sort_by_key(|handle| match handle.breach {
             Which::Members(first, second) => (first, second),
-            Which::Pair(..) | Which::At(_) | Which::Hidden(_) => (0, 0),
+            Which::Pair(..) | Which::At(_) => (0, 0),
         });
         owed.truncate(many);
         owed

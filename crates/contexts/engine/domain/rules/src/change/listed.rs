@@ -185,28 +185,6 @@ impl<'a> Listed<'a> {
         }
     }
 
-    /// Returns whether the head's breaches hold that of `handle`, a handle
-    /// of `other`, a judgment of the same rule.
-    pub(super) fn finds(&self, other: &Self, handle: Handle) -> bool {
-        let Which::At(place) = handle.breach else {
-            return false;
-        };
-        let Some((breach, _)) = other.head.get(place) else {
-            return false;
-        };
-        self.head
-            .iter()
-            .any(|(held, _)| held.identity == breach.identity)
-    }
-
-    /// Returns a handle of each new breach of the head, of the rule at
-    /// `at`.
-    pub(super) fn new_handles(&self, at: usize) -> Vec<Handle> {
-        self.handles(at, State::New)
-            .map(|(_, handle)| handle)
-            .collect()
-    }
-
     /// Returns `breach`, a breach of the head, built with its proof.
     fn breach(&self, breach: &Counted<Head>) -> Option<Breach<Head>> {
         Some(Breach {
@@ -279,7 +257,7 @@ impl<'a> Listed<'a> {
     pub(super) fn built(&self, handle: Handle) -> Option<Breach<Head>> {
         match handle.breach {
             Which::At(place) => self.breach(&self.head.get(place)?.0),
-            Which::Pair(_, _) | Which::Members(_, _) | Which::Hidden(_) => None,
+            Which::Pair(_, _) | Which::Members(_, _) => None,
         }
     }
 }
@@ -289,7 +267,7 @@ impl<'a> Listed<'a> {
 const fn place(handle: Handle) -> usize {
     match handle.breach {
         Which::At(place) | Which::Members(place, _) => place,
-        Which::Pair(..) | Which::Hidden(_) => 0,
+        Which::Pair(..) => 0,
     }
 }
 

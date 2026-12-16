@@ -9,10 +9,11 @@ use declarations::{Emptied, Of};
 
 use crate::check::{Verdict, Wrong};
 
+mod accepting;
 mod apart;
 mod asides;
+mod debt;
 mod ends;
-mod hidden;
 mod limits;
 mod local;
 mod matching;

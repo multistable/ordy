@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A forbid with a set to avoid, and a rule judged with a cut, each judged on its own view: a forbid that avoids by one walk back from its second set and a search from each member that it hits, and any other rule as a group of one on the view without its cut (1.32 to 1.36 of `docs/spec/rules.md`).
+//! A forbid with a set to avoid, and a rule judged with a cut, each judged on its own view: a forbid that avoids by one walk back from its second set and a search from each member that it hits, a forbid on reaching with a cut by a search from each member on the view without its cut, and any other rule as a group of one on that view (1.32 to 1.36 of `docs/spec/rules.md`).
 
 use std::collections::BTreeSet;
 
@@ -63,7 +63,8 @@ pub(super) fn found<R: Role>(
                 .unwrap_or_else(|| Set::of_files([], []));
             Ok(cycles_avoiding(rule, &view, &ask, &avoided))
         }
-        Form::Forbid { .. } | Form::Acyclic { .. } => {
+        Form::Forbid { .. } => Ok(searched(asked, rule, &view, &ask)),
+        Form::Acyclic { .. } => {
             let one = reaching::found(asked, rules, &view, vec![ask], pays);
             Ok(one
                 .into_iter()
@@ -110,6 +111,40 @@ fn avoiding_found<R: Role>(
         }
         let from = Set::of_files(held.files.iter().copied(), []);
         for chain in searched.chains(&from, to, avoided) {
+            if let Some(reached) = reached(view, to, chain.end()) {
+                found.insert(identity(rule, held, reached), Proof::Chain(chain));
+            }
+        }
+    }
+    found
+}
+
+/// Returns the breaches of `rule`, a forbid on reaching with no set to
+/// avoid, on `view`, its view without its cut: each member of `ask` that
+/// reaches a node of its second set, proved by the chain there, from one
+/// search from the member's files that ends once it reaches every node of
+/// the set. A rule with a cut shares no closure of its view, so a search
+/// from each member, which costs what the member reaches before the set,
+/// stands in for a closure of the whole view (16.8 of `docs/spec/rules.md`).
+fn searched<R: Role>(
+    asked: &Asked<'_, R>,
+    rule: &Rule,
+    view: &View<'_, R>,
+    ask: &Ask<R>,
+) -> Found<R> {
+    let none = Set::of_files([], []);
+    let mut found = Found::new();
+    for (at, held) in ask.members.iter().enumerate() {
+        let to = match &ask.target {
+            Target::Static(set) => asked.get(*set),
+            Target::PerMember(sets) => sets.get(at),
+            Target::Members => None,
+        };
+        let Some(to) = to else {
+            continue;
+        };
+        let from = Set::of_files(held.files.iter().copied(), []);
+        for chain in view.chains(&from, to, &none) {
             if let Some(reached) = reached(view, to, chain.end()) {
                 found.insert(identity(rule, held, reached), Proof::Chain(chain));
             }

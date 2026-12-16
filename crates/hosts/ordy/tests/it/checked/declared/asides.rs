@@ -45,7 +45,6 @@ owner = \"billing\"
 rule = \"names-no-sales\"
 from = \"ledger.py\"
 to = \"../kernel.py\"
-mark = \"debt\"
 why = \"It names the kernel.\"
 ";
 

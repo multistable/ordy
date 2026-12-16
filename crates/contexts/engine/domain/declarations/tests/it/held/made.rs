@@ -120,7 +120,7 @@ pub(super) type Aside = (
 /// `ordy.toml`.
 pub(super) fn aside(placed: &Placed) -> Aside {
     let taken = match &placed.aside.taken {
-        Taken::Exception(mark) => format!("exception {}", mark.word()),
+        Taken::Exception => "exception".to_owned(),
         Taken::Accept { owner } => format!("accept {owner}"),
     };
     (
@@ -140,7 +140,7 @@ pub(super) fn aside(placed: &Placed) -> Aside {
 /// Returns the model's `placed` as [`aside`] writes an engine's.
 pub(super) fn drawn_aside(placed: &drawn::SetAside) -> Aside {
     let taken = match &placed.aside.taken {
-        drawn::Taken::Exception(mark) => format!("exception {mark}"),
+        drawn::Taken::Exception => "exception".to_owned(),
         drawn::Taken::Accept(owner) => format!("accept {owner}"),
     };
     let canonical = |set| selector(set).map_or_else(String::new, |set| set.to_string());

@@ -145,6 +145,14 @@ pub enum Reason {
         /// and missing names.
         to: bool,
     },
+    /// An exception that marks itself: an exception is design by being
+    /// one, and debt is an accept's (16.2 of `docs/spec/rules.md`).
+    Marked {
+        /// The key, after the name of its table.
+        key: String,
+        /// Whether it marks itself as debt.
+        debt: bool,
+    },
 }
 
 /// A fault of a template's text, or of what a `[[units]]` says beside its
@@ -286,6 +294,12 @@ fn ends(formatter: &mut Formatter<'_>, key: &str, more: &str) -> fmt::Result {
     )
 }
 
+/// The words, after its key, of an exception that marks itself as debt.
+const AS_DEBT: &str = "marks an exception as debt, and an exception is design alone: debt is taken on by an accept. Write in its place an `[[accept]]` with `rule`, `from`, `to`, `why` and `owner`, which takes on the breaches whose two ends it names.";
+
+/// The words, after its key, of an exception that marks itself otherwise.
+const AS_DESIGN: &str = "marks an exception, which is design by being one. Take `mark` out.";
+
 /// Writes `text` between the two halves of `words`.
 fn around(formatter: &mut Formatter<'_>, [before, after]: [&str; 2], text: &str) -> fmt::Result {
     write!(formatter, "{before}{text}{after}")
@@ -373,6 +387,9 @@ impl Display for Reason {
                 "`{key}` stands in the configuration at the codebase's top alone, never in a file beneath it. Move it there, or take it out."
             ),
             Self::Ends { key, to } => ends(formatter, key, if *to { SECOND } else { "" }),
+            Self::Marked { key, debt } => {
+                write!(formatter, "`{key}` {}", if *debt { AS_DEBT } else { AS_DESIGN })
+            }
         }
     }
 }

@@ -94,10 +94,7 @@ fn rule(judgement: &Judgement) -> RuleRecord {
             }),
         refused: judgement.refused.clone(),
         accepted: judgement.accepted.map(split),
-        masked: judgement.masked.map(|masked| formats::Masked {
-            design: counted(masked.design),
-            debt: counted(masked.debt),
-        }),
+        masked: judgement.masked.map(counted),
     }
 }
 

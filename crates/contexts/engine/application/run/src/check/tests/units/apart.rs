@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What tells an exception or an accept apart: a standing one is the base's of the same file, rule and two ends; an accept names a unit all of whose files it holds; a local exception masks no step with no end in its unit; and a standing `debt` exception no missing import that the base does not write (16.2, 16.4 to 16.6 of `docs/spec/rules.md`).
+//! What tells an exception or an accept apart: a standing accept is the base's of the same file, rule and two ends; an accept names a unit all of whose files it holds; a local exception masks no step with no end in its unit; and an exception matches nothing past its rule's point or on a route back to one unit (16.2, 16.4 to 16.7 of `docs/spec/rules.md`).
 
 use declarations::{Entry, Table, Value};
 
@@ -9,7 +9,6 @@ use super::asides::{
 };
 use super::local::{shop, told};
 use super::standing::{RULE, certain, domain, forbid, judgement};
-use crate::check::answer::Masked;
 use crate::check::{Unset, Wrong};
 
 /// Returns the finding of an exception that matches nothing, or of an
@@ -190,7 +189,6 @@ fn a_local_exception_masks_no_step_with_no_end_in_its_unit() {
                 6,
                 "reaches-no-store",
                 ("//shop/sales/order.py", "//shop/store/shelf.py"),
-                "debt",
             )],
         ),
     ]);
@@ -217,49 +215,9 @@ fn a_local_exception_masks_no_step_with_no_end_in_its_unit() {
     );
 }
 
-/// A standing `debt` exception masks no missing import that the base does not write: its breach is new, and the exception matches nothing.
-///
-/// Scenario: the root declares, on the base and the head, a forbid of what `shop/domain` names of `missing:shop.gone` and, at line 6, a `debt` exception of it from `shop/domain/a.py` to `missing:shop.gone`; the head's `a.py` imports `shop.gone`, and the base's nothing.
-///
-/// Expected behavior:
-/// - one certain breach new, and no import masked;
-/// - one finding of the declarations: of the rule, at line 6, an exception that matches nothing.
-#[test]
-fn a_standing_debt_exception_masks_no_missing_import_that_the_base_does_not_write() {
-    let root = declaring(vec![
-        rule(
-            "forbid",
-            1,
-            vec![
-                text("id", 2, RULE),
-                text("from", 2, "shop/domain"),
-                text("to", 2, "missing:shop.gone"),
-                Entry {
-                    key: "direct".to_owned(),
-                    line: 2,
-                    value: Value::Boolean(true),
-                },
-            ],
-        ),
-        (
-            "exceptions",
-            exception(6, RULE, ("shop/domain/a.py", "missing:shop.gone"), "debt"),
-        ),
-    ]);
-    let base = domain(&[("shop/domain/a.py", "a = 1\n")]);
-    let head = domain(&[("shop/domain/a.py", "import shop.gone\n")]);
-
-    let judged = checked((&base, &head), root, &[]);
-
-    let rule = judgement(&judged);
-    assert_eq!(rule.new, certain(1));
-    assert_eq!(rule.masked, Some(Masked { design: 0, debt: 0 }));
-    assert_eq!(told(&judged), [nothing(RULE, ("ordy.toml", 6), None)]);
-}
-
 /// An exception that masks a missing import past its rule's point matches nothing: the rule judges no such import.
 ///
-/// Scenario: the root declares a forbid of what `shop/domain` names of `missing:shop.gone` up to `loaded`, and, at line 6, a `design` exception of it from `shop/domain/a.py` to `missing:shop.gone`; `a.py` imports `shop.gone` for types alone, on the base and the head.
+/// Scenario: the root declares a forbid of what `shop/domain` names of `missing:shop.gone` up to `loaded`, and, at line 6, an exception of it from `shop/domain/a.py` to `missing:shop.gone`; `a.py` imports `shop.gone` for types alone, on the base and the head.
 ///
 /// Expected behavior:
 /// - no breach new or owed, and no import masked;
@@ -284,7 +242,7 @@ fn an_exception_of_a_missing_import_past_its_rule_s_point_matches_nothing() {
         ),
         (
             "exceptions",
-            exception(6, RULE, ("shop/domain/a.py", "missing:shop.gone"), "design"),
+            exception(6, RULE, ("shop/domain/a.py", "missing:shop.gone")),
         ),
     ]);
     let typed = "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import shop.gone\n";
@@ -294,16 +252,16 @@ fn an_exception_of_a_missing_import_past_its_rule_s_point_matches_nothing() {
 
     let rule = judgement(&judged);
     assert_eq!((rule.new, rule.owed), (certain(0), certain(0)));
-    assert_eq!(rule.masked, Some(Masked { design: 0, debt: 0 }));
+    assert_eq!(rule.masked, Some(0));
     assert_eq!(told(&judged), [nothing(RULE, ("ordy.toml", 6), None)]);
 }
 
-/// An exception of an acyclic rule of units matches an import on a route from one unit to another and back, and nothing on a route from one unit back to itself.
+/// An exception of an acyclic rule of units matches an import on a route from one unit to another and back, and nothing on a route from one unit back to itself, though two files of that unit share the route's component, nor on an import out of a component that holds two units' files.
 ///
-/// Scenario: the root makes the open units of `shop/*`, declares `units-apart` over `unit:*`, and excepts, at line 9, the import from `shop/sales/order.py` to `util.py`, which no unit holds, and at line 15 the one from `shop/billing/ledger.py` to `shop/store/shelf.py`; `order.py` and `util.py` import each other, and so do `ledger.py` and `shelf.py`, on the base and the head.
+/// Scenario: the root makes the open units of `shop/*`, declares `units-apart` over `unit:*`, and excepts, at line 9, the import from `shop/sales/order.py` to `util.py`, which no unit holds, at line 15 the one from `shop/billing/ledger.py` to `shop/store/shelf.py`, and at line 21 the one from `shop/billing/ledger.py` to `lib.py`; `order.py` imports `util.py`, which imports `shop.sales`, whose `__init__.py` imports `order.py`; `ledger.py` and `shelf.py` import each other, and `ledger.py` imports `lib.py`, which imports nothing; on the base and the head.
 ///
 /// Expected behavior:
-/// - one finding of the declarations: of `units-apart`, at line 9, an exception that matches nothing.
+/// - two findings of the declarations: of `units-apart`, at lines 9 and 21, an exception that matches nothing.
 #[test]
 fn an_exception_of_a_route_back_to_one_unit_matches_nothing() {
     let mut root = open_units();
@@ -315,12 +273,7 @@ fn an_exception_of_a_route_back_to_one_unit_matches_nothing() {
         ),
         (
             "exceptions",
-            exception(
-                9,
-                "units-apart",
-                ("shop/sales/order.py", "util.py"),
-                "design",
-            ),
+            exception(9, "units-apart", ("shop/sales/order.py", "util.py")),
         ),
         (
             "exceptions",
@@ -328,25 +281,33 @@ fn an_exception_of_a_route_back_to_one_unit_matches_nothing() {
                 15,
                 "units-apart",
                 ("shop/billing/ledger.py", "shop/store/shelf.py"),
-                "design",
             ),
+        ),
+        (
+            "exceptions",
+            exception(21, "units-apart", ("shop/billing/ledger.py", "lib.py")),
         ),
     ]);
     root.entries.extend(declared.entries);
-    let mut files = shop("import shop.store.shelf\n");
+    let mut files = shop("import shop.store.shelf\nimport lib\n");
     for (path, text) in &mut files {
         match *path {
+            "shop/sales/__init__.py" => *text = "from shop.sales import order\n",
             "shop/sales/order.py" => *text = "import util\n",
             "shop/store/shelf.py" => *text = "import shop.billing.ledger\n",
             _ => {}
         }
     }
-    files.push(("util.py", "import shop.sales.order\n"));
+    files.push(("util.py", "import shop.sales\n"));
+    files.push(("lib.py", "x = 1\n"));
 
     let judged = checked((&files, &files), root, &[]);
 
     assert_eq!(
         told(&judged),
-        [nothing("units-apart", ("ordy.toml", 9), None)]
+        [
+            nothing("units-apart", ("ordy.toml", 9), None),
+            nothing("units-apart", ("ordy.toml", 21), None)
+        ]
     );
 }

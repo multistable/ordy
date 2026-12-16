@@ -294,16 +294,6 @@ impl Faults {
             .and_then(Point::named)
     }
 
-    /// Returns the text that `key` holds, where it is one of `takes`.
-    pub(crate) fn word(
-        &mut self,
-        key: &Key<'_>,
-        takes: &'static [&'static str],
-    ) -> Option<&'static str> {
-        let text = self.text(key)?;
-        self.one_of(key, (key.entry.line, text), takes)
-    }
-
     /// Returns whether `key`, `mode` or `possible`, says `hold`.
     pub(crate) fn holds(&mut self, key: &Key<'_>) -> Option<bool> {
         let text = self.text(key)?;

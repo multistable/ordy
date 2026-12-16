@@ -207,24 +207,6 @@ impl Tangled {
         }
     }
 
-    /// Returns whether the head holds the breach of `handle`, a handle of
-    /// a judgment of the same rule on the same head.
-    pub(super) fn finds(&self, handle: Handle) -> bool {
-        let Which::Pair(first, second) = handle.breach else {
-            return false;
-        };
-        let places = self.places.get(&first).zip(self.places.get(&second));
-        places.and_then(|(one, other)| stand(one, other)).is_some()
-    }
-
-    /// Returns a handle of each new breach of the head, of the rule at
-    /// `at`.
-    pub(super) fn new_handles(&self, at: usize) -> Vec<Handle> {
-        self.handles(at)
-            .filter(|handle| handle.state == State::New)
-            .collect()
-    }
-
     /// Counts the pairs of each group, of the head's and of the base's.
     fn count(&mut self) {
         let Self {

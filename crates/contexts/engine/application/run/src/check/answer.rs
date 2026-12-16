@@ -80,19 +80,10 @@ pub struct Judgement {
     /// Its owed breaches that an accept takes on, where an accept names it
     /// (16.6 of `docs/spec/rules.md`).
     pub accepted: Option<Split>,
-    /// The imports that its exceptions mask on the head, of each mark,
-    /// where an exception names it (16.2 of `docs/spec/rules.md`).
-    pub masked: Option<Masked>,
-}
-
-/// How many imports a rule's exceptions mask on the head, of each mark,
-/// each once (16.2 of `docs/spec/rules.md`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Masked {
-    /// Those that its exceptions marked `design` mask.
-    pub design: usize,
-    /// Those that its exceptions marked `debt` mask.
-    pub debt: usize,
+    /// How many imports its exceptions mask on the head that are breaches
+    /// of it or steps of one, each once, where an exception names it (16.2
+    /// and 16.7 of `docs/spec/rules.md`).
+    pub masked: Option<usize>,
 }
 
 /// An accept that takes on a breach: where it stands, why, and who owes

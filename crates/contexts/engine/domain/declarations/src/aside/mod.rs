@@ -11,4 +11,4 @@ mod read;
 pub(crate) use placed::{Homes, homed, placed};
 pub use placed::{Limited, Placed};
 pub(crate) use read::asides;
-pub use read::{Aside, Mark, Taken};
+pub use read::{Aside, Taken};

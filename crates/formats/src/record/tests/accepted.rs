@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a record says of exceptions and accepts: a rule's imports masked by mark and its owed breaches accepted, an accepted finding with its accept, the findings of what sets nothing aside where they are written, and what does not hold together refused (sections 3, 4, 6.5, 6.7, 6.9 and 6.10 of `docs/spec/record.md`).
+//! What a record says of exceptions and accepts: a rule's imports masked and its owed breaches accepted, an accepted finding with its accept, the findings of what sets nothing aside where they are written, and what does not hold together refused (sections 3, 4, 6.5, 6.7, 6.9 and 6.10 of `docs/spec/record.md`).
 
 use serde_json::{Value, json};
 
 use super::example::{edited, example};
 use super::schema::validator;
 use crate::{
-    Accept, Configuration, DeclarationFinding, EXCEPTION_MATCHES_NOTHING, Masked, Place, Record,
+    Accept, Configuration, DeclarationFinding, EXCEPTION_MATCHES_NOTHING, Place, Record,
     RecordError, Shown, Split, State,
 };
 
-/// Returns the example record whose first rule, declared at line 9 of `ordy.toml`, owes one breach that an accept at line 4 takes on and masks two imports `design` and one `debt`; and an exception at line 2, above the rule, that masks none.
+/// Returns the example record whose first rule, declared at line 9 of `ordy.toml`, owes one breach that an accept at line 4 takes on and masks three imports; and an exception at line 2, above the rule, that masks none.
 fn accepted() -> Record {
     let mut record = example();
     record.configuration = Some(Configuration {
@@ -49,7 +49,7 @@ fn accepted() -> Record {
             certain: 1,
             possible: 0,
         });
-        rule.masked = Some(Masked { design: 2, debt: 1 });
+        rule.masked = Some(3);
     });
     record.declarations = vec![DeclarationFinding {
         code: "billing/ledger-stays-pure".to_owned(),
@@ -90,10 +90,7 @@ fn accepted_breaches_and_masked_imports_are_written_read_back_and_held_together(
     let rule = &value["rules"]["rules"][0];
     assert_eq!(
         (&rule["accepted"], &rule["masked"]),
-        (
-            &json!({"certain": 1, "possible": 0}),
-            &json!({"design": 2, "debt": 1})
-        )
+        (&json!({"certain": 1, "possible": 0}), &json!(3))
     );
     assert_eq!(
         value["owed"]["findings"][0]["accept"],

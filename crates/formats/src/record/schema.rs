@@ -176,10 +176,9 @@ fn rule_schema(modes: &[&str], verdicts: &[&str]) -> Value {
             "refused": text(),
             "accepted": split(),
             "masked": {
-                "description": "The imports that the rule's exceptions mask on the head, of each mark, each once.",
-                "type": "object",
-                "properties": { "design": whole(), "debt": whole() },
-                "required": ["design", "debt"]
+                "description": "How many imports that the rule's exceptions mask on the head are breaches of it or steps of one, each once.",
+                "type": "integer",
+                "minimum": 0
             }
         },
         "required": ["id", "mode", "verdict"]

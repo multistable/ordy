@@ -4,8 +4,8 @@
 use serde_json::{Map, Value};
 
 use crate::{
-    Base, Configuration, Counts, DeclarationFinding, Edge, HopWord, Lines, LocalFile, Masked, Mode,
-    Paid, Place, Shown, Split, State, Undecided, Verdict,
+    Base, Configuration, Counts, DeclarationFinding, Edge, HopWord, Lines, LocalFile, Mode, Paid,
+    Place, Shown, Split, State, Undecided, Verdict,
 };
 
 /// The version of the record's format, which every record carries as `format_version`.
@@ -67,8 +67,8 @@ pub struct RuleRecord {
     pub refused: Option<String>,
     /// Of the rule's owed breaches, those that an accept takes on, where an accept names the rule and the run compared its head with a base.
     pub accepted: Option<Split>,
-    /// The imports that the rule's exceptions mask on the head, of each mark, where an exception names the rule.
-    pub masked: Option<Masked>,
+    /// How many imports that the rule's exceptions mask on the head are breaches of it or steps of one, each once, where an exception names the rule.
+    pub masked: Option<u64>,
 }
 
 /// One breach that a run found, as one diagnostic.

@@ -7,7 +7,6 @@ use rules::Place;
 use super::super::declared::{declaring, rule, text};
 use super::asides::{checked, exception, tables, top};
 use super::local::{shop, told};
-use crate::check::answer::Masked;
 use crate::check::{Unset, Verdict, Wrong};
 
 /// A rule that a template gives a unit takes exceptions in the unit's own file, up to the template's limit, 0 where it states none: the first past it is told `over_limit` relating the template's rule, and masks all the same; the root that names the rule sets nothing aside.
@@ -15,7 +14,7 @@ use crate::check::{Unset, Verdict, Wrong};
 /// Scenario: the template `part` gives each unit of `shop/*` the forbid `names-no-store`, at line 5, of what it names of `//shop/store`, with no limit; `billing`'s local file excepts it at line 2, from `ledger.py` to `../store/shelf.py`; the root excepts `billing/names-no-store` at line 9; `billing/ledger.py` imports `shop.store.shelf`.
 ///
 /// Expected behavior:
-/// - `billing/names-no-store` is kept, its one import masked `design`;
+/// - `billing/names-no-store` is kept, its one import masked;
 /// - two findings of the declarations: of `//`, at the root's line 9, an exception that names `billing/names-no-store`, which the root may not set aside; and of `billing/names-no-store`, at the local file's line 2, `over_limit` past the limit 0 of the template `part`'s rule `names-no-store`, relating the template's rule at the root's line 5; each refuses.
 #[test]
 fn a_template_s_rule_takes_exceptions_in_its_unit_s_file_up_to_its_limit() {
@@ -66,7 +65,6 @@ fn a_template_s_rule_takes_exceptions_in_its_unit_s_file_up_to_its_limit() {
             9,
             "billing/names-no-store",
             ("//shop/billing", "//shop/store"),
-            "design",
         )],
     ));
     let local = top(vec![tables(
@@ -76,7 +74,6 @@ fn a_template_s_rule_takes_exceptions_in_its_unit_s_file_up_to_its_limit() {
             2,
             "names-no-store",
             ("ledger.py", "../store/shelf.py"),
-            "design",
         )],
     )]);
 
@@ -92,7 +89,7 @@ fn a_template_s_rule_takes_exceptions_in_its_unit_s_file_up_to_its_limit() {
         .find(|rule| rule.id == "billing/names-no-store")
         .unwrap();
     assert_eq!(rule.verdict, Some(Verdict::Kept));
-    assert_eq!(rule.masked, Some(Masked { design: 1, debt: 0 }));
+    assert_eq!(rule.masked, Some(1));
     let limited = |found: &crate::check::Misdeclared| {
         let Wrong::OverLimit(limited) = &found.what else {
             return None;
@@ -157,7 +154,7 @@ fn a_template_s_rule_takes_exceptions_in_its_unit_s_file_up_to_its_limit() {
 /// Scenario: the template `part`, open, with the layers `api` over `domain`, a limit of one exception for each layer's rule and none for `reads`, gives each unit the forbid `apart` of what it names of `//shop/kernel.py`; it is applied to `shop/*`, and to `shop/sales` named `billing/x`; `billing/domain.py` imports `shop.billing.api`; `billing`'s local file excepts `layers/domain` at line 2, from `domain.py` to `api.py`, and `x/apart` at line 8.
 ///
 /// Expected behavior:
-/// - `billing/layers/domain` is kept, one import masked `design`, and no exception is past its limit;
+/// - `billing/layers/domain` is kept, one import masked, and no exception is past its limit;
 /// - one finding of the declarations: of `//shop/billing`, at line 8, an exception that names `billing/x/apart`, which `billing`'s file may not set aside, though the template gives it to the unit `billing/x`.
 #[test]
 fn a_unit_s_file_sets_aside_its_layer_s_rule_up_to_its_limit_and_no_other_unit_s_rule() {
@@ -223,8 +220,8 @@ fn a_unit_s_file_sets_aside_its_layer_s_rule_up_to_its_limit_and_no_other_unit_s
         "exceptions",
         2,
         vec![
-            exception(2, "layers/domain", ("domain.py", "api.py"), "design"),
-            exception(8, "x/apart", (".", "//shop/kernel.py"), "debt"),
+            exception(2, "layers/domain", ("domain.py", "api.py")),
+            exception(8, "x/apart", (".", "//shop/kernel.py")),
         ],
     )]);
 
@@ -240,7 +237,7 @@ fn a_unit_s_file_sets_aside_its_layer_s_rule_up_to_its_limit_and_no_other_unit_s
         .find(|rule| rule.id == "billing/layers/domain")
         .unwrap();
     assert_eq!(rule.verdict, Some(Verdict::Kept));
-    assert_eq!(rule.masked, Some(Masked { design: 1, debt: 0 }));
+    assert_eq!(rule.masked, Some(1));
     let named = Unset::NamesNoRule("billing/x/apart".to_owned());
     assert_eq!(
         told(&judged),

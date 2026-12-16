@@ -189,7 +189,7 @@ fn rest(text: &mut String, record: &Record) {
     );
 }
 
-/// Writes one rule's counts to `text`: the owed that its accepts take on among them, and the imports that its exceptions mask by mark, where it has any; with the missing imports that it leaves undecided.
+/// Writes one rule's counts to `text`: the owed that its accepts take on among them, and the imports that its exceptions mask, where it has any; with the missing imports that it leaves undecided.
 fn counts(text: &mut String, rule: &RuleRecord) {
     let split = |split: &formats::Split| split.certain.saturating_add(split.possible);
     let accepted = rule.accepted.as_ref().map_or_else(String::new, |accepted| {
@@ -207,17 +207,11 @@ fn counts(text: &mut String, rule: &RuleRecord) {
         ),
         (None, None) => writeln!(text, "  {}", plain(&rule.id)),
     };
-    if let (Some(masked), None) = (&rule.masked, &rule.refused) {
+    if let (Some(masked), None) = (rule.masked, &rule.refused) {
         let _ = writeln!(
             text,
-            "    {} masked by its exceptions: {} design, {} debt",
-            counted(
-                masked.design.saturating_add(masked.debt),
-                "import",
-                "imports"
-            ),
-            masked.design,
-            masked.debt,
+            "    {} masked by its exceptions",
+            counted(masked, "import", "imports"),
         );
     }
     if let Some(undecided) = &rule.undecided {

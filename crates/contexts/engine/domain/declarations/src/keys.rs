@@ -251,7 +251,7 @@ impl Keyed {
             Self::Exhaustive => &["except"],
             Self::Layers | Self::Levels => &["open"],
             Self::Publishes => &["path", "to"],
-            Self::Exception => &["rule", "from", "to", "mark", "why"],
+            Self::Exception => &["rule", "from", "to", "why"],
             Self::Accept => &["rule", "from", "to", "why", "owner"],
         }
     }

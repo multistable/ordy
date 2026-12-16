@@ -38,6 +38,9 @@ pub(super) enum Holds {
     Published,
     /// A table that another page reads: the policy of `docs/spec/impact.md`.
     Elsewhere,
+    /// A key that is a fault whatever it holds: an exception's `mark`, as
+    /// an exception is design by being one (16.2 of `docs/spec/rules.md`).
+    Marked,
     /// A table of templates, each a table under its name.
     Templates,
     /// A whole number, 0 or more: a limit of exceptions.
@@ -92,12 +95,7 @@ pub(super) const KEYS: [Key; 164] = [
     ("exceptions", "rule", true, Holds::Words),
     ("exceptions", "from", true, Holds::Relative),
     ("exceptions", "to", true, Holds::Relative),
-    (
-        "exceptions",
-        "mark",
-        true,
-        Holds::OneOf(super::aside::MARKS),
-    ),
+    ("exceptions", "mark", false, Holds::Marked),
     ("exceptions", "why", true, Holds::Words),
     ("accept", "rule", true, Holds::Words),
     ("accept", "from", true, Holds::Relative),

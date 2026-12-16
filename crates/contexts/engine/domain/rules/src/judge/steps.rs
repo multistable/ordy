@@ -62,9 +62,38 @@ impl<R: Role> Imports<R> {
 /// none is.
 #[must_use]
 pub fn steps<R: Role>(graph: &Graph<'_, R>, rule: &Rule, imports: &Imports<R>) -> Imports<R> {
-    let mut asked = Asked::new(graph);
+    Stepping::new(graph).steps(rule, imports)
+}
+
+/// What is asked of one graph to tell, of the exceptions of each of many
+/// rules, which imports are breaches or steps of one, each set asked once
+/// for them all, as [`steps`] tells it of one rule.
+pub struct Stepping<'bytes, R: Role> {
+    /// What is asked of the graph.
+    asked: Asked<'bytes, R>,
+}
+
+impl<'bytes, R: Role> Stepping<'bytes, R> {
+    /// Returns what is asked of `graph`, nothing yet.
+    #[must_use]
+    pub const fn new(graph: &Graph<'bytes, R>) -> Self {
+        Self {
+            asked: Asked::new(graph),
+        }
+    }
+
+    /// Returns the imports of `imports` that are breaches of `rule`, or
+    /// steps of one, as [`steps`] says.
+    pub fn steps(&mut self, rule: &Rule, imports: &Imports<R>) -> Imports<R> {
+        stepped(&mut self.asked, rule, imports)
+    }
+}
+
+/// Returns what [`steps`] returns, each set asked of `asked`.
+fn stepped<R: Role>(asked: &mut Asked<'_, R>, rule: &Rule, imports: &Imports<R>) -> Imports<R> {
+    let graph = *asked.graph();
     let reading = Reading::Strict;
-    let Ok(ask) = ask(&mut asked, rule, 0, reading) else {
+    let Ok(ask) = ask(asked, rule, 0, reading) else {
         return Imports::default();
     };
     let (avoiding, naming) = match &rule.form {
@@ -92,17 +121,19 @@ pub fn steps<R: Role>(graph: &Graph<'_, R>, rule: &Rule, imports: &Imports<R>) -
     let walks = Walks {
         view: &view,
         avoided: avoided.as_ref(),
-        owners: owners(graph, &ask.members),
+        owners: owners(&ask.members),
+        files: graph.files().len(),
     };
+    let asked = &*asked;
     match &rule.form {
         Form::Forbid { .. } if naming => {
-            named(&asked, &ask, (&walks, rule.followed.point()), imports)
+            named(asked, &ask, (&walks, rule.followed.point()), imports)
         }
         Form::Forbid { .. } => Imports {
             edges: imports
                 .edges
                 .iter()
-                .filter(|edge| reached(&asked, &ask, &walks, **edge))
+                .filter(|edge| reached(asked, &ask, &walks, **edge))
                 .copied()
                 .collect(),
             missing: BTreeSet::new(),
@@ -152,7 +183,9 @@ struct Walks<'v, 'bytes, R: Role> {
     /// The set to avoid.
     avoided: Option<&'v Set<R>>,
     /// The places of the members that hold each file, by the file's place.
-    owners: Vec<Vec<usize>>,
+    owners: BTreeMap<FileId<R>, Vec<usize>>,
+    /// How many files the graph holds.
+    files: usize,
 }
 
 impl<R: Role> Walks<'_, '_, R> {
@@ -165,14 +198,14 @@ impl<R: Role> Walks<'_, '_, R> {
 
     /// Returns the places of the members that hold `file`.
     fn owners(&self, file: FileId<R>) -> &[usize] {
-        self.owners.get(place(file)).map_or(&[][..], Vec::as_slice)
+        self.owners.get(&file).map_or(&[][..], Vec::as_slice)
     }
 
     /// Walks from `start` along the edges the way `way` says, by routes that take no step in the set to avoid, and
     /// returns whether `found` holds of a node that they reach, `start`
     /// aside; the walk stops at the first.
     fn finds(&self, start: FileId<R>, way: Way, mut found: impl FnMut(Node<R>) -> bool) -> bool {
-        let mut seen = vec![false; self.owners.len()];
+        let mut seen = vec![false; self.files];
         if let Some(seen) = seen.get_mut(place(start)) {
             *seen = true;
         }
@@ -234,15 +267,13 @@ fn place<R: Role>(file: FileId<R>) -> usize {
     usize::try_from(file.index()).unwrap_or(usize::MAX)
 }
 
-/// Returns the places of the members that hold each file of `graph`, by the
-/// file's place, as `members` hold them.
-fn owners<R: Role>(graph: &Graph<'_, R>, members: &[Held<R>]) -> Vec<Vec<usize>> {
-    let mut owners: Vec<Vec<usize>> = vec![Vec::new(); graph.files().len()];
+/// Returns the places of the members that hold each file, as `members` hold
+/// them.
+fn owners<R: Role>(members: &[Held<R>]) -> BTreeMap<FileId<R>, Vec<usize>> {
+    let mut owners: BTreeMap<FileId<R>, Vec<usize>> = BTreeMap::new();
     for (at, held) in members.iter().enumerate() {
         for file in &held.files {
-            if let Some(owners) = owners.get_mut(place(*file)) {
-                owners.push(at);
-            }
+            owners.entry(*file).or_default().push(at);
         }
     }
     owners
@@ -438,7 +469,7 @@ fn reaching_two<R: Role>(
     walks: &Walks<'_, '_, R>,
     firsts: &BTreeSet<usize>,
 ) -> Vec<Vec<usize>> {
-    let mut labels: Vec<Vec<usize>> = vec![Vec::new(); walks.owners.len()];
+    let mut labels: Vec<Vec<usize>> = vec![Vec::new(); walks.files];
     let mut next: VecDeque<(FileId<R>, usize)> = VecDeque::new();
     let mut label = |file: FileId<R>, first: usize, next: &mut VecDeque<(FileId<R>, usize)>| {
         let Some(held) = labels.get_mut(place(file)) else {

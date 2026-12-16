@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What the exceptions and the accepts of a check set aside of its rules, read on its graphs: the imports that each exception masks on the head and on each graph of the base, those that are breaches or steps of one counted by mark on the head, the ends of each accept, and what of them sets nothing aside (section 16 of `docs/spec/rules.md`).
+//! What the exceptions and the accepts of a check set aside of its rules, read on its graphs: the imports that each exception masks on the head and on each graph of the base, those that are breaches or steps of one counted on the head, the ends of each accept, and what of them sets nothing aside (section 16 of `docs/spec/rules.md`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use declarations::{Mark, Placed, Taken};
+use declarations::{Placed, Taken};
 use graph::{
     Alignment, Base, Certainty, Cut, FileId, Followed, Graph, Head, IMPORT_STATEMENT, Node,
     Packages, Role, Selector, Set, Signs,
 };
-use rules::{Accept, Aside, Changes, Forbids, Form, Grain, Imports, Rule, Universe, steps};
+use rules::{Accept, Aside, Changes, Forbids, Form, Grain, Imports, Rule, Stepping, Universe};
 
-use super::answer::{Accepting, Masked, Misdeclared, Unset, Wrong};
+use super::answer::{Accepting, Misdeclared, Unset, Wrong};
 use super::paired::paired;
 
 /// What the exceptions and the accepts of a check set aside, by the place of
-/// each rule among those judged: what each sets aside of it, the pairs that
-/// its exceptions mask on the head by mark, and where each of its accepts
+/// each rule among those judged: what each sets aside of it, how many pairs
+/// that its exceptions mask on the head match, and where each of its accepts
 /// stands with its words; and the findings of what sets nothing aside.
 pub(crate) struct SetAside {
     /// What is set aside of each rule.
     pub(crate) asides: Vec<Aside>,
     /// The pairs that each rule's exceptions mask on the head, where it has
     /// one.
-    pub(crate) masked: Vec<Option<Masked>>,
+    pub(crate) masked: Vec<Option<usize>>,
     /// Each accept of each rule, in the order of its accepts.
     pub(crate) accepts: Vec<Vec<Accepting>>,
     /// The findings of what sets nothing aside, each with the place of the
@@ -34,7 +34,7 @@ pub(crate) struct SetAside {
 /// of a forbid with `direct = true`, those by an import statement up to its
 /// point; of every other rule, what it follows; between files of its
 /// universe (1.10, 1.13 of `docs/spec/rules.md`).
-pub(super) fn view<'g, R: Role>(graph: &Graph<'g, R>, rule: &Rule) -> graph::View<'g, R> {
+fn view<'g, R: Role>(graph: &Graph<'g, R>, rule: &Rule) -> graph::View<'g, R> {
     let naming = matches!(
         rule.form,
         Form::Forbid {
@@ -221,15 +221,16 @@ pub(crate) fn set_aside(
         };
         let standing = standing.get(at_placed).copied().unwrap_or(false);
         match &each.aside.taken {
-            Taken::Exception(mark) => {
+            Taken::Exception => {
                 let bases = (aligned, &mut packages[..]);
-                of.mask((head, bases), (rule, each), (*mark, standing));
+                of.mask((head, bases), (rule, each));
             }
             Taken::Accept { owner } => of.accept(head, (rule, each), (owner, standing)),
         }
     }
+    let mut stepping = Stepping::new(head);
     for (rule, of) in judged.iter().zip(&mut gathered) {
-        for each in of.matched(head, rule) {
+        for each in of.matched(&mut stepping, rule) {
             let id = Some(&rule.id);
             let place = at.get(rule.id.as_str()).copied();
             found.push((place, unset(each, id, Unset::MasksNothing)));
@@ -242,19 +243,11 @@ pub(crate) fn set_aside(
         found,
     };
     for of in gathered {
-        set.masked.push(of.marks.map(|[design, debt]| Masked {
-            design: design.len(),
-            debt: debt.len(),
-        }));
-        let (free_head, free_bases) = of.free;
-        let free = of
-            .debt
-            .then(|| (cut(free_head), free_bases.into_iter().map(cut).collect()));
+        set.masked.push(of.matched.map(|matched| matched.len()));
         set.asides.push(Aside {
             head: cut(of.head),
             bases: of.bases.into_iter().map(cut).collect(),
             accepts: of.accepts,
-            free,
         });
         set.accepts.push(of.accepting);
     }
@@ -268,28 +261,19 @@ fn cut<R: Role>(imports: Imports<R>) -> Cut<R> {
 
 /// What is set aside of one rule, gathered: the imports that its
 /// exceptions mask on the head and on each graph of the base, each
-/// exception with its mark and what it masks on the head, those on the head
-/// of each mark that are breaches or steps of one, and the ends and the
-/// words of each accept.
+/// exception with what it masks on the head, those on the head that are
+/// breaches or steps of one, and the ends and the words of each accept.
 #[derive(Default)]
 struct Gathered<'p> {
-    /// Each exception, with its mark and the imports that it masks on the
-    /// head.
-    exceptions: Vec<(&'p Placed, Mark, Imports<Head>)>,
+    /// Each exception, with the imports that it masks on the head.
+    exceptions: Vec<(&'p Placed, Imports<Head>)>,
     /// The imports masked on the head.
     head: Imports<Head>,
     /// The imports masked on each graph of the base.
     bases: Vec<Imports<Base>>,
-    /// The imports that its exceptions but its standing `debt` ones mask
-    /// on the head and on each graph of the base.
-    free: (Imports<Head>, Vec<Imports<Base>>),
-    /// Whether a standing `debt` exception masks an import of it on some
-    /// graph.
-    debt: bool,
-    /// The imports masked on the head by the exceptions of each mark,
-    /// `design` and then `debt`, that are breaches or steps of one, where
-    /// an exception names the rule.
-    marks: Option<[Imports<Head>; 2]>,
+    /// The imports masked on the head that are breaches or steps of one,
+    /// where an exception names the rule.
+    matched: Option<Imports<Head>>,
     /// The ends of each accept.
     accepts: Vec<Accept>,
     /// Where each accept stands, why, and its owner.
@@ -297,66 +281,40 @@ struct Gathered<'p> {
 }
 
 impl<'p> Gathered<'p> {
-    /// Adds what `placed`, an exception of `rule` marked `mark`, masks on
-    /// `head` and on each graph of the base that `aligned` pairs with it,
-    /// with the packages that each pairs, found where they are not yet: on
-    /// the base, what its ends name there and the imports that those it
-    /// masks on the head pair with; on the head, of a `debt` exception that
-    /// the base declares too, as `standing` says, only the imports that the
-    /// base holds (16.2 of `docs/spec/rules.md`).
+    /// Adds what `placed`, an exception of `rule`, masks on `head` and on
+    /// each graph of the base that `aligned` pairs with it, with the
+    /// packages that each pairs, found where they are not yet: on the base,
+    /// what its ends name there and the imports that those it masks on the
+    /// head pair with (16.2 of `docs/spec/rules.md`).
     fn mask(
         &mut self,
         (head, (aligned, packages)): Graphs<'_, '_, '_>,
         (rule, placed): (&Rule, &'p Placed),
-        (mark, standing): (Mark, bool),
     ) {
-        let mut masked = masks(head, rule, placed);
-        let mut kept = Imports::default();
-        let mut on_bases: Vec<Imports<Base>> = Vec::new();
-        for (aligned, packages) in aligned.iter().zip(packages) {
+        let masked = masks(head, rule, placed);
+        self.bases.resize_with(aligned.len(), Imports::default);
+        for ((aligned, packages), cut) in aligned.iter().zip(packages).zip(&mut self.bases) {
             let packages = packages.get_or_insert_with(|| aligned.packages());
-            let (paired, on_base) = paired((aligned, packages), rule, &masked);
-            kept.extend(on_base);
-            let mut cut = masks(&aligned.base(), rule, placed);
-            cut.extend(paired);
-            on_bases.push(cut);
-        }
-        let standing_debt = standing && mark == Mark::Debt;
-        if standing_debt {
-            masked = kept;
-        }
-        let empty = || Imports::default();
-        self.bases.resize_with(on_bases.len(), empty);
-        self.free.1.resize_with(on_bases.len(), empty);
-        let masks_any = !masked.is_empty() || on_bases.iter().any(|cut| !cut.is_empty());
-        self.debt |= standing_debt && masks_any;
-        for ((cut, free), on_base) in self.bases.iter_mut().zip(&mut self.free.1).zip(on_bases) {
-            if !standing_debt {
-                free.extend(on_base.clone());
-            }
-            cut.extend(on_base);
-        }
-        if !standing_debt {
-            self.free.0.extend(masked.clone());
+            cut.extend(masks(&aligned.base(), rule, placed));
+            cut.extend(paired((aligned, packages), &masked));
         }
         self.head.extend(masked.clone());
-        self.exceptions.push((placed, mark, masked));
+        self.exceptions.push((placed, masked));
     }
 
-    /// Counts by mark the imports that the exceptions of `rule` mask on
-    /// `head` that are breaches of the rule or steps of one, all asked at
-    /// once, and returns each exception that masks none: one that matches
-    /// nothing (16.7 of `docs/spec/rules.md`).
-    fn matched(&mut self, head: &Graph<'_, Head>, rule: &Rule) -> Vec<&'p Placed> {
+    /// Counts the imports that the exceptions of `rule` mask on the head
+    /// that are breaches of the rule or steps of one, all asked at once of
+    /// `stepping`, which asks each set of the head once for every rule, and
+    /// returns each exception that masks none: one that matches nothing
+    /// (16.7 of `docs/spec/rules.md`).
+    fn matched(&mut self, stepping: &mut Stepping<'_, Head>, rule: &Rule) -> Vec<&'p Placed> {
         if self.exceptions.is_empty() {
             return Vec::new();
         }
-        let stepped = steps(head, rule, &self.head);
-        let [design, debt] = self
-            .marks
-            .get_or_insert_with(|| [Imports::default(), Imports::default()]);
+        let stepped = stepping.steps(rule, &self.head);
+        let all = self.matched.get_or_insert_with(Imports::default);
         let mut unmatched = Vec::new();
-        for (placed, mark, masked) in &self.exceptions {
+        for (placed, masked) in &self.exceptions {
             let matched = Imports {
                 edges: masked.edges.intersection(&stepped.edges).copied().collect(),
                 missing: masked
@@ -368,10 +326,7 @@ impl<'p> Gathered<'p> {
             if matched.is_empty() {
                 unmatched.push(*placed);
             }
-            match mark {
-                Mark::Design => design.extend(matched),
-                Mark::Debt => debt.extend(matched),
-            }
+            all.extend(matched);
         }
         unmatched
     }
@@ -401,7 +356,7 @@ impl<'p> Gathered<'p> {
 /// else of its file's folder.
 fn unset(placed: &Placed, rule: Option<&String>, unset: Unset) -> Misdeclared {
     let what = match placed.aside.taken {
-        Taken::Exception(_) => Wrong::ExceptionMatchesNothing(unset),
+        Taken::Exception => Wrong::ExceptionMatchesNothing(unset),
         Taken::Accept { .. } => Wrong::AcceptMatchesNothing(unset),
     };
     Misdeclared {
@@ -441,7 +396,7 @@ pub(crate) fn taking_nothing(
 impl SetAside {
     /// Returns what the exceptions of the rule at `place` mask on the
     /// head, where it has one, and whether an accept names it.
-    pub(crate) fn of(&self, place: usize) -> (Option<Masked>, bool) {
+    pub(crate) fn of(&self, place: usize) -> (Option<usize>, bool) {
         let masked = self.masked.get(place).copied().flatten();
         let accepted = self
             .accepts

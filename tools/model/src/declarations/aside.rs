@@ -12,15 +12,12 @@ use super::resolve::{Found, Resolved, Says, Unit};
 use super::templates::Template;
 use super::units::Units;
 
-/// The two marks of an exception (16.2).
-pub const MARKS: &[&str] = &["design", "debt"];
-
 /// What a file sets aside of a rule: the imports that an exception masks,
-/// with its mark, or the breaches that an accept takes on, with its owner.
+/// or the breaches that an accept takes on, with its owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Taken {
-    /// An `[[exceptions]]`, with its mark's word.
-    Exception(String),
+    /// An `[[exceptions]]`: an import that the architecture allows.
+    Exception,
     /// An `[[accept]]`, with its owner.
     Accept(String),
 }
@@ -183,7 +180,7 @@ pub(super) fn asides(document: &Table, file: Option<&str>, folder: &str) -> Vec<
             let taken = if name == "accept" {
                 text("owner").map(Taken::Accept)
             } else {
-                text("mark").map(Taken::Exception)
+                Some(Taken::Exception)
             };
             let read = (|| {
                 Some(Aside {
@@ -327,7 +324,7 @@ pub(super) fn placed(
 fn over_limit(placed: &[SetAside], homes: &Homes) -> Vec<Found> {
     let mut by_rule: BTreeMap<&str, Vec<(Option<&str>, u32)>> = BTreeMap::new();
     for each in placed {
-        if let (Some(rule), Taken::Exception(_)) = (&each.rule, &each.aside.taken) {
+        if let (Some(rule), Taken::Exception) = (&each.rule, &each.aside.taken) {
             let file = each.aside.file.as_deref();
             by_rule
                 .entry(rule)

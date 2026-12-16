@@ -110,7 +110,7 @@ fn a_key_that_its_table_does_not_hold_is_refused_at_its_line_with_the_nearest() 
 type Fault = (&'static str, &'static str, &'static str);
 
 /// Whole texts of `ordy.toml`.
-const WHOLE: [Fault; 12] = [
+const WHOLE: [Fault; 13] = [
     ("[[forbid]\n", "1", ""),
     (
         "decline = \"ordy/no-cycle-at-import\"\n",
@@ -124,6 +124,11 @@ const WHOLE: [Fault; 12] = [
         "states no `to`",
     ),
     ("[[acyclic]]\nid = \"one\"\n", "1", "states no `members`"),
+    (
+        "[[exceptions]]\nrule = \"one\"\nfrom = \"shop/a.py\"\nto = \"shop/b.py\"\nmark = \"debt\"\nwhy = \"w\"\n",
+        "5",
+        "Write in its place an `[[accept]]` with `rule`, `from`, `to`, `why` and `owner`",
+    ),
     (
         "[[forbid]]\nid = \"shop/one\"\nfrom = \"shop/a.py\"\nto = \"shop/b.py\"\n\n",
         "2",

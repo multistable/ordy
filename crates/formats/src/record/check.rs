@@ -160,15 +160,6 @@ pub const OVER_LIMIT: &str = "over_limit";
 /// breach of.
 pub const ACCEPT_MATCHES_NOTHING: &str = "accept_matches_nothing";
 
-/// How many imports a rule's exceptions mask on the head, of each mark.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Masked {
-    /// Those that its exceptions marked `design` mask.
-    pub design: u64,
-    /// Those that its exceptions marked `debt` mask.
-    pub debt: u64,
-}
-
 /// How many breaches of one standing a rule has: certain and possible.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Split {

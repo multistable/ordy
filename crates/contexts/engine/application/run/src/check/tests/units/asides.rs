@@ -8,7 +8,6 @@ use rules::Split;
 use super::super::declared::{OWN, declaring, rule, text};
 use super::super::{engine, history, judged};
 use super::local::{shop, told};
-use crate::check::answer::Masked;
 use crate::check::{Judged, Unset, Verdict, Wrong};
 
 /// A local file: its path, its bytes, which tell it apart, and its
@@ -77,16 +76,14 @@ pub(super) fn tables(key: &str, line: u32, tables: Vec<Table>) -> Entry {
     }
 }
 
-/// Returns an `[[exceptions]]` at `line` of `rule`, from `from` to `to`,
-/// marked `mark`.
-pub(super) fn exception(line: u32, rule: &str, (from, to): (&str, &str), mark: &str) -> Table {
+/// Returns an `[[exceptions]]` at `line` of `rule`, from `from` to `to`.
+pub(super) fn exception(line: u32, rule: &str, (from, to): (&str, &str)) -> Table {
     Table {
         line,
         entries: vec![
             text("rule", line + 1, rule),
             text("from", line + 1, from),
             text("to", line + 1, to),
-            text("mark", line + 1, mark),
             text("why", line + 1, "It is the architecture."),
         ],
     }
@@ -140,16 +137,16 @@ pub(super) fn names_no_store() -> Table {
     }
 }
 
-/// An exception masks the imports that it names for its rule alone, on the head and the base, and its rule's record counts them by mark; one that masks none is told at its line and refuses.
+/// An exception masks the imports that it names for its rule alone, on the head and the base, and its rule's record counts them; one that masks none is told at its line and refuses.
 ///
-/// Scenario: `billing`'s local file declares `names-no-store`, a forbid of what `billing` names of `store`, and two exceptions of it: one marked `design` at line 6, from `ledger.py` to `../store/shelf.py`, and one marked `debt` at line 9, from `ledger.py` to `../sales`; `billing/ledger.py` imports `shop.store.shelf` on the base and on the head.
+/// Scenario: `billing`'s local file declares `names-no-store`, a forbid of what `billing` names of `store`, and two exceptions of it: one at line 6, from `ledger.py` to `../store/shelf.py`, and one at line 9, from `ledger.py` to `../sales`; `billing/ledger.py` imports `shop.store.shelf` on the base and on the head.
 ///
 /// Expected behavior:
-/// - `billing/names-no-store` is kept, with no breach new, owed or paid, and its record counts one import masked `design` and none `debt`;
+/// - `billing/names-no-store` is kept, with no breach new, owed or paid, and its record counts one import masked;
 /// - one finding of the declarations: of `billing/names-no-store`, at `shop/billing/ordy.toml` line 9, an exception that masks no import, which refuses;
 /// - the check refuses.
 #[test]
-fn an_exception_masks_its_rule_s_imports_on_both_graphs_and_is_counted_by_its_mark() {
+fn an_exception_masks_its_rule_s_imports_on_both_graphs_and_is_counted() {
     let files = shop("import shop.store.shelf\n");
     let local = top(vec![
         tables("forbid", 2, vec![names_no_store()]),
@@ -157,13 +154,8 @@ fn an_exception_masks_its_rule_s_imports_on_both_graphs_and_is_counted_by_its_ma
             "exceptions",
             6,
             vec![
-                exception(
-                    6,
-                    "names-no-store",
-                    ("ledger.py", "../store/shelf.py"),
-                    "design",
-                ),
-                exception(9, "names-no-store", ("ledger.py", "../sales"), "debt"),
+                exception(6, "names-no-store", ("ledger.py", "../store/shelf.py")),
+                exception(9, "names-no-store", ("ledger.py", "../sales")),
             ],
         ),
     ]);
@@ -184,7 +176,7 @@ fn an_exception_masks_its_rule_s_imports_on_both_graphs_and_is_counted_by_its_ma
         (rule.new, rule.owed, rule.paid),
         (Split::default(), Split::default(), Split::default())
     );
-    assert_eq!(rule.masked, Some(Masked { design: 1, debt: 0 }));
+    assert_eq!(rule.masked, Some(1));
     let file = "shop/billing/ordy.toml".to_owned();
     assert_eq!(
         told(&judged),
@@ -311,7 +303,6 @@ fn a_local_exception_masks_no_import_with_no_end_in_its_unit() {
                 6,
                 "names-no-store",
                 ("//shop/sales/order.py", "//shop/store/shelf.py"),
-                "debt",
             )],
         ),
     ]);

@@ -1,60 +1,21 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each `[[exceptions]]` and `[[accept]]` of a file read, its keys closed and its two ends read from the file's folder by sets that follow no edge (section 9 of `docs/spec/documents.md`).
+//! Each `[[exceptions]]` and `[[accept]]` of a file read, its keys closed and its two ends read from the file's folder by sets that follow no edge, an exception that marks itself refused (section 9 of `docs/spec/documents.md`).
 
 use graph::{Position, Selector};
 use rules::Place;
 
+use crate::document::Value;
 use crate::fault::Reason;
 use crate::keys::Keyed;
 use crate::read::held;
 use crate::values::{At, Faults, Key};
 
-/// The two marks of an exception.
-const MARKS: &[&str] = &["design", "debt"];
-
-/// What an exception says of the imports that it masks (16.2 of
-/// `docs/spec/rules.md`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Mark {
-    /// `design`: a route that is the architecture.
-    Design,
-    /// `debt`: a reach that has to move.
-    Debt,
-}
-
-impl Aside {
-    /// Returns whether `other` sets aside what this one does: both
-    /// exceptions or both accepts, in the same file, of the same rule as
-    /// written, with the same two ends; their marks, owners, whys and lines
-    /// aside.
-    #[must_use]
-    pub fn same(&self, other: &Self) -> bool {
-        let accept = |taken: &Taken| matches!(taken, Taken::Accept { .. });
-        accept(&self.taken) == accept(&other.taken)
-            && self.place.file == other.place.file
-            && self.rule == other.rule
-            && self.from == other.from
-            && self.to == other.to
-    }
-}
-
-impl Mark {
-    /// Returns the mark's word, as a file writes it.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Design => "design",
-            Self::Debt => "debt",
-        }
-    }
-}
-
 /// What a file sets aside of a rule: the imports that an exception masks,
 /// or the breaches that an accept takes on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Taken {
-    /// An `[[exceptions]]`, with its mark.
-    Exception(Mark),
+    /// An `[[exceptions]]`: an import that the architecture allows.
+    Exception,
     /// An `[[accept]]`, with its owner.
     Accept {
         /// Who owes what it takes on.
@@ -82,6 +43,21 @@ pub struct Aside {
     pub why: String,
     /// Where it stands: its file, and the line of its table.
     pub place: Place,
+}
+
+impl Aside {
+    /// Returns whether `other` sets aside what this one does: both
+    /// exceptions or both accepts, in the same file, of the same rule as
+    /// written, with the same two ends; their owners, whys and lines aside.
+    #[must_use]
+    pub fn same(&self, other: &Self) -> bool {
+        let accept = |taken: &Taken| matches!(taken, Taken::Accept { .. });
+        accept(&self.taken) == accept(&other.taken)
+            && self.place.file == other.place.file
+            && self.rule == other.rule
+            && self.from == other.from
+            && self.to == other.to
+    }
 }
 
 /// Which end of an import or a breach a set names.
@@ -147,12 +123,16 @@ fn aside(faults: &mut Faults, at: At<'_>, (file, folder): (&str, &str)) -> Optio
         | Keyed::TemplateAcyclic
         | Keyed::Local
         | Keyed::Exception => {
-            let mark = key("mark").and_then(|key| faults.word(&key, MARKS))?;
-            Taken::Exception(if mark == "debt" {
-                Mark::Debt
-            } else {
-                Mark::Design
-            })
+            if let Some(mark) = key("mark") {
+                let debt = matches!(&mark.entry.value, Value::Text(text) if text == "debt");
+                let reason = Reason::Marked {
+                    key: mark.path(),
+                    debt,
+                };
+                faults.push(reason.at(mark.entry.line));
+                return None;
+            }
+            Taken::Exception
         }
     };
     Some(Aside {

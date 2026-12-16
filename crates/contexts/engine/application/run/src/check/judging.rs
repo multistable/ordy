@@ -10,9 +10,7 @@ use rules::{
     undecided,
 };
 
-use super::answer::{
-    Finding, Judgement, Masked, Misdeclared, Paid, Totals, Undecided, Verdict, Wrong,
-};
+use super::answer::{Finding, Judgement, Misdeclared, Paid, Totals, Undecided, Verdict, Wrong};
 use super::aside::{SetAside, set_aside, taking_nothing};
 use super::finding::{accepting, at_an_ignored_path, found};
 use crate::build::IgnoredAt;
@@ -87,7 +85,7 @@ struct Each<'r> {
     stands: Result<(usize, Standing), String>,
     /// The imports that its exceptions mask on the head, where it has one,
     /// and whether an accept names it.
-    aside: (Option<Masked>, bool),
+    aside: (Option<usize>, bool),
 }
 
 impl Each<'_> {

@@ -127,8 +127,8 @@ fn asides(random: &mut Random, of: Beside) -> Vec<(&'static str, Value)> {
 /// Returns one `[[exceptions]]` or one `[[accept]]`, as `kind` says: a rule of the root's or of a local file's, ends of every
 /// shape, an external package or a missing name as the second now and then,
 /// and, in a local file, once in a while an end that follows edges, a text
-/// that writes no selector, a mark that is none, or a key that is lacking
-/// or unknown.
+/// that writes no selector, an exception that marks itself, or a key that
+/// is lacking or unknown.
 fn aside(random: &mut Random, of: Beside, kind: Kind) -> crate::declarations::Table {
     let root = of == Beside::Root;
     let exception = kind == Kind::Exception;
@@ -153,13 +153,8 @@ fn aside(random: &mut Random, of: Beside, kind: Kind) -> crate::declarations::Ta
         to = one(random, &["importers(.)", "siblings(self)", "(", ""]);
     }
     let mut entries = vec![("rule", one(random, rules)), ("from", from), ("to", to)];
-    if exception {
-        let marks = if random.one_in(faults) {
-            &["design", "debt", "maybe"][..]
-        } else {
-            &["design", "debt"][..]
-        };
-        entries.push(("mark", one(random, marks)));
+    if exception && random.one_in(faults) {
+        entries.push(("mark", one(random, &["design", "debt"])));
     }
     entries.push(("why", text("It is the architecture.")));
     if !exception {

@@ -33,7 +33,7 @@ mod units;
 #[cfg(test)]
 mod tests;
 
-pub use aside::{Aside, MARKS, SetAside, Taken};
+pub use aside::{Aside, SetAside, Taken};
 pub use document::{Entry, Table, Value};
 pub use faults::{Fault, Wrong, refusing};
 pub use given::{Given, Sets};

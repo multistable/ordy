@@ -180,6 +180,7 @@ pub(super) const fn wrong(reason: &Reason) -> drawn::Wrong {
         Reason::Version { .. } => drawn::Wrong::Version,
         Reason::RootAlone { .. } => drawn::Wrong::RootAlone,
         Reason::Ends { .. } => drawn::Wrong::Ends,
+        Reason::Marked { .. } => drawn::Wrong::Marked,
         Reason::Match { .. } => drawn::Wrong::Match,
         Reason::Name { .. } => drawn::Wrong::Name,
         Reason::Layer { .. } => drawn::Wrong::Layer,

@@ -199,7 +199,7 @@ fn local_placed(aside: &Aside, units: &[&Unit], homes: &Homes, file: &str) -> Pl
 fn over_limit(placed: &[Placed], homes: &Homes) -> Vec<Found> {
     let mut by_rule: BTreeMap<&str, Vec<&Place>> = BTreeMap::new();
     for each in placed {
-        if let (Some(rule), Taken::Exception(_)) = (&each.rule, &each.aside.taken) {
+        if let (Some(rule), Taken::Exception) = (&each.rule, &each.aside.taken) {
             by_rule.entry(rule).or_default().push(&each.aside.place);
         }
     }

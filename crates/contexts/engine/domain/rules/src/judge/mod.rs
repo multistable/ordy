@@ -43,6 +43,6 @@ pub(crate) use columns::WORD;
 pub(crate) use counted::{Counted, Tally, tallied};
 pub(crate) use cycles::cycle;
 pub(crate) use reading::Reading;
-pub use steps::{Imports, steps};
+pub use steps::{Imports, Stepping, steps};
 pub use units::{OnUnits, on_units};
 pub use whole::{judge, judge_all, judge_all_without};

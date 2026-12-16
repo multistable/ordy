@@ -20,9 +20,9 @@ mod tests;
 
 pub use check::{
     ACCEPT_MATCHES_NOTHING, BENEATH_THE_TOP, Base, BaseFrom, Configuration, Counts,
-    DeclarationFinding, EXCEPTION_MATCHES_NOTHING, Lines, LocalFile, MATCHES_NOTHING, Masked,
-    NOT_A_UNIT, NOT_EXHAUSTIVE, OUTSIDE, OVER_LIMIT, OVERRIDDEN, Paid, Place, Related, SAME_NAME,
-    SHOWN, Shown, Split, UNITS_NEST, UNUSED, Undecided,
+    DeclarationFinding, EXCEPTION_MATCHES_NOTHING, Lines, LocalFile, MATCHES_NOTHING, NOT_A_UNIT,
+    NOT_EXHAUSTIVE, OUTSIDE, OVER_LIMIT, OVERRIDDEN, Paid, Place, Related, SAME_NAME, SHOWN, Shown,
+    Split, UNITS_NEST, UNUSED, Undecided,
 };
 pub use read::RecordError;
 pub use run::{Accept, Finding, Hop, IgnoredPath, RECORD_VERSION, Record, RuleRecord, Span};

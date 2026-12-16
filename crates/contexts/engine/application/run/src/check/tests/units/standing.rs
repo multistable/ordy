@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Exceptions and accepts that the base declares too: a standing accept takes on only the breaches that the base owes, and a standing `debt` exception masks only the imports that the base holds, each paired across the change's moves; a new one takes on, or masks, all that it names (16.2, 16.6 of `docs/spec/rules.md`).
+//! Accepts that the base declares too: a standing accept takes on only the breaches that the base owes, and a new one all that it names; and an exception, standing or new, masks all that it names, paired across the change's moves on the base (16.2, 16.6 of `docs/spec/rules.md`).
 
 use declarations::{Entry, Table, Value};
 use rules::Split;
@@ -7,7 +7,6 @@ use rules::Split;
 use super::super::declared::{declaring, rule, text};
 use super::asides::{accept, checked, checked_apart, exception};
 use super::local::told;
-use crate::check::answer::Masked;
 use crate::check::{Judged, Judgement, Unset, Wrong};
 
 /// The rule of these tests.
@@ -50,17 +49,12 @@ pub(super) fn forbid() -> (&'static str, Table) {
     )
 }
 
-/// The root that declares the forbid, an accept of it at line 6 from
-/// `shop/domain` to `shop/infra`, and an exception of it marked `debt` at
-/// line 12 from `shop/domain/legacy` to `shop/infra`.
-fn both() -> Table {
+/// The root that declares the forbid and an accept of it at line 6 from
+/// `shop/domain` to `shop/infra`.
+fn accepted() -> Table {
     declaring(vec![
         forbid(),
         ("accept", accept(6, RULE, ("shop/domain", "shop/infra"))),
-        (
-            "exceptions",
-            exception(12, RULE, ("shop/domain/legacy", "shop/infra"), "debt"),
-        ),
     ])
 }
 
@@ -99,52 +93,48 @@ const HEAD: [(&str, &str); 5] = [
     ),
 ];
 
-/// A standing accept takes on only the breaches that the base owes, and a standing `debt` exception masks only the imports that the base holds: every other breach that their ends cover is new, and refuses.
+/// A standing accept takes on only the breaches that the base owes: every other breach that its ends name is new, and refuses.
 ///
-/// Scenario: the root declares, on the base and the head, the forbid `domain-no-infra` of what `shop/domain` names of `infra/x.py` and `infra/y.py`, an accept of it from `shop/domain` to `shop/infra`, and a `debt` exception of it from `shop/domain/legacy` to `shop/infra`; the base's `a.py` and `legacy/l1.py` name `x.py`; the head adds `b.py` naming `x.py` and `y.py`, `c.py` naming `y.py`, and `legacy/l2.py` naming `x.py` and `y.py`.
+/// Scenario: the root declares, on the base and the head, the forbid `domain-no-infra` of what `shop/domain` names of `infra/x.py` and `infra/y.py`, and an accept of it from `shop/domain` to `shop/infra`; the base's `a.py` and `legacy/l1.py` name `x.py`; the head adds `b.py` naming `x.py` and `y.py`, `c.py` naming `y.py`, and `legacy/l2.py` naming `x.py` and `y.py`.
 ///
 /// Expected behavior:
-/// - five breaches new, `b.py` to each, `c.py` to `y.py` and `legacy/l2.py` to each, one owed and accepted, `a.py` to `x.py`, none paid;
-/// - one import masked `debt`, `legacy/l1.py` to `x.py`; no finding of the declarations;
+/// - five breaches new, `b.py` to each, `c.py` to `y.py` and `legacy/l2.py` to each, two owed and accepted, `a.py` and `legacy/l1.py` to `x.py`, none paid; no finding of the declarations;
 /// - the check refuses.
 #[test]
-fn a_standing_accept_and_debt_exception_set_aside_only_what_the_base_holds() {
-    let judged = checked((&domain(&BASE), &domain(&HEAD)), both(), &[]);
+fn a_standing_accept_takes_on_only_what_the_base_owes() {
+    let judged = checked((&domain(&BASE), &domain(&HEAD)), accepted(), &[]);
 
     let rule = judgement(&judged);
     assert_eq!(
         (rule.new, rule.owed, rule.paid, rule.accepted),
-        (certain(5), certain(1), certain(0), Some(certain(1)))
+        (certain(5), certain(2), certain(0), Some(certain(2)))
     );
-    assert_eq!(rule.masked, Some(Masked { design: 0, debt: 1 }));
     assert_eq!(told(&judged), []);
     assert!(judged.refuses);
 }
 
-/// An accept and a `debt` exception that the change adds take on, and mask, every breach and import that their ends name.
+/// An accept that the change adds takes on every breach that its ends name.
 ///
 /// Scenario: as above, the base declaring the forbid alone.
 ///
 /// Expected behavior:
-/// - no breach new, four owed and accepted, `a.py` to `x.py`, `b.py` to each and `c.py` to `y.py`, none paid;
-/// - three imports masked `debt`, `legacy/l1.py` to `x.py` and `legacy/l2.py` to each; no finding of the declarations;
+/// - no breach new, seven owed and accepted, none paid; no finding of the declarations;
 /// - the check refuses nothing.
 #[test]
-fn a_new_accept_and_debt_exception_set_aside_all_that_they_name() {
+fn a_new_accept_takes_on_all_that_it_names() {
     let base = declaring(vec![forbid()]);
 
     let judged = checked_apart(
         (&domain(&BASE), &domain(&HEAD)),
-        (Some(base), both()),
+        (Some(base), accepted()),
         (&[], &[]),
     );
 
     let rule = judgement(&judged);
     assert_eq!(
         (rule.new, rule.owed, rule.paid, rule.accepted),
-        (certain(0), certain(4), certain(0), Some(certain(4)))
+        (certain(0), certain(7), certain(0), Some(certain(7)))
     );
-    assert_eq!(rule.masked, Some(Masked { design: 0, debt: 3 }));
     assert_eq!(told(&judged), []);
     assert!(!judged.refuses);
 }
@@ -189,17 +179,17 @@ fn a_standing_accept_takes_on_no_breach_that_a_swap_adds() {
 
 /// An exception whose end names a file where the change moved it masks the import on the base too, paired across the move: the breach is neither paid nor new.
 ///
-/// Scenario: the root declares the forbid and, on the base and the head, a `debt` exception of it at line 6 from `shop/domain/a2.py` to `shop/infra/x.py`; the base's `a.py` names `x.py`; the head moves `a.py` to `a2.py`, its bytes the same.
+/// Scenario: the root declares the forbid and, on the base and the head, an exception of it at line 6 from `shop/domain/a2.py` to `shop/infra/x.py`; the base's `a.py` names `x.py`; the head moves `a.py` to `a2.py`, its bytes the same.
 ///
 /// Expected behavior:
-/// - no breach new, owed or paid; one import masked `debt`; no finding of the declarations.
+/// - no breach new, owed or paid; one import masked; no finding of the declarations.
 #[test]
 fn an_exception_masks_a_moved_file_s_import_on_the_base_by_its_pair() {
     let root = declaring(vec![
         forbid(),
         (
             "exceptions",
-            exception(6, RULE, ("shop/domain/a2.py", "shop/infra/x.py"), "debt"),
+            exception(6, RULE, ("shop/domain/a2.py", "shop/infra/x.py")),
         ),
     ]);
     let base = domain(&[("shop/domain/a.py", "import shop.infra.x\n")]);
@@ -212,32 +202,72 @@ fn an_exception_masks_a_moved_file_s_import_on_the_base_by_its_pair() {
         (rule.new, rule.owed, rule.paid),
         (certain(0), certain(0), certain(0))
     );
-    assert_eq!(rule.masked, Some(Masked { design: 0, debt: 1 }));
+    assert_eq!(rule.masked, Some(1));
     assert_eq!(told(&judged), []);
 }
 
-/// A base whose configuration is refused declares no exception and no accept: those of the head are new, and set aside all that they name.
+/// A base whose configuration is refused declares no accept: those of the head are new, and take on all that they name.
 ///
 /// Scenario: as the standing case above, the base's root holding the same tables and a key that this version does not know.
 ///
 /// Expected behavior:
-/// - no breach new, four owed and accepted; three imports masked `debt`; no finding of the declarations.
+/// - no breach new, seven owed and accepted; no finding of the declarations.
 #[test]
-fn a_base_whose_configuration_is_refused_declares_no_exception_or_accept() {
-    let mut base = both();
+fn a_base_whose_configuration_is_refused_declares_no_accept() {
+    let mut base = accepted();
     base.entries.push(text("frobnicate", 20, "yes"));
 
     let judged = checked_apart(
         (&domain(&BASE), &domain(&HEAD)),
-        (Some(base), both()),
+        (Some(base), accepted()),
         (&[], &[]),
     );
 
     let rule = judgement(&judged);
     assert_eq!(
         (rule.new, rule.owed, rule.accepted),
-        (certain(0), certain(4), Some(certain(4)))
+        (certain(0), certain(7), Some(certain(7)))
     );
-    assert_eq!(rule.masked, Some(Masked { design: 0, debt: 3 }));
+    assert_eq!(told(&judged), []);
+}
+
+/// An exception whose first end names a file where the change moved it masks on the base its imports into a package and of a missing name too, each paired across the move by the package's name and the missing name.
+///
+/// Scenario: the root declares a forbid of what `shop/domain` names of `ext:httpx` and `missing:shop.gone`, and, on the base and the head, an exception of it at line 6 from `shop/domain/a2.py` to both; the base's `a.py` imports `httpx` and `shop.gone`; the head moves `a.py` to `a2.py`, its bytes the same.
+///
+/// Expected behavior:
+/// - no breach new, owed or paid; two imports masked; no finding of the declarations.
+#[test]
+fn an_exception_masks_a_moved_file_s_package_and_missing_name_on_the_base_by_their_pairs() {
+    let to = "ext:httpx union missing:shop.gone";
+    let root = declaring(vec![
+        rule(
+            "forbid",
+            1,
+            vec![
+                text("id", 2, RULE),
+                text("from", 2, "shop/domain"),
+                text("to", 2, to),
+                Entry {
+                    key: "direct".to_owned(),
+                    line: 2,
+                    value: Value::Boolean(true),
+                },
+            ],
+        ),
+        ("exceptions", exception(6, RULE, ("shop/domain/a2.py", to))),
+    ]);
+    let written = "import httpx\nimport shop.gone\n";
+    let base = domain(&[("shop/domain/a.py", written)]);
+    let head = domain(&[("shop/domain/a2.py", written)]);
+
+    let judged = checked((&base, &head), root, &[]);
+
+    let rule = judgement(&judged);
+    assert_eq!(
+        (rule.new, rule.owed, rule.paid),
+        (certain(0), certain(0), certain(0))
+    );
+    assert_eq!(rule.masked, Some(2));
     assert_eq!(told(&judged), []);
 }

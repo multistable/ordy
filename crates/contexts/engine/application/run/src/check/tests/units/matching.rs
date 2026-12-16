@@ -8,7 +8,6 @@ use super::super::declared::{declaring, rule, text};
 use super::asides::{accept, checked, exception, open_units, tables, top};
 use super::local::{shop, told};
 use super::standing::{RULE, certain, domain, judgement};
-use crate::check::answer::Masked;
 use crate::check::{Unset, Wrong};
 
 /// Returns `judged`'s finding of an exception that matches nothing, of
@@ -34,7 +33,7 @@ fn direct(line: u32) -> Entry {
 
 /// An exception of an acyclic rule matches nothing once the change breaks the cycle that its import was a step of, though it still masks that import: it is told, and the rule pays nothing.
 ///
-/// Scenario: the root declares `m-acyclic` over `shop/m/*.py` and, at line 5, a `debt` exception of it from `shop/m/a.py` to `shop/m/b.py`; on the base `a.py` and `b.py` import each other; the head's `b.py` imports nothing.
+/// Scenario: the root declares `m-acyclic` over `shop/m/*.py` and, at line 5, an exception of it from `shop/m/a.py` to `shop/m/b.py`; on the base `a.py` and `b.py` import each other; the head's `b.py` imports nothing.
 ///
 /// Expected behavior:
 /// - no breach new, owed or paid, and no import masked;
@@ -52,7 +51,7 @@ fn an_exception_of_a_cycle_that_the_change_breaks_matches_nothing() {
         ),
         (
             "exceptions",
-            exception(5, "m-acyclic", ("shop/m/a.py", "shop/m/b.py"), "debt"),
+            exception(5, "m-acyclic", ("shop/m/a.py", "shop/m/b.py")),
         ),
     ]);
     let files = |b: &'static str| {
@@ -75,7 +74,7 @@ fn an_exception_of_a_cycle_that_the_change_breaks_matches_nothing() {
         (rule.new, rule.owed, rule.paid),
         (Split::default(), Split::default(), Split::default())
     );
-    assert_eq!(rule.masked, Some(Masked { design: 0, debt: 0 }));
+    assert_eq!(rule.masked, Some(0));
     assert_eq!(
         told(&judged),
         [matching_nothing("m-acyclic", "ordy.toml", 5)]
@@ -84,7 +83,7 @@ fn an_exception_of_a_cycle_that_the_change_breaks_matches_nothing() {
 
 /// An exception that masks an import that breaches nothing matches nothing, and counts nothing masked.
 ///
-/// Scenario: the root forbids `shop/domain` to name `shop/infra/y.py` alone, and excepts, at line 6, as `debt`, the import from `shop/domain/a.py` to `shop/infra/x.py`, which `a.py` makes on the base and the head.
+/// Scenario: the root forbids `shop/domain` to name `shop/infra/y.py` alone, and excepts, at line 6, the import from `shop/domain/a.py` to `shop/infra/x.py`, which `a.py` makes on the base and the head.
 ///
 /// Expected behavior:
 /// - no import masked; one finding of the declarations: of the rule, at line 6, an exception that matches nothing.
@@ -103,17 +102,14 @@ fn an_exception_of_an_import_that_breaches_nothing_matches_nothing() {
         ),
         (
             "exceptions",
-            exception(6, RULE, ("shop/domain/a.py", "shop/infra/x.py"), "debt"),
+            exception(6, RULE, ("shop/domain/a.py", "shop/infra/x.py")),
         ),
     ]);
     let files = domain(&[("shop/domain/a.py", "import shop.infra.x\n")]);
 
     let judged = checked((&files, &files), root, &[]);
 
-    assert_eq!(
-        judgement(&judged).masked,
-        Some(Masked { design: 0, debt: 0 })
-    );
+    assert_eq!(judgement(&judged).masked, Some(0));
     assert_eq!(told(&judged), [matching_nothing(RULE, "ordy.toml", 6)]);
 }
 
@@ -138,12 +134,7 @@ fn an_exception_of_a_rule_judged_on_no_graph_is_told_nothing() {
         ),
         (
             "exceptions",
-            exception(
-                6,
-                "unbound",
-                ("shop/domain/a.py", "shop/infra/x.py"),
-                "design",
-            ),
+            exception(6, "unbound", ("shop/domain/a.py", "shop/infra/x.py")),
         ),
     ]);
     let files = domain(&[("shop/domain/a.py", "import shop.infra.x\n")]);
@@ -156,10 +147,10 @@ fn an_exception_of_a_rule_judged_on_no_graph_is_told_nothing() {
 
 /// An exception whose second end names `missing:` masks the missing import that it names, as the forbid judges it.
 ///
-/// Scenario: the root forbids `shop/domain` to name `missing:shop.gone`, and excepts, at line 6, as `design`, the missing import from `shop/domain/a.py` to `missing:shop.gone`, which `a.py` writes on the base and the head.
+/// Scenario: the root forbids `shop/domain` to name `missing:shop.gone`, and excepts, at line 6, the missing import from `shop/domain/a.py` to `missing:shop.gone`, which `a.py` writes on the base and the head.
 ///
 /// Expected behavior:
-/// - no breach new or owed, one import masked `design`, and no finding of the declarations.
+/// - no breach new or owed, one import masked, and no finding of the declarations.
 #[test]
 fn an_exception_masks_the_missing_import_that_it_names() {
     let root = declaring(vec![
@@ -175,7 +166,7 @@ fn an_exception_masks_the_missing_import_that_it_names() {
         ),
         (
             "exceptions",
-            exception(6, RULE, ("shop/domain/a.py", "missing:shop.gone"), "design"),
+            exception(6, RULE, ("shop/domain/a.py", "missing:shop.gone")),
         ),
     ]);
     let files = domain(&[("shop/domain/a.py", "import shop.gone\n")]);
@@ -184,7 +175,7 @@ fn an_exception_masks_the_missing_import_that_it_names() {
 
     let rule = judgement(&judged);
     assert_eq!((rule.new, rule.owed), (certain(0), certain(0)));
-    assert_eq!(rule.masked, Some(Masked { design: 1, debt: 0 }));
+    assert_eq!(rule.masked, Some(1));
     assert_eq!(told(&judged), []);
 }
 
@@ -221,7 +212,6 @@ fn a_local_exception_masks_no_import_into_a_package_from_outside_its_unit() {
                 6,
                 "no-httpx",
                 ("//shop/sales/order.py", "ext:httpx"),
-                "debt",
             )],
         ),
     ]);
