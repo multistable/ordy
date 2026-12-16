@@ -447,7 +447,11 @@ impl Spread for OnThisThread {
 /// and `m1` from the next package, whose file imports `m1` from itself, so
 /// that whether it loads that module is asked (2.24); the first module also imports
 /// `outside.thing`, which no file gives, and the last holds the string
-/// `"outside.thing"`, which is read as that import is.
+/// `"outside.thing"`, which is read as that import is; two modules far
+/// apart hold the string `"elsewhere.thing"`, which no file gives; and of
+/// 120 test modules in `tests`, a folder with no `__init__.py`, the first
+/// and the last import `helpers` beside them, through the basedir that
+/// pytest puts first for them.
 fn packages() -> Vec<(String, Facts)> {
     let mut files = Vec::new();
     for package in 0..10_usize {
@@ -467,9 +471,14 @@ fn packages() -> Vec<(String, Facts)> {
                 imports.push(module("outside.thing"));
             }
             let mut facts = says(imports, vec![]);
-            if (package, at) == (9, 19) {
+            let string = match (package, at) {
+                (9, 19) => Some("outside.thing"),
+                (3, 5) | (8, 7) => Some("elsewhere.thing"),
+                _ => None,
+            };
+            if let Some(text) = string {
                 facts.strings.push(Literal {
-                    text: "outside.thing".to_owned(),
+                    text: text.to_owned(),
                     place: Place {
                         line: NonZeroU32::MIN,
                         column: NonZeroU32::MIN,
@@ -480,6 +489,15 @@ fn packages() -> Vec<(String, Facts)> {
             files.push((format!("pkg{package}/m{at}.py"), facts));
         }
     }
+    for test in 0..120 {
+        let imports = if test == 0 || test == 119 {
+            vec![module("helpers")]
+        } else {
+            Vec::new()
+        };
+        files.push((format!("tests/test_{test:03}.py"), says(imports, vec![])));
+    }
+    files.push(("tests/helpers.py".to_owned(), says(vec![], vec![])));
     files
 }
 
@@ -521,14 +539,14 @@ fn linking_in_pieces_reads_nothing_again_that_the_names_kept() {
     }
 }
 
-/// The pieces of strings read nothing again that a piece of imports read before them.
+/// Pieces read nothing again that a piece of an earlier wave read.
 ///
-/// Scenario: a codebase of 10 packages of 20 modules, each importing three others and `m1` from the next package, whose `__init__.py` imports `m1` from itself, so that each piece asks whether that file loads the module on the orders that it was kept on, is linked in turn and then in pieces on spreads 2, 4 and 8 wide that run each piece on the thread that asks; its first module also imports `outside.thing`, which no file gives and so no reading of the names reads, and its last module, in another piece, holds the string `"outside.thing"`. The prefixes read on this thread are counted.
+/// Scenario: a codebase of 10 packages of 20 modules, each importing three others and `m1` from the next package, whose `__init__.py` imports `m1` from itself, so that each piece asks whether that file loads the module on the orders that it was kept on, is linked in turn and then in pieces on spreads 2, 4 and 8 wide that run each piece on the thread that asks. Its first module also imports `outside.thing`, which no file gives and so no reading of the names reads, and its last module, in another piece, holds the string `"outside.thing"`; two modules in pieces of two waves hold the string `"elsewhere.thing"`; and of 120 test modules in `tests`, a folder with no `__init__.py`, the first and the last, in pieces of two waves, import `helpers` beside them, through the basedir that pytest puts first for them, which no reading of the names reads through. The prefixes read on this thread are counted.
 ///
 /// Expected behavior:
-/// - in pieces, the codebase reads as many prefixes as in turn, at each width, 213 or more: each piece asks on the orders that were kept, by their numbers; the piece of imports that reads `outside.thing` keeps what it read; and the piece of strings reads it from there.
+/// - in pieces, the codebase reads as many prefixes as in turn, at each width, 213 or more: each piece asks on the orders that were kept, by their numbers; the piece of imports that reads `outside.thing`, and the first test module's, which starts reading through the basedir, keep what they read, from where the piece of strings and the last test module's read it; and the later piece of strings reads `elsewhere.thing` from what the earlier one kept.
 #[test]
-fn the_pieces_of_strings_read_nothing_again_that_a_piece_of_imports_read() {
+fn pieces_read_nothing_again_that_a_piece_of_an_earlier_wave_read() {
     let files = packages();
     let found = given(&["."]);
     let written = files.iter().map(|(path, facts)| Written {
