@@ -74,7 +74,7 @@ pub(crate) fn give(
     let codebase = linking.codebase;
     let mut under = Under::new();
     for (file, written) in codebase.files.iter().enumerate() {
-        if linking.lookups.index().first(written.path) != Some(file) || !linked(file) {
+        if !linked(file) || linking.lookups.index().first(written.path) != Some(file) {
             continue;
         }
         let named = linking.named.get(file).cloned().flatten();

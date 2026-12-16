@@ -8,9 +8,11 @@
 //! declarations write that gives no edge, `ignored.rs` the missing
 //! imports whose file would stand at an ignored path, and `unresolved.rs`
 //! the calls that load a module whose name their file does not work out;
-//! `drawn.rs` reads back the edges given, for what links some files
+//! `absorbed.rs` gives one builder what another was given, for the pieces
+//! of a codebase linked apart; `drawn.rs` reads back the edges given, for what links some files
 //! alone, and `asks.rs` keeps the names that each file's lookups asked; `error.rs` says what makes no graph.
 
+mod absorbed;
 mod asks;
 mod builder;
 mod declared;

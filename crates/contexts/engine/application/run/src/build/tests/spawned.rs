@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The readers that the files are read on: asked of the system once, as many as the run reads with, each with the stack that the parser states, and read on by every step and every build of an engine; one where the system refuses one of them, and none, and no file read, where it refuses that too; and no file read on the thread that asks.
+//! The readers that the files are read on: asked of the system once, as many as the run reads with, each with the stack that the parser states, and read on by every step and every build of an engine; one where the system refuses one of them, and none, and no file read, where it refuses that too; and no file read on the thread that asks; and the pieces that linking runs on them, each once and kept in their order, in turn where the system gives none.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -331,4 +331,39 @@ fn where_the_system_gives_no_thread_of_the_parser_s_stack_the_question_is_unread
         "{why}"
     );
     assert_eq!(readings(&on).0, 0);
+}
+
+/// The readers run linking's pieces at once, as many as they are, each once and kept in their order, and in turn on the thread that asks where the system gives no thread.
+///
+/// Scenario: readers of four threads, made by a system that gives every thread, and readers of four threads made by one that refuses every thread, each run 50 pieces, each of which gives its number twice over and the thread that it ran on.
+///
+/// Expected behavior:
+/// - each says that it runs as many pieces at once as it has threads, four;
+/// - each gives the 50 pieces' numbers twice over, in their order;
+/// - those that the system refused ran every piece on the thread that asks; the others ran none there.
+#[test]
+fn the_readers_run_linking_s_pieces_each_once_in_their_order_and_in_turn_where_the_system_gives_no_thread()
+ {
+    let parser = MemoryParser::new(blank());
+    let given = Readers::granted(threads(4), parser.stack(), &|_, _| true);
+    let refused = Readers::granted(threads(4), parser.stack(), &|_, _| false);
+    let asking = std::thread::current().id();
+    let one = |piece: usize| (piece * 2, std::thread::current().id());
+
+    for (readers, on_the_asker) in [(&given, false), (&refused, true)] {
+        let ran = graph::Spread::spread(readers, 50, &one);
+
+        assert_eq!(
+            graph::Spread::width(readers),
+            4,
+            "as many at once as threads"
+        );
+        let numbers: Vec<usize> = ran.iter().map(|(number, _)| *number).collect();
+        assert_eq!(numbers, (0..50).map(|piece| piece * 2).collect::<Vec<_>>());
+        assert!(
+            ran.iter()
+                .all(|(_, thread)| (*thread == asking) == on_the_asker),
+            "on the thread that asks: {on_the_asker}"
+        );
+    }
 }

@@ -2,7 +2,7 @@
 //! What is known of the order in which a run's path holds a codebase's roots: the projects that give each root, the project that stands first for each file, and what a lookup assumes of the order, kept while an allowed order stands so (2.36 of `docs/spec/graph.md`).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::codebase::{Codebase, TOP, Written};
 use crate::roots::{Found, Rooted};
@@ -73,9 +73,9 @@ pub(super) struct Orders {
     /// assumes nothing.
     assumed: Vec<Option<Choice>>,
     /// Each list of roots that hold a part, in their order.
-    holders: Vec<Rc<[u32]>>,
+    holders: Vec<Arc<[u32]>>,
     /// The number of each such list.
-    listed: BTreeMap<Rc<[u32]>, usize>,
+    listed: BTreeMap<Arc<[u32]>, usize>,
     /// What each choice asked gave, by the project that stands first,
     /// what was assumed before it, the root chosen and the holders: what
     /// is then assumed, or none where no allowed order stands so.
@@ -84,9 +84,9 @@ pub(super) struct Orders {
     /// was assumed before it, the root chosen and the holders.
     numbered: BTreeMap<(Assumed, u32, usize), Assumed>,
     /// The members of each group, in their order.
-    groups: Vec<Rc<[Assumed]>>,
+    groups: Vec<Arc<[Assumed]>>,
     /// The number of each group.
-    grouped: BTreeMap<Rc<[Assumed]>, Group>,
+    grouped: BTreeMap<Arc<[Assumed]>, Group>,
 }
 
 impl Orders {
@@ -167,20 +167,20 @@ impl Orders {
     fn group(&mut self, mut members: Vec<Assumed>) -> Group {
         members.sort_unstable();
         members.dedup();
-        let members: Rc<[Assumed]> = members.into();
+        let members: Arc<[Assumed]> = members.into();
         if let Some(known) = self.grouped.get(&members) {
             return *known;
         }
         let number = self.groups.len();
-        self.groups.push(Rc::clone(&members));
+        self.groups.push(Arc::clone(&members));
         self.grouped.insert(members, number);
         number
     }
 
     /// Returns the members of `group`, in their order.
-    pub(super) fn members(&self, group: Group) -> Rc<[Assumed]> {
+    pub(super) fn members(&self, group: Group) -> Arc<[Assumed]> {
         let members = self.groups.get(group);
-        members.map_or_else(|| Rc::from([]), Rc::clone)
+        members.map_or_else(|| Arc::from([]), Arc::clone)
     }
 
     /// Returns the group whose one member is `assumed`.
@@ -218,8 +218,8 @@ impl Orders {
         let fresh = self.holders.len();
         let known = self.listed.get(holders).copied();
         let list = known.unwrap_or_else(|| {
-            let held: Rc<[u32]> = holders.into();
-            self.holders.push(Rc::clone(&held));
+            let held: Arc<[u32]> = holders.into();
+            self.holders.push(Arc::clone(&held));
             self.listed.insert(held, fresh);
             fresh
         });
@@ -250,7 +250,7 @@ impl Orders {
         root: u32,
         list: usize,
     ) -> Option<Assumed> {
-        let holders = self.holders.get(list).map(Rc::clone)?;
+        let holders = self.holders.get(list).map(Arc::clone)?;
         let holds = |held: &[u32], root: u32| held.binary_search(&root).is_ok();
         let mut lacking: Vec<u32> = holders
             .iter()
@@ -291,7 +291,7 @@ impl Orders {
 /// order.
 pub(super) struct Searched {
     /// The roots that hold a file, each once, in the codebase's order.
-    pub(super) places: Rc<[Place]>,
+    pub(super) places: Arc<[Place]>,
     /// For each file, by its place, the project that stands first on
     /// every order that is allowed for it: its own, the one that gives
     /// the roots given, or none for a file that no project holds.

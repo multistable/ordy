@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Linking in pieces held equal to linking in turn: a codebase drawn from a seed, its files read in pieces run backwards, gives the content that reading every file in turn gives, its snapshot's bytes and what is kept beside it.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use facts::Facts;
+use fastrand::Rng;
+use ordy_graph::{Builder, Codebase, Spread, link_ignoring, link_spread};
+
+use super::relink::fuller;
+use crate::written::{Written, in_projects, written};
+
+/// Runs each piece on the thread that asks, the last piece first, and
+/// counts the pieces that it ran.
+struct Backwards {
+    /// How many pieces it says that it runs at once.
+    width: usize,
+    /// How many pieces it ran.
+    ran: AtomicUsize,
+}
+
+impl Spread for Backwards {
+    fn width(&self) -> usize {
+        self.width
+    }
+
+    fn spread<R: Send>(&self, pieces: usize, one: &(dyn Fn(usize) -> R + Sync)) -> Vec<R> {
+        self.ran.fetch_add(pieces, Ordering::Relaxed);
+        let mut given: Vec<R> = (0..pieces).rev().map(one).collect();
+        given.reverse();
+        given
+    }
+}
+
+/// Returns whether the repository's own ignore rules ignore `path`, as
+/// one hash of it says of one path in two.
+fn ignored(path: &str) -> bool {
+    path.bytes().fold(0_u8, u8::wrapping_add) % 2 == 0
+}
+
+/// Returns what `builder` holds, frozen, and beside its content: the
+/// snapshot's bytes or why it does not freeze, the statements counted, the
+/// names that several files bear, the missing imports at an ignored path,
+/// the names that each file asked, the declarations and the calls not
+/// worked out.
+fn held(builder: Builder) -> String {
+    let beside = format!(
+        "{:?} {:?} {:?} {:?} {:?} {:?}",
+        builder.statements(),
+        builder.borne(),
+        builder.ignored(),
+        builder.asks(),
+        builder.declarations(),
+        builder.unresolved_calls()
+    );
+    let frozen = builder
+        .freeze()
+        .map(|snapshot| snapshot.as_bytes().to_vec());
+    format!("{frozen:?} {beside}")
+}
+
+/// Returns the codebase of `files` under the roots of `drawn`, linked by
+/// `link`, and what it holds.
+fn linked(
+    drawn: &Written,
+    files: &[(String, Facts)],
+    link: &dyn Fn(&Codebase<'_>) -> Option<Builder>,
+) -> Option<String> {
+    let found = drawn.found_to_link();
+    let written = files.iter().map(|(path, facts)| ordy_graph::Written {
+        path,
+        kind: Written::kind(path),
+        facts,
+    });
+    let codebase = Codebase {
+        files: written.collect(),
+        found: &found,
+        lazy: drawn.lazy,
+    };
+    link(&codebase).map(held)
+}
+
+/// A codebase linked in pieces gives the content that linking each file in turn gives.
+///
+/// Scenario: 300 codebases are drawn from the seeds 0 to 299, the even seeds by `written`, under given roots, and the odd ones by `in_projects`, under the roots of several projects, each with conftests, test modules, strings, declarations and calls drawn from the seed; one path in two is said to be ignored. Each is linked in turn, and in pieces on spreads that say that they run 2, 3 and 7 at once, each of which runs its pieces on the thread that asks, the last piece first.
+///
+/// Expected behavior:
+/// - each codebase linked in pieces freezes to the bytes that it froze to in turn, or is refused alike, and keeps beside it the same statement counts, names that several files bear, missing imports at an ignored path, names asked, declarations and calls not worked out;
+/// - the spreads ran at least 10,000 pieces.
+#[test]
+fn linking_in_pieces_gives_the_content_that_linking_in_turn_gives() {
+    let mut ran = 0;
+    for seed in 0..300 {
+        let mut rng = Rng::with_seed(seed);
+        let drawn = if seed % 2 == 0 {
+            written(&mut rng)
+        } else {
+            in_projects(&mut rng)
+        };
+        let files = fuller(&drawn, &mut rng);
+        let in_turn = linked(&drawn, &files, &|codebase| {
+            link_ignoring(codebase, &ignored).ok()
+        });
+
+        for width in [2, 3, 7] {
+            let spread = Backwards {
+                width,
+                ran: AtomicUsize::new(0),
+            };
+            let pieces = linked(&drawn, &files, &|codebase| {
+                link_spread(codebase, &ignored, &spread).ok()
+            });
+
+            assert_eq!(pieces, in_turn, "seed {seed}, width {width}");
+            ran += spread.ran.load(Ordering::Relaxed);
+        }
+    }
+
+    assert!(ran >= 10_000, "{ran} pieces ran");
+}

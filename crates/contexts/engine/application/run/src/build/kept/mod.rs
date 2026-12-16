@@ -12,6 +12,7 @@
 //! the key that it was kept under, so that the answer is the one that
 //! linking again would give.
 
+mod alike;
 mod key;
 mod record;
 mod taken;
@@ -19,8 +20,9 @@ mod taken;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use alike::{Alike, alike};
 #[cfg(test)]
 pub(crate) use key::Context;
 pub(crate) use key::{LAZY, context};
 pub(crate) use record::Layer;
-pub(crate) use taken::{Here, keep, taken};
+pub(crate) use taken::{Here, Missed, Taken, keep, taken};

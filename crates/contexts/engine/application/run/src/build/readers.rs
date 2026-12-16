@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The readers of an engine: one pool of threads, each with the stack that the parser states its reading takes, made the first time that a step reads files and kept for every later step and build, on which every step that reads files at once reads.
+//! The readers of an engine: one pool of threads, each with the stack that the parser states its reading takes, made the first time that a step reads files and kept for every later step and build, on which every step that reads files at once reads, and linking reads its pieces.
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
 use ports::TreePath;
-use rayon::iter::{IntoParallelRefIterator as _, ParallelIterator as _};
+use rayon::iter::{IntoParallelIterator as _, IntoParallelRefIterator as _, ParallelIterator as _};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use super::threads::Threads;
@@ -115,6 +115,23 @@ impl Readers {
             .as_ref()
             .map_err(NoReader::clone)?;
         Ok(pool.install(|| files.par_iter().map(|path| (*path, one(path))).collect()))
+    }
+}
+
+impl graph::Spread for Readers {
+    fn width(&self) -> usize {
+        self.threads.get()
+    }
+
+    /// Runs each piece once on the pool, made where it was not, or, where the system gives no thread, each in turn on the thread that asks: no piece needs the parser's stack.
+    fn spread<R: Send>(&self, pieces: usize, one: &(dyn Fn(usize) -> R + Sync)) -> Vec<R> {
+        let pool = self
+            .made
+            .get_or_init(|| made(self.threads, self.stack, &|_, _| true));
+        match pool {
+            Ok(pool) => pool.install(|| (0..pieces).into_par_iter().map(one).collect()),
+            Err(_) => (0..pieces).map(one).collect(),
+        }
     }
 }
 
