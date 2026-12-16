@@ -236,9 +236,11 @@ pub(super) struct Linking<'index, 'given> {
     /// For each file, the orders that count among those that have its
     /// own project first (2.56).
     own: &'index [Group],
-    /// For each file, the orders that count with the projects in any
-    /// order, once a statement of it is read so (2.59).
-    any: Vec<Option<Group>>,
+    /// For each file, by its place, the orders that count with the
+    /// projects in any order, once a statement of it is read so (2.59):
+    /// kept for the few files that read one, so that a piece of the
+    /// codebase holds nothing for each file of the rest.
+    any: BTreeMap<usize, Group>,
     /// Each file's imports, as they are written; none for a path given
     /// before.
     statements: &'index [Vec<Statement<'given>>],
@@ -274,7 +276,7 @@ impl<'index, 'given> Linking<'index, 'given> {
             lookups,
             named: &files.named,
             own: &files.own,
-            any: vec![None; codebase.files.len()],
+            any: BTreeMap::new(),
             statements: &files.statements,
             makes: &files.makes,
             basedirs,
@@ -372,14 +374,12 @@ impl<'index, 'given> Linking<'index, 'given> {
         if let Some(read) = lookups.imported_own_first((first, own), basedir, name, from) {
             return read;
         }
-        let any = self.any.get(file).copied().flatten().unwrap_or_else(|| {
+        let any = self.any.get(&file).copied().unwrap_or_else(|| {
             let named = self.named.get(file).and_then(Option::as_ref);
             let module = named.map(Named::module);
             self.lookups.counted(None, file, module.as_deref())
         });
-        if let Some(kept) = self.any.get_mut(file) {
-            *kept = Some(any);
-        }
+        self.any.insert(file, any);
         self.lookups.imported((None, any), basedir, name, from)
     }
 

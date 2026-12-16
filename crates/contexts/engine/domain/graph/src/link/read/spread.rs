@@ -40,8 +40,10 @@ impl Spread for InTurn {
 }
 
 /// How many pieces a spread of each width reads the files in: four for
-/// each that it runs at once, so that a piece of slow files holds up no
-/// other for long.
+/// each that it runs at once, in four waves, each as many pieces as it runs
+/// at once and given to the builder before the next starts, so that a
+/// piece of slow files holds up its wave alone, and what waits to be given
+/// is one wave's.
 const PIECES_A_RUNNER: usize = 4;
 
 /// Returns the runs of files, by their places among `files`, that a
@@ -132,21 +134,24 @@ pub(super) fn edges<'index, 'given>(
         return;
     }
     let shared = Shared::of(linking, files);
-    let one = |piece: usize| -> Piece {
+    let one = |run: Range<usize>| -> Piece {
         let mut own = shared.apart();
         let mut given = Builder::default();
         let (mut pending, mut at_import) = (Vec::new(), Vec::new());
-        for file in runs.get(piece).cloned().unwrap_or_default() {
+        for file in run {
             own.imports(&mut given, file, (&mut pending, &mut at_import));
         }
         (given, pending, at_import, own.asks)
     };
     let (mut pending, mut at_import) = (Vec::new(), Vec::new());
-    for (given, waiting, loading, asks) in spread.spread(runs.len(), &one) {
-        builder.absorb(given);
-        pending.extend(waiting);
-        at_import.extend(loading);
-        linking.asks.extend(asks);
+    for wave in runs.chunks(spread.width().max(1)) {
+        let run = |piece: usize| one(wave.get(piece).cloned().unwrap_or_default());
+        for (given, waiting, loading, asks) in spread.spread(wave.len(), &run) {
+            builder.absorb(given);
+            pending.extend(waiting);
+            at_import.extend(loading);
+            linking.asks.extend(asks);
+        }
     }
     let installs = linking
         .codebase
@@ -178,8 +183,7 @@ pub(super) fn strings<'index, 'given>(
         return;
     }
     let shared = Shared::of(linking, files);
-    let one = |piece: usize| {
-        let run = runs.get(piece).cloned().unwrap_or_default();
+    let one = |run: Range<usize>| {
         let mut own = shared.apart();
         let mut given = Builder::default();
         strings::give(
@@ -189,8 +193,11 @@ pub(super) fn strings<'index, 'given>(
         );
         (given, own.asks)
     };
-    for (given, asks) in spread.spread(runs.len(), &one) {
-        builder.absorb(given);
-        linking.asks.extend(asks);
+    for wave in runs.chunks(spread.width().max(1)) {
+        let run = |piece: usize| one(wave.get(piece).cloned().unwrap_or_default());
+        for (given, asks) in spread.spread(wave.len(), &run) {
+            builder.absorb(given);
+            linking.asks.extend(asks);
+        }
     }
 }
