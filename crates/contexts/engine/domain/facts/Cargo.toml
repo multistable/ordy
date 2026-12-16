@@ -2,7 +2,7 @@
 [package]
 name = "ordy-facts"
 description = "What one file says, from its bytes alone, and nothing of where the file stands or of any other file."
-version = "0.0.6"
+version = "0.0.5"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
