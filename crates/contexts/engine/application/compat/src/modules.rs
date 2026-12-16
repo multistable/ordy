@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The graph's files by their module names, as import-linter names modules: each file by its dotted name, each package by its folder, a namespace package's among them, and each external package by its name; and the module expressions read against them (3.5 and 3.6 of `docs/spec/compat.md`).
+//! The graph's files by their module names, as import-linter names modules: each file by its dotted name, each package by its folder, a namespace package's among them, and each external package by its name; and the module expressions read against them, each name split once for the run (3.5 and 3.6 of `docs/spec/compat.md`).
+
+mod names;
+
+#[cfg(test)]
+mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{ExternalId, FileId, Graph, Role};
 
 use crate::fields::Expression;
+use names::Names;
 
 /// How much of a module a name stands for, as import-linter's
 /// `as_packages` says.
@@ -31,23 +37,28 @@ pub(crate) struct Modules<'g, 'bytes, R: Role> {
     /// Each external package, by its name.
     externals: BTreeMap<String, ExternalId<R>>,
     /// The modules that the codebase holds, as [`Modules::holds`] reads
-    /// them, in the order of their names: gathered once, since a walk of
-    /// packages asks for the children of each.
-    held: BTreeSet<String>,
+    /// them, in the order of their names, each split once: gathered once,
+    /// since a walk of packages asks for the children of each, and every
+    /// contract's expressions are matched on them.
+    held: Names,
+    /// Each file's place among the modules held, by the file.
+    places: BTreeMap<FileId<R>, usize>,
+    /// The external packages' names, each split once.
+    outside: Names,
 }
 
-/// Returns whether `name`'s parts match `pattern`'s: `*` one part, `**`
-/// one part or more, and any other part itself.
-fn matches(pattern: &[&str], name: &[&str]) -> bool {
-    match (pattern.split_first(), name.split_first()) {
-        (None, None) => true,
-        (Some((&"**", rest)), Some(_)) => {
-            (1..=name.len()).any(|taken| matches(rest, name.get(taken..).unwrap_or_default()))
-        }
-        (Some((&"*", rest)), Some((_, left))) => matches(rest, left),
-        (Some((part, rest)), Some((held, left))) => part == held && matches(rest, left),
-        (Some(_), None) | (None, Some(_)) => false,
-    }
+/// What a module expression names, read once, so that each import that it
+/// is asked of is looked up and not matched again.
+pub(crate) enum Matched<'m> {
+    /// The module of the expression's own text, which has no wildcard.
+    Itself(&'m str),
+    /// The modules that the expression's parts match.
+    Among {
+        /// The places of the modules held that it names.
+        held: BTreeSet<usize>,
+        /// The external packages that it names, by their names.
+        outside: BTreeSet<&'m str>,
+    },
 }
 
 impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
@@ -78,15 +89,21 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
                 take -= 1;
             }
         }
-        let externals = graph
+        let externals: BTreeMap<String, ExternalId<R>> = graph
             .externals()
             .filter_map(|package| Some((graph.external_name(package)?.to_owned(), package)))
             .collect();
-        let held = files
-            .keys()
-            .chain(folders.keys().filter(|name| roots.contains(name)))
-            .cloned()
+        let held = Names::of(
+            files
+                .keys()
+                .chain(folders.keys().filter(|name| roots.contains(name)))
+                .cloned(),
+        );
+        let places = names
+            .iter()
+            .filter_map(|(file, name)| Some((*file, held.place(name)?)))
             .collect();
+        let outside = Names::of(externals.keys().cloned());
         Self {
             graph,
             files,
@@ -94,6 +111,8 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
             folders,
             externals,
             held,
+            places,
+            outside,
         }
     }
 
@@ -108,7 +127,7 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
     /// as a graph recorded from one of import-linter's tests may lack it.
     #[must_use]
     pub(crate) fn holds(&self, name: &str) -> bool {
-        self.held.contains(name)
+        self.held.place(name).is_some()
     }
 
     /// Returns the external package `name`, where a file names it.
@@ -140,10 +159,32 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
         }
         let pattern: Vec<&str> = expression.parts().collect();
         self.held
-            .iter()
-            .filter(|name| matches(&pattern, &name.split('.').collect::<Vec<_>>()))
-            .cloned()
+            .matching(&pattern)
+            .into_iter()
+            .filter_map(|place| self.held.get(place))
+            .map(str::to_owned)
             .collect()
+    }
+
+    /// Returns what `expression` names, among the modules that the
+    /// codebase holds and the external packages: its own text where it has
+    /// no wildcard, whether or not either holds it; else each module and
+    /// each external package whose name matches it.
+    #[must_use]
+    pub(crate) fn matched<'m>(&'m self, expression: &'m Expression) -> Matched<'m> {
+        if !expression.is_wild() {
+            return Matched::Itself(&expression.0);
+        }
+        let pattern: Vec<&str> = expression.parts().collect();
+        Matched::Among {
+            held: self.held.matching(&pattern),
+            outside: self
+                .outside
+                .matching(&pattern)
+                .into_iter()
+                .filter_map(|place| self.outside.get(place))
+                .collect(),
+        }
     }
 
     /// Returns the children of the package `name` that the codebase holds,
@@ -152,7 +193,8 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
     pub(crate) fn children(&self, name: &str) -> Vec<String> {
         let prefix = format!("{name}.");
         self.held
-            .range(prefix.clone()..)
+            .from(&prefix)
+            .iter()
             .map_while(|held| held.strip_prefix(&prefix))
             .filter(|rest| !rest.contains('.'))
             .map(|rest| format!("{prefix}{rest}"))
@@ -197,4 +239,33 @@ pub(crate) fn package_of(package: &str, name: &str) -> bool {
         || package
             .strip_prefix(name)
             .is_some_and(|rest| rest.starts_with('.'))
+}
+
+impl Matched<'_> {
+    /// Returns whether the module of `file` among `modules` is one that
+    /// this names.
+    #[must_use]
+    pub(crate) fn names_file<R: Role>(
+        &self,
+        modules: &Modules<'_, '_, R>,
+        file: FileId<R>,
+    ) -> bool {
+        match self {
+            Matched::Itself(name) => modules.name(file) == Some(*name),
+            Matched::Among { held, .. } => modules
+                .places
+                .get(&file)
+                .is_some_and(|place| held.contains(place)),
+        }
+    }
+
+    /// Returns whether the external package `package` is one that this
+    /// names.
+    #[must_use]
+    pub(crate) fn names_package(&self, package: &str) -> bool {
+        match self {
+            Matched::Itself(name) => *name == package,
+            Matched::Among { outside, .. } => outside.contains(package),
+        }
+    }
 }
