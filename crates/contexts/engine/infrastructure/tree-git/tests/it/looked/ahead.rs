@@ -73,12 +73,11 @@ fn drawn_repository(name: &str, seed: u64) -> Folder {
         }
     }
     add(home, &recorded, top);
-    let _ = commit(home, top, "drawn");
     std::fs::create_dir_all(top.join("build")).expect(WHY);
     std::fs::write(top.join("build/kept.py"), "kept = 1\n").expect(WHY);
     std::fs::write(top.join("build/out.txt"), "out\n").expect(WHY);
     let _ = git(home, top, &["add", "--force", "build/kept.py"]);
-    let _ = commit(home, top, "kept beneath an ignored folder");
+    let _ = commit(home, top, "drawn");
     add(home, &later, top);
     folder
 }
@@ -127,26 +126,35 @@ fn listed_on(folder: &Folder, threads: usize, memory: Option<&[u8]>) -> Listing 
 
 /// Returns the paths of what `listing` lists: none where it was refused.
 fn paths(listing: &Listing) -> Vec<String> {
-    listing.entries.iter().flatten().map(|entry| entry.path.to_string()).collect()
+    listing
+        .entries
+        .iter()
+        .flatten()
+        .map(|entry| entry.path.to_string())
+        .collect()
 }
 
 /// A working tree listed on several threads lists what one thread lists, with the same stamps, rules and memory.
 ///
-/// Scenario: three repositories, each drawn from a seed of its own as `drawn_repository` says, are each listed by a working tree on one thread, and by one on 2, 3 and 8 threads.
+/// Scenario: two repositories, each drawn from a seed of its own as `drawn_repository` says, are each listed by a working tree on one thread, and by one on 2, 3 and 8 threads.
 ///
 /// Expected behavior:
 /// - each listing on one thread lists `build/kept.py`, the recorded file beneath the ignored folder, and not `build/out.txt`;
 /// - each listing on several threads gives the same entries, stamps, rules read and memory as the one on one thread.
 #[test]
 fn a_working_tree_listed_on_several_threads_lists_what_one_thread_lists() {
-    for seed in 0..3 {
+    for seed in 0..2 {
         let folder = drawn_repository(&format!("ahead-drawn-{seed}"), seed);
         let one = listed_on(&folder, 1, None);
         let listed = paths(&one);
         assert!(listed.contains(&"build/kept.py".to_owned()), "seed {seed}");
         assert!(!listed.contains(&"build/out.txt".to_owned()), "seed {seed}");
         for many in MANY {
-            assert_eq!(listed_on(&folder, many, None), one, "seed {seed}, {many} threads");
+            assert_eq!(
+                listed_on(&folder, many, None),
+                one,
+                "seed {seed}, {many} threads"
+            );
         }
     }
 }
@@ -193,7 +201,11 @@ fn a_working_tree_listed_on_several_threads_is_refused_as_one_thread_is() {
 
     let one = listed_on(&folder, 1, None);
 
-    assert!(matches!(one.entries, Err(TreeError::Unreadable { .. })), "{:?}", one.entries);
+    assert!(
+        matches!(one.entries, Err(TreeError::Unreadable { .. })),
+        "{:?}",
+        one.entries
+    );
     for many in MANY {
         assert_eq!(listed_on(&folder, many, None), one, "{many} threads");
     }

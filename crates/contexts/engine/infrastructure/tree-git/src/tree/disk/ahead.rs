@@ -26,7 +26,7 @@
 //! folders that the tree holds after a listing, and the memory that it
 //! keeps of them, are those of a listing with no look ahead.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 
@@ -36,7 +36,11 @@ use rayon::iter::{IntoParallelRefIterator as _, ParallelIterator as _};
 
 use super::listing::listed;
 use super::{Disk, Listed, What, looked};
+use crate::tree::fold::Fold;
 use crate::tree::walk::joined;
+
+#[cfg(test)]
+mod tests;
 
 /// Holds what the look ahead of a listing read and looked at, by path,
 /// until the listing takes it or ends.
@@ -63,6 +67,79 @@ struct At {
 /// What a folder of a level gave: its read, where the look ahead read it,
 /// or why it could not be read; none where the tree held it already.
 type Read = Option<Result<Listed, TreeError>>;
+
+/// Says how the tree came to hold what a folder lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Held {
+    /// By reading it, in this listing or an earlier request.
+    Read,
+    /// By taking it from a memory, which says what stands at each name.
+    Remembered,
+}
+
+/// Decides where the look ahead goes, by the names of a repository that
+/// folds them as `fold` says and whose index holds paths beneath the
+/// folders `tracked`, each by what its path folds to.
+struct Reach<'disk> {
+    /// Which spellings of a name the repository holds to be one.
+    fold: Fold,
+    /// The folders that the index holds paths beneath, by what each folds
+    /// to.
+    tracked: &'disk BTreeSet<Vec<u8>>,
+}
+
+impl Reach<'_> {
+    /// Returns, of `held`, the names that the folder `folder` lists, each
+    /// with what stands there as its read says, those at which the look
+    /// ahead looks, and those that it goes down into with no look: of a
+    /// folder that was read, every name looked at and none gone down into
+    /// yet; of one taken from a memory, as `held` says, none looked at, as
+    /// the listing looks at none, and each folder gone down into that
+    /// [`Reach::goes_down`] admits. A repository's own folder, and a name
+    /// that the system cannot be handed, is neither.
+    fn names(
+        &self,
+        folder: &At,
+        names: &BTreeMap<Vec<u8>, What>,
+        held: Held,
+    ) -> (Vec<At>, Vec<At>) {
+        let mut looked_at = Vec::new();
+        let mut below = Vec::new();
+        for (name, what) in names {
+            let Some(at) = self.at(folder, name) else {
+                continue;
+            };
+            match held {
+                Held::Read => looked_at.push(at),
+                Held::Remembered if self.goes_down(&at, *what) => below.push(at),
+                Held::Remembered => {}
+            }
+        }
+        (looked_at, below)
+    }
+
+    /// Returns whether the look ahead goes down into `at`, where `what`
+    /// stands: where a folder does, and its path folds to a folder that
+    /// the index holds paths beneath.
+    fn goes_down(&self, at: &At, what: What) -> bool {
+        what == What::Folder && self.tracked.contains(&at.key)
+    }
+
+    /// Returns the name `name` of `folder` as the look ahead is at it: none
+    /// for a repository's own folder, at which the listing never looks, and
+    /// for a name that the system cannot be handed.
+    fn at(&self, folder: &At, name: &[u8]) -> Option<At> {
+        if self.fold.own(name) {
+            return None;
+        }
+        let on_disk = gix::path::from_byte_slice(name).ok()?;
+        Some(At {
+            path: joined(&folder.path, name),
+            key: joined(&folder.key, &self.fold.key(name)),
+            place: folder.place.join(on_disk),
+        })
+    }
+}
 
 impl Disk {
     /// Fills the look ahead of the listing in hand on the threads of
@@ -120,37 +197,38 @@ impl Disk {
                     .then(|| listed(&self.top, self.own.as_deref(), &folder.path, &folder.place))
             })
             .collect();
+        let reach = Reach {
+            fold: self.fold,
+            tracked: &self.tracked,
+        };
         let mut names = Vec::new();
         let mut below = Vec::new();
         for (folder, read) in level.iter().zip(&read) {
-            let (held, recalled) = match read {
-                Some(Ok(read)) => (&read.names, false),
+            let (held, by) = match read {
+                Some(Ok(read)) => (&read.names, Held::Read),
                 Some(Err(_)) => continue,
                 None => match self.listed.get(&folder.path) {
-                    Some(kept) => (&kept.names, kept.recalled),
+                    Some(kept) if kept.recalled => (&kept.names, Held::Remembered),
+                    Some(kept) => (&kept.names, Held::Read),
                     None => continue,
                 },
             };
-            for (name, what) in held {
-                let Some(at) = self.at(folder, name) else {
-                    continue;
-                };
-                if !recalled {
-                    names.push(at);
-                } else if *what == What::Folder && self.tracked.contains(&at.key) {
-                    below.push(at);
-                }
-            }
+            let (looked_at, down) = reach.names(folder, held, by);
+            names.extend(looked_at);
+            below.extend(down);
         }
         let seen: Vec<Result<Option<Metadata>, TreeError>> = names
             .par_iter()
             .map(|name| looked(&name.place, &name.path))
             .collect();
-        for (At { path, key, place }, seen) in names.into_iter().zip(seen) {
-            let folder = matches!(&seen, Ok(Some(metadata)) if metadata.is_dir());
-            if folder && self.tracked.contains(&key) {
-                let path = path.clone();
-                below.push(At { path, key, place });
+        for (name, seen) in names.into_iter().zip(seen) {
+            let what = match &seen {
+                Ok(Some(metadata)) if metadata.is_dir() => What::Folder,
+                Ok(_) | Err(_) => What::Other,
+            };
+            let path = name.path.clone();
+            if reach.goes_down(&name, what) {
+                below.push(name);
             }
             ahead.looked.insert(path, seen);
         }
@@ -160,20 +238,5 @@ impl Disk {
             }
         }
         below
-    }
-
-    /// Returns the name `name` of `folder` as the look ahead is at it: none
-    /// for a repository's own folder, at which the listing never looks, and
-    /// for a name that the system cannot be handed.
-    fn at(&self, folder: &At, name: &[u8]) -> Option<At> {
-        if self.fold.own(name) {
-            return None;
-        }
-        let on_disk = gix::path::from_byte_slice(name).ok()?;
-        Some(At {
-            path: joined(&folder.path, name),
-            key: joined(&folder.key, &self.fold.key(name)),
-            place: folder.place.join(on_disk),
-        })
     }
 }

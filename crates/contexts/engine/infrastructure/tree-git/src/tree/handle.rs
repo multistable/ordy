@@ -79,10 +79,11 @@ use super::working;
 /// Linux does, and macOS from macOS 11, and without waiting, and its bytes
 /// are read through that handle where it gives a regular file with the
 /// stamp that the listing took, as `as_looked` of `working.rs` says. So
-/// neither the file nor a folder above it is looked at again by its path. Any other file, and one whose way now passes a
-/// link or whose stamp moved, is found as any other path is: in the tree's
-/// memory of the disk, one request at a time, the bytes read outside it.
-/// A top moved since the tree was made is read where it went.
+/// neither the file nor a folder above it is looked at again by its path.
+/// Any other file, and one whose way now passes a link or whose stamp
+/// moved, is found as any other path is: in the tree's memory of the disk,
+/// one request at a time, the bytes read outside it. A top moved since the
+/// tree was made is read where it went.
 ///
 /// A listing is one request, and decides each path in turn; it reads the
 /// folders that hold the index's paths, and looks at what stands at their
@@ -207,7 +208,12 @@ impl GitTree {
             .get_or_init(|| {
                 let threads = self.threads.get();
                 (threads > 1)
-                    .then(|| rayon::ThreadPoolBuilder::new().num_threads(threads).build().ok())
+                    .then(|| {
+                        rayon::ThreadPoolBuilder::new()
+                            .num_threads(threads)
+                            .build()
+                            .ok()
+                    })
                     .flatten()
             })
             .as_ref()
