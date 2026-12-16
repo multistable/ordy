@@ -7,7 +7,7 @@ use super::super::fold::{Edges, Folded, Pending, put_edges};
 use super::super::statement::asked;
 use super::Linking;
 use super::missing;
-use crate::build::Builder;
+use crate::build::{Builder, Takes};
 use crate::edge::Loads;
 
 impl Linking<'_, '_> {
@@ -40,7 +40,7 @@ impl Linking<'_, '_> {
     /// and its target, to be given once every file is read.
     pub(in crate::link) fn imports(
         &mut self,
-        builder: &mut Builder,
+        builder: &mut impl Takes,
         file: usize,
         (pending, at_import): (&mut Vec<Pending>, &mut Vec<(usize, usize)>),
     ) {

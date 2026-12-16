@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use graph::{Graph, Head};
-use ordy_compat::{Given, InTurn, Spread, Verdict, check_modules, options};
+use graph::{Graph, Head, InTurn, Spread};
+use ordy_compat::{Given, Verdict, check_modules, options};
 
 use super::cases::{Listed, built};
 
@@ -240,6 +240,10 @@ fn kedro_s_contracts_are_judged_as_import_linter_judged_them() {
 struct Backwards;
 
 impl Spread for Backwards {
+    fn width(&self) -> usize {
+        2
+    }
+
     fn each<T: Sync, U: Send>(&self, items: &[T], one: &(dyn Fn(&T) -> U + Sync)) -> Vec<U> {
         let mut given: Vec<U> = items.iter().rev().map(one).collect();
         given.reverse();

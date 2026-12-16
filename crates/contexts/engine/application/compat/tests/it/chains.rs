@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The chains of a pair, which share no import: the shortest route from the importing module to the imported one with no step in either, and of the shortest the first; then the same without that route's imports; until none is left; listed in the order of their modules (4.2, 4.3 and 5.1 of `docs/spec/compat.md`).
 
-use graph::{Graph, Head};
-use ordy_compat::{Given, InTurn, Report, check_modules, options};
+use graph::{Graph, Head, InTurn};
+use ordy_compat::{Given, Report, check_modules, options};
 
 use super::cases::{Listed, built};
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The readers of an engine: one pool of threads, each with the stack that the parser states its reading takes, made the first time that a step reads files and kept for every later step and build, on which every step that reads files at once reads, and the compatible reading runs its pieces that depend on none of each other.
+//! The readers of an engine: one pool of threads, each with the stack that the parser states its reading takes, made the first time that a step reads files and kept for every later step and build, on which every step that reads files at once reads, and linking and the compatible reading run their pieces that depend on none of each other.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -120,7 +120,12 @@ impl Readers {
     }
 }
 
-impl compat::Spread for Readers {
+impl graph::Spread for Readers {
+    /// Returns how many threads the readers are: as many pieces as they run at once.
+    fn width(&self) -> usize {
+        self.threads.get()
+    }
+
     /// Returns what `one` gives of each of `items`, in their order, each on one of the readers: of one item or none, on the thread that asks, with no pool made for it; and where the system gave no thread, each in turn on the thread that asks, since what each gives is the same on any thread.
     fn each<T: Sync, U: Send>(&self, items: &[T], one: &(dyn Fn(&T) -> U + Sync)) -> Vec<U> {
         if items.len() < 2 {
