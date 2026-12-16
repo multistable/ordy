@@ -89,7 +89,7 @@ pub(super) fn found<R: Role>(
             });
     files
         .chain(packages)
-        .chain(missing(asked, rule, reading, ask))
+        .chain(missing(asked, (rule, cut), reading, ask))
         .collect()
 }
 
@@ -205,14 +205,14 @@ fn by_set<R: Role>(
 /// member and missing name of its second set that a file of the member
 /// writes up to the rule's point, by a missing import that `reading` reads
 /// at a positive place, proved by the missing import that [`written`]
-/// gives (1.37).
+/// gives (1.37), and none of a missing import that `cut` holds.
 fn missing<R: Role>(
     asked: &Asked<'_, R>,
-    rule: &Rule,
+    (rule, cut): (&Rule, &Cut<R>),
     reading: Reading,
     ask: &Ask<R>,
 ) -> Vec<(Identity, Proof<R>)> {
-    let written = written(asked, ask, rule.followed.point(), reading.positive());
+    let written = written(asked, (ask, cut), rule.followed.point(), reading.positive());
     written
         .into_iter()
         .filter_map(|((member, name), at)| {
@@ -232,11 +232,11 @@ fn missing<R: Role>(
 /// missing import that the graph of `certainty` holds, the missing import
 /// by which it writes it: a certain one first, then, of the member's
 /// files, the first by its path, and of its missing imports of the name
-/// the first by its hop word (1.37). A missing name is reached by no edge,
-/// so no cut holds one; nothing is asked where no second set holds one.
+/// the first by its hop word (1.37), and none that `cut` holds by its file
+/// and its name; nothing is asked where no second set holds one.
 fn written<'bytes, R: Role>(
     asked: &Asked<'bytes, R>,
-    ask: &Ask<R>,
+    (ask, cut): (&Ask<R>, &Cut<R>),
     point: Point,
     certainty: Certainty,
 ) -> BTreeMap<(usize, &'bytes str), MissingAt<R>> {
@@ -264,7 +264,7 @@ fn written<'bytes, R: Role>(
                 let Some(name) = graph.written(import) else {
                     continue;
                 };
-                let held = import.certainty <= certainty;
+                let held = import.certainty <= certainty && !cut.cuts_missing(*file, name);
                 if held && point.includes(import.loads) && wanted.contains(name) {
                     let first = written.entry((at, name)).or_insert(import);
                     let order = |at: &MissingAt<R>| (at.certainty, at.from, at.loads);
@@ -323,7 +323,7 @@ fn packages<R: Role>(
 
 /// What the grants of a forbid with `direct = true` let through, each the
 /// sets of its path and of its `to` (13.5 of `docs/spec/rules.md`).
-struct Granted<'a, 'bytes, R: Role> {
+pub(super) struct Granted<'a, 'bytes, R: Role> {
     /// What is asked of the graph.
     asked: &'a Asked<'bytes, R>,
     /// Each grant's sets: of its path, and of its `to`.
@@ -332,7 +332,7 @@ struct Granted<'a, 'bytes, R: Role> {
 
 impl<'a, 'bytes, R: Role> Granted<'a, 'bytes, R> {
     /// Returns the grants of `ask`, each by its sets as `asked` holds them.
-    fn of(asked: &'a Asked<'bytes, R>, ask: &Ask<R>) -> Self {
+    pub(super) fn of(asked: &'a Asked<'bytes, R>, ask: &Ask<R>) -> Self {
         let sets = ask.granted.iter();
         let sets = sets.filter_map(|(path, to)| Some((asked.get(*path)?, asked.get(*to)?)));
         Self {
@@ -343,7 +343,7 @@ impl<'a, 'bytes, R: Role> Granted<'a, 'bytes, R> {
 
     /// Returns whether a grant lets `edge` through: one whose path holds
     /// the file that it goes to, and whose `to` the file that it leaves.
-    fn lets(&self, edge: &Edge<R>) -> bool {
+    pub(super) fn lets(&self, edge: &Edge<R>) -> bool {
         let graph = self.asked.graph();
         self.sets
             .iter()

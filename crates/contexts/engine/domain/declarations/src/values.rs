@@ -322,6 +322,12 @@ impl Faults {
     /// or the union of those that a list of texts writes, each path read
     /// from the codebase's top; none where it holds a fault.
     pub(crate) fn selector(&mut self, key: &Key<'_>) -> Option<Selector> {
+        self.selector_from(key, "")
+    }
+
+    /// Returns the set that `key` names, as [`Faults::selector`] does, each
+    /// path read from `folder`, a path from the codebase's top.
+    pub(crate) fn selector_from(&mut self, key: &Key<'_>, folder: &str) -> Option<Selector> {
         let before = self.0.len();
         self.filled(key, &[Value::List(Vec::new()), Value::Text(String::new())]);
         let texts = if let Value::Text(text) = &key.entry.value {
@@ -331,7 +337,7 @@ impl Faults {
         };
         let mut read = Vec::new();
         for (line, text) in texts {
-            match Selector::read(text, "") {
+            match Selector::read(text, folder) {
                 Ok(selector) => read.push(selector),
                 Err(refusal) => {
                     let refused = Reason::Selector {

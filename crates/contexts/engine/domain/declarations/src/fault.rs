@@ -135,6 +135,24 @@ pub enum Reason {
         /// The key.
         key: String,
     },
+    /// An end of an exception or an accept named by a set that follows
+    /// edges or names the member in hand, or, of its first end, an
+    /// external package or a missing name.
+    Ends {
+        /// The key, after the name of its table.
+        key: String,
+        /// Whether it is the second end, which may name external packages
+        /// and missing names.
+        to: bool,
+    },
+    /// An exception that marks itself: an exception is design by being
+    /// one, and debt is an accept's (16.2 of `docs/spec/rules.md`).
+    Marked {
+        /// The key, after the name of its table.
+        key: String,
+        /// Whether it marks itself as debt.
+        debt: bool,
+    },
 }
 
 /// A fault of a template's text, or of what a `[[units]]` says beside its
@@ -264,6 +282,24 @@ const CONSUMER: [&str; 2] = [
     "`, which names no unit and no folder. Write a folder's path or `unit:` and a name, never a file's path.",
 ];
 
+/// The words that a second end may name beside paths, units and kinds.
+const SECOND: &str = ", and external packages by `ext:` and missing names by `missing:`";
+
+/// Writes the words of an end of `key` named by a set that it may not
+/// name by, with `more` that it may name.
+fn ends(formatter: &mut Formatter<'_>, key: &str, more: &str) -> fmt::Result {
+    write!(
+        formatter,
+        "`{key}` names an end by a set that follows edges, names the member in hand, or names what no import starts from. Name it by paths, units and kinds{more}."
+    )
+}
+
+/// The words, after its key, of an exception that marks itself as debt.
+const AS_DEBT: &str = "marks an exception as debt, and an exception is design alone: debt is taken on by an accept. Write in its place an `[[accept]]` with `rule`, `from`, `to`, `why` and `owner`, which takes on the breaches whose two ends it names.";
+
+/// The words, after its key, of an exception that marks itself otherwise.
+const AS_DESIGN: &str = "marks an exception, which is design by being one. Take `mark` out.";
+
 /// Writes `text` between the two halves of `words`.
 fn around(formatter: &mut Formatter<'_>, [before, after]: [&str; 2], text: &str) -> fmt::Result {
     write!(formatter, "{before}{text}{after}")
@@ -350,6 +386,10 @@ impl Display for Reason {
                 formatter,
                 "`{key}` stands in the configuration at the codebase's top alone, never in a file beneath it. Move it there, or take it out."
             ),
+            Self::Ends { key, to } => ends(formatter, key, if *to { SECOND } else { "" }),
+            Self::Marked { key, debt } => {
+                write!(formatter, "`{key}` {}", if *debt { AS_DEBT } else { AS_DESIGN })
+            }
         }
     }
 }

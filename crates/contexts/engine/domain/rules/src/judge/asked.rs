@@ -64,7 +64,16 @@ pub(crate) struct Asked<'bytes, R: Role> {
     /// The members asked, by the number of their set and their grain: the
     /// rules that share a subject share its members.
     members: BTreeMap<Subjected, Rc<[Held<R>]>>,
+    /// The dependents asked of a set on a view with no cut, each by what it
+    /// is asked under: the forbids with a cut that share a second set and
+    /// a view share its walk back.
+    leading: BTreeMap<Leading, Set<R>>,
 }
+
+/// What a walk back from a set is asked under: the number of the set,
+/// which carries its universe, the certainty that the view reads, and the
+/// point and the labels that it follows.
+type Leading = (usize, Certainty, Point, Vec<String>);
 
 /// Returns the files of `graph` that `universe` holds, in the order of
 /// their paths (1.10, 1.11, 1.18).
@@ -100,7 +109,33 @@ impl<'bytes, R: Role> Asked<'bytes, R> {
             keys: BTreeMap::new(),
             sets: Vec::new(),
             members: BTreeMap::new(),
+            leading: BTreeMap::new(),
         }
+    }
+
+    /// Returns the dependents of the set numbered `set` on the view of the
+    /// universe numbered `universe` read at `certainty`, following what
+    /// `followed` follows, with no cut and nothing avoided: the files that
+    /// reach a node of it, each set walked back from once for every rule
+    /// that asks it (3.21 of `docs/spec/selector.md`). A rule with a cut
+    /// reaches its second set from no file outside them.
+    pub(crate) fn leading(
+        &mut self,
+        set: usize,
+        (universe, certainty, followed): (usize, Certainty, &Followed),
+    ) -> Option<Set<R>> {
+        let labels = followed.labels().map(str::to_owned).collect();
+        let key = (set, certainty, followed.point(), labels);
+        if let Some(held) = self.leading.get(&key) {
+            return Some(held.clone());
+        }
+        let to = self.get(set)?.clone();
+        let none = Set::of_files([], []);
+        let found = self
+            .view(universe, certainty, followed)
+            .dependents(&to, &none);
+        self.leading.insert(key, found.clone());
+        Some(found)
     }
 
     /// Returns the graph.

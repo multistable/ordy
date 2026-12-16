@@ -19,7 +19,7 @@ const UNITS: [&str; 4] = ["u0", "u1", "u2", "u3"];
 /// with its files, an edge between two files once in a number of times
 /// drawn from 6 to 39, possible once in three, and an edge into `requests`
 /// from a file once in five.
-fn drawn(random: &mut Random) -> Snapshot {
+pub(super) fn drawn(random: &mut Random) -> Snapshot {
     let mut builder = Builder::default();
     let mut paths = Vec::new();
     for unit in UNITS {
@@ -119,7 +119,7 @@ fn rules() -> Vec<Rule> {
 /// to avoid, in each universe: of files and of units, one of whose second
 /// sets is one for each member, and one whose set to avoid holds its
 /// members' own files.
-fn avoiding() -> Vec<Rule> {
+pub(super) fn avoiding() -> Vec<Rule> {
     let read = |text: &str| Selector::read(text, "").unwrap();
     let forbids = [
         ("//u0", "//u2", Grain::Files, "//u1"),
@@ -231,7 +231,7 @@ fn a_rule_set_judged_at_once_gives_each_rule_its_judgment_alone() {
 }
 
 /// Returns a cut of `graph` for each of `count` rules, by its place: none for every third, and else the edges between files that leave one file, which turns with the place.
-fn cuts(graph: &Graph<'_, Head>, count: usize) -> Vec<Cut<Head>> {
+pub(super) fn cuts(graph: &Graph<'_, Head>, count: usize) -> Vec<Cut<Head>> {
     (0..count)
         .map(|at| {
             if at % 3 == 0 {

@@ -215,14 +215,18 @@ impl<'a, R: Role> Tally<'a, R> {
 /// chains are found only where [`Tally::chains`] asks for them. Every other
 /// rule is judged as `judge_all` judges it, and so is a group of forbids
 /// whose closure would cost more than walking the view for each of them,
-/// or take more than `UNIT_GRAPH_PAYS` words, each breach with its proof.
+/// or take more than `UNIT_GRAPH_PAYS` words, each breach with its proof;
+/// and so is a rule with a cut in `cuts`, at its own place, judged as
+/// [`judge_all_without`](super::judge_all_without) judges it (1.35). A rule
+/// past the end of `cuts` has none.
 pub(crate) fn tallied<'a, R: Role>(
     graph: &Graph<'a, R>,
     rules: &[Rule],
+    cuts: &[Cut<R>],
 ) -> Vec<Result<Tally<'a, R>, Unbound>> {
     let mut asked = Asked::new(graph);
     let every = vec![true; rules.len()];
-    let (strict, _) = read(&mut asked, rules, Reading::Strict, &every);
+    let (strict, _) = read(&mut asked, (rules, cuts), Reading::Strict, &every);
     let broken: Vec<bool> = strict
         .iter()
         .map(|read| read.as_ref().is_ok_and(|read| !read.found.is_empty()))
@@ -230,7 +234,7 @@ pub(crate) fn tallied<'a, R: Role>(
     let lenient: Vec<Option<Result<Read<'a, R>, Unbound>>> = if one_graph(graph) {
         rules.iter().map(|_| None).collect()
     } else {
-        let (read, _) = read(&mut asked, rules, Reading::Lenient, &broken);
+        let (read, _) = read(&mut asked, (rules, cuts), Reading::Lenient, &broken);
         read.into_iter().map(Some).collect()
     };
     // Each rule's two readings are joined by its place, so that a rule
@@ -274,10 +278,11 @@ impl<R: Role> Proved<R> {
 type Readings<'a, R> = (Vec<Result<Read<'a, R>, Unbound>>, Vec<Option<Way>>);
 
 /// Returns what `reading` finds of each rule of `rules` that `which`
-/// names, in their order: nothing of a rule that it does not name.
+/// names, in their order, each with its cut in `cuts`: nothing of a rule
+/// that it does not name.
 fn read<'a, R: Role>(
     asked: &mut Asked<'a, R>,
-    rules: &[Rule],
+    (rules, cuts): (&[Rule], &[Cut<R>]),
     reading: Reading,
     which: &[bool],
 ) -> Readings<'a, R> {
@@ -290,14 +295,18 @@ fn read<'a, R: Role>(
         if !which.get(at).copied().unwrap_or(false) {
             continue;
         }
-        // A forbid on reaching that avoids no set is judged as a rule set
-        // judged alone judges it, with every rule but those that do, and
-        // asked by that judgment alone.
-        let Form::Forbid {
-            forbids: Forbids::Reaching,
-            avoiding: Some(avoiding),
-            ..
-        } = &rule.form
+        // A forbid on reaching that avoids no set, or that has a cut, is
+        // judged as a rule set judged alone judges it, with every rule but
+        // those that do, and asked by that judgment alone.
+        let cut = cuts.get(at).is_some_and(|cut| !cut.is_empty());
+        let (
+            Form::Forbid {
+                forbids: Forbids::Reaching,
+                avoiding: Some(avoiding),
+                ..
+            },
+            false,
+        ) = (&rule.form, cut)
         else {
             if matches!(
                 rule.form,
@@ -331,7 +340,7 @@ fn read<'a, R: Role>(
             }
         }
     }
-    let judged = plan::found(asked, rules, reading, (&listed, &[]), pays);
+    let judged = plan::found(asked, rules, reading, (&listed, cuts), pays);
     for (at, one) in judged.into_iter().enumerate() {
         if listed.get(at).copied().unwrap_or(false) {
             put(&mut found, at, one.map(built));
@@ -396,7 +405,7 @@ fn grouped_found<'a, R: Role>(
 pub(super) fn ways<R: Role>(graph: &Graph<'_, R>, rules: &[Rule]) -> Vec<Option<Way>> {
     let mut asked = Asked::new(graph);
     let every = vec![true; rules.len()];
-    read(&mut asked, rules, Reading::Strict, &every).1
+    read(&mut asked, (rules, &[]), Reading::Strict, &every).1
 }
 
 /// Returns `found`, each breach with its proof, as what a reading finds.

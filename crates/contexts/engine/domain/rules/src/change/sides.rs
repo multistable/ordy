@@ -34,8 +34,9 @@ pub(super) struct Side<'a, R: Role> {
 
 impl<'a, R: Role> Side<'a, R> {
     /// Returns what `rule` asks of `asked` on `reading`: its members, each
-    /// with the key that `key` gives it, and its view, no key placed yet,
-    /// and its set to avoid not asked yet.
+    /// with the key that `key` gives it, and its view without the edges of
+    /// `cut`, the rule's own, no key placed yet, and its set to avoid not
+    /// asked yet.
     ///
     /// # Errors
     ///
@@ -43,7 +44,7 @@ impl<'a, R: Role> Side<'a, R> {
     /// member in hand (1.33).
     pub(super) fn asked(
         asked: &mut Asked<'a, R>,
-        rule: &Rule,
+        (rule, cut): (&Rule, &Cut<R>),
         reading: Reading,
         key: impl Fn(&Held<R>) -> String,
     ) -> Result<Self, Unbound> {
@@ -63,7 +64,9 @@ impl<'a, R: Role> Side<'a, R> {
             members,
             keys,
             at: Vec::new(),
-            view: asked.view(universe, reading.positive(), followed),
+            view: asked
+                .view(universe, reading.positive(), followed)
+                .without(cut),
             reading,
             avoided: None,
         })

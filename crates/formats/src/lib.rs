@@ -97,11 +97,12 @@ pub use question::{
     chain_schema, set_schema,
 };
 pub use record::{
-    BENEATH_THE_TOP, Base, BaseFrom, Configuration, Counts, DeclarationFinding, Edge, Finding, Hop,
-    HopWord, IgnoredPath, Lines, LocalFile, MATCHES_NOTHING, Mode, NOT_A_UNIT, NOT_EXHAUSTIVE,
-    OUTSIDE, OVERRIDDEN, Paid, Place, RECORD_SCHEMA, RECORD_VERSION, Record, RecordError, Related,
-    RuleRecord, SAME_NAME, SHOWN, Shown, Span, Split, State, UNITS_NEST, UNUSED, Undecided,
-    Verdict, record_schema,
+    ACCEPT_MATCHES_NOTHING, Accept, BENEATH_THE_TOP, Base, BaseFrom, Configuration, Counts,
+    DeclarationFinding, EXCEPTION_MATCHES_NOTHING, Edge, Finding, Hop, HopWord, IgnoredPath, Lines,
+    LocalFile, MATCHES_NOTHING, Mode, NOT_A_UNIT, NOT_EXHAUSTIVE, OUTSIDE, OVER_LIMIT, OVERRIDDEN,
+    Paid, Place, RECORD_SCHEMA, RECORD_VERSION, Record, RecordError, Related, RuleRecord,
+    SAME_NAME, SHOWN, Shown, Span, Split, State, UNITS_NEST, UNUSED, Undecided, Verdict,
+    record_schema,
 };
 pub use recording::{
     Actor, RECORDING_SCHEMA, RECORDING_VERSION, Ran, Recording, RecordingError, Use, Used,

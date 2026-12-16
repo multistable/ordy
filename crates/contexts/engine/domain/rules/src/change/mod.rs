@@ -19,6 +19,7 @@
 //! judgment of a check finds them, each chain found only where it is
 //! asked for.
 
+mod aside;
 mod groups;
 mod listed;
 mod mutual;
@@ -28,4 +29,5 @@ mod sides;
 mod tangled;
 mod whole;
 
+pub use aside::{Accept, Aside};
 pub use whole::{Built, Changes, Handle, Split, Standing};

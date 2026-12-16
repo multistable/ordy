@@ -11,6 +11,8 @@ use super::{asked, recorded};
 use crate::lines::committed;
 use crate::profile::{fresh, placed};
 
+mod accepted;
+mod asides;
 mod cases;
 mod findings;
 mod ids;

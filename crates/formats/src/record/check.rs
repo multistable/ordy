@@ -147,6 +147,19 @@ pub const OUTSIDE: &str = "outside";
 /// beneath the top, which is not read.
 pub const BENEATH_THE_TOP: &str = "beneath_the_top";
 
+/// The finding of the declarations of an exception that masks no import of
+/// its rule on the head, or names no rule that its file may except.
+pub const EXCEPTION_MATCHES_NOTHING: &str = "exception_matches_nothing";
+
+/// The finding of the declarations of the first exception of a unit's rule
+/// past the limit that its template sets.
+pub const OVER_LIMIT: &str = "over_limit";
+
+/// The finding of the declarations of an accept that takes on no breach of
+/// its rule on the head, or names no rule that its file may accept a
+/// breach of.
+pub const ACCEPT_MATCHES_NOTHING: &str = "accept_matches_nothing";
+
 /// How many breaches of one standing a rule has: certain and possible.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Split {

@@ -3,7 +3,7 @@
 
 use formats::{BENEATH_THE_TOP, NOT_A_UNIT, OUTSIDE};
 
-use super::native::Told;
+use super::declared::Told;
 
 /// Returns the words of a local file, `file`, that stands in `folder`,
 /// which is no unit (15.1 of `docs/spec/rules.md`).

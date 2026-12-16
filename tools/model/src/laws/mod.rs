@@ -97,10 +97,11 @@ pub use points::a_later_point_never_follows_fewer_edges;
 pub use random::Random;
 pub use signs::{a_rule_holds_where_its_sign_says, a_rule_of_wider_sets_holds_where_its_sign_says};
 pub use strategy::{
-    Hand, MECHANISMS, Mix, at_a_negative_place, beside_outside, between, broken, change, changed,
-    document, edge, followed, graph, grown, judged, lacking, larger, later, learnt, lined, locals,
-    misdeclared, moved, named, nested, paths, renamed, reordered, rewired, rule, selector, set,
-    shuffled, smaller, spelled, subject, tree, units_document, universe, until, wide_rule,
+    Beside, Hand, MECHANISMS, Mix, at_a_negative_place, beside, beside_outside, between, broken,
+    change, changed, document, edge, followed, graph, grown, judged, lacking, larger, later,
+    learnt, lined, locals, misdeclared, moved, named, nested, paths, renamed, reordered, rewired,
+    rule, selector, set, shuffled, smaller, spelled, subject, tree, units_document, universe,
+    until, wide_rule,
 };
 pub use units::the_unit_graph_proves_kept_alone;
 pub use verdicts::verdicts_are_three_valued;

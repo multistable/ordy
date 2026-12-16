@@ -56,6 +56,8 @@ pub struct Declarations {
     pub templates: Vec<Template>,
     /// The local files, in the order of their paths.
     pub locals: Vec<Local>,
+    /// Its exceptions and accepts, in the order of their lines (16.1).
+    pub asides: Vec<super::aside::Aside>,
 }
 
 /// Returns what `document`, a configuration's top, declares.
@@ -89,6 +91,7 @@ pub fn read(document: &Table) -> Result<Declarations, BTreeSet<Fault>> {
         units,
         templates,
         locals: Vec::new(),
+        asides: super::aside::asides(document, None, ""),
     })
 }
 

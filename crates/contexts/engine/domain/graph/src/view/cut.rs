@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A cut: edges that a view does not follow, each from a file to a file or into an external package, given by its two ends (1.35 of `docs/spec/rules.md`).
+//! A cut: edges that a view does not follow, each from a file to a file or into an external package, given by its two ends, and missing imports that a forbid with `direct = true` does not judge, each by its file and the name that it writes (1.35 and 1.37 of `docs/spec/rules.md`).
 
 use std::collections::BTreeSet;
 
@@ -20,6 +20,9 @@ pub struct Cut<R: Role> {
     leaving: BTreeSet<FileId<R>>,
     /// The files that an edge cut between two files goes to.
     entering: BTreeSet<FileId<R>>,
+    /// The missing imports cut, each by its file and the missing name that
+    /// it writes.
+    missing: BTreeSet<(FileId<R>, String)>,
 }
 
 impl<R: Role> Cut<R> {
@@ -32,6 +35,7 @@ impl<R: Role> Cut<R> {
             packages: BTreeSet::new(),
             leaving: BTreeSet::new(),
             entering: BTreeSet::new(),
+            missing: BTreeSet::new(),
         };
         for (from, to) in edges {
             cut.leaving.insert(from);
@@ -48,10 +52,25 @@ impl<R: Role> Cut<R> {
         cut
     }
 
-    /// Returns whether the cut holds no edge.
+    /// Returns the same cut, which also cuts each missing import of
+    /// `missing`, by its file and the missing name that it writes.
+    #[must_use]
+    pub fn with_missing(mut self, missing: impl IntoIterator<Item = (FileId<R>, String)>) -> Self {
+        self.missing.extend(missing);
+        self
+    }
+
+    /// Returns whether the cut holds no edge and no missing import.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.leaving.is_empty()
+        self.leaving.is_empty() && self.missing.is_empty()
+    }
+
+    /// Returns whether the missing imports by which `from` writes `name`
+    /// are cut.
+    #[must_use]
+    pub fn cuts_missing(&self, from: FileId<R>, name: &str) -> bool {
+        !self.missing.is_empty() && self.missing.contains(&(from, name.to_owned()))
     }
 
     /// Returns whether the edges from `from` to the file `to` are cut.

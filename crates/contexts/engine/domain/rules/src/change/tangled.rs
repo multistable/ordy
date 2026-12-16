@@ -3,9 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Alignment, Base, Certainty, FileId, Head, Hop, Unbound};
+use graph::{Alignment, Base, Certainty, FileId, Graph, Head, Hop, Unbound};
 
-use super::groups::{Judged, Two, Walked, breach, holds};
+use super::aside::Accept;
+use super::groups::{Cutting, Judged, Two, Walked, breach, holds};
 use super::whole::{Handle, Split, Standing, Which};
 use crate::breach::{Breach, Identity, Member};
 use crate::compare::{Causes, State};
@@ -93,22 +94,28 @@ pub(super) struct Tangled {
     /// For each graph of the base, its groups, and each file of one with
     /// what its path is on each graph of the base.
     bases: Vec<(Judged<Base>, Pasts)>,
+    /// The pairs of the head that an accept takes on, each with its
+    /// certainty and the place of the first accept that takes it on among
+    /// the rule's (16.6 of `docs/spec/rules.md`).
+    accepted: BTreeMap<(FileId<Head>, FileId<Head>), (Certainty, usize)>,
 }
 
 impl Tangled {
     /// Returns `rule` judged on `head` and on each of `bases`, the graphs
     /// of its base, each paired with the head as `aligned` says at its
-    /// place.
+    /// place, and each without the edges of the rule's cut there, as
+    /// `cuts` gives it on the head and on each graph of the base.
     pub(super) fn of(
         rule: &Rule,
-        head: &mut Walked<'_, Head>,
-        bases: &mut [Walked<'_, Base>],
+        (head, bases): (&mut Walked<'_, Head>, &mut [Walked<'_, Base>]),
         aligned: &[Alignment<'_, '_>],
+        cuts: (Cutting<'_, Head>, &[Cutting<'_, Base>]),
     ) -> Result<Self, Unbound> {
-        let head = Judged::of(rule, head)?;
+        let head = Judged::of(rule, head, cuts.0)?;
         let bases = bases
             .iter_mut()
-            .map(|base| Judged::of(rule, base))
+            .enumerate()
+            .map(|(at, base)| Judged::of(rule, base, cuts.1.get(at).copied().flatten()))
             .collect::<Result<Vec<_>, Unbound>>()?;
         let each: Vec<(&Judged<Base>, &Alignment<'_, '_>)> = bases.iter().zip(aligned).collect();
         let against = |file: &FileId<Head>| {
@@ -139,13 +146,65 @@ impl Tangled {
                 new: Split::default(),
                 owed: Split::default(),
                 paid: Split::default(),
+                accepted: Split::default(),
             },
             head,
             places,
             bases: bases.into_iter().zip(pasts).collect(),
+            accepted: BTreeMap::new(),
         };
         judged.count();
         Ok(judged)
+    }
+
+    /// Takes on the pairs of the head, files of `graph`, that each of
+    /// `accepts` names, listing those pairs alone, and moves each from the
+    /// new or the owed breaches to the owed and accepted ones; returns how
+    /// many each takes on (16.5, 16.6 of `docs/spec/rules.md`).
+    pub(super) fn accept(&mut self, graph: &Graph<'_, Head>, accepts: &[Accept]) -> Vec<usize> {
+        let mut taken = vec![0; accepts.len()];
+        for (by, (count, accept)) in taken.iter_mut().zip(accepts).enumerate() {
+            let files = |names: &BTreeSet<String>| -> Vec<FileId<Head>> {
+                let held = names.iter().filter_map(|name| graph.file(name));
+                held.filter(|file| self.places.contains_key(file)).collect()
+            };
+            let (members, seconds) = (files(&accept.members), files(&accept.seconds));
+            let pairs = members.iter().flat_map(|one| {
+                let others = seconds.iter().filter(move |other| *other != one);
+                others.map(move |other| ((*one).min(*other), (*one).max(*other)))
+            });
+            let pairs: BTreeSet<(FileId<Head>, FileId<Head>)> = pairs.collect();
+            for pair in pairs {
+                let places = self.places.get(&pair.0).zip(self.places.get(&pair.1));
+                let stood = places.and_then(|(one, other)| stand(one, other));
+                let Some((certainty, state)) = stood else {
+                    continue;
+                };
+                if !accept.standing || state == State::Owed {
+                    *count += 1;
+                    if let std::collections::btree_map::Entry::Vacant(entry) =
+                        self.accepted.entry(pair)
+                    {
+                        entry.insert((certainty, by));
+                        self.standing.of(state).take(certainty, 1);
+                        self.standing.owed.add(certainty, 1);
+                        self.standing.accepted.add(certainty, 1);
+                    }
+                }
+            }
+        }
+        taken
+    }
+
+    /// Returns the place, among the accepts of its rule, of the first that
+    /// takes on `handle`'s breach, where it is accepted.
+    pub(super) fn accept_of(&self, handle: Handle) -> Option<usize> {
+        match (handle.state, handle.breach) {
+            (State::Accepted, Which::Pair(first, second)) => {
+                self.accepted.get(&(first, second)).map(|(_, by)| *by)
+            }
+            _ => None,
+        }
     }
 
     /// Counts the pairs of each group, of the head's and of the base's.
@@ -155,6 +214,7 @@ impl Tangled {
             head,
             places,
             bases,
+            ..
         } = self;
         for files in head.strict.0.files.values() {
             counted(
@@ -195,7 +255,11 @@ impl Tangled {
                 rule: at,
                 breach: Which::Pair(pair.0, pair.1),
                 certainty,
-                state,
+                state: if self.accepted.contains_key(&pair) {
+                    State::Accepted
+                } else {
+                    state
+                },
             })
         })
     }
@@ -238,8 +302,13 @@ impl Tangled {
             for (file, place) in &self.places {
                 for edge in view.edges_from(*file).filter(|edge| edge.to != *file) {
                     let stood = self.places.get(&edge.to).and_then(|to| stand(place, to));
-                    if stood == Some((certainty, State::New)) && added(&Hop::File(edge)) {
-                        joined.insert((edge.from.min(edge.to), edge.from.max(edge.to)));
+                    let pair = (edge.from.min(edge.to), edge.from.max(edge.to));
+                    let accepted = self.accepted.contains_key(&pair);
+                    if stood == Some((certainty, State::New))
+                        && !accepted
+                        && added(&Hop::File(edge))
+                    {
+                        joined.insert(pair);
                     }
                 }
             }
@@ -268,7 +337,7 @@ impl Tangled {
         let many = many.min(self.standing.owed.total());
         let owed = self
             .handles(at)
-            .filter(|handle| handle.state == State::Owed);
+            .filter(|handle| matches!(handle.state, State::Owed | State::Accepted));
         owed.take(many).collect()
     }
 
