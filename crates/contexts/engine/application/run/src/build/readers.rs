@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The readers of an engine: one pool of threads, each with the stack that the parser states its reading takes, made the first time that a step reads files and kept for every later step and build, on which every step that reads files at once reads.
+//! The readers of an engine: one pool of threads, each with the stack that the parser states its reading takes, made the first time that a step reads files and kept for every later step and build, on which every step that reads files at once reads, and the compatible reading runs its pieces that depend on none of each other.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -109,12 +109,27 @@ impl Readers {
         if files.is_empty() {
             return Ok(BTreeMap::new());
         }
-        let pool = self
-            .made
-            .get_or_init(|| made(self.threads, self.stack, &|_, _| true))
-            .as_ref()
-            .map_err(NoReader::clone)?;
+        let pool = self.pool().as_ref().map_err(NoReader::clone)?;
         Ok(pool.install(|| files.par_iter().map(|path| (*path, one(path))).collect()))
+    }
+
+    /// Returns the pool, made now where no step has made it yet, or why the system gave none.
+    fn pool(&self) -> &Result<ThreadPool, NoReader> {
+        self.made
+            .get_or_init(|| made(self.threads, self.stack, &|_, _| true))
+    }
+}
+
+impl compat::Spread for Readers {
+    /// Returns what `one` gives of each of `items`, in their order, each on one of the readers: of one item or none, on the thread that asks, with no pool made for it; and where the system gave no thread, each in turn on the thread that asks, since what each gives is the same on any thread.
+    fn each<T: Sync, U: Send>(&self, items: &[T], one: &(dyn Fn(&T) -> U + Sync)) -> Vec<U> {
+        if items.len() < 2 {
+            return items.iter().map(one).collect();
+        }
+        match self.pool() {
+            Ok(pool) => pool.install(|| items.par_iter().map(one).collect()),
+            Err(_) => items.iter().map(one).collect(),
+        }
     }
 }
 
