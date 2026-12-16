@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy impact", "ordy profile"]
+text = "A folder given to `ordy profile`, `ordy check` or `ordy impact` whose path from the system's root the system refuses as too long, as a short path given from a working folder deep in the limit, is now read as it was given, from where the command runs, where it was refused; and a folder that a command is asked about, or a path that a file of the tree names, that the system refuses as too long, a name of it or the whole of it, is refused as one that cannot be read, `unreadable_folder` for a folder, whatever stands there, as 5.7 of `docs/spec/output.md` states."
