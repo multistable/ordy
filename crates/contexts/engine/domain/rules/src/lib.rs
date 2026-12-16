@@ -109,7 +109,9 @@ pub use declaration::{Declaration, Mode, Place};
 pub use declared::{Declared, Unmatched, declared};
 pub use defaults::{AT_AN_IGNORED_PATH, NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT, defaults};
 pub use finding::{Finding, Span, finding, findings};
-pub use judge::{OnUnits, judge, judge_all, judge_all_without, on_units, universe_files};
+pub use judge::{
+    Imports, OnUnits, judge, judge_all, judge_all_without, on_units, steps, universe_files,
+};
 pub use rule::{Forbids, Form, Grain, Grant, Misplaced, Named, Rule, Subject, Universe};
 pub use sign::{Holds, holds};
 pub use undecided::{Undecided, undecided};

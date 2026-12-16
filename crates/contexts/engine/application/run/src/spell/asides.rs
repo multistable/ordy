@@ -31,9 +31,9 @@ pub(super) fn unset(code: &str, (says, what): (&'static str, &str), unset: &Unse
             says,
             None,
             format!(
-                "The exception masks no import that the rule `{code}` follows on the head, with an end in its unit where a unit's file holds it."
+                "The exception masks no import that is a breach of the rule `{code}` on the head, or a step of one, with an end in its unit where a unit's file holds it; of a `debt` exception that the base declares too, only the imports that the base holds count."
             ),
-            "Name the two ends of an import that the rule follows, as they stand now where they moved, or take the exception out, since the import that it masked is gone.",
+            "Name the two ends of an import that breaks the rule, or is a step of a breach of it, as they stand now where they moved, or take the exception out, since what it masked breaks the rule no more.",
         ),
         Unset::TakesNothing => (
             says,

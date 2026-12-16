@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use graph::{Base, Cut, Head};
 
 use crate::breach::{Forbidden, Identity, Member};
+use crate::compare::State;
 
 /// What declarations set aside of one rule: the imports that its
 /// exceptions mask on each graph, and the breaches of the head that its
@@ -31,15 +32,6 @@ impl Default for Aside {
 }
 
 impl Aside {
-    /// Returns whether it sets anything aside: a cut that holds an edge on
-    /// some graph, or an accept.
-    #[must_use]
-    pub fn sets_aside(&self) -> bool {
-        !self.head.is_empty()
-            || self.bases.iter().any(|cut| !cut.is_empty())
-            || !self.accepts.is_empty()
-    }
-
     /// Returns its cut on the graph of the base at `at`, none where it has
     /// none there.
     pub(super) fn base(&self, at: usize) -> Cut<Base> {
@@ -58,6 +50,10 @@ pub struct Accept {
     /// What its second end names: files by their paths and units by their
     /// names, external packages by their dotted names, and missing names.
     pub seconds: BTreeSet<String>,
+    /// Whether the base declares it too, with the same rule and ends: then
+    /// it takes on only the breaches that the base owes (16.6 of
+    /// `docs/spec/rules.md`).
+    pub standing: bool,
 }
 
 impl Accept {
@@ -84,6 +80,16 @@ impl Accept {
                     || (self.members.contains(second) && self.seconds.contains(first))
             }
         }
+    }
+
+    /// Returns whether it takes on the breach of `identity`, which stands
+    /// `stood` with no accept, owed where the base holds it and else new:
+    /// one whose two ends it names, and, of an accept that the base declares
+    /// too, one that the base owes, so that a standing accept takes on no
+    /// breach that the change adds (16.6 of `docs/spec/rules.md`).
+    #[must_use]
+    pub fn applies(&self, identity: &Identity, stood: State) -> bool {
+        (stood == State::Owed || !self.standing) && self.takes(identity)
     }
 }
 

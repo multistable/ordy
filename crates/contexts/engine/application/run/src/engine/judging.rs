@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use declarations::{Attached, Declarations, Found, Grants, Resolved, Says, Why, resolve};
+use declarations::{Attached, Declarations, Found, Grants, Placed, Resolved, Says, Why, resolve};
 use graph::{Alignment, Base, Builder, FileId, Forest, Graph, Head};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
@@ -135,11 +135,12 @@ where
         let mut told = findings(&head, &made, &weighed);
         told.extend(scope.found.iter().map(misdeclared));
         told.extend(beneath);
+        let standing = self.standing(folder, &bases, &made.asides);
         let declared = (
             &rules[..],
             &made_rules[..],
             &scope.narrowed,
-            &made.asides[..],
+            (&made.asides[..], &standing[..]),
         );
         let ruling = (declared, refused.as_slice(), told);
         let checked = check::ruled_with(&head, &graphs, ruling, outside);
@@ -159,6 +160,30 @@ where
             profile: build::profiled(&snapshot, &said, &linked, tree.revision()),
             contracts: contracts(tree, projects, folder, None).is_ok(),
         })
+    }
+
+    /// Returns, of each of `asides`, the head's exceptions and accepts,
+    /// whether a tree of `bases`, the base's trees of the folder at
+    /// `folder`, declares it too: a standing one, which the change does
+    /// not add; none where a base's declarations do not read (16.2, 16.6
+    /// of `docs/spec/rules.md`). The bases are read only where the head
+    /// sets something aside.
+    fn standing<T: Tree, S>(&self, folder: &str, bases: &[(T, S)], asides: &[Placed]) -> Vec<bool> {
+        if asides.is_empty() {
+            return Vec::new();
+        }
+        let projects = &self.outside().projects;
+        let declared: Vec<Declarations> = bases
+            .iter()
+            .filter_map(|(tree, _)| {
+                let entries = self.entries_of(folder, tree).ok()?;
+                let listed = through(folder, &entries).ok()?;
+                let (_, declarations, _, _) = configured((tree, &listed), projects, folder).ok()?;
+                Some(declarations)
+            })
+            .collect();
+        let standing = |placed: &Placed| declared.iter().any(|base| base.declares(&placed.aside));
+        asides.iter().map(standing).collect()
     }
 }
 

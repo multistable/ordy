@@ -130,16 +130,17 @@ impl<'a> Listed<'a> {
         let mut head: Vec<(Counted<Head>, State)> = std::mem::take(&mut tally.breaches)
             .into_iter()
             .map(|breach| {
+                let owed = bases.iter().zip(&on_bases).any(|((_, across), on_base)| {
+                    across.owes(on_base, (&breach.identity, breach.certainty))
+                });
                 let mut accepted = false;
+                let stood = if owed { State::Owed } else { State::New };
                 for (count, accept) in taken.iter_mut().zip(accepts) {
-                    if accept.takes(&breach.identity) {
+                    if accept.applies(&breach.identity, stood) {
                         *count += 1;
                         accepted = true;
                     }
                 }
-                let owed = bases.iter().zip(&on_bases).any(|((_, across), on_base)| {
-                    across.owes(on_base, (&breach.identity, breach.certainty))
-                });
                 let state = match (accepted, owed) {
                     (true, _) => State::Accepted,
                     (false, true) => State::Owed,

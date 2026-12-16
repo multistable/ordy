@@ -13,7 +13,11 @@ use crate::check::{Judged, Unset, Verdict, Wrong};
 
 /// A local file: its path, its bytes, which tell it apart, and its
 /// document.
-type Local = (&'static str, &'static str, Table);
+pub(super) type Local = (&'static str, &'static str, Table);
+
+/// The bytes of the base's root `ordy.toml`, where it declares other than
+/// the head's.
+const BASE_OWN: &str = "# the base's rules\n";
 
 /// The files of a tree, each by its path with its text.
 type Files<'files> = &'files [(&'static str, &'static str)];
@@ -26,14 +30,33 @@ pub(super) fn checked(
     root: Table,
     locals: &[Local],
 ) -> Judged {
-    let mut declared: Vec<(&str, &str)> = vec![("ordy.toml", OWN)];
+    checked_apart((base, head), (None, root), (locals, locals))
+}
+
+/// Returns the check of a codebase whose base holds `base` and whose head
+/// `head`: the base beside the root `ordy.toml` of the document
+/// `base_root`, or of `root` where it gives none, and `base_locals`; the
+/// head beside the root of `root` and `locals`.
+pub(super) fn checked_apart(
+    (base, head): (Files<'_>, Files<'_>),
+    (base_root, root): (Option<Table>, Table),
+    (base_locals, locals): (&[Local], &[Local]),
+) -> Judged {
+    let base_own = if base_root.is_some() { BASE_OWN } else { OWN };
     let mut projects = MemoryProjects::new().with_document(OWN.as_bytes(), &[], Ok(Some(root)));
-    for (path, bytes, document) in locals {
-        declared.push((path, bytes));
-        projects = projects.with_document(bytes.as_bytes(), &[], Ok(Some(document.clone())));
+    if let Some(base_root) = base_root {
+        projects = projects.with_document(BASE_OWN.as_bytes(), &[], Ok(Some(base_root)));
     }
-    let base = [base, &declared].concat();
-    let head = [head, &declared].concat();
+    let mut on_base: Vec<(&str, &str)> = vec![("ordy.toml", base_own)];
+    let mut on_head: Vec<(&str, &str)> = vec![("ordy.toml", OWN)];
+    for (declared, locals) in [(&mut on_base, base_locals), (&mut on_head, locals)] {
+        for (path, bytes, document) in locals {
+            declared.push((path, bytes));
+            projects = projects.with_document(bytes.as_bytes(), &[], Ok(Some(document.clone())));
+        }
+    }
+    let base = [base, &on_base].concat();
+    let head = [head, &on_head].concat();
     judged(&engine(&head, history(&base, &head), projects)).unwrap()
 }
 
@@ -70,7 +93,7 @@ pub(super) fn exception(line: u32, rule: &str, (from, to): (&str, &str), mark: &
 }
 
 /// Returns an `[[accept]]` at `line` of `rule`, from `from` to `to`.
-fn accept(line: u32, rule: &str, (from, to): (&str, &str)) -> Table {
+pub(super) fn accept(line: u32, rule: &str, (from, to): (&str, &str)) -> Table {
     Table {
         line,
         entries: vec![
@@ -84,7 +107,7 @@ fn accept(line: u32, rule: &str, (from, to): (&str, &str)) -> Table {
 }
 
 /// The root of `shop`'s open units `shop/*`.
-fn open_units() -> Table {
+pub(super) fn open_units() -> Table {
     declaring(vec![rule(
         "units",
         1,
@@ -178,7 +201,7 @@ fn an_exception_masks_its_rule_s_imports_on_both_graphs_and_is_counted_by_its_ma
 
 /// A breach that an accept takes on is accepted: owed though the base lacks it, never new, refusing nothing, and named among the owed with its accept; an accept that takes on nothing is told at its line.
 ///
-/// Scenario: as above, with no exception, `billing/ledger.py` imports `shop.store.shelf` on the head alone; `billing`'s local file accepts, at line 6, the breach from `ledger.py` to `../store/shelf.py`, and, at line 9, one from `ledger.py` to `../sales`, which is none.
+/// Scenario: as above, with no exception, `billing/ledger.py` imports `shop.store.shelf` on the head alone; `billing`'s local file declares the forbid on the base and the head, and on the head alone accepts, at line 6, the breach from `ledger.py` to `../store/shelf.py`, and, at line 9, one from `ledger.py` to `../sales`, which is none: two new accepts.
 ///
 /// Expected behavior:
 /// - `billing/names-no-store` is broken, with no breach new, one certain owed, and one certain accepted;
@@ -200,10 +223,15 @@ fn an_accepted_breach_is_owed_and_never_new_and_an_accept_of_nothing_is_told() {
         ),
     ]);
 
-    let judged = checked(
+    let at_base = top(vec![tables("forbid", 2, vec![names_no_store()])]);
+
+    let judged = checked_apart(
         (&base, &head),
-        open_units(),
-        &[("shop/billing/ordy.toml", "# billing\n", local)],
+        (None, open_units()),
+        (
+            &[("shop/billing/ordy.toml", "# billing at the base\n", at_base)],
+            &[("shop/billing/ordy.toml", "# billing\n", local)],
+        ),
     );
 
     let rule = judged

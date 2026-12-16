@@ -55,6 +55,19 @@ impl Declarations {
             .chain(self.rules.iter().cloned())
             .collect()
     }
+
+    /// Returns whether it declares `aside`, or one that sets aside what it
+    /// does, in the root or in a local file, as [`Aside::same`] says: a
+    /// standing exception or accept, which a change does not add (16.2,
+    /// 16.6 of `docs/spec/rules.md`).
+    #[must_use]
+    pub fn declares(&self, aside: &Aside) -> bool {
+        let locals = self.locals.iter().flat_map(|local| &local.asides);
+        self.asides
+            .iter()
+            .chain(locals)
+            .any(|held| held.same(aside))
+    }
 }
 
 /// Returns what `document`, the configuration's table of the file at `file`,

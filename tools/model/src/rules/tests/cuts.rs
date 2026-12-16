@@ -65,6 +65,7 @@ fn cut(files: &[(&str, &str)], packages: &[(&str, &str)]) -> Cut {
     Cut {
         files: pairs(files),
         packages: pairs(packages),
+        missing: BTreeSet::new(),
     }
 }
 

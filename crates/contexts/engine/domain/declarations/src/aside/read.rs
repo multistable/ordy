@@ -22,6 +22,22 @@ pub enum Mark {
     Debt,
 }
 
+impl Aside {
+    /// Returns whether `other` sets aside what this one does: both
+    /// exceptions or both accepts, in the same file, of the same rule as
+    /// written, with the same two ends; their marks, owners, whys and lines
+    /// aside.
+    #[must_use]
+    pub fn same(&self, other: &Self) -> bool {
+        let accept = |taken: &Taken| matches!(taken, Taken::Accept { .. });
+        accept(&self.taken) == accept(&other.taken)
+            && self.place.file == other.place.file
+            && self.rule == other.rule
+            && self.from == other.from
+            && self.to == other.to
+    }
+}
+
 impl Mark {
     /// Returns the mark's word, as a file writes it.
     #[must_use]

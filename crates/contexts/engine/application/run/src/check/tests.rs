@@ -104,7 +104,11 @@ pub(crate) fn ruled(
     outside: (&[String], &[IgnoredAt]),
 ) -> Ruled {
     let narrowed = BTreeMap::new();
-    let ruling = ((rules, &[][..], &narrowed, &[][..]), &[][..], Vec::new());
+    let ruling = (
+        (rules, &[][..], &narrowed, (&[][..], &[][..])),
+        &[][..],
+        Vec::new(),
+    );
     ruled_with(head, bases, ruling, outside)
 }
 

@@ -330,12 +330,15 @@ impl Graph {
     /// `files`, each pair a file and the file that it goes to, and without
     /// the edges into external packages of `packages`, each pair a file and
     /// a package's name: every edge between the two ends of a pair, whatever
-    /// its mechanism, hop word and certainty (1.35 of `docs/spec/rules.md`).
+    /// its mechanism, hop word and certainty (1.35 of `docs/spec/rules.md`);
+    /// and without the missing imports of `missing`, each pair a file and
+    /// the missing name that it writes (1.37 there).
     #[must_use]
     pub fn without(
         &self,
         files: &BTreeSet<(File, File)>,
         packages: &BTreeSet<(File, String)>,
+        missing: &BTreeSet<(File, String)>,
     ) -> Self {
         Self {
             edges: self
@@ -348,6 +351,12 @@ impl Graph {
                 .externals
                 .iter()
                 .filter(|edge| !packages.contains(&(edge.file.clone(), edge.package.clone())))
+                .cloned()
+                .collect(),
+            missing: self
+                .missing
+                .iter()
+                .filter(|import| !missing.contains(&(import.file.clone(), import.name.clone())))
                 .cloned()
                 .collect(),
             ..self.clone()

@@ -13,7 +13,7 @@ use rules::{
 use super::answer::{
     Finding, Judgement, Masked, Misdeclared, Paid, Totals, Undecided, Verdict, Wrong,
 };
-use super::aside::{set_aside, taking_nothing};
+use super::aside::{SetAside, set_aside, taking_nothing};
 use super::finding::{accepting, at_an_ignored_path, found};
 use crate::build::IgnoredAt;
 
@@ -25,14 +25,15 @@ const UNBOUND: &str = "The rule holds `self` or `siblings(self)` where no member
 /// What [`ruled_with`] judges: the declared rules and those that units
 /// make, each rule held to its unit, by its id, judged in place of the one
 /// declared (15.5 of `docs/spec/rules.md`), and the exceptions and the
-/// accepts placed (section 16 there); the rules judged on no graph with
-/// why, and the findings of the declarations that units raise.
+/// accepts placed (section 16 there), each with whether the base declares
+/// it too; the rules judged on no graph with why, and the findings of the
+/// declarations that units raise.
 pub(crate) type Ruling<'r> = (
     (
         &'r [Declaration],
         &'r [Declaration],
         &'r BTreeMap<String, Rule>,
-        &'r [Placed],
+        (&'r [Placed], &'r [bool]),
     ),
     &'r [(Declaration, String)],
     Vec<Misdeclared>,
@@ -326,7 +327,7 @@ pub(crate) fn ruled_with(
     let within = |rule: &&Declaration| narrowed.get(&rule.rule.id).unwrap_or(&rule.rule).clone();
     let asked: Vec<Rule> = judged.iter().map(within).collect();
     let aligned = aligned(head, bases);
-    let set = set_aside(head, bases, &asked, asides);
+    let set = set_aside(head, &aligned, &asked, asides);
     let changes = Changes::set_aside(head, &aligned, (&asked, &set.asides));
     let stands = judged.iter().enumerate().map(|(place, rule)| Each {
         rule,
@@ -377,7 +378,7 @@ pub(crate) fn ruled_with(
             .flat_map(|each| nothing(head, each.rule))
             .chain(misdeclared)
             .chain(nested)
-            .chain(set.found.iter().cloned())
+            .chain(told_of(&set, &changes))
             .chain(taking_nothing(&set, (&asked, &changes), &places)),
     );
     let paid = first(&places, |place, many| changes.paid(place, many));
@@ -398,6 +399,16 @@ pub(crate) fn ruled_with(
         owed: found(&first(&places, |place, many| changes.owed(place, many))),
         paid: paid.iter().map(paid_of).collect(),
     }
+}
+
+/// Returns the findings of what sets nothing aside in `set`, but of a rule
+/// that `changes` judges on no graph: what such a rule sets aside is told
+/// nothing (16.7 of `docs/spec/rules.md`).
+fn told_of(set: &SetAside, changes: &Changes<'_>) -> Vec<Misdeclared> {
+    let judged =
+        |place: &Option<usize>| place.is_none_or(|place| changes.standing(place).is_some());
+    let found = set.found.iter().filter(|(place, _)| judged(place));
+    found.map(|(_, found)| found.clone()).collect()
 }
 
 /// Returns the base's breach of `identity`, which the head pays.

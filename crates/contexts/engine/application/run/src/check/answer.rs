@@ -113,7 +113,8 @@ pub struct Accepting {
 pub enum Unset {
     /// It names no rule that its file may set aside: the id that it names.
     NamesNoRule(String),
-    /// An exception that masks no import of its rule's view on the head.
+    /// An exception that masks no import on the head that is a breach of
+    /// its rule, or a step of one.
     MasksNothing,
     /// An accept that takes on no breach of its rule on the head.
     TakesNothing,

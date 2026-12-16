@@ -378,7 +378,11 @@ impl Implementation for Engine {
         let packages = cut.packages.iter().filter_map(|(from, package)| {
             Some((graph.file(from)?, Node::External(graph.external(package)?)))
         });
-        let cuts = [Cut::of(files.chain(packages))];
+        let missing = cut
+            .missing
+            .iter()
+            .filter_map(|(from, name)| Some((graph.file(from)?, name.clone())));
+        let cuts = [Cut::of(files.chain(packages)).with_missing(missing)];
         let judged = engine::judge_all_without(&graph, std::slice::from_ref(&judged(rule)), &cuts)
             .into_iter()
             .next()

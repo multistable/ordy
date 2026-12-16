@@ -196,6 +196,7 @@ fn an_accepted_breach_is_owed_and_never_new() {
     let accept = |member: &str, second: &str| Accept {
         members: [member.to_owned()].into(),
         seconds: [second.to_owned()].into(),
+        standing: false,
     };
 
     let (standing, taken) = counted(
@@ -263,6 +264,7 @@ fn an_accept_takes_on_an_acyclic_pair_in_either_order() {
     let accept = |member: &str, second: &str| Accept {
         members: [member.to_owned()].into(),
         seconds: [second.to_owned()].into(),
+        standing: false,
     };
 
     assert!(accept("b.py", "a.py").takes(&identity));
