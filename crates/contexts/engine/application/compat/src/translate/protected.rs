@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A `protected` contract read into forbids of naming: one for each protected module, from every file of the universe outside it and outside the allowed importers (4.5 of `docs/spec/compat.md`).
+//! A `protected` contract read into forbids of naming: one for each protected module, to it, from every file of the universe outside the allowed importers, a set made once and shared by each forbid as the first of the two that it intersects, and outside the module (4.5 of `docs/spec/compat.md`).
+
+use std::collections::BTreeSet;
 
 use graph::Role;
 use rules::Forbids;
 
-use super::{Paired, Session, Side, expanded, forbid, union};
+use super::{Among, Paired, Session, Side, expanded, forbid_of, selector};
 use crate::contract::Protected;
 use crate::modules::{Modules, Scope};
 
@@ -37,21 +39,19 @@ pub(super) fn rules<R: Role>(
     if let Some(expression) = unheld {
         return Err(format!("\"{}\" not present in the graph.", expression.0));
     }
-    let allowed: Vec<String> = expanded(modules, &form.allowed)
-        .iter()
-        .filter_map(|name| modules.text(name, scope))
-        .collect();
-    let universe = &session.text;
-    let mut rules = Vec::new();
-    let mut protected: Vec<String> = Vec::new();
-    for expression in &form.modules {
-        for name in modules.expand(expression) {
-            if !protected.contains(&name) {
-                protected.push(name);
-            }
+    let universe = selector(&session.text)?;
+    let mut outside = universe.clone();
+    for name in expanded(modules, &form.allowed) {
+        if let Some(text) = modules.text(&name, scope) {
+            outside = outside.except(selector(&text)?);
         }
     }
-    protected.sort();
+    let protected: BTreeSet<String> = form
+        .modules
+        .iter()
+        .flat_map(|expression| modules.expand(expression))
+        .collect();
+    let mut rules = Vec::new();
     for name in protected {
         let text = match modules.external(&name) {
             Some(_) if !modules.holds(&name) => format!("ext:{name}"),
@@ -60,20 +60,22 @@ pub(super) fn rules<R: Role>(
                 None => continue,
             },
         };
-        let mut from = format!("({universe}) except {text}");
-        if let Some(allowed) = union(&allowed) {
-            from = format!("({from}) except {allowed}");
-        }
-        let rule = forbid(
+        let to = selector(&text)?;
+        let rule = forbid_of(
             session,
             format!("{id}/{name}"),
-            (&from, &text, None),
+            (
+                outside.clone().and(universe.clone().except(to.clone())),
+                to,
+                None,
+            ),
             Forbids::Naming,
-        )?;
+        );
         rules.push(Paired {
             rule,
             importer: Side::Own,
-            imported: Side::Among(vec![(name, scope)]),
+            imported: Side::Among(Among::of([(name, scope)])),
+            overlapping: None,
         });
     }
     Ok(rules)

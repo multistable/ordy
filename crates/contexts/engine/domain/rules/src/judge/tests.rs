@@ -266,18 +266,11 @@ fn a_rule_set_judged_at_once_with_cuts_gives_each_rule_its_judgment_alone() {
         let graph: Graph<'_, Head> = Graph::of(&snapshot);
         let cuts = cuts(&graph, rules.len());
 
-        let at_once = judged(&graph, &rules, &cuts, usize::MAX);
+        let at_once = judged(&graph, &rules, &cuts.iter().collect::<Vec<_>>(), usize::MAX);
         let alone: Vec<_> = rules
             .iter()
             .zip(&cuts)
-            .flat_map(|(rule, cut)| {
-                judged(
-                    &graph,
-                    std::slice::from_ref(rule),
-                    std::slice::from_ref(cut),
-                    usize::MAX,
-                )
-            })
+            .flat_map(|(rule, cut)| judged(&graph, std::slice::from_ref(rule), &[cut], usize::MAX))
             .collect();
         let uncut = judged(&graph, &rules, &[], usize::MAX);
 

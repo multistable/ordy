@@ -231,16 +231,6 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
     }
 }
 
-/// Returns whether the external package `package` is of the module
-/// `name`: the package itself, or one below it.
-#[must_use]
-pub(crate) fn package_of(package: &str, name: &str) -> bool {
-    package == name
-        || package
-            .strip_prefix(name)
-            .is_some_and(|rest| rest.starts_with('.'))
-}
-
 impl Matched<'_> {
     /// Returns whether the module of `file` among `modules` is one that
     /// this names.

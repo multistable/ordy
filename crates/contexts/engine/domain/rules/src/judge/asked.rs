@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The sets that a rule set asks of one graph, each asked once: a universe once for each rule that names it, and a selector once for each text, universe and reading where it reads the graph, or once for each text and universe where it reads none (5.1 of `docs/spec/rules.md`).
+//! The sets that a rule set asks of one graph, each asked once: a universe once for each rule that names it, and a selector, kept as it is made and never as a text written for it, once for each universe and reading where it reads the graph, or once for each universe where it reads none (5.1 of `docs/spec/rules.md`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use graph::{
@@ -35,10 +35,10 @@ enum Key {
     Named(String),
 }
 
-/// What a set is asked under: its selector's canonical form, its
-/// universe, and, where it reads the graph, the reading and what its walks
-/// follow where they are given nothing.
-type SetKey = (String, usize, Option<(Reading, Point, Vec<String>)>);
+/// What a set is asked under: its selector, compared as it is made and never
+/// as a text written for the key, its universe, and, where it reads the
+/// graph, the reading and what its walks follow where they are given nothing.
+type SetKey = (Selector, usize, Option<(Reading, Point, Vec<String>)>);
 
 /// What a rule's members are asked under: the number of its subject's set
 /// and its grain. The rules of one subject share its members.
@@ -58,7 +58,7 @@ pub(crate) struct Asked<'bytes, R: Role> {
     /// Each universe asked, with its files; none for every file.
     universes: Vec<(Key, Option<Set<R>>)>,
     /// Where each set asked stands in `sets`.
-    keys: BTreeMap<SetKey, usize>,
+    keys: HashMap<SetKey, usize>,
     /// The sets asked, each of files and external packages.
     sets: Vec<Set<R>>,
     /// The members asked, by the number of their set and their grain: the
@@ -101,12 +101,12 @@ pub fn universe_files<'g, R: Role>(
 
 impl<'bytes, R: Role> Asked<'bytes, R> {
     /// Returns what is asked of `graph`, nothing yet.
-    pub(crate) const fn new(graph: &Graph<'bytes, R>) -> Self {
+    pub(crate) fn new(graph: &Graph<'bytes, R>) -> Self {
         Self {
             graph: *graph,
             atoms: Atoms::of(graph),
             universes: Vec::new(),
-            keys: BTreeMap::new(),
+            keys: HashMap::new(),
             sets: Vec::new(),
             members: BTreeMap::new(),
             leading: BTreeMap::new(),
@@ -218,7 +218,7 @@ impl<'bytes, R: Role> Asked<'bytes, R> {
             let labels = followed.labels().map(str::to_owned).collect();
             (reading, followed.point(), labels)
         });
-        let key = (selector.to_string(), universe, read);
+        let key = (selector.clone(), universe, read);
         if let Some(at) = self.keys.get(&key) {
             return Ok(*at);
         }
