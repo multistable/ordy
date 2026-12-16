@@ -89,19 +89,18 @@ pub(crate) const TARGET: usize = 4095;
 
 /// Returns every entry of the working tree, in the order of their paths:
 /// the paths of `index` that stand on disk, and the untracked paths that
-/// `rules` do not ignore; with the look ahead of `ahead`'s threads, where
-/// it is given, as `disk/ahead.rs` says, which changes no entry.
-pub(super) fn entries(
+/// `rules` do not ignore; with the look ahead of the threads that `ahead`
+/// starts, where the memory of the tree's folders leaves it anything, as
+/// `disk/ahead.rs` says, which changes no entry.
+pub(super) fn entries<'pool>(
     index: &gix::index::State,
     rules: &mut dyn Rules,
     disk: &mut Disk,
     stamps: &mut BTreeMap<TreePath, Option<Stamp>>,
-    ahead: Option<&rayon::ThreadPool>,
+    ahead: impl FnOnce() -> Option<&'pool rayon::ThreadPool>,
 ) -> Result<Vec<Entry>, TreeError> {
-    if let Some(pool) = ahead {
-        disk.look_ahead(pool);
-    }
-    let listed = listing(index, rules, disk, stamps, ahead);
+    let pool = disk.look_ahead(ahead);
+    let listed = listing(index, rules, disk, stamps, pool);
     disk.forget_ahead();
     listed
 }
@@ -121,24 +120,35 @@ fn listing(
     // The index's paths at which a folder stands now: what is beneath one
     // is the walk's to find.
     let mut replaced = BTreeSet::new();
+    let mut decide = |path: Result<TreePath, TreeError>, look, disk: &mut Disk| {
+        match disk.tracked(&path?, look)? {
+            Some(found) if found.what == What::Folder => {
+                replaced.insert(found.path);
+            }
+            Some(found) => hold(&mut held, stamps, found)?,
+            None => {}
+        }
+        Ok::<(), TreeError>(())
+    };
     for window in index.entries().chunks(AT_ONCE) {
         // A folder that a sparse index holds in place of its files never
         // stands on disk, and its path, which ends in `/`, is no path.
-        let paths = window.iter().filter(|tracked| !tracked.mode.is_sparse());
-        let paths = paths.map(|tracked| -> &[u8] { tracked.path(index).as_ref() });
-        let looks = match ahead {
-            Some(pool) => disk.look_at_files(pool, &paths.clone().collect::<Vec<_>>()),
-            None => Vec::new(),
-        };
-        let mut looks = looks.into_iter();
-        for tracked in paths {
-            let path = TreePath::new(tracked.to_vec())?;
-            match disk.tracked(&path, looks.next().flatten())? {
-                Some(found) if found.what == What::Folder => {
-                    replaced.insert(found.path);
+        let paths = window
+            .iter()
+            .filter(|tracked| !tracked.mode.is_sparse())
+            .map(|tracked| TreePath::new(tracked.path(index).to_vec()));
+        match ahead {
+            Some(pool) => {
+                let paths: Vec<Result<TreePath, TreeError>> = paths.collect();
+                let looks = disk.look_at_files(pool, &paths);
+                for (path, look) in paths.into_iter().zip(looks) {
+                    decide(path, look, disk)?;
                 }
-                Some(found) => hold(&mut held, stamps, found)?,
-                None => {}
+            }
+            None => {
+                for path in paths {
+                    decide(path, None, disk)?;
+                }
             }
         }
     }

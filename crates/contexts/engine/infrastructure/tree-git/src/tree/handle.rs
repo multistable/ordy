@@ -290,7 +290,7 @@ impl Tree for GitTree {
     fn entries(&self) -> Result<Vec<Entry>, TreeError> {
         let mut stamps = BTreeMap::new();
         let (entries, stated) = self.with_rules(|rules, disk| {
-            let entries = working::entries(&self.index, rules, disk, &mut stamps, self.ahead())?;
+            let entries = working::entries(&self.index, rules, disk, &mut stamps, || self.ahead())?;
             Ok((entries, rules.take_read()))
         })?;
         let read = material(self.hash, &self.outside, &stated)?;

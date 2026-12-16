@@ -17,9 +17,10 @@
 //! each name that a folder's read or memory says is a folder and whose
 //! path folds to a folder that the index holds paths beneath and not to a
 //! nested repository that it holds, as the listing enters none; no folder
-//! is read where its look saw a link, and a read that the tree holds from
-//! an earlier request is gone down through only where this listing's look
-//! saw a folder there. Then, as the listing goes through
+//! is read, and no read that the tree holds from an earlier request is gone
+//! down through, save where this listing's look saw a folder there, or did
+//! not look, as at the top and where a memory says that a folder stands
+//! there. Then, as the listing goes through
 //! the index's paths in their order, the files of each [`AT_ONCE`] of them
 //! are looked at on the threads, each only where the look ahead read its
 //! folder in this listing and that read lists its name by exactly its
@@ -43,7 +44,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use ports::TreeError;
+use ports::{TreeError, TreePath};
 use rayon::ThreadPool;
 use rayon::iter::{IntoParallelRefIterator as _, ParallelIterator as _};
 
@@ -230,16 +231,30 @@ impl Reach<'_> {
 
 impl Disk {
     /// Fills the look ahead of the listing in hand with the folders that
-    /// hold the index's paths, each looked at and read on the threads of
-    /// `pool`, which wait on nothing of the tree's, and what they gave
-    /// kept on this thread, the listing's own.
-    pub(in crate::tree) fn look_ahead(&mut self, pool: &ThreadPool) {
-        self.look_ahead_by(pool, &System);
+    /// hold the index's paths, each looked at and read on the threads that
+    /// `start` gives, which wait on nothing of the tree's, and what they
+    /// gave kept on this thread, the listing's own; and returns those
+    /// threads. Where the memory of the tree's folders leaves the look
+    /// ahead nothing to read, as [`Disk::left_ahead`] says, `start` is not
+    /// called, nothing is asked of the system, and none is returned.
+    pub(in crate::tree) fn look_ahead<'pool>(
+        &mut self,
+        start: impl FnOnce() -> Option<&'pool ThreadPool>,
+    ) -> Option<&'pool ThreadPool> {
+        self.look_ahead_by(start, &System)
     }
 
     /// Fills the look ahead as [`Disk::look_ahead`] does, each look and
     /// each read asked of `asked`.
-    fn look_ahead_by(&mut self, pool: &ThreadPool, asked: &dyn Asked) {
+    fn look_ahead_by<'pool>(
+        &mut self,
+        start: impl FnOnce() -> Option<&'pool ThreadPool>,
+        asked: &dyn Asked,
+    ) -> Option<&'pool ThreadPool> {
+        if !self.left_ahead() {
+            return None;
+        }
+        let pool = start()?;
         let mut ahead = Ahead::default();
         let mut level = vec![At {
             path: Vec::new(),
@@ -251,15 +266,32 @@ impl Disk {
             level = self.level(pool, asked, level, &mut ahead);
         }
         self.ahead = ahead;
+        Some(pool)
     }
 
-    /// Returns the look at what stands at each of `paths`, paths of the
-    /// index, in their order, each made on one of the threads of `pool`
-    /// where [`Disk::handed`] admits it, and none otherwise.
+    /// Returns whether the memory of the tree's folders leaves the look
+    /// ahead a folder to read and files to look at beneath it: where no
+    /// memory was given, or where a folder that the index holds paths
+    /// beneath was not taken from it. The top, which every listing reads
+    /// anew for its `.git`, is no reason to start threads; so a listing
+    /// that the memory covers runs as it does on one thread.
+    pub(in crate::tree) fn left_ahead(&self) -> bool {
+        self.kept.is_none()
+            || self
+                .tracked
+                .iter()
+                .any(|folder| !self.listed.get(folder).is_some_and(|kept| kept.recalled))
+    }
+
+    /// Returns the look at what stands at each of `paths`, the index's
+    /// paths as the listing makes them, in their order, each made on one
+    /// of the threads of `pool` where [`Disk::handed`] admits it, and none
+    /// for a path that no tree holds, which the listing refuses before it
+    /// looks, or where `handed` does not admit it.
     pub(in crate::tree) fn look_at_files(
         &self,
         pool: &ThreadPool,
-        paths: &[&[u8]],
+        paths: &[Result<TreePath, TreeError>],
     ) -> Vec<Option<Sighting>> {
         self.look_at_files_by(pool, paths, &System)
     }
@@ -269,13 +301,16 @@ impl Disk {
     fn look_at_files_by(
         &self,
         pool: &ThreadPool,
-        paths: &[&[u8]],
+        paths: &[Result<TreePath, TreeError>],
         asked: &dyn Asked,
     ) -> Vec<Option<Sighting>> {
         pool.install(|| {
             paths
                 .par_iter()
-                .map(|path| Some(asked.look(&self.handed(path)?, path)))
+                .map(|path| {
+                    let path = path.as_ref().ok()?;
+                    Some(asked.look(&self.handed(path)?, path.as_bytes()))
+                })
                 .collect()
         })
     }
@@ -288,7 +323,8 @@ impl Disk {
     /// otherwise, as where a link or another spelling stands on the way, so
     /// that nothing is handed to the system that the listing would not
     /// hand it.
-    fn handed(&self, path: &[u8]) -> Option<PathBuf> {
+    fn handed(&self, path: &TreePath) -> Option<PathBuf> {
+        let path = path.as_bytes();
         let (folder, name) = split(path);
         let names = match &self.ahead.folders.get(folder)?.read {
             Read::Held(read) => &read.as_ref().as_ref().ok()?.names,
