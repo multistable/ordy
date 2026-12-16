@@ -116,14 +116,15 @@ pub(super) const CLEAR_WHAT_THE_STAGES_WROTE: &str = r"set -euo pipefail
 if [ -d target/xtask ]; then
   find target/xtask -mindepth 1 -maxdepth 1 ! -name maturin -exec rm -rf -- {} +
 fi
-rm -rf target/nextest target/doc
+rm -rf target/nextest target/doc target/tmp
 ";
 
 /// The script of the step "List the tests that the runner runs at the base".
 pub(super) const LIST_THE_TESTS_THAT_THE_RUNNER_RUNS_AT_THE_BASE: &str = r#"set -euo pipefail
 git worktree add --quiet --detach "$RUNNER_TEMP/base" "$AGAINST"
 if [ -d target ]; then
-  cp -a target "$RUNNER_TEMP/base-target"
+  mkdir "$RUNNER_TEMP/base-target"
+  find target -mindepth 1 -maxdepth 1 ! -name tmp -exec cp -a -t "$RUNNER_TEMP/base-target" -- {} +
 fi
 cd "$RUNNER_TEMP/base"
 rustup toolchain install
