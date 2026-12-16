@@ -48,7 +48,7 @@ Owns:
 - **spelling**: an answer in the engine's own words written in the published language.
 - **build**: the reading of a tree into what its codebase says, by `listed` and `read_listed`: the codebase as read, `AsRead`, and `Said`.
 
-Reads from below: the report and spread, from `compat`; refusal, reason and the published results, from `formats`; distance, from `spelling`; tree, working tree, entry, parser, reader of projects' files, reading and beside, from `ports`; parse status and cap, from `facts`; linking, kind, root, project, roots found, statement counts, unresolved call, view, component, selector, sign, witness and reached, from `graph`.
+Reads from below: the report, from `compat`; refusal, reason and the published results, from `formats`; distance, from `spelling`; tree, working tree, entry, parser, reader of projects' files, reading and beside, from `ports`; parse status and cap, from `facts`; linking, spread, kind, root, project, roots found, statement counts, unresolved call, view, component, selector, sign, witness and reached, from `graph`.
 
 Reads from the specification: profile, cycle, size, not admitted, cap, capped and of the standard library, each as `docs/spec/profile.md` defines it; file, kind, nested tree, environment, left out, a path through a link, cut at the bound, invalid, passed over, dropped, judged and missing import, as `docs/spec/graph.md` does.
 
