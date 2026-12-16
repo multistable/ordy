@@ -88,7 +88,7 @@ use super::working;
 /// A listing is one request, and decides each path in turn; it looks at
 /// and reads the folders that hold the index's paths, and looks at the
 /// index's files, ahead on the tree's own threads, as many as the tree was
-/// made with and [`AHEAD`] at most, since past that a listing's wall falls
+/// made with and eight at most, since past that a listing's wall falls
 /// little while each thread more costs the system's time, started at its
 /// first listing and kept for the next, as `disk/ahead.rs` says: on one
 /// thread, nothing is read ahead. How many threads read ahead changes no
