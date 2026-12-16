@@ -20,14 +20,19 @@
 //! is read, and no read that the tree holds from an earlier request is gone
 //! down through, save where this listing's look saw a folder there, or did
 //! not look, as at the top and where a memory says that a folder stands
-//! there. Then, as the listing goes through
-//! the index's paths in their order, the files of each [`AT_ONCE`] of them
-//! are looked at on the threads, each only where the look ahead read its
-//! folder in this listing and that read lists its name by exactly its
-//! bytes, and each look is handed to the listing with its path, which
-//! takes it where it finds the path by those bytes. So the system is handed
-//! a part of a path only after the folder above it listed a name of
-//! exactly those bytes, as `disk.rs` says of the listing.
+//! there. Then, as the listing goes through the index's paths in their
+//! order, the files of each [`AT_ONCE`] of them are looked at on the
+//! threads, each only where the look ahead read its folder in this listing
+//! and that read lists its name by exactly its bytes, and each look is
+//! handed to the listing with its path, which takes it where it finds the
+//! path by those bytes. So the system is handed a part of a path only
+//! after the folder above it listed a name of exactly those bytes, as
+//! `disk.rs` says of the listing.
+//!
+//! Where a memory of the tree's folders was given and holds every folder
+//! that the index holds paths beneath, the look ahead starts no threads
+//! and asks the system nothing, as [`Disk::left_ahead`] says, decided
+//! before any thread starts: the listing then runs as on one thread.
 //!
 //! A look is kept as a [`Sight`], what the listing reads of it, and is
 //! given up once the listing takes it, save the look at a folder, which
