@@ -29,10 +29,10 @@
 //! after the folder above it listed a name of exactly those bytes, as
 //! `disk.rs` says of the listing.
 //!
-//! Where a memory of the tree's folders was given and holds every folder
-//! that the index holds paths beneath, the look ahead starts no threads
-//! and asks the system nothing, as [`Disk::left_ahead`] says, decided
-//! before any thread starts: the listing then runs as on one thread.
+//! A first listing reads ahead; a remembered tree is listed as it stands,
+//! on the listing's thread: where a memory of the tree's folders was
+//! given, whatever changed since, the look ahead starts no threads and
+//! asks the system nothing, as [`Disk::reads_ahead`] says.
 //!
 //! A look is kept as a [`Sight`], what the listing reads of it, and is
 //! given up once the listing takes it, save the look at a folder, which
@@ -46,7 +46,6 @@
 //! listing, and the memory that it keeps of them, are those of a listing
 //! with no look ahead.
 
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -240,9 +239,9 @@ impl Disk {
     /// hold the index's paths, each looked at and read on the threads that
     /// `start` gives, which wait on nothing of the tree's, and what they
     /// gave kept on this thread, the listing's own; and returns those
-    /// threads. Where the memory of the tree's folders leaves the look
-    /// ahead nothing to read, as [`Disk::left_ahead`] says, `start` is not
-    /// called, nothing is asked of the system, and none is returned.
+    /// threads. Where a memory of the tree's folders was given, as
+    /// [`Disk::reads_ahead`] says, `start` is not called, nothing is asked
+    /// of the system, and none is returned.
     pub(in crate::tree) fn look_ahead<'pool>(
         &mut self,
         start: impl FnOnce() -> Option<&'pool ThreadPool>,
@@ -257,7 +256,7 @@ impl Disk {
         start: impl FnOnce() -> Option<&'pool ThreadPool>,
         asked: &dyn Asked,
     ) -> Option<&'pool ThreadPool> {
-        if !self.left_ahead() {
+        if !self.reads_ahead() {
             return None;
         }
         let pool = start()?;
@@ -275,28 +274,12 @@ impl Disk {
         Some(pool)
     }
 
-    /// Returns whether the memory of the tree's folders leaves the look
-    /// ahead a folder to read and files to look at beneath it: where no
-    /// memory was given, or where a folder that the index holds paths
-    /// beneath, by what its path folds to, was not taken from it. The top,
-    /// which every listing reads anew for its `.git`, is no reason to start
-    /// threads; so a listing that the memory covers runs as it does on one
-    /// thread.
-    pub(in crate::tree) fn left_ahead(&self) -> bool {
-        if self.kept.is_none() {
-            return true;
-        }
-        // The index's folders are held by what their paths fold to, and the
-        // folders taken from the memory by their paths on disk.
-        let remembered: BTreeSet<Cow<'_, [u8]>> = self
-            .listed
-            .iter()
-            .filter(|(_, kept)| kept.recalled)
-            .map(|(path, _)| self.fold.path_key(path))
-            .collect();
-        self.tracked
-            .iter()
-            .any(|folder| !remembered.contains(folder.as_slice()))
+    /// Returns whether the look ahead runs: where no memory of the tree's
+    /// folders was given, as on a first listing, or where the memory given
+    /// could not be read. A remembered tree is listed as it stands, on the
+    /// listing's thread, whatever changed in it since.
+    pub(in crate::tree) fn reads_ahead(&self) -> bool {
+        self.kept.is_none()
     }
 
     /// Returns the look at what stands at each of `paths`, the index's

@@ -248,15 +248,17 @@ fn the_look_ahead_asks_nothing_for_an_index_path_that_no_tree_holds() {
     assert_eq!(counted.asked(), ["look pkg/a.py"]);
 }
 
-/// Returns the disk of a tree whose index holds `x/c/f.py`, whose memory
-/// was given, with the top read anew, as every listing reads it, and every
-/// other folder taken from the memory, save those of `changed`, which the
-/// listing reads anew.
+/// Returns the disk of a tree whose index holds `x/c/f.py`, `gone/g.py`,
+/// beneath a folder deleted since, and `sparse/h.py`, beneath one that a
+/// sparse checkout left off the disk; whose memory was given, with the top
+/// read anew, as every listing reads it, and every other folder that stands
+/// taken from the memory, save those of `changed`, which the listing reads
+/// anew.
 fn remembered(changed: &[&str]) -> Disk {
     let mut disk = disk_of(
-        &["x", "x/c"],
+        &["x", "x/c", "gone", "sparse"],
         &[],
-        &["x/c/f.py"],
+        &["x/c/f.py", "gone/g.py", "sparse/h.py"],
         &[
             ("", &[("x", What::Folder)]),
             ("x", &[("c", What::Folder)]),
@@ -273,17 +275,16 @@ fn remembered(changed: &[&str]) -> Disk {
     disk
 }
 
-/// The look ahead starts no threads and asks the system nothing where the memory of the tree's folders covers every folder that the index holds paths beneath, and starts them where it does not.
+/// A remembered tree is listed as it stands, on the listing's thread, whatever changed in it, and a first listing reads ahead.
 ///
-/// Scenario: the index holds `x/c/f.py`; the memory was given, and the top is read anew, as every listing reads it. On one tree `x` and `x/c` are taken from the memory; on another `x/c` changed, and is not; on a third no memory was given; on a fourth, which folds case, the memory holds them as `X` and `X/c`. The look ahead is asked to run on each, with threads that a counter starts.
+/// Scenario: the index holds `x/c/f.py`, `gone/g.py` and `sparse/h.py`; `gone` was deleted and `sparse` left off the disk by a sparse checkout. A memory of the tree's folders was given, which holds `x` and `x/c`, and the top is read anew; on one tree nothing else changed, on another `x/c` changed and is read anew. On a third no memory was given. The look ahead is asked to run on each, with threads that a counter starts.
 ///
 /// Expected behavior:
-/// - where the memory covers `x` and `x/c`, no threads are started and nothing is asked;
-/// - where `x/c` is not taken from it, the threads are started once, `x` is looked at and `x/c` is read;
-/// - where no memory was given, the threads are started once;
-/// - where the repository folds case and the memory holds `X` and `X/c`, whose paths fold to the index's `x` and `x/c`, no threads are started and nothing is asked.
+/// - where a memory was given, with `gone` deleted and `sparse` left off, whether `x/c` changed or not, no threads are started and nothing is asked;
+/// - where no memory was given, the threads are started once and `x` is looked at.
 #[test]
-fn the_look_ahead_starts_no_threads_and_asks_nothing_where_the_memory_covers_the_index_s_folders() {
+fn a_remembered_tree_is_listed_on_the_listing_s_thread_whatever_changed_and_a_first_listing_reads_ahead()
+ {
     let pool = two();
     let run = |mut disk: Disk| {
         let counted = Counted::of(&[("x", Sight::Folder)], &[("x/c", &[("f.py", What::File)])]);
@@ -295,28 +296,12 @@ fn the_look_ahead_starts_no_threads_and_asks_nothing_where_the_memory_covers_the
         let _ = disk.look_ahead_by(start, &counted);
         (starts.get(), counted.asked())
     };
-    let mut no_memory = remembered(&[]);
-    no_memory.kept = None;
-    let mut folded = remembered(&[]);
-    folded.fold = Fold {
-        case: true,
-        composed: false,
-    };
-    for (lower, upper) in [("x", "X"), ("x/c", "X/c")] {
-        let kept = folded.listed.remove(lower.as_bytes()).unwrap();
-        folded.listed.insert(upper.as_bytes().to_vec(), kept);
-    }
+    let mut first = remembered(&[]);
+    first.kept = None;
 
-    let (covered, changed, given_none) = (
-        run(remembered(&[])),
-        run(remembered(&["x/c"])),
-        run(no_memory),
-    );
-    let in_another_case = run(folded);
+    let (unchanged, changed, first) = (run(remembered(&[])), run(remembered(&["x/c"])), run(first));
 
-    assert_eq!(covered, (0, Vec::<String>::new()));
-    assert_eq!(changed.0, 1);
-    assert_eq!(changed.1, ["look x", "read x/c"]);
-    assert_eq!(given_none.0, 1);
-    assert_eq!(in_another_case, (0, Vec::<String>::new()));
+    assert_eq!(unchanged, (0, Vec::<String>::new()));
+    assert_eq!(changed, (0, Vec::<String>::new()));
+    assert_eq!(first, (1, vec!["look x".to_owned()]));
 }

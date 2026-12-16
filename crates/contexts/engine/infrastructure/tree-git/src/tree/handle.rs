@@ -90,9 +90,10 @@ use super::working;
 /// index's files, ahead on the tree's own threads, as many as the tree was
 /// made with and eight at most, since past that a listing's wall falls
 /// little while each thread more costs the system's time, started at its
-/// first listing and kept for the next, as `disk/ahead.rs` says: on one
-/// thread, nothing is read ahead. How many threads read ahead changes no
-/// entry, no stamp and no memory.
+/// first listing and kept for the next, as `disk/ahead.rs` says. A first
+/// listing reads ahead; a remembered tree is listed as it stands, on the
+/// listing's thread; and on one thread nothing is read ahead. How many
+/// threads read ahead changes no entry, no stamp and no memory.
 pub struct GitTree {
     /// How the repository names its objects, which a token is made by.
     hash: gix::hash::Kind,
