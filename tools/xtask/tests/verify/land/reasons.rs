@@ -425,11 +425,11 @@ fn unresolved_review_threads_counted_over_every_page_are_a_finding() {
 /// Expected behavior:
 /// - each text that the scenario changes stands once in the recorded answers;
 /// - it exits with findings;
-/// - standard output holds fourteen findings, each holding the words of its
+/// - standard output holds thirteen findings, each holding the words of its
 ///   reason, in this order: the draft, the base, the author, the head that
 ///   moved, the check that failed, `main`'s tip, the record, the threads,
-///   the code owner's stop, the held path with no `second` and with a last
-///   line of another head, the title, the task, the trailers read back.
+///   the code owner's stop, the held path with a last line of another head,
+///   the title, the task, the trailers read back.
 #[test]
 fn the_reasons_are_found_in_their_order_through_the_last() {
     let case = assert_edited(OPEN_BEHIND, "\"draft\":false", "\"draft\":true");
@@ -476,7 +476,6 @@ fn the_reasons_are_found_in_their_order_through_the_last() {
         "counts 7 finding(s) and answers 6",
         "1 review thread(s) of the pull request are unresolved",
         "the code owner `@raufer` that approves or asks for changes",
-        "holds no `second` record line after a `first`",
         "is of the head `ee08f38cc3`",
         "is not a conventional one",
         "holds no section `## Task`",
