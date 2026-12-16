@@ -24,7 +24,11 @@ pub(crate) type Read<'t> = BTreeMap<&'t TreePath, Hashed>;
 /// Returns the facts that `kept` holds, as the codec's bytes, where they
 /// are read whole and state `extractor` and, where it is given, the
 /// content id `content`: what a cache gave is taken only so.
-fn taken(kept: &[u8], extractor: Extractor, content: Option<ContentId>) -> Option<Facts> {
+pub(super) fn taken(
+    kept: &[u8],
+    extractor: Extractor,
+    content: Option<ContentId>,
+) -> Option<Facts> {
     let facts = Facts::decode(kept).ok()?;
     let ours = facts.header.extractor == extractor
         && content.is_none_or(|content| facts.header.content == content);

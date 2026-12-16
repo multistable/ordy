@@ -3,7 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Certainty, Cut, FileId, Graph, Head, Hop, Node, Role, Set, Signs, View, Witness};
+use graph::{
+    Certainty, Cut, FileId, Graph, Head, Hop, Node, Role, Set, Signs, Spread, View, Witness,
+};
 use rules::{Breach, Forbidden, Forbids, Form, Judgment, Member, Proof, judge_all_without};
 
 use crate::chains::apart;
@@ -12,7 +14,6 @@ use crate::modules::{Modules, package_of};
 use crate::nominate::Imports;
 use crate::options::Options;
 use crate::report::{Checked, Pair, Report, Verdict};
-use crate::spread::Spread;
 use crate::table::{Reader, Table, built};
 use crate::translate::{Paired, Session, Side, Translated, translated, within};
 

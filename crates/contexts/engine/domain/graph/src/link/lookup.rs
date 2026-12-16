@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use facts::{Defined, Facts, Guard, Within};
 
@@ -71,9 +71,9 @@ type Standing = (Place, Stands);
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Path {
     /// The places known to stand first, in their order.
-    first: Rc<[Place]>,
+    first: Arc<[Place]>,
     /// The other places.
-    rest: Rc<[Place]>,
+    rest: Arc<[Place]>,
 }
 
 impl Path {
@@ -96,7 +96,7 @@ impl Path {
 
     /// Returns whether this path is `other` itself, and no copy of it.
     pub(super) fn same(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.first, &other.first) && Rc::ptr_eq(&self.rest, &other.rest)
+        Arc::ptr_eq(&self.first, &other.first) && Arc::ptr_eq(&self.rest, &other.rest)
     }
 
     /// Returns the places, those known to stand first and then the rest.
@@ -148,7 +148,7 @@ pub(super) struct Lookup<'given> {
     /// the empty path.
     numbers: BTreeMap<&'given str, u32>,
     /// The roots that hold a file, each once, in the codebase's order.
-    places: Rc<[Place]>,
+    places: Arc<[Place]>,
     /// The project that stands first for each file, by the file's place.
     first: Vec<Option<u32>>,
 }

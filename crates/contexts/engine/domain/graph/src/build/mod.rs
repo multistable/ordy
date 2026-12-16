@@ -8,7 +8,8 @@
 //! declarations write that gives no edge, `ignored.rs` the missing
 //! imports whose file would stand at an ignored path, and `unresolved.rs`
 //! the calls that load a module whose name their file does not work out;
-//! `drawn.rs` reads back the edges given, for what links some files
+//! `piece.rs` what takes linking's content of each file, a builder or a
+//! piece of a codebase linked apart, and the piece given to its builder; `drawn.rs` reads back the edges given, for what links some files
 //! alone, and `asks.rs` keeps the names that each file's lookups asked; `error.rs` says what makes no graph.
 
 mod asks;
@@ -21,6 +22,7 @@ mod ignored;
 mod intern;
 mod names;
 mod outside;
+mod piece;
 mod rows;
 mod sets;
 mod unresolved;
@@ -34,4 +36,5 @@ pub use declared::{Declarations, DeclaredLoad};
 pub use error::BuildError;
 pub use ignored::Ignored;
 pub(crate) use outside::kept_once;
+pub(crate) use piece::{Piece, Takes};
 pub use unresolved::UnresolvedCall;

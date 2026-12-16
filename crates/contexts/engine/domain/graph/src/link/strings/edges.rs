@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use super::asked::{Ask, By, asks, dotted};
 use super::pytest::{asked, ran};
-use crate::build::{AskedBy, Builder};
+use crate::build::{AskedBy, Takes};
 use crate::edge::{Certainty, Loads};
 use crate::line::{rank, word};
 use crate::link::codebase::TOP;
@@ -68,13 +68,13 @@ pub(crate) type Beneath<'b> = dyn Fn(usize, usize) -> bool + 'b;
 /// keeps, by the places of their two files.
 pub(crate) fn give(
     linking: &mut Linking<'_, '_>,
-    builder: &mut Builder,
+    builder: &mut impl Takes,
     (linked, beneath): (&dyn Fn(usize) -> bool, &Beneath<'_>),
 ) {
     let codebase = linking.codebase;
     let mut under = Under::new();
     for (file, written) in codebase.files.iter().enumerate() {
-        if linking.lookups.index().first(written.path) != Some(file) || !linked(file) {
+        if !linked(file) || linking.lookups.index().first(written.path) != Some(file) {
             continue;
         }
         let named = linking.named.get(file).cloned().flatten();
@@ -291,7 +291,7 @@ impl Read<'_, '_, '_> {
     fn one(
         &mut self,
         linking: &mut Linking<'_, '_>,
-        builder: &mut Builder,
+        builder: &mut impl Takes,
         ask: &Ask,
         edges: &mut Edges,
     ) {

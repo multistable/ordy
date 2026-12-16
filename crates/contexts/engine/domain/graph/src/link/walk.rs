@@ -2,19 +2,24 @@
 //! What a dotted name gives, looked up part by part as a tree of choices, with no order of the roots gone over: each way carries what it assumes of the order, and the ways that came to one place are one way, with the files that each of them met and those that some met (2.19, 2.20, 2.36, 2.38, 2.54 and 2.59 of `docs/spec/graph.md`).
 //!
 //! `walk/way.rs` holds one way and the ways that are alike made one;
-//! `walk/imported.rs` an import as the orders of a group take its name.
+//! `walk/imported.rs` an import as the orders of a group take its name;
+//! `walk/memo.rs` what the lookups read, kept below and shared, and read
+//! since.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::lookup::{Lookup, Path, Stands, Taken};
 use super::order::{Group, NOTHING, Orders, Place};
 
 mod imported;
+mod memo;
 mod way;
 
 use imported::After;
 pub(super) use imported::Outcomes;
+pub(super) use memo::Learnt;
+use memo::Memo;
 pub(super) use way::Way;
 use way::{Every, merged};
 /// How a name is started: with the project that stands first, or none
@@ -46,6 +51,7 @@ enum Until {
 
 /// A prefix of a dotted name, looked up on the orders of one group: each
 /// way that they take it, and each longer prefix that was read from it.
+#[derive(Clone)]
 struct State {
     /// The project that stands first on those orders, or none where the
     /// projects stand in any order.
@@ -57,7 +63,7 @@ struct State {
     /// How many parts the prefix holds.
     parts: usize,
     /// The ways.
-    ways: Rc<[Way]>,
+    ways: Arc<[Way]>,
     /// Whether one of the ways passes through a namespace package of
     /// which several roots hold an `__init__.py` (2.59).
     passes: bool,
@@ -79,7 +85,8 @@ pub(super) struct Alone {
 
 /// The names looked up in one codebase, each prefix read once for each
 /// project that stands first and each group of orders that it is read
-/// on.
+/// on: what was read before these lookups were kept, shared and only read,
+/// and what they read since.
 pub(super) struct Lookups<'index, 'given> {
     /// What the names are looked up in.
     index: &'index Lookup<'given>,
@@ -87,18 +94,11 @@ pub(super) struct Lookups<'index, 'given> {
     pub(super) orders: Orders,
     /// The roots: where a first part is looked up.
     roots: Path,
-    /// The prefixes read.
-    states: Vec<State>,
-    /// The name of no part, by how it is started.
-    starts: BTreeMap<Start, usize>,
-    /// What each first part is in the roots.
-    firsts: BTreeMap<Box<str>, Taken>,
-    /// Each name read after each way of a prefix, apart for each of
-    /// them, by the prefix and the name.
-    afters: BTreeMap<(usize, Box<str>), After>,
-    /// Whether several roots hold an `__init__.py` of each prefix asked,
-    /// which several projects give (2.59).
-    through: BTreeMap<Box<str>, bool>,
+    /// What was read before these lookups were kept, shared with every
+    /// other lookups of the codebase that read through it.
+    below: Option<Arc<Memo>>,
+    /// What was read since.
+    memo: Memo,
 }
 
 impl<'index, 'given> Lookups<'index, 'given> {
@@ -109,11 +109,8 @@ impl<'index, 'given> Lookups<'index, 'given> {
             index,
             orders,
             roots: index.at_the_roots(),
-            states: Vec::new(),
-            starts: BTreeMap::new(),
-            firsts: BTreeMap::new(),
-            afters: BTreeMap::new(),
-            through: BTreeMap::new(),
+            below: None,
+            memo: Memo::default(),
         }
     }
 
@@ -123,45 +120,47 @@ impl<'index, 'given> Lookups<'index, 'given> {
     }
 
     /// Returns the ways of the prefix `state`.
-    pub(super) fn ways(&self, state: usize) -> Rc<[Way]> {
-        let ways = self.states.get(state).map(|state| &state.ways);
-        ways.map_or_else(|| Rc::from([]), Rc::clone)
+    pub(super) fn ways(&self, state: usize) -> Arc<[Way]> {
+        let ways = self.state(state).map(|state| &state.ways);
+        ways.map_or_else(|| Arc::from([]), Arc::clone)
     }
 
     /// Returns the name of no part, started as `start` says: one way,
     /// which looks the first part up in the roots, or in the basedir that
     /// the start names and then the roots (2.79).
     fn start(&mut self, start: Start) -> usize {
-        let fresh = self.states.len();
-        let state = *self.starts.entry(start).or_insert(fresh);
-        let (first, group, kept, basedir) = start;
-        if state == fresh {
-            let path = basedir.map_or_else(
-                || self.roots.clone(),
-                |folder| self.index.before_the_roots(folder),
-            );
-            let way = Way {
-                path,
-                part: None,
-                lacks: None,
-                open: true,
-                passes: false,
-                every: Every::default(),
-                some: Rc::from([]),
-                group,
-            };
-            #[cfg(test)]
-            super::order::counted::read();
-            self.states.push(State {
-                first,
-                group,
-                kept,
-                parts: 0,
-                ways: Rc::from([way]),
-                passes: false,
-                next: BTreeMap::new(),
-            });
+        let below = self.below().and_then(|below| below.starts.get(&start));
+        if let Some(state) = below.or_else(|| self.memo.starts.get(&start)) {
+            return *state;
         }
+        let state = self.read_count();
+        self.memo.starts.insert(start, state);
+        let (first, group, kept, basedir) = start;
+        let path = basedir.map_or_else(
+            || self.roots.clone(),
+            |folder| self.index.before_the_roots(folder),
+        );
+        let way = Way {
+            path,
+            part: None,
+            lacks: None,
+            open: true,
+            passes: false,
+            every: Every::default(),
+            some: Arc::from([]),
+            group,
+        };
+        #[cfg(test)]
+        super::order::counted::read();
+        self.memo.states.push(State {
+            first,
+            group,
+            kept,
+            parts: 0,
+            ways: Arc::from([way]),
+            passes: false,
+            next: BTreeMap::new(),
+        });
         state
     }
 
@@ -169,12 +168,13 @@ impl<'index, 'given> Lookups<'index, 'given> {
     /// roots hold an `__init__.py` at its path under them, and at least
     /// two projects each give one of those roots (2.59).
     fn through(&mut self, prefix: &str) -> bool {
-        if let Some(known) = self.through.get(prefix) {
+        let below = self.below().and_then(|below| below.through.get(prefix));
+        if let Some(known) = below.or_else(|| self.memo.through.get(prefix)) {
             return *known;
         }
         let roots = self.index.bearing(prefix);
         let through = roots.len() > 1 && self.orders.givers_of(&roots) > 1;
-        self.through.insert(prefix.into(), through);
+        self.memo.through.insert(prefix.into(), through);
         through
     }
 
@@ -194,11 +194,12 @@ impl<'index, 'given> Lookups<'index, 'given> {
         if !path.same(&self.roots) {
             return self.index.part_in(path, part);
         }
-        if let Some(known) = self.firsts.get(part) {
+        let below = self.below().and_then(|below| below.firsts.get(part));
+        if let Some(known) = below.or_else(|| self.memo.firsts.get(part)) {
             return known.clone();
         }
         let taken = self.index.part_in(path, part);
-        self.firsts.insert(part.into(), taken.clone());
+        self.memo.firsts.insert(part.into(), taken.clone());
         taken
     }
 
@@ -280,15 +281,15 @@ impl<'index, 'given> Lookups<'index, 'given> {
     /// `part`, read: each way that lacks a part stays as it is, and each
     /// other takes the part in its places.
     fn step(&mut self, from: usize, part: &str, prefix: &str) -> usize {
-        let Some(state) = self.states.get(from) else {
+        if let Some(next) = self.next(from, part) {
+            return next;
+        }
+        let Some(state) = self.state(from) else {
             return from;
         };
-        if let Some(next) = state.next.get(part) {
-            return *next;
-        }
         let (first, kept, parts) = (state.first, state.kept, state.parts);
         let group = state.group;
-        let before = Rc::clone(&state.ways);
+        let before = Arc::clone(&state.ways);
         let passes = state.passes;
         let ways = if before.iter().all(|way| way.lacks.is_some()) {
             before
@@ -316,13 +317,11 @@ impl<'index, 'given> Lookups<'index, 'given> {
             ways,
             next: BTreeMap::new(),
         };
-        let next = self.states.len();
+        let next = self.read_count();
         #[cfg(test)]
         super::order::counted::read();
-        self.states.push(read);
-        if let Some(state) = self.states.get_mut(from) {
-            state.next.insert(part.into(), next);
-        }
+        self.memo.states.push(read);
+        self.read_next(from, part, next);
         next
     }
 
@@ -339,7 +338,7 @@ impl<'index, 'given> Lookups<'index, 'given> {
             end += part.len();
             state = self.step(state, part, name.get(..end).unwrap_or(name));
             end += 1;
-            let passes = self.states.get(state).is_some_and(|state| state.passes);
+            let passes = self.state(state).is_some_and(|state| state.passes);
             if until == Until::ItPasses && passes {
                 return None;
             }
@@ -430,7 +429,7 @@ impl<'index, 'given> Lookups<'index, 'given> {
     /// hold an `__init__.py` (2.59).
     pub(super) fn longer(&mut self, state: usize, part: &str, name: &str) -> (usize, bool) {
         let next = self.step(state, part, name);
-        let passes = self.states.get(next).is_some_and(|state| state.passes);
+        let passes = self.state(next).is_some_and(|state| state.passes);
         (next, passes)
     }
 

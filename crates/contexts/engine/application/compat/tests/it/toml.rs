@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use graph::{Graph, Head};
-use ordy_compat::{Given, InTurn, check_modules, options};
+use graph::{Graph, Head, InTurn};
+use ordy_compat::{Given, check_modules, options};
 use ports::{Tool, Value};
 
 use super::cases::{Listed, built};

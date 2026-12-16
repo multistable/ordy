@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The lookups held, by counts and no clock, to asking few questions of the order on a tree whose orders no program could go over, a name that passes through a package of many `__init__.py`; and to questions, files visited and prefixes read that grow with a codebase's projects as they are said to (2.36, 2.54, 2.57 and 2.59 of `docs/spec/graph.md`); and a file whose names give no file to reading nothing of its own name (2.72).
+//! The lookups held, by counts and no clock, to asking few questions of the order on a tree whose orders no program could go over, a name that passes through a package of many `__init__.py`; and to questions, files visited and prefixes read that grow with a codebase's projects as they are said to (2.36, 2.54, 2.57 and 2.59 of `docs/spec/graph.md`); and a file whose names give no file to reading nothing of its own name (2.72); and the lookups that pieces of a codebase linked apart read through, kept, to being read and asked again by no piece.
 
 use super::super::lookup::Lookup;
 use super::super::order::{NOTHING, counted};
@@ -9,6 +9,8 @@ use super::{defines, from, loaded, may, module, says, stated, sure};
 use crate::{Graph, Head, Kind};
 use facts::{Call, Callee, Facts, Place, Values};
 use std::num::NonZeroU32;
+
+mod pieces;
 
 /// A name that passes through a package of 112 `__init__.py` is read with a few hundred questions of the order, and no order is gone over.
 ///

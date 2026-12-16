@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An exhaustive `layers` contract refused as import-linter 2.15 refuses it: its fields first, then the want of a container (3.2 of `docs/spec/compat.md`); and of several containers that the graph does not hold, the first by name (4.3 there).
 
-use graph::{Graph, Head};
-use ordy_compat::{Given, InTurn, Verdict, check_modules, options};
+use graph::{Graph, Head, InTurn};
+use ordy_compat::{Given, Verdict, check_modules, options};
 
 use super::cases::{Listed, built};
 
