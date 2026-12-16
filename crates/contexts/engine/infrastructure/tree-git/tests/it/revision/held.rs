@@ -148,7 +148,7 @@ fn a_repository_with_no_working_tree_gives_the_trees_of_its_history() {
     let words = [&words[..], &[folder.path().as_os_str(), bare.as_os_str()]].concat();
     let _ = git(folder.home(), folder.home(), &words);
 
-    let history = Repositories.history(&bare);
+    let history = Repositories::default().history(&bare);
 
     let tree = history.as_ref().map(|history| history.tree("HEAD"));
     assert!(history.is_ok(), "the folder gives its history");

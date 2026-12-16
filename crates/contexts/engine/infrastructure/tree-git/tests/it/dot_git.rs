@@ -215,7 +215,7 @@ enum Told {
 /// Returns how the working tree at `given` is answered.
 fn told(given: &Path) -> Told {
     let asked = given.display().to_string();
-    match Repositories.working_tree(given) {
+    match Repositories::default().working_tree(given) {
         Ok(_) => Told::Given,
         Err(TreeError::InsideRepository { folder, top, .. }) if folder == asked => {
             Told::Inside(top)

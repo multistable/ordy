@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use ports::{Stamp, TreeError, TreePath};
 
-use super::disk::{Disk, Found, What, looked, split};
+use super::disk::{Disk, Found, What, split};
 use super::failure;
 use super::place::at_most;
 use super::rules::MOST;
@@ -52,7 +52,7 @@ struct Walked {
 
 /// Returns the path of `name` in the folder whose path is `folder`, the
 /// top's own being no bytes.
-fn joined(folder: &[u8], name: &[u8]) -> Vec<u8> {
+pub(in crate::tree) fn joined(folder: &[u8], name: &[u8]) -> Vec<u8> {
     let mut path = Vec::with_capacity(folder.len() + 1 + name.len());
     if !folder.is_empty() {
         path.extend_from_slice(folder);
@@ -177,7 +177,7 @@ impl Disk {
             return Ok(None);
         };
         let (path, place) = (joined(&folder.path, name), folder.place.join(on_disk));
-        match looked(&place, &path)? {
+        match self.looked_at(&place, &path)? {
             Some(metadata) if metadata.is_file() && self.a_file(&path) == What::File => {
                 at_most(&place, MOST)
                     .map(Some)
@@ -210,7 +210,7 @@ impl Disk {
             Some(What::Link) => (What::Link, None),
             Some(What::Folder) => (What::Folder, None),
             Some(What::LinkText | What::Nested | What::Other) => return Ok(None),
-            None => match looked(&at.place, &at.path)? {
+            None => match self.looked_at(&at.place, &at.path)? {
                 Some(metadata) if metadata.is_file() => (What::File, Some(Stamp::of(&metadata))),
                 Some(metadata) if metadata.is_symlink() => (What::Link, None),
                 Some(metadata) if metadata.is_dir() => (What::Folder, None),

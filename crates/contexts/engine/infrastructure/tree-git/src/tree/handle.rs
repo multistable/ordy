@@ -2,6 +2,7 @@
 //! The type of a repository's tree.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
 
@@ -75,13 +76,20 @@ use super::working;
 /// whole and readers only read, so that no reader waits on another: it is
 /// opened beneath the top, held by its handle since the tree was made,
 /// where the system itself holds that no part of its path is a link, as
-/// Linux and macOS from its 11th release do, and without waiting, and its bytes are read through that handle where it gives a
-/// regular file with the stamp that the listing took, as `as_looked` of
-/// `working.rs` says. So neither the file nor a folder above it is looked
-/// at again by its path. Any other file, and one whose way now passes a
+/// Linux does, and macOS from macOS 11, and without waiting, and its bytes
+/// are read through that handle where it gives a regular file with the
+/// stamp that the listing took, as `as_looked` of `working.rs` says. So
+/// neither the file nor a folder above it is looked at again by its path. Any other file, and one whose way now passes a
 /// link or whose stamp moved, is found as any other path is: in the tree's
 /// memory of the disk, one request at a time, the bytes read outside it.
 /// A top moved since the tree was made is read where it went.
+///
+/// A listing is one request, and decides each path in turn; it reads the
+/// folders that hold the index's paths, and looks at what stands at their
+/// names, ahead on the tree's own threads, as many as the tree was made
+/// with, started at its first listing and kept for the next, as
+/// `disk/ahead.rs` says: on one thread, nothing is read ahead. How many
+/// threads read ahead changes no entry, no stamp and no memory.
 pub struct GitTree {
     /// How the repository names its objects, which a token is made by.
     hash: gix::hash::Kind,
@@ -114,6 +122,11 @@ pub struct GitTree {
     /// What the tree remembers of the disk's folders, one request at a
     /// time.
     disk: Mutex<Disk>,
+    /// How many threads a listing reads ahead on.
+    threads: NonZeroUsize,
+    /// The threads that a listing reads ahead on, once the first listing
+    /// has started them: none on one thread, or where the system gave none.
+    ahead: OnceLock<Option<rayon::ThreadPool>>,
     /// The top folder, held by its handle from when the tree was made:
     /// none where it could not be opened.
     #[cfg(unix)]
@@ -144,14 +157,16 @@ impl GitTree {
     /// Returns the working tree of `repository`, which stands in the
     /// folder `top`, folds names as `fold` says, and ignores what the file
     /// `stated` names, a path from the top, where the way to it stays
-    /// under the top, beside what its own files name, and in which a
-    /// link stands as `links` says.
+    /// under the top, beside what its own files name, in which a link
+    /// stands as `links` says, and whose listing reads ahead on `threads`
+    /// threads.
     pub(super) fn working(
         repository: &gix::Repository,
         top: PathBuf,
         fold: Fold,
         stated: Option<&Path>,
         links: Links,
+        threads: NonZeroUsize,
     ) -> Result<Self, TreeError> {
         let index = index::judged(repository)?;
         let (rules, outside) = rules::outside(repository, &top, stated)?;
@@ -179,7 +194,23 @@ impl GitTree {
             read: Mutex::default(),
             fold,
             disk,
+            threads,
+            ahead: OnceLock::new(),
         })
+    }
+
+    /// Returns the threads that a listing reads ahead on, started at the
+    /// first listing: none where the tree lists on one thread, or where the
+    /// system gave none, and the listing then reads nothing ahead.
+    fn ahead(&self) -> Option<&rayon::ThreadPool> {
+        self.ahead
+            .get_or_init(|| {
+                let threads = self.threads.get();
+                (threads > 1)
+                    .then(|| rayon::ThreadPoolBuilder::new().num_threads(threads).build().ok())
+                    .flatten()
+            })
+            .as_ref()
     }
 
     /// Returns what `asked` gives with the rules of one listing, those
@@ -264,7 +295,7 @@ impl Tree for GitTree {
     fn entries(&self) -> Result<Vec<Entry>, TreeError> {
         let mut stamps = BTreeMap::new();
         let (entries, stated) = self.with_rules(|rules, disk| {
-            let entries = working::entries(&self.index, rules, disk, &mut stamps)?;
+            let entries = working::entries(&self.index, rules, disk, &mut stamps, self.ahead())?;
             Ok((entries, rules.take_read()))
         })?;
         let read = material(self.hash, &self.outside, &stated)?;

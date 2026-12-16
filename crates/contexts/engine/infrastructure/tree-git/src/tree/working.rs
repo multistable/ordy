@@ -89,8 +89,26 @@ pub(crate) const TARGET: usize = 4095;
 
 /// Returns every entry of the working tree, in the order of their paths:
 /// the paths of `index` that stand on disk, and the untracked paths that
-/// `rules` do not ignore.
+/// `rules` do not ignore; with the look ahead of `ahead`'s threads, where
+/// it is given, as `disk/ahead.rs` says, which changes no entry.
 pub(super) fn entries(
+    index: &gix::index::State,
+    rules: &mut dyn Rules,
+    disk: &mut Disk,
+    stamps: &mut BTreeMap<TreePath, Option<Stamp>>,
+    ahead: Option<&rayon::ThreadPool>,
+) -> Result<Vec<Entry>, TreeError> {
+    if let Some(pool) = ahead {
+        disk.look_ahead(pool);
+    }
+    let listed = listing(index, rules, disk, stamps);
+    disk.forget_ahead();
+    listed
+}
+
+/// Returns every entry of the working tree as [`entries`] does, each path
+/// decided in turn.
+fn listing(
     index: &gix::index::State,
     rules: &mut dyn Rules,
     disk: &mut Disk,
