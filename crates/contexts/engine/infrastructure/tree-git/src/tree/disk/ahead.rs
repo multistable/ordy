@@ -15,8 +15,11 @@
 //! a memory, each on one of the threads, which keeps what it saw as its
 //! own; a level's are merged, by path, once it is done. The next level is
 //! each name that a folder's read or memory says is a folder and whose
-//! path folds to a folder that the index holds paths beneath, and no folder
-//! is read where its look saw a link. Then, as the listing goes through
+//! path folds to a folder that the index holds paths beneath and not to a
+//! nested repository that it holds, as the listing enters none; no folder
+//! is read where its look saw a link, and a read that the tree holds from
+//! an earlier request is gone down through only where this listing's look
+//! saw a folder there. Then, as the listing goes through
 //! the index's paths in their order, the files of each [`AT_ONCE`] of them
 //! are looked at on the threads, each only where the look ahead read its
 //! folder in this listing and that read lists its name by exactly its
@@ -38,64 +41,27 @@
 //! with no look ahead.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 
-use ports::{Stamp, TreeError};
+use ports::TreeError;
 use rayon::ThreadPool;
 use rayon::iter::{IntoParallelRefIterator as _, ParallelIterator as _};
 
-use super::listing::listed;
-use super::{Disk, Listed, What, looked, split};
+use super::{Disk, Listed, What, split};
 use crate::tree::fold::Fold;
 use crate::tree::walk::joined;
 
+mod sight;
 #[cfg(test)]
 mod tests;
+
+use sight::{Asked, Glance, System, read_after, seen};
+pub(in crate::tree) use sight::{Sight, Sighting};
 
 /// How many of the index's paths have their files looked at ahead at
 /// once: enough that the threads are kept busy, few enough that the looks
 /// held stay small beside what a listing holds.
 pub(in crate::tree) const AT_ONCE: usize = 4096;
-
-/// Says what one look at a path saw, as a listing reads it: a file with
-/// its stamp, a link, a folder, or something else, such as a socket or a
-/// pipe.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::tree) enum Sight {
-    /// A file, with what the system said of it.
-    File(Stamp),
-    /// A symbolic link.
-    Link,
-    /// A folder.
-    Folder,
-    /// Anything else.
-    Other,
-}
-
-impl Sight {
-    /// Returns what `metadata`, what the system said of what stands at a
-    /// path itself, saw.
-    pub(in crate::tree) fn of(metadata: &Metadata) -> Self {
-        if metadata.is_file() {
-            Self::File(Stamp::of(metadata))
-        } else if metadata.is_symlink() {
-            Self::Link
-        } else if metadata.is_dir() {
-            Self::Folder
-        } else {
-            Self::Other
-        }
-    }
-
-    /// Returns the stamp of a file, and none of anything else.
-    pub(in crate::tree) const fn stamp(self) -> Option<Stamp> {
-        match self {
-            Self::File(stamp) => Some(stamp),
-            Self::Link | Self::Folder | Self::Other => None,
-        }
-    }
-}
 
 /// Says whether a listing looks at a path again after this look, so that
 /// the look ahead keeps what it saw there.
@@ -107,10 +73,6 @@ pub(in crate::tree) enum Again {
     /// path of the index passes.
     InTheWalk,
 }
-
-/// What one look at a path gave: what it saw, none where nothing stood
-/// there, or why the system would not say.
-pub(in crate::tree) type Sighting = Result<Option<Sight>, TreeError>;
 
 /// Holds what the look ahead of a listing read and looked at until the
 /// listing takes it or ends.
@@ -144,36 +106,6 @@ enum Read {
     Held(Box<Result<Listed, TreeError>>),
     /// Its read, which the listing has taken and holds as its own.
     Taken,
-}
-
-/// Holds what a look at a folder saw, in a word where it saw a folder, as
-/// it nearly always does.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Glance {
-    /// A folder.
-    Folder,
-    /// Anything else, or why the system would not say.
-    Else(Box<Sighting>),
-}
-
-impl Glance {
-    /// Returns what `sighting` saw, in a word where it saw a folder.
-    fn of(sighting: Sighting) -> Self {
-        match sighting {
-            Ok(Some(Sight::Folder)) => Self::Folder,
-            Ok(Some(Sight::File(_) | Sight::Link | Sight::Other) | None) | Err(_) => {
-                Self::Else(Box::new(sighting))
-            }
-        }
-    }
-
-    /// Returns what the look saw.
-    fn sighting(self) -> Sighting {
-        match self {
-            Self::Folder => Ok(Some(Sight::Folder)),
-            Self::Else(sighting) => *sighting,
-        }
-    }
 }
 
 impl Ahead {
@@ -245,14 +177,18 @@ enum Held {
 type Gave = (Option<Sighting>, Option<Result<Listed, TreeError>>);
 
 /// Decides where the look ahead goes, by the names of a repository that
-/// folds them as `fold` says and whose index holds paths beneath the
-/// folders `tracked`, each by what its path folds to.
+/// folds them as `fold` says, whose index holds paths beneath the folders
+/// `tracked` and holds the nested repositories `pinned`, each by what its
+/// path folds to.
 struct Reach<'disk> {
     /// Which spellings of a name the repository holds to be one.
     fold: Fold,
     /// The folders that the index holds paths beneath, by what each folds
     /// to.
     tracked: &'disk BTreeSet<Vec<u8>>,
+    /// The paths that the index holds as nested repositories, by what each
+    /// folds to, which the listing never enters, whatever stands beneath.
+    pinned: &'disk BTreeSet<Vec<u8>>,
 }
 
 impl Reach<'_> {
@@ -260,9 +196,10 @@ impl Reach<'_> {
     /// those that the folder `folder` lists, each with what stands there
     /// as its read or its memory says, the tree having come to hold them as
     /// `held` says: each name at which a folder stands and whose path folds
-    /// to a folder that the index holds paths beneath, save a repository's
-    /// own folder and a name that the system cannot be handed; each looked
-    /// at where the folder was read.
+    /// to a folder that the index holds paths beneath and to no nested
+    /// repository that it holds, save a repository's own folder and a name
+    /// that the system cannot be handed; each looked at where the folder
+    /// was read.
     fn below(&self, folder: &At, names: &BTreeMap<Vec<u8>, What>, held: Held) -> Vec<At> {
         let mut below = Vec::new();
         for (name, what) in names {
@@ -270,7 +207,7 @@ impl Reach<'_> {
                 continue;
             }
             let key = joined(&folder.key, &self.fold.key(name));
-            if !self.tracked.contains(&key) {
+            if !self.tracked.contains(&key) || self.pinned.contains(&key) {
                 continue;
             }
             let Ok(on_disk) = gix::path::from_byte_slice(name) else {
@@ -291,32 +228,18 @@ impl Reach<'_> {
     }
 }
 
-/// Returns whether the look ahead reads a folder after `look`, its look
-/// at it: where it saw a folder there, or did not look, as at the top and
-/// where a memory says that a folder stands there; never where it saw a
-/// link, through which a read would leave the tree, or anything else.
-fn read_after(look: Option<&Sighting>) -> bool {
-    match look {
-        Some(Ok(Some(Sight::Folder))) | None => true,
-        Some(Ok(Some(Sight::File(_) | Sight::Link | Sight::Other) | None) | Err(_)) => false,
-    }
-}
-
-/// Returns what a look at `place`, whose path is `path`, saw.
-///
-/// # Errors
-///
-/// As [`looked`].
-fn seen(place: &Path, path: &[u8]) -> Sighting {
-    Ok(looked(place, path)?.as_ref().map(Sight::of))
-}
-
 impl Disk {
     /// Fills the look ahead of the listing in hand with the folders that
     /// hold the index's paths, each looked at and read on the threads of
     /// `pool`, which wait on nothing of the tree's, and what they gave
     /// kept on this thread, the listing's own.
     pub(in crate::tree) fn look_ahead(&mut self, pool: &ThreadPool) {
+        self.look_ahead_by(pool, &System);
+    }
+
+    /// Fills the look ahead as [`Disk::look_ahead`] does, each look and
+    /// each read asked of `asked`.
+    fn look_ahead_by(&mut self, pool: &ThreadPool, asked: &dyn Asked) {
         let mut ahead = Ahead::default();
         let mut level = vec![At {
             path: Vec::new(),
@@ -325,7 +248,7 @@ impl Disk {
             passed: Passed::Unlooked,
         }];
         while !level.is_empty() {
-            level = self.level(pool, level, &mut ahead);
+            level = self.level(pool, asked, level, &mut ahead);
         }
         self.ahead = ahead;
     }
@@ -338,21 +261,21 @@ impl Disk {
         pool: &ThreadPool,
         paths: &[&[u8]],
     ) -> Vec<Option<Sighting>> {
-        self.look_at_files_by(pool, paths, &seen)
+        self.look_at_files_by(pool, paths, &System)
     }
 
     /// Returns the look at each of `paths` as [`Disk::look_at_files`]
-    /// does, each made by `look`, which is handed the place and the path.
+    /// does, each asked of `asked`.
     fn look_at_files_by(
         &self,
         pool: &ThreadPool,
         paths: &[&[u8]],
-        look: &(dyn Fn(&Path, &[u8]) -> Sighting + Sync),
+        asked: &dyn Asked,
     ) -> Vec<Option<Sighting>> {
         pool.install(|| {
             paths
                 .par_iter()
-                .map(|path| Some(look(&self.handed(path)?, path)))
+                .map(|path| Some(asked.look(&self.handed(path)?, path)))
                 .collect()
         })
     }
@@ -425,18 +348,33 @@ impl Disk {
     /// Looks at and reads each folder of `level`, each on one of the
     /// threads of `pool`, keeps what each gave in `ahead`, and returns the
     /// next level.
-    fn level(&self, pool: &ThreadPool, level: Vec<At>, ahead: &mut Ahead) -> Vec<At> {
-        let gave: Vec<Gave> =
-            pool.install(|| level.par_iter().map(|folder| self.gave(folder)).collect());
+    fn level(
+        &self,
+        pool: &ThreadPool,
+        asked: &dyn Asked,
+        level: Vec<At>,
+        ahead: &mut Ahead,
+    ) -> Vec<At> {
+        let gave: Vec<Gave> = pool.install(|| {
+            level
+                .par_iter()
+                .map(|folder| self.gave(asked, folder))
+                .collect()
+        });
         let reach = Reach {
             fold: self.fold,
             tracked: &self.tracked,
+            pinned: &self.pinned,
         };
         let mut below = Vec::new();
         for (folder, (look, read)) in level.into_iter().zip(gave) {
             let held = match &read {
                 Some(Ok(read)) => Some((&read.names, Held::Read)),
                 Some(Err(_)) => None,
+                // A read that the tree holds from an earlier request is gone
+                // down through only where this listing's look saw a folder
+                // there, as the listing passes it.
+                None if !read_after(look.as_ref()) => None,
                 None => self.listed.get(&folder.path).map(|kept| {
                     let by = if kept.recalled {
                         Held::Remembered
@@ -463,13 +401,13 @@ impl Disk {
     /// Returns what the folder `folder` gave: the look at it, where the
     /// listing looks at it; and its read, where a folder stands there and
     /// the tree holds no read of it.
-    fn gave(&self, folder: &At) -> Gave {
+    fn gave(&self, asked: &dyn Asked, folder: &At) -> Gave {
         let look = match folder.passed {
-            Passed::Looked => Some(seen(&folder.place, &folder.path)),
+            Passed::Looked => Some(asked.look(&folder.place, &folder.path)),
             Passed::Unlooked => None,
         };
         let read = (read_after(look.as_ref()) && !self.listed.contains_key(&folder.path))
-            .then(|| listed(&self.top, self.own.as_deref(), &folder.path, &folder.place));
+            .then(|| asked.read(&self.top, self.own.as_deref(), &folder.path, &folder.place));
         (look, read)
     }
 }

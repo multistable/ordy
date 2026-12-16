@@ -6,17 +6,16 @@
 //! made, from a look ahead drawn by hand under a top that no system holds.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroUsize;
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::PathBuf;
 
 use gix::ignore::Search;
 use ports::{Stamp, TreeError, TreePath};
 
 use super::{Ahead, At, Glance, Held, Kept, Passed, Reach, Read, Sight, Sighting, read_after};
+
+mod system;
 use crate::tree::disk::{Disk, Listed, What};
 use crate::tree::fold::Fold;
-use crate::tree::handle::started;
 use crate::tree::rules::Excludes;
 
 /// Returns the folder `pkg` as the look ahead is at it, in a tree whose
@@ -74,6 +73,7 @@ fn the_look_ahead_goes_down_each_folder_of_the_index_and_looks_at_it_where_its_f
     let reach = Reach {
         fold: Fold::default(),
         tracked: &tracked,
+        pinned: &BTreeSet::new(),
     };
 
     let read = reach.below(&pkg(), &names(), Held::Read);
@@ -102,6 +102,7 @@ fn the_look_ahead_goes_down_a_folder_where_the_index_holds_paths_beneath_its_fol
             composed: false,
         },
         tracked: &tracked,
+        pinned: &BTreeSet::new(),
     };
 
     let folder = reach.below(&pkg(), &listing(&[("Sub", What::Folder)]), Held::Read);
@@ -339,47 +340,6 @@ fn the_look_ahead_reads_a_folder_only_where_its_look_saw_one_and_never_through_a
     assert!(!after(Some(Err(refused))));
 }
 
-/// The look ahead hands the system a file of the index only beneath a folder that it read, by the exact bytes of the file's name there, and nothing beneath a link or under another spelling.
-///
-/// Scenario: in a repository that folds case, a look ahead read the top, which lists the folder `pkg` and the link `gone`, and `pkg`, which lists `a.py`, and saw a link at `gone`; on two threads, it looks at `gone/g.py`, `gone/h.py`, `pkg/a.py`, `PKG/a.py`, `pkg/A.py` and `a.py`, each look counted and answered with nothing there; and again at `pkg/a.py` once the listing has taken the read of `pkg`.
-///
-/// Expected behavior:
-/// - it hands the system `pkg/a.py` alone, beneath the top, and gives a look for it alone;
-/// - it hands it the same once the listing holds the read of `pkg`.
-#[test]
-fn the_look_ahead_hands_the_system_no_path_beneath_a_link_nor_under_another_spelling() {
-    let mut disk = beside_a_link(Fold {
-        case: true,
-        composed: false,
-    });
-    let paths: [&[u8]; 6] = [
-        b"gone/g.py",
-        b"gone/h.py",
-        b"pkg/a.py",
-        b"PKG/a.py",
-        b"pkg/A.py",
-        b"a.py",
-    ];
-    let pool = started(NonZeroUsize::new(2).unwrap()).unwrap();
-    let handed = Mutex::new(Vec::new());
-    let count = |place: &Path, _: &[u8]| -> Sighting {
-        handed.lock().unwrap().push(place.to_path_buf());
-        Ok(None)
-    };
-
-    let looks = disk.look_at_files_by(&pool, &paths, &count);
-    let before = std::mem::take(&mut *handed.lock().unwrap());
-    let read = disk.ahead.take_read(b"pkg").unwrap().unwrap();
-    disk.listed.insert(b"pkg".to_vec(), read);
-    let _ = disk.look_at_files_by(&pool, &[b"pkg/a.py"], &count);
-
-    let nowhere = PathBuf::from(NOWHERE);
-    assert_eq!(before, [nowhere.join("pkg/a.py")]);
-    assert_eq!(looks.iter().filter(|look| look.is_some()).count(), 1);
-    assert!(looks.get(2).is_some_and(Option::is_some));
-    assert_eq!(*handed.lock().unwrap(), [nowhere.join("pkg/a.py")]);
-}
-
 /// A look that the look ahead made under the index's spelling of a path is not taken for another spelling that the disk lists.
 ///
 /// Scenario: in a repository that folds case, whose index holds `pkg/a.py`, under a top that no system holds and with a look ahead that read the top and `pkg`, the listing finds the index's path `PKG/A.py`, handed a look that saw a file there with a stamp of its own; and, on the same tree made again, `pkg/a.py`, handed the same look.
@@ -406,4 +366,67 @@ fn a_look_made_under_one_spelling_is_not_taken_for_another_that_the_disk_lists()
         found("pkg/a.py"),
         Some((b"pkg/a.py".to_vec(), Some(stamp(7))))
     );
+}
+
+/// Returns the read of a folder that lists `names`, as a folder's read
+/// gives it, with a stamp of its own.
+fn read_of(names: BTreeMap<Vec<u8>, What>) -> Listed {
+    Listed {
+        names,
+        repository: false,
+        rules: None,
+        stamp: Some(stamp(1_000)),
+        recalled: false,
+    }
+}
+
+/// Returns a disk under [`NOWHERE`] of a repository that folds no name,
+/// whose index holds paths beneath the folders `tracked`, the nested
+/// repositories `pinned` and the files `files`, and that holds `listed`
+/// from an earlier request, with an empty look ahead.
+fn disk_of(
+    tracked: &[&str],
+    pinned: &[&str],
+    files: &[&str],
+    listed: &[(&str, &[(&str, What)])],
+) -> Disk {
+    let set = |paths: &[&str]| paths.iter().map(|path| path.as_bytes().to_vec()).collect();
+    Disk {
+        top: PathBuf::from(NOWHERE),
+        fold: Fold::default(),
+        tracked: set(tracked),
+        pinned: set(pinned),
+        files: set(files),
+        links: BTreeSet::new(),
+        own: None,
+        listed: listed
+            .iter()
+            .map(|(path, names)| (path.as_bytes().to_vec(), read_of(listing(names))))
+            .collect(),
+        passed: BTreeSet::new(),
+        kept: None,
+        ahead: Ahead::default(),
+    }
+}
+
+/// The look ahead goes down into no folder that the index holds as a nested repository, whatever else the index holds beneath it.
+///
+/// Scenario: the folder `pkg` lists the folders `inner` and `sub`, in a repository that folds no name and whose index holds paths beneath `pkg/inner` and `pkg/sub`, and holds `pkg/inner` as a nested repository too, as a conflict between a nested repository and a folder leaves it; the reach is asked of `pkg`'s names, read.
+///
+/// Expected behavior:
+/// - `pkg/sub` alone is gone down into, and not `pkg/inner`.
+#[test]
+fn the_look_ahead_goes_down_into_no_folder_that_the_index_holds_as_a_nested_repository() {
+    let tracked = BTreeSet::from([b"pkg".to_vec(), b"pkg/inner".to_vec(), b"pkg/sub".to_vec()]);
+    let pinned = BTreeSet::from([b"pkg/inner".to_vec()]);
+    let reach = Reach {
+        fold: Fold::default(),
+        tracked: &tracked,
+        pinned: &pinned,
+    };
+    let names = listing(&[("inner", What::Folder), ("sub", What::Folder)]);
+
+    let below = reach.below(&pkg(), &names, Held::Read);
+
+    assert_eq!(gone_down(&below), [("pkg/sub".to_owned(), Passed::Looked)]);
 }
