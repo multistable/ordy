@@ -27,7 +27,7 @@ pub(super) struct Walked<'a, R: Role> {
 
 impl<'a, R: Role> Walked<'a, R> {
     /// Returns `graph`, nothing asked of it yet.
-    pub(super) const fn new(graph: &Graph<'a, R>) -> Self {
+    pub(super) fn new(graph: &Graph<'a, R>) -> Self {
         Self {
             asked: Asked::new(graph),
             views: Vec::new(),

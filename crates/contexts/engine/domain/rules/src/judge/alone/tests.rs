@@ -156,18 +156,11 @@ fn forbids_with_a_cut_share_a_walk_back_only_where_their_views_follow_alike() {
     let c = graph.file("c.py").unwrap();
     let judged_both = |rules: &[Rule; 2]| {
         let cuts = vec![Cut::of([(d, Node::File(c))]); rules.len()];
-        let at_once = judged(&graph, rules, &cuts, usize::MAX);
+        let at_once = judged(&graph, rules, &cuts.iter().collect::<Vec<_>>(), usize::MAX);
         let alone: Vec<_> = rules
             .iter()
             .zip(&cuts)
-            .flat_map(|(rule, cut)| {
-                judged(
-                    &graph,
-                    std::slice::from_ref(rule),
-                    std::slice::from_ref(cut),
-                    usize::MAX,
-                )
-            })
+            .flat_map(|(rule, cut)| judged(&graph, std::slice::from_ref(rule), &[cut], usize::MAX))
             .collect();
         let verdicts: Vec<Verdict> = at_once
             .iter()

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A contract's session, its sides and its rules: what each form's reading shares, and the reading of a contract by its form.
 
-use graph::{Cut, Followed, IMPORT_STATEMENT, Point, Role, Selector};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use graph::{Cut, Followed, IMPORT_STATEMENT, Node, Point, Role, Selector};
 use rules::{Forbids, Form, Grain, Named, Rule, Subject, Universe};
 
 use crate::contract::{Contract, Form as Declared, Ignored};
@@ -27,11 +30,51 @@ pub(crate) struct Session {
 /// How the modules of one side of a rule's breaches are named.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Side {
-    /// By the first of these modules that holds the file or the package,
-    /// each as a package where it says so.
-    Among(Vec<(String, Scope)>),
+    /// By each of these modules that holds the file or the package, each
+    /// as a package where it says so: one list, which every rule that
+    /// names a side by it shares.
+    Among(Arc<Among>),
     /// By the module of the file itself.
     Own,
+}
+
+/// The modules that a side is named among, each with its scope, by name.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Among(BTreeMap<String, Scope>);
+
+impl Among {
+    /// Returns the side named among `names`, each in its scope, to share.
+    pub(crate) fn of(names: impl IntoIterator<Item = (String, Scope)>) -> Arc<Self> {
+        Arc::new(Self(names.into_iter().collect()))
+    }
+
+    /// Returns those of these modules that `node` is of, in the order of
+    /// their names: of a file, its own module and each package above it
+    /// that is among them, where the file is of it in its scope; of an
+    /// external package, it and each package above it. Only those can
+    /// hold it, so the side is looked up by them and never read whole.
+    pub(crate) fn naming<R: Role>(
+        &self,
+        modules: &Modules<'_, '_, R>,
+        node: Node<R>,
+    ) -> Vec<String> {
+        let own = match node {
+            Node::File(file) => modules.name(file),
+            Node::External(package) => modules.graph().external_name(package),
+        };
+        let mut named: Vec<String> =
+            std::iter::successors(own, |name| name.rsplit_once('.').map(|(above, _)| above))
+                .filter(|name| {
+                    self.0.get(*name).is_some_and(|scope| match node {
+                        Node::File(file) => modules.of_module(file, name, *scope),
+                        Node::External(_) => true,
+                    })
+                })
+                .map(str::to_owned)
+                .collect();
+        named.sort();
+        named
+    }
 }
 
 /// A native rule, with how its breaches are named in import-linter's
@@ -44,6 +87,18 @@ pub(crate) struct Paired {
     pub(crate) importer: Side,
     /// How what they reach is named.
     pub(crate) imported: Side,
+    /// The scope in which a pair whose two modules overlap, the same module
+    /// or, as packages, one inside the other, is none of the rule's, as
+    /// import-linter skips it: the rule's sets are made once for every
+    /// source module; none where every pair is the rule's.
+    pub(crate) overlapping: Option<Scope>,
+}
+
+/// Returns whether `from`, the importing module, and `to`, the imported
+/// one, overlap in `scope`: the same module, or, as packages, one inside
+/// the other.
+pub(crate) fn overlap(from: &str, to: &str, scope: Scope) -> bool {
+    from == to || (scope == Scope::Package && (within(from, to) || within(to, from)))
 }
 
 /// What a contract is read into.
@@ -95,7 +150,7 @@ pub(crate) fn union(texts: &[String]) -> Option<String> {
 /// # Errors
 ///
 /// Why the selector is refused, which a text written here never is.
-fn selector(text: &str) -> Result<Selector, String> {
+pub(crate) fn selector(text: &str) -> Result<Selector, String> {
     Selector::read(text, "")
         .map_err(|refused| format!("the selector `{text}` is refused: {refused:?}"))
 }
@@ -112,21 +167,39 @@ pub(crate) fn forbid(
     (from, to, avoiding): (&str, &str, Option<&str>),
     forbids: Forbids,
 ) -> Result<Rule, String> {
-    Ok(Rule {
+    let avoiding = avoiding.map(selector).transpose()?;
+    Ok(forbid_of(
+        session,
+        id,
+        (selector(from)?, selector(to)?, avoiding),
+        forbids,
+    ))
+}
+
+/// Returns a forbid of `rule`'s id, from `from` to `to`, avoiding
+/// `avoiding` where it is some, each a selector already read, in
+/// `session`: a selector that several rules share is read once.
+pub(crate) fn forbid_of(
+    session: &Session,
+    id: String,
+    (from, to, avoiding): (Selector, Selector, Option<Selector>),
+    forbids: Forbids,
+) -> Rule {
+    Rule {
         id,
         form: Form::Forbid {
             subject: Subject {
-                set: selector(from)?,
+                set: from,
                 grain: Grain::Files,
             },
-            to: selector(to)?,
+            to,
             forbids,
-            avoiding: avoiding.map(selector).transpose()?,
+            avoiding,
             granted: Vec::new(),
         },
         followed: session.followed.clone(),
         universe: session.universe.clone(),
-    })
+    }
 }
 
 /// Returns whether `name` is in the package `package`: the package itself

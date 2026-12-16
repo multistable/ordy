@@ -382,12 +382,13 @@ impl Implementation for Engine {
             .missing
             .iter()
             .filter_map(|(from, name)| Some((graph.file(from)?, name.clone())));
-        let cuts = [Cut::of(files.chain(packages)).with_missing(missing)];
-        let judged = engine::judge_all_without(&graph, std::slice::from_ref(&judged(rule)), &cuts)
-            .into_iter()
-            .next()
-            .unwrap_or(Err(graph::Unbound))
-            .map_err(unbound)?;
+        let cut = Cut::of(files.chain(packages)).with_missing(missing);
+        let judged =
+            engine::judge_all_without(&graph, std::slice::from_ref(&judged(rule)), &[&cut])
+                .into_iter()
+                .next()
+                .unwrap_or(Err(graph::Unbound))
+                .map_err(unbound)?;
         Ok(judgment(&graph, model, rule, &judged))
     }
 

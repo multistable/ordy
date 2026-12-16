@@ -226,6 +226,8 @@ pub(crate) fn tallied<'a, R: Role>(
 ) -> Vec<Result<Tally<'a, R>, Unbound>> {
     let mut asked = Asked::new(graph);
     let every = vec![true; rules.len()];
+    let cuts: Vec<&Cut<R>> = cuts.iter().collect();
+    let cuts = cuts.as_slice();
     let (strict, _) = read(&mut asked, (rules, cuts), Reading::Strict, &every);
     let broken: Vec<bool> = strict
         .iter()
@@ -282,7 +284,7 @@ type Readings<'a, R> = (Vec<Result<Read<'a, R>, Unbound>>, Vec<Option<Way>>);
 /// that it does not name.
 fn read<'a, R: Role>(
     asked: &mut Asked<'a, R>,
-    (rules, cuts): (&[Rule], &[Cut<R>]),
+    (rules, cuts): (&[Rule], &[&Cut<R>]),
     reading: Reading,
     which: &[bool],
 ) -> Readings<'a, R> {

@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A `forbidden` contract read into forbids: one for each pair of a source module and a forbidden module, avoiding the forbidden module's files, as import-linter searches each pair by itself and skips one that overlaps; or, of direct imports alone, one from its source modules to its forbidden modules where no pair overlaps (4.2 of `docs/spec/compat.md`).
+//! A `forbidden` contract read into forbids: one for each forbidden module, from every source module, avoiding the forbidden module's files, its pairs each what import-linter's search of that pair finds and those that overlap skipped, as import-linter skips them; or, of direct imports alone, one from its source modules to its forbidden modules where no pair overlaps (4.2 of `docs/spec/compat.md`).
 
-use graph::Role;
+use std::sync::Arc;
+
+use graph::{Role, Selector};
 use rules::Forbids;
 
-use super::{Paired, Session, Side, absent, expanded, forbid, union, within};
+use super::{
+    Among, Paired, Session, Side, absent, expanded, forbid, forbid_of, overlap, selector, union,
+    within,
+};
 use crate::contract::Forbidden;
-use crate::modules::{Modules, Scope};
+use crate::modules::Modules;
 
 /// A module, by its name and its selector's text.
 type Named = (String, String);
-
-/// Returns whether import-linter skips the pair of `source` and
-/// `forbidden`: the same module, or, as packages, one in the other.
-fn overlap(source: &str, forbidden: &str, scope: Scope) -> bool {
-    source == forbidden
-        || (scope == Scope::Package && (within(source, forbidden) || within(forbidden, source)))
-}
 
 /// Returns the forbidden modules of `forbidden` outside the root packages.
 ///
@@ -81,10 +79,14 @@ pub(super) fn rules<R: Role>(
 /// Returns the forbids of the contract `id` from the source modules `from`
 /// to the forbidden modules `present`, each by its name and its selector's
 /// text, as `form` reads them: of direct imports alone where no pair
-/// overlaps, one from them all to them all; else one for each pair that
-/// does not overlap, avoiding the forbidden module's files, so that a route
-/// that goes on through them is no breach, as a layer's forbid avoids the
-/// layers above it (5.1).
+/// overlaps, one from them all to them all; else one for each forbidden
+/// module that a source does not overlap, from every source, avoiding the
+/// forbidden module's files, so that a route that goes on through them is
+/// no breach, as a layer's forbid avoids the layers above it (5.1), and
+/// whose pairs that overlap are none of its own. A pair's breaches are
+/// those of the forbid of its forbidden module from its source's files, so
+/// each pair is what a forbid of its own would find, and the sources are
+/// read once for every forbidden module.
 ///
 /// # Errors
 ///
@@ -101,21 +103,12 @@ fn paired(
     } else {
         Forbids::Reaching
     };
-    let pairs: Vec<(&Named, &Named)> = from
-        .iter()
-        .flat_map(|source| present.iter().map(move |target| (source, target)))
-        .collect();
-    let overlapping = pairs
-        .iter()
-        .any(|(source, target)| overlap(&source.0, &target.0, scope));
-    let side = |names: &[&Named]| {
-        Side::Among(
-            names
-                .iter()
-                .map(|(name, _)| (name.clone(), scope))
-                .collect(),
-        )
-    };
+    let overlapping = from.iter().any(|source| {
+        present
+            .iter()
+            .any(|target| overlap(&source.0, &target.0, scope))
+    });
+    let among = |names: &[&Named]| Among::of(names.iter().map(|(name, _)| (name.clone(), scope)));
     if form.indirect && !overlapping {
         let froms: Vec<&Named> = from.iter().collect();
         let tos: Vec<&Named> = present.iter().collect();
@@ -133,25 +126,43 @@ fn paired(
         let rule = forbid(session, id.to_owned(), (&subject, &to, None), forbids)?;
         return Ok(vec![Paired {
             rule,
-            importer: side(&froms),
-            imported: side(&tos),
+            importer: Side::Among(among(&froms)),
+            imported: Side::Among(among(&tos)),
+            overlapping: None,
         }]);
     }
+    let mut subject: Option<Selector> = None;
+    for (_, text) in from {
+        let one = selector(text)?;
+        subject = Some(match subject {
+            None => one,
+            Some(held) => held.or(one),
+        });
+    }
+    let Some(subject) = subject else {
+        return Ok(Vec::new());
+    };
+    let sources = among(&from.iter().collect::<Vec<_>>());
     let mut rules = Vec::new();
-    for (source, target) in pairs {
-        if overlap(&source.0, &target.0, scope) {
+    for target in present {
+        if from
+            .iter()
+            .all(|source| overlap(&source.0, &target.0, scope))
+        {
             continue;
         }
-        let rule = forbid(
+        let to = selector(&target.1)?;
+        let rule = forbid_of(
             session,
-            format!("{id}/{}/{}", source.0, target.0),
-            (&source.1, &target.1, Some(target.1.as_str())),
+            format!("{id}/{}", target.0),
+            (subject.clone(), to.clone(), Some(to)),
             forbids,
-        )?;
+        );
         rules.push(Paired {
             rule,
-            importer: side(&[source]),
-            imported: side(&[target]),
+            importer: Side::Among(Arc::clone(&sources)),
+            imported: Side::Among(among(&[target])),
+            overlapping: Some(scope),
         });
     }
     Ok(rules)

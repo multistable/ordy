@@ -10,12 +10,12 @@ use rules::{Breach, Forbidden, Forbids, Form, Judgment, Member, Proof, judge_all
 
 use crate::chains::apart;
 use crate::contract::{Contract, made};
-use crate::modules::{Modules, package_of};
+use crate::modules::Modules;
 use crate::nominate::Imports;
 use crate::options::Options;
 use crate::report::{Checked, Pair, Report, Verdict};
 use crate::table::{Reader, Table, built};
-use crate::translate::{Paired, Session, Side, Translated, translated, within};
+use crate::translate::{Paired, Session, Side, Translated, overlap, translated, within};
 
 /// Returns the contracts of `options` checked on the graph of grimp 3.20's
 /// modules, read from `graph`, whose roots are the folders `folders`, in
@@ -83,21 +83,7 @@ fn named<R: Role>(modules: &Modules<'_, '_, R>, side: &Side, node: Node<R>) -> V
             .map(str::to_owned)
             .into_iter()
             .collect(),
-        (Side::Among(names), Node::File(file)) => names
-            .iter()
-            .filter(|(name, scope)| modules.of_module(file, name, *scope))
-            .map(|(name, _)| name.clone())
-            .collect(),
-        (Side::Among(names), Node::External(package)) => {
-            let Some(package) = graph.external_name(package) else {
-                return Vec::new();
-            };
-            names
-                .iter()
-                .filter(|(name, _)| package_of(package, name))
-                .map(|(name, _)| name.clone())
-                .collect()
-        }
+        (Side::Among(among), node) => among.naming(modules, node),
     }
 }
 
@@ -202,6 +188,12 @@ fn pairs_of<R: Role>(
             .or_insert_with(|| named(modules, &paired.imported, reached));
         for importer in from.iter() {
             for imported in to.iter() {
+                if paired
+                    .overlapping
+                    .is_some_and(|scope| overlap(importer, imported, scope))
+                {
+                    continue;
+                }
                 let key = (importer.clone(), imported.clone());
                 match (&chain, member) {
                     (Some(chain), _) => pairs.entry(key).or_default().push(chain.clone()),
@@ -253,7 +245,7 @@ type Of<'c, R> = (&'c Contract, (&'c Translated<R>, &'c Judged<R>));
 /// order of its rules, every rule judged at once with its contract's cut.
 fn judged<R: Role>(modules: &Modules<'_, '_, R>, read: &[Translated<R>]) -> Vec<Judged<R>> {
     let mut rules = Vec::new();
-    let mut cuts: Vec<Cut<R>> = Vec::new();
+    let mut cuts: Vec<&Cut<R>> = Vec::new();
     let mut owner: Vec<usize> = Vec::new();
     for (at, translated) in read.iter().enumerate() {
         if let Translated::Rules {
@@ -262,7 +254,7 @@ fn judged<R: Role>(modules: &Modules<'_, '_, R>, read: &[Translated<R>]) -> Vec<
         {
             for one in paired {
                 rules.push(one.rule.clone());
-                cuts.push(cut.clone());
+                cuts.push(cut);
                 owner.push(at);
             }
         }

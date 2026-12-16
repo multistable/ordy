@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A `layers` or an `independence` contract read into forbids: one for each element of a layer in each container, to the elements above it and to its siblings in an independent layer, avoiding every other element, as import-linter's routes step through none; and an exhaustive contract's children that no layer declares (4.3 and 4.4 of `docs/spec/compat.md`).
+//! A `layers` or an `independence` contract read into forbids: one for each element of a layer in each container, to the elements above it and to its siblings in an independent layer, avoiding every other element, as import-linter's routes step through none, each layer's union read once and shared by its elements' forbids; refused where two elements stand one inside the other, as grimp refuses them; and an exhaustive contract's children that no layer declares (4.3 and 4.4 of `docs/spec/compat.md`).
 
-use std::collections::BTreeSet;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-use graph::Role;
+use graph::{Role, Selector};
 use rules::Forbids;
 
-use super::{Paired, Session, Side, absent, expanded, forbid, union, within};
+use super::{Among, Paired, Session, Side, absent, expanded, forbid_of, selector, within};
 use crate::contract::{Independence, Layers};
 use crate::fields::{Layer, Tail};
 use crate::modules::{Modules, Scope};
+
+/// Grimp's words for the layers of a contract, or the modules of an
+/// `independence` contract, two of which stand one inside the other.
+const NESTED: &str = "Modules have shared descendants.";
 
 /// One element of a layer in one container.
 struct Element {
@@ -19,8 +25,8 @@ struct Element {
     independent: bool,
     /// Its module.
     name: String,
-    /// Its selector's text.
-    text: String,
+    /// Its selector, read once.
+    set: Selector,
 }
 
 /// Returns the forbids of `form`, the contract `id`, and, where it is
@@ -188,12 +194,41 @@ fn outside(container: &str, roots: &[String]) -> String {
     }
 }
 
+/// Returns the union of the sets of `elements`, none where there is none,
+/// each element's selector shared and not read again.
+fn joined<'e>(elements: impl IntoIterator<Item = &'e Element>) -> Option<Selector> {
+    elements
+        .into_iter()
+        .map(|element| element.set.clone())
+        .reduce(Selector::or)
+}
+
+/// Returns whether one of `elements` stands inside another, as a package.
+fn nested(elements: &[Element]) -> bool {
+    let names: BTreeSet<&str> = elements
+        .iter()
+        .map(|element| element.name.as_str())
+        .collect();
+    names.iter().any(|name| {
+        std::iter::successors(name.rsplit_once('.'), |(above, _)| above.rsplit_once('.'))
+            .any(|(above, _)| names.contains(above))
+    })
+}
+
 /// Returns the forbids of `layers` in `home`, the container, or the
-/// codebase where it is none, each id under `label`.
+/// codebase where it is none, each id under `label`: each element's forbid
+/// to the elements of every layer above it, and of its own where its layer
+/// is independent, less itself, avoiding every element less itself. Since
+/// no element stands inside another, each set less the element is the
+/// union of the others; and each layer's union, the union of every
+/// element, and each side's names are made once, and shared by the
+/// forbids of every element, so that a layer of many elements costs them
+/// once and not once for each.
 ///
 /// # Errors
 ///
-/// Why a selector is refused.
+/// Why the contract is not judged: two elements, one inside the other, as
+/// grimp refuses them; or a selector that is refused.
 fn of_elements<R: Role>(
     modules: &Modules<'_, '_, R>,
     session: &Session,
@@ -216,52 +251,57 @@ fn of_elements<R: Role>(
                 layer: at,
                 independent: layer.independent,
                 name,
-                text,
+                set: selector(&text)?,
             });
         }
     }
+    if nested(&elements) {
+        return Err(NESTED.to_owned());
+    }
+    let Some(every) = joined(&elements) else {
+        return Ok(Vec::new());
+    };
+    let mut reached: BTreeMap<usize, (Selector, Arc<Among>)> = BTreeMap::new();
     let mut rules = Vec::new();
     for element in &elements {
-        let higher: Vec<&Element> = elements
+        let held: Vec<&Element> = elements
             .iter()
             .filter(|other| {
-                other.layer < element.layer
-                    || (other.layer == element.layer
-                        && element.independent
-                        && other.name != element.name)
+                other.layer < element.layer || (other.layer == element.layer && element.independent)
             })
             .collect();
-        let texts = |held: &[&Element]| {
-            union(
-                &held
-                    .iter()
-                    .map(|other| other.text.clone())
-                    .collect::<Vec<_>>(),
-            )
-        };
-        let Some(to) = texts(&higher) else {
+        if !held.iter().any(|other| other.name != element.name) {
             continue;
+        }
+        let (to, imported) = match reached.entry(element.layer) {
+            Entry::Occupied(made) => made.into_mut(),
+            Entry::Vacant(place) => {
+                let Some(to) = joined(held.iter().copied()) else {
+                    continue;
+                };
+                let names = held
+                    .iter()
+                    .map(|other| (other.name.clone(), Scope::Package));
+                place.insert((to, Among::of(names)))
+            }
         };
-        let others: Vec<&Element> = elements
-            .iter()
-            .filter(|other| other.name != element.name)
-            .collect();
-        let avoiding = texts(&others);
-        let rule = forbid(
+        let to = if element.independent {
+            to.clone().except(element.set.clone())
+        } else {
+            to.clone()
+        };
+        let avoiding = every.clone().except(element.set.clone());
+        let rule = forbid_of(
             session,
             format!("{label}/{}", element.name),
-            (&element.text, &to, avoiding.as_deref()),
+            (element.set.clone(), to, Some(avoiding)),
             Forbids::Reaching,
-        )?;
+        );
         rules.push(Paired {
             rule,
-            importer: Side::Among(vec![(element.name.clone(), Scope::Package)]),
-            imported: Side::Among(
-                higher
-                    .iter()
-                    .map(|other| (other.name.clone(), Scope::Package))
-                    .collect(),
-            ),
+            importer: Side::Among(Among::of([(element.name.clone(), Scope::Package)])),
+            imported: Side::Among(Arc::clone(imported)),
+            overlapping: None,
         });
     }
     Ok(rules)

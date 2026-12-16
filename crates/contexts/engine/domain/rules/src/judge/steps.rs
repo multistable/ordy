@@ -76,7 +76,7 @@ pub struct Stepping<'bytes, R: Role> {
 impl<'bytes, R: Role> Stepping<'bytes, R> {
     /// Returns what is asked of `graph`, nothing yet.
     #[must_use]
-    pub const fn new(graph: &Graph<'bytes, R>) -> Self {
+    pub fn new(graph: &Graph<'bytes, R>) -> Self {
         Self {
             asked: Asked::new(graph),
         }

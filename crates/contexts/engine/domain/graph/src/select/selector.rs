@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A selector, as its text writes it.
 
+use std::sync::Arc;
+
 use super::refusal::Refusal;
 use crate::kind::Kind;
 use crate::view::Point;
@@ -24,11 +26,11 @@ use crate::view::Point;
 /// );
 /// # Ok::<(), ordy_graph::Refusal>(())
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Selector(Node);
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Selector(Arc<Node>);
 
 /// A selector's node: an atom, an operation or a call.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Node {
     /// A path or a glob, from the codebase's top.
     Path(String),
@@ -47,14 +49,16 @@ pub(super) enum Node {
     Siblings,
     /// The operation of one operator on its first operand, and on each of
     /// the rest after it, from the left. The first operand is no operation
-    /// of that operator, and there is an operand in the rest.
-    Operation(Operator, Box<Self>, Vec<Self>),
+    /// of that operator, and there is an operand in the rest; or, where
+    /// it is held by another selector too, any selector, which several
+    /// selectors made from it share rather than copy.
+    Operation(Operator, Arc<Self>, Vec<Self>),
     /// A call on its set.
     Call(Call, Box<Self>),
 }
 
 /// An operator between two selectors.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Operator {
     /// `union`.
     Union,
@@ -65,7 +69,7 @@ pub(super) enum Operator {
 }
 
 /// What a call does with its set, with its options.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Call {
     /// `reach`.
     Reach(Routes),
@@ -82,7 +86,7 @@ pub(super) enum Call {
 }
 
 /// The options of a reach or of dependents, each where it is given.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) struct Routes {
     /// The point up to which the edges are followed.
     pub(super) when: Option<Point>,
@@ -100,10 +104,10 @@ impl Node {
                 rest.push(second);
                 return Self::Operation(inner, left, rest);
             }
-            let first = Box::new(Self::Operation(inner, left, rest));
+            let first = Arc::new(Self::Operation(inner, left, rest));
             return Self::Operation(operator, first, vec![second]);
         }
-        Self::Operation(operator, Box::new(first), vec![second])
+        Self::Operation(operator, Arc::new(first), vec![second])
     }
 }
 
@@ -143,22 +147,22 @@ impl Selector {
     /// Returns a [`Refusal`] where the text writes none, or where a path is
     /// read from a home that climbs above the top.
     pub fn read(text: &str, home: &str) -> Result<Self, Refusal> {
-        super::read::read(text, home).map(Self)
+        super::read::read(text, home).map(Self::of_node)
     }
 
     /// Returns the selector of the files of `kind`, as `kind:source` or
     /// `kind:test` writes it: what a rule that the program declares names
     /// with no text to read.
     #[must_use]
-    pub const fn of_kind(kind: Kind) -> Self {
-        Self(Node::Kind(kind))
+    pub fn of_kind(kind: Kind) -> Self {
+        Self::of_node(Node::Kind(kind))
     }
 
     /// Returns the selector of every missing name that files write, as
     /// `missing:` writes it.
     #[must_use]
-    pub const fn every_missing() -> Self {
-        Self(Node::Missing(None))
+    pub fn every_missing() -> Self {
+        Self::of_node(Node::Missing(None))
     }
 
     /// Returns the selector of the unit named `name`, as `unit:` and the
@@ -166,42 +170,48 @@ impl Selector {
     /// declares names with no text to read, whatever the name holds.
     #[must_use]
     pub fn unit(name: &str) -> Self {
-        Self(Node::Unit(name.to_owned()))
+        Self::of_node(Node::Unit(name.to_owned()))
     }
 
     /// Returns the selector of the path or glob `path`, from the codebase's
     /// top, as `//` and the path write it.
     #[must_use]
     pub fn at(path: &str) -> Self {
-        Self(Node::Path(path.to_owned()))
+        Self::of_node(Node::Path(path.to_owned()))
     }
 
     /// Returns the selector of the files of this one, as `files(…)` writes
     /// it.
     #[must_use]
     pub fn files(self) -> Self {
-        Self(Node::Call(Call::Files, Box::new(self.0)))
+        Self::of_node(Node::Call(
+            Call::Files,
+            Box::new(Arc::unwrap_or_clone(self.0)),
+        ))
     }
 
     /// Returns the selector of the files that import a file or a package
     /// of this one, as `importers(…)` writes it with no point.
     #[must_use]
     pub fn importers(self) -> Self {
-        Self(Node::Call(Call::Importers(None), Box::new(self.0)))
+        Self::of_node(Node::Call(
+            Call::Importers(None),
+            Box::new(Arc::unwrap_or_clone(self.0)),
+        ))
     }
 
     /// Returns the selector of what this one names and `other` does not, as
     /// `except` between their texts writes it.
     #[must_use]
     pub fn except(self, other: Self) -> Self {
-        Self(Node::joined(Operator::Except, self.0, other.0))
+        self.joined(Operator::Except, other)
     }
 
     /// Returns the selector of what both this one and `other` name, as
     /// `intersect` between their texts writes it.
     #[must_use]
     pub fn and(self, other: Self) -> Self {
-        Self(Node::joined(Operator::Intersect, self.0, other.0))
+        self.joined(Operator::Intersect, other)
     }
 
     /// Returns the selector of what this one or `other` names, as `union`
@@ -209,7 +219,7 @@ impl Selector {
     /// of texts names.
     #[must_use]
     pub fn or(self, other: Self) -> Self {
-        Self(Node::joined(Operator::Union, self.0, other.0))
+        self.joined(Operator::Union, other)
     }
 
     /// Returns whether the selector names a set of units whatever graph it
@@ -229,7 +239,7 @@ impl Selector {
     /// files in place of.
     #[must_use]
     pub fn path(&self) -> Option<&str> {
-        match &self.0 {
+        match self.node() {
             Node::Path(path) if !path.contains('*') => Some(path),
             Node::Path(_)
             | Node::Unit(_)
@@ -248,7 +258,7 @@ impl Selector {
     /// match of units is written as.
     #[must_use]
     pub fn glob(&self) -> Option<&str> {
-        match &self.0 {
+        match self.node() {
             Node::Path(path) => Some(path),
             Node::Unit(_)
             | Node::External(_)
@@ -277,7 +287,7 @@ impl Selector {
     /// anything else.
     #[must_use]
     pub fn names_path(&self, path: &str) -> Option<bool> {
-        match &self.0 {
+        match self.node() {
             Node::Path(glob) => Some(super::path::names(glob, path)),
             Node::Unit(_)
             | Node::External(_)
@@ -296,7 +306,7 @@ impl Selector {
     /// offers the nearest packages in place of.
     #[must_use]
     pub fn package(&self) -> Option<&str> {
-        match &self.0 {
+        match self.node() {
             Node::External(name) => Some(name),
             Node::Path(_)
             | Node::Unit(_)
@@ -310,12 +320,35 @@ impl Selector {
     }
 
     /// Returns the selector's node.
-    pub(super) const fn node(&self) -> &Node {
+    pub(super) fn node(&self) -> &Node {
         &self.0
     }
 
     /// Returns the selector of `node`.
-    pub(super) const fn of_node(node: Node) -> Self {
-        Self(node)
+    pub(super) fn of_node(node: Node) -> Self {
+        Self(Arc::new(node))
+    }
+
+    /// Returns the operation of `operator` on this selector and `other`,
+    /// made as [`Node::joined`] makes it. Where another selector holds this
+    /// one and it is no operation of `operator`, it is shared as the first
+    /// operand and not copied, so that the selectors that a rule set makes
+    /// from one union, each less one of its operands, hold it once.
+    fn joined(self, operator: Operator, other: Self) -> Self {
+        let second = Arc::unwrap_or_clone(other.0);
+        match &*self.0 {
+            Node::Operation(inner, ..) if *inner == operator => {
+                Self::of_node(Node::joined(operator, Arc::unwrap_or_clone(self.0), second))
+            }
+            Node::Operation(..)
+            | Node::Path(_)
+            | Node::Unit(_)
+            | Node::External(_)
+            | Node::Missing(_)
+            | Node::Kind(_)
+            | Node::Member
+            | Node::Siblings
+            | Node::Call(..) => Self::of_node(Node::Operation(operator, self.0, vec![second])),
+        }
     }
 }

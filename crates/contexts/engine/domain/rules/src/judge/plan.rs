@@ -85,7 +85,7 @@ pub(super) fn found<R: Role>(
     asked: &mut Asked<'_, R>,
     rules: &[Rule],
     reading: Reading,
-    (which, cuts): (&[bool], &[Cut<R>]),
+    (which, cuts): (&[bool], &[&Cut<R>]),
     pays: usize,
 ) -> Vec<Result<Found<R>, Unbound>> {
     let none = Cut::of([]);
@@ -104,7 +104,7 @@ pub(super) fn found<R: Role>(
                 continue;
             }
         };
-        let cut = cuts.get(at).unwrap_or(&none);
+        let cut = cuts.get(at).copied().unwrap_or(&none);
         let apart = match &rule.form {
             Form::Forbid {
                 forbids: Forbids::Naming,
@@ -150,7 +150,7 @@ pub(super) fn found<R: Role>(
         }
         for ask in reaching::hit(asked, &view, group.apart, pays) {
             let at = ask.rule;
-            let cut = cuts.get(at).unwrap_or(&none);
+            let cut = cuts.get(at).copied().unwrap_or(&none);
             let one = alone::found(asked, rules, reading, ask, (cut, pays));
             set(&mut found, at, one);
         }
@@ -159,7 +159,7 @@ pub(super) fn found<R: Role>(
         let broken = found
             .get(at)
             .is_some_and(|one| one.as_ref().is_ok_and(|one| !one.is_empty()));
-        let cut = cuts.get(at).unwrap_or(&none);
+        let cut = cuts.get(at).copied().unwrap_or(&none);
         let (Some(rule), true) = (rules.get(at), broken) else {
             continue;
         };
