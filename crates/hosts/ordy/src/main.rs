@@ -22,7 +22,7 @@ use std::io::Write as _;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-/// The variable of the process that lowers the number of threads that read a codebase's files.
+/// The variable of the process that lowers the number of threads that list a working tree and read a codebase's files.
 const THREADS: &str = "ORDY_THREADS";
 
 /// The variable of the process that names the cache's folder.
@@ -53,12 +53,13 @@ fn main() -> ExitCode {
     let words: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let setting = std::env::var_os(cli::OUTPUT);
     let available = std::thread::available_parallelism().ok();
+    let threads = run::Threads::of(available, std::env::var_os(THREADS).as_deref());
     let engine = run::Building::new(run::Outside {
-        trees: tree_git::Repositories,
+        trees: tree_git::Repositories::on(threads.get()),
         parser: parse_ruff::Ruff,
         projects: project_files::ProjectFiles,
         caches: caches(),
-        threads: run::Threads::of(available, std::env::var_os(THREADS).as_deref()),
+        threads,
     })
     .recorded_by(recordings_files::RecordingFiles);
     let answered = cli::answer(

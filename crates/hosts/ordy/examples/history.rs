@@ -45,12 +45,13 @@ type Ordy = run::Building<
 /// run that began at `begun`, having each head as `heads` says.
 fn engine(cache: &Path, begun: SystemTime, heads: Heads) -> Ordy {
     let available = std::thread::available_parallelism().ok();
+    let threads = run::Threads::of(available, None);
     let engine = run::Building::new(run::Outside {
-        trees: tree_git::Repositories,
+        trees: tree_git::Repositories::on(threads.get()),
         parser: parse_ruff::Ruff,
         projects: project_files::ProjectFiles,
         caches: cache_disk::DiskCaches::new(Some(cache.to_path_buf()), begun),
-        threads: run::Threads::of(available, None),
+        threads,
     })
     .recorded_by(recordings_files::RecordingFiles);
     match heads {
