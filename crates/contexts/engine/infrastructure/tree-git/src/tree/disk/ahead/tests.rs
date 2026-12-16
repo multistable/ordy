@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Where the look ahead goes, by hand: which names of a folder it looks
-//! at, and which folders it goes down into, by what the folder's read or a
-//! memory says stands at each name and by the folders that the index holds
-//! paths beneath.
+//! The look ahead by hand, with no disk: which folders it goes down into,
+//! and which of them it looks at, by what a folder's read or memory says
+//! stands at each name and by the folders that the index holds paths
+//! beneath; and that a listing takes every read and every look that it
+//! made, from a look ahead drawn by hand under a top that no system holds.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use super::{At, Held, Reach};
-use crate::tree::disk::What;
+use gix::ignore::Search;
+use ports::{Stamp, TreeError, TreePath};
+
+use super::{Ahead, At, Glance, Held, Kept, Passed, Reach, Sight};
+use crate::tree::disk::{Disk, Listed, What};
 use crate::tree::fold::Fold;
+use crate::tree::rules::Excludes;
 
 /// Returns the folder `pkg` as the look ahead is at it, in a tree whose
 /// top is `/top`.
@@ -18,87 +23,75 @@ fn pkg() -> At {
         path: b"pkg".to_vec(),
         key: b"pkg".to_vec(),
         place: PathBuf::from("/top/pkg"),
+        passed: Passed::Looked,
     }
+}
+
+/// Returns `names`, each with what stands there, as a folder's read or
+/// memory gives them.
+fn listing(names: &[(&str, What)]) -> BTreeMap<Vec<u8>, What> {
+    names
+        .iter()
+        .map(|(name, what)| (name.as_bytes().to_vec(), *what))
+        .collect()
 }
 
 /// Returns the names of `pkg`: `.git`, a folder `sub` that the index holds
 /// paths beneath, a folder `venv` that it holds none beneath, a file
 /// `a.py` and a link `l`.
 fn names() -> BTreeMap<Vec<u8>, What> {
-    [
+    listing(&[
         (".git", What::Folder),
         ("sub", What::Folder),
         ("venv", What::Folder),
         ("a.py", What::File),
         ("l", What::Link),
-    ]
-    .into_iter()
-    .map(|(name, what)| (name.as_bytes().to_vec(), what))
-    .collect()
+    ])
 }
 
-/// Returns the paths of `at`, as text.
-fn paths(at: &[At]) -> Vec<String> {
-    at.iter()
-        .map(|at| String::from_utf8_lossy(&at.path).into_owned())
+/// Returns, of each folder of `below`, its path as text and whether the
+/// listing looks at it as it passes it.
+fn gone_down(below: &[At]) -> Vec<(String, Passed)> {
+    below
+        .iter()
+        .map(|at| (String::from_utf8_lossy(&at.path).into_owned(), at.passed))
         .collect()
 }
 
-/// The look ahead looks at every name of a folder that was read, `.git` save, and goes down into none before its look.
+/// The look ahead goes down into each folder that a folder lists and the index holds paths beneath, `.git` save, and looks at it where the folder was read.
 ///
-/// Scenario: the folder `pkg`, read, lists `.git`, `sub`, which the index holds paths beneath, `venv`, `a.py` and `l`; the reach of a repository that folds no name is asked of its names.
-///
-/// Expected behavior:
-/// - the names looked at are `pkg/a.py`, `pkg/l`, `pkg/sub` and `pkg/venv`, in the order of their names;
-/// - no folder is gone down into before its look.
-#[test]
-fn the_look_ahead_looks_at_every_name_of_a_folder_read_save_git() {
-    let tracked = BTreeSet::from([b"pkg".to_vec(), b"pkg/sub".to_vec()]);
-    let reach = Reach {
-        fold: Fold::default(),
-        tracked: &tracked,
-    };
-
-    let (looked_at, below) = reach.names(&pkg(), &names(), Held::Read);
-
-    assert_eq!(
-        paths(&looked_at),
-        ["pkg/a.py", "pkg/l", "pkg/sub", "pkg/venv"]
-    );
-    assert!(below.is_empty());
-}
-
-/// The look ahead looks at no name of a folder taken from a memory, and goes down into each of its folders that the index holds paths beneath.
-///
-/// Scenario: the folder `pkg`, taken from a memory, lists the same names; the reach of a repository that folds no name is asked of them.
+/// Scenario: the folder `pkg` lists `.git`, `sub`, `venv`, `a.py` and `l`, in a repository that folds no name and whose index holds paths beneath `pkg/sub` and `pkg/.git`; the reach is asked of its names once as a folder read, and once as one taken from a memory.
 ///
 /// Expected behavior:
-/// - no name is looked at;
-/// - `pkg/sub` alone is gone down into: not `venv`, which the index holds nothing beneath, nor `.git`.
+/// - `pkg/sub` alone is gone down into: not `venv`, which the index holds nothing beneath, nor `.git`, nor the file or the link;
+/// - it is looked at where `pkg` was read, and not where it was taken from a memory, whose read says that a folder stands there.
 #[test]
-fn the_look_ahead_looks_at_no_name_of_a_remembered_folder_and_goes_down_its_folders_of_the_index() {
+fn the_look_ahead_goes_down_each_folder_of_the_index_and_looks_at_it_where_its_folder_was_read() {
     let tracked = BTreeSet::from([b"pkg".to_vec(), b"pkg/sub".to_vec(), b"pkg/.git".to_vec()]);
     let reach = Reach {
         fold: Fold::default(),
         tracked: &tracked,
     };
 
-    let (looked_at, below) = reach.names(&pkg(), &names(), Held::Remembered);
+    let read = reach.below(&pkg(), &names(), Held::Read);
+    let remembered = reach.below(&pkg(), &names(), Held::Remembered);
 
-    assert!(looked_at.is_empty());
-    assert_eq!(paths(&below), ["pkg/sub"]);
+    assert_eq!(gone_down(&read), [("pkg/sub".to_owned(), Passed::Looked)]);
+    assert_eq!(
+        gone_down(&remembered),
+        [("pkg/sub".to_owned(), Passed::Unlooked)]
+    );
 }
 
-/// The look ahead goes down into a name that it looked at only where a folder stands there and the index holds paths beneath it, by the path folded.
+/// The look ahead goes down into a name only where its folder's read says that a folder stands there, by the path folded.
 ///
-/// Scenario: in a repository that folds case, whose index holds paths beneath `pkg/sub`, the names `Sub` and `venv` of the read folder `pkg` are asked of, each where the look found a folder and where it found a link or a file.
+/// Scenario: in a repository that folds case, whose index holds paths beneath `pkg/sub`, the folder `pkg` lists `Sub`, once as a folder and once as a link.
 ///
 /// Expected behavior:
-/// - `pkg/Sub` is gone down into where a folder stands there, and not where a link does;
-/// - `pkg/venv` is gone down into in neither case.
+/// - `pkg/Sub` is gone down into where a folder stands there, by its own path and the folded key `pkg/sub`;
+/// - nothing is gone down into where a link stands there.
 #[test]
-fn the_look_ahead_goes_down_a_folder_looked_at_where_the_index_holds_paths_beneath_its_folded_path()
-{
+fn the_look_ahead_goes_down_a_folder_where_the_index_holds_paths_beneath_its_folded_path() {
     let tracked = BTreeSet::from([b"pkg".to_vec(), b"pkg/sub".to_vec()]);
     let reach = Reach {
         fold: Fold {
@@ -107,10 +100,171 @@ fn the_look_ahead_goes_down_a_folder_looked_at_where_the_index_holds_paths_benea
         },
         tracked: &tracked,
     };
-    let at = |name: &str| reach.at(&pkg(), name.as_bytes()).unwrap();
 
-    assert!(reach.goes_down(&at("Sub"), What::Folder));
-    assert!(!reach.goes_down(&at("Sub"), What::Link));
-    assert!(!reach.goes_down(&at("venv"), What::Folder));
-    assert!(!reach.goes_down(&at("venv"), What::File));
+    let folder = reach.below(&pkg(), &listing(&[("Sub", What::Folder)]), Held::Read);
+    let link = reach.below(&pkg(), &listing(&[("Sub", What::Link)]), Held::Read);
+
+    let keys: Vec<(&[u8], &[u8])> = folder
+        .iter()
+        .map(|at| (&at.path[..], &at.key[..]))
+        .collect();
+    assert_eq!(keys, [(&b"pkg/Sub"[..], &b"pkg/sub"[..])]);
+    assert!(link.is_empty());
+}
+
+/// A top that no system holds: a read or a look that a listing does not take from its look ahead finds nothing there.
+const NOWHERE: &str = "/nowhere/of/a/tree/drawn/by/hand";
+
+/// Returns the next number that `state` draws, by xorshift, and moves it on.
+fn drawn(state: &mut u64) -> u64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    *state
+}
+
+/// Returns a stamp of a file whose fields count from `first`.
+fn stamp(first: u64) -> Stamp {
+    Stamp {
+        size: first,
+        modified: i128::from(first) + 1,
+        changed: i128::from(first) + 2,
+        device: 1,
+        record: first + 3,
+        mode: 0o100_644,
+    }
+}
+
+/// Holds a tree drawn by hand: its disk, with a look ahead that read and
+/// looked at every folder, and its files, each with its stamp, every one
+/// held by the index.
+struct Drawn {
+    /// The disk, under [`NOWHERE`].
+    disk: Disk,
+    /// Each file's path and its stamp.
+    files: Vec<(Vec<u8>, Stamp)>,
+}
+
+/// What each folder of a tree drawn by hand lists, by the folder's path.
+type Folders = BTreeMap<Vec<u8>, BTreeMap<Vec<u8>, What>>;
+
+/// Returns a tree of 40 files drawn from `seed`, in folders up to two
+/// deep, every one held by the index.
+fn drawn_tree(seed: u64) -> Drawn {
+    let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+    let at = ["", "a", "b", "a/c", "a/d", "b/c"];
+    let files: Vec<(Vec<u8>, Stamp)> = (0..40_u64)
+        .map(|count| {
+            let folder = at[usize::try_from(drawn(&mut state) % 6).unwrap()];
+            let name = format!("f{count}.py");
+            let path = if folder.is_empty() {
+                name
+            } else {
+                format!("{folder}/{name}")
+            };
+            (path.into_bytes(), stamp(count))
+        })
+        .collect();
+    let mut listed = Folders::new();
+    for (path, _) in &files {
+        let parts: Vec<&[u8]> = path.split(|byte| *byte == b'/').collect();
+        for depth in 0..parts.len() {
+            let what = if depth + 1 == parts.len() {
+                What::File
+            } else {
+                What::Folder
+            };
+            let names = listed.entry(parts[..depth].join(&b'/')).or_default();
+            names.insert(parts[depth].to_vec(), what);
+        }
+    }
+    let read = |names: BTreeMap<Vec<u8>, What>| Listed {
+        names,
+        repository: false,
+        rules: None,
+        stamp: Some(stamp(1_000)),
+        recalled: false,
+    };
+    let tracked: BTreeSet<Vec<u8>> = listed
+        .keys()
+        .filter(|path| !path.is_empty())
+        .cloned()
+        .collect();
+    let folders = listed
+        .into_iter()
+        .map(|(path, names)| {
+            let look = (!path.is_empty()).then_some(Glance::Folder);
+            let read = Some(Box::new(Ok(read(names))));
+            (path, Kept { read, look })
+        })
+        .collect();
+    let disk = Disk {
+        top: PathBuf::from(NOWHERE),
+        fold: Fold::default(),
+        tracked,
+        pinned: BTreeSet::new(),
+        files: files.iter().map(|file| file.0.clone()).collect(),
+        links: BTreeSet::new(),
+        own: None,
+        listed: BTreeMap::new(),
+        passed: BTreeSet::new(),
+        kept: None,
+        ahead: Ahead {
+            folders,
+            file: None,
+        },
+    };
+    Drawn { disk, files }
+}
+
+/// A listing takes every read and every look that its look ahead made, and lists each file with the stamp that the look at it saw.
+///
+/// Scenario: three trees of 40 files, each drawn from a seed of its own, in folders up to two deep, every file held by the index, stand under a top that no system holds, with a look ahead that read and looked at every folder; each file of the index is found as the listing finds it, handed the look ahead's look at it, and then the untracked paths are walked, with rules that ignore nothing.
+///
+/// Expected behavior:
+/// - each file is found as a file, with its drawn stamp;
+/// - the walk finds no untracked path;
+/// - the look ahead held a read and a look of each folder, and holds none once the walk is done: the listing took every one.
+#[test]
+fn a_listing_takes_every_read_and_every_look_that_its_look_ahead_made() {
+    for seed in 0..3 {
+        let Drawn { mut disk, files } = drawn_tree(seed);
+        let held = |ahead: &Ahead| {
+            let reads = ahead
+                .folders
+                .values()
+                .filter(|kept| kept.read.is_some())
+                .count();
+            let looks = ahead
+                .folders
+                .values()
+                .filter(|kept| kept.look.is_some())
+                .count();
+            (reads, looks, ahead.file.is_some())
+        };
+        let held_before = held(&disk.ahead);
+        let none_in_the_index = |_: &[u8]| -> Result<Option<Vec<u8>>, TreeError> { Ok(None) };
+        let mut rules = Excludes::over(&none_in_the_index, &Search::default(), Fold::default());
+
+        let mut found: Vec<(Vec<u8>, What, Option<Stamp>)> = Vec::new();
+        for (path, stamp) in &files {
+            let look = Some(Ok(Some(Sight::File(*stamp))));
+            let file = disk
+                .tracked(&TreePath::new(path.clone()).unwrap(), look)
+                .unwrap()
+                .unwrap();
+            found.push((file.path, file.what, file.stamp));
+        }
+        let untracked = disk.untracked(&BTreeSet::new(), &mut rules).unwrap();
+
+        let drawn: Vec<_> = files
+            .iter()
+            .map(|(path, stamp)| (path.clone(), What::File, Some(*stamp)))
+            .collect();
+        assert_eq!(found, drawn, "seed {seed}");
+        assert!(untracked.is_empty(), "seed {seed}");
+        let folders = disk.listed.len() - 1;
+        assert_eq!(held_before, (folders + 1, folders, false), "seed {seed}");
+        assert_eq!(held(&disk.ahead), (0, 0, false), "seed {seed}");
+    }
 }

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A working tree listed on several threads, which read its folders ahead:
 //! on repositories drawn by the test, every listing is the one that one
-//! thread makes, with or without a memory, and so is a refusal.
+//! thread makes, with or without a memory, and so is a refusal; and what
+//! it read ahead serves no later request.
 
 use ordy_tree_git::Repositories;
-use ports::{Entry, Stamp, Tree, TreeError, WorkingTrees};
+use ports::{Entry, Stamp, Tree, TreeError, TreePath, WorkingTrees};
 use ports_suite::tree::{Folder, Prepared};
 
 use crate::git::{add, commit, git, repository};
@@ -209,4 +210,37 @@ fn a_working_tree_listed_on_several_threads_is_refused_as_one_thread_is() {
     for many in MANY {
         assert_eq!(listed_on(&folder, many, None), one, "{many} threads");
     }
+}
+
+/// A folder of the index beneath one that a rule ignores, made a link after a listing on several threads, is passed no longer by a later read, as after a listing on one thread.
+///
+/// Scenario: a drawn repository, whose ignored folder `build` holds the recorded `build/deep/more.py`, is listed by a working tree on one thread and by one on 8; then `build/deep` is moved to `away`, outside `build`, and a link `build/deep` to it is put in its place; each tree is asked for the bytes of `build/deep/more.py`.
+///
+/// Expected behavior:
+/// - the tree on one thread refuses them as no such file;
+/// - the tree on 8 threads refuses them alike, and never reads them through the link.
+#[test]
+fn a_folder_beneath_an_ignored_one_made_a_link_after_a_listing_on_several_threads_is_passed_no_longer()
+ {
+    let folder = drawn_repository("ahead-ignored-linked", 5);
+    let (home, top) = (folder.home(), folder.path());
+    std::fs::create_dir_all(top.join("build/deep")).unwrap();
+    std::fs::write(top.join("build/deep/more.py"), "more = 1\n").unwrap();
+    let _ = git(home, top, &["add", "--force", "build/deep/more.py"]);
+    let _ = commit(home, top, "more beneath an ignored folder");
+    let on = |threads: usize| Repositories::on(threads).working_tree(top).unwrap();
+    let (one, many) = (on(1), on(8));
+    let _ = one.entries().unwrap();
+    let _ = many.entries().unwrap();
+    std::fs::rename(top.join("build/deep"), top.join("away")).unwrap();
+    std::os::unix::fs::symlink("../away", top.join("build/deep")).unwrap();
+    let path = TreePath::new("build/deep/more.py").unwrap();
+
+    let (by_one, by_many) = (one.bytes(&path), many.bytes(&path));
+
+    assert!(
+        matches!(by_one, Err(TreeError::NoSuchFile { .. })),
+        "{by_one:?}"
+    );
+    assert_eq!(by_many, by_one);
 }

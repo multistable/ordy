@@ -85,12 +85,14 @@ use super::working;
 /// one request at a time, the bytes read outside it. A top moved since the
 /// tree was made is read where it went.
 ///
-/// A listing is one request, and decides each path in turn; it reads the
-/// folders that hold the index's paths, and looks at what stands at their
-/// names, ahead on the tree's own threads, as many as the tree was made
-/// with, started at its first listing and kept for the next, as
-/// `disk/ahead.rs` says: on one thread, nothing is read ahead. How many
-/// threads read ahead changes no entry, no stamp and no memory.
+/// A listing is one request, and decides each path in turn; it looks at
+/// and reads the folders that hold the index's paths, and looks at the
+/// index's files, ahead on the tree's own threads, as many as the tree was
+/// made with and [`AHEAD`] at most, since past that a listing's wall falls
+/// little while each thread more costs the system's time, started at its
+/// first listing and kept for the next, as `disk/ahead.rs` says: on one
+/// thread, nothing is read ahead. How many threads read ahead changes no
+/// entry, no stamp and no memory.
 pub struct GitTree {
     /// How the repository names its objects, which a token is made by.
     hash: gix::hash::Kind,
@@ -201,22 +203,9 @@ impl GitTree {
     }
 
     /// Returns the threads that a listing reads ahead on, started at the
-    /// first listing: none where the tree lists on one thread, or where the
-    /// system gave none, and the listing then reads nothing ahead.
+    /// first listing as [`started`] starts them.
     fn ahead(&self) -> Option<&rayon::ThreadPool> {
-        self.ahead
-            .get_or_init(|| {
-                let threads = self.threads.get();
-                (threads > 1)
-                    .then(|| {
-                        rayon::ThreadPoolBuilder::new()
-                            .num_threads(threads)
-                            .build()
-                            .ok()
-                    })
-                    .flatten()
-            })
-            .as_ref()
+        self.ahead.get_or_init(|| started(self.threads)).as_ref()
     }
 
     /// Returns what `asked` gives with the rules of one listing, those
@@ -380,6 +369,26 @@ impl Tree for GitTree {
     fn moved_since<B: Tree>(&self, base: &B) -> Result<Vec<Moved>, TreeError> {
         crate::changed::moved(base, self)
     }
+}
+
+/// The most threads that a listing reads ahead on: past eight, the wall of
+/// a listing of tens of thousands of files falls little.
+pub(super) const AHEAD: usize = 8;
+
+/// Returns the threads that a listing of a tree made with `threads`
+/// threads reads ahead on: as many, and [`AHEAD`] at most; none for one
+/// thread, or where the system gives none, and the listing then reads
+/// nothing ahead.
+pub(super) fn started(threads: NonZeroUsize) -> Option<rayon::ThreadPool> {
+    let threads = threads.get().min(AHEAD);
+    (threads > 1)
+        .then(|| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .ok()
+        })
+        .flatten()
 }
 
 /// Returns the bytes of the rules that a listing read, as

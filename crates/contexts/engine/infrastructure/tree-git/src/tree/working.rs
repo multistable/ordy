@@ -75,7 +75,7 @@ use std::path::{Path, PathBuf};
 
 use ports::{Entry, Ignoring, Stamp, Stands, Token, TreeError, TreePath};
 
-use super::disk::{Disk, Found, What};
+use super::disk::{AT_ONCE, Disk, Found, What};
 use super::failure::file;
 use super::place::at_most;
 use super::rules::Excludes;
@@ -101,36 +101,45 @@ pub(super) fn entries(
     if let Some(pool) = ahead {
         disk.look_ahead(pool);
     }
-    let listed = listing(index, rules, disk, stamps);
+    let listed = listing(index, rules, disk, stamps, ahead);
     disk.forget_ahead();
     listed
 }
 
 /// Returns every entry of the working tree as [`entries`] does, each path
-/// decided in turn.
+/// decided in turn, the files of each [`AT_ONCE`] of the index's paths
+/// looked at ahead on `ahead`'s threads, where it is given, before they
+/// are decided.
 fn listing(
     index: &gix::index::State,
     rules: &mut dyn Rules,
     disk: &mut Disk,
     stamps: &mut BTreeMap<TreePath, Option<Stamp>>,
+    ahead: Option<&rayon::ThreadPool>,
 ) -> Result<Vec<Entry>, TreeError> {
     let mut held: BTreeMap<TreePath, Stands> = BTreeMap::new();
     // The index's paths at which a folder stands now: what is beneath one
     // is the walk's to find.
     let mut replaced = BTreeSet::new();
-    for tracked in index.entries() {
+    for window in index.entries().chunks(AT_ONCE) {
         // A folder that a sparse index holds in place of its files never
         // stands on disk, and its path, which ends in `/`, is no path.
-        if tracked.mode.is_sparse() {
-            continue;
-        }
-        let path = TreePath::new(tracked.path(index).to_vec())?;
-        match disk.tracked(&path)? {
-            Some(found) if found.what == What::Folder => {
-                replaced.insert(found.path);
+        let paths = window.iter().filter(|tracked| !tracked.mode.is_sparse());
+        let paths = paths.map(|tracked| -> &[u8] { tracked.path(index).as_ref() });
+        let looks = match ahead {
+            Some(pool) => disk.look_at_files(pool, &paths.clone().collect::<Vec<_>>()),
+            None => Vec::new(),
+        };
+        let mut looks = looks.into_iter();
+        for tracked in paths {
+            let path = TreePath::new(tracked.to_vec())?;
+            match disk.tracked(&path, looks.next().flatten())? {
+                Some(found) if found.what == What::Folder => {
+                    replaced.insert(found.path);
+                }
+                Some(found) => hold(&mut held, stamps, found)?,
+                None => {}
             }
-            Some(found) => hold(&mut held, stamps, found)?,
-            None => {}
         }
     }
     for found in disk.untracked(&replaced, rules)? {

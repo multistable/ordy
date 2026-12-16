@@ -58,6 +58,7 @@ mod memory;
 mod tests;
 
 use ahead::Ahead;
+pub(super) use ahead::{AT_ONCE, Again, Sight, Sighting};
 use listing::listed;
 
 /// The name by which git opens the file of a folder's own exclude rules,
@@ -267,12 +268,19 @@ impl Disk {
     /// what stands at a name, and at each folder above it, is taken from a
     /// folder taken from an earlier run, with no stamp, where its folder is
     /// one: the listing's own look.
-    pub(super) fn tracked(&mut self, path: &TreePath) -> Result<Option<Found>, TreeError> {
-        self.found(
+    pub(super) fn tracked(
+        &mut self,
+        path: &TreePath,
+        ahead: Option<Sighting>,
+    ) -> Result<Option<Found>, TreeError> {
+        self.ahead.file = ahead;
+        let found = self.found(
             path.as_bytes(),
             Spelled::AsTheRepositoryFolds,
             Look::Listing,
-        )
+        );
+        self.ahead.file = None;
+        found
     }
 
     /// Returns `path` as it stands on disk, each part looked for in its
@@ -318,21 +326,17 @@ impl Disk {
                         stamp: None,
                     }));
                 }
-                let Some(metadata) = self.looked_at(&place, &on_disk)? else {
+                let Some(sight) = self.last_looked_at(&place, &on_disk, path)? else {
                     return Ok(None);
                 };
-                let what = if metadata.is_file() {
-                    self.a_file(&on_disk)
-                } else if metadata.is_symlink() {
-                    What::Link
-                } else if !metadata.is_dir() {
-                    What::Other
-                } else if self.nested(&on_disk, &place)? {
-                    What::Nested
-                } else {
-                    What::Folder
+                let what = match sight {
+                    Sight::File(_) => self.a_file(&on_disk),
+                    Sight::Link => What::Link,
+                    Sight::Other => What::Other,
+                    Sight::Folder if self.nested(&on_disk, &place)? => What::Nested,
+                    Sight::Folder => What::Folder,
                 };
-                let stamp = (what == What::File).then(|| Stamp::of(&metadata));
+                let stamp = sight.stamp().filter(|_| what == What::File);
                 let path = on_disk;
                 return Ok(Some(Found {
                     path,
@@ -396,7 +400,7 @@ impl Disk {
         match self.listed.entry(folder.to_vec()) {
             Entry::Occupied(kept) => Ok(kept.into_mut()),
             Entry::Vacant(room) => {
-                let listed = match self.ahead.listed.remove(folder) {
+                let listed = match self.ahead.take_read(folder) {
                     Some(read) => read?,
                     None => listed(&self.top, self.own.as_deref(), folder, place)?,
                 };
@@ -420,9 +424,7 @@ impl Disk {
             .flatten();
         let plain = match recalled {
             Some(what) => what == What::Folder,
-            None => self
-                .looked_at(place, folder)?
-                .is_some_and(|metadata| metadata.is_dir()),
+            None => self.looked_at(place, folder, Again::InTheWalk)? == Some(Sight::Folder),
         };
         let passed = plain && !self.nested(folder, place)?;
         if passed {
