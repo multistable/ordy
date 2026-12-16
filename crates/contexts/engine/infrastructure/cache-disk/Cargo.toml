@@ -2,7 +2,7 @@
 [package]
 name = "ordy-cache-disk"
 description = "The cache on disk: what is kept by its key, and the frozen graph's file."
-version = "0.0.5"
+version = "0.0.6"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
