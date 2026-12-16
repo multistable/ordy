@@ -67,6 +67,9 @@ pub(super) struct Mutual<'a> {
     /// The pairs of the head that an accept takes on (16.6 of
     /// `docs/spec/rules.md`).
     accepted: Pairs,
+    /// The place among the rule's accepts of the first that takes on each
+    /// pair that an accept takes on, the first by its key first.
+    accepted_by: BTreeMap<(usize, usize), usize>,
 }
 
 impl<'a> Mutual<'a> {
@@ -152,6 +155,7 @@ impl<'a> Mutual<'a> {
                 any: Rows::new(width),
                 certain: Rows::new(width),
             },
+            accepted_by: BTreeMap::new(),
         };
         judged.count();
         Ok(judged)
@@ -242,7 +246,7 @@ impl<'a> Mutual<'a> {
     pub(super) fn accept(&mut self, accepts: &[Accept]) -> Vec<usize> {
         let place = |name: &String| self.keys.binary_search(name).ok();
         let mut taken = vec![0; accepts.len()];
-        for (count, accept) in taken.iter_mut().zip(accepts) {
+        for (by, (count, accept)) in taken.iter_mut().zip(accepts).enumerate() {
             let members: Vec<usize> = accept.members.iter().filter_map(place).collect();
             let seconds: Vec<usize> = accept.seconds.iter().filter_map(place).collect();
             let pairs = members.iter().flat_map(|one| {
@@ -264,6 +268,7 @@ impl<'a> Mutual<'a> {
                     continue;
                 }
                 *count += 1;
+                self.accepted_by.entry((one, other)).or_insert(by);
                 for (at, then) in [(one, other), (other, one)] {
                     self.accepted.any.set(at, then);
                     if certain {
@@ -354,6 +359,33 @@ impl<'a> Mutual<'a> {
         leads
     }
 
+    /// Returns the place, among the accepts of its rule, of the first that
+    /// takes on `handle`'s breach, where it is accepted.
+    pub(super) fn accept_of(&self, handle: Handle) -> Option<usize> {
+        match (handle.state, handle.breach) {
+            (State::Accepted, Which::Members(first, second)) => {
+                self.accepted_by.get(&(first, second)).copied()
+            }
+            _ => None,
+        }
+    }
+
+    /// Returns whether the head holds the breach of `handle`, a handle of
+    /// a judgment of the same rule on the same graphs, whose keys are this
+    /// one's: its members are read with no cut.
+    pub(super) fn finds(&self, handle: Handle) -> bool {
+        let Which::Members(first, second) = handle.breach else {
+            return false;
+        };
+        self.head.any.holds(first, second)
+    }
+
+    /// Returns a handle of each new breach of the head, of the rule at
+    /// `at`.
+    pub(super) fn new_handles(&self, at: usize) -> Vec<Handle> {
+        self.handles(at, State::New).collect()
+    }
+
     /// Returns the first `many` owed breaches, of the rule at `at`, those
     /// that an accept takes on among them, in the order of their keys.
     pub(super) fn owed(&self, at: usize, many: usize) -> Vec<Handle> {
@@ -363,7 +395,7 @@ impl<'a> Mutual<'a> {
             .collect();
         owed.sort_by_key(|handle| match handle.breach {
             Which::Members(first, second) => (first, second),
-            Which::Pair(..) | Which::At(_) => (0, 0),
+            Which::Pair(..) | Which::At(_) | Which::Hidden(_) => (0, 0),
         });
         owed.truncate(many);
         owed

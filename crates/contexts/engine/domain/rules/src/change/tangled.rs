@@ -95,8 +95,9 @@ pub(super) struct Tangled {
     /// what its path is on each graph of the base.
     bases: Vec<(Judged<Base>, Pasts)>,
     /// The pairs of the head that an accept takes on, each with its
-    /// certainty (16.6 of `docs/spec/rules.md`).
-    accepted: BTreeMap<(FileId<Head>, FileId<Head>), Certainty>,
+    /// certainty and the place of the first accept that takes it on among
+    /// the rule's (16.6 of `docs/spec/rules.md`).
+    accepted: BTreeMap<(FileId<Head>, FileId<Head>), (Certainty, usize)>,
 }
 
 impl Tangled {
@@ -162,7 +163,7 @@ impl Tangled {
     /// many each takes on (16.5, 16.6 of `docs/spec/rules.md`).
     pub(super) fn accept(&mut self, graph: &Graph<'_, Head>, accepts: &[Accept]) -> Vec<usize> {
         let mut taken = vec![0; accepts.len()];
-        for (count, accept) in taken.iter_mut().zip(accepts) {
+        for (by, (count, accept)) in taken.iter_mut().zip(accepts).enumerate() {
             let files = |names: &BTreeSet<String>| -> Vec<FileId<Head>> {
                 let held = names.iter().filter_map(|name| graph.file(name));
                 held.filter(|file| self.places.contains_key(file)).collect()
@@ -181,7 +182,10 @@ impl Tangled {
                 };
                 if !accept.standing || state == State::Owed {
                     *count += 1;
-                    if self.accepted.insert(pair, certainty).is_none() {
+                    if let std::collections::btree_map::Entry::Vacant(entry) =
+                        self.accepted.entry(pair)
+                    {
+                        entry.insert((certainty, by));
                         self.standing.of(state).take(certainty, 1);
                         self.standing.owed.add(certainty, 1);
                         self.standing.accepted.add(certainty, 1);
@@ -190,6 +194,35 @@ impl Tangled {
             }
         }
         taken
+    }
+
+    /// Returns the place, among the accepts of its rule, of the first that
+    /// takes on `handle`'s breach, where it is accepted.
+    pub(super) fn accept_of(&self, handle: Handle) -> Option<usize> {
+        match (handle.state, handle.breach) {
+            (State::Accepted, Which::Pair(first, second)) => {
+                self.accepted.get(&(first, second)).map(|(_, by)| *by)
+            }
+            _ => None,
+        }
+    }
+
+    /// Returns whether the head holds the breach of `handle`, a handle of
+    /// a judgment of the same rule on the same head.
+    pub(super) fn finds(&self, handle: Handle) -> bool {
+        let Which::Pair(first, second) = handle.breach else {
+            return false;
+        };
+        let places = self.places.get(&first).zip(self.places.get(&second));
+        places.and_then(|(one, other)| stand(one, other)).is_some()
+    }
+
+    /// Returns a handle of each new breach of the head, of the rule at
+    /// `at`.
+    pub(super) fn new_handles(&self, at: usize) -> Vec<Handle> {
+        self.handles(at)
+            .filter(|handle| handle.state == State::New)
+            .collect()
     }
 
     /// Counts the pairs of each group, of the head's and of the base's.

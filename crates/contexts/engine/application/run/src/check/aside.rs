@@ -71,8 +71,8 @@ fn set<R: Role>(graph: &Graph<'_, R>, selector: &Selector) -> Option<Set<R>> {
 /// Returns the imports that `placed`, an exception of `rule`, masks on
 /// `graph`: each edge that the rule follows from a file of its first end to
 /// a file or an external package of its second, and each missing import by
-/// which a file of its first end writes a missing name of its second up to
-/// the rule's point, with one end in the files of the unit whose own file
+/// which a file of its first end writes a missing name of its second, with
+/// one end in the files of the unit whose own file
 /// holds it, where one does, an edge into a package or a missing import by
 /// its file (16.2, 16.4 of `docs/spec/rules.md`).
 fn masks<R: Role>(graph: &Graph<'_, R>, rule: &Rule, placed: &Placed) -> Imports<R> {
@@ -89,7 +89,6 @@ fn masks<R: Role>(graph: &Graph<'_, R>, rule: &Rule, placed: &Placed) -> Imports
     let to_files: BTreeSet<FileId<R>> = to.files(graph).collect();
     let to_packages: BTreeSet<graph::ExternalId<R>> = to.externals().collect();
     let missing: BTreeSet<&str> = to.missing().collect();
-    let point = rule.followed.point();
     let view = view(graph, rule);
     let mut masked = Imports::default();
     for file in from.files(graph) {
@@ -108,9 +107,11 @@ fn masks<R: Role>(graph: &Graph<'_, R>, rule: &Rule, placed: &Placed) -> Imports
                     .insert((file, Node::External(external.package)));
             }
         }
+        // A missing import past the rule's point is masked too: the rule
+        // judges none (1.37), so a cut that holds one changes nothing that
+        // it finds, and `steps`, which reads the point, matches none.
         for import in graph.writing_from(file) {
-            let name = graph.written(import).filter(|name| missing.contains(name));
-            if let (Some(name), true) = (name, point.includes(import.loads)) {
+            if let Some(name) = graph.written(import).filter(|name| missing.contains(name)) {
                 masked.missing.insert((file, name.to_owned()));
             }
         }
@@ -118,19 +119,42 @@ fn masks<R: Role>(graph: &Graph<'_, R>, rule: &Rule, placed: &Placed) -> Imports
     masked
 }
 
-/// Returns the imports of the base, `aligned`'s, that `head`, imports of
+/// Returns the surest certainty of the edges from `from` to the file
+/// `to` that `view` follows, where it follows one.
+fn surest<R: Role>(
+    view: &graph::View<'_, R>,
+    (from, to): (FileId<R>, FileId<R>),
+) -> Option<Certainty> {
+    let edges = view.edges_from(from).filter(|edge| edge.to == to);
+    edges.map(|edge| edge.certainty).min()
+}
+
+/// Returns the surest certainty of the missing imports by which `from`
+/// writes `name` on `graph`, where it writes one.
+fn surest_written<R: Role>(
+    graph: &Graph<'_, R>,
+    (from, name): (FileId<R>, &str),
+) -> Option<Certainty> {
+    let written = graph.writing_from(from);
+    let written = written.filter(|import| graph.written(*import) == Some(name));
+    written.map(|import| import.certainty).min()
+}
+
+/// Returns the imports of the base, `aligned`'s, that `masked`, imports of
 /// the head, pair with by `aligned` and `packages` (7.11 of
-/// `docs/spec/rules.md`), and those of `head` that the base holds so, on
-/// the view of `rule`.
+/// `docs/spec/rules.md`), and those of `masked` that the base holds so, on
+/// the view of `rule`, each at its certainty on the head or a surer one: a
+/// certain import of the head is held where the base holds it certain.
 fn paired(
     (aligned, packages): (&Alignment<'_, '_>, &Packages),
     rule: &Rule,
-    head: &Imports<Head>,
+    masked: &Imports<Head>,
 ) -> (Imports<Base>, Imports<Head>) {
     let base = aligned.base();
-    let view = view(&base, rule);
+    let head = aligned.head();
+    let (view, on_head) = (view(&base, rule), view(&head, rule));
     let (mut imports, mut kept) = (Imports::default(), Imports::default());
-    for (from, to) in &head.edges {
+    for (from, to) in &masked.edges {
         let Some(at) = aligned.base_file(*from) else {
             continue;
         };
@@ -142,8 +166,15 @@ fn paired(
                 .collect(),
             Node::External(package) => packages.bases(*package).map(Node::External).collect(),
         };
+        let wanted = match to {
+            Node::File(file) => surest(&on_head, (*from, *file)),
+            Node::External(_) => Some(Certainty::Certain),
+        };
         let on_base = paired.iter().any(|paired| match paired {
-            Node::File(file) => view.edges_from(at).any(|edge| edge.to == *file),
+            Node::File(file) => {
+                let there = surest(&view, (at, *file));
+                there.is_some() && there <= wanted
+            }
             Node::External(package) => view
                 .externals_from(at)
                 .any(|external| external.package == *package),
@@ -155,14 +186,12 @@ fn paired(
             .edges
             .extend(paired.into_iter().map(|paired| (at, paired)));
     }
-    for (from, name) in &head.missing {
+    for (from, name) in &masked.missing {
         let Some(at) = aligned.base_file(*from) else {
             continue;
         };
-        if base
-            .writing_from(at)
-            .any(|import| base.written(import) == Some(name.as_str()))
-        {
+        let there = surest_written(&base, (at, name));
+        if there.is_some() && there <= surest_written(&head, (*from, name)) {
             kept.missing.insert((*from, name.clone()));
         }
         imports.missing.insert((at, name.clone()));
@@ -296,10 +325,15 @@ pub(crate) fn set_aside(
             design: design.len(),
             debt: debt.len(),
         }));
+        let (free_head, free_bases) = of.free;
+        let free = of
+            .debt
+            .then(|| (cut(free_head), free_bases.into_iter().map(cut).collect()));
         set.asides.push(Aside {
             head: cut(of.head),
             bases: of.bases.into_iter().map(cut).collect(),
             accepts: of.accepts,
+            free,
         });
         set.accepts.push(of.accepting);
     }
@@ -325,6 +359,12 @@ struct Gathered<'p> {
     head: Imports<Head>,
     /// The imports masked on each graph of the base.
     bases: Vec<Imports<Base>>,
+    /// The imports that its exceptions but its standing `debt` ones mask
+    /// on the head and on each graph of the base.
+    free: (Imports<Head>, Vec<Imports<Base>>),
+    /// Whether a standing `debt` exception masks an import of it on some
+    /// graph.
+    debt: bool,
     /// The imports masked on the head by the exceptions of each mark,
     /// `design` and then `debt`, that are breaches or steps of one, where
     /// an exception names the rule.
@@ -351,16 +391,32 @@ impl<'p> Gathered<'p> {
     ) {
         let mut masked = masks(head, rule, placed);
         let mut kept = Imports::default();
-        self.bases.resize_with(aligned.len(), Imports::default);
-        for ((aligned, packages), cut) in aligned.iter().zip(packages).zip(&mut self.bases) {
+        let mut on_bases: Vec<Imports<Base>> = Vec::new();
+        for (aligned, packages) in aligned.iter().zip(packages) {
             let packages = packages.get_or_insert_with(|| aligned.packages());
             let (paired, on_base) = paired((aligned, packages), rule, &masked);
             kept.extend(on_base);
-            cut.extend(masks(&aligned.base(), rule, placed));
+            let mut cut = masks(&aligned.base(), rule, placed);
             cut.extend(paired);
+            on_bases.push(cut);
         }
-        if standing && mark == Mark::Debt {
+        let standing_debt = standing && mark == Mark::Debt;
+        if standing_debt {
             masked = kept;
+        }
+        let empty = || Imports::default();
+        self.bases.resize_with(on_bases.len(), empty);
+        self.free.1.resize_with(on_bases.len(), empty);
+        let masks_any = !masked.is_empty() || on_bases.iter().any(|cut| !cut.is_empty());
+        self.debt |= standing_debt && masks_any;
+        for ((cut, free), on_base) in self.bases.iter_mut().zip(&mut self.free.1).zip(on_bases) {
+            if !standing_debt {
+                free.extend(on_base.clone());
+            }
+            cut.extend(on_base);
+        }
+        if !standing_debt {
+            self.free.0.extend(masked.clone());
         }
         self.head.extend(masked.clone());
         self.exceptions.push((placed, mark, masked));

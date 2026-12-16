@@ -21,6 +21,7 @@
 
 mod aside;
 mod groups;
+mod hidden;
 mod listed;
 mod mutual;
 mod paid;

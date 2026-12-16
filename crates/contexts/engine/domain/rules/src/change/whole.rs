@@ -5,6 +5,7 @@ use graph::{Alignment, Base, Certainty, Cut, Graph, Head, Hop, Packages, Unbound
 
 use super::aside::Aside;
 use super::groups::Walked;
+use super::hidden::Hidden;
 use super::listed::Listed;
 use super::mutual::{Mutual, mutual};
 use super::tangled::{Tangled, tangled};
@@ -102,6 +103,10 @@ pub(super) enum Which {
     Members(usize, usize),
     /// The breach at a place of the rule's judgment.
     At(usize),
+    /// A new breach that the cut of its rule's standing `debt` exceptions
+    /// hides on the head, by its place among those of the rule (16.2 of
+    /// `docs/spec/rules.md`).
+    Hidden(usize),
 }
 
 /// A breach of the head, built: with its proof and, where it is new, what
@@ -121,7 +126,7 @@ pub struct Built {
 
 /// One rule judged, or its set that names the member in hand where none
 /// is.
-enum Of<'a> {
+pub(super) enum Of<'a> {
     /// An acyclic rule at the grain of files with no set to avoid.
     Tangled(Tangled),
     /// An acyclic rule at the grain of units, or with a set to avoid,
@@ -179,6 +184,9 @@ pub struct Changes<'a> {
     /// How many breaches each accept of each rule takes on, in the order of
     /// the rules and of their accepts.
     taken: Vec<Vec<usize>>,
+    /// What the standing `debt` exceptions of each rule would hide, where
+    /// one masks an import of it, in the order of the rules.
+    hidden: Vec<Option<Hidden<'a>>>,
     /// Each rule judged, in their order.
     each: Vec<Result<Of<'a>, Unbound>>,
     /// The new breaches of each rule that stand for the others.
@@ -257,6 +265,12 @@ impl<'a> Changes<'a> {
             }
             each.push(of);
         }
+        let hidden = hidden(
+            (head, &across, aligned),
+            (&mut on_head, &mut on_bases),
+            (rules, asides),
+            &each,
+        );
         let mut changes = Self {
             head: on_head,
             aligned,
@@ -265,6 +279,7 @@ impl<'a> Changes<'a> {
             asides,
             each,
             taken,
+            hidden,
             leads: Vec::new(),
         };
         changes.leads = changes.led();
@@ -289,15 +304,23 @@ impl<'a> Changes<'a> {
             .collect()
     }
 
-    /// Returns the leads of each rule, in the order of the rules.
+    /// Returns the leads of each rule, in the order of the rules, and
+    /// those of the new breaches that its standing `debt` exceptions would
+    /// hide, the certain ones first.
     fn led(&self) -> Vec<Vec<Handle>> {
         let mut causes = self.causes();
         let each = self.rules.iter().zip(&self.each).enumerate();
-        each.map(|(at, (rule, of))| match of {
-            Ok(Of::Tangled(tangled)) => tangled.leads((at, rule), &self.head, &mut causes),
-            Ok(Of::Mutual(mutual)) => mutual.leads((at, rule), &mut causes),
-            Ok(Of::Listed(listed)) => listed.leads((at, rule), &mut causes),
-            Err(Unbound) => Vec::new(),
+        each.map(|(at, (rule, of))| {
+            let Ok(of) = of else {
+                return Vec::new();
+            };
+            let mut leads = of.leads((at, rule), &self.head, &mut causes);
+            if let Some(Some(hidden)) = self.hidden.get(at) {
+                let free = hidden.free().leads((at, rule), &self.head, &mut causes);
+                leads.extend(hidden.leads(at, &free));
+                leads.sort_by_key(|handle| handle.certainty != Certainty::Certain);
+            }
+            leads
         })
         .collect()
     }
@@ -306,11 +329,27 @@ impl<'a> Changes<'a> {
     /// graph, its subject naming the member in hand where none is.
     #[must_use]
     pub fn standing(&self, at: usize) -> Option<Standing> {
-        match self.each.get(at)?.as_ref().ok()? {
-            Of::Tangled(tangled) => Some(tangled.standing),
-            Of::Mutual(mutual) => Some(mutual.standing),
-            Of::Listed(listed) => Some(listed.standing),
-        }
+        let standing = match self.each.get(at)?.as_ref().ok()? {
+            Of::Tangled(tangled) => tangled.standing,
+            Of::Mutual(mutual) => mutual.standing,
+            Of::Listed(listed) => listed.standing,
+        };
+        Some(match self.hidden.get(at) {
+            Some(Some(hidden)) => hidden.counted(standing),
+            Some(None) | None => standing,
+        })
+    }
+
+    /// Returns the place, among the accepts of its rule, of the first that
+    /// takes on `handle`'s breach, where it is accepted: the one that it is
+    /// named with (16.6 of `docs/spec/rules.md`).
+    #[must_use]
+    pub fn accept(&self, handle: &Handle) -> Option<usize> {
+        self.each
+            .get(handle.rule)?
+            .as_ref()
+            .ok()?
+            .accept_of(*handle)
     }
 
     /// Returns the **leads** of the rule at `at`, the new breaches that
@@ -372,15 +411,96 @@ impl<'a> Changes<'a> {
             .iter()
             .filter_map(|handle| {
                 let rule = self.rules.get(handle.rule)?;
-                let breach = match self.each.get(handle.rule)?.as_ref().ok()? {
-                    Of::Tangled(tangled) => tangled.built(rule, &self.head, *handle)?,
-                    Of::Mutual(mutual) => mutual.built(rule, *handle)?,
-                    Of::Listed(listed) => listed.built(*handle)?,
-                };
+                let full = self.each.get(handle.rule)?.as_ref().ok()?;
+                let hidden = self.hidden.get(handle.rule).and_then(Option::as_ref);
+                let (of, handle) = hidden
+                    .and_then(|hidden| hidden.breach(*handle))
+                    .unwrap_or((full, *handle));
+                let breach = of.built(rule, &self.head, handle)?;
                 Some(caused(rule, breach, handle.state, &mut causes))
             })
             .collect()
     }
+}
+
+impl Of<'_> {
+    /// Returns the leads of `rule`, at `at` of its rule set, as its kind
+    /// finds them on `head` against every one of `causes`.
+    fn leads(
+        &self,
+        (at, rule): (usize, &Rule),
+        head: &Walked<'_, Head>,
+        causes: &mut [Causes<'_>],
+    ) -> Vec<Handle> {
+        match self {
+            Self::Tangled(tangled) => tangled.leads((at, rule), head, causes),
+            Self::Mutual(mutual) => mutual.leads((at, rule), causes),
+            Self::Listed(listed) => listed.leads((at, rule), causes),
+        }
+    }
+
+    /// Returns the breach of `handle`, of `rule`, proved on `head`.
+    fn built(&self, rule: &Rule, head: &Walked<'_, Head>, handle: Handle) -> Option<Breach<Head>> {
+        match self {
+            Self::Tangled(tangled) => tangled.built(rule, head, handle),
+            Self::Mutual(mutual) => mutual.built(rule, handle),
+            Self::Listed(listed) => listed.built(handle),
+        }
+    }
+}
+
+/// Returns what the standing `debt` exceptions of each of `rules` would
+/// hide, where `asides` gives one a cut without them: the rule judged on
+/// `walked`, the head and each graph of the base, with that cut, counted
+/// as `each` counts it with every cut, against what `each` holds. A forbid
+/// is listed with its accepts left out, as every rule here is.
+fn hidden<'a>(
+    (head, across, aligned): (&Graph<'a, Head>, &[Across<'_>], &'a [Alignment<'a, 'a>]),
+    (on_head, on_bases): (&mut Walked<'a, Head>, &mut Vec<Walked<'a, Base>>),
+    (rules, asides): (&'a [Rule], &'a [Aside]),
+    each: &[Result<Of<'a>, Unbound>],
+) -> Vec<Option<Hidden<'a>>> {
+    let free = |at: usize| asides.get(at).and_then(|aside| aside.free.as_ref());
+    let loose: Vec<(Rule, Aside)> = rules
+        .iter()
+        .enumerate()
+        .filter(|(at, rule)| free(*at).is_some() && !tangled(rule) && !mutual(rule))
+        .filter_map(|(at, rule)| {
+            let (head, bases) = free(at)?;
+            let aside = Aside {
+                head: head.clone(),
+                bases: bases.clone(),
+                ..Aside::default()
+            };
+            Some((rule.clone(), aside))
+        })
+        .collect();
+    let listed_rules: Vec<Rule> = loose.iter().map(|(rule, _)| rule.clone()).collect();
+    let listed_asides: Vec<&Aside> = loose.iter().map(|(_, aside)| aside).collect();
+    let mut listed = Listed::all(head, across, &listed_rules, &listed_asides).into_iter();
+    let mut hidden = Vec::new();
+    for (at, rule) in rules.iter().enumerate() {
+        let Some((head_cut, base_cuts)) = free(at) else {
+            hidden.push(None);
+            continue;
+        };
+        let on_bases_cut: Vec<_> = base_cuts.iter().map(|cut| cutting(at, cut)).collect();
+        let cuts = (cutting(at, head_cut), on_bases_cut.as_slice());
+        let walked = (&mut *on_head, on_bases.as_mut_slice());
+        let free = if tangled(rule) {
+            Tangled::of(rule, walked, aligned, cuts).map(Of::Tangled)
+        } else if mutual(rule) {
+            Mutual::of(rule, walked, aligned, cuts).map(|mutual| Of::Mutual(Box::new(mutual)))
+        } else {
+            listed.next().unwrap_or(Err(Unbound)).map(Of::Listed)
+        };
+        let full = each.get(at).and_then(|of| of.as_ref().ok());
+        hidden.push(
+            full.zip(free.ok())
+                .map(|(full, free)| Hidden::of(at, full, free)),
+        );
+    }
+    hidden
 }
 
 /// Returns the cut of the rule at `at`, `cut`, where it holds an edge.

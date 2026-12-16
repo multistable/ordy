@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use graph::{Certainty, Graph, Head, Hop as Hopped};
-use rules::{Built, Declaration, State};
+use rules::{Built, Changes, Declaration, Handle, State};
 
 use super::answer::{Accepting, Finding, IgnoredPath};
 use super::aside::SetAside;
@@ -114,15 +114,15 @@ pub(super) fn at_an_ignored_path(mut finding: Finding, ignored: &[IgnoredAt]) ->
     finding
 }
 
-/// Returns the first accept of the rule at `place` among those of `set`
-/// that takes on `built`'s breach, where one does (16.6 of
-/// `docs/spec/rules.md`).
+/// Returns the accept of the rule at `place` among those of `set` that
+/// `changes` says takes on the breach of `handle`, where it is accepted:
+/// the first whose ends name it and that may take it on, a standing one
+/// only where the base owes it (16.6 of `docs/spec/rules.md`, 4 of
+/// `docs/spec/record.md`).
 pub(super) fn accepting<'s>(
     set: &'s SetAside,
     place: usize,
-    built: &Built,
+    (changes, handle): (&Changes<'_>, &Handle),
 ) -> Option<&'s Accepting> {
-    let mut accepts = set.asides.get(place)?.accepts.iter();
-    let at = accepts.position(|accept| accept.takes(&built.breach.identity))?;
-    set.accepts.get(place)?.get(at)
+    set.accepts.get(place)?.get(changes.accept(handle)?)
 }

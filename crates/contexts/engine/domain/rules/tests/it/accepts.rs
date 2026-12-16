@@ -3,11 +3,11 @@
 
 use graph::{
     Alignment, Base, Builder, Certainty, Cut, Followed, Graph, Head, Kind, Loads, Node, Point,
-    Selector, Snapshot,
+    Role, Selector, Snapshot,
 };
 use ordy_rules::{
-    Accept, Aside, Changes, Forbids, Form, Grain, Imports, Rule, Split, Standing, Subject,
-    Universe, steps,
+    Accept, Aside, Changes, Forbidden, Forbids, Form, Grain, Identity, Imports, Member, Rule,
+    Split, Standing, Subject, Universe, steps,
 };
 
 /// Returns a graph of the source files `a.py` to `e.py`, each of `edges` an import of its certainty, as two of their letters.
@@ -114,35 +114,56 @@ fn counted(
 ) -> (Standing, Vec<usize>) {
     let (base, head): (Graph<'_, Base>, Graph<'_, Head>) = (Graph::of(base), Graph::of(head));
     let aligned = [Alignment::of(base, head)];
-    let cut_of = |edges: &[&str]| {
-        let pairs: Vec<(String, String)> = edges
-            .iter()
-            .map(|edge| {
-                let (from, to) = edge.split_at(1);
-                (format!("{from}.py"), format!("{to}.py"))
-            })
-            .collect();
-        pairs
-    };
-    let pairs = cut_of(cut);
-    let on_head = Cut::of(
-        pairs
-            .iter()
-            .map(|(from, to)| (head.file(from).unwrap(), Node::File(head.file(to).unwrap()))),
-    );
-    let on_base = Cut::of(
-        pairs
-            .iter()
-            .filter_map(|(from, to)| Some((base.file(from)?, Node::File(base.file(to)?)))),
-    );
     let rules = [rule];
     let asides = [Aside {
-        head: on_head,
-        bases: vec![on_base],
+        head: cut_of(&head, cut),
+        bases: vec![cut_of(&base, cut)],
         accepts,
+        free: None,
     }];
     let changes = Changes::set_aside(&head, &aligned, (&rules, &asides));
     (changes.standing(0).unwrap(), changes.taken(0))
+}
+
+/// Returns the cut on `graph` of `edges`, imports between two files'
+/// letters, each that it holds.
+fn cut_of<R: Role>(graph: &Graph<'_, R>, edges: &[&str]) -> Cut<R> {
+    Cut::of(edges.iter().filter_map(|edge| {
+        let (from, to) = edge.split_at(1);
+        let file = |letter: &str| graph.file(&format!("{letter}.py"));
+        Some((file(from)?, Node::File(file(to)?)))
+    }))
+}
+
+/// Returns what `rule` counts of the change from `base` to `head`, the
+/// cut on each graph of `cut`, the imports between two files' letters, a
+/// standing `debt` exception's, and the identity of each of its leads,
+/// built.
+#[expect(
+    clippy::unwrap_used,
+    reason = "what prepares a test fails as an assertion does, by a panic: only tests call it"
+)]
+fn under_debt(
+    rule: Rule,
+    (base, head): (&Snapshot, &Snapshot),
+    cut: &[&str],
+) -> (Standing, Vec<Identity>) {
+    let (base, head): (Graph<'_, Base>, Graph<'_, Head>) = (Graph::of(base), Graph::of(head));
+    let aligned = [Alignment::of(base, head)];
+    let rules = [rule];
+    let asides = [Aside {
+        head: cut_of(&head, cut),
+        bases: vec![cut_of(&base, cut)],
+        free: Some((Cut::of([]), vec![Cut::of([])])),
+        ..Aside::default()
+    }];
+    let changes = Changes::set_aside(&head, &aligned, (&rules, &asides));
+    let built = changes.built(changes.leads(0));
+    let leads = built
+        .into_iter()
+        .map(|built| built.breach.identity)
+        .collect();
+    (changes.standing(0).unwrap(), leads)
 }
 
 /// Returns `certain` certain breaches and `possible` possible ones.
@@ -257,11 +278,12 @@ fn stepped(graph: &Snapshot, rule: &Rule, imports: &[&str]) -> Vec<String> {
 
 /// An exception's import matches where it is a breach of its rule, or a step of one, by each form: a forbid's direct name or route to its second set, and an acyclic rule's route from one member to another that reaches it back, by no step in its set to avoid.
 ///
-/// Scenario: on `ab`, `bc` and `ad`, `a.py` is forbidden to reach `c.py`, and to name it; on `ab`, `ba` and `cd`, `a.py` to `d.py` are acyclic; on `ab`, `ba`, `bc`, `cd` and `db`, `a.py` to `c.py` are acyclic avoiding `d.py`; and on `ae` and `ea`, `a.py` and `b.py` are acyclic, with no set to avoid and then avoiding `d.py`.
+/// Scenario: on `ab`, `bc` and `ad`, `a.py` is forbidden to reach `c.py`, to name it, and to reach it avoiding `b.py`; on `ab`, `ba` and `cd`, `a.py` to `d.py` are acyclic; on `ab`, `ba`, `bc`, `cd` and `db`, `a.py` to `c.py` are acyclic avoiding `d.py`; and on `ae` and `ea`, `a.py` and `b.py` are acyclic, with no set to avoid and then avoiding `d.py`.
 ///
 /// Expected behavior:
 /// - the forbid on reaching: `ab` and `bc`, the steps of `a`'s route to `c`, and not `ad`;
 /// - the forbid on naming: none, since `a` names no file of `c.py`;
+/// - the forbid avoiding `b.py`: none, since a route through `b` takes a step in it;
 /// - the acyclic rule: `ab`, and not `cd`, which no cycle takes;
 /// - the acyclic rule avoiding `d.py`: `ab`, and not `bc`, since `c` reaches `b` back through `d` alone;
 /// - the last two: none, since a route from `a` back to `a` joins no two members, though `a` and `e` share a component.
@@ -283,6 +305,11 @@ fn an_exception_s_import_matches_where_it_is_a_breach_or_a_step_of_one() {
         &rule("a.py", (Some("c.py"), true), None),
         &["ab", "bc", "ad"],
     );
+    let on_avoiding = stepped(
+        &reaching,
+        &rule("a.py", (Some("c.py"), false), Some("b.py")),
+        &["ab", "bc"],
+    );
     let on_tangled = stepped(&tangled, &rule(acyclic, (None, false), None), &["ab", "cd"]);
     let on_avoided = stepped(
         &avoided,
@@ -303,8 +330,69 @@ fn an_exception_s_import_matches_where_it_is_a_breach_or_a_step_of_one() {
 
     assert_eq!(on_reaching, ["ab", "bc"]);
     assert_eq!(on_naming, Vec::<String>::new());
+    assert_eq!(on_avoiding, Vec::<String>::new());
     assert_eq!(on_tangled, ["ab"]);
     assert_eq!(on_avoided, ["ab"]);
     assert_eq!(on_alone, Vec::<String>::new());
     assert_eq!(on_one, Vec::<String>::new());
+}
+
+/// Returns the identity of the breach of the forbid of these tests from
+/// the file of the letter `one` to that of `other`.
+fn forbidden(one: &str, other: &str) -> Identity {
+    Identity::Forbid {
+        rule: "shop/rule".to_owned(),
+        member: Member::File(format!("{one}.py")),
+        reached: Forbidden::File(format!("{other}.py")),
+    }
+}
+
+/// What a standing `debt` exception hides may only shrink: a breach of the head that its cut hides and that the base, read without that cut, neither holds nor owes is new, and led; one that the base holds stays hidden; of a forbid, and of an acyclic rule counted by its components and by its members' rows.
+///
+/// Scenario: a forbid of what `a.py` reaches of `c.py` and `d.py`, whose base imports `a` to `b` and `b` to `c`, and whose head adds `b` to `d`, the import `a` to `b` cut on both graphs as a standing `debt` exception's; then an acyclic rule of `a.py` to `d.py`, with no set to avoid and avoiding `e.py`, whose base's `a` and `b` import each other and whose head adds `b` to `c` and `c` to `a`, the import `a` to `b` cut so; and a forbid of what `a.py` reaches of `c.py`, its import possible on the base and certain on the head, and cut so.
+///
+/// Expected behavior:
+/// - the first forbid: one certain breach new and led, `a.py` to `d.py`, none owed;
+/// - the acyclic rule, either way: two certain breaches new, none owed;
+/// - the last forbid: one certain breach new.
+#[test]
+fn a_standing_debt_exception_hides_no_breach_that_the_base_lacks() {
+    let forbid = rule("a.py", (Some("c.py union d.py"), false), None);
+    let (base, head) = (
+        certain_graph(&["ab", "bc"]),
+        certain_graph(&["ab", "bc", "bd"]),
+    );
+    let reached = under_debt(forbid, (&base, &head), &["ab"]);
+    let (base, head) = (
+        certain_graph(&["ab", "ba"]),
+        certain_graph(&["ab", "ba", "bc", "ca"]),
+    );
+    let members = "a.py union b.py union c.py union d.py";
+    let cycled: Vec<Standing> = [None, Some("e.py")]
+        .into_iter()
+        .map(|avoiding| {
+            under_debt(
+                rule(members, (None, false), avoiding),
+                (&base, &head),
+                &["ab"],
+            )
+            .0
+        })
+        .collect();
+    let (base, head) = (
+        frozen(&[("ac", Certainty::Possible)]),
+        frozen(&[("ac", Certainty::Certain)]),
+    );
+    let surer = under_debt(
+        rule("a.py", (Some("c.py"), false), None),
+        (&base, &head),
+        &["ac"],
+    );
+
+    assert_eq!((reached.0.new, reached.0.owed), (split(1, 0), split(0, 0)));
+    assert_eq!(reached.1, [forbidden("a", "d")]);
+    for standing in &cycled {
+        assert_eq!((standing.new, standing.owed), (split(2, 0), split(0, 0)));
+    }
+    assert_eq!(surer.0.new, split(1, 0));
 }

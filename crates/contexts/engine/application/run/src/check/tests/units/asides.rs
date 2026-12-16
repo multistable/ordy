@@ -124,7 +124,7 @@ pub(super) fn open_units() -> Table {
 
 /// `billing`'s forbid, at its local file's line 2, on what its files name
 /// of `store`.
-fn names_no_store() -> Table {
+pub(super) fn names_no_store() -> Table {
     Table {
         line: 2,
         entries: vec![

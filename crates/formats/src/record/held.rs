@@ -145,7 +145,7 @@ pub(super) fn held(record: &Record) -> Result<(), RecordError> {
         .findings
         .items()
         .iter()
-        .find(|finding| finding.state == State::Owed)
+        .find(|finding| matches!(finding.state, State::Owed | State::Accepted))
     {
         return Err(unheld("6.5", &owed.code));
     }

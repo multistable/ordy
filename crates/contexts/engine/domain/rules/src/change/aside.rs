@@ -19,6 +19,11 @@ pub struct Aside {
     pub bases: Vec<Cut<Base>>,
     /// The ends of each of its accepts, in their order.
     pub accepts: Vec<Accept>,
+    /// Where a standing `debt` exception masks an import of it, the cut of
+    /// its other exceptions, on the head and on each graph of the base:
+    /// what the standing `debt` exceptions hide is read against it, and may
+    /// only shrink (16.2 of `docs/spec/rules.md`).
+    pub free: Option<(Cut<Head>, Vec<Cut<Base>>)>,
 }
 
 impl Default for Aside {
@@ -27,6 +32,7 @@ impl Default for Aside {
             head: Cut::of([]),
             bases: Vec::new(),
             accepts: Vec::new(),
+            free: None,
         }
     }
 }

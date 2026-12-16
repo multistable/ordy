@@ -361,8 +361,8 @@ pub(crate) fn ruled_with(
         let found = handles.iter().zip(&built).filter_map(|(handle, built)| {
             let rule = built.breach.identity.rule();
             let place = judged.iter().position(|each| each.rule.id == rule)?;
-            let stood = (built, handle.state, accepting(&set, place, built));
-            let finding = found(head, judged.get(place)?, stood)?;
+            let accept = accepting(&set, place, (&changes, handle));
+            let finding = found(head, judged.get(place)?, (built, handle.state, accept))?;
             Some(at_an_ignored_path(finding, ignored))
         });
         let mut found: Vec<Finding> = found.collect();

@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use graph::{Components, FileId, Followed, Graph, IMPORT_STATEMENT, Node, Role, Set, View};
+use graph::{Components, FileId, Followed, Graph, IMPORT_STATEMENT, Node, Point, Role, Set, View};
 
 use super::asked::{Asked, Held};
 use super::naming::Granted;
@@ -95,7 +95,9 @@ pub fn steps<R: Role>(graph: &Graph<'_, R>, rule: &Rule, imports: &Imports<R>) -
         owners: owners(graph, &ask.members),
     };
     match &rule.form {
-        Form::Forbid { .. } if naming => named(&asked, &ask, &walks, imports),
+        Form::Forbid { .. } if naming => {
+            named(&asked, &ask, (&walks, rule.followed.point()), imports)
+        }
         Form::Forbid { .. } => Imports {
             edges: imports
                 .edges
@@ -276,7 +278,7 @@ fn holds<R: Role>(graph: &Graph<'_, R>, set: &Set<R>, node: Node<R>) -> bool {
 fn named<R: Role>(
     asked: &Asked<'_, R>,
     ask: &Ask<R>,
-    walks: &Walks<'_, '_, R>,
+    (walks, point): (&Walks<'_, '_, R>, Point),
     imports: &Imports<R>,
 ) -> Imports<R> {
     let graph = asked.graph();
@@ -298,9 +300,14 @@ fn named<R: Role>(
         through && to_member(*from, &|set: &Set<R>| holds(graph, set, *to))
     });
     let missing = imports.missing.iter().filter(|(from, name)| {
-        to_member(*from, &|set: &Set<R>| {
-            set.missing().any(|held| held == name)
-        })
+        let mut written = graph.writing_from(*from);
+        let at_point = written.any(|import| {
+            graph.written(import) == Some(name.as_str()) && point.includes(import.loads)
+        });
+        at_point
+            && to_member(*from, &|set: &Set<R>| {
+                set.missing().any(|held| held == name)
+            })
     });
     Imports {
         edges: edges.copied().collect(),
@@ -365,17 +372,33 @@ fn tangled<R: Role>(
 /// steps of a breach of an acyclic rule whose members are `members`: a
 /// member reaches the first file, the second reaches another member, and
 /// that member reaches the first back, by routes that take no step in the
-/// set to avoid (1.6, 1.32). Each first file is walked back from once, and
-/// each second walked on from once.
+/// set to avoid (1.6, 1.32). With no set to avoid, an import whose two
+/// files share a component that holds files of two members is one at
+/// once, a route there and back running through every file of it; every
+/// other first file is walked back from once, and each second walked on
+/// from once.
 fn mutual<R: Role>(
     members: &[Held<R>],
     walks: &Walks<'_, '_, R>,
     edges: &[(FileId<R>, FileId<R>)],
 ) -> Vec<(FileId<R>, FileId<R>)> {
+    let components = walks.avoided.is_none().then(|| walks.view.components());
+    let shared = |(from, to): (FileId<R>, FileId<R>)| {
+        let Some(component) = components.as_ref().and_then(|held| held.of(from)) else {
+            return false;
+        };
+        let mut owners = component.iter().flat_map(|file| walks.owners(*file));
+        let first = owners.next();
+        component.contains(&to) && first.is_some_and(|first| owners.any(|other| *other != *first))
+    };
     let mut back: BTreeMap<FileId<R>, Vec<Vec<usize>>> = BTreeMap::new();
     let mut ahead: BTreeMap<FileId<R>, BTreeSet<usize>> = BTreeMap::new();
     let mut stepped = Vec::new();
     for (from, to) in edges {
+        if shared((*from, *to)) {
+            stepped.push((*from, *to));
+            continue;
+        }
         let labels = back.entry(*from).or_insert_with(|| {
             let firsts = walks.members(*from, Way::Back);
             if firsts.is_empty() {

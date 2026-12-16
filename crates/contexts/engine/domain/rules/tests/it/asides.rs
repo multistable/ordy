@@ -131,7 +131,7 @@ fn an_exception_s_cut_is_the_rule_s_on_each_graph() {
             Aside {
                 head: on_head,
                 bases: vec![cut(base, "b", "c")],
-                accepts: Vec::new(),
+                ..Aside::default()
             }
         }
     };
@@ -172,8 +172,7 @@ fn an_acyclic_rule_is_counted_with_its_exception_s_cut() {
         (&base, &head),
         |head, _| Aside {
             head: cut(head, "b", "a"),
-            bases: Vec::new(),
-            accepts: Vec::new(),
+            ..Aside::default()
         },
     );
 
