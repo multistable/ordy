@@ -337,14 +337,15 @@ jobs:
       # in, under another configuration of PyO3 than the tree's, so that a
       # run that inherits it does not build PyO3 a second time. Everything
       # else of the stages goes, since a run must not inherit it: the wheel
-      # as installed, the lock, every report.
+      # as installed, the lock, every report, and `tmp`, where the tests
+      # write their own files.
       - name: Clear what the stages wrote
         run: |
           set -euo pipefail
           if [ -d target/xtask ]; then
             find target/xtask -mindepth 1 -maxdepth 1 ! -name maturin -exec rm -rf -- {} +
           fi
-          rm -rf target/nextest target/doc
+          rm -rf target/nextest target/doc target/tmp
 
       - name: Keep the build for later runs
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
@@ -440,7 +441,10 @@ jobs:
       # its own, as in `plan`, with the restored build copied there first, so
       # that its dependencies are served as the change's are: copied with
       # each file's time kept, since cargo builds again what is older than
-      # what it depends on. The checkout's files are newer than that build,
+      # what it depends on. Every entry of the build folder is copied but
+      # `tmp`, where the tests write their own files, which no build reads:
+      # a path that a test left there can pass the system's limit under the
+      # copy's longer one. The checkout's files are newer than that build,
       # so cargo builds the base's own crates. The list is the runner's,
       # under the profile and the configuration that `verify` runs the tests
       # with, as the base holds them, and under the base's own toolchain,
@@ -452,7 +456,8 @@ jobs:
           set -euo pipefail
           git worktree add --quiet --detach "$RUNNER_TEMP/base" "$AGAINST"
           if [ -d target ]; then
-            cp -a target "$RUNNER_TEMP/base-target"
+            mkdir "$RUNNER_TEMP/base-target"
+            find target -mindepth 1 -maxdepth 1 ! -name tmp -exec cp -a -t "$RUNNER_TEMP/base-target" -- {} +
           fi
           cd "$RUNNER_TEMP/base"
           rustup toolchain install
