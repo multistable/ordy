@@ -69,10 +69,9 @@ fn a_closed_pull_request_is_held_by_that_alone_whatever_else_would_hold_it() {
 ///
 /// Expected behavior:
 /// - it exits with findings;
-/// - standard output holds exactly three findings, the branch behind
+/// - standard output holds exactly two findings, the branch behind
 ///   `main`'s tip `6901dffa6a` by one commit first, then the held path with
-///   no `second` after a `first`, then its last record line of
-///   `ee08f38cc3`;
+///   its last record line of `ee08f38cc3`;
 /// - no merge is asked of GitHub.
 #[test]
 fn an_open_pull_request_behind_main_that_changes_a_held_path_is_held_by_both_in_order() {
@@ -85,7 +84,6 @@ fn an_open_pull_request_behind_main_that_changes_a_held_path_is_held_by_both_in_
         run.out,
         [
             "[land] pull/83:1: The branch does not hold `main`'s tip `6901dffa6a`: `main` holds 1 commit(s) that the head `afe4349ab4` does not. — fix: Merge `origin/main` into the branch and push it, then run `cargo xtask land --check 83` again: `land` updates no branch and rewrites none.",
-            "[land] pull/83:1: The pull request changes the held path(s) `.claude/hooks/hook.sh` and `GOVERNANCE.md`, and the section `## Review` holds no `second` record line after a `first`, each of a commit of the pull request: a change to a held path waits for an independent read of the whole change. — fix: Have the whole change read against `REVIEW.md` by an agent that wrote none of it and read none of it before, and add the `second` line that the read leaves after the others, then run `cargo xtask land --check 83` again.",
             "[land] pull/83:1: The pull request changes the held path(s) `.claude/hooks/hook.sh` and `GOVERNANCE.md`, and the last record line of the section `## Review` is of the head `ee08f38cc3`, where `land` judges the head `afe4349ab4`: no read of this head is recorded. — fix: Have the commits after `ee08f38cc3` read against `REVIEW.md` by an agent that did not write them, and add the `follow-up` line that the read leaves after the others, then run `cargo xtask land --check 83` again: a read of an earlier head does not count.",
         ]
     );

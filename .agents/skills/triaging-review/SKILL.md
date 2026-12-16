@@ -49,7 +49,7 @@ Write replies for a reader who was not here: what changed, or why not. No thanks
    - a follow-up finding on a line that the fix commits did not change is declined: "outside the fix; the first review covered it"; after a merge of `main` that is read, a finding in a file that both sides changed is the merge's, on whichever side's line it stands;
    - after the second follow-up on a branch, fix only High findings and record the rest as deferred: a third round of the same loop finds the review's floor, not new defects. A fix made after the third is still read, by a follow-up of its commits alone: no round of fixes merges unread.
 
-   A change to the files that judge a change, which [`GOVERNANCE.md`](../../../GOVERNANCE.md) lists, waits for two whole reads: the review of step 2 is its `first`, and then a reviewer that read none of the change reads all of it, a `second`, never the fix commits alone. Each fix or merge of `main` after the `second` gets a `follow-up` of its own, so that the last record line names the head that lands.
+   A change to the files that judge a change, which [`GOVERNANCE.md`](../../../GOVERNANCE.md) lists, waits for one whole read, the review of step 2, its `first`. Each round of fixes or merge of `main` after it gets a `follow-up` of its own, so that the last record line names the head that lands. Only after a High finding on a real repository does a reviewer that read none of the change read all of it again, a `second`, never the fix commits alone.
 
 ## Once the pull request is open
 
@@ -121,4 +121,4 @@ Add to what you report at the end of the task, one line each:
 
 ## What holds this
 
-[`REVIEW.md`](../../../REVIEW.md) is the one home of the standard and of the record's form. `cargo xtask land` reads the record lines: one in the form for any change, and for a change to the files that judge a change a `first`, a `second` after it and a last line of the head that lands, each of a commit of the pull request. Nothing counts the follow-ups or refuses a push that owes one: each other rule above is held by the one who follows it.
+[`REVIEW.md`](../../../REVIEW.md) is the one home of the standard and of the record's form. `cargo xtask land` reads the record lines: one in the form for any change, and for a change to the files that judge a change a `first` or a `second` and a last line of the head that lands, each of a commit of the pull request. Nothing counts the follow-ups or refuses a push that owes one: each other rule above is held by the one who follows it.

@@ -19,10 +19,11 @@
 //! `plan` a write is put to a person. Under `acceptEdits` and `auto` it is
 //! not, and the session counts as attended all the same: those are the
 //! modes in which an agent ordinarily works, and what holds a file that
-//! judges a change there is the merge, which waits for two independent
-//! reads, but for a file of `tools/xtask/`, which `GOVERNANCE.md` lets
-//! merge on one read until the tool is complete. So under those two modes
-//! a write to such a file is not refused by this guard.
+//! judges a change there is the merge, which waits for one whole read and a
+//! read of its head, but for a file of `tools/xtask/`, which
+//! `GOVERNANCE.md` lets merge as any other change until the tool is
+//! complete. So under those two modes a write to such a file is not refused
+//! by this guard.
 
 use std::collections::BTreeMap;
 

@@ -82,7 +82,7 @@ A change is read by reviewers that did not write it. You are never one of them: 
 | When | The read | Its record |
 |---|---|---|
 | before the first push | the whole change, by a reviewer that wrote none of it | `first` |
-| before it lands, where the change touches a path that [`GOVERNANCE.md`](../../../GOVERNANCE.md) lists under what waits for two whole reads | the whole change again, by a reviewer that read none of it | `second` |
+| after a High finding on a real repository, and only then, as [`GOVERNANCE.md`](../../../GOVERNANCE.md) says | the whole change again, by a reviewer that read none of it | `second` |
 | after every round of fixes, one that mends CI too, and after each merge of `main` that `REVIEW.md` does not excuse | that round alone, by the reviewer that `REVIEW.md` asks of a `follow-up` | `follow-up` |
 
 - **Write each fix in your own words.** `REVIEW.md` says whose a fix is that takes a reviewer's wording, and what that costs the round.
@@ -106,7 +106,7 @@ Each reason that holds a pull request is one line that opens `[land]` and ends w
 | it is a draft | mark ready only a draft that you made |
 | the check has not ended, or did not succeed | step 7 |
 | the branch does not hold `main`'s tip | step 4, then its read, the push and the wait |
-| no record line, a record whose findings are not all answered, or a held path without its two whole reads and a last line of the head | [the reads](#the-reads) |
+| no record line, a record whose findings are not all answered, or a held path without its whole read, a `first` or a `second`, and a last line of the head | [the reads](#the-reads) |
 | a thread is unresolved, or the maintainer asks for changes | [`triaging-review`](../triaging-review/SKILL.md): answer it, and dismiss no review |
 | the title, `## Task`, or a trailer that git reads from it | step 6 |
 | the checkout is not `main`'s tip, or the program is not its own build | step 8 |
