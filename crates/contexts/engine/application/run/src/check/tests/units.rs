@@ -11,6 +11,7 @@ use crate::check::{Verdict, Wrong};
 
 mod asides;
 mod ends;
+mod limits;
 mod local;
 mod scope;
 mod templated;

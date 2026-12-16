@@ -79,9 +79,11 @@ enum Kind {
     Accept,
 }
 
-/// Returns `table`, a root or a local file's top as `of` says, lined, with one to four exceptions and accepts after its entries,
-/// each drawn as [`aside`] draws it: under `exceptions` and under
-/// `accept`, each a list of tables.
+/// Returns `table`, a root or a local file's top as `of` says, lined, with
+/// one to four exceptions and accepts after its entries, under `exceptions`
+/// and under `accept`, each a list of tables: each naming a rule that its
+/// file may set aside, one that it may not, or none, with ends of every
+/// shape.
 #[must_use]
 pub fn beside(random: &mut Random, table: &Table, of: Beside) -> Table {
     let mut beside = table.clone();

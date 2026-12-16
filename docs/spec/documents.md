@@ -172,7 +172,7 @@ A configuration with a fault is refused before any graph is asked, and no rule o
 
 | Key | Of | Holds |
 |---|---|---|
-| `rule` | both | a text: the id of the rule that it sets aside, in the root the rule's whole id, and in a local file its id after the name of the file's unit and `/`, as `execution-free` or `layers/domain` |
+| `rule` | both | a text: the id of the rule that it sets aside, in the root the rule's whole id, and in a local file its id after the name of the file's unit and `/`, as `names-no-http` or `layers/domain` |
 | `from` | both | a set (section 4), read from the file's folder: the first end, the files that an import or a breach starts from |
 | `to` | both | a set, read from the file's folder: the second end, the files, external packages and missing names that an import or a breach ends at |
 | `mark` | `[[exceptions]]` | `design` or `debt`: whether the imports that it masks are the architecture or a reach that has to move |
@@ -185,24 +185,24 @@ A local file's exception and accept, beside the rule that it declares:
 
 ```toml
 [[forbid]]
-id = "execution-free"
+id = "names-no-http"
 from = "."
-to = ["ext:temporalio", "ext:httpx"]
+to = ["ext:httpx", "ext:requests"]
 direct = true
 
 [[exceptions]]
-rule = "execution-free"
-from = "processes"
-to = "ext:temporalio"
+rule = "names-no-http"
+from = "client.py"
+to = "ext:httpx"
 mark = "design"
-why = "The processes are the one layer that runs a workflow."
+why = "The client is the one module that speaks HTTP."
 
 [[accept]]
-rule = "execution-free"
-from = "infrastructure/webhook.py"
-to = "ext:httpx"
-why = "The webhook posts over HTTP until it moves behind the client."
-owner = "integrations"
+rule = "names-no-http"
+from = "legacy/fetch.py"
+to = "ext:requests"
+why = "The old fetch moves behind the client next."
+owner = "billing"
 ```
 
 ## 6. What is not promised
