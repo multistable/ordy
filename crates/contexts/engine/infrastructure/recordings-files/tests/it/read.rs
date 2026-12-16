@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a file of a recording is read as, through the published reader, and each reason that it is not.
+//! What a file of a recording is read as, through the published reader, and each reason that it is not; and that a test's folder goes, with a chain past the system's limit in it.
 
 use std::fs;
 #[cfg(unix)]
@@ -41,7 +41,8 @@ fn written(folder: &Path, name: &str, bytes: &[u8]) -> std::path::PathBuf {
 /// - the reader's number is `READER`, 1.
 #[test]
 fn a_file_is_read_into_the_impact_s_recording_as_it_states() {
-    let file = written(&fresh("read"), "r.jsonl", RECORDING.as_bytes());
+    let made = fresh("read");
+    let file = written(made.path(), "r.jsonl", RECORDING.as_bytes());
     let recorded = Recorded {
         name: "r7".to_owned(),
         revision: "9a0b".to_owned(),
@@ -85,7 +86,8 @@ fn a_file_is_read_into_the_impact_s_recording_as_it_states() {
 /// - the file that is not JSON is not read, with the reader's words for line 1; the one that is not UTF-8 is not read, as such.
 #[test]
 fn each_reason_that_a_file_is_not_read_is_said_apart() {
-    let folder = fresh("refused");
+    let made = fresh("refused");
+    let folder = made.path().to_path_buf();
     let absent = folder.join("none.jsonl");
     let beneath = written(&folder, "plain", b"x").join("r.jsonl");
     let version = written(
@@ -139,7 +141,8 @@ fn each_reason_that_a_file_is_not_read_is_said_apart() {
 /// - each that the system refuses is refused, with no stamp, in its words; the name of 400 bytes, where the system finds nothing there, is absent.
 #[test]
 fn a_path_that_the_system_refuses_as_too_long_is_refused_in_its_words() {
-    let folder = fresh("past-the-limit");
+    let made = fresh("past-the-limit");
+    let folder = made.path().to_path_buf();
     let paths = [
         folder.join("n".repeat(300)),
         folder.join("\u{85}".repeat(200)),
@@ -206,7 +209,8 @@ fn past_the_limit(folder: &Path) -> std::io::Result<(PathBuf, PathBuf)> {
 /// - the recording is refused, with no stamp, in those words.
 #[test]
 fn a_recording_past_the_limit_through_a_wide_name_is_refused() {
-    let folder = fresh("wide-past-the-limit");
+    let made = fresh("wide-past-the-limit");
+    let folder = made.path().to_path_buf();
     let (wide, file) = past_the_limit(&folder).expect("the recording is made");
     let told = fs::metadata(&file).map(|_| ());
 
@@ -219,6 +223,26 @@ fn a_recording_past_the_limit_through_a_wide_name_is_refused() {
     assert_eq!(read, (None, Err(RecordingsError::Refused { file, said })));
 }
 
+/// A folder that a test made is removed when it is dropped, with a chain of folders in it whose whole path passes the system's limit, so that no run leaves behind a path that a copy of it under a longer one cannot make.
+///
+/// Scenario: in a folder made empty, a recording is made at the end of a chain of folders under a wide name, whose path through them passes what the system reads as one path, and the folder is dropped.
+///
+/// Expected behavior:
+/// - the wide name stands, a folder, before the drop;
+/// - once the folder is dropped, the system says that nothing stands where it stood.
+#[test]
+fn a_folder_that_a_test_made_is_removed_with_a_chain_past_the_limit_in_it() {
+    let made = fresh("dropped-past-the-limit");
+    let folder = made.path().to_path_buf();
+    let (wide, _) = past_the_limit(&folder).expect("the recording is made");
+    let stood = wide.is_dir();
+
+    drop(made);
+
+    assert!(stood, "{}", wide.display());
+    assert_eq!(folder.try_exists().map_err(|error| error.kind()), Ok(false));
+}
+
 /// A file that the system does not let the run read is refused with the system's words, apart from a path where nothing stands.
 ///
 /// Scenario: a file that holds a recording is set to the mode `000`, so that its owner may not read it, and is read; its mode is given back at the end.
@@ -228,7 +252,8 @@ fn a_recording_past_the_limit_through_a_wide_name_is_refused() {
 #[cfg(unix)]
 #[test]
 fn a_file_that_the_system_does_not_let_the_run_read_is_refused_with_its_words() {
-    let folder = fresh("denied");
+    let made = fresh("denied");
+    let folder = made.path().to_path_buf();
     let file = written(&folder, "denied.jsonl", RECORDING.as_bytes());
     let closed = fs::set_permissions(&file, fs::Permissions::from_mode(0o000));
     assert!(closed.is_ok(), "{} is closed: {closed:?}", file.display());
