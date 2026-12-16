@@ -150,6 +150,9 @@ deny = [
     # maps a repository's own files itself, its packs and its index among
     # them, through five of its crates.
     { crate = "memmap2", wrappers = ["ordy-cache-disk", "gix-commitgraph", "gix-index", "gix-odb", "gix-pack", "gix-ref"], reason = "MAP-006: a file mapped into memory" },
+    # The system's calls relative to a folder's handle, which `handles` wraps.
+    # The git library's index and `tempfile` bring it themselves.
+    { crate = "rustix", wrappers = ["ordy-handles", "gix-index", "tempfile"], reason = "MAP-006: the system's calls relative to a folder's handle" },
     # PyO3 enters through two: the face that wraps handles, and the host that
     # is the extension. Each other crate of PyO3 that the lock file holds
     # enters through the same two, and through the crates of PyO3 that bring

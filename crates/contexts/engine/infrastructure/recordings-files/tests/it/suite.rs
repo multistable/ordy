@@ -26,10 +26,11 @@ const SECOND: &str = r#"{"format_version":0,"producer":"p 1","name":"r22","commi
 #[test]
 fn the_reader_reads_each_file_as_it_stands() {
     let folder = fresh("suite");
-    let file = folder.join("r.jsonl");
+    let file = folder.path().join("r.jsonl");
+    let absent = folder.path().join("none.jsonl");
     fs::write(&file, FIRST).unwrap_or_else(|error| panic!("the file is written: {error}"));
 
-    assert_reads_each_file_as_it_stands(&RecordingFiles, &folder.join("none.jsonl"), &file, || {
+    assert_reads_each_file_as_it_stands(&RecordingFiles, &absent, &file, || {
         fs::write(&file, SECOND)
             .unwrap_or_else(|error| panic!("the file is written again: {error}"));
     });

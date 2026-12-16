@@ -69,6 +69,8 @@
 //! bytes on disk.
 
 use std::collections::{BTreeMap, BTreeSet};
+#[cfg(unix)]
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use ports::{Entry, Ignoring, Stamp, Stands, Token, TreeError, TreePath};
@@ -188,6 +190,49 @@ pub(super) fn place(disk: &mut Disk, path: &TreePath) -> Result<PathBuf, TreeErr
 /// stand on disk.
 pub(super) fn read(place: &Path, path: &TreePath) -> Result<Vec<u8>, TreeError> {
     std::fs::read(place).map_err(|error| file(path, &error))
+}
+
+/// Returns the bytes of the file at `path` beneath `top`, the working
+/// tree's top held by its handle, where what opens there is the file that
+/// a listing looked at, unchanged: opened where the system holds that no
+/// part of the path is a link, without waiting for a pipe's other end, and
+/// read where its handle says a regular file with the stamp that the
+/// listing took, `looked`, its device and record, size, times and mode
+/// alike. None where it cannot be opened so, as where a link stands on its
+/// way or the system cannot say so, or where its handle says anything
+/// else: the path is then found as [`place`] finds it.
+///
+/// So neither the folders above the file nor the file are looked at by
+/// their path again, and nothing is read through a link: a file removed
+/// since the listing opens no more, one replaced opens another record, a
+/// pipe is no regular file, and a write moves the stamp, save within one
+/// tick of the system's clock, as `Stamp` says, where the file is read as
+/// it stands all the same.
+#[cfg(unix)]
+pub(super) fn as_looked(
+    top: &handles::Folder,
+    path: &TreePath,
+    looked: Stamp,
+) -> Option<Result<Vec<u8>, TreeError>> {
+    let opened = top
+        .beneath(gix::path::from_byte_slice(path.as_bytes()).ok()?)
+        .ok()?;
+    // The listing's stamp is a regular file's: its mode holds what the
+    // record is, so a handle with that stamp is a regular file.
+    let now = opened.metadata().ok()?;
+    if Stamp::of(&now) != looked {
+        return None;
+    }
+    Some(whole(opened, path))
+}
+
+/// Returns every byte that `opened`, the file at `path`, gives, or the
+/// refusal of its read in the words of [`read`].
+#[cfg(unix)]
+pub(super) fn whole(mut opened: impl Read, path: &TreePath) -> Result<Vec<u8>, TreeError> {
+    let mut bytes = Vec::new();
+    let read = opened.read_to_end(&mut bytes);
+    read.map(|_| bytes).map_err(|error| file(path, &error))
 }
 
 /// Returns the target of the link at `place`, as the link states it.
