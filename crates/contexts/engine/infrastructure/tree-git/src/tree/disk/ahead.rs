@@ -46,6 +46,7 @@
 //! listing, and the memory that it keeps of them, are those of a listing
 //! with no look ahead.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -277,15 +278,25 @@ impl Disk {
     /// Returns whether the memory of the tree's folders leaves the look
     /// ahead a folder to read and files to look at beneath it: where no
     /// memory was given, or where a folder that the index holds paths
-    /// beneath was not taken from it. The top, which every listing reads
-    /// anew for its `.git`, is no reason to start threads; so a listing
-    /// that the memory covers runs as it does on one thread.
+    /// beneath, by what its path folds to, was not taken from it. The top,
+    /// which every listing reads anew for its `.git`, is no reason to start
+    /// threads; so a listing that the memory covers runs as it does on one
+    /// thread.
     pub(in crate::tree) fn left_ahead(&self) -> bool {
-        self.kept.is_none()
-            || self
-                .tracked
-                .iter()
-                .any(|folder| !self.listed.get(folder).is_some_and(|kept| kept.recalled))
+        if self.kept.is_none() {
+            return true;
+        }
+        // The index's folders are held by what their paths fold to, and the
+        // folders taken from the memory by their paths on disk.
+        let remembered: BTreeSet<Cow<'_, [u8]>> = self
+            .listed
+            .iter()
+            .filter(|(_, kept)| kept.recalled)
+            .map(|(path, _)| self.fold.path_key(path))
+            .collect();
+        self.tracked
+            .iter()
+            .any(|folder| !remembered.contains(folder.as_slice()))
     }
 
     /// Returns the look at what stands at each of `paths`, the index's

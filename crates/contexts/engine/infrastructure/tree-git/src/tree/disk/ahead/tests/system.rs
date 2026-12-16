@@ -275,12 +275,13 @@ fn remembered(changed: &[&str]) -> Disk {
 
 /// The look ahead starts no threads and asks the system nothing where the memory of the tree's folders covers every folder that the index holds paths beneath, and starts them where it does not.
 ///
-/// Scenario: the index holds `x/c/f.py`; the memory was given, and the top is read anew, as every listing reads it. On one tree `x` and `x/c` are taken from the memory; on another `x/c` changed, and is not; on a third no memory was given. The look ahead is asked to run on each, with threads that a counter starts.
+/// Scenario: the index holds `x/c/f.py`; the memory was given, and the top is read anew, as every listing reads it. On one tree `x` and `x/c` are taken from the memory; on another `x/c` changed, and is not; on a third no memory was given; on a fourth, which folds case, the memory holds them as `X` and `X/c`. The look ahead is asked to run on each, with threads that a counter starts.
 ///
 /// Expected behavior:
 /// - where the memory covers `x` and `x/c`, no threads are started and nothing is asked;
 /// - where `x/c` is not taken from it, the threads are started once, `x` is looked at and `x/c` is read;
-/// - where no memory was given, the threads are started once.
+/// - where no memory was given, the threads are started once;
+/// - where the repository folds case and the memory holds `X` and `X/c`, whose paths fold to the index's `x` and `x/c`, no threads are started and nothing is asked.
 #[test]
 fn the_look_ahead_starts_no_threads_and_asks_nothing_where_the_memory_covers_the_index_s_folders() {
     let pool = two();
@@ -296,15 +297,26 @@ fn the_look_ahead_starts_no_threads_and_asks_nothing_where_the_memory_covers_the
     };
     let mut no_memory = remembered(&[]);
     no_memory.kept = None;
+    let mut folded = remembered(&[]);
+    folded.fold = Fold {
+        case: true,
+        composed: false,
+    };
+    for (lower, upper) in [("x", "X"), ("x/c", "X/c")] {
+        let kept = folded.listed.remove(lower.as_bytes()).unwrap();
+        folded.listed.insert(upper.as_bytes().to_vec(), kept);
+    }
 
     let (covered, changed, given_none) = (
         run(remembered(&[])),
         run(remembered(&["x/c"])),
         run(no_memory),
     );
+    let in_another_case = run(folded);
 
     assert_eq!(covered, (0, Vec::<String>::new()));
     assert_eq!(changed.0, 1);
     assert_eq!(changed.1, ["look x", "read x/c"]);
     assert_eq!(given_none.0, 1);
+    assert_eq!(in_another_case, (0, Vec::<String>::new()));
 }
