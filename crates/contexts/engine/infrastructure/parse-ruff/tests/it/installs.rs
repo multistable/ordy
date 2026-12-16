@@ -63,6 +63,25 @@ fn a_file_installs_names_through_a_name_that_it_binds_to_sys_or_to_one_of_the_li
     assert_eq!(answers, [true; 5]);
 }
 
+/// A file installs names through a `sys` that it imports, or a list that it binds, in a function's or a class's body.
+///
+/// Scenario: three files: a function that imports `sys` and assigns an item of `sys.modules`; a class whose body imports `meta_path` from `sys` as `finders` and calls its `append`; and a function that imports `sys`, binds `sys.path_hooks` to `hooks` and calls its `insert`.
+///
+/// Expected behavior:
+/// - each of the three installs names: a name is bound to `sys` or to one of the lists in any scope, and a write through it is read wherever it stands.
+#[test]
+fn a_file_installs_names_through_a_name_that_it_binds_in_a_function_or_a_class() {
+    let sources = [
+        "def install(name, module):\n    import sys\n    sys.modules[name] = module\n",
+        "class Loader:\n    from sys import meta_path as finders\n    finders.append(Finder())\n",
+        "def install():\n    import sys\n    hooks = sys.path_hooks\n    hooks.insert(0, hook)\n",
+    ];
+
+    let answers = installs(&sources);
+
+    assert_eq!(answers, [true; 3]);
+}
+
 /// A file that reads the three lists, writes to another list of `sys`, or writes through a name that is not bound to `sys` installs nothing.
 ///
 /// Scenario: ten files: one that reads an item of `sys.modules` and calls its `get`; one that deletes an item of it and calls its `pop`; one that appends to `sys.path`; one that writes an item of `modules` with no `sys` imported; one that writes an item of `other.modules` where `other` is imported; one that imports `modules` from `os`; one that writes through `getattr(sys, "modules")`; one that calls `sys.modules.copy`; one with no write at all; and one that binds `sys.modules` to a name and only reads it.
