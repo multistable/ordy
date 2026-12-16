@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What the standing `debt` exceptions of a rule hide on the head, which may only shrink: each new breach of the rule judged without their cut that the rule judged with it lacks is new all the same (16.2 of `docs/spec/rules.md`).
 
-use graph::Certainty;
+use graph::{Alignment, Base, Certainty, Graph, Head, Unbound};
 
-use super::whole::{Handle, Of, Standing, Which};
+use super::aside::Aside;
+use super::groups::Walked;
+use super::listed::Listed;
+use super::mutual::{Mutual, mutual};
+use super::tangled::{Tangled, tangled};
+use super::whole::{Handle, Of, Standing, Which, cutting};
+use crate::compare::Across;
 use crate::compare::State;
+use crate::rule::Rule;
 use crate::verdict::Verdict;
 
 /// A rule judged without the cut of its standing `debt` exceptions, and
@@ -129,4 +136,58 @@ impl Of<'_> {
             Self::Listed(listed) => listed.accept_of(handle),
         }
     }
+}
+
+/// Returns what the standing `debt` exceptions of each of `rules` would
+/// hide, where `asides` gives one a cut without them: the rule judged on
+/// `walked`, the head and each graph of the base, with that cut, counted
+/// as `each` counts it with every cut, against what `each` holds. A forbid
+/// is listed with its accepts left out, as every rule here is.
+pub(super) fn hidden<'a>(
+    (head, across, aligned): (&Graph<'a, Head>, &[Across<'_>], &'a [Alignment<'a, 'a>]),
+    (on_head, on_bases): (&mut Walked<'a, Head>, &mut Vec<Walked<'a, Base>>),
+    (rules, asides): (&'a [Rule], &'a [Aside]),
+    each: &[Result<Of<'a>, Unbound>],
+) -> Vec<Option<Hidden<'a>>> {
+    let free = |at: usize| asides.get(at).and_then(|aside| aside.free.as_ref());
+    let loose: Vec<(Rule, Aside)> = rules
+        .iter()
+        .enumerate()
+        .filter(|(at, rule)| free(*at).is_some() && !tangled(rule) && !mutual(rule))
+        .filter_map(|(at, rule)| {
+            let (head, bases) = free(at)?;
+            let aside = Aside {
+                head: head.clone(),
+                bases: bases.clone(),
+                ..Aside::default()
+            };
+            Some((rule.clone(), aside))
+        })
+        .collect();
+    let listed_rules: Vec<Rule> = loose.iter().map(|(rule, _)| rule.clone()).collect();
+    let listed_asides: Vec<&Aside> = loose.iter().map(|(_, aside)| aside).collect();
+    let mut listed = Listed::all(head, across, &listed_rules, &listed_asides).into_iter();
+    let mut hidden = Vec::new();
+    for (at, rule) in rules.iter().enumerate() {
+        let Some((head_cut, base_cuts)) = free(at) else {
+            hidden.push(None);
+            continue;
+        };
+        let on_bases_cut: Vec<_> = base_cuts.iter().map(|cut| cutting(at, cut)).collect();
+        let cuts = (cutting(at, head_cut), on_bases_cut.as_slice());
+        let walked = (&mut *on_head, on_bases.as_mut_slice());
+        let free = if tangled(rule) {
+            Tangled::of(rule, walked, aligned, cuts).map(Of::Tangled)
+        } else if mutual(rule) {
+            Mutual::of(rule, walked, aligned, cuts).map(|mutual| Of::Mutual(Box::new(mutual)))
+        } else {
+            listed.next().unwrap_or(Err(Unbound)).map(Of::Listed)
+        };
+        let full = each.get(at).and_then(|of| of.as_ref().ok());
+        hidden.push(
+            full.zip(free.ok())
+                .map(|(full, free)| Hidden::of(at, full, free)),
+        );
+    }
+    hidden
 }

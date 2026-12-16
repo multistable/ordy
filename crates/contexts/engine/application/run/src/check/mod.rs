@@ -14,6 +14,7 @@ mod finding;
 mod judging;
 mod local;
 mod message;
+mod paired;
 mod unread;
 
 #[cfg(test)]

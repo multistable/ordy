@@ -11,6 +11,7 @@ use graph::{
 use rules::{Accept, Aside, Changes, Forbids, Form, Grain, Imports, Rule, Universe, steps};
 
 use super::answer::{Accepting, Masked, Misdeclared, Unset, Wrong};
+use super::paired::paired;
 
 /// What the exceptions and the accepts of a check set aside, by the place of
 /// each rule among those judged: what each sets aside of it, the pairs that
@@ -33,7 +34,7 @@ pub(crate) struct SetAside {
 /// of a forbid with `direct = true`, those by an import statement up to its
 /// point; of every other rule, what it follows; between files of its
 /// universe (1.10, 1.13 of `docs/spec/rules.md`).
-fn view<'g, R: Role>(graph: &Graph<'g, R>, rule: &Rule) -> graph::View<'g, R> {
+pub(super) fn view<'g, R: Role>(graph: &Graph<'g, R>, rule: &Rule) -> graph::View<'g, R> {
     let naming = matches!(
         rule.form,
         Form::Forbid {
@@ -117,86 +118,6 @@ fn masks<R: Role>(graph: &Graph<'_, R>, rule: &Rule, placed: &Placed) -> Imports
         }
     }
     masked
-}
-
-/// Returns the surest certainty of the edges from `from` to the file
-/// `to` that `view` follows, where it follows one.
-fn surest<R: Role>(
-    view: &graph::View<'_, R>,
-    (from, to): (FileId<R>, FileId<R>),
-) -> Option<Certainty> {
-    let edges = view.edges_from(from).filter(|edge| edge.to == to);
-    edges.map(|edge| edge.certainty).min()
-}
-
-/// Returns the surest certainty of the missing imports by which `from`
-/// writes `name` on `graph`, where it writes one.
-fn surest_written<R: Role>(
-    graph: &Graph<'_, R>,
-    (from, name): (FileId<R>, &str),
-) -> Option<Certainty> {
-    let written = graph.writing_from(from);
-    let written = written.filter(|import| graph.written(*import) == Some(name));
-    written.map(|import| import.certainty).min()
-}
-
-/// Returns the imports of the base, `aligned`'s, that `masked`, imports of
-/// the head, pair with by `aligned` and `packages` (7.11 of
-/// `docs/spec/rules.md`), and those of `masked` that the base holds so, on
-/// the view of `rule`, each at its certainty on the head or a surer one: a
-/// certain import of the head is held where the base holds it certain.
-fn paired(
-    (aligned, packages): (&Alignment<'_, '_>, &Packages),
-    rule: &Rule,
-    masked: &Imports<Head>,
-) -> (Imports<Base>, Imports<Head>) {
-    let base = aligned.base();
-    let head = aligned.head();
-    let (view, on_head) = (view(&base, rule), view(&head, rule));
-    let (mut imports, mut kept) = (Imports::default(), Imports::default());
-    for (from, to) in &masked.edges {
-        let Some(at) = aligned.base_file(*from) else {
-            continue;
-        };
-        let paired: Vec<Node<Base>> = match to {
-            Node::File(file) => aligned
-                .base_file(*file)
-                .map(Node::File)
-                .into_iter()
-                .collect(),
-            Node::External(package) => packages.bases(*package).map(Node::External).collect(),
-        };
-        let wanted = match to {
-            Node::File(file) => surest(&on_head, (*from, *file)),
-            Node::External(_) => Some(Certainty::Certain),
-        };
-        let on_base = paired.iter().any(|paired| match paired {
-            Node::File(file) => {
-                let there = surest(&view, (at, *file));
-                there.is_some() && there <= wanted
-            }
-            Node::External(package) => view
-                .externals_from(at)
-                .any(|external| external.package == *package),
-        });
-        if on_base {
-            kept.edges.insert((*from, *to));
-        }
-        imports
-            .edges
-            .extend(paired.into_iter().map(|paired| (at, paired)));
-    }
-    for (from, name) in &masked.missing {
-        let Some(at) = aligned.base_file(*from) else {
-            continue;
-        };
-        let there = surest_written(&base, (at, name));
-        if there.is_some() && there <= surest_written(&head, (*from, name)) {
-            kept.missing.insert((*from, name.clone()));
-        }
-        imports.missing.insert((at, name.clone()));
-    }
-    (imports, kept)
 }
 
 /// Returns the names of what `selector` names on the head `graph` as a
