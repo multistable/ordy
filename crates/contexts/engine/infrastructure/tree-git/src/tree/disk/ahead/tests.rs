@@ -6,14 +6,17 @@
 //! made, from a look ahead drawn by hand under a top that no system holds.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use gix::ignore::Search;
 use ports::{Stamp, TreeError, TreePath};
 
-use super::{Ahead, At, Glance, Held, Kept, Passed, Reach, Sight};
+use super::{Ahead, At, Glance, Held, Kept, Passed, Reach, Read, Sight, Sighting, read_after};
 use crate::tree::disk::{Disk, Listed, What};
 use crate::tree::fold::Fold;
+use crate::tree::handle::started;
 use crate::tree::rules::Excludes;
 
 /// Returns the folder `pkg` as the look ahead is at it, in a tree whose
@@ -194,7 +197,7 @@ fn drawn_tree(seed: u64) -> Drawn {
         .into_iter()
         .map(|(path, names)| {
             let look = (!path.is_empty()).then_some(Glance::Folder);
-            let read = Some(Box::new(Ok(read(names))));
+            let read = Read::Held(Box::new(Ok(read(names))));
             (path, Kept { read, look })
         })
         .collect();
@@ -233,7 +236,7 @@ fn a_listing_takes_every_read_and_every_look_that_its_look_ahead_made() {
             let reads = ahead
                 .folders
                 .values()
-                .filter(|kept| kept.read.is_some())
+                .filter(|kept| matches!(kept.read, Read::Held(_)))
                 .count();
             let looks = ahead
                 .folders
@@ -267,4 +270,140 @@ fn a_listing_takes_every_read_and_every_look_that_its_look_ahead_made() {
         assert_eq!(held_before, (folders + 1, folders, false), "seed {seed}");
         assert_eq!(held(&disk.ahead), (0, 0, false), "seed {seed}");
     }
+}
+
+/// Returns a disk under [`NOWHERE`] of a repository that folds names as
+/// `fold` says, whose index holds `pkg/a.py`, with a look ahead that read
+/// the top, which lists the folder `pkg` and the link `gone`, and `pkg`,
+/// which lists `a.py`, and saw a folder at `pkg` and a link at `gone`.
+fn beside_a_link(fold: Fold) -> Disk {
+    let listing_of = |names: &[(&str, What)]| Listed {
+        names: listing(names),
+        repository: false,
+        rules: None,
+        stamp: Some(stamp(1_000)),
+        recalled: false,
+    };
+    let top = listing_of(&[("pkg", What::Folder), ("gone", What::Link)]);
+    let pkg = listing_of(&[("a.py", What::File)]);
+    let kept = |read: Option<Listed>, look: Option<Sighting>| Kept {
+        read: read.map_or(Read::Unread, |read| Read::Held(Box::new(Ok(read)))),
+        look: look.map(Glance::of),
+    };
+    let folders = BTreeMap::from([
+        (Vec::new(), kept(Some(top), None)),
+        (
+            b"pkg".to_vec(),
+            kept(Some(pkg), Some(Ok(Some(Sight::Folder)))),
+        ),
+        (b"gone".to_vec(), kept(None, Some(Ok(Some(Sight::Link))))),
+    ]);
+    Disk {
+        top: PathBuf::from(NOWHERE),
+        fold,
+        tracked: BTreeSet::from([b"pkg".to_vec()]),
+        pinned: BTreeSet::new(),
+        files: BTreeSet::from([b"pkg/a.py".to_vec()]),
+        links: BTreeSet::new(),
+        own: None,
+        listed: BTreeMap::new(),
+        passed: BTreeSet::new(),
+        kept: None,
+        ahead: Ahead {
+            folders,
+            file: None,
+        },
+    }
+}
+
+/// The look ahead reads a folder only where its look saw a folder there, or where it did not look, and never through a link.
+///
+/// Scenario: whether the look ahead reads a folder is asked after no look, as at the top or beneath a folder that a memory holds, and after a look that saw a folder, a link, a file, something else, nothing, or was refused.
+///
+/// Expected behavior:
+/// - it reads after no look, and after a look that saw a folder;
+/// - it reads after none of the others, a link among them.
+#[test]
+fn the_look_ahead_reads_a_folder_only_where_its_look_saw_one_and_never_through_a_link() {
+    let refused = TreeError::NoSuchFile {
+        path: TreePath::new("gone").unwrap(),
+    };
+    let after = |look: Option<Sighting>| read_after(look.as_ref());
+
+    assert!(after(None));
+    assert!(after(Some(Ok(Some(Sight::Folder)))));
+    assert!(!after(Some(Ok(Some(Sight::Link)))));
+    assert!(!after(Some(Ok(Some(Sight::File(stamp(1)))))));
+    assert!(!after(Some(Ok(Some(Sight::Other)))));
+    assert!(!after(Some(Ok(None))));
+    assert!(!after(Some(Err(refused))));
+}
+
+/// The look ahead hands the system a file of the index only beneath a folder that it read, by the exact bytes of the file's name there, and nothing beneath a link or under another spelling.
+///
+/// Scenario: in a repository that folds case, a look ahead read the top, which lists the folder `pkg` and the link `gone`, and `pkg`, which lists `a.py`, and saw a link at `gone`; on two threads, it looks at `gone/g.py`, `gone/h.py`, `pkg/a.py`, `PKG/a.py`, `pkg/A.py` and `a.py`, each look counted and answered with nothing there; and again at `pkg/a.py` once the listing has taken the read of `pkg`.
+///
+/// Expected behavior:
+/// - it hands the system `pkg/a.py` alone, beneath the top, and gives a look for it alone;
+/// - it hands it the same once the listing holds the read of `pkg`.
+#[test]
+fn the_look_ahead_hands_the_system_no_path_beneath_a_link_nor_under_another_spelling() {
+    let mut disk = beside_a_link(Fold {
+        case: true,
+        composed: false,
+    });
+    let paths: [&[u8]; 6] = [
+        b"gone/g.py",
+        b"gone/h.py",
+        b"pkg/a.py",
+        b"PKG/a.py",
+        b"pkg/A.py",
+        b"a.py",
+    ];
+    let pool = started(NonZeroUsize::new(2).unwrap()).unwrap();
+    let handed = Mutex::new(Vec::new());
+    let count = |place: &Path, _: &[u8]| -> Sighting {
+        handed.lock().unwrap().push(place.to_path_buf());
+        Ok(None)
+    };
+
+    let looks = disk.look_at_files_by(&pool, &paths, &count);
+    let before = std::mem::take(&mut *handed.lock().unwrap());
+    let read = disk.ahead.take_read(b"pkg").unwrap().unwrap();
+    disk.listed.insert(b"pkg".to_vec(), read);
+    let _ = disk.look_at_files_by(&pool, &[b"pkg/a.py"], &count);
+
+    let nowhere = PathBuf::from(NOWHERE);
+    assert_eq!(before, [nowhere.join("pkg/a.py")]);
+    assert_eq!(looks.iter().filter(|look| look.is_some()).count(), 1);
+    assert!(looks.get(2).is_some_and(Option::is_some));
+    assert_eq!(*handed.lock().unwrap(), [nowhere.join("pkg/a.py")]);
+}
+
+/// A look that the look ahead made under the index's spelling of a path is not taken for another spelling that the disk lists.
+///
+/// Scenario: in a repository that folds case, whose index holds `pkg/a.py`, under a top that no system holds and with a look ahead that read the top and `pkg`, the listing finds the index's path `PKG/A.py`, handed a look that saw a file there with a stamp of its own; and, on the same tree made again, `pkg/a.py`, handed the same look.
+///
+/// Expected behavior:
+/// - `PKG/A.py` is found under the disk's spelling `pkg/a.py`, which the look was not made at: the listing looks there itself, where no system holds anything, and finds nothing;
+/// - `pkg/a.py` is found as a file with the stamp of the look that it was handed.
+#[test]
+fn a_look_made_under_one_spelling_is_not_taken_for_another_that_the_disk_lists() {
+    let case = Fold {
+        case: true,
+        composed: false,
+    };
+    let planted = || Some(Ok(Some(Sight::File(stamp(7)))));
+    let found = |path: &str| {
+        let mut disk = beside_a_link(case);
+        disk.tracked(&TreePath::new(path).unwrap(), planted())
+            .unwrap()
+            .map(|found| (found.path, found.stamp))
+    };
+
+    assert_eq!(found("PKG/A.py"), None);
+    assert_eq!(
+        found("pkg/a.py"),
+        Some((b"pkg/a.py".to_vec(), Some(stamp(7))))
+    );
 }

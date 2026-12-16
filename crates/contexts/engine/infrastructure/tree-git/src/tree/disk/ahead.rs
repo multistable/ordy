@@ -15,11 +15,15 @@
 //! a memory, each on one of the threads, which keeps what it saw as its
 //! own; a level's are merged, by path, once it is done. The next level is
 //! each name that a folder's read or memory says is a folder and whose
-//! path folds to a folder that the index holds paths beneath. Then, as the
-//! listing goes through the index's paths in their order, the files of
-//! each [`AT_ONCE`] of them are looked at on the threads, save a file of a
-//! folder taken from a memory, and each look is handed to the listing with
-//! its path, which takes it where it finds the path by its exact bytes.
+//! path folds to a folder that the index holds paths beneath, and no folder
+//! is read where its look saw a link. Then, as the listing goes through
+//! the index's paths in their order, the files of each [`AT_ONCE`] of them
+//! are looked at on the threads, each only where the look ahead read its
+//! folder in this listing and that read lists its name by exactly its
+//! bytes, and each look is handed to the listing with its path, which
+//! takes it where it finds the path by those bytes. So the system is handed
+//! a part of a path only after the folder above it listed a name of
+//! exactly those bytes, as `disk.rs` says of the listing.
 //!
 //! A look is kept as a [`Sight`], what the listing reads of it, and is
 //! given up once the listing takes it, save the look at a folder, which
@@ -123,12 +127,23 @@ pub(in crate::tree) struct Ahead {
 /// Holds what the look ahead keeps of one folder, small beside what the
 /// tree keeps of it in any case.
 struct Kept {
-    /// Its read, or why it could not be read, which `Disk::listing` takes
-    /// once: none where it was not read, or has been taken.
-    read: Option<Box<Result<Listed, TreeError>>>,
+    /// Its read, where the look ahead read it in this listing.
+    read: Read,
     /// The look at it: none where the look ahead did not look, or the
     /// listing has taken it.
     look: Option<Glance>,
+}
+
+/// Says what the look ahead holds of a folder's read.
+enum Read {
+    /// It did not read the folder in this listing: the tree held a read of
+    /// it, or its look saw no folder there.
+    Unread,
+    /// Its read, or why it could not be read, which `Disk::listing` takes
+    /// once.
+    Held(Box<Result<Listed, TreeError>>),
+    /// Its read, which the listing has taken and holds as its own.
+    Taken,
 }
 
 /// Holds what a look at a folder saw, in a word where it saw a folder, as
@@ -166,11 +181,14 @@ impl Ahead {
     /// ahead made, once: none where it made none.
     pub(super) fn take_read(&mut self, folder: &[u8]) -> Option<Result<Listed, TreeError>> {
         let kept = self.folders.get_mut(folder)?;
-        let read = kept.read.take()?;
-        if kept.look.is_none() {
-            self.folders.remove(folder);
+        match std::mem::replace(&mut kept.read, Read::Taken) {
+            Read::Held(read) => Some(*read),
+            Read::Unread => {
+                kept.read = Read::Unread;
+                None
+            }
+            Read::Taken => None,
         }
-        Some(*read)
     }
 
     /// Returns the look at the folder whose path is `folder` that the look
@@ -182,9 +200,6 @@ impl Ahead {
             Again::Not => kept.look.take()?,
             Again::InTheWalk => kept.look.clone()?,
         };
-        if kept.read.is_none() && kept.look.is_none() {
-            self.folders.remove(folder);
-        }
         Some(glance.sighting())
     }
 }
@@ -276,6 +291,17 @@ impl Reach<'_> {
     }
 }
 
+/// Returns whether the look ahead reads a folder after `look`, its look
+/// at it: where it saw a folder there, or did not look, as at the top and
+/// where a memory says that a folder stands there; never where it saw a
+/// link, through which a read would leave the tree, or anything else.
+fn read_after(look: Option<&Sighting>) -> bool {
+    match look {
+        Some(Ok(Some(Sight::Folder))) | None => true,
+        Some(Ok(Some(Sight::File(_) | Sight::Link | Sight::Other) | None) | Err(_)) => false,
+    }
+}
+
 /// Returns what a look at `place`, whose path is `path`, saw.
 ///
 /// # Errors
@@ -305,28 +331,51 @@ impl Disk {
     }
 
     /// Returns the look at what stands at each of `paths`, paths of the
-    /// index, by their exact bytes, in their order, each made on one of the
-    /// threads of `pool`: none for one in a folder taken from a memory, at
-    /// which the listing does not look, or that the system cannot be
-    /// handed.
+    /// index, in their order, each made on one of the threads of `pool`
+    /// where [`Disk::handed`] admits it, and none otherwise.
     pub(in crate::tree) fn look_at_files(
         &self,
         pool: &ThreadPool,
         paths: &[&[u8]],
     ) -> Vec<Option<Sighting>> {
+        self.look_at_files_by(pool, paths, &seen)
+    }
+
+    /// Returns the look at each of `paths` as [`Disk::look_at_files`]
+    /// does, each made by `look`, which is handed the place and the path.
+    fn look_at_files_by(
+        &self,
+        pool: &ThreadPool,
+        paths: &[&[u8]],
+        look: &(dyn Fn(&Path, &[u8]) -> Sighting + Sync),
+    ) -> Vec<Option<Sighting>> {
         pool.install(|| {
             paths
                 .par_iter()
-                .map(|path| {
-                    let (folder, name) = split(path);
-                    if self.recalled(folder, name).is_some() {
-                        return None;
-                    }
-                    let place = self.top.join(gix::path::from_byte_slice(path).ok()?);
-                    Some(seen(&place, path))
-                })
+                .map(|path| Some(look(&self.handed(path)?, path)))
                 .collect()
         })
+    }
+
+    /// Returns where the file at `path`, a path of the index, stands, as
+    /// the look ahead hands it to the system: where the look ahead read
+    /// the folder above it in this listing, which it reached by names of
+    /// exactly their bytes, each a folder by its look or by a memory, and
+    /// that read lists the file's name by exactly its bytes; none
+    /// otherwise, as where a link or another spelling stands on the way, so
+    /// that nothing is handed to the system that the listing would not
+    /// hand it.
+    fn handed(&self, path: &[u8]) -> Option<PathBuf> {
+        let (folder, name) = split(path);
+        let names = match &self.ahead.folders.get(folder)?.read {
+            Read::Held(read) => &read.as_ref().as_ref().ok()?.names,
+            Read::Taken => &self.listed.get(folder)?.names,
+            Read::Unread => return None,
+        };
+        if !names.contains_key(name) {
+            return None;
+        }
+        Some(self.top.join(gix::path::from_byte_slice(path).ok()?))
     }
 
     /// Returns what stands at `place`, whose path is `path`, the last part
@@ -402,7 +451,7 @@ impl Disk {
             }
             if look.is_some() || read.is_some() {
                 let kept = Kept {
-                    read: read.map(Box::new),
+                    read: read.map_or(Read::Unread, |read| Read::Held(Box::new(read))),
                     look: look.map(Glance::of),
                 };
                 ahead.folders.insert(folder.path, kept);
@@ -419,11 +468,7 @@ impl Disk {
             Passed::Looked => Some(seen(&folder.place, &folder.path)),
             Passed::Unlooked => None,
         };
-        let stands = match &look {
-            Some(Ok(Some(Sight::Folder))) | None => true,
-            Some(Ok(Some(Sight::File(_) | Sight::Link | Sight::Other) | None) | Err(_)) => false,
-        };
-        let read = (stands && !self.listed.contains_key(&folder.path))
+        let read = (read_after(look.as_ref()) && !self.listed.contains_key(&folder.path))
             .then(|| listed(&self.top, self.own.as_deref(), &folder.path, &folder.place));
         (look, read)
     }
