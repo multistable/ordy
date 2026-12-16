@@ -80,7 +80,7 @@ pub(super) fn rules<R: Role>(
 /// to the forbidden modules `present`, each by its name and its selector's
 /// text, as `form` reads them: of direct imports alone where no pair
 /// overlaps, one from them all to them all; else one for each forbidden
-/// module that a source does not overlap, from every source, avoiding the
+/// module, from every source, avoiding the
 /// forbidden module's files, so that a route that goes on through them is
 /// no breach, as a layer's forbid avoids the layers above it (5.1), and
 /// whose pairs that overlap are none of its own. A pair's breaches are
@@ -145,12 +145,6 @@ fn paired(
     let sources = among(&from.iter().collect::<Vec<_>>());
     let mut rules = Vec::new();
     for target in present {
-        if from
-            .iter()
-            .all(|source| overlap(&source.0, &target.0, scope))
-        {
-            continue;
-        }
         let to = selector(&target.1)?;
         let rule = forbid_of(
             session,
