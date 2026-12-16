@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A codebase's statements, strings, declarations and calls read in pieces, each a run of files in the codebase's order with lookups of its own, on what runs the pieces: a [`Spread`], which a caller gives, since nothing here starts a thread; and what each piece gives, given to the one builder in the order of the pieces.
+//! A codebase's statements, strings, declarations and calls read in pieces, each a run of files in the codebase's order, on what runs the pieces: a [`Spread`], which a caller gives, since nothing here starts a thread. Each piece reads through the lookups that read the names, kept and shared, and gives its content numbered as the one builder numbers its paths; what each gives is given to the builder in the order of the pieces.
 
 use std::ops::Range;
 
 use super::super::codebase::Codebase;
-use super::super::lookup::Lookup;
-use super::super::order::Orders;
+use super::super::fold::Pending;
 use super::super::pytest::Basedirs;
 use super::super::strings;
 use super::super::walk::Lookups;
 use super::{Files, Linking, missing};
-use crate::build::Builder;
+use crate::build::{AskedBy, Builder, Piece};
 use crate::spread::Spread;
 
 /// How many pieces a spread of each width reads the files in: four for
@@ -42,52 +41,68 @@ fn pieces(files: usize, width: usize) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// What a piece of the codebase gives: the builder that it gave its
-/// content to, the missing imports that wait for every file, the edges at
-/// import, each its file and its target, and the names that its files'
-/// lookups asked.
-type Piece = (
-    Builder,
-    Vec<super::super::fold::Pending>,
+/// What a piece of the codebase gives: what its files give, each path
+/// numbered as the builder numbers it, the missing imports that wait for
+/// every file, the edges at import, each its file and its target, and the
+/// names that its files' lookups asked.
+type Given = (
+    Piece,
+    Vec<Pending>,
     Vec<(usize, usize)>,
-    Vec<(usize, String, crate::build::AskedBy)>,
+    Vec<(usize, String, AskedBy)>,
 );
 
 /// What every piece of a codebase linked apart reads and none changes:
-/// the codebase, the lookup of its names, what is known of the order of
-/// its roots once its names are read, what linking reads of each file once,
-/// and the basedirs.
-struct Shared<'index, 'given> {
+/// the codebase, the lookups that read its names, kept, what linking reads
+/// of each file once, and the basedirs.
+struct Shared<'s, 'index, 'given> {
     /// The codebase.
     codebase: &'index Codebase<'given>,
-    /// The lookup of its names.
-    index: &'index Lookup<'given>,
-    /// What is known of the order of its roots.
-    orders: Orders,
+    /// The lookups that read its names, kept.
+    lookups: &'s Lookups<'index, 'given>,
     /// What linking reads of each file once.
     files: &'index Files<'given>,
     /// The basedirs that each file's statements are read through.
     basedirs: &'index Basedirs<'given>,
 }
 
-impl<'index, 'given> Shared<'index, 'given> {
-    /// Returns what the pieces of `linking`'s codebase share, `files`
-    /// among it.
-    fn of(linking: &Linking<'index, 'given>, files: &'index Files<'given>) -> Self {
-        Self {
-            codebase: linking.codebase,
-            index: linking.lookups.index(),
-            orders: linking.lookups.orders.clone(),
-            files,
-            basedirs: linking.basedirs,
-        }
+impl<'index, 'given> Shared<'_, 'index, 'given> {
+    /// Returns the codebase read apart, by lookups that read through those
+    /// kept, nothing read since.
+    fn apart(&self) -> Linking<'index, 'given> {
+        Linking::of(
+            self.codebase,
+            self.lookups.over(),
+            self.basedirs,
+            self.files,
+        )
     }
 
-    /// Returns the codebase read apart, by lookups of its own, nothing
-    /// asked of them yet.
-    fn apart(&self) -> Linking<'index, 'given> {
-        let lookups = Lookups::new(self.index, self.orders.clone());
-        Linking::of(self.codebase, lookups, self.basedirs, self.files)
+    /// Returns what the imports of the files at `run` give, each path
+    /// numbered as `builder` numbers it.
+    fn imports(&self, run: Range<usize>, builder: &Builder) -> Given {
+        let mut own = self.apart();
+        let mut giving = builder.piece();
+        let (mut pending, mut at_import) = (Vec::new(), Vec::new());
+        for file in run {
+            own.imports(&mut giving, file, (&mut pending, &mut at_import));
+        }
+        (giving.given(), pending, at_import, own.asks)
+    }
+
+    /// Returns what the strings, declarations and calls of the files at
+    /// `run` give, each path numbered as `builder` numbers it, and the
+    /// names that their lookups asked.
+    fn strings(
+        &self,
+        run: Range<usize>,
+        builder: &Builder,
+    ) -> (Piece, Vec<(usize, String, AskedBy)>) {
+        let mut own = self.apart();
+        let mut giving = builder.piece();
+        let linked = |file: usize| run.contains(&file);
+        strings::give(&mut own, &mut giving, (&linked, &|_, _| true));
+        (giving.given(), own.asks)
     }
 }
 
@@ -95,7 +110,9 @@ impl<'index, 'given> Shared<'index, 'given> {
 /// gives, as [`Linking::edges`] does, the files read in pieces on
 /// `spread`, each missing import ignored where `ignored` ignores a path at
 /// which its file would stand; where the spread runs one piece at once,
-/// every file is read in turn by `linking` itself.
+/// every file is read in turn by `linking` itself. The pieces read
+/// through what `linking`'s lookups read of the names, kept, and each
+/// gives its content numbered as `builder` numbers its paths.
 pub(super) fn edges<'index, 'given>(
     (linking, files): (&mut Linking<'index, 'given>, &'index Files<'given>),
     builder: &mut Builder,
@@ -107,20 +124,21 @@ pub(super) fn edges<'index, 'given>(
         linking.edges(builder, ignored);
         return;
     }
-    let shared = Shared::of(linking, files);
-    let one = |run: Range<usize>| -> Piece {
-        let mut own = shared.apart();
-        let mut given = Builder::default();
-        let (mut pending, mut at_import) = (Vec::new(), Vec::new());
-        for file in run {
-            own.imports(&mut given, file, (&mut pending, &mut at_import));
-        }
-        (given, pending, at_import, own.asks)
-    };
+    linking.lookups.keep();
     let (mut pending, mut at_import) = (Vec::new(), Vec::new());
     for wave in runs.chunks(spread.width().max(1)) {
-        for (given, waiting, loading, asks) in spread.each(wave, &|run| one(run.clone())) {
-            builder.absorb(given);
+        let given = {
+            let shared = Shared {
+                codebase: linking.codebase,
+                lookups: &linking.lookups,
+                files,
+                basedirs: linking.basedirs,
+            };
+            let numbering: &Builder = builder;
+            spread.each(wave, &|run| shared.imports(run.clone(), numbering))
+        };
+        for (piece, waiting, loading, asks) in given {
+            builder.absorb(piece);
             pending.extend(waiting);
             at_import.extend(loading);
             linking.asks.extend(asks);
@@ -143,8 +161,9 @@ pub(super) fn edges<'index, 'given>(
 
 /// Gives `builder` the edges of each file's strings and declarations, and
 /// what they write that gives no edge, as [`strings::give`] gives them for
-/// every file, the files read in pieces on `spread`; where the spread runs
-/// one piece at once, every file is read in turn by `linking` itself.
+/// every file, the files read in pieces on `spread`, as [`edges`] reads
+/// them; where the spread runs one piece at once, every file is read in
+/// turn by `linking` itself.
 pub(super) fn strings<'index, 'given>(
     (linking, files): (&mut Linking<'index, 'given>, &'index Files<'given>),
     builder: &mut Builder,
@@ -155,20 +174,20 @@ pub(super) fn strings<'index, 'given>(
         strings::give(linking, builder, (&|_| true, &|_, _| true));
         return;
     }
-    let shared = Shared::of(linking, files);
-    let one = |run: Range<usize>| {
-        let mut own = shared.apart();
-        let mut given = Builder::default();
-        strings::give(
-            &mut own,
-            &mut given,
-            (&|file| run.contains(&file), &|_, _| true),
-        );
-        (given, own.asks)
-    };
+    linking.lookups.keep();
     for wave in runs.chunks(spread.width().max(1)) {
-        for (given, asks) in spread.each(wave, &|run| one(run.clone())) {
-            builder.absorb(given);
+        let given = {
+            let shared = Shared {
+                codebase: linking.codebase,
+                lookups: &linking.lookups,
+                files,
+                basedirs: linking.basedirs,
+            };
+            let numbering: &Builder = builder;
+            spread.each(wave, &|run| shared.strings(run.clone(), numbering))
+        };
+        for (piece, asks) in given {
+            builder.absorb(piece);
             linking.asks.extend(asks);
         }
     }

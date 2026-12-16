@@ -63,12 +63,10 @@ pub(super) type Group = usize;
 /// The group of every allowed order: its one member assumes nothing.
 pub(super) const NOTHING: Group = 0;
 
-/// What is known of the order of a codebase's roots (2.36), and what the
-/// lookups of the codebase assume of it.
-#[derive(Clone)]
-pub(super) struct Orders {
-    /// Who gives each root.
-    givers: Givers,
+/// What the lookups of a codebase assumed of the order of its roots, each
+/// thing numbered as they came to it.
+#[derive(Clone, Default)]
+struct Assumptions {
     /// The last choice of each thing assumed; none for the first, which
     /// assumes nothing.
     assumed: Vec<Option<Choice>>,
@@ -89,23 +87,104 @@ pub(super) struct Orders {
     grouped: BTreeMap<Arc<[Assumed]>, Group>,
 }
 
+impl Assumptions {
+    /// Adds what `more`, assumed after these and numbered on from them,
+    /// holds.
+    fn extend(&mut self, more: Self) {
+        self.assumed.extend(more.assumed);
+        self.holders.extend(more.holders);
+        self.listed.extend(more.listed);
+        self.chosen.extend(more.chosen);
+        self.numbered.extend(more.numbered);
+        self.groups.extend(more.groups);
+        self.grouped.extend(more.grouped);
+    }
+}
+
+/// Returns the item at `at` of a list kept in two, `below` and then
+/// `own`, numbered on from it.
+fn layered<'a, T>(below: Option<&'a [T]>, own: &'a [T], at: usize) -> Option<&'a T> {
+    let below = below.unwrap_or_default();
+    if let Some(own_at) = at.checked_sub(below.len()) {
+        return own.get(own_at);
+    }
+    below.get(at)
+}
+
+/// What is known of the order of a codebase's roots (2.36), and what the
+/// lookups of the codebase assume of it: what was kept, shared and only
+/// read, and what these lookups assumed since, numbered on from it.
+#[derive(Clone)]
+pub(super) struct Orders {
+    /// Who gives each root.
+    givers: Arc<Givers>,
+    /// What was assumed before these were kept, shared with every other
+    /// lookups of the codebase that read through it.
+    below: Option<Arc<Assumptions>>,
+    /// What was assumed since.
+    own: Assumptions,
+}
+
 impl Orders {
     /// Returns what is known of the order where `givers` give the roots,
     /// with nothing assumed yet but the empty set, the one member of
     /// [`NOTHING`].
     pub(super) fn of(givers: Givers) -> Self {
         let mut orders = Self {
-            givers,
-            assumed: vec![None],
-            holders: Vec::new(),
-            listed: BTreeMap::new(),
-            chosen: BTreeMap::new(),
-            numbered: BTreeMap::new(),
-            groups: Vec::new(),
-            grouped: BTreeMap::new(),
+            givers: Arc::new(givers),
+            below: None,
+            own: Assumptions {
+                assumed: vec![None],
+                ..Assumptions::default()
+            },
         };
         orders.group(vec![0]);
         orders
+    }
+
+    /// Keeps what has been assumed so far below, so that [`Orders::over`]
+    /// shares it.
+    pub(super) fn keep(&mut self) {
+        let own = std::mem::take(&mut self.own);
+        let mut below = match self.below.take() {
+            Some(below) => Arc::try_unwrap(below).unwrap_or_else(|shared| (*shared).clone()),
+            None => Assumptions::default(),
+        };
+        below.extend(own);
+        self.below = Some(Arc::new(below));
+    }
+
+    /// Returns what is known of the order, read through what these kept,
+    /// and nothing assumed since.
+    pub(super) fn over(&self) -> Self {
+        Self {
+            givers: Arc::clone(&self.givers),
+            below: self.below.clone(),
+            own: Assumptions::default(),
+        }
+    }
+
+    /// Returns what was kept below.
+    fn below(&self) -> Option<&Assumptions> {
+        self.below.as_deref()
+    }
+
+    /// Returns the last choice of the thing assumed `assumed`.
+    fn choice(&self, assumed: Assumed) -> Option<Choice> {
+        let below = self.below().map(|below| below.assumed.as_slice());
+        layered(below, &self.own.assumed, assumed)
+            .copied()
+            .flatten()
+    }
+
+    /// Returns how many things have been assumed.
+    fn assumed_count(&self) -> usize {
+        self.below().map_or(0, |below| below.assumed.len()) + self.own.assumed.len()
+    }
+
+    /// Returns how many lists of holders are known.
+    fn holders_count(&self) -> usize {
+        self.below().map_or(0, |below| below.holders.len()) + self.own.holders.len()
     }
 
     /// Returns each project that gives the root at the place `root`, with
@@ -139,15 +218,19 @@ impl Orders {
 
     /// Returns each choice that `assumed` holds, the last first.
     fn choices(&self, assumed: Assumed) -> impl Iterator<Item = Choice> {
-        let last = self.assumed.get(assumed).copied().flatten();
-        std::iter::successors(last, |choice| {
-            self.assumed.get(choice.before).copied().flatten()
-        })
+        let last = self.choice(assumed);
+        std::iter::successors(last, |choice| self.choice(choice.before))
+    }
+
+    /// Returns the list numbered `holders`.
+    fn holders(&self, holders: usize) -> Option<&Arc<[u32]>> {
+        let below = self.below().map(|below| below.holders.as_slice());
+        layered(below, &self.own.holders, holders)
     }
 
     /// Returns the roots of the list numbered `holders`.
     fn held(&self, holders: usize) -> &[u32] {
-        self.holders.get(holders).map_or(&[], |held| held)
+        self.holders(holders).map_or(&[], |held| held)
     }
 
     /// Returns the pairs that `assumed` holds, in their order, each once.
@@ -168,18 +251,20 @@ impl Orders {
         members.sort_unstable();
         members.dedup();
         let members: Arc<[Assumed]> = members.into();
-        if let Some(known) = self.grouped.get(&members) {
+        let below = self.below().and_then(|below| below.grouped.get(&members));
+        if let Some(known) = below.or_else(|| self.own.grouped.get(&members)) {
             return *known;
         }
-        let number = self.groups.len();
-        self.groups.push(Arc::clone(&members));
-        self.grouped.insert(members, number);
+        let number = self.below().map_or(0, |below| below.groups.len()) + self.own.groups.len();
+        self.own.groups.push(Arc::clone(&members));
+        self.own.grouped.insert(members, number);
         number
     }
 
     /// Returns the members of `group`, in their order.
     pub(super) fn members(&self, group: Group) -> Arc<[Assumed]> {
-        let members = self.groups.get(group);
+        let below = self.below().map(|below| below.groups.as_slice());
+        let members = layered(below, &self.own.groups, group);
         members.map_or_else(|| Arc::from([]), Arc::clone)
     }
 
@@ -215,12 +300,13 @@ impl Orders {
         root: u32,
         holders: &[u32],
     ) -> Option<Group> {
-        let fresh = self.holders.len();
-        let known = self.listed.get(holders).copied();
+        let fresh = self.holders_count();
+        let below = self.below().and_then(|below| below.listed.get(holders));
+        let known = below.or_else(|| self.own.listed.get(holders)).copied();
         let list = known.unwrap_or_else(|| {
             let held: Arc<[u32]> = holders.into();
-            self.holders.push(Arc::clone(&held));
-            self.listed.insert(held, fresh);
+            self.own.holders.push(Arc::clone(&held));
+            self.own.listed.insert(held, fresh);
             fresh
         });
         let mut chosen = Vec::new();
@@ -228,10 +314,11 @@ impl Orders {
             #[cfg(test)]
             counted::count();
             let asked = (first, *assumed, root, list);
-            let known = self.chosen.get(&asked).copied();
+            let below = self.below().and_then(|below| below.chosen.get(&asked));
+            let known = below.or_else(|| self.own.chosen.get(&asked)).copied();
             let with = known.unwrap_or_else(|| {
                 let with = self.with(first, *assumed, root, list);
-                self.chosen.insert(asked, with);
+                self.own.chosen.insert(asked, with);
                 with
             });
             chosen.extend(with);
@@ -250,7 +337,7 @@ impl Orders {
         root: u32,
         list: usize,
     ) -> Option<Assumed> {
-        let holders = self.holders.get(list).map(Arc::clone)?;
+        let holders = self.holders(list).map(Arc::clone)?;
         let holds = |held: &[u32], root: u32| held.binary_search(&root).is_ok();
         let mut lacking: Vec<u32> = holders
             .iter()
@@ -273,16 +360,19 @@ impl Orders {
         if !admits(&self.givers, first, &all) {
             return None;
         }
-        let fresh = self.assumed.len();
-        let number = *self.numbered.entry((assumed, root, list)).or_insert(fresh);
-        if number == fresh {
-            self.assumed.push(Some(Choice {
-                before: assumed,
-                root,
-                holders: list,
-            }));
+        let asked = (assumed, root, list);
+        let below = self.below().and_then(|below| below.numbered.get(&asked));
+        if let Some(number) = below.or_else(|| self.own.numbered.get(&asked)) {
+            return Some(*number);
         }
-        Some(number)
+        let fresh = self.assumed_count();
+        self.own.numbered.insert(asked, fresh);
+        self.own.assumed.push(Some(Choice {
+            before: assumed,
+            root,
+            holders: list,
+        }));
+        Some(fresh)
     }
 }
 
