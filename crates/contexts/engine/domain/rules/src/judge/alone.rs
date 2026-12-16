@@ -220,3 +220,6 @@ fn reached<R: Role>(view: &View<'_, R>, to: &Set<R>, end: Node<R>) -> Option<For
         Node::File(_) | Node::External(_) => None,
     }
 }
+
+#[cfg(test)]
+mod tests;
