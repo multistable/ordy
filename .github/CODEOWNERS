@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # The code owners: the one user who owns each held path, the same on every
 # line, as `GOVERNANCE.md` says. No rule asks the code owners' review, and a
-# change to a held path waits for two whole reads by agents, not for this
-# user. `cargo xtask land` reads this file at `main`'s tip in one form alone,
-# the same one user on every line and no team or address: that user's
-# request for changes stops any change, and a pull request lands only when
-# that user or the project's bot opened it.
+# change to a held path waits for one whole read by an agent and a read of
+# each round after it, not for this user. `cargo xtask land` reads this file
+# at `main`'s tip in one form alone, the same one user on every line and no
+# team or address: that user's request for changes stops any change, and a
+# pull request lands only when that user or the project's bot opened it.
 #
 # The lines are `held::paths` of `tools/xtask/src/land/held.rs`, one for each
 # and in its order, and a test of the tool holds the two equal both ways: a

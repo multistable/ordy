@@ -61,7 +61,7 @@ Owns:
 - **trailer**: a `Key: value` line in the last paragraph of a commit's message, as git reads it.
 - **oracle**: what a test asserts with, as `src/stages/source/oracle.rs` lists: an assertion, an expected panic, or a call whose name opens with `assert`.
 - **skip**: an attribute that keeps a test from running or from being compiled, known by its text.
-- **held path**: a file, a folder or a pattern whose change lands only on two whole reads, `first` and `second`.
+- **held path**: a file, a folder or a pattern whose change lands only on a whole read, `first` or `second`, and a last record line of its head.
 
 Reads from [`../../upstream/AGENTS.md`](../../upstream/AGENTS.md): copy and ledger; from [`../../docs/AGENTS.md`](../../docs/AGENTS.md): surface, waiting file and release entry.
 
