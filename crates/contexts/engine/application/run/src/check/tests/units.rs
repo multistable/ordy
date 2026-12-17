@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The units that a configuration declares, judged by a check: their structural rules on the head and on the base, whose units are carried there by the pairing of their files, and a declared rule whose members are units that nest (section 13 of `docs/spec/rules.md`, 4.2 of `docs/spec/graph.md`); and, in `templated.rs`, the rules that templates give, and two rules of one id of units of other names (section 14 there).
 
-use declarations::{Entry, Table, Value};
+use declarations::{Emptied, Entry, Of, Table, Value};
+use ports::MemoryProjects;
 
-use super::declared::{asked, declaring, rule, set, text};
-use super::judged;
-use declarations::{Emptied, Of};
+use super::declared::{OWN, asked, declaring, rule, set, text};
+use super::{engine, history, judged};
 
 use crate::check::{Verdict, Wrong};
 
@@ -247,6 +247,44 @@ fn a_base_file_is_carried_by_its_pair_and_placed_by_its_path_where_it_has_none()
         ]
     );
     assert_eq!(paid(&moved), []);
+}
+
+/// The head's declarations make the base's units, whatever the base's own configuration declares, so a change of the configuration alone makes no breach of a unit new.
+///
+/// Scenario: `shop/sales/order.py` imports `shop.billing.ledger` on the base and on the head, whose files are the same but for `ordy.toml`: the base's declares nothing, and the head's that `shop/*` stands on the levels `billing` over `sales`, open.
+///
+/// Expected behavior:
+/// - `sales/levels` is broken by two breaches, the module and its package's `__init__.py`, both owed and none new.
+#[test]
+fn a_base_stands_in_the_units_of_the_head_whatever_its_own_configuration_declares() {
+    let files: [(&str, &str); 5] = [
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("shop/sales/order.py", "import shop.billing.ledger\n"),
+        ("shop/billing/__init__.py", ""),
+        ("shop/billing/ledger.py", "x = 1\n"),
+    ];
+    let before = "# no rule yet\n";
+    let base = [files.as_slice(), &[("ordy.toml", before)]].concat();
+    let head = [files.as_slice(), &[("ordy.toml", OWN)]].concat();
+    let units = rule(
+        "units",
+        1,
+        vec![
+            text("match", 2, "shop/*"),
+            texts("levels", 3, &["billing", "sales"]),
+            set("open", 4),
+        ],
+    );
+    let projects = MemoryProjects::new()
+        .with_document(before.as_bytes(), &[], Ok(Some(declaring(Vec::new()))))
+        .with_document(OWN.as_bytes(), &[], Ok(Some(declaring(vec![units]))));
+
+    let judged = judged(&engine(&head, history(&base, &head), projects)).unwrap();
+
+    let levels = judged.rules.iter().find(|rule| rule.id == "sales/levels");
+    let counts = levels.map(|rule| (rule.verdict, rule.new.certain, rule.owed.certain));
+    assert_eq!(counts, Some((Some(Verdict::Broken), 0, 2)));
 }
 
 /// A finding that a unit is not exhaustive carries its declaration's own `why.exhaustive` and `fix.exhaustive`.
