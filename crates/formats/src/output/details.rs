@@ -128,7 +128,7 @@ const OF_A_KEY: &[(&str, &str)] = &[
 const OF_AN_OUTPUT: &[(&str, &str)] = &[
     (
         "folder",
-        "The folder that `--out` names, as it was given, cut as a caller's text is.",
+        "The folder that `--out` names, or the folder that `rules migrate` writes in, as it was given, cut as a caller's text is.",
     ),
     ("why", "What the system said, cut as a caller's text is."),
 ];
@@ -146,6 +146,23 @@ const OF_A_CHANGE: &[(&str, &str)] = &[
         "Whether `files` names fewer files than `count` counts, by the ten or by the line's bound: `true` or `false`.",
     ),
 ];
+
+/// The keys of the details of `already_declared`.
+const OF_A_DECLARATION: &[(&str, &str)] = &[
+    (
+        "file",
+        "The file that declares something, by its path from the repository's top.",
+    ),
+    (
+        "line",
+        "The line of its first key that declares something, in digits, from 1.",
+    ),
+    ("key", "That key, as the file writes it."),
+];
+
+/// The keys of the details of `output_exists`.
+const OF_A_FILE_THERE: &[(&str, &str)] =
+    &[("file", "The file, by its path from the repository's top.")];
 
 impl Reason {
     /// Returns the keys of the details of a refusal for this reason whose values are each a text that the caller, the tree or the system gave, which a line cuts and gives way (8.3 and 8.7 of `docs/spec/output.md`): every key but those whose value is the program's own words, a number, or a list (8.8).
@@ -174,8 +191,8 @@ impl Reason {
             Self::NoDefaultBase => &["folder", "remote"],
             Self::NoContractFile => &["folder", "file"],
             Self::InvalidContractFile => &["file", "why"],
-            Self::InvalidConfiguration => &["file"],
-            Self::UnknownKey => &["file", "key"],
+            Self::InvalidConfiguration | Self::OutputExists => &["file"],
+            Self::UnknownKey | Self::AlreadyDeclared => &["file", "key"],
             Self::OutsideSuite => &["selector", "suite"],
             Self::InvalidWord
             | Self::InvalidOptionUse
@@ -233,6 +250,8 @@ impl Reason {
                     "The canonical form of the policy's `suite`, which chooses the tests that the command chooses among.",
                 ),
             ],
+            Self::AlreadyDeclared => OF_A_DECLARATION,
+            Self::OutputExists => OF_A_FILE_THERE,
             Self::UnknownCommand
             | Self::UnknownOption
             | Self::UnknownName

@@ -93,8 +93,10 @@ pub enum Cause {
     /// to be warned of, or not told.
     MatchesNoImport,
     /// A rule whose set, or whose units, a pattern of the contract names,
-    /// written as what the pattern names on the head, since no glob of the
-    /// native reading names alike: it does not grow as compat's does.
+    /// or the exception of an ignored import that one names, written as what
+    /// the pattern names on the head, since no glob of the native reading
+    /// names alike, or since each module has a rule of its own: it does not
+    /// grow as compat's does.
     Expanded,
     /// An optional layer, or an item of `exhaustive_ignores`, that the head
     /// does not hold.

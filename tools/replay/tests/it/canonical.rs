@@ -98,7 +98,7 @@ fn the_folder_of_the_cases_holds_the_fourteen_canonical_cases() {
 /// Scenario: each case that `CASES` names is read from `docs/spec/cases/` and checked whole on the reference model, its second layer's sections held to the pages of `docs/spec/`, read from the tree.
 ///
 /// Expected behavior:
-/// - the pages read are the ten of `docs/spec/`, and `graph.md` gives its section 2 and its statement 2.6;
+/// - the pages read are the twelve of `docs/spec/`, and `graph.md` gives its section 2 and its statement 2.6;
 /// - no case gives a failure;
 /// - the cases compare 41 judgments and 12 sets in all.
 #[test]
@@ -127,6 +127,7 @@ fn every_canonical_case_holds_on_the_reference_model() {
             "documents.md",
             "graph.md",
             "impact.md",
+            "migrate.md",
             "output.md",
             "profile.md",
             "questions.md",
@@ -146,7 +147,7 @@ fn every_canonical_case_holds_on_the_reference_model() {
 ///
 /// Expected behavior:
 /// - no line fails, under either shell, and each hands exactly the words its case states;
-/// - the cases give 34 lines in all.
+/// - the cases give 35 lines in all.
 #[test]
 fn every_command_line_of_a_case_hands_its_words_under_bash_and_under_zsh() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/cases");
@@ -173,7 +174,7 @@ fn every_command_line_of_a_case_hands_its_words_under_bash_and_under_zsh() {
     }
 
     assert_eq!(failures, Vec::<String>::new(), "{}", failures.join("\n"));
-    assert_eq!(run, 34);
+    assert_eq!(run, 35);
 }
 
 /// The canonical cases catch an implementation that follows the edges that load later at import, and one that lets a route be as strong as its strongest hop.

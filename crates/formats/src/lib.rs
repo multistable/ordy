@@ -59,6 +59,7 @@ mod compatible;
 mod decision;
 mod depth;
 mod impact;
+mod migration;
 mod output;
 mod profile;
 mod question;
@@ -78,6 +79,10 @@ pub use depth::DEPTH;
 pub use impact::{
     Ground, GroundBy, IMPACT_SCHEMA, IMPACT_VERSION, Impact, Link, Pull, Reachable, ReachableBy,
     RecordingRead, Suite, impact_schema,
+};
+pub use migration::{
+    Became, IgnoredImports, MIGRATION_SCHEMA, MIGRATION_VERSION, MigratedContract, Migration,
+    NotWritten, NotWrittenCause, WrittenFile, migration_schema,
 };
 pub use output::{
     Code, DESCRIPTION_SCHEMA, Description, ECHO, Effect, ExitClass, FORMAT_VERSION, Generated,

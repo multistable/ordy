@@ -75,6 +75,6 @@ pub use question::{
     Witness,
 };
 pub use spell::{
-    Answered, Native, Reaching, Refused, Written, check, dependents, impact, native, profile,
-    reach, why,
+    Answered, Migrating, Native, Reaching, Refused, Written, check, dependents, impact, migrate,
+    native, profile, reach, why,
 };
