@@ -3,7 +3,7 @@
 //!
 //! `listed.rs` lists a tree read through its links, before any file is read,
 //! and holds what a codebase says beside its files' facts;
-//! `read.rs` reads what it lists, with a parser, into the codebase as read,
+//! `read.rs` reads what it lists, with a parser, into the codebase as read, every file or those that `reads.rs` says,
 //! each file read ahead by `facts.rs` on the engine's readers, `readers.rs`, as many as `threads.rs` holds,
 //! `link.rs` the codebase's roots and the codebase linked under them, each
 //! file of the kind that the graph reads from its path, into the content of
@@ -20,6 +20,7 @@ mod overlaid;
 mod profiled;
 mod read;
 mod readers;
+mod reads;
 mod threads;
 
 #[cfg(test)]
@@ -27,7 +28,9 @@ mod tests;
 
 #[cfg(test)]
 pub(crate) use kept::Context;
-pub(crate) use kept::{Alike, Here, Layer, Missed, Taken, alike, context, keep, taken};
+#[cfg(test)]
+pub(crate) use kept::context;
+pub(crate) use kept::{Alike, Here, Layer, Missed, Taken, alike, context_reading, keep, taken};
 pub(crate) use link::{IgnoredAt, Linked, linked, roots_found};
 pub(crate) use listed::{Listed, Said, listed, standing};
 #[cfg(test)]
@@ -40,4 +43,5 @@ pub(crate) use read::Stated;
 pub(crate) use read::read;
 pub(crate) use read::{AsRead, NotRead, read_listed};
 pub(crate) use readers::{Pool, Readers};
+pub(crate) use reads::Reads;
 pub use threads::Threads;

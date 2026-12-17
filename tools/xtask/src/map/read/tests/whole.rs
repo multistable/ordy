@@ -239,8 +239,8 @@ const SECTION_FAULTS: [(&str, &str, (&str, &str)); 17] = [
         ),
     ),
     (
-        "may_depend_on = [\"formats\", \"tools.model\"]",
-        "may_depend_on = [\"formats.output\", \"tools.model\"]",
+        "may_depend_on = [\"formats\", \"tools.ordy-model\"]",
+        "may_depend_on = [\"formats.output\", \"tools.ordy-model\"]",
         (
             "[tool.replay]",
             "`may_depend_on` names `formats.output`, which is no crate's place.",
@@ -287,15 +287,15 @@ const SECTION_FAULTS: [(&str, &str, (&str, &str)); 17] = [
         ),
     ),
     (
-        "may_depend_on = [\"formats\", \"tools.model\"]",
-        "may_depend_on = [\"mechanisms.sum\", \"tools.model\"]",
+        "may_depend_on = [\"formats\", \"tools.ordy-model\"]",
+        "may_depend_on = [\"mechanisms.sum\", \"tools.ordy-model\"]",
         (
             "[tool.replay]",
             "`may_depend_on` names `mechanisms.sum`, and the map has no `[crate.\"mechanisms.sum\"]`, so nothing says what that crate holds.",
         ),
     ),
     (
-        "may_depend_on = [\"formats\", \"tools.model\"]",
+        "may_depend_on = [\"formats\", \"tools.ordy-model\"]",
         "may_depend_on = [\"formats\", \"tools.nothing\"]",
         (
             "[tool.replay]",
@@ -303,7 +303,7 @@ const SECTION_FAULTS: [(&str, &str, (&str, &str)); 17] = [
         ),
     ),
     (
-        "may_depend_on = [\"formats\", \"tools.model\"]",
+        "may_depend_on = [\"formats\", \"tools.ordy-model\"]",
         "may_depend_on = [\"formats\", \"tools.xtask\"]",
         (
             "[tool.replay]",
@@ -312,10 +312,10 @@ const SECTION_FAULTS: [(&str, &str, (&str, &str)); 17] = [
     ),
     (
         "may_also_depend_on = [\"engine.domain.facts\", \"utils.spelling\"]",
-        "may_also_depend_on = [\"engine.domain.facts\", \"tools.model\"]",
+        "may_also_depend_on = [\"engine.domain.facts\", \"tools.ordy-model\"]",
         (
             "[crate.\"engine.domain.graph\"]",
-            "`may_also_depend_on` names `tools.model`, which is no crate's place.",
+            "`may_also_depend_on` names `tools.ordy-model`, which is no crate's place.",
         ),
     ),
 ];

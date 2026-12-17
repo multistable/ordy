@@ -1,0 +1,286 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# What CPython itself loads for one import statement of one file of a small
+# tree, on one order of the tree's roots: recorded from real runs, never typed.
+# Recorded by CPython 3.15.2, isolated (`-I -S -B`), with:
+#     cargo run -p ordy-model --example record -- <python>
+# `tree` opens a tree. `roots` names its roots, each a folder from the top (`.`
+# is the top): every order of those before the bar is recorded, and those after
+# it stand last on every order. `project` names a folder and the roots that it
+# gives, in its own order, which Python does not read. Then the tree's files:
+# `<path>: <what it holds>` for a file of one statement, where `path <place>`
+# is an assignment to `__path__`, `binds <name>` an assignment to a name and
+# `defines <name>` a function, each written in Python as `src/recorded/tree.rs`
+# says, and two of them with `; ` between for a file that holds the first and
+# under it the second; `empty:` and the paths of the empty files; and
+# `ask <path>: <statement>` for a file whose one statement is asked.
+# Under each `ask`, one line for each answer: the orders that give it, the
+# roots of each joined by `>`, or `*` for every order of the tree; `=`; in
+# brackets the name by which that path gives the file, as which it ran, or `-`
+# where the path gives it by no name and it ran as a script; the file that
+# Python then holds for each prefix of the name that the statement asks for, in
+# the name's order, `-` for a package with no file, and last the module that a
+# `from` statement imports, where Python holds one; and after `!` the error
+# that the statement raised, as Python names it: `ModuleNotFoundError` and its
+# `name`, `ImportError` with its `name` and its `name_from`, or `ImportError`
+# and its message.
+# To check one answer by hand: make the tree's files, start the interpreter as
+# `python -I -S -B` in an empty folder, put the roots first on `sys.path` in
+# their order, import the module named in the brackets, and read `sys.modules`.
+tree two-roots-of-one-project
+roots one/src one/lib | two
+project one: one/src one/lib
+project two: two
+one/lib/ns/__init__.py: path plain
+one/src/ns/__init__.py: path plain
+empty: one/lib/m.py one/lib/n.py one/lib/ns/y.py one/lib/p/__init__.py one/lib/p/y.py one/src/m.py one/src/ns/x.py one/src/p/__init__.py one/src/p/x.py
+ask one/src/p/r.py: from . import x
+  one/src>one/lib = [p.r] one/src/p/__init__.py one/src/p/x.py
+  one/lib>one/src = [-] ! ImportError "attempted relative import with no known parent package"
+ask one/lib/p/r.py: from . import y
+  one/src>one/lib = [-] ! ImportError "attempted relative import with no known parent package"
+  one/lib>one/src = [p.r] one/lib/p/__init__.py one/lib/p/y.py
+ask two/u1.py: import p.x
+  one/src>one/lib = [u1] one/src/p/__init__.py one/src/p/x.py
+  one/lib>one/src = [u1] one/lib/p/__init__.py ! ModuleNotFoundError p.x
+ask two/u2.py: import p.y
+  one/src>one/lib = [u2] one/src/p/__init__.py ! ModuleNotFoundError p.y
+  one/lib>one/src = [u2] one/lib/p/__init__.py one/lib/p/y.py
+ask two/u3.py: import m
+  one/src>one/lib = [u3] one/src/m.py
+  one/lib>one/src = [u3] one/lib/m.py
+ask two/u4.py: import n
+  * = [u4] one/lib/n.py
+ask two/u5.py: import ns.x
+  one/src>one/lib = [u5] one/src/ns/__init__.py one/src/ns/x.py
+  one/lib>one/src = [u5] one/lib/ns/__init__.py one/src/ns/x.py
+ask two/u6.py: import ns.y
+  one/src>one/lib = [u6] one/src/ns/__init__.py one/lib/ns/y.py
+  one/lib>one/src = [u6] one/lib/ns/__init__.py one/lib/ns/y.py
+tree a-root-that-two-projects-give
+roots lib inner/src
+project .: lib inner/src
+project inner: inner/src
+empty: inner/src/p.py lib/p.py
+ask lib/u1.py: import p
+  lib>inner/src = [u1] lib/p.py
+  inner/src>lib = [u1] inner/src/p.py
+ask inner/src/u2.py: import p
+  lib>inner/src = [u2] lib/p.py
+  inner/src>lib = [u2] inner/src/p.py
+tree a-project-inside-a-project
+roots . inner
+project .: .
+project inner: inner
+empty: inner/m.py inner/pkg/__init__.py inner/pkg/s.py
+ask top.py: import inner.m
+  * = [top] - inner/m.py
+ask inner/n.py: import m
+  * = [inner.n] inner/m.py
+  * = [n] inner/m.py
+ask inner/pkg/r.py: from . import s
+  * = [inner.pkg.r] - inner/pkg/__init__.py inner/pkg/s.py
+  * = [pkg.r] inner/pkg/__init__.py inner/pkg/s.py
+ask inner/pkg/t.py: from .. import m
+  * = [inner.pkg.t] - inner/m.py
+  * = [pkg.t] ! ImportError "attempted relative import beyond top-level package"
+tree several-inits-inside-a-regular-package
+roots a b | d
+a/top/ns/__init__.py: path plain
+b/top/ns/__init__.py: path plain
+empty: a/top/__init__.py a/top/ns/x.py b/top/__init__.py b/top/ns/y.py
+ask a/u1.py: import top.ns.y
+  a>b = [u1] a/top/__init__.py a/top/ns/__init__.py ! ModuleNotFoundError top.ns.y
+  b>a = [u1] b/top/__init__.py b/top/ns/__init__.py b/top/ns/y.py
+ask d/u2.py: import top.ns.y
+  a>b = [u2] a/top/__init__.py a/top/ns/__init__.py ! ModuleNotFoundError top.ns.y
+  b>a = [u2] b/top/__init__.py b/top/ns/__init__.py b/top/ns/y.py
+ask d/u3.py: import top.ns.zz
+  a>b = [u3] a/top/__init__.py a/top/ns/__init__.py ! ModuleNotFoundError top.ns.zz
+  b>a = [u3] b/top/__init__.py b/top/ns/__init__.py ! ModuleNotFoundError top.ns.zz
+tree a-root-of-two-projects-and-a-name-as-two-things
+roots lib inner/src other
+project .: lib inner/src
+project inner: inner/src
+project other: other
+inner/src/p/__init__.py: path plain
+empty: inner/src/p/x.py lib/p.py
+ask lib/u1.py: import p.x
+  lib>inner/src>other lib>other>inner/src other>lib>inner/src = [u1] lib/p.py ! ModuleNotFoundError p.x
+  inner/src>lib>other inner/src>other>lib other>inner/src>lib = [u1] inner/src/p/__init__.py inner/src/p/x.py
+ask inner/src/u2.py: import p.x
+  lib>inner/src>other lib>other>inner/src other>lib>inner/src = [u2] lib/p.py ! ModuleNotFoundError p.x
+  inner/src>lib>other inner/src>other>lib other>inner/src>lib = [u2] inner/src/p/__init__.py inner/src/p/x.py
+ask other/u3.py: import p.x
+  lib>inner/src>other lib>other>inner/src other>lib>inner/src = [u3] lib/p.py ! ModuleNotFoundError p.x
+  inner/src>lib>other inner/src>other>lib other>inner/src>lib = [u3] inner/src/p/__init__.py inner/src/p/x.py
+tree a-package-two-levels-down
+roots r0 r1 r2
+r1/ns/sub/__init__.py: path plain
+r2/ns/__init__.py: path plain
+empty: r0/ns/sub/x.py r2/ns/sub/x.py
+ask r0/u.py: import ns.sub.x
+  * = [u] r2/ns/__init__.py r1/ns/sub/__init__.py r2/ns/sub/x.py
+tree levels
+roots a
+empty: a/p/__init__.py a/p/i/x.py a/p/q/__init__.py a/p/q/r/__init__.py a/p/q/r/m.py a/p/q/r/x.py a/p/q/x.py a/p/x.py a/x.py
+ask a/t.py: from . import x
+  * = [t] ! ImportError "attempted relative import with no known parent package"
+ask a/p/q/r/l1.py: from . import x
+  * = [p.q.r.l1] a/p/__init__.py a/p/q/__init__.py a/p/q/r/__init__.py a/p/q/r/x.py
+ask a/p/q/r/l2.py: from .. import x
+  * = [p.q.r.l2] a/p/__init__.py a/p/q/__init__.py a/p/q/x.py
+ask a/p/q/r/l3.py: from ... import x
+  * = [p.q.r.l3] a/p/__init__.py a/p/x.py
+ask a/p/q/r/l4.py: from .... import x
+  * = [p.q.r.l4] ! ImportError "attempted relative import beyond top-level package"
+ask a/p/q/r/l5.py: from .m import x
+  * = [p.q.r.l5] a/p/__init__.py a/p/q/__init__.py a/p/q/r/__init__.py a/p/q/r/m.py ! ImportError p.q.r.m x
+ask a/p/q/r/l6.py: from .zz import x
+  * = [p.q.r.l6] a/p/__init__.py a/p/q/__init__.py a/p/q/r/__init__.py ! ModuleNotFoundError p.q.r.zz
+ask a/p/q/r/l7.py: from ..x import y
+  * = [p.q.r.l7] a/p/__init__.py a/p/q/__init__.py a/p/q/x.py ! ImportError p.q.x y
+ask a/p/q/r/l8.py: from .m import *
+  * = [p.q.r.l8] a/p/__init__.py a/p/q/__init__.py a/p/q/r/__init__.py a/p/q/r/m.py
+ask a/p/q/r/l9.py: from ... import zz
+  * = [p.q.r.l9] a/p/__init__.py ! ImportError p zz
+ask a/p/i/__init__.py: from . import x
+  * = [p.i] a/p/__init__.py a/p/i/__init__.py a/p/i/x.py
+ask a/p/j/__init__.py: from .. import x
+  * = [p.j] a/p/__init__.py a/p/x.py
+ask a/p/k/__init__.py: from ...x import y
+  * = [p.k] ! ImportError "attempted relative import beyond top-level package"
+tree forms
+roots a | d
+empty: a/mod.py a/p/__init__.py a/p/m.py a/p/sub/__init__.py a/p/sub/n.py
+ask d/u01.py: import mod
+  * = [u01] a/mod.py
+ask d/u02.py: import p.sub.n
+  * = [u02] a/p/__init__.py a/p/sub/__init__.py a/p/sub/n.py
+ask d/u03.py: from p import m
+  * = [u03] a/p/__init__.py a/p/m.py
+ask d/u04.py: from p import sub
+  * = [u04] a/p/__init__.py a/p/sub/__init__.py
+ask d/u05.py: from p.sub import n
+  * = [u05] a/p/__init__.py a/p/sub/__init__.py a/p/sub/n.py
+ask d/u06.py: from p import zz
+  * = [u06] a/p/__init__.py ! ImportError p zz
+ask d/u07.py: from p.m import zz
+  * = [u07] a/p/__init__.py a/p/m.py ! ImportError p.m zz
+ask d/u08.py: from p.zz import n
+  * = [u08] a/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u09.py: from p import *
+  * = [u09] a/p/__init__.py
+ask d/u10.py: from p.sub import *
+  * = [u10] a/p/__init__.py a/p/sub/__init__.py
+ask d/u11.py: from mod import *
+  * = [u11] a/mod.py
+ask d/u12.py: from zz import *
+  * = [u12] ! ModuleNotFoundError zz
+ask d/u13.py: from zz import y
+  * = [u13] ! ModuleNotFoundError zz
+ask d/u14.py: import zz.y
+  * = [u14] ! ModuleNotFoundError zz
+ask d/u15.py: import mod.y
+  * = [u15] a/mod.py ! ModuleNotFoundError mod.y
+ask d/u16.py: import p.__init__
+  * = [u16] a/p/__init__.py a/p/__init__.py
+tree what-an-init-makes
+roots a | d
+a/g/__init__.py: defines __getattr__
+a/p/__init__.py: binds c
+a/q/__init__.py: from . import c
+a/s/__init__.py: from .t import *
+a/v/__init__.py: import c
+a/w/__init__.py: defines c
+empty: a/c.py a/g/c.py a/p/c.py a/q/c.py a/s/c.py a/s/t.py a/v/c.py a/w/c.py
+ask d/u1.py: from p import c
+  * = [u1] a/p/__init__.py
+ask d/u2.py: from q import c
+  * = [u2] a/q/__init__.py a/q/c.py
+ask d/u3.py: from s import c
+  * = [u3] a/s/__init__.py a/s/c.py
+ask d/u4.py: from s import zz
+  * = [u4] a/s/__init__.py ! ImportError s zz
+ask d/u5.py: from g import c
+  * = [u5] a/g/__init__.py a/g/c.py
+ask d/u6.py: from g import zz
+  * = [u6] a/g/__init__.py ! ImportError g zz
+ask d/u7.py: from w import c
+  * = [u7] a/w/__init__.py
+ask d/u8.py: from v import c
+  * = [u8] a/v/__init__.py
+ask d/u9.py: import p.c
+  * = [u9] a/p/__init__.py a/p/c.py
+tree path-assigned
+roots a b | d
+a/annotated/__init__.py: path annotated
+a/augmented/__init__.py: path augmented
+a/in_class/__init__.py: path class
+a/in_def/__init__.py: path def
+a/in_except/__init__.py: path except
+a/in_if/__init__.py: path if
+a/in_try/__init__.py: path try
+a/in_typing/__init__.py: path typing
+a/itself/__init__.py: path itself
+a/plain/__init__.py: path plain
+empty: b/annotated/only.py b/augmented/only.py b/in_class/only.py b/in_def/only.py b/in_except/only.py b/in_if/only.py b/in_try/only.py b/in_typing/only.py b/itself/only.py b/plain/only.py
+ask d/u01.py: import plain.only
+  * = [u01] a/plain/__init__.py b/plain/only.py
+ask d/u02.py: import annotated.only
+  * = [u02] a/annotated/__init__.py b/annotated/only.py
+ask d/u03.py: import augmented.only
+  * = [u03] a/augmented/__init__.py b/augmented/only.py
+ask d/u04.py: import in_try.only
+  * = [u04] a/in_try/__init__.py b/in_try/only.py
+ask d/u05.py: import in_except.only
+  * = [u05] a/in_except/__init__.py ! ModuleNotFoundError in_except.only
+ask d/u06.py: import in_if.only
+  * = [u06] a/in_if/__init__.py b/in_if/only.py
+ask d/u07.py: import in_def.only
+  * = [u07] a/in_def/__init__.py ! ModuleNotFoundError in_def.only
+ask d/u08.py: import in_class.only
+  * = [u08] a/in_class/__init__.py ! ModuleNotFoundError in_class.only
+ask d/u09.py: import in_typing.only
+  * = [u09] a/in_typing/__init__.py ! ModuleNotFoundError in_typing.only
+ask d/u10.py: import itself.only
+  * = [u10] a/itself/__init__.py ! ModuleNotFoundError itself.only
+tree inside-a-regular-package
+roots a b | d
+a/r/e/__init__.py: path plain
+empty: a/n/x.py a/r/__init__.py a/r/e/x.py a/r/ns/x.py b/n/y.py b/r/e/only.py b/r/ns/y.py
+ask d/u01.py: import r.ns.x
+  * = [u01] a/r/__init__.py - a/r/ns/x.py
+ask d/u02.py: import r.ns.y
+  * = [u02] a/r/__init__.py - ! ModuleNotFoundError r.ns.y
+ask d/u03.py: from r.ns import zz
+  * = [u03] a/r/__init__.py - ! ImportError r.ns zz
+ask d/u04.py: import r.e.only
+  * = [u04] a/r/__init__.py a/r/e/__init__.py ! ModuleNotFoundError r.e.only
+ask d/u05.py: from r.e import zz
+  * = [u05] a/r/__init__.py a/r/e/__init__.py ! ImportError r.e zz
+ask d/u06.py: import n.y
+  * = [u06] - b/n/y.py
+ask d/u07.py: import n.zz
+  * = [u07] - ! ModuleNotFoundError n.zz
+ask d/u08.py: from n import zz
+  * = [u08] - ! ImportError n zz
+ask d/u09.py: from n import x
+  * = [u09] - a/n/x.py
+ask d/u10.py: import n.x.zz
+  * = [u10] - a/n/x.py ! ModuleNotFoundError n.x.zz
+ask d/u11.py: from n.x import zz
+  * = [u11] - a/n/x.py ! ImportError n.x zz
+tree what-a-namespace-init-makes
+roots a b | d
+a/gs/__init__.py: path plain; defines __getattr__
+a/ns/__init__.py: path plain; binds made
+empty: b/gs/other.py b/ns/other.py
+ask d/u1.py: from ns import made
+  * = [u1] a/ns/__init__.py
+ask d/u2.py: from ns import lacks
+  * = [u2] a/ns/__init__.py ! ImportError ns lacks
+ask d/u3.py: from ns import other
+  * = [u3] a/ns/__init__.py b/ns/other.py
+ask d/u4.py: from gs import lacks
+  * = [u4] a/gs/__init__.py ! ImportError gs lacks
+end 12 trees, 152 answers

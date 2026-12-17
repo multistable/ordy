@@ -153,7 +153,7 @@ fn the_tree_s_map_holds_each_crate_s_section_at_its_place() {
 /// Scenario: the tree's own map is read.
 ///
 /// Expected behavior:
-/// - the crate `facts` of the engine's domain, the crate `fold` of the row `mechanisms`, whose section holds nothing else, and the tool `model` each give their `says` line as the map states it;
+/// - the crate `facts` of the engine's domain, the crate `fold` of the row `mechanisms`, whose section holds nothing else, and the tool `ordy-model` each give their `says` line as the map states it;
 /// - no crate's section and no tool's has an empty one.
 #[test]
 fn each_crate_and_each_tool_that_the_map_names_keeps_its_says_line() {
@@ -174,7 +174,7 @@ fn each_crate_and_each_tool_that_the_map_names_keeps_its_says_line() {
         Some("The values that a string may take, as closed formal machinery.")
     );
     assert_eq!(
-        table.tool("model").map(|tool| tool.says.as_str()),
+        table.tool("ordy-model").map(|tool| tool.says.as_str()),
         Some(
             "The reference model: the plainest reading of the specification, which every fast path is tested against."
         )
@@ -212,7 +212,7 @@ fn the_line_of_the_tool_xtask_is_the_first_line_of_its_hub() {
 /// Expected behavior:
 /// - `run` alone may depend on `compat`, and the tests of `run` and of the row `faces` alone on `parse-ruff`; no other section states either;
 /// - the engine depends on no layer of another context, and the session on two;
-/// - the three tools, read in the order of their names, are `model`, `replay` and `xtask`: a member may depend on `model` in its tests alone, nothing depends on the other two, and `replay` alone depends on a crate, `formats`, and on a tool, by its place `tools.model`.
+/// - the three tools, read in the order of their names, are `ordy-model`, `replay` and `xtask`: a member may depend on `ordy-model` in its tests alone, nothing depends on the other two, and `replay` alone depends on a crate, `formats`, and on a tool, by its place `tools.ordy-model`.
 #[test]
 fn the_tree_s_map_holds_its_exceptions_its_tools_and_the_map_of_contexts() {
     let table = read(MAP).expect("the tree's map reads");
@@ -259,11 +259,11 @@ fn the_tree_s_map_holds_its_exceptions_its_tools_and_the_map_of_contexts() {
             ))
             .collect::<Vec<_>>(),
         [
-            ("model", DependedOn::InTestsAlone, String::new()),
+            ("ordy-model", DependedOn::InTestsAlone, String::new()),
             (
                 "replay",
                 DependedOn::Never,
-                "formats tools.model".to_owned()
+                "formats tools.ordy-model".to_owned()
             ),
             ("xtask", DependedOn::Never, String::new()),
         ]

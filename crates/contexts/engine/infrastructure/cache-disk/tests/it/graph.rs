@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use facts::ContentId;
 use ordy_cache_disk::DiskCaches;
-use ports::{Cache, Caches, GraphKey, Kept, Place, Stored, TreePath};
+use ports::{Cache, Caches, Extent, GraphKey, Kept, Place, Stored, TreePath};
 use ports_suite::cache::{
     EXTRACTOR, assert_keeps_a_graph_for_the_next_run, assert_reads_a_damaged_graph_as_nothing,
     assert_refuses_nothing_when_a_graph_is_not_written,
@@ -41,6 +41,7 @@ fn key() -> GraphKey {
     GraphKey {
         extractor: EXTRACTOR,
         context: ContentId::of(b"a context"),
+        extent: Extent::Whole,
     }
 }
 
@@ -108,7 +109,7 @@ fn the_caches_on_disk_keep_a_graph_for_the_next_run() {
 
 /// The caches on disk read a graph's file as none where its head is damaged, and write over it.
 ///
-/// Scenario: in a fresh folder each time, caches are held to the suite's reading of a damaged graph as nothing, with each graph's file damaged in one way: its major made another, its bytes else as written; a byte of its context changed; cut inside its head; and replaced by a text that is no graph's file. A byte of the graph's own bytes is the run's to find, by the seal that it writes in them.
+/// Scenario: in a fresh folder each time, caches are held to the suite's reading of a damaged graph as nothing, with each graph's file damaged in one way: its major made another, its bytes else as written; a byte of its context changed; its extent made the other; cut inside its head; and replaced by a text that is no graph's file. A byte of the graph's own bytes is the run's to find, by the seal that it writes in them.
 ///
 /// Expected behavior:
 /// - a run keeps a graph and writes it;
@@ -116,13 +117,17 @@ fn the_caches_on_disk_keep_a_graph_for_the_next_run() {
 /// - a graph kept again is given to the run after it.
 #[test]
 fn the_caches_on_disk_read_a_graph_s_file_whose_head_is_damaged_as_none() {
-    let damages: [(&str, Damage); 4] = [
+    let damages: [(&str, Damage); 5] = [
         ("major", |mut bytes| {
             bytes.get_mut(0).into_iter().for_each(|byte| *byte ^= 1);
             bytes
         }),
         ("changed", |mut bytes| {
             bytes.get_mut(10).into_iter().for_each(|byte| *byte ^= 1);
+            bytes
+        }),
+        ("extent", |mut bytes| {
+            bytes.get_mut(36).into_iter().for_each(|byte| *byte ^= 1);
             bytes
         }),
         ("cut", |mut bytes| {

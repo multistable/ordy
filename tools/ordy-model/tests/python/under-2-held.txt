@@ -1,0 +1,1511 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# What CPython itself loads for one import statement of one file of a small
+# tree, on one order of the tree's roots: recorded from real runs, never typed.
+# Recorded by CPython 3.15.2, isolated (`-I -S -B`), with:
+#     cargo run -p ordy-model --example record -- <python>
+# `tree` opens a tree. `roots` names its roots, each a folder from the top (`.`
+# is the top): every order of those before the bar is recorded, and those after
+# it stand last on every order. `project` names a folder and the roots that it
+# gives, in its own order, which Python does not read. Then the tree's files:
+# `<path>: <what it holds>` for a file of one statement, where `path <place>`
+# is an assignment to `__path__`, `binds <name>` an assignment to a name and
+# `defines <name>` a function, each written in Python as `src/recorded/tree.rs`
+# says, and two of them with `; ` between for a file that holds the first and
+# under it the second; `empty:` and the paths of the empty files; and
+# `ask <path>: <statement>` for a file whose one statement is asked.
+# Under each `ask`, one line for each answer: the orders that give it, the
+# roots of each joined by `>`, or `*` for every order of the tree; `=`; in
+# brackets the name by which that path gives the file, as which it ran, or `-`
+# where the path gives it by no name and it ran as a script; the file that
+# Python then holds for each prefix of the name that the statement asks for, in
+# the name's order, `-` for a package with no file, and last the module that a
+# `from` statement imports, where Python holds one; and after `!` the error
+# that the statement raised, as Python names it: `ModuleNotFoundError` and its
+# `name`, `ImportError` with its `name` and its `name_from`, or `ImportError`
+# and its message.
+# To check one answer by hand: make the tree's files, start the interpreter as
+# `python -I -S -B` in an empty folder, put the roots first on `sys.path` in
+# their order, import the module named in the brackets, and read `sys.modules`.
+tree under-iE.iE.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+b/ns/sub/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub/__init__.py a/ns/sub/onlya.py
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+tree under-iE.iE.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+b/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub/__init__.py a/ns/sub/onlya.py
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+tree under-iE.iE.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+b/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub/__init__.py a/ns/sub/onlya.py
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+tree under-iE.iR.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/__init__.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+tree under-iE.iR.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/__init__.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+tree under-iE.iR.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/__init__.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+tree under-iE.iM.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub.py ! ImportError ns.sub x
+tree under-iE.iM.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub.py ! ImportError ns.sub x
+tree under-iE.iM.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub.py ! ImportError ns.sub x
+tree under-iE.iF.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py a/ns/sub/onlya.py
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iE.iF.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iE.iF.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+tree under-iE.i0.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py a/ns/sub/onlya.py
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iE.i0.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iE.i0.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+a/ns/sub/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+tree under-iR.iR.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/__init__.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+tree under-iR.iR.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/__init__.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+tree under-iR.iR.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/__init__.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub/__init__.py b/ns/sub/x.py
+tree under-iR.iM.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub.py ! ImportError ns.sub x
+tree under-iR.iM.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub.py ! ImportError ns.sub x
+tree under-iR.iM.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub.py ! ImportError ns.sub x
+tree under-iR.iF.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py a/ns/sub/onlya.py
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iR.iF.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iR.iF.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+tree under-iR.i0.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py a/ns/sub/onlya.py
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iR.i0.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iR.i0.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/__init__.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub/__init__.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub/__init__.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub/__init__.py a/ns/sub/x.py
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+tree under-iM.iM.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub.py b/ns/ownb.py b/ns/sub.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub.py ! ImportError ns.sub x
+tree under-iM.iM.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub.py b/ns/ownb.py b/ns/sub.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub.py ! ImportError ns.sub x
+tree under-iM.iM.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub.py b/ns/ownb.py b/ns/sub.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py b/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py b/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py b/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py b/ns/sub.py ! ImportError ns.sub x
+tree under-iM.iF.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iM.iF.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iM.iF.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+tree under-iM.i0.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub.py b/ns/ownb.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iM.i0.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub.py b/ns/ownb.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iM.i0.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub.py b/ns/ownb.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u1] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c = [u2] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c = [u3] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c = [u4] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c = [u5] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c = [u6] b/ns/__init__.py a/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py a/ns/sub.py
+  b>a>c = [u7] b/ns/__init__.py a/ns/sub.py
+  b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>a>c = [u8] b/ns/__init__.py a/ns/sub.py ! ImportError ns.sub x
+  b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+tree under-iF.iF.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py c/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py a/ns/sub/onlya.py
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py c/ns/sub/__init__.py b/ns/sub/onlyb.py
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py b/ns/sub/onlyb.py
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iF.iF.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iF.iF.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py b/ns/sub/onlyb.py b/ns/sub/x.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py c/ns/sub.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py c/ns/sub.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+tree under-iF.i0.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py c/ns/sub/__init__.py a/ns/sub/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py a/ns/sub/onlya.py
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iF.i0.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-iF.i0.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py a/ns/sub/onlya.py a/ns/sub/x.py b/ns/ownb.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py c/ns/sub.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py c/ns/sub.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+tree under-i0.i0.oE
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+c/ns/sub/__init__.py: path plain
+empty: a/ns/owna.py b/ns/ownb.py c/ns/ownc.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-i0.i0.oR
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py b/ns/ownb.py c/ns/ownc.py c/ns/sub/__init__.py c/ns/sub/onlyc.py c/ns/sub/x.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/onlyc.py
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub/__init__.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py c/ns/sub/__init__.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub/__init__.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub/__init__.py c/ns/sub/x.py
+tree under-i0.i0.oM
+roots a b c | d
+a/ns/__init__.py: path plain
+b/ns/__init__.py: path plain
+empty: a/ns/owna.py b/ns/ownb.py c/ns/ownc.py c/ns/sub.py
+ask d/u1.py: import ns.sub
+  a>b>c a>c>b c>a>b = [u1] a/ns/__init__.py c/ns/sub.py
+  b>a>c b>c>a c>b>a = [u1] b/ns/__init__.py c/ns/sub.py
+ask d/u2.py: import ns.sub.x
+  a>b>c a>c>b c>a>b = [u2] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+  b>a>c b>c>a c>b>a = [u2] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.x
+ask d/u3.py: import ns.sub.onlya
+  a>b>c a>c>b c>a>b = [u3] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+  b>a>c b>c>a c>b>a = [u3] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlya
+ask d/u4.py: import ns.sub.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyb
+ask d/u5.py: import ns.sub.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.onlyc
+ask d/u6.py: import ns.sub.zz
+  a>b>c a>c>b c>a>b = [u6] a/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+  b>a>c b>c>a c>b>a = [u6] b/ns/__init__.py c/ns/sub.py ! ModuleNotFoundError ns.sub.zz
+ask d/u7.py: from ns import sub
+  a>b>c a>c>b c>a>b = [u7] a/ns/__init__.py c/ns/sub.py
+  b>a>c b>c>a c>b>a = [u7] b/ns/__init__.py c/ns/sub.py
+ask d/u8.py: from ns.sub import x
+  a>b>c a>c>b c>a>b = [u8] a/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+  b>a>c b>c>a c>b>a = [u8] b/ns/__init__.py c/ns/sub.py ! ImportError ns.sub x
+end 45 trees, 2160 answers

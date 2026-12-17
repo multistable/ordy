@@ -46,4 +46,4 @@ cargo test --doc -p ordy-impact  # the doc example
 ## Pointers
 
 - [`docs/spec/impact.md`](../../../../../docs/spec/impact.md): what a change touches, its starts, its chains and what is not promised
-- [`tools/model/AGENTS.md`](../../../../../tools/model/AGENTS.md), the reference model and its laws
+- [`tools/ordy-model/AGENTS.md`](../../../../../tools/ordy-model/AGENTS.md), the reference model and its laws

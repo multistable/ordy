@@ -4,7 +4,7 @@
 # under, which is the tree's less the licence that only the tree's own crates bring.
 # Its hubs follow, each as `cargo xtask gen` left it, and each crate's source cut to its first doc line.
 === cargo metadata --format-version 1 --no-deps
-{"packages":[{"name":"ordy","manifest_path":"/r/crates/hosts/ordy/Cargo.toml","dependencies":[{"name":"model","kind":null,"rename":null,"target":null},{"name":"replay","kind":null,"rename":null,"target":null}],"targets":[{"name":"ordy","kind":["bin"]}]},{"name":"model","manifest_path":"/r/tools/model/Cargo.toml","dependencies":[],"targets":[{"name":"model","kind":["lib"]}]},{"name":"replay","manifest_path":"/r/tools/replay/Cargo.toml","dependencies":[],"targets":[{"name":"replay","kind":["lib"]}]},{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[{"name":"quick-xml","kind":null,"rename":null,"target":null},{"name":"serde_json","kind":null,"rename":null,"target":null},{"name":"toml","kind":null,"rename":null,"target":null}],"targets":[{"name":"xtask","kind":["lib"]},{"name":"xtask","kind":["bin"]},{"name":"verify","kind":["test"]}],"metadata":{"pins":{"cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","cargo-deny":"0.21.0","ast-grep":"0.51.3"}}}],"workspace_root":"/r","target_directory":"/r/target","version":1}
+{"packages":[{"name":"ordy","manifest_path":"/r/crates/hosts/ordy/Cargo.toml","dependencies":[{"name":"ordy-model","kind":null,"rename":null,"target":null},{"name":"replay","kind":null,"rename":null,"target":null}],"targets":[{"name":"ordy","kind":["bin"]}]},{"name":"ordy-model","manifest_path":"/r/tools/ordy-model/Cargo.toml","dependencies":[],"targets":[{"name":"ordy_model","kind":["lib"]}]},{"name":"replay","manifest_path":"/r/tools/replay/Cargo.toml","dependencies":[],"targets":[{"name":"replay","kind":["lib"]}]},{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[{"name":"quick-xml","kind":null,"rename":null,"target":null},{"name":"serde_json","kind":null,"rename":null,"target":null},{"name":"toml","kind":null,"rename":null,"target":null}],"targets":[{"name":"xtask","kind":["lib"]},{"name":"xtask","kind":["bin"]},{"name":"verify","kind":["test"]}],"metadata":{"pins":{"cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","cargo-deny":"0.21.0","ast-grep":"0.51.3"}}}],"workspace_root":"/r","target_directory":"/r/target","version":1}
 === verify --fast
 === Cargo.toml
 # SPDX-License-Identifier: MIT OR Apache-2.0
@@ -19,7 +19,7 @@ resolver = "3"
 exclude = ["vendor"]
 members = [
     "crates/hosts/ordy",
-    "tools/model",
+    "tools/ordy-model",
     "tools/replay",
     "tools/xtask",
 ]
@@ -101,7 +101,7 @@ unused_dependencies = "deny"
 
 # Stand-ins for crates of the registry, which this workspace does not hold.
 [patch.crates-io]
-model = { path = "vendor/model" }
+ordy-model = { path = "vendor/ordy-model" }
 replay = { path = "vendor/replay" }
 === deny.toml
 # SPDX-License-Identifier: MIT OR Apache-2.0
@@ -179,12 +179,12 @@ publish = false
 workspace = true
 
 [dependencies]
-model = "0.2.0"
+ordy-model = "0.2.0"
 replay = "0.2.0"
-=== tools/model/Cargo.toml
+=== tools/ordy-model/Cargo.toml
 # SPDX-License-Identifier: MIT OR Apache-2.0
 [package]
-name = "model"
+name = "ordy-model"
 description = "A stand-in."
 version.workspace = true
 edition.workspace = true
@@ -247,11 +247,11 @@ A stand-in.
 ## Map
 
 <!-- begin generated map -->
-- [`model/`](model/AGENTS.md): a stand-in for `model`.
+- [`ordy-model/`](ordy-model/AGENTS.md): a stand-in for `model`.
 - [`replay/`](replay/AGENTS.md): a stand-in for `replay`.
 - [`xtask/`](xtask/AGENTS.md): judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
 <!-- end generated map -->
-=== tools/model/AGENTS.md
+=== tools/ordy-model/AGENTS.md
 A stand-in for `model`.
 === tools/replay/AGENTS.md
 A stand-in for `replay`.
@@ -270,7 +270,7 @@ Owns: no word.
 === crates/hosts/ordy/src/main.rs
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A stand-in for `ordy`.
-=== tools/model/src/lib.rs
+=== tools/ordy-model/src/lib.rs
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A stand-in for `model`.
 === tools/replay/src/lib.rs
