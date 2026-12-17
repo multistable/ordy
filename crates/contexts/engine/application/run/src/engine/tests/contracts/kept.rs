@@ -206,7 +206,7 @@ fn a_check_whose_whole_build_is_refused_falls_back_to_its_packages_and_keeps_wha
     assert_eq!(profile, fresh.profile(&asked).unwrap());
 }
 
-/// A check in a new worktree of a repository leaves the facts that a whole reading kept for the next new worktree: what it writes, having read its packages alone, is never what a tree that no run wrote starts from.
+/// A check in a new worktree of a repository leaves the facts that a whole reading kept for the next new worktree: what it writes, having read its packages alone, is not what a tree that no run wrote starts from while what the whole reading kept is kept.
 ///
 /// Scenario: three worktrees of one repository, each holding the files of `FILES` at a place of its own, share counted caches in memory that hold nothing: the first is asked its profile, the second is checked, and the third is asked its profile.
 ///
@@ -252,6 +252,57 @@ fn a_check_in_a_new_worktree_leaves_a_whole_reading_s_facts_for_the_next_new_wor
     let after_third = parsing.parsed();
 
     assert_eq!((after_first, after_check, after_third), (8, 0, 0));
+    let fresh = over(&third, Counted::default());
+    assert_eq!(checked, fresh.check(&asked, None).unwrap());
+    assert_eq!(profile, fresh.profile(&asked).unwrap());
+}
+
+/// A check in a new worktree of a repository where only checks have run starts from the facts that the first check kept, and a whole reading after them reads only the files that no check read.
+///
+/// Scenario: three worktrees of one repository, each holding the files of `FILES` at a place of its own, share counted caches in memory that hold nothing: the first is checked, the second is checked, and the third is asked its profile.
+///
+/// Expected behavior:
+/// - the first check reads the five Python files of its packages;
+/// - the second check reads none: it starts from the facts that the first kept, by their content ids;
+/// - the profile reads only `src/tools/log.py` and `tests/test_cart.py`, which no check read: `src/tools/audit.py`, which none read either, holds the bytes of `src/shop/basket.py`;
+/// - the second check and the profile answer as runs with caches that hold nothing do.
+#[test]
+fn a_check_in_a_new_worktree_where_only_checks_have_run_starts_from_the_first_check_s_facts() {
+    let parsing = Parsing {
+        parser: parser(),
+        parsed: Arc::default(),
+    };
+    let caches = Counted::default();
+    let worktree = |path: &str| {
+        let place = Place {
+            repository: PathBuf::from("/shop/.git"),
+            tree: PathBuf::from(path),
+        };
+        tree(&FILES, &[], &[], Some(place))
+    };
+    let over = |tree: &Stamped, caches| {
+        Building::new(Outside {
+            trees: Locked {
+                tree: tree.clone(),
+                locked: "",
+            },
+            parser: parsing.clone(),
+            projects: projects(),
+            caches,
+            threads: Threads::ONE,
+        })
+    };
+    let asked = Asked::at("shop");
+    let (first, second, third) = (worktree("/shop"), worktree("/w2"), worktree("/w3"));
+
+    let _ = over(&first, caches.clone()).check(&asked, None).unwrap();
+    let after_first = parsing.parsed();
+    let checked = over(&second, caches.clone()).check(&asked, None).unwrap();
+    let after_second = parsing.parsed();
+    let profile = over(&third, caches.clone()).profile(&asked).unwrap();
+    let after_profile = parsing.parsed();
+
+    assert_eq!((after_first, after_second, after_profile), (5, 0, 2));
     let fresh = over(&third, Counted::default());
     assert_eq!(checked, fresh.check(&asked, None).unwrap());
     assert_eq!(profile, fresh.profile(&asked).unwrap());

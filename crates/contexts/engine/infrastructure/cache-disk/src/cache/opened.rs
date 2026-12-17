@@ -95,6 +95,19 @@ impl Opened {
         Some(bytes)
     }
 
+    /// Returns whether this folder holds the regular file `name`, opened
+    /// as [`Opened::bounded`] opens it and not read.
+    pub(super) fn holds(&self, name: &str) -> bool {
+        #[cfg(unix)]
+        return self.file(name, handles::Access::Read).is_some();
+        #[cfg(not(unix))]
+        return regular(
+            std::fs::OpenOptions::new().read(true),
+            &self.path.join(name),
+        )
+        .is_some();
+    }
+
     /// Returns the regular file `name` in this folder opened to write: none
     /// where it is no regular file or cannot be opened.
     pub(super) fn writable(&self, name: &str) -> Option<File> {

@@ -7,7 +7,8 @@
 //! kept, closed, refreshed and pruned the same way; `recording.rs` the
 //! recording of a run, kept, refreshed and pruned the same way; `revisions.rs` what
 //! is kept of a repository's fixed revisions; `folder.rs` where the cache's folder stands; `prune.rs` what
-//! the prune removes and what a run that reads refreshes; and `trust.rs`
+//! the prune removes, what a run that reads refreshes, and what a tree that
+//! no run wrote starts from once the newest is gone; and `trust.rs`
 //! the folders that are not used, what stands where a file of the cache
 //! should, and what the prune leaves that is not the cache's.
 

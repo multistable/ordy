@@ -11,7 +11,8 @@ use super::{
     assert_keeps_each_place_apart, assert_keeps_for_the_next_run, assert_keeps_from_threads,
     assert_reads_a_damaged_graph_as_nothing, assert_reads_damage_as_nothing,
     assert_refuses_nothing_when_a_graph_is_not_written, assert_refuses_nothing_when_not_written,
-    assert_starts_no_tree_from_a_part, assert_trusts_a_stamp_only_once_settled,
+    assert_starts_a_tree_from_a_part_only_where_no_whole_is_kept,
+    assert_trusts_a_stamp_only_once_settled,
 };
 
 mod folders;
@@ -293,9 +294,9 @@ fn a_cache_that_keeps_again_by_any_stamp_fails_the_check() {
     assert_keeps_again_by_stamp_what_it_trusts(|begun| caches.begun_at(begun));
 }
 
-/// A cache that starts a tree that no run wrote from a part fails the check.
+/// A cache that starts a tree that no run wrote from a part while a tree written whole is kept fails the check.
 ///
-/// Scenario: a cache that makes a tree written as a part the one that a tree no run wrote starts from is held to starting no tree from a part.
+/// Scenario: a cache that makes a tree written as a part the one that a tree no run wrote starts from, whatever was written whole, is held to starting a tree from a part only where no whole is kept.
 ///
 /// Expected behavior:
 /// - the check panics, saying that a tree that no run wrote starts from the last tree written whole, never from a part.
@@ -304,12 +305,46 @@ fn a_cache_that_keeps_again_by_any_stamp_fails_the_check() {
     expected = "a tree that no run wrote starts from the last tree written whole, never from a part"
 )]
 fn a_cache_that_starts_a_tree_from_a_part_fails_the_check() {
-    assert_starts_no_tree_from_a_part(&planted(Lie::StartsTreesFromAPart));
+    assert_starts_a_tree_from_a_part_only_where_no_whole_is_kept(&planted(
+        Lie::StartsTreesFromAPart,
+    ));
+}
+
+/// A cache that never starts a tree that no run wrote from a part, even where no tree was written whole, fails the check.
+///
+/// Scenario: a cache that makes no tree written as a part the one that a tree no run wrote starts from is held to starting a tree from a part only where no whole is kept.
+///
+/// Expected behavior:
+/// - the check panics, saying that a tree that no run wrote starts from a part where no tree was written whole.
+#[test]
+#[should_panic(
+    expected = "a tree that no run wrote starts from a part where no tree was written whole"
+)]
+fn a_cache_that_never_starts_a_tree_from_a_part_fails_the_check() {
+    assert_starts_a_tree_from_a_part_only_where_no_whole_is_kept(&planted(
+        Lie::NeverStartsTreesFromAPart,
+    ));
+}
+
+/// A cache that starts a tree that no run wrote from every tree of its repository fails the check.
+///
+/// Scenario: a cache that starts a tree no run wrote from the facts of every tree of its repository, the last written whole among them, is held to starting a tree from a part only where no whole is kept.
+///
+/// Expected behavior:
+/// - the check panics, saying that a tree that no run wrote reads nothing that a part kept after a tree written whole.
+#[test]
+#[should_panic(
+    expected = "a tree that no run wrote reads nothing that a part kept after a tree written whole"
+)]
+fn a_cache_that_starts_a_tree_from_every_tree_fails_the_check() {
+    assert_starts_a_tree_from_a_part_only_where_no_whole_is_kept(&planted(
+        Lie::StartsTreesFromEveryTree,
+    ));
 }
 
 /// A cache that does not lie passes every check.
 ///
-/// Scenario: caches that lie in no way are held to keeping for the next run, keeping each place apart, keeping from several threads, trusting a stamp only once settled, keeping again by a stamp only what they trust, starting no tree from a part, reading damage as nothing and refusing nothing when closed to writing, each on caches of their own.
+/// Scenario: caches that lie in no way are held to keeping for the next run, keeping each place apart, keeping from several threads, trusting a stamp only once settled, keeping again by a stamp only what they trust, starting a tree from a part only where no whole is kept, reading damage as nothing and refusing nothing when closed to writing, each on caches of their own.
 ///
 /// Expected behavior:
 /// - each check passes, its every outcome holding: what one run keeps is what the next reads, and nothing else;
@@ -317,7 +352,7 @@ fn a_cache_that_starts_a_tree_from_a_part_fails_the_check() {
 /// - what several threads keep at once is all kept;
 /// - a stamp is trusted only once settled, and never from the future;
 /// - a file's facts are kept again by its stamp where it is trusted, and by no other;
-/// - a tree that no run wrote never starts from a part;
+/// - a tree that no run wrote starts from a part only where no tree was written whole;
 /// - what was damaged is read as nothing, and written over;
 /// - a store closed to writing refuses nothing, and the next run reads what the earlier run kept.
 #[test]
@@ -329,7 +364,7 @@ fn a_cache_that_does_not_lie_passes_every_check() {
     assert_trusts_a_stamp_only_once_settled(|begun| settled.begun_at(begun));
     let stamped = planted(Lie::None);
     assert_keeps_again_by_stamp_what_it_trusts(|begun| stamped.begun_at(begun));
-    assert_starts_no_tree_from_a_part(&planted(Lie::None));
+    assert_starts_a_tree_from_a_part_only_where_no_whole_is_kept(&planted(Lie::None));
     let damaged = planted(Lie::None);
     assert_reads_damage_as_nothing(&damaged, || damaged.damage());
     let closed = planted(Lie::None);
