@@ -10,7 +10,7 @@ A tool, outside the rows: it depends on nothing of the workspace, and a crate or
 
 <!-- begin generated map -->
 - [`src/laws/`](src/laws/AGENTS.md): the laws of the three pages, each a property of any `Implementation` on random graphs and rules, and the harness that runs one.
-- [`src/recorded/`](src/recorded/AGENTS.md): the answers of Python itself, recorded as cases: what Python loads for one import statement of one file of a small tree, on one order of the tree's roots, read from the committed text of `tools/model/tests/python/`.
+- [`src/recorded/`](src/recorded/AGENTS.md): the answers of Python itself, recorded as cases: what Python loads for one import statement of one file of a small tree, on one order of the tree's roots, read from the committed text of `tools/ordy-model/tests/python/`.
 <!-- end generated map -->
 
 ## Commands

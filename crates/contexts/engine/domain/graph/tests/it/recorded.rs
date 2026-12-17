@@ -23,75 +23,75 @@ mod exact;
 const FILES: [(&str, &str); 18] = [
     (
         "first",
-        include_str!("../../../../../../../tools/model/tests/python/first.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/first.txt"),
     ),
     (
         "under-0",
-        include_str!("../../../../../../../tools/model/tests/python/under-0.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/under-0.txt"),
     ),
     (
         "under-1",
-        include_str!("../../../../../../../tools/model/tests/python/under-1.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/under-1.txt"),
     ),
     (
         "under-2-held",
-        include_str!("../../../../../../../tools/model/tests/python/under-2-held.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/under-2-held.txt"),
     ),
     (
         "under-2-bare",
-        include_str!("../../../../../../../tools/model/tests/python/under-2-bare.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/under-2-bare.txt"),
     ),
     (
         "under-3",
-        include_str!("../../../../../../../tools/model/tests/python/under-3.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/under-3.txt"),
     ),
     (
         "hand",
-        include_str!("../../../../../../../tools/model/tests/python/hand.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/hand.txt"),
     ),
     (
         "own-first",
-        include_str!("../../../../../../../tools/model/tests/python/own-first.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/own-first.txt"),
     ),
     (
         "own-under-0-a",
-        include_str!("../../../../../../../tools/model/tests/python/own-under-0-a.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/own-under-0-a.txt"),
     ),
     (
         "own-under-0-b",
-        include_str!("../../../../../../../tools/model/tests/python/own-under-0-b.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/own-under-0-b.txt"),
     ),
     (
         "own-under-1-a",
-        include_str!("../../../../../../../tools/model/tests/python/own-under-1-a.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/own-under-1-a.txt"),
     ),
     (
         "own-under-1-b",
-        include_str!("../../../../../../../tools/model/tests/python/own-under-1-b.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/own-under-1-b.txt"),
     ),
     (
         "own-under-2-a",
-        include_str!("../../../../../../../tools/model/tests/python/own-under-2-a.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/own-under-2-a.txt"),
     ),
     (
         "own-under-2-b",
-        include_str!("../../../../../../../tools/model/tests/python/own-under-2-b.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/own-under-2-b.txt"),
     ),
     (
         "own-under-2-c",
-        include_str!("../../../../../../../tools/model/tests/python/own-under-2-c.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/own-under-2-c.txt"),
     ),
     (
         "own-under-3-a",
-        include_str!("../../../../../../../tools/model/tests/python/own-under-3-a.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/own-under-3-a.txt"),
     ),
     (
         "own-under-3-b",
-        include_str!("../../../../../../../tools/model/tests/python/own-under-3-b.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/own-under-3-b.txt"),
     ),
     (
         "anywhere",
-        include_str!("../../../../../../../tools/model/tests/python/anywhere.txt"),
+        include_str!("../../../../../../../tools/ordy-model/tests/python/anywhere.txt"),
     ),
 ];
 

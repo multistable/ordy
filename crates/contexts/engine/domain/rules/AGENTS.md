@@ -41,4 +41,4 @@ cargo test --doc -p ordy-rules  # the doc example
 ## Pointers
 
 - [`docs/spec/rules.md`](../../../../../docs/spec/rules.md): forms, universes, identities, proofs, signs, verdicts and the unit graph
-- [`tools/model/AGENTS.md`](../../../../../tools/model/AGENTS.md), the reference model and its laws
+- [`tools/ordy-model/AGENTS.md`](../../../../../tools/ordy-model/AGENTS.md), the reference model and its laws

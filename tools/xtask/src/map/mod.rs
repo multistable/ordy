@@ -13,7 +13,7 @@
 //! | Id | What it holds |
 //! |---|---|
 //! | `MAP-001` | a crate depends only on what its row and its layer may, on a crate of its own layer only where the map names it, on another context only as the map of contexts says, on a crate that names its only dependents only as one of them, and in its tests on its context's suites too |
-//! | `MAP-002` | every crate sits in a row's folder, a context's crate in a layer, a tool in `tools/` as the map lists it; a crate of the product is named `ordy-` and its folder's name, the program `ordy` alone, a tool by its folder's name, alone or after `ordy-`; `members` names each crate once, by its folder; a tool depends only on what the map lists, and nothing depends on a tool, save in tests on one that states so, and then no example or bench beside them |
+//! | `MAP-002` | every crate sits in a row's folder, a context's crate in a layer, a tool in `tools/` as the map lists it; a crate of the product is named `ordy-` and its folder's name, the program `ordy` alone, a tool by its folder's name; `members` names each crate once, by its folder; a tool depends only on what the map lists, and nothing depends on a tool, save in tests on one that states so, and then no example or bench beside them |
 //! | `MAP-003` | of a context, a face depends on a crate of its application alone, and of the engine's on `run` alone |
 //! | `MAP-004` | `facts` depends on no crate of the workspace |
 //! | `MAP-005` | `formats`, and every crate of `mechanisms` and of `utils`, depends on no crate of the workspace: each sits in a row whose list is empty |

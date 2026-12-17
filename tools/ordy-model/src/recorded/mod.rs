@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The answers of Python itself, recorded as cases: what Python loads for one import statement of one file of a small tree, on one order of the tree's roots, read from the committed text of `tools/model/tests/python/`.
+//! The answers of Python itself, recorded as cases: what Python loads for one import statement of one file of a small tree, on one order of the tree's roots, read from the committed text of `tools/ordy-model/tests/python/`.
 //!
 //! A tree is small and made on purpose: `grid` makes one for each class of
 //! a name held, in each of three places, as nothing, a folder with no

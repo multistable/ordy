@@ -86,17 +86,12 @@ impl Placed<'_> {
 /// Returns where the map puts a member, or the finding that says it is
 /// nowhere. A folder that names a place but not its crate is a finding too,
 /// and the crate keeps the place, so that its dependencies are still judged.
-/// A tool may also take the name that [`published`] gives its folder, so
-/// that no crate of a registry shares the name of one that crates depend on.
 #[must_use]
 pub fn locate(table: &Table, member: &Member) -> (Option<Place>, Option<Finding>) {
     let parts: Vec<&str> = member.folder.split('/').collect();
     let place = match parts.as_slice() {
         ["tools", tool] => {
             return match table.tool(tool) {
-                Some(_) if member.name == published(tool) => {
-                    (Some(Place::Tool((*tool).to_owned())), None)
-                }
                 Some(_) => (
                     Some(Place::Tool((*tool).to_owned())),
                     named(member, tool, tool),
@@ -133,8 +128,8 @@ pub fn locate(table: &Table, member: &Member) -> (Option<Place>, Option<Finding>
 }
 
 /// The finding when a crate is not named for its folder: a tool by the
-/// folder's name, `wanted`, or by the name that [`published`] gives it,
-/// and a crate of the product by that name alone.
+/// folder's name, `wanted`, and a crate of the product by the name that
+/// [`published`] gives its folder.
 fn named(member: &Member, leaf: &str, wanted: &str) -> Option<Finding> {
     (wanted != member.name).then(|| {
         Finding::new(

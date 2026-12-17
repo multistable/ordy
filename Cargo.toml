@@ -32,7 +32,7 @@ members = [
     "crates/utils/spelling",
     "crates/utils/written",
     "tools/xtask",
-    "tools/model",
+    "tools/ordy-model",
     "tools/replay",
 ]
 

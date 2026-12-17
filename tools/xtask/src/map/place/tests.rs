@@ -90,7 +90,7 @@ fn a_folder_of_the_map_s_form_gives_a_place_and_any_other_gives_none() {
 
 /// A crate keeps its place when its name is not its folder's, and the finding says the name it is due.
 ///
-/// Scenario: by the tree's own map, `ordy-path` sits in `crates/utils/paths`, the program's crate in `crates/hosts/ordy` is named `ordy-ordy`, and a tool in `tools/replay` is named `ordy-replays`; then each is given the name its folder states.
+/// Scenario: by the tree's own map, `ordy-path` sits in `crates/utils/paths`, the program's crate in `crates/hosts/ordy` is named `ordy-ordy`, and a tool in `tools/replay` is named `ordy-replay`; then each is given the name its folder states.
 ///
 /// Expected behavior:
 /// - each misnamed crate keeps its place and earns one `MAP-002` finding, whose fix names `ordy-paths`, `ordy` alone for the program, and `replay` for the tool;
@@ -101,7 +101,7 @@ fn a_crate_is_named_for_its_folder_the_program_and_a_tool_by_the_folder_s_name_a
     let cases = [
         ("ordy-path", "crates/utils/paths", "ordy-paths"),
         ("ordy-ordy", "crates/hosts/ordy", "ordy"),
-        ("ordy-replays", "tools/replay", "replay"),
+        ("ordy-replay", "tools/replay", "replay"),
     ];
     for (wrong, folder, due) in cases {
         let (place, finding) = locate(&table, &member(wrong, folder));
@@ -118,26 +118,6 @@ fn a_crate_is_named_for_its_folder_the_program_and_a_tool_by_the_folder_s_name_a
 
         assert_eq!(locate(&table, &member(due, folder)).1, None, "{folder}");
     }
-}
-
-/// A tool named `ordy-` and its folder's name keeps its place, with no finding.
-///
-/// Scenario: by the tree's own map, the tool in `tools/model` is named `ordy-model`, and the tool in `tools/replay` `ordy-replay`.
-///
-/// Expected behavior:
-/// - each gets the place of its tool, `model` and `replay`, and no finding.
-#[test]
-fn a_tool_named_ordy_and_its_folder_s_name_keeps_its_place_with_no_finding() {
-    let table = read(include_str!("../../../../../crates/map.toml")).expect("the tree's map reads");
-
-    assert_eq!(
-        locate(&table, &member("ordy-model", "tools/model")),
-        (Some(Place::Tool("model".to_owned())), None)
-    );
-    assert_eq!(
-        locate(&table, &member("ordy-replay", "tools/replay")),
-        (Some(Place::Tool("replay".to_owned())), None)
-    );
 }
 
 /// A place is shown as a reader names it.
