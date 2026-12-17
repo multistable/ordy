@@ -224,3 +224,141 @@ fn a_pattern_that_its_contract_splits_is_listed_expanded() {
         .collect();
     assert_eq!(expanded, ["never"]);
 }
+
+/// The shop of `STORE` and one more web module under a package of `b`,
+/// two parts below the shop.
+fn deeper() -> Vec<File> {
+    let mut files = STORE.to_vec();
+    files.extend([
+        ("shop/b/c/__init__.py", Some("shop.b.c")),
+        ("shop/b/c/web.py", Some("shop.b.c.web")),
+    ]);
+    files
+}
+
+/// A glob's rule stands at or above the folder before its first `*`, so that a clean module added later under it is a member of the rule's unit, and the check does not refuse it as outside.
+///
+/// Scenario: a contract that every web module of a package of the shop never reaches the database, where `shop.a.web` alone matches on the head, and one that `shop.b` never reaches it; then a clean package `c` with a web module added.
+///
+/// Expected behavior:
+/// - both contracts are kept before and after, as compat keeps them;
+/// - the glob's rule stands in the shop's local file, not in `shop/a`'s.
+#[test]
+fn a_glob_s_rule_stands_above_its_first_star() {
+    let mut files = STORE.to_vec();
+    files.retain(|(path, _)| *path != "shop/b/web.py");
+    let before = tree(&files, &[]);
+    files.extend([
+        ("shop/c/__init__.py", Some("shop.c")),
+        ("shop/c/web.py", Some("shop.c.web")),
+    ]);
+    let after = tree(&files, &[]);
+    let file = format!(
+        "{}\n[importlinter:contract:other]\nname = Other\ntype = forbidden\nsource_modules =\n    shop.b\nforbidden_modules =\n    shop.db\n",
+        forbidden("shop.*.web", "shop.db")
+    );
+
+    let (compat, native) = grown(&before, &after, &["."], &file);
+
+    let (_, _, migration) = super::judged(&before, &["."], &file);
+    assert_eq!(written(&migration, "shop/a/ordy.toml"), "");
+    assert!(written(&migration, "shop/ordy.toml").contains("//shop/*/web.py"));
+    assert_eq!((compat.clone(), native), (vec![Some(false); 2], compat));
+}
+
+/// A `**` of compat, which stands for one part or more, is written `*/**`, so that a module that it does not name, as one directly below its folder, is not named natively either.
+///
+/// Scenario: a contract that every web module at any depth below a package of the shop never reaches the database, at the scope of packages and at that of modules; then a web module added directly in the shop, which imports the database, and on another tree one added two parts below.
+///
+/// Expected behavior:
+/// - the contract is kept with the module directly in the shop and broken with the one below, as compat judges it, at either scope.
+#[test]
+fn a_globstar_stands_for_one_part_or_more() {
+    let before = tree(&STORE, &[]);
+    let mut beside = STORE.to_vec();
+    beside.push(("shop/web.py", Some("shop.web")));
+    let beside = tree(&beside, &[("shop/web.py", "shop/db.py", Loads::AtImport)]);
+    let below = tree(
+        &deeper(),
+        &[("shop/b/c/web.py", "shop/db.py", Loads::AtImport)],
+    );
+    for more in ["", "as_packages = False\n"] {
+        let file = format!("{}{more}", forbidden("shop.**.web", "shop.db"));
+
+        let (compat, native) = grown(&before, &beside, &["."], &file);
+        let (compat_below, native_below) = grown(&before, &below, &["."], &file);
+
+        assert_eq!(
+            (compat.clone(), compat_below.clone()),
+            (vec![Some(false)], vec![Some(true)])
+        );
+        assert_eq!((native, native_below), (compat, compat_below), "{more}");
+    }
+}
+
+/// A pattern at the scope of modules is written as the globs of its modules and of its packages' `__init__.py`, so that a package added later is named as compat names it.
+///
+/// Scenario: a contract that the shop's modules, as modules, never reach `lib.y`; then a package `c` added, whose `__init__.py` imports it.
+///
+/// Expected behavior:
+/// - the migration writes the glob `shop/*/__init__.py`;
+/// - the contract is kept before and broken after, as compat judges it.
+#[test]
+fn a_package_added_under_a_pattern_of_modules_is_named() {
+    let before = tree(&STORE, &[]);
+    let mut more = STORE.to_vec();
+    more.push(("shop/c/__init__.py", Some("shop.c")));
+    let after = tree(
+        &more,
+        &[("shop/c/__init__.py", "lib/y.py", Loads::AtImport)],
+    );
+    let file = format!("{}as_packages = False\n", forbidden("shop.*", "lib.y"));
+
+    let (compat, native, migration) = super::judged(&before, &["."], &file);
+    let (compat_after, native_after) = grown(&before, &after, &["."], &file);
+
+    let local = written(&migration, "shop/ordy.toml");
+    assert!(local.contains("//shop/*/__init__.py"), "{local}");
+    assert_eq!(
+        (compat.clone(), compat_after.clone()),
+        (vec![Some(false)], vec![Some(true)])
+    );
+    assert_eq!((native, native_after), (compat, compat_after));
+}
+
+/// An ignored import whose ends are patterns is written as an exception between globs, so that an import added later that the pattern names is set aside as compat sets it aside.
+///
+/// Scenario: a contract that the shop never reaches the library, with `shop.*.web -> lib.y` ignored as allowed, which the web of `a` imports; then a package `c` added, whose web module imports it too.
+///
+/// Expected behavior:
+/// - the exception's `from` is the glob `shop/*/web.py`;
+/// - the contract is kept before and after, as compat keeps it.
+#[test]
+fn an_ignored_pattern_sets_aside_what_is_added_under_it() {
+    let into: Import = ("shop/a/web.py", "lib/y.py", Loads::AtImport);
+    let before = tree(&STORE, &[into]);
+    let mut more = STORE.to_vec();
+    more.extend([
+        ("shop/c/__init__.py", Some("shop.c")),
+        ("shop/c/web.py", Some("shop.c.web")),
+    ]);
+    let after = tree(
+        &more,
+        &[into, ("shop/c/web.py", "lib/y.py", Loads::AtImport)],
+    );
+    let file = format!(
+        "{}ignore_imports =\n    # allowed: the webs may\n    shop.*.web -> lib.y\n",
+        forbidden("shop", "lib")
+    );
+
+    let (compat, native, migration) = super::judged(&before, &["."], &file);
+    let (compat_after, native_after) = grown(&before, &after, &["."], &file);
+
+    let local = written(&migration, "shop/ordy.toml");
+    assert!(local.contains("Text(\"//shop/*/web.py\")"), "{local}");
+    assert_eq!(
+        (compat.clone(), compat_after.clone()),
+        (vec![Some(false)], vec![Some(false)])
+    );
+    assert_eq!((native, native_after), (compat, compat_after));
+}

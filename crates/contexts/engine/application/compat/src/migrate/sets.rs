@@ -76,19 +76,37 @@ pub(super) fn written<R: Role>(
 /// `scope` below the folder `top` of its first part: in `Scope::Package`,
 /// the folders and the modules that its parts name; in `Scope::Module`,
 /// those modules' own files and the packages' `__init__.py`; with `**` in
-/// a last part, every `.py` file below.
+/// a last part, every `.py` file below. Each `**` is written `*/**`, as
+/// compat's stands for one part or more and the native one for any number
+/// (3.3 of `docs/spec/compat.md`, 1.10 of `docs/spec/selector.md`); save a
+/// last one in `Scope::Module`, whose `*.py` takes the part.
 fn globs(top: &str, rest: &[&str], scope: Scope) -> Vec<String> {
+    let last_any = rest.last() == Some(&"**");
+    let kept = usize::from(last_any && scope == Scope::Module);
+    let parts = rest.iter().enumerate().map(|(at, part)| match *part {
+        "**" if at + kept < rest.len() => "*/**",
+        part => part,
+    });
     let path = std::iter::once(top)
-        .chain(rest.iter().copied())
+        .chain(parts)
         .collect::<Vec<_>>()
         .join("/");
-    let last_any = rest.last() == Some(&"**");
     match (scope, last_any) {
         (Scope::Package, true) => vec![path],
         (Scope::Package, false) => vec![path.clone(), format!("{path}.py")],
         (Scope::Module, true) => vec![format!("{path}/*.py")],
         (Scope::Module, false) => vec![format!("{path}.py"), format!("{path}/__init__.py")],
     }
+}
+
+/// Returns the folder that `top` and the parts of `rest` before its first
+/// wild one name: the folder that every file of the glob stands below.
+fn before_wild(top: &str, rest: &[&str]) -> String {
+    let fixed = rest.iter().take_while(|part| !part.contains('*'));
+    std::iter::once(top)
+        .chain(fixed.copied())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// Returns the wild `expression` written in `scope` as a glob that names on
@@ -103,7 +121,8 @@ fn globs(top: &str, rest: &[&str], scope: Scope) -> Vec<String> {
 /// named until its glob is written. None where it is no
 /// pattern, its first part is one, a match is no module of the codebase, or
 /// the globs miss a file of the expansion: it is then written module by
-/// module.
+/// module. Its paths are the folders before its first `*`, so that a rule
+/// stands at or above them and judges what the glob names later as well.
 pub(super) fn globbed<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     expression: &Expression,
@@ -119,16 +138,16 @@ pub(super) fn globbed<R: Role>(
         return None;
     }
     let mut expected: BTreeSet<&str> = BTreeSet::new();
-    let mut paths: Vec<String> = Vec::new();
     for name in &names {
         for path in drafting.places.paths(name, scope) {
             expected.extend(drafting.places.walked(&path));
-            paths.push(path);
         }
     }
     let mut texts = Vec::new();
+    let mut paths = Vec::new();
     let mut globbed: BTreeSet<&str> = BTreeSet::new();
     for top in drafting.places.folders(first) {
+        paths.push(before_wild(&top, rest));
         for glob in globs(&top, rest, scope) {
             let text = Selector::written_path(&glob);
             let selector = Selector::read(&text, "").ok()?;

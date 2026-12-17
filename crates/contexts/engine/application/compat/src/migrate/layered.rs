@@ -199,7 +199,7 @@ fn excepted<R: Role>(
             (true, false) | (false, true) => {}
             (false, false) if !spelled(&child) => {
                 return Err(format!(
-                    "the child `{child}` of `{folder}` needs no layer, and no `except` can spell it"
+                    "the exhaustive set of `{folder}` must leave out its child `{child}`, which no `except` can name"
                 ));
             }
             (false, false) => except.push(child),

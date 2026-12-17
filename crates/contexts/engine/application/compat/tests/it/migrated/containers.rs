@@ -382,3 +382,61 @@ fn a_route_out_and_back_through_a_walked_file_is_judged_as_compat_judges_it() {
     assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
     assert!(!united(&migration));
 }
+
+/// A child that reads as a selector, and not as its own path, as `self` does, cannot be named in `except` either, and leaves its contract not migrated.
+///
+/// Scenario: the application with a package `self`, which an exhaustive contract ignores.
+///
+/// Expected behavior:
+/// - the contract is kept by compat and not migrated, its reason naming `self`.
+#[test]
+fn a_child_that_reads_as_a_selector_leaves_its_contract_not_migrated() {
+    let snapshot = tree(&app(&[("app/self/__init__.py", Some("app.self"))]), &[]);
+    let file = layered(
+        &["web", "domain"],
+        "exhaustive = True\nexhaustive_ignores =\n    self\n",
+    );
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!((compat, native), (vec![Some(false)], vec![None]));
+    let why = migration
+        .contracts
+        .first()
+        .map(|contract| format!("{:?}", contract.state));
+    assert!(
+        why.as_deref().is_some_and(|why| why.contains("`self`")),
+        "{why:?}"
+    );
+}
+
+/// Where a container's rules would judge other files than compat, its exhaustive set must leave out its layers too, and a layer that no `except` can name leaves the contract not migrated, saying so.
+///
+/// Scenario: the application with the layers `files` and `domain`, a test in the domain making the container judge other files than compat, under an exhaustive contract.
+///
+/// Expected behavior:
+/// - the contract is kept by compat and not migrated, its reason saying that the exhaustive set must leave out `files`, which no `except` can name.
+#[test]
+fn a_layer_that_no_except_can_name_says_why() {
+    let files: [File; 4] = [
+        ("app/__init__.py", Some("app")),
+        ("app/files/__init__.py", Some("app.files")),
+        ("app/domain/__init__.py", Some("app.domain")),
+        ("app/domain/test_m.py", Some("app.domain.test_m")),
+    ];
+    let snapshot = tree(&files, &[]);
+    let file = layered(&["files", "domain"], "exhaustive = True\n");
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!((compat, native), (vec![Some(false)], vec![None]));
+    let why = migration
+        .contracts
+        .first()
+        .map(|contract| format!("{:?}", contract.state));
+    let said = "must leave out its child `files`, which no `except` can name";
+    assert!(
+        why.as_deref().is_some_and(|why| why.contains(said)),
+        "{why:?}"
+    );
+}
