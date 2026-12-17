@@ -362,3 +362,21 @@ fn an_ignored_pattern_sets_aside_what_is_added_under_it() {
     );
     assert_eq!((native, native_after), (compat, compat_after));
 }
+
+/// A folder without `__init__.py` added under a glob after the migration is judged natively, though compat's walk never enters it, since no selector reads whether a folder holds one: the stricter side, as `docs/spec/migrate.md` states it.
+///
+/// Scenario: a contract that every web module of a package of the shop never reaches the database; then a folder `c` added with no `__init__.py`, whose web module imports the database.
+///
+/// Expected behavior:
+/// - compat keeps the contract on the grown tree, and the rule written before breaks it.
+#[test]
+fn a_folder_without_init_added_under_a_glob_is_judged_natively_alone() {
+    let before = tree(&STORE, &[]);
+    let mut more = STORE.to_vec();
+    more.push(("shop/c/web.py", None));
+    let after = tree(&more, &[("shop/c/web.py", "shop/db.py", Loads::AtImport)]);
+
+    let grown = grown(&before, &after, &["."], &forbidden("shop.*.web", "shop.db"));
+
+    assert_eq!(grown, (vec![Some(false)], vec![Some(true)]));
+}
