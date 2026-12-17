@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a migration keeps of its exceptions and accepts once what it writes is judged on the head: each exception that masks a breach of its rule or a step of one, and, of the ignored imports labelled debt or not labelled, the accepts of the breaches that they hide, each named by its two ends, so that what compat leaves out stays counted and owed (16.5 to 16.7 of `docs/spec/rules.md`). On a rule that judges what its members name, a hidden breach is the ignored import itself; on one that follows routes, one ignored import may hide several, and one that hides none, where another route still breaks the rule, is dropped and listed.
+//! What a migration keeps of its exceptions and accepts once what it writes is judged on the head: each exception that masks a breach of its rule or a step of one, and, of the ignored imports labelled debt, the accepts of the breaches that they hide, each named by its two ends, so that what compat leaves out stays counted and owed (16.5 to 16.7 of `docs/spec/rules.md`). On a rule that judges what its members name, a hidden breach is the ignored import itself; on one that follows routes, one ignored import may hide several, and one that hides none, where another route still breaks the rule, is dropped and listed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,7 +9,7 @@ use rules::{Forbidden, Identity, Imports, Member, Rule, judge_all_without};
 use super::drafts::{Aside, Drafted, Target, Unit};
 use super::judged::{Judged, back, forest, judged, paths_of};
 use super::read::Aside as Kind;
-use super::written::{Settings, writ};
+use super::written::{Ruled, Settings, writ};
 
 /// Returns the text and the path, where it is a file's, of `member`.
 fn member(member: &Member) -> (String, Option<String>) {
@@ -60,19 +60,16 @@ fn accept(identity: &Identity, target: &Target, debts: &[&Aside]) -> Option<Asid
 /// Returns each rule's id with the contract and the target that it is,
 /// as `ruled` gives each contract's ids: its declared rules first, then
 /// the rules of its units' layers.
-fn targets(
-    contracts: &[Drafted],
-    ruled: &[(Vec<String>, Option<String>, Vec<String>)],
-) -> BTreeMap<String, (usize, Target)> {
+pub(super) fn targets(contracts: &[Drafted], ruled: &[Ruled]) -> BTreeMap<String, (usize, Target)> {
     let mut targets = BTreeMap::new();
-    for (of, (drafted, (ids, _, _))) in contracts.iter().zip(ruled).enumerate() {
+    for (of, (drafted, ruled)) in contracts.iter().zip(ruled).enumerate() {
         let declared = (0..drafted.rules.len()).map(Target::Declared);
-        let layered = drafted.layered.iter().flat_map(|(folder, layers)| {
+        let layered = drafted.layered.iter().flat_map(|(at, layers)| {
             layers
                 .iter()
-                .map(|layer| Target::Layer(folder.clone(), layer.clone()))
+                .map(|layer| Target::Layer(at.clone(), layer.clone()))
         });
-        for (id, target) in ids.iter().zip(declared.chain(layered)) {
+        for (id, target) in ruled.ids.iter().zip(declared.chain(layered)) {
             targets.insert(id.clone(), (of, target));
         }
     }
@@ -162,7 +159,7 @@ fn holding<R: Role>(
 pub(super) fn kept<R: Role>(
     graph: &Graph<'_, R>,
     (contracts, units): (&mut [Drafted], &BTreeMap<String, Unit>),
-    settings: &Settings,
+    settings: &Settings<'_>,
 ) -> Result<(), String> {
     let writ = writ(contracts, units, settings);
     let paths = paths_of(graph);

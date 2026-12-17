@@ -145,3 +145,18 @@ files = ["crates/formats/schemas/compatible.v0.json"]
 name = "ordy check"
 tier = "preview"
 files = ["crates/faces/cli/tests/it/goldens/check/json/*.json"]
+
+# What `ordy rules migrate` returns, at version 0 and in preview: the files
+# written, what each contract and each ignored import became, and what was
+# left, as section 6 of `docs/spec/migrate.md` states it.
+[[surface]]
+name = "migration.v0"
+tier = "preview"
+files = ["crates/formats/schemas/migration.v0.json"]
+
+# The command that writes a repository's import-linter contracts as ordy's
+# rules, in preview: its lines, as the goldens of its JSON output state them.
+[[surface]]
+name = "ordy rules migrate"
+tier = "preview"
+files = ["crates/faces/cli/tests/it/goldens/migrate/json/*.json"]

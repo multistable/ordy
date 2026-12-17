@@ -81,19 +81,50 @@ fn a_container_whose_rules_would_judge_other_files_is_written_as_forbids() {
     assert!(!united(&migration) && !united(&migration_test));
 }
 
-/// An exhaustive container's set excepts each child on the head that needs no layer, compat's walk naming it or not, and lists each of `exhaustive_ignores` that the head does not hold.
+/// Contracts that give the same pattern share one match of units.
 ///
-/// Scenario: the application with a `cli` module, exhaustive with `cli` and `legacy` ignored, `legacy` absent; and the same with a folder `scripts` with no `__init__.py` below the container.
+/// Scenario: the application, its web holding a model too; a contract whose containers are `app.*`, with the layers `views` and `model`, and one that the modules `app.*` are independent.
 ///
 /// Expected behavior:
-/// - both are kept, as compat keeps them, and no finding of the declarations refuses either;
+/// - both are kept, as compat keeps them;
+/// - the root declares one match, `//app/*`, which holds the first's layers and whose units the second's rule names.
+#[test]
+fn contracts_of_one_pattern_share_one_match() {
+    let snapshot = tree(&app(&[("app/web/model.py", Some("app.web.model"))]), &[]);
+    let file = "[importlinter]\nroot_package = app\n\n[importlinter:contract:stack]\nname = Stack\ntype = layers\ncontainers =\n    app.*\nlayers =\n    (views)\n    (model)\n\n[importlinter:contract:apart]\nname = Apart\ntype = independence\nmodules =\n    app.*\n";
+
+    let (compat, native, migration) = judged(&snapshot, &["."], file);
+
+    assert_eq!(compat, [Some(false); 2]);
+    assert_eq!(native, compat);
+    let root = written(&migration, "ordy.toml");
+    assert_eq!(root.matches("Text(\"//app/*\")").count(), 1, "{root}");
+}
+
+/// An exhaustive container's set excepts each child on the head that needs no layer, compat's walk naming it or not, and lists each of `exhaustive_ignores` that the head does not hold.
+///
+/// Scenario: the application with a `cli` module, exhaustive with `cli` and `legacy` ignored, `legacy` absent; and the same with a folder `scripts` with no `__init__.py` below the container, and a test in the domain that imports the web, which a unit's layers do not judge.
+///
+/// Expected behavior:
+/// - the first is kept and the second broken, as compat judges them, and no finding of the declarations refuses either;
 /// - the first is a unit whose set excepts `cli` alone; the second is forbids, with an open unit and no layers, whose set excepts `cli`, `scripts` and the layers' children;
-/// - each lists `app.legacy` as `optional_absent`.
+/// - each lists `legacy`, as the contract writes it, as `optional_absent`.
 #[test]
 fn an_exhaustive_set_excepts_what_the_head_holds_and_lists_what_it_does_not() {
     let cli: [File; 1] = [("app/cli.py", Some("app.cli"))];
     let plain = tree(&app(&cli), &[]);
-    let scripted = tree(&app(&[cli[0], ("app/scripts/seed.py", None)]), &[]);
+    let scripted = tree(
+        &app(&[
+            cli[0],
+            ("app/domain/test_model.py", Some("app.domain.test_model")),
+            ("app/scripts/seed.py", None),
+        ]),
+        &[(
+            "app/domain/test_model.py",
+            "app/web/views.py",
+            Loads::AtImport,
+        )],
+    );
     let file = layered(
         &["web", "domain"],
         "exhaustive = True\nexhaustive_ignores =\n    cli\n    legacy\n",
@@ -104,7 +135,7 @@ fn an_exhaustive_set_excepts_what_the_head_holds_and_lists_what_it_does_not() {
 
     assert_eq!(
         (compat.clone(), compat_scripted.clone()),
-        (vec![Some(false)], vec![Some(false)])
+        (vec![Some(false)], vec![Some(true)])
     );
     assert_eq!((native, native_scripted), (compat, compat_scripted));
     assert!(united(&migration) && !united(&scripts));
@@ -123,7 +154,7 @@ fn an_exhaustive_set_excepts_what_the_head_holds_and_lists_what_it_does_not() {
             .iter()
             .map(|left| (left.cause, left.what.as_str()))
             .collect();
-        assert_eq!(left, [(Cause::OptionalAbsent, "app.legacy")]);
+        assert_eq!(left, [(Cause::OptionalAbsent, "legacy")]);
     }
 }
 
@@ -381,4 +412,69 @@ fn a_route_out_and_back_through_a_walked_file_is_judged_as_compat_judges_it() {
 
     assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
     assert!(!united(&migration));
+}
+
+/// A child that reads as a selector, and not as its own path, as `self` does, cannot be named in `except` either, and leaves its contract not migrated.
+///
+/// Scenario: the application with a package `self`, which an exhaustive contract ignores.
+///
+/// Expected behavior:
+/// - the contract is kept by compat and not migrated, its reason naming `self`.
+#[test]
+fn a_child_that_reads_as_a_selector_leaves_its_contract_not_migrated() {
+    let snapshot = tree(&app(&[("app/self/__init__.py", Some("app.self"))]), &[]);
+    let file = layered(
+        &["web", "domain"],
+        "exhaustive = True\nexhaustive_ignores =\n    self\n",
+    );
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!((compat, native), (vec![Some(false)], vec![None]));
+    let why = migration
+        .contracts
+        .first()
+        .map(|contract| format!("{:?}", contract.state));
+    assert!(
+        why.as_deref().is_some_and(|why| why.contains("`self`")),
+        "{why:?}"
+    );
+}
+
+/// Where a container's rules would judge other files than compat, its exhaustive set must leave out its layers too, and a layer that no `except` can name leaves the contract not migrated, saying so.
+///
+/// Scenario: the application with the layers `files` and `domain`, under an exhaustive contract, and a test in the domain that imports the files, which a unit's layers do not judge.
+///
+/// Expected behavior:
+/// - the contract is broken by compat and not migrated, its reason saying that the exhaustive set must leave out `files`, which no `except` can name.
+#[test]
+fn a_layer_that_no_except_can_name_says_why() {
+    let files: [File; 4] = [
+        ("app/__init__.py", Some("app")),
+        ("app/files/__init__.py", Some("app.files")),
+        ("app/domain/__init__.py", Some("app.domain")),
+        ("app/domain/test_m.py", Some("app.domain.test_m")),
+    ];
+    let snapshot = tree(
+        &files,
+        &[(
+            "app/domain/test_m.py",
+            "app/files/__init__.py",
+            Loads::AtImport,
+        )],
+    );
+    let file = layered(&["files", "domain"], "exhaustive = True\n");
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!((compat, native), (vec![Some(true)], vec![None]));
+    let why = migration
+        .contracts
+        .first()
+        .map(|contract| format!("{:?}", contract.state));
+    let said = "must leave out its child `files`, which no `except` can name";
+    assert!(
+        why.as_deref().is_some_and(|why| why.contains(said)),
+        "{why:?}"
+    );
 }

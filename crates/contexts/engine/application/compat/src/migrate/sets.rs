@@ -10,7 +10,8 @@ use crate::fields::Expression;
 use crate::modules::Scope;
 use crate::translate::expanded;
 
-use super::drafts::Drafting;
+use super::Cause;
+use super::drafts::{Drafted, Drafting};
 
 /// What a module is written as.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -43,11 +44,23 @@ pub(super) fn named<R: Role>(
     expanded(drafting.modules, expressions)
 }
 
+/// Returns whether `name`, a module outside the root packages, can be
+/// written as `ext:` and its name: where the session reads external
+/// packages and the name reads as a selector's. One that no file imports
+/// yet is written too: the rule is kept until one does (1.16 of
+/// `docs/spec/rules.md`).
+pub(super) fn outside<R: Role>(drafting: &Drafting<'_, '_, '_, R>, name: &str) -> bool {
+    let rooted = drafting.session.roots.iter().any(|root| {
+        name.strip_prefix(root.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    });
+    let read = drafting.session.external || drafting.modules.external(name).is_some();
+    !rooted && read && Selector::read(&format!("ext:{name}"), "").is_ok()
+}
+
 /// Returns the module `name` written in `scope`: by the paths of its
 /// files, where the codebase holds it; by `ext:` and its name, where it is
-/// an external package that the graph holds, as compat reads one, which
-/// refuses a `forbidden` contract that names one where the session reads
-/// none; else none.
+/// an external package ([`outside`]); else none.
 pub(super) fn written<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     name: &str,
@@ -66,49 +79,164 @@ pub(super) fn written<R: Role>(
             paths,
         });
     }
-    drafting.modules.external(name).is_some().then(|| Written {
+    outside(drafting, name).then(|| Written {
         texts: vec![format!("ext:{name}")],
         paths: Vec::new(),
     })
 }
 
-/// Returns the paths of the globs that may stand for `expression` in
-/// `scope` below the folder `top` of its first part: in `Scope::Package`,
-/// the folders and the modules that its parts name; in `Scope::Module`,
-/// those modules' own files and the packages' `__init__.py`; with `**` in
-/// a last part, every `.py` file below.
-fn globs(top: &str, rest: &[&str], scope: Scope) -> Vec<String> {
-    let path = std::iter::once(top)
-        .chain(rest.iter().copied())
-        .collect::<Vec<_>>()
-        .join("/");
+/// The globs that may stand for a pattern below the folder of its first
+/// part, as [`globs`] writes them.
+struct Globs {
+    /// The globs, one for each kind of module that the pattern names.
+    each: Vec<String>,
+    /// The `__init__.py` of the packages that the pattern's last part is
+    /// below, where that part is wild: a glob's `*` names that file beside
+    /// them, where the pattern names no such module.
+    above: Option<String>,
+    /// The `__init__.py` of the packages that the pattern names, where the
+    /// files of `above` may be among them, as below a `**`.
+    own: Option<String>,
+}
+
+/// Returns the globs that may stand for the pattern of `rest`, its parts
+/// after the first, in `scope` below the folder `top` of its first part: in
+/// `Scope::Package`, the folders and the modules that its parts name; in
+/// `Scope::Module`, those modules' own files and the packages'
+/// `__init__.py`; with `**` in a last part, every `.py` file below. Each
+/// `**` is written `*/**`, as compat's stands for one part or more and the
+/// native one for any number (3.3 of `docs/spec/compat.md`, 1.10 of
+/// `docs/spec/selector.md`); save a last one in `Scope::Module`, whose
+/// `*.py` takes the part.
+fn globs(top: &str, rest: &[&str], scope: Scope) -> Globs {
+    let joined = |parts: &[&str], kept: usize| {
+        let parts = parts.iter().enumerate().map(|(at, part)| match *part {
+            "**" if at + kept < rest.len() => "*/**",
+            part => part,
+        });
+        let path = std::iter::once(top).chain(parts);
+        path.collect::<Vec<_>>().join("/")
+    };
     let last_any = rest.last() == Some(&"**");
-    match (scope, last_any) {
-        (Scope::Package, true) => vec![path],
+    let path = joined(rest, 0);
+    let each = match (scope, last_any) {
+        (Scope::Package, true) => vec![path.clone()],
         (Scope::Package, false) => vec![path.clone(), format!("{path}.py")],
-        (Scope::Module, true) => vec![format!("{path}/*.py")],
+        (Scope::Module, true) => vec![format!("{}/*.py", joined(rest, 1))],
         (Scope::Module, false) => vec![format!("{path}.py"), format!("{path}/__init__.py")],
+    };
+    let before = match rest.split_last() {
+        Some((last, before)) if last.contains('*') => Some(before),
+        Some(_) | None => None,
+    };
+    let deeper = before.is_some_and(|before| before.contains(&"**"));
+    Globs {
+        each,
+        above: before.map(|before| format!("{}/__init__.py", joined(before, 0))),
+        own: deeper.then(|| format!("{path}/__init__.py")),
     }
+}
+
+/// Returns the folder that `top` and the parts of `rest` before its first
+/// wild one name: the folder that every file of the glob stands below.
+fn before_wild(top: &str, rest: &[&str]) -> String {
+    let fixed = rest.iter().take_while(|part| !part.contains('*'));
+    std::iter::once(top)
+        .chain(fixed.copied())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// A pattern written as globs, and why it grows less than its contract's,
+/// where it does.
+type Globbed = (Written, Option<Cause>);
+
+/// The globs of a pattern below one folder: their texts, the files that they
+/// name on the head, and whether one of them names none and is not written.
+struct Below<'a> {
+    /// The globs' texts.
+    texts: Vec<String>,
+    /// The files of compat's walk that they name.
+    files: BTreeSet<&'a str>,
+    /// Whether the glob of one kind of module names no file.
+    one_kind: bool,
+}
+
+/// Returns the globs of the pattern of `rest`, its parts after the first,
+/// in `scope` below the folder `top` of its first part, less the
+/// `__init__.py` of the packages above what it names; none where a glob does
+/// not read, or where that file is told from one that the pattern names by
+/// no glob.
+fn below<'a, R: Role>(
+    drafting: &'a Drafting<'_, '_, '_, R>,
+    (top, rest): (&str, &[&str]),
+    scope: Scope,
+) -> Option<Below<'a>> {
+    let walked = drafting.places.walked(top);
+    let naming = |glob: &str| -> Option<(String, BTreeSet<&'a str>)> {
+        let text = Selector::written_path(glob);
+        let selector = Selector::read(&text, "").ok()?;
+        let held = walked.iter().copied();
+        let held = held.filter(|path| selector.names_path(path) == Some(true));
+        Some((text, held.collect()))
+    };
+    let globs = globs(top, rest, scope);
+    let mut below = Below {
+        texts: Vec::new(),
+        files: BTreeSet::new(),
+        one_kind: false,
+    };
+    for glob in &globs.each {
+        let (text, held) = naming(glob)?;
+        if held.is_empty() {
+            below.one_kind = true;
+        } else if !held.is_subset(&below.files) {
+            below.files.extend(held);
+            below.texts.push(text);
+        }
+    }
+    let Some((above, held)) = globs.above.as_deref().and_then(naming) else {
+        return Some(below);
+    };
+    if held.is_empty() || below.texts.is_empty() {
+        return Some(below);
+    }
+    below.files.retain(|path| !held.contains(path));
+    below.texts = vec![format!(
+        "({} except {})",
+        union(&below.texts),
+        union(&[above])
+    )];
+    if let Some(own) = &globs.own {
+        let (text, held) = naming(own)?;
+        if held.is_empty() {
+            return None;
+        }
+        below.files.extend(held);
+        below.texts.push(text);
+    }
+    Some(below)
 }
 
 /// Returns the wild `expression` written in `scope` as a glob that names on
 /// the head exactly the files that compat's expansion of it names, of
-/// compat's walk, which is each rule's universe: the globs of its parts
-/// from each folder of its first part, less each file that they name and
-/// compat does not, as a package's own `__init__.py`; a glob that names no
-/// file there, or none that those before it do not, is not written, since a
-/// path that names nothing refuses the check (5.1 of `docs/spec/check.md`),
-/// so that a package added later under a pattern that named modules alone
-/// on the head, or a module under one that named packages alone, is not
-/// named until its glob is written. None where it is no
-/// pattern, its first part is one, a match is no module of the codebase, or
-/// the globs miss a file of the expansion: it is then written module by
-/// module.
+/// compat's walk: the globs of its parts from each folder of its first part,
+/// less the `__init__.py` of the packages above what it names, and less each
+/// other file that they name and compat does not. A glob that names no file
+/// there is not written, since a path that names nothing refuses the check
+/// (5.1 of `docs/spec/check.md`), so that a package added later under a
+/// pattern that named modules alone on the head, or a module under one that
+/// named packages alone, is not named until its glob is written: the cause
+/// is then [`Cause::OneKind`]. None where it is no pattern, its first part
+/// is one, a match is no module of the codebase, or no such globs name the
+/// files of the expansion: it is then written module by module. Its paths
+/// are the folders before its first `*`, so that a rule stands at or above
+/// them and judges what the glob names later as well.
 pub(super) fn globbed<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     expression: &Expression,
     scope: Scope,
-) -> Option<Written> {
+) -> Option<Globbed> {
     let parts: Vec<&str> = expression.parts().collect();
     let (first, rest) = parts.split_first()?;
     if !expression.is_wild() || first.contains('*') {
@@ -119,29 +247,22 @@ pub(super) fn globbed<R: Role>(
         return None;
     }
     let mut expected: BTreeSet<&str> = BTreeSet::new();
-    let mut paths: Vec<String> = Vec::new();
     for name in &names {
         for path in drafting.places.paths(name, scope) {
             expected.extend(drafting.places.walked(&path));
-            paths.push(path);
         }
     }
     let mut texts = Vec::new();
+    let mut paths = Vec::new();
     let mut globbed: BTreeSet<&str> = BTreeSet::new();
+    let mut cause = None;
     for top in drafting.places.folders(first) {
-        for glob in globs(&top, rest, scope) {
-            let text = Selector::written_path(&glob);
-            let selector = Selector::read(&text, "").ok()?;
-            let below = drafting.places.walked(&top);
-            let these: BTreeSet<&str> = below
-                .into_iter()
-                .filter(|path| selector.names_path(path) == Some(true))
-                .collect();
-            if these.is_subset(&globbed) {
-                continue;
-            }
-            globbed.extend(these);
-            texts.push(text);
+        paths.push(before_wild(&top, rest));
+        let below = below(drafting, (&top, rest), scope)?;
+        globbed.extend(below.files);
+        texts.extend(below.texts);
+        if below.one_kind {
+            cause = Some(Cause::OneKind);
         }
     }
     if !expected.is_subset(&globbed) {
@@ -154,22 +275,22 @@ pub(super) fn globbed<R: Role>(
     if !extra.is_empty() {
         texts = vec![format!("({} except {})", union(&texts), union(&extra))];
     }
-    Some(Written { texts, paths })
+    Some((Written { texts, paths }, cause))
 }
 
 /// Returns `expressions` written in `scope`, each wild one as its glob
-/// where one names alike, else each module that compat expands it to, and
-/// whether a wild one was written module by module; of the modules that
-/// `keep` takes alone, where an expression's modules are not all kept, its
-/// kept ones module by module.
-pub(super) fn patterned<R: Role>(
+/// where one names alike, else each module that compat expands it to; and
+/// each wild one that does not grow as compat's does, with why; of the
+/// modules that `keep` takes alone, where an expression's modules are not
+/// all kept, its kept ones module by module.
+pub(super) fn patterned<'e, R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
-    expressions: &[Expression],
+    expressions: impl IntoIterator<Item = &'e Expression>,
     scope: Scope,
     keep: &dyn Fn(&str) -> bool,
-) -> (Written, bool) {
+) -> (Written, Vec<(Cause, &'e Expression)>) {
     let mut together = Written::default();
-    let mut expanded = false;
+    let mut less = Vec::new();
     for expression in expressions {
         let names = drafting.modules.expand(expression);
         let kept: Vec<String> = names.iter().filter(|name| keep(name)).cloned().collect();
@@ -177,21 +298,53 @@ pub(super) fn patterned<R: Role>(
             continue;
         }
         let whole = kept.len() == names.len();
-        if let Some(glob) = whole
+        if let Some((glob, cause)) = whole
             .then(|| globbed(drafting, expression, scope))
             .flatten()
         {
             together.extend(&glob);
+            less.extend(cause.map(|cause| (cause, expression)));
             continue;
         }
-        expanded |= expression.is_wild();
+        if expression.is_wild() {
+            less.push((Cause::Expanded, expression));
+        }
         for name in &kept {
             if let Some(one) = written(drafting, name, scope) {
                 together.extend(&one);
             }
         }
     }
-    (together, expanded)
+    (together, less)
+}
+
+/// Returns those of `expressions`, the values of the key `key` of
+/// `drafted`, that name a module of the codebase, each other one listed: a
+/// path or a glob that names nothing refuses the check (5.1 of
+/// `docs/spec/check.md`), so that it cannot be written ahead.
+pub(super) fn naming<'e, R: Role>(
+    drafting: &Drafting<'_, '_, '_, R>,
+    (key, expressions): (&str, &'e [Expression]),
+    drafted: &mut Drafted,
+) -> Vec<&'e Expression> {
+    let mut naming = Vec::new();
+    for expression in expressions {
+        let mut names = drafting.modules.expand(expression).into_iter();
+        if names.any(|name| drafting.modules.holds(&name)) {
+            naming.push(expression);
+        } else {
+            drafted.leave(Cause::MatchesNoModule, (key, &expression.0), None);
+        }
+    }
+    naming
+}
+
+/// Returns `set` less what `left` writes, as one selector's text.
+pub(super) fn except(set: &[String], left: &[String]) -> String {
+    if left.is_empty() {
+        return union(set);
+    }
+    format!("{} except {}", union(set), union(left))
 }
 
 /// Returns the union of `texts` as one selector's text, each path in
@@ -208,12 +361,6 @@ pub(super) fn union(texts: &[String]) -> String {
         [one] => one.clone(),
         _ => format!("({})", quoted.join(" union ")),
     }
-}
-
-/// Returns the slug of the module `name` that tells a rule of a contract
-/// from its others.
-pub(super) fn slug(name: &str) -> String {
-    spelled(name)
 }
 
 /// The ids that a configuration keeps for a later version.

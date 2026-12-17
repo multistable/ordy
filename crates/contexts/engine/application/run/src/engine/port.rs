@@ -5,6 +5,7 @@ use super::asked::Asked;
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::impact::{Asking, Impacted, Unimpacted};
+use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{Chain, Members, Question, Unanswered, Unasked};
 
@@ -73,6 +74,22 @@ pub trait Engine: Send + Sync {
     /// [`Unchecked::Unread`], where the file does not read, or names a root
     /// package that the graph lacks.
     fn check(&self, asked: &Asked, file: Option<&str>) -> Result<Checked, Unchecked>;
+
+    /// Returns what a migration of import-linter's contracts writes in the
+    /// repository that `asked` names, read from the file that `file` names
+    /// at its top, or from the first that holds them, as [`Engine::check`]
+    /// reads them: each file with its whole text, which the caller writes.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Engine::check`], as [`Unmigrated::Unchecked`];
+    /// [`Unmigrated::Unread`], where a check would not read the
+    /// configuration, as it stands or as it would be written;
+    /// [`Unmigrated::AlreadyDeclared`], where a configuration declares
+    /// something; [`Unmigrated::OutputExists`], where a file stands where
+    /// one is made; and [`Unmigrated::Unwritten`], where a file's text is
+    /// not written, or no check would read the file.
+    fn migrate(&self, asked: &Asked, file: Option<&str>) -> Result<Migrated, Unmigrated>;
 
     /// Returns the check of the change of the repository that `asked`
     /// names, in the native reading: the default rules judged on its head,

@@ -230,3 +230,83 @@ fn a_value_that_no_key_holds_is_not_written() {
         Err("a date or a time is no value that a configuration holds".to_owned())
     );
 }
+
+/// A document written under the keys of a table reads back at those keys, as a project's file holds the configuration under `[tool.ordy]`.
+///
+/// Scenario: a document of one `[[forbid]]` and one `[[units]]`, written by `Projects::written` under `tool` and `ordy`, and the same written at the top.
+///
+/// Expected behavior:
+/// - read back at `tool.ordy`, it is the same tables, and nothing stands at the top of the file but `tool`;
+/// - written at the top, it is the text that `written` gives.
+#[test]
+fn a_document_written_under_keys_reads_back_at_them() {
+    let forbid = keyed(vec![("from", text("//app")), ("to", text("//lib"))]);
+    let units = keyed(vec![("match", text("//app"))]);
+    let document = Table {
+        line: 0,
+        entries: vec![
+            Entry {
+                key: "forbid".to_owned(),
+                line: 0,
+                value: list(vec![forbid]),
+            },
+            Entry {
+                key: "units".to_owned(),
+                line: 0,
+                value: list(vec![units]),
+            },
+        ],
+    };
+    let projects = ProjectFiles;
+
+    let nested = projects.written(&document, &["tool", "ordy"]);
+    let top = projects.written(&document, &[]);
+
+    let nested = nested.ok().flatten().unwrap_or_default();
+    let read = projects.document(nested.as_bytes(), &["tool", "ordy"]);
+    let keys = projects.document(nested.as_bytes(), &[]).ok().flatten();
+    assert_eq!(
+        read.ok().flatten().map(|read| plain(&read)),
+        Some(plain(&document))
+    );
+    let keys: Vec<String> =
+        keys.map_or_default(|keys| keys.entries.into_iter().map(|entry| entry.key).collect());
+    assert_eq!(keys, ["tool"]);
+    assert_eq!(top, Ok(written(&document).ok()));
+}
+
+/// A document of arrays of tables written under `tool.ordy` follows a `[tool.ordy]` that the file already holds, and reads back with its keys beside the ones that stood there.
+///
+/// Scenario: a document of one `[[forbid]]` and one `[[units]]`, written by `Projects::written` under `tool` and `ordy`, after a file that holds `[tool.ordy]` with `format_version` and `[tool.ordy.impact]`.
+///
+/// Expected behavior:
+/// - the whole reads back at `tool.ordy` as `format_version`, `impact`, `forbid` and `units`.
+#[test]
+fn a_document_under_keys_follows_the_table_that_stands_there() {
+    let held = "[tool.ordy]\nformat_version = 0\n\n[tool.ordy.impact]\n\n";
+    let document = Table {
+        line: 0,
+        entries: vec![
+            Entry {
+                key: "forbid".to_owned(),
+                line: 0,
+                value: list(vec![keyed(vec![("from", text("//app"))])]),
+            },
+            Entry {
+                key: "units".to_owned(),
+                line: 0,
+                value: list(vec![keyed(vec![("match", text("//app"))])]),
+            },
+        ],
+    };
+
+    let written = ProjectFiles.written(&document, &["tool", "ordy"]);
+
+    let whole = format!("{held}{}", written.ok().flatten().unwrap_or_default());
+    let read = ProjectFiles.document(whole.as_bytes(), &["tool", "ordy"]);
+    let keys: Vec<String> = read
+        .ok()
+        .flatten()
+        .map_or_default(|read| read.entries.into_iter().map(|entry| entry.key).collect());
+    assert_eq!(keys, ["format_version", "impact", "forbid", "units"]);
+}

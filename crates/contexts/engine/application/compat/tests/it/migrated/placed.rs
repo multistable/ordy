@@ -142,11 +142,11 @@ fn an_exception_stands_where_its_imported_end_lies() {
 
 /// An accept with no owner in its note is owed by the deepest unit that holds its importing end.
 ///
-/// Scenario: a container `app`, a unit by its layers; the children of `app`, units of an `acyclic_siblings` contract; and a contract that `app.core.x` never reaches `lib`, whose rule stands in the local file of `app`, with the import of `lib.y` by `app.core.x` ignored with no label.
+/// Scenario: a container `app`, a unit by its layers; the children of `app`, units of an `acyclic_siblings` contract; and a contract that `app.core.x` never reaches `lib`, whose rule stands in the local file of `app`, with the import of `lib.y` by `app.core.x` ignored as debt.
 ///
 /// Expected behavior:
 /// - each contract is kept, as compat keeps it;
-/// - the accept is owed by `sib-app-1/core`, the unit of `app/core` that the siblings' match makes, not by `app`, the unit around it.
+/// - the accept is owed by `app-2/core`, the unit of `app/core` that the siblings' match makes, not by `app`, the unit around it.
 #[test]
 fn an_accept_is_owed_by_the_deepest_unit_of_its_importing_end() {
     let files: [File; 7] = [
@@ -159,7 +159,7 @@ fn an_accept_is_owed_by_the_deepest_unit_of_its_importing_end() {
         ("lib/z.py", Some("lib.z")),
     ];
     let snapshot = tree(&files, &[("app/core/x.py", "lib/y.py", Loads::AtImport)]);
-    let file = "[importlinter]\nroot_packages =\n    app\n    lib\n\n[importlinter:contract:stack]\nname = Stack\ntype = layers\ncontainers =\n    app\nlayers =\n    web\n    core\n\n[importlinter:contract:sib]\nname = Sib\ntype = acyclic_siblings\nancestors =\n    app\ndepth = 0\n\n[importlinter:contract:rule]\nname = Rule\ntype = forbidden\nsource_modules =\n    app.core.x\nforbidden_modules =\n    lib\nignore_imports =\n    app.core.x -> lib.y\n";
+    let file = "[importlinter]\nroot_packages =\n    app\n    lib\n\n[importlinter:contract:stack]\nname = Stack\ntype = layers\ncontainers =\n    app\nlayers =\n    web\n    core\n\n[importlinter:contract:sib]\nname = Sib\ntype = acyclic_siblings\nancestors =\n    app\ndepth = 0\n\n[importlinter:contract:rule]\nname = Rule\ntype = forbidden\nsource_modules =\n    app.core.x\nforbidden_modules =\n    lib\nignore_imports =\n    # debt: moves later\n    app.core.x -> lib.y\n";
 
     let (compat, native, migration) = judged(&snapshot, &["."], file);
 
@@ -167,7 +167,7 @@ fn an_accept_is_owed_by_the_deepest_unit_of_its_importing_end() {
     assert_eq!(native, compat);
     let local = written(&migration, "app/ordy.toml");
     assert!(
-        local.contains("accept") && local.contains("Text(\"sib-app-1/core\")"),
+        local.contains("accept") && local.contains("Text(\"app-2/core\")"),
         "{local}"
     );
 }
@@ -379,15 +379,47 @@ fn a_debt_that_hides_a_breach_alone_is_kept() {
     );
 }
 
-/// A rule whose folder two matches of units make a unit stands in the local file above it, since a local file there would declare it of each unit and judge it twice.
+/// A rule whose folder two tables of units make a unit stands in the local file above it, since a local file there would declare it of each unit and judge it twice.
 ///
-/// Scenario: two `acyclic_siblings` contracts on the shop, each making `shop/a` a unit of its match, and a contract that `shop.a` never reaches the library, broken by `shop.a.x`.
+/// Scenario: an `acyclic_siblings` contract on the shop, whose match makes `shop/a` a unit, a `layers` contract on the container `shop.a`, whose table makes it one too, and a contract that `shop.a` never reaches the library, broken by `shop.a.x`.
 ///
 /// Expected behavior:
-/// - the siblings are kept and the third contract broken, as compat judges them;
+/// - the first two are kept and the third contract broken, as compat judges them;
 /// - its rule stands in the shop's local file, not in `shop/a`'s.
 #[test]
 fn a_folder_that_two_tables_make_a_unit_holds_no_rule() {
+    let files: [File; 8] = [
+        ("shop/__init__.py", Some("shop")),
+        ("shop/a/__init__.py", Some("shop.a")),
+        ("shop/a/w.py", Some("shop.a.w")),
+        ("shop/a/x.py", Some("shop.a.x")),
+        ("shop/b/__init__.py", Some("shop.b")),
+        ("shop/b/y.py", Some("shop.b.y")),
+        ("lib/__init__.py", Some("lib")),
+        ("lib/z.py", Some("lib.z")),
+    ];
+    let snapshot = tree(&files, &[("shop/a/x.py", "lib/z.py", Loads::AtImport)]);
+    let file = "[importlinter]\nroot_packages =\n    shop\n    lib\n\n[importlinter:contract:one]\nname = One\ntype = acyclic_siblings\nancestors =\n    shop\ndepth = 0\n\n[importlinter:contract:two]\nname = Two\ntype = layers\ncontainers =\n    shop.a\nlayers =\n    w\n    x\n\n[importlinter:contract:never]\nname = Never\ntype = forbidden\nsource_modules =\n    shop.a\nforbidden_modules =\n    lib\n";
+
+    let (compat, native, migration) = judged(&snapshot, &["."], file);
+
+    assert_eq!(
+        (compat.clone(), native),
+        (vec![Some(false), Some(false), Some(true)], compat)
+    );
+    assert_eq!(written(&migration, "shop/a/ordy.toml"), "");
+    assert!(written(&migration, "shop/ordy.toml").contains("forbid"));
+}
+
+/// A rule whose folder a match of units already makes a unit stands in that unit's local file, and no second table makes the folder a unit.
+///
+/// Scenario: an `acyclic_siblings` contract on the shop, which makes `shop/a` a unit of its match, and a contract that `shop.a` never reaches the library, broken by `shop.a.x`.
+///
+/// Expected behavior:
+/// - the siblings are kept and the second contract broken, as compat judges them;
+/// - the root declares no unit matched at `//shop/a`.
+#[test]
+fn a_folder_that_a_match_makes_a_unit_takes_no_second_table() {
     let files: [File; 7] = [
         ("shop/__init__.py", Some("shop")),
         ("shop/a/__init__.py", Some("shop.a")),
@@ -398,23 +430,15 @@ fn a_folder_that_two_tables_make_a_unit_holds_no_rule() {
         ("lib/z.py", Some("lib.z")),
     ];
     let snapshot = tree(&files, &[("shop/a/x.py", "lib/z.py", Loads::AtImport)]);
-    let siblings = |id: &str| {
-        format!(
-            "[importlinter:contract:{id}]\nname = {id}\ntype = acyclic_siblings\nancestors =\n    shop\ndepth = 0\n\n"
-        )
-    };
-    let file = format!(
-        "[importlinter]\nroot_packages =\n    shop\n    lib\n\n{}{}[importlinter:contract:never]\nname = Never\ntype = forbidden\nsource_modules =\n    shop.a\nforbidden_modules =\n    lib\n",
-        siblings("one"),
-        siblings("two")
-    );
+    let file = "[importlinter]\nroot_packages =\n    shop\n    lib\n\n[importlinter:contract:one]\nname = One\ntype = acyclic_siblings\nancestors =\n    shop\ndepth = 0\n\n[importlinter:contract:never]\nname = Never\ntype = forbidden\nsource_modules =\n    shop.a\nforbidden_modules =\n    lib\n";
 
-    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+    let (compat, native, migration) = judged(&snapshot, &["."], file);
 
     assert_eq!(
         (compat.clone(), native),
-        (vec![Some(false), Some(false), Some(true)], compat)
+        (vec![Some(false), Some(true)], compat)
     );
-    assert_eq!(written(&migration, "shop/a/ordy.toml"), "");
-    assert!(written(&migration, "shop/ordy.toml").contains("forbid"));
+    let root = written(&migration, "ordy.toml");
+    assert!(!root.contains("Text(\"//shop/a\")"), "{root}");
+    assert!(written(&migration, "shop/a/ordy.toml").contains("forbid"));
 }

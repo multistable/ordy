@@ -17,6 +17,7 @@ use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Reads, Said, Thre
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::impact::{Asking, Impacted, Unimpacted};
+use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{
     self as questions, Chain, Members, Question, Read, Unanswered, Unasked, unanswered,
@@ -475,6 +476,10 @@ where
 
     fn check(&self, asked: &Asked, file: Option<&str>) -> Result<Checked, Unchecked> {
         self.compatible(asked, file)
+    }
+
+    fn migrate(&self, asked: &Asked, file: Option<&str>) -> Result<Migrated, Unmigrated> {
+        self.migrated(asked, file)
     }
 
     fn judge(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged> {

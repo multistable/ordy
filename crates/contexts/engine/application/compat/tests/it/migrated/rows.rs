@@ -2,7 +2,7 @@
 //! Each row of the migration's reading of a contract file, on a tree of the repository's own paths: each contract checked in the compatible reading and migrated, the migration read back as a check reads it and judged on the same graph, its verdict kept or its difference stated by cause, and what it writes for the row.
 
 use graph::Loads;
-use ordy_compat::{Cause, State};
+use ordy_compat::{Cause, Left, State};
 
 use super::{File, Import, judged, tree, written};
 
@@ -87,13 +87,13 @@ const PAYS: [Import; 7] = [
     ),
 ];
 
-/// A `forbidden` contract keeps its verdict on names and on routes, in the universe of the modules that compat's walk names, up to the point that the file asks.
+/// A `forbidden` contract keeps its verdict on names and on routes, in the universe of the roots' folders, up to the point that the file asks.
 ///
 /// Scenario: the payments' tree, whose roots are `contexts` and `sdk`, read with `exclude_type_checking_imports`; a contract that the contexts never name the library, with indirect imports allowed, one that they never reach it, and one that names an external package, `httpx`, as a forbidden module.
 ///
 /// Expected behavior:
 /// - each keeps compat's verdict: kept on names, since what the domain names it names for types only and the script is no module; broken on routes, by the checkout through the gateway; broken on the external package;
-/// - every rule names the universe of the two roots' folders less the script's folder, follows import statements up to `loaded`, and holds possible breaches;
+/// - the universe is the two roots' folders, less, for the rule on routes alone, whose verdict the script would break, the script's folder, listed `left_out`; every rule follows import statements up to `loaded`, and holds possible breaches;
 /// - the forbid on names is `direct`, and the rules of the contexts stand in the local file of `contexts`, whose folder is an open unit.
 #[test]
 fn a_forbidden_contract_keeps_its_verdict_on_names_and_on_routes() {
@@ -104,10 +104,7 @@ fn a_forbidden_contract_keeps_its_verdict_on_names_and_on_routes() {
 
     assert_eq!(compat, [Some(false), Some(true), Some(true)]);
     assert_eq!(native, compat);
-    assert_eq!(
-        migration.universe,
-        "(\"//contexts\" union \"//sdk\") except \"//contexts/orders/scripts\""
-    );
+    assert_eq!(migration.universe, "(\"//contexts\" union \"//sdk\")");
     assert_eq!(migration.when, "loaded");
     let local = written(&migration, "contexts/ordy.toml");
     assert!(local.contains("Boolean(true)"), "{local}");
@@ -251,19 +248,19 @@ fn an_acyclic_siblings_contract_keeps_its_verdict_over_units() {
     assert_eq!((native, native_through), (compat, compat_through));
     let root = written(&migration, "ordy.toml");
     assert!(
-        root.contains("Text(\"unit:apart-shop-1/*\")") && root.contains("Text(\"//src/shop/*\")"),
+        root.contains("Text(\"unit:shop/*\")") && root.contains("Text(\"//src/shop/*\")"),
         "{root}"
     );
 }
 
-/// Each ignored import is written by its label: an exception for design, the accepts of the breaches that it hides for debt and for none, and dropped where it masks no breach or matches no import, each verdict kept.
+/// Each ignored import is written by its label: an exception for design and for none, the accepts of the breaches that it hides for debt, and dropped where it masks no breach or matches no import, each verdict kept.
 ///
 /// Scenario: the payments' tree; a contract that the orders never reach the library, broken by the checkout and its test through the gateway, with the gateway's import of the client ignored under `# allowed:`; the same under `# debt (owner: billing):`; the same with no label; and one with that import ignored as design and, under `warn`, an import that the tree does not hold and the domain's import of the client for types only, which no rule follows to a breach.
 ///
 /// Expected behavior:
 /// - every contract is kept, as compat keeps it;
-/// - the first's ignore is an exception, which keeps its rule at the top, since its import has no end in the orders; the debt and the unlabelled one each the accepts of the two breaches that the import hides, the checkout's and its test's, named by their ends, in the orders' local file, the debt's owner `billing` from its note;
-/// - the import that matches nothing is left `matches_no_import`, and the one that hides no breach `masks_no_breach`.
+/// - the first's ignore is an exception, which keeps its rule at the top, since its import has no end in the orders; so is the unlabelled one's, whose why says the line that ignored it, with no reason; the debt is the accepts of the two breaches that the import hides, the checkout's and its test's, named by their ends, in the orders' local file, their owner `billing` from its note;
+/// - each contract leaves out the script's folder, which imports the library and which compat does not read; the import that matches nothing is left `matches_no_import`, and the one that hides no breach `masks_no_breach`.
 #[test]
 fn each_ignored_import_is_written_by_its_label() {
     let snapshot = tree(&PAYMENTS, &PAYS);
@@ -288,13 +285,18 @@ fn each_ignored_import_is_written_by_its_label() {
     assert_eq!(native, compat);
     assert_eq!(
         (migration.ignores.total, migration.ignores.exceptions),
-        (6, 2)
+        (6, 3)
     );
     assert_eq!(
         (migration.ignores.accepts, migration.ignores.dropped),
-        (4, 2)
+        (2, 2)
     );
-    let causes: Vec<Cause> = migration.left.iter().map(|left| left.cause).collect();
+    let left = migration.left.iter();
+    let (left_out, ignored): (Vec<&Left>, Vec<&Left>) =
+        left.partition(|left| left.cause == Cause::LeftOut);
+    let left_out: Vec<&str> = left_out.iter().map(|left| left.what.as_str()).collect();
+    assert_eq!(left_out, ["contexts/orders/scripts"; 4]);
+    let causes: Vec<Cause> = ignored.iter().map(|left| left.cause).collect();
     assert_eq!(causes, [Cause::MatchesNoImport, Cause::MasksNoBreach]);
     let written = written(&migration, "contexts/orders/ordy.toml");
     assert!(written.contains("Text(\"billing\")"), "{written}");

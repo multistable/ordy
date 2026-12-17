@@ -232,14 +232,22 @@ fn masked<R: Role>(graph: &Graph<'_, R>, back: &Back, by_id: &BTreeMap<&str, usi
     (each, designs, design, both)
 }
 
+/// Returns the cuts of each rule of `back` on `graph`: its exceptions', and
+/// its exceptions' with its accepts', which are what compat leaves out.
+pub(super) fn cuts<R: Role>(graph: &Graph<'_, R>, back: &Back) -> [Vec<graph::Cut<R>>; 2] {
+    let (_, _, design, both) = masked(graph, back, &by_id(back));
+    [design, both]
+}
+
+/// Returns the place of each rule of `back` by its id.
+fn by_id(back: &Back) -> BTreeMap<&str, usize> {
+    let rules = back.rules.iter().enumerate();
+    rules.map(|(at, rule)| (rule.id.as_str(), at)).collect()
+}
+
 /// Returns `back` judged on `graph`, its units given.
 pub(super) fn judged<R: Role>(graph: &Graph<'_, R>, back: &Back, paths: &[&str]) -> Judged<R> {
-    let by_id: BTreeMap<&str, usize> = back
-        .rules
-        .iter()
-        .enumerate()
-        .map(|(at, rule)| (rule.id.as_str(), at))
-        .collect();
+    let by_id = by_id(back);
     let units: Vec<(String, BTreeSet<String>)> = back
         .resolved
         .units

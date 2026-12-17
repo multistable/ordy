@@ -24,9 +24,9 @@ pub use answer::{
     Configured, Finding, IgnoredPath, Judged, Judgement, LocalFile, Misdeclared, Paid, Totals,
     Undecided, Unjudged, Unset, Verdict, Wrong,
 };
-pub(crate) use configured::{Read, configuration};
+pub(crate) use configured::{Read, Standing, configuration, held, standing};
 pub(crate) use judging::{Moves, ruled_with};
-pub(crate) use local::locals;
+pub(crate) use local::{locals, read as local};
 #[cfg(test)]
 pub(crate) use tests::ruled;
 pub(crate) use unread::{changed, refused as unread_refused, unread_of};
