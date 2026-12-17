@@ -114,7 +114,7 @@ fn a_forbidden_contract_keeps_its_verdict_on_names_and_on_routes() {
     assert!(local.contains("Text(\"hold\")"), "{local}");
     let billing = written(&migration, "contexts/billing/ordy.toml");
     assert!(billing.contains("Text(\"ext:httpx\")"), "{billing}");
-    assert!(written(&migration, "ordy.toml").contains("Text(\"contexts\")"));
+    assert!(written(&migration, "ordy.toml").contains("Text(\"//contexts\")"));
 }
 
 /// A `protected` contract keeps its verdict, each protected module its own forbid on names from every file outside it and outside the allowed importers.
@@ -199,7 +199,7 @@ fn a_layers_contract_keeps_its_verdict_as_a_unit_s_layers_or_as_forbids() {
     assert!(causes.contains(&(Cause::OptionalAbsent, "united")));
     let root = written(&migration, "ordy.toml");
     assert!(
-        root.contains("Text(\"src/shop\")") && root.contains("exhaustive"),
+        root.contains("Text(\"//src/shop\")") && root.contains("exhaustive"),
         "{root}"
     );
     let united = migration
@@ -251,7 +251,7 @@ fn an_acyclic_siblings_contract_keeps_its_verdict_over_units() {
     assert_eq!((native, native_through), (compat, compat_through));
     let root = written(&migration, "ordy.toml");
     assert!(
-        root.contains("Text(\"unit:apart-shop-1/*\")") && root.contains("Text(\"src/shop/*\")"),
+        root.contains("Text(\"unit:apart-shop-1/*\")") && root.contains("Text(\"//src/shop/*\")"),
         "{root}"
     );
 }

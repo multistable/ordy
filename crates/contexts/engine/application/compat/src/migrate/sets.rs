@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A contract's module expressions written as the sets of a native rule, each module that compat names by the paths of its files at the head, or by `ext:` and its name where it is an external package; and the ids that a migration writes, each in the native grammar of an id, one part of lower-case letters of ASCII, digits and `-` that opens with a letter or a digit, and each once (3.2 of `docs/spec/documents.md`).
+//! A contract's module expressions written as the sets of a native rule, and the values that hold them, each module that compat names by the paths of its files at the head, or by `ext:` and its name where it is an external package; and the ids that a migration writes, each in the native grammar of an id, one part of lower-case letters of ASCII, digits and `-` that opens with a letter or a digit, and each once (3.2 of `docs/spec/documents.md`).
 
 use std::collections::BTreeSet;
 
+use declarations::{Entry, Table, Value};
 use graph::{Role, Selector};
 
 use crate::fields::Expression;
@@ -259,4 +260,43 @@ impl Ids {
         self.given.insert(id.clone());
         id
     }
+}
+
+/// Returns `texts` as a set's value: a text where there is one, and else
+/// an array of them.
+pub(super) fn set(texts: &[String]) -> Value {
+    match texts {
+        [one] => Value::Text(one.clone()),
+        _ => Value::List(
+            texts
+                .iter()
+                .map(|text| (0, Value::Text(text.clone())))
+                .collect(),
+        ),
+    }
+}
+
+/// Returns `texts` as an array of texts.
+pub(super) fn texts(texts: &[String]) -> Value {
+    Value::List(
+        texts
+            .iter()
+            .map(|text| (0, Value::Text(text.clone())))
+            .collect(),
+    )
+}
+
+/// Returns a table of `entries`.
+pub(super) fn keyed(entries: Vec<(&'static str, Value)>) -> Value {
+    Value::Table(Table {
+        line: 0,
+        entries: entries
+            .into_iter()
+            .map(|(key, value)| Entry {
+                key: key.to_owned(),
+                line: 0,
+                value,
+            })
+            .collect(),
+    })
 }

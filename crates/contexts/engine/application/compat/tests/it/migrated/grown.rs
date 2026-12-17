@@ -80,7 +80,7 @@ fn a_package_added_after_migration_is_a_sibling_as_compat_makes_it_one() {
 
     let migration = migration.unwrap_or_else(|why| panic!("{why}"));
     let root = written(&migration, "ordy.toml");
-    assert!(root.contains("Text(\"shop/*\")"), "{root}");
+    assert!(root.contains("Text(\"//shop/*\")"), "{root}");
     assert!(
         migration
             .left
