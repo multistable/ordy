@@ -415,6 +415,6 @@ fn a_folder_that_two_tables_make_a_unit_holds_no_rule() {
         (compat.clone(), native),
         (vec![Some(false), Some(false), Some(true)], compat)
     );
-    assert!(written(&migration, "shop/a/ordy.toml").is_empty());
+    assert_eq!(written(&migration, "shop/a/ordy.toml"), "");
     assert!(written(&migration, "shop/ordy.toml").contains("forbid"));
 }
