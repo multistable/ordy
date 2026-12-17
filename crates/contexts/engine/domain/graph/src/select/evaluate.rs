@@ -4,6 +4,7 @@
 use std::error::Error;
 use std::fmt;
 
+use super::among;
 use super::atoms::{self, Atom, Atoms};
 use super::path;
 use super::selector::{Call, Node, Operator, Routes, Selector};
@@ -242,11 +243,7 @@ impl<'bytes, R: Role> Asked<'_, 'bytes, R> {
             Node::Path(path) => Set::of_nodes((self.atom(Atom::Path(path.clone())), Row::none())),
             // A name without a star stands for itself alone (1.12, 1.13).
             Node::Unit(name) if !name.contains('*') => Set::of_units(self.graph.unit(name)),
-            Node::Unit(name) => Set::of_units(self.graph.units().filter(|unit| {
-                self.graph
-                    .unit_name(*unit)
-                    .is_some_and(|unit| path::is_named(name, unit))
-            })),
+            Node::Unit(name) => Set::of_units(among::units(&self.graph, name)),
             Node::External(name) => Set::of_files(
                 [],
                 self.graph.externals().filter(|package| {
