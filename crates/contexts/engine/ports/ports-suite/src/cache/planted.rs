@@ -131,7 +131,11 @@ impl Planted {
         } else {
             BTreeMap::new()
         };
-        let facts = seed.facts.clone();
+        let mut facts = seed.facts.clone();
+        if self.lie == Lie::StartsTreesFromEveryTree {
+            let every = store.places.iter().filter(|(place, _)| ours(place));
+            facts.extend(every.flat_map(|(_, (held, _))| held.facts.clone()));
+        }
         (Held { facts, paths }, *written)
     }
 }
@@ -421,7 +425,8 @@ impl Cache for PlantedCache {
 impl PlantedCache {
     /// Writes what this run kept, as the lie says, from a run that read the
     /// files of `extent`: its place is made the newest of its repository
-    /// where it read them all.
+    /// where it read them all, or where no place of its repository was
+    /// made so.
     fn written(self, extent: Extent) -> Stored {
         let lie = self.caches.lie;
         let Ok(mut kept) = self.kept.into_inner() else {
@@ -463,7 +468,12 @@ impl PlantedCache {
         let Ok(mut store) = self.caches.store.lock() else {
             return Stored::NotWritten("a run stopped".to_owned());
         };
-        if extent == Extent::Whole {
+        let unseeded = !store
+            .written
+            .iter()
+            .any(|written| written.0 == self.key.0 && written.2 == self.key.2);
+        let seeds = unseeded && lie != Lie::NeverStartsTreesFromAPart;
+        if extent == Extent::Whole || seeds {
             store.written.retain(|written| *written != self.key);
             store.written.push(self.key.clone());
         }

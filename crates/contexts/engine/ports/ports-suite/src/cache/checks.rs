@@ -171,47 +171,72 @@ pub fn assert_keeps_each_place_apart(caches: &impl Caches) {
     );
 }
 
-/// Asserts that `caches` never starts a tree that no run wrote from what a
-/// run that read a part of its tree's files wrote. It checks that:
+/// Asserts that `caches` starts a tree that no run wrote from what a run
+/// that read a part of its tree's files wrote only where no tree of its
+/// repository was written whole. It checks that:
 ///
-/// - a first tree of the repository is written;
-/// - a second, which no run wrote, keeps a file of its own alone and is
+/// - a first tree of the repository, which no tree was written before, is
+///   written as a part, and a tree that no run wrote reads its facts by
+///   their content ids;
+/// - a second tree is written whole;
+/// - a third, which no run wrote, keeps a file of its own alone and is
 ///   written as a part;
-/// - a third, which no run wrote, reads the first tree's facts by their
-///   content ids, and nothing that the second kept;
-/// - the second still reads what it kept.
+/// - a fourth, which no run wrote, reads the second tree's facts by their
+///   content ids, and none that the third kept;
+/// - the third still reads what it kept.
 ///
 /// # Panics
 ///
 /// Where the cache fails one of these.
-pub fn assert_starts_no_tree_from_a_part(caches: &impl Caches) {
-    let (one, two, three) = (file(1), file(2), file(3));
-    let first = opened(caches, &place("/parted", "/parted"), EXTRACTOR);
-    keep_made(&first, &one);
-    keep_made(&first, &two);
-    assert_eq!(first.write(), Stored::Written, "the first tree is written");
-    let part = place("/parted", "/worktrees/part");
-    let second = opened(caches, &part, EXTRACTOR);
-    keep_made(&second, &three);
+pub fn assert_starts_a_tree_from_a_part_only_where_no_whole_is_kept(caches: &impl Caches) {
+    let (one, two, three, four) = (file(1), file(2), file(3), file(4));
+    let at = |tree: &str| place("/parted", tree);
+    let first = opened(caches, &at("/parted"), EXTRACTOR);
+    keep_made(&first, &four);
     assert_eq!(
-        second.write_part(),
+        first.write_part(),
         Stored::Written,
-        "the second tree is written as a part"
+        "the first tree is written as a part"
     );
-    let third = opened(caches, &place("/parted", "/worktrees/third"), EXTRACTOR);
+    let seeded = opened(caches, &at("/worktrees/seeded"), EXTRACTOR);
+    assert_eq!(
+        seeded.by_content(&four.content),
+        Some(four.facts.as_slice()),
+        "a tree that no run wrote starts from a part where no tree was written whole"
+    );
+    let second = opened(caches, &at("/worktrees/whole"), EXTRACTOR);
+    keep_made(&second, &one);
+    keep_made(&second, &two);
+    assert_eq!(
+        second.write(),
+        Stored::Written,
+        "the second tree is written"
+    );
+    let part = at("/worktrees/part");
+    let third = opened(caches, &part, EXTRACTOR);
+    keep_made(&third, &three);
+    assert_eq!(
+        third.write_part(),
+        Stored::Written,
+        "the third tree is written as a part"
+    );
+    let fourth = opened(caches, &at("/worktrees/fourth"), EXTRACTOR);
     assert_eq!(
         (
-            third.by_content(&one.content),
-            third.by_content(&two.content),
-            third.by_content(&three.content)
+            fourth.by_content(&one.content),
+            fourth.by_content(&two.content)
         ),
-        (Some(one.facts.as_slice()), Some(two.facts.as_slice()), None),
+        (Some(one.facts.as_slice()), Some(two.facts.as_slice())),
         "a tree that no run wrote starts from the last tree written whole, never from a part"
+    );
+    assert!(
+        fourth.by_content(&three.content).is_none(),
+        "a tree that no run wrote reads nothing that a part kept after a tree written whole"
     );
     let again = opened(caches, &part, EXTRACTOR);
     assert!(
         gives(&again, &three),
-        "the second tree still reads what it kept"
+        "the third tree still reads what it kept"
     );
 }
 

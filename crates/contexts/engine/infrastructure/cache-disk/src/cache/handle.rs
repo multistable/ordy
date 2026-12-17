@@ -16,6 +16,7 @@ use super::folder::{
 };
 use super::graph;
 use super::kept::{files_named, kept_most_recent};
+use super::newest::{newest, seeded};
 use super::opened::{Found, Opened};
 use super::pack::{Content, LARGEST, Pack, written};
 use super::prune::pruned;
@@ -29,8 +30,9 @@ use super::recording::{from_laid, laid};
 /// none, or whose pack cannot be read, starts from the facts of its
 /// repository's newest pack, by content id alone. A run's write is a whole
 /// pack, renamed over the old, and names the tree as its repository's
-/// newest, unless the run read a part of the tree's files; once a day at
-/// most, it removes what no run kept for 30 days.
+/// newest, unless the run read a part of the tree's files and the newest
+/// names a pack still kept, decided after the prune (`newest.rs`); once a
+/// day at most, the prune removes what no run kept for 30 days.
 /// Beside each pack, a tree's graph is kept under its key, in a file of
 /// its own, read bounded and written whole as a pack is; a graph given
 /// refreshes the time of both files once a day, as an unchanged write
@@ -309,14 +311,6 @@ fn read(folder: &Opened, name: &str) -> Option<Pack> {
     Pack::read(folder.bounded(name, LARGEST)?)
 }
 
-/// Returns the newest pack of the repository whose folder is `folder`.
-fn newest(folder: &Opened) -> Option<Pack> {
-    let name = folder.bounded(NEWEST, 33)?;
-    let named = name.len() == 32 && name.iter().all(u8::is_ascii_hexdigit);
-    let name = String::from_utf8(name).ok().filter(|_| named)?;
-    read(folder, &format!("{name}{PACK}"))
-}
-
 /// Holds what a run keeps: facts by content id, those that it made or none
 /// for those kept as read, and each path with its content id and stamp.
 #[derive(Debug, Default)]
@@ -416,6 +410,12 @@ impl DiskCache {
             }
         };
         pruned(&self.root, self.begun);
+        let (extractor, name) = &self.repository;
+        if let (false, Found::Opened(folder)) =
+            (self.revisions, repository(&self.root, *extractor, name))
+        {
+            seeded(&folder, &self.tree);
+        }
         stored
     }
 

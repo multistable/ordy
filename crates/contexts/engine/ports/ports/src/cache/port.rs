@@ -21,7 +21,8 @@ pub trait Caches {
     /// `extractor` reads: what the last run of that place kept, or, where
     /// no run of it kept anything, the facts that the last run of another
     /// tree of its repository kept, with no stamp, of the runs that wrote
-    /// by [`Cache::write`] and not [`Cache::write_part`]; and nothing where nothing
+    /// by [`Cache::write`], or by [`Cache::write_part`] where no such run's
+    /// facts are still kept; and nothing where nothing
     /// that was kept can be read. The cache of one repository is never read
     /// for another's, nor what one extractor read for another. Returns none
     /// where these caches keep nothing: where they have no folder, or one
@@ -177,11 +178,12 @@ pub trait Cache: Sync {
         Self: Sized;
 
     /// Writes what this run kept as [`Cache::write`] does, for a run that
-    /// read a part of its tree's files: what it kept is never the facts
-    /// that a tree that no run wrote starts from, which stay those of the
-    /// last run of the repository that wrote by [`Cache::write`], so that
+    /// read a part of its tree's files: what it kept is not the facts that
+    /// a tree that no run wrote starts from while those of a run of the
+    /// repository that wrote by [`Cache::write`] are still kept, so that
     /// the facts of the files that the part leaves out are not dropped for
-    /// such a tree.
+    /// such a tree; and is where none are, so that such a tree does not
+    /// start from nothing.
     fn write_part(self) -> Stored
     where
         Self: Sized;

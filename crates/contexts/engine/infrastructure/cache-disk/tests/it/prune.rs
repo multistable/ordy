@@ -214,3 +214,43 @@ fn a_run_that_writes_nothing_refreshes_a_pack_older_than_a_day() {
         "the run two days later sets the pack's time"
     );
 }
+
+/// A part written after the prune removed its repository's newest names its tree newest, so a tree that no run wrote starts from it.
+///
+/// Scenario: in a folder that the first run makes, a repository's first tree is written whole and every file aged to the first run's second; a run 31 days later writes a second tree as a part; a third tree, that no run wrote, is opened then.
+///
+/// Expected behavior:
+/// - the part is written, and the prune removes the first tree's pack;
+/// - the third tree reads the part's facts by their content id.
+#[test]
+fn a_part_written_after_the_prune_removed_the_newest_names_its_tree_newest() {
+    let root = fresh("pruned-newest").join("cache");
+    let (first, part, third) = (
+        place("/pruned", "/pruned"),
+        place("/pruned", "/worktrees/part"),
+        place("/pruned", "/worktrees/third"),
+    );
+    assert_eq!(
+        written(&root, &first, at(FIRST)),
+        Stored::Written,
+        "the first tree is written"
+    );
+    aged(&root, at(FIRST));
+    let later = DiskCaches::new(Some(root.clone()), at(FIRST + 31 * DAY));
+    let cache = later.at(&part, EXTRACTOR).expect("a cache");
+    let content = facts::ContentId::of(b"part");
+    let path = TreePath::new("a.py").expect("a path");
+    cache.keep(&path, None, content, Kept::Made(b"facts".to_vec()));
+    assert_eq!(cache.write_part(), Stored::Written, "the part is written");
+    let packs = files(&root)
+        .iter()
+        .filter(|place| place.extension().is_some_and(|ending| ending == "pack"))
+        .count();
+    assert_eq!(packs, 1, "the prune leaves the part's pack alone");
+    let opened = later.at(&third, EXTRACTOR).expect("a cache");
+    assert_eq!(
+        opened.by_content(&content),
+        Some(b"facts".as_slice()),
+        "a tree that no run wrote starts from the part"
+    );
+}
