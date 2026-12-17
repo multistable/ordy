@@ -9,7 +9,7 @@ use ports::{
 use std::collections::BTreeMap;
 
 use ::rules::Declaration;
-use graph::{Base, Graph, Head};
+use graph::{Atoms, Base, Graph, Head};
 
 use crate::build::{IgnoredAt, Threads};
 use crate::check::judging::Ruled;
@@ -109,7 +109,7 @@ pub(crate) fn ruled(
         &[][..],
         Vec::new(),
     );
-    ruled_with(head, bases, ruling, outside)
+    ruled_with(&Atoms::of(head), bases, ruling, outside)
 }
 
 /// Returns the check of `shop` that `engine` answers, against the default

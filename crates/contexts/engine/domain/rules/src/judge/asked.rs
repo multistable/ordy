@@ -99,6 +99,18 @@ pub fn universe_files<'g, R: Role>(
     }
 }
 
+/// Returns the files of the graph of `atoms` that `universe` holds, as a
+/// set of files: those that [`universe_files`] gives, a named universe's
+/// and the source files asked through `atoms`, which finds each once for
+/// all who ask it (1.10, 1.11, 1.18).
+pub fn universe_set<R: Role>(atoms: &Atoms<'_, R>, universe: &Universe) -> Set<R> {
+    match universe {
+        Universe::Sources => atoms.universe(&Selector::of_kind(Kind::Source)),
+        Universe::WithTests => Set::of_files(atoms.graph().files(), []),
+        Universe::Named(named) => atoms.universe(named.selector()),
+    }
+}
+
 impl<'bytes, R: Role> Asked<'bytes, R> {
     /// Returns what is asked of `graph`, nothing yet.
     pub(crate) fn new(graph: &Graph<'bytes, R>) -> Self {

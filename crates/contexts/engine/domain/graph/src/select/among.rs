@@ -44,6 +44,20 @@ impl<'bytes, N: Fn(u32) -> Option<&'bytes str>> Names<N> {
         from..after
     }
 
+    /// Returns the place of the name `path`, a path with no `*`, where it is
+    /// one, and the places of the names under it: every name's, under the
+    /// empty path of the top.
+    fn at_and_under(&self, path: &str) -> (Option<u32>, Range<u32>) {
+        let own = self.first(|name| name < path);
+        let own = (self.looked(own) == Some(path)).then_some(own);
+        let under = if path.is_empty() {
+            0..self.count
+        } else {
+            self.beginning(&format!("{path}/"))
+        };
+        (own, under)
+    }
+
     /// Returns the first place whose name `before` does not hold of, where
     /// `before` holds of a first run of the names alone.
     fn first(&self, before: impl Fn(&str) -> bool) -> u32 {
@@ -78,13 +92,7 @@ fn paths<'bytes, R: Role>(
 pub(super) fn named<R: Role>(graph: &Graph<'_, R>, path: &str) -> Vec<FileId<R>> {
     let paths = paths(graph);
     if !path.contains('*') {
-        let own = paths.first(|file| file < path);
-        let own = (paths.looked(own) == Some(path)).then_some(own);
-        let under = if path.is_empty() {
-            0..paths.count
-        } else {
-            paths.beginning(&format!("{path}/"))
-        };
+        let (own, under) = paths.at_and_under(path);
         return own.into_iter().chain(under).map(FileId::at).collect();
     }
     paths
@@ -96,6 +104,13 @@ pub(super) fn named<R: Role>(graph: &Graph<'_, R>, path: &str) -> Vec<FileId<R>>
         })
         .map(FileId::at)
         .collect()
+}
+
+/// Returns whether `path`, a path with no `*`, names a file of `graph`: its
+/// own, or one under it, found by binary search and none listed.
+pub(super) fn names_a_file<R: Role>(graph: &Graph<'_, R>, path: &str) -> bool {
+    let (own, under) = paths(graph).at_and_under(path);
+    own.is_some() || !under.is_empty()
 }
 
 /// Returns the units of `graph` whose names `glob` stands for, in the order

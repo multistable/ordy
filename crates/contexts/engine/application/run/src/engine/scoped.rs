@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use declarations::{Declarations, Held, Refused, Resolved, Why};
-use graph::{Graph, Head};
+use graph::{Atoms, Head};
 use rules::Place;
 
 use crate::Because;
@@ -22,13 +22,14 @@ pub(super) type Scoped = (
 );
 
 /// Returns the rules of `declarations`, read from the file `file`, and of
-/// `made`, what they make on `head`, sorted out as [`Scoped`] says.
+/// `made`, what they make on the head whose atoms are `head`, sorted out as
+/// [`Scoped`] says.
 ///
 /// # Errors
 ///
 /// As [`ids_once`].
 pub(super) fn scoped(
-    head: &Graph<'_, Head>,
+    head: &Atoms<'_, Head>,
     declarations: &Declarations,
     made: &Resolved,
     file: Option<&str>,
