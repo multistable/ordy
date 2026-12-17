@@ -115,14 +115,18 @@ impl<'bytes, R: Role> View<'bytes, R> {
     /// no edge from a file to a file, nor into an external package, that
     /// the cut gives by its two ends, and every other edge that it followed
     /// (1.35 of `docs/spec/rules.md`). A cut that holds no edge leaves the
-    /// view as it was.
+    /// view as it was, and one given to a view that has a cut adds to it.
     #[must_use]
     pub fn without(self, cut: &Cut<R>) -> Self {
         if cut.is_empty() {
             return self;
         }
+        let cut = match &self.cut {
+            Some(held) => held.and(cut),
+            None => cut.clone(),
+        };
         Self {
-            cut: Some(Arc::new(cut.clone())),
+            cut: Some(Arc::new(cut)),
             ..self
         }
     }
