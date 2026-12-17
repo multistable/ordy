@@ -14,7 +14,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use super::folder::{
-    FACTS, FOLDERS, GRAPH, NEWEST, PACK, PART, PRUNED, RECORDING, REVISIONS, TAG, TAGGED,
+    FACTS, FOLDERS, GRAPH, NEWEST, PACK, PRUNED, RECORDING, REVISIONS, TAG, TAGGED,
 };
 use super::kept::graph_named;
 use super::opened::{Found, Opened};
@@ -77,17 +77,12 @@ fn as_written(name: &str, ours: impl Fn(&str) -> bool) -> bool {
 }
 
 /// Returns whether `name` is that of a file that the cache writes in a
-/// repository's folder: a pack, the pack of its fixed revisions, a graph
-/// of a tree or of a part of its codebase, a memory of folders, a
-/// recording, the name of the newest, or any of them as a write left it
-/// behind.
+/// repository's folder: a pack, the pack of its fixed revisions, a graph,
+/// a memory of folders, a recording, the name of the newest, or any of
+/// them as a write left it behind.
 fn written_here(name: &str) -> bool {
     let pack = |name: &str| name.strip_suffix(PACK).is_some_and(hexadecimal);
-    let graph = |name: &str| {
-        name.strip_suffix(GRAPH)
-            .map(|tree| tree.strip_suffix(PART).unwrap_or(tree))
-            .is_some_and(hexadecimal)
-    };
+    let graph = |name: &str| name.strip_suffix(GRAPH).is_some_and(hexadecimal);
     let folders = |name: &str| name.strip_suffix(FOLDERS).is_some_and(hexadecimal);
     let recording = |name: &str| name.strip_suffix(RECORDING).is_some_and(hexadecimal);
     let revisions = |name: &str| name.strip_suffix(PACK) == Some(REVISIONS);

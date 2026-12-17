@@ -9,10 +9,10 @@ use std::time::SystemTime;
 
 use facts::{ContentId, Extractor};
 use impact::Recording;
-use ports::{Cache, Caches, Extent, GraphKey, Kept, Place, Stamp, Stored, TreePath, nanoseconds};
+use ports::{Cache, Caches, GraphKey, Kept, Place, Stamp, Stored, TreePath, nanoseconds};
 
 use super::folder::{
-    FOLDERS, GRAPH, NEWEST, PACK, PART, RECORDING, REVISIONS, named, repository, repository_made,
+    FOLDERS, GRAPH, NEWEST, PACK, RECORDING, REVISIONS, named, repository, repository_made,
 };
 use super::graph;
 use super::kept::{files_named, kept_most_recent};
@@ -31,9 +31,7 @@ use super::recording::{from_laid, laid};
 /// pack, renamed over the old, and names the tree as its repository's
 /// newest; once a day at most, it removes what no run kept for 30 days.
 /// Beside each pack, a tree's graph is kept under its key, in a file of
-/// its own, `<tree>.graph`, and the graph of a part of its codebase in
-/// another, `<tree>.part.graph`, each read bounded and written whole as a
-/// pack is; a graph given
+/// its own, read bounded and written whole as a pack is; a graph given
 /// refreshes the time of both files once a day, as an unchanged write
 /// does, and prunes as a write does, once a day at most. The memory of a
 /// tree's folders is kept beside them the same way, as the bytes that the
@@ -72,15 +70,6 @@ pub struct DiskCaches {
     root: Option<PathBuf>,
     /// When the run began, by the system's clock.
     begun: SystemTime,
-}
-
-/// Returns the name of the file that keeps the graph of the tree named
-/// `tree` of the extent `extent`: the whole one's, or a part's beside it.
-fn graph_file(tree: &str, extent: Extent) -> String {
-    match extent {
-        Extent::Whole => format!("{tree}{GRAPH}"),
-        Extent::Part => format!("{tree}{PART}{GRAPH}"),
-    }
 }
 
 impl DiskCaches {
@@ -175,7 +164,7 @@ impl Caches for DiskCaches {
             return None;
         };
         let tree = named(&place.tree);
-        let own = graph_file(&tree, key.extent);
+        let own = format!("{tree}{GRAPH}");
         let graph = graph::read(folder.bounded(&own, LARGEST)?, key)?;
         folder.refreshed(&own, self.begun);
         folder.refreshed(&format!("{tree}{PACK}"), self.begun);
@@ -192,7 +181,7 @@ impl Caches for DiskCaches {
         if u64::try_from(bytes.len()).map_or(true, |length| length > LARGEST) {
             return Stored::NotWritten("the graph would be larger than a pack may be".to_owned());
         }
-        let own = graph_file(&named(&place.tree), key.extent);
+        let own = format!("{}{GRAPH}", named(&place.tree));
         let done = repository_made(root, key.extractor, &named(&place.repository))
             .and_then(|folder| folder.whole(&own, &bytes));
         match done {
@@ -432,6 +421,19 @@ impl Cache for DiskCache {
             }
             held.paths
                 .insert(path.as_bytes().to_vec(), (content, stamp));
+        }
+    }
+
+    fn keep_stamped(&self, path: &TreePath, stamp: Stamp) {
+        if let Some((content, kept)) = self.read.path(path.as_bytes())
+            && self.trusted(kept, &stamp)
+        {
+            self.keep(
+                path,
+                Some(stamp),
+                ContentId::from_digest(content),
+                Kept::AsRead,
+            );
         }
     }
 

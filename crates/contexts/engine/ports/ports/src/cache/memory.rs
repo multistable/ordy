@@ -10,7 +10,7 @@ use std::time::SystemTime;
 use facts::{ContentId, Extractor};
 use impact::Recording;
 
-use super::graph::{Extent, GraphKey};
+use super::graph::GraphKey;
 use super::kept::{Kept, Stored};
 use super::port::{Cache, Caches, REVISIONS_KEPT};
 use crate::tree::{Place, Stamp, TreePath, nanoseconds};
@@ -35,9 +35,8 @@ struct Store {
     /// The tree of each repository that was written last, for each
     /// extractor.
     last: BTreeMap<(PathBuf, Extractor), PathBuf>,
-    /// The graph of each extent that each place's last run of it kept,
-    /// with its key.
-    graphs: BTreeMap<(Place, Extent), (GraphKey, Vec<u8>)>,
+    /// The graph that each place's last run kept, with its key.
+    graphs: BTreeMap<Place, (GraphKey, Vec<u8>)>,
     /// The memory of its folders that each place's last run kept, for
     /// each extractor.
     folders: BTreeMap<(Place, Extractor), Vec<u8>>,
@@ -90,9 +89,8 @@ enum Slot {
 }
 
 /// Holds the caches of every place in memory: what a test states that
-/// earlier runs kept, each file's facts, each place's graph of each
-/// extent, the memory of its folders and the recording that its last run
-/// kept.
+/// earlier runs kept, each file's facts, each place's graph, the memory
+/// of its folders and the recording that its last run kept.
 ///
 /// Its clones share one store, so a run's write is read by the next run
 /// that a clone gives a cache to. A place that no run wrote starts from
@@ -185,7 +183,7 @@ impl Caches for MemoryCaches {
 
     fn graph(&self, place: &Place, key: &GraphKey) -> Option<Vec<u8>> {
         let store = self.store.lock().ok()?;
-        let (kept, graph) = store.graphs.get(&(place.clone(), key.extent))?;
+        let (kept, graph) = store.graphs.get(place)?;
         (kept == key).then(|| graph.clone())
     }
 
@@ -193,9 +191,7 @@ impl Caches for MemoryCaches {
         let Ok(mut store) = self.store.lock() else {
             return Stored::NotWritten("a run stopped while it wrote the store".to_owned());
         };
-        store
-            .graphs
-            .insert((place.clone(), key.extent), (*key, graph.to_vec()));
+        store.graphs.insert(place.clone(), (*key, graph.to_vec()));
         Stored::Written
     }
 
@@ -361,6 +357,15 @@ impl Cache for MemoryCache {
                 kept.facts.insert(content, bytes);
             }
             kept.paths.insert(path.clone(), (stamp, content));
+        }
+    }
+
+    fn keep_stamped(&self, path: &TreePath, stamp: Stamp) {
+        if let Some((Some(kept), content)) = self.read.paths.get(path)
+            && *kept == stamp
+            && self.trusted(&stamp)
+        {
+            self.keep(path, Some(stamp), *content, Kept::AsRead);
         }
     }
 

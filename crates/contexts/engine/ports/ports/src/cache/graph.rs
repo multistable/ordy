@@ -8,11 +8,10 @@ use facts::{ContentId, Extractor};
 /// linking that is not the tree itself, its context, and how much of the
 /// codebase's files were read for it, its extent.
 ///
-/// A graph kept under one key is never given for another. A place keeps
-/// one graph of each extent, so that a graph of a part of the codebase
-/// never takes the place of the whole one's, nor the reverse. What the
-/// tree holds, and so whether the graph kept is still the tree's, is the
-/// run's to keep beside the graph and to judge.
+/// A graph kept under one key is never given for another, so a graph of
+/// a part of the codebase is never given for the whole, nor the reverse.
+/// What the tree holds, and so whether the graph kept is still the tree's,
+/// is the run's to keep beside the graph and to judge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct GraphKey {
     /// The extractor whose facts were linked.

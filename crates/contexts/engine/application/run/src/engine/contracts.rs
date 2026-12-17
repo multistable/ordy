@@ -9,7 +9,7 @@ use ports::{Caches, Parser, Projects, Tree, TreeError, TreePath, WorkingTrees};
 
 use super::asked::Asked;
 use super::building::{Building, through};
-use crate::build::Reads;
+use crate::build::{self, Reads};
 use crate::compatible::{Checked, Unchecked};
 use crate::question::unanswered;
 
@@ -21,7 +21,7 @@ where
     J: Projects,
     C: Caches,
 {
-    /// Returns the check of the folder that `asked` names in the compatible reading, with the file of contracts that `file` names, or the first that holds them: the file read first, as import-linter reads it, so that a check with no contracts builds nothing; then the graph of the working tree there, every file listed and the facts read of those alone that the root packages' folders may hold and of every `__init__.py`, which the contracts are judged on.
+    /// Returns the check of the folder that `asked` names in the compatible reading, with the file of contracts that `file` names, or the first that holds them: the file read first, as import-linter reads it, so that a check with no contracts builds nothing; then the graph of the working tree there, which the contracts are judged on: the graph of a whole reading, taken or linked anew, where the tree's place keeps one under the roots given, so that a check keeps it for the reading after it as it would have been kept; else, or where that build is refused, every file listed and the facts read of those alone that the root packages' folders may hold and of every `__init__.py`. Either graph gives the same answer, so the answer never depends on what the cache keeps.
     ///
     /// # Errors
     ///
@@ -44,8 +44,16 @@ where
         let entries = self.entries_of(folder, &tree)?;
         let through = through(folder, &entries)?;
         let listed = (entries.as_slice(), &through);
-        let reads = (asked.roots(), Reads::Packages(&packages));
-        let (snapshot, _, linked) = self.built_reading(folder, &tree, listed, reads, None)?;
+        let given = asked.roots();
+        let whole = self
+            .keeps_whole(&tree, given)
+            .then(|| self.built_reading(folder, &tree, listed, (given, Reads::Every), None))
+            .and_then(Result::ok);
+        let reads = (given, Reads::Packages(&packages));
+        let (snapshot, _, linked) = match whole {
+            Some(built) => built,
+            None => self.built_reading(folder, &tree, listed, reads, None)?,
+        };
         // The roots, in their order, stand for Python's path, on which grimp finds the root packages.
         let folders: Vec<String> = linked
             .found
@@ -61,6 +69,18 @@ where
             }
         })?;
         Ok(Checked { file, report })
+    }
+
+    /// Returns whether the place of `tree`, a tree that no history holds,
+    /// keeps the graph of a whole reading under the roots `given`, whatever
+    /// the tree holds now: one that a check takes, or links anew, in place
+    /// of its part's.
+    fn keeps_whole(&self, tree: &impl Tree, given: &[String]) -> bool {
+        let outside = self.outside();
+        let (extractor, reader) = (outside.parser.extractor(), outside.projects.reader());
+        let key = build::context_reading(extractor, reader, given, Reads::Every);
+        let place = tree.place().filter(|_| tree.files_id().is_none());
+        place.is_some_and(|place| outside.caches.graph(&place, &key).is_some())
     }
 }
 

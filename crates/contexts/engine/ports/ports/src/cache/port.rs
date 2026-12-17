@@ -33,18 +33,16 @@ pub trait Caches {
     fn begun(&self) -> i128;
 
     /// Returns the bytes of the graph that the last run of the tree at
-    /// `place` kept under `key`: none where no run kept one, where the
-    /// graph of the key's extent was kept under another key, or where what
-    /// was kept cannot be read.
+    /// `place` kept under `key`: none where no run kept one, where it was
+    /// kept under another key, or where what was kept cannot be read.
     /// Reading it refreshes what is kept of the place as an unchanged
     /// write does, so that a tree answered from its graph keeps its facts.
     fn graph(&self, place: &Place, key: &GraphKey) -> Option<Vec<u8>>;
 
     /// Keeps `graph`, the bytes of a tree's graph, for the next run of the
-    /// tree at `place`, under `key`, in the place of any graph of the key's
-    /// extent kept for it, beside the graph of the other extent, and says
-    /// what the write did: a write that fails refuses nothing, and the next
-    /// run reads what an earlier run kept, or nothing.
+    /// tree at `place`, under `key`, in the place of any graph kept for it,
+    /// and says what the write did: a write that fails refuses nothing, and
+    /// the next run reads what an earlier run kept, or nothing.
     fn keep_graph(&self, place: &Place, key: &GraphKey, graph: &[u8]) -> Stored;
 
     /// Returns the bytes of the memory of its folders that the last run of
@@ -159,6 +157,14 @@ pub trait Cache: Sync {
     /// bytes have the content id `content`, with its stamp where the tree
     /// gave one: those given, or those that this cache gave for `content`.
     fn keep(&self, path: &TreePath, stamp: Option<Stamp>, content: ContentId, facts: Kept);
+
+    /// Keeps again, for the next run, the facts that were kept for the
+    /// file at `path` with the stamp `stamp`, where this cache trusts it as
+    /// [`Cache::by_stamp`] does, without the facts being read or the file's
+    /// bytes asked; and keeps nothing where it does not, so that a run
+    /// that reads no file leaves the facts of those unchanged for the next
+    /// run that reads them.
+    fn keep_stamped(&self, path: &TreePath, stamp: Stamp);
 
     /// Writes what this run kept, and nothing else, for the next run of
     /// the place: facts that no path of this run kept are dropped. Where

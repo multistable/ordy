@@ -37,8 +37,8 @@ fn graph(number: u8) -> Vec<u8> {
 /// - a graph kept again under the same key takes the place of the first;
 /// - a graph kept under another key takes the place of the first, whose
 ///   key is then given none;
-/// - a graph of a part kept beside the whole one leaves it in place, and
-///   each is given under its own key.
+/// - a graph kept under the key of a part takes the place of the whole
+///   one's, and is never given for the whole key of the same context.
 ///
 /// # Panics
 ///
@@ -84,13 +84,13 @@ pub fn assert_keeps_a_graph_for_the_next_run(caches: &impl Caches) {
     );
     let part = GraphKey {
         extent: Extent::Part,
-        ..key(EXTRACTOR, 5)
+        ..two
     };
     caches.keep_graph(&here, &part, &graph(5));
     assert_eq!(
         (caches.graph(&here, &part), caches.graph(&here, &two)),
-        (Some(graph(5)), Some(graph(4))),
-        "a graph of a part kept beside the whole one leaves it in place, and each is given under its own key"
+        (Some(graph(5)), None),
+        "a graph kept under the key of a part takes the place of the whole one's, and is never given for the whole key of the same context"
     );
 }
 

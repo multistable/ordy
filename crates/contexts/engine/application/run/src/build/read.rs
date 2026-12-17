@@ -239,10 +239,9 @@ pub(crate) fn read_listed(
     let mut ahead = ahead(tree, parser, &listed.files, readers, cache, &mut hashed)
         .map_err(NotRead::NoReader)?;
     if let Some(cache) = cache {
-        let extractor = parser.extractor();
         let unread = listed.unread();
         readers
-            .each(&unread, &|path| kept_unread(tree, cache, extractor, path))
+            .each(&unread, &|path| kept_unread(tree, cache, path))
             .map_err(NotRead::NoReader)?;
     }
     // The place in `files` of the first file read that holds the bytes of each listed file: a second path of those bytes takes its facts from there.

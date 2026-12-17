@@ -201,16 +201,16 @@ fn a_file_outside_the_root_packages_that_cannot_be_read_refuses_no_check() {
     ));
 }
 
-/// A graph that a check keeps is taken by the next check alone, never by a profile, and a profile's graph is never taken by a check; each is kept beside the other.
+/// A graph that a check of its packages keeps is taken by the next check, never by a profile, and a check takes the graph that a profile keeps.
 ///
 /// Scenario: the tree of `FILES`, standing at a place, with counted caches in memory that hold nothing, is checked twice, then asked its profile twice, then checked once more.
 ///
 /// Expected behavior:
 /// - the first check asks for the cache of the tree's facts, and the second asks for none: it takes the graph that the first kept;
 /// - the first profile asks for it, and its profile is the one that a run with caches that hold nothing gives, the cycle of `src/tools/audit.py` and `src/tools/log.py`, files that the check did not read, among it; the second profile asks for none;
-/// - the last check asks for none either: it takes the graph that the first check kept, which the profile's left in place; and every check answers alike.
+/// - the last check asks for none either: it takes the graph that the profile kept; and every check answers alike.
 #[test]
-fn a_graph_kept_by_a_check_is_not_taken_by_a_profile_nor_the_reverse() {
+fn a_check_takes_the_graph_that_a_profile_keeps_and_a_profile_never_takes_a_check_s() {
     let caches = Counted::default();
     let building = engine("", caches.clone());
     let asked = Asked::at("shop");
@@ -356,15 +356,15 @@ impl Parser for Parsing {
     }
 }
 
-/// A check and a profile that alternate on one tree read the facts of no file whose bytes did not change since a run kept them: a check keeps those of the files that it does not read for the next profile, and each takes the graph that its own reading kept.
+/// A check and a profile that alternate on one tree read the facts of no file whose bytes did not change since a run kept them: a check links anew the whole graph that a profile kept, and the profile after it takes it.
 ///
 /// Scenario: the tree of `FILES`, standing at a place, with counted caches in memory that hold nothing, is asked its profile; then its `src/shop/price.py` is edited, and the tree is checked, asked its profile, and checked again.
 ///
 /// Expected behavior:
 /// - the first profile reads each of the eight Python files;
-/// - the check reads one, the file edited, and asks for the cache of the tree's facts;
-/// - the profile after it reads none, though the check did not read `src/tools/log.py`, `src/tools/audit.py` and `tests/test_cart.py`, and asks for the cache once more, its graph linked anew for the edit;
-/// - the last check reads none and asks for nothing: it takes the graph that the first check kept;
+/// - the check reads one, the file edited, and asks for the cache of the tree's facts, linking the whole graph anew;
+/// - the profile after it reads none and asks for nothing: it takes the graph that the check kept;
+/// - the last check reads none and asks for nothing either;
 /// - the profile and each check answer as a run of the edited tree with caches that hold nothing does.
 #[test]
 fn a_check_and_a_profile_that_alternate_read_no_file_whose_bytes_did_not_change() {
@@ -406,10 +406,69 @@ fn a_check_and_a_profile_that_alternate_read_no_file_whose_bytes_did_not_change(
     assert_eq!(primed, (8, 1));
     assert_eq!(
         (after_first, after_profile, after_last),
-        ((1, 2), (0, 3), (0, 3))
+        ((1, 2), (0, 2), (0, 2))
     );
     let fresh = over(&edited, parsing.clone(), Counted::default());
     assert_eq!(profile, fresh.profile(&asked).unwrap());
     let checked = fresh.check(&asked, None).unwrap();
     assert_eq!((&first, &last), (&checked, &checked));
+}
+
+/// A check whose whole build is refused falls back to its packages, answers as a check of a cache that holds nothing does, and keeps the facts of the files that it does not read for the next run.
+///
+/// Scenario: the tree of `FILES`, standing at a place, with counted caches in memory that hold nothing, is asked its profile; then its `src/shop/price.py` is edited and its `tests/test_cart.py` given the stamp of a later change, and the tree is checked with the bytes of `tests/test_cart.py` refused; then the same tree, its bytes readable, is asked its profile.
+///
+/// Expected behavior:
+/// - the check reads the file edited twice: in its whole build, which is refused at `tests/test_cart.py`, and again in the build of its packages, since a refused build keeps nothing;
+/// - it answers as a check of the edited tree with caches that hold nothing;
+/// - the profile reads one file, `tests/test_cart.py`, whose stamp changed, and none of `src/tools/log.py` and `src/tools/audit.py`, which the check did not read;
+/// - the profile is the one that a run of the tree with caches that hold nothing gives.
+#[test]
+fn a_check_whose_whole_build_is_refused_falls_back_to_its_packages_and_keeps_what_it_does_not_read()
+{
+    let parsing = Parsing {
+        parser: parser(),
+        parsed: Arc::default(),
+    };
+    let caches = Counted::default();
+    let edited: Vec<(&str, &str)> = FILES
+        .iter()
+        .map(|(path, bytes)| match *path {
+            "src/shop/price.py" => (*path, "import shop.basket\n"),
+            _ => (*path, *bytes),
+        })
+        .collect();
+    let mut touched = tree(&edited, &[], &[], Some(here()));
+    let test = TreePath::new("tests/test_cart.py").unwrap();
+    let mut later = touched.tree.stamp(&test).unwrap();
+    later.modified += 1_000_000_000;
+    touched.stamps.insert(test, later);
+    let over = |tree: &Stamped, locked: &'static str, caches| {
+        Building::new(Outside {
+            trees: Locked {
+                tree: tree.clone(),
+                locked,
+            },
+            parser: parsing.clone(),
+            projects: projects(),
+            caches,
+            threads: Threads::ONE,
+        })
+    };
+    let asked = Asked::at("shop");
+    let primed = tree(&FILES, &[], &[], Some(here()));
+    let _ = over(&primed, "", caches.clone()).profile(&asked).unwrap();
+    let _ = parsing.parsed();
+
+    let checked = over(&touched, "tests/test_cart.py", caches.clone())
+        .check(&asked, None)
+        .unwrap();
+    let after_check = parsing.parsed();
+    let profile = over(&touched, "", caches.clone()).profile(&asked).unwrap();
+    let after_profile = parsing.parsed();
+
+    assert_eq!((after_check, after_profile), (2, 1));
+    let fresh = over(&touched, "", Counted::default());
+    assert_eq!(checked, fresh.check(&asked, None).unwrap());
+    assert_eq!(profile, fresh.profile(&asked).unwrap());
 }

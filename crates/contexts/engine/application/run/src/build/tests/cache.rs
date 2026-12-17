@@ -183,6 +183,8 @@ impl Cache for Lying {
 
     fn keep(&self, _: &TreePath, _: Option<Stamp>, _: ContentId, _: Kept) {}
 
+    fn keep_stamped(&self, _: &TreePath, _: Stamp) {}
+
     fn write(self) -> Stored {
         Stored::NotWritten("it is never written".to_owned())
     }

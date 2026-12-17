@@ -2,7 +2,7 @@
 //! What every adapter of a cache must do: `kept.rs` holds the places,
 //! files and facts that the checks keep, `checks.rs` the checks that every
 //! cache passes, `settled.rs` the one that it trusts a stamp only once
-//! settled, `disk.rs` those of a cache whose store can be damaged or
+//! settled and the one that it keeps again by a stamp only what it trusts, `disk.rs` those of a cache whose store can be damaged or
 //! closed to writing, `graph.rs` those of a tree's graph, `folders.rs` those of the memory of
 //! a tree's folders, `recording.rs` that of a recording, and `planted.rs`
 //! the caches that lie, each in one of the ways that `lie.rs` names, which
@@ -37,4 +37,6 @@ pub use graph::{
 };
 pub use kept::EXTRACTOR;
 pub use recording::assert_keeps_a_recording_for_the_next_run;
-pub use settled::assert_trusts_a_stamp_only_once_settled;
+pub use settled::{
+    assert_keeps_again_by_stamp_what_it_trusts, assert_trusts_a_stamp_only_once_settled,
+};
