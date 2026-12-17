@@ -24,18 +24,22 @@ result:
         state: not_migrated
         why: its type, `lib.Custom`, is no type of import-linter's own
         rules: none
+        files: none
       -
         id: alone
         type: independence
         state: migrated
         rules:
           - alone
+        files: none
   ignores:
     total: 1
     exceptions: 0
     accepts: 0
     dropped: 1
     in_root: 0
+  causes:
+    matches_no_import: 1
   left:
     count: 1
     total: 1

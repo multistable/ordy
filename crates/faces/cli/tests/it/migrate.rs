@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use ordy_cli::{Answered, Form, answer, tree};
 use run::compat::{Cause, Ignores, Left, Migrated as Contract, Migration, State};
-use run::{How, InMemory, Migrated, Text, Unchecked, Unmigrated};
+use run::judged::Unjudged;
+use run::{Because, How, InMemory, Migrated, Text, Unchecked, Unmigrated};
 
 use crate::check::{AT, words};
 
@@ -17,7 +18,7 @@ fn migrated() -> Migrated {
         kind: kind.to_owned(),
         state,
         rules,
-        file: None,
+        files: Vec::new(),
         units: Vec::new(),
     };
     Migrated {
@@ -44,6 +45,7 @@ fn migrated() -> Migrated {
                 cause: Cause::MatchesNoImport,
                 contract: "alone".to_owned(),
                 what: "lib.x -> lib.y".to_owned(),
+                module: None,
                 line: Some(9),
             }],
             ignores: Ignores {
@@ -58,7 +60,7 @@ fn migrated() -> Migrated {
     }
 }
 
-/// Returns `engine`, answering the migrations that the leaf's example and refusing lines ask: the current folder's contracts migrate as [`migrated`] gives them; `app.py`, named, does not read as a contract file; `shop` holds none; `moved` declares a rule; `stood` holds a local file where one is made; `blocked`'s file is not written; `doubled` holds two configurations; and `jumbled`'s configuration is no TOML.
+/// Returns `engine`, answering the migrations that the leaf's example and refusing lines ask: the current folder's contracts migrate as [`migrated`] gives them; `app.py`, named, does not read as a contract file; `shop` holds none; `moved` declares a rule; `stood` holds a local file where one is made; git ignores the file that `blocked`'s migration makes; `doubled` holds two configurations; `miskeyed`'s holds a key that no version knows; and `jumbled`'s is no TOML.
 pub(crate) fn planted(engine: InMemory) -> InMemory {
     let refused = [
         (
@@ -79,22 +81,32 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
             "blocked",
             Unmigrated::Unwritten {
                 file: "ordy.toml".to_owned(),
-                why: "Is a directory (os error 21)".to_owned(),
+                why: "git ignores it, by line 1 of `.gitignore`, so that no check reads it"
+                    .to_owned(),
             },
         ),
         (
             "doubled",
-            Unmigrated::TwoConfigurations {
+            Unmigrated::Unread(Unjudged::TwoConfigurations {
                 folder: "doubled".to_owned(),
-            },
+            }),
+        ),
+        (
+            "miskeyed",
+            Unmigrated::Unread(Unjudged::UnknownKey {
+                file: "ordy.toml".to_owned(),
+                line: 1,
+                key: "rules".to_owned(),
+                nearest: "decline".to_owned(),
+            }),
         ),
         (
             "jumbled",
-            Unmigrated::Invalid {
+            Unmigrated::Unread(Unjudged::InvalidConfiguration {
                 file: "ordy.toml".to_owned(),
-                line: 1,
-                why: "invalid table header".to_owned(),
-            },
+                line: Some(1),
+                why: Because::words("invalid table header"),
+            }),
         ),
         (
             "shop",
@@ -194,23 +206,33 @@ fn room(name: &str, files: &[(&str, &str)]) -> std::io::Result<PathBuf> {
 
 /// Returns what the leaf answers of `folder`, whose migration writes each of `texts`.
 fn wrote(folder: &Path, texts: &[(&str, How, &str)]) -> Answered {
+    wrote_whole(folder, texts, None)
+}
+
+/// Returns what the leaf answers of `folder`, whose migration writes each of `texts`, asked to write its whole result in `out`, where one is given, and then leaving sixty things.
+fn wrote_whole(folder: &Path, texts: &[(&str, How, &str)], out: Option<&Path>) -> Answered {
     let texts = texts.iter().map(|(file, how, text)| Text {
         file: (*file).to_owned(),
         how: *how,
         text: (*text).to_owned(),
     });
     let asked = folder.display().to_string();
-    let answered = Migrated {
+    let mut answered = Migrated {
         texts: texts.collect(),
         ..migrated()
     };
+    if out.is_some() {
+        let one = answered.migration.left.first().cloned();
+        answered.migration.left = one.into_iter().cycle().take(60).collect();
+    }
     let engine = InMemory::new().with_migration(asked.clone(), None, Ok(answered));
-    answer(
-        &tree(Arc::new(engine)),
-        &words(&["rules", "migrate", &asked]),
-        None,
-        AT,
-    )
+    let out = out.map(|out| out.display().to_string());
+    let option = out.iter().flat_map(|out| ["--out", out.as_str()]);
+    let line: Vec<&str> = ["rules", "migrate", &asked]
+        .into_iter()
+        .chain(option)
+        .collect();
+    answer(&tree(Arc::new(engine)), &words(&line), None, AT)
 }
 
 /// Returns each file of `folder`, by its name, with its text, in order.
@@ -337,6 +359,98 @@ fn a_file_that_cannot_be_written_undoes_what_was_written_before_it() {
         held(&partial).unwrap(),
         files(&[(".ordy.toml.partial", "mine\n"), before])
     );
+}
+
+/// What the migration followed is put back by the means that wrote it, so that a file that its owner may not write holds again what it held.
+///
+/// Scenario: a folder holds an `ordy.toml` that nobody may write, which the migration follows, and a folder at `lib/ordy.toml`, where it makes a file.
+///
+/// Expected behavior:
+/// - the migration is refused `unwritable_output`, naming `lib/ordy.toml` and no other file;
+/// - `ordy.toml` holds what it held, with its permissions, and nothing stands beside it.
+#[test]
+fn what_was_followed_is_put_back_where_nobody_may_write_it() {
+    let folder = room("sealed", &[("ordy.toml", "[impact]\n")]).unwrap();
+    std::fs::create_dir_all(folder.join("lib/ordy.toml")).unwrap();
+    let followed = folder.join("ordy.toml");
+    let mut sealed = std::fs::metadata(&followed).unwrap().permissions();
+    sealed.set_readonly(true);
+    std::fs::set_permissions(&followed, sealed.clone()).unwrap();
+
+    let answered = wrote(
+        &folder,
+        &[
+            ("ordy.toml", How::Appended, "[impact]\n\na = 1\n"),
+            ("lib/ordy.toml", How::Created, "b = 1\n"),
+        ],
+    );
+
+    let value = answered.output().value();
+    assert_eq!(value["error"]["reason"], "unwritable_output");
+    let text = answered.text();
+    assert!(
+        text.contains("lib/ordy.toml: ") && !text.contains("could not be put back"),
+        "{text}"
+    );
+    assert_eq!(
+        held(&folder).unwrap(),
+        files(&[("ordy.toml", "[impact]\n")])
+    );
+    assert_eq!(std::fs::metadata(&followed).unwrap().permissions(), sealed);
+}
+
+/// With `--out` the whole result is written to the file that it names, each list with every item, and taken away with the rest where a step after it fails.
+///
+/// Scenario: a migration that left sixty ignored imports, more than an answer holds, with `--out whole.json` in its folder; then the same again, where `whole.json` stands; then with `--out` beneath a folder that does not stand; and then, in a folder where a folder stands at `lib/ordy.toml`, with `--out whole.json`.
+///
+/// Expected behavior:
+/// - the first is a result that lists fewer than sixty of its sixty things left, and `whole.json` holds one line of the same version of the format that lists all sixty, with the same counts by cause;
+/// - the second is refused `output_exists`, exit `4`, the third and the fourth `unwritable_output`, exit `1`, and neither of the last two leaves a file.
+#[test]
+fn the_whole_result_is_written_where_out_names_a_file() {
+    let local = ("lib/ordy.toml", How::Created, "a = 1\n");
+    let folder = room("whole", &[]).unwrap();
+    let blocked = room("whole-blocked", &[]).unwrap();
+    std::fs::create_dir_all(blocked.join("lib/ordy.toml")).unwrap();
+    let out = folder.join("whole.json");
+
+    let first = wrote_whole(&folder, &[local], Some(&out));
+    let whole = std::fs::read_to_string(&out).unwrap();
+    std::fs::remove_file(folder.join("lib/ordy.toml")).unwrap();
+    let again = wrote_whole(&folder, &[local], Some(&out));
+    let nowhere = wrote_whole(&folder, &[local], Some(&folder.join("none/whole.json")));
+    let undone = wrote_whole(&blocked, &[local], Some(&blocked.join("whole.json")));
+
+    assert_eq!(first.exit(), 0, "{}", first.text());
+    assert_eq!(whole.lines().count(), 1);
+    let whole: serde_json::Value = serde_json::from_str(&whole).unwrap();
+    let answered = first.output().value()["result"].clone();
+    let counted = |value: &serde_json::Value| {
+        let left = &value["left"];
+        (left["count"].as_u64(), left["total"].as_u64())
+    };
+    assert_eq!(counted(&whole), (Some(60), Some(60)));
+    let (listed, total) = counted(&answered);
+    assert!(listed < Some(60) && total == Some(60), "{listed:?}");
+    for key in ["format_version", "causes", "ignores", "file"] {
+        assert_eq!(whole[key], answered[key], "{key}");
+    }
+    let told = [&again, &nowhere, &undone].map(|answered| {
+        let value = answered.output().value();
+        let reason = value["error"]["reason"].as_str().unwrap_or_default();
+        (answered.exit(), reason.to_owned())
+    });
+    assert_eq!(
+        told,
+        [
+            (4, "output_exists"),
+            (1, "unwritable_output"),
+            (1, "unwritable_output")
+        ]
+        .map(|(exit, reason)| (exit, reason.to_owned()))
+    );
+    assert_eq!(held(&folder.join("lib")).unwrap(), files(&[]));
+    assert_eq!(held(&blocked).unwrap(), files(&[]));
 }
 
 /// The next actions after a migration judge what was written and, with no `--config`, the contracts where they stand; after one of another folder, neither.

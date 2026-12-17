@@ -83,11 +83,12 @@ pub trait Engine: Send + Sync {
     /// # Errors
     ///
     /// Those of [`Engine::check`], as [`Unmigrated::Unchecked`];
-    /// [`Unmigrated::TwoConfigurations`] and [`Unmigrated::Invalid`], of
-    /// the configuration at its top; [`Unmigrated::AlreadyDeclared`], where
-    /// a configuration declares something; [`Unmigrated::OutputExists`],
-    /// where a file stands where one is made; and
-    /// [`Unmigrated::Unwritten`], where a file's text is not written.
+    /// [`Unmigrated::Unread`], where a check would not read the
+    /// configuration, as it stands or as it would be written;
+    /// [`Unmigrated::AlreadyDeclared`], where a configuration declares
+    /// something; [`Unmigrated::OutputExists`], where a file stands where
+    /// one is made; and [`Unmigrated::Unwritten`], where a file's text is
+    /// not written, or no check would read the file.
     fn migrate(&self, asked: &Asked, file: Option<&str>) -> Result<Migrated, Unmigrated>;
 
     /// Returns the check of the change of the repository that `asked`

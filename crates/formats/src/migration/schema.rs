@@ -46,7 +46,7 @@ fn written() -> Value {
 /// Returns the schema of what a contract became.
 fn contract() -> Value {
     json!({
-        "description": "What a contract became: its id, its type, whether it is `migrated`, with the ids of the rules that keep its verdict and the file that declares them, or `not_migrated`, with why.",
+        "description": "What a contract became: its id, its type, whether it is `migrated`, with the ids of the rules that keep its verdict and each file that declares one of them, or `not_migrated`, with why.",
         "type": "object",
         "properties": {
             "id": text(),
@@ -54,21 +54,22 @@ fn contract() -> Value {
             "state": { "enum": ["migrated", "not_migrated"] },
             "why": text(),
             "rules": { "type": "array", "items": text() },
-            "file": text()
+            "files": { "type": "array", "items": text() }
         },
-        "required": ["id", "type", "state", "rules"]
+        "required": ["id", "type", "state", "rules", "files"]
     })
 }
 
 /// Returns the schema of what a migration did not write as it stood.
 fn left() -> Value {
     json!({
-        "description": "What the migration did not write as it stood: its cause, the contract's id, what it is, and the line of the contract file that says it, where one does.",
+        "description": "What the migration did not write as it stood: its cause, the contract's id, what it is, as the contract file writes it, the module that it is of, where the file writes a pattern and one module is meant, and the line of the contract file that says it, where one does.",
         "type": "object",
         "properties": {
             "cause": { "enum": NotWrittenCause::ALL.map(NotWrittenCause::name) },
             "contract": { "type": "string" },
             "what": { "type": "string" },
+            "module": text(),
             "line": { "type": "integer", "minimum": 1 }
         },
         "required": ["cause", "contract", "what"]
@@ -82,7 +83,7 @@ pub fn migration_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("migration.v{MIGRATION_VERSION}"),
         "title": "Migration",
-        "description": "What `rules migrate` returns: what wrote it, the contract file read, the universe and the point that the rules judge by, each file written, what each contract became, those not migrated first, how the ignored imports were written, and what was not written as it stood. Version 0.",
+        "description": "What `rules migrate` returns: what wrote it, the contract file read, the universe and the point that the rules judge by, each file written, what each contract became, those not migrated first, how the ignored imports were written, how much was left for each cause, and what was not written as it stood. Version 0.",
         "type": "object",
         "properties": {
             "format_version": { "const": MIGRATION_VERSION },
@@ -104,8 +105,14 @@ pub fn migration_schema() -> Value {
                 },
                 "required": ["total", "exceptions", "accepts", "dropped", "in_root"]
             },
+            "causes": {
+                "description": "How many entries `left` counts for each cause, of the causes that one was left for.",
+                "type": "object",
+                "propertyNames": { "enum": NotWrittenCause::ALL.map(NotWrittenCause::name) },
+                "additionalProperties": { "type": "integer", "minimum": 1 }
+            },
             "left": shown_schema("left", &left())
         },
-        "required": ["format_version", "producer", "file", "universe", "when", "written", "contracts", "ignores", "left"]
+        "required": ["format_version", "producer", "file", "universe", "when", "written", "contracts", "ignores", "causes", "left"]
     })
 }

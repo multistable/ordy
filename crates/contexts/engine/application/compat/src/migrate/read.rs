@@ -35,6 +35,8 @@ pub(super) struct Notes {
     pub(super) fix: Option<String>,
     /// The line of its section.
     pub(super) line: Option<usize>,
+    /// The lines of its values, each with its key and its text.
+    pub(super) lines: Vec<(String, String, usize)>,
     /// Each of its ignored imports as written, with its line and its label.
     pub(super) ignores: Vec<(Import, Option<usize>, Labelled)>,
 }
@@ -83,6 +85,7 @@ fn noted(ini: &Ini, name: &str) -> Notes {
     }
     above.reverse();
     let why = (!above.is_empty()).then(|| above.join(" "));
+    let mut lines = Vec::new();
     let mut ignores = Vec::new();
     let mut labelled = Labelled::default();
     let mut key: Option<&str> = None;
@@ -91,6 +94,7 @@ fn noted(ini: &Ini, name: &str) -> Notes {
             Kept::Header(_) => break,
             Kept::Comment(text) => labelled = labelled.then(text),
             Kept::Value { key: of, text } => {
+                lines.push((of.clone(), text.clone(), *number));
                 if key != Some(of.as_str()) {
                     key = Some(of.as_str());
                     labelled = Labelled::default();
@@ -108,6 +112,7 @@ fn noted(ini: &Ini, name: &str) -> Notes {
         why,
         fix: None,
         line,
+        lines,
         ignores,
     }
 }
@@ -238,12 +243,11 @@ impl Labelled {
     }
 
     /// Returns what the import is written as: an accept where its label is
-    /// `debt`, with any note, or where it has none; an exception where it
-    /// has any other.
+    /// `debt`, with any note; an exception where it has any other, or none.
     pub(super) fn aside(&self) -> Aside {
         match self.label.as_deref() {
-            Some(DEBT) | None => Aside::Accept,
-            Some(_) => Aside::Exception,
+            Some(DEBT) => Aside::Accept,
+            Some(_) | None => Aside::Exception,
         }
     }
 

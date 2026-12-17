@@ -26,6 +26,8 @@ pub struct Migration {
     pub contracts: Shown<MigratedContract>,
     /// How the ignored imports were written.
     pub ignores: IgnoredImports,
+    /// How many entries were left for each cause, of the causes that one was, in the order of [`NotWrittenCause::ALL`].
+    pub causes: Vec<(NotWrittenCause, usize)>,
     /// What was not written as it stood, in the order in which the migration met it.
     pub left: Shown<NotWritten>,
 }
@@ -58,8 +60,8 @@ pub struct MigratedContract {
     pub became: Became,
     /// The ids of the rules written of it, in the order of their writing.
     pub rules: Vec<String>,
-    /// The file that declares those rules, where one does.
-    pub file: Option<String>,
+    /// Each file that declares one of those rules, the top's first; none of a contract that became no rule.
+    pub files: Vec<String>,
 }
 
 /// What a contract became: rules that keep its verdict, or nothing, with why.
@@ -93,8 +95,10 @@ pub struct NotWritten {
     pub cause: NotWrittenCause,
     /// The contract's id.
     pub contract: String,
-    /// What was left: a contract, an ignored import, a module or a rule.
+    /// What was left, as the contract file writes it: a contract's type, an ignored import, a module or a pattern; or the path that a rule leaves out.
     pub what: String,
+    /// The module that it is left of, where the contract file writes a pattern and one module of it is meant.
+    pub module: Option<String>,
     /// The line of the contract file that says it, where one does.
     pub line: Option<usize>,
 }
@@ -110,21 +114,36 @@ pub enum NotWrittenCause {
     MatchesNoImport,
     /// A rule whose pattern no glob names alike was written module by module.
     Expanded,
+    /// A pattern names modules alone, or packages alone, so the glob of the other kind is not written.
+    OneKind,
     /// An optional layer stands on no module.
     OptionalAbsent,
-    /// A forbidden module is one that the contract sets aside.
+    /// A forbidden module is one that no import can reach.
     ForbidsNothing,
+    /// A pattern names no module, so no rule can be written of it.
+    MatchesNoModule,
+    /// A generation of siblings holds no module.
+    EmptyGeneration,
+    /// A container of layers holds test files, which its layers' rules do not judge.
+    TestsNotJudged,
+    /// A path that import-linter does not read, and that a rule leaves out by its name.
+    LeftOut,
 }
 
 impl NotWrittenCause {
     /// Every cause, in the order of the sum.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 11] = [
         Self::NotMigrated,
         Self::MasksNoBreach,
         Self::MatchesNoImport,
         Self::Expanded,
+        Self::OneKind,
         Self::OptionalAbsent,
         Self::ForbidsNothing,
+        Self::MatchesNoModule,
+        Self::EmptyGeneration,
+        Self::TestsNotJudged,
+        Self::LeftOut,
     ];
 
     /// Returns the cause's name, as the line spells it.
@@ -135,8 +154,13 @@ impl NotWrittenCause {
             Self::MasksNoBreach => "masks_no_breach",
             Self::MatchesNoImport => "matches_no_import",
             Self::Expanded => "expanded",
+            Self::OneKind => "one_kind",
             Self::OptionalAbsent => "optional_absent",
             Self::ForbidsNothing => "forbids_nothing",
+            Self::MatchesNoModule => "matches_no_module",
+            Self::EmptyGeneration => "empty_generation",
+            Self::TestsNotJudged => "tests_not_judged",
+            Self::LeftOut => "left_out",
         }
     }
 }
@@ -156,6 +180,8 @@ impl Migration {
     /// Returns the result as a line carries it.
     #[must_use]
     pub fn value(&self) -> Value {
+        let causes = self.causes.iter();
+        let causes = causes.map(|(cause, count)| (cause.name().to_owned(), json!(count)));
         json!({
             "format_version": MIGRATION_VERSION,
             "producer": self.producer,
@@ -171,6 +197,7 @@ impl Migration {
                 "dropped": self.ignores.dropped,
                 "in_root": self.ignores.in_root,
             },
+            "causes": causes.collect::<Map<String, Value>>(),
             "left": shown_value(&self.left, "left", NotWritten::value),
         })
     }
@@ -201,9 +228,7 @@ impl MigratedContract {
             fields.insert("why".to_owned(), json!(why));
         }
         fields.insert("rules".to_owned(), json!(self.rules));
-        if let Some(file) = &self.file {
-            fields.insert("file".to_owned(), json!(file));
-        }
+        fields.insert("files".to_owned(), json!(self.files));
         Value::Object(fields)
     }
 }
@@ -215,6 +240,9 @@ impl NotWritten {
         fields.insert("cause".to_owned(), json!(self.cause.name()));
         fields.insert("contract".to_owned(), json!(self.contract));
         fields.insert("what".to_owned(), json!(self.what));
+        if let Some(module) = &self.module {
+            fields.insert("module".to_owned(), json!(module));
+        }
         if let Some(line) = self.line {
             fields.insert("line".to_owned(), json!(line));
         }

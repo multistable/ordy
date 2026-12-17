@@ -2,6 +2,7 @@
 //! The engine's migration of a folder held to what it writes: each file's whole text and how, and each refusal, over an outside in memory whose projects' reader writes a document as the names of its keys.
 
 use std::fmt::Write as _;
+use std::num::NonZeroU32;
 
 use declarations::Table;
 use facts::{ContentId, Extractor, Facts, Header, ParseStatus};
@@ -11,6 +12,7 @@ use ports::{
 };
 
 use crate::build::Threads;
+use crate::check::Unjudged;
 use crate::compatible::Unchecked;
 use crate::engine::{Asked, Building, Engine, Outside};
 use crate::migrated::{How, Text, Unmigrated};
@@ -77,11 +79,8 @@ fn empty() -> Facts {
     }
 }
 
-/// Returns what the engine answers of the migration of a shop, whose top also holds `files`, each path with its bytes, read by `projects`.
-fn migrated<J: Projects + Send + Sync>(
-    files: &[(&str, &str)],
-    projects: J,
-) -> Result<crate::migrated::Migrated, Unmigrated> {
+/// Returns the tree of a shop, whose top also holds its contract file and `files`, each path with its bytes.
+fn shop(files: &[(&str, &str)]) -> MemoryTree {
     let mut tree = MemoryTree::new(Revision::Working);
     for path in ["shop/__init__.py", "shop/a.py", "shop/b.py"] {
         tree = tree
@@ -93,6 +92,22 @@ fn migrated<J: Projects + Send + Sync>(
             .with_file(TreePath::new(path.as_bytes()).unwrap(), *bytes)
             .unwrap();
     }
+    tree
+}
+
+/// Returns what the engine answers of the migration of a shop, whose top also holds `files`, each path with its bytes, read by `projects`.
+fn migrated<J: Projects + Send + Sync>(
+    files: &[(&str, &str)],
+    projects: J,
+) -> Result<crate::migrated::Migrated, Unmigrated> {
+    of(shop(files), projects)
+}
+
+/// Returns what the engine answers of the migration of `tree`, read by `projects`.
+fn of<J: Projects + Send + Sync>(
+    tree: MemoryTree,
+    projects: J,
+) -> Result<crate::migrated::Migrated, Unmigrated> {
     let engine = Building::new(Outside {
         trees: MemoryFolders::new().with("shop", tree),
         parser: MemoryParser::new(empty()),
@@ -193,6 +208,37 @@ fn a_configuration_that_declares_nothing_is_followed() {
     );
 }
 
+/// Each key of a configuration that declares nothing is followed, and what follows it stands on a line of its own, after one blank line, however the file ends.
+///
+/// Scenario: the tree's `ordy.toml` holds `format_version`, `decline` and `impact`, the last with no line feed after it; then it ends with one; then with a blank line; and then it holds nothing.
+///
+/// Expected behavior:
+/// - each is followed: with no line feed, by one and a blank line; with one, by a blank line; and with a blank line, or nothing, at once.
+#[test]
+fn what_follows_a_configuration_stands_after_one_blank_line() {
+    let held = "format_version = 0\ndecline = []\nimpact = {}";
+    let ends = [
+        (held.to_owned(), "\n\n"),
+        (format!("{held}\n"), "\n"),
+        (format!("{held}\n\n"), ""),
+        (String::new(), ""),
+    ];
+    let nothing = || Ok(Some(keys(&["format_version", "decline", "impact"])));
+
+    for (own, parted) in ends {
+        let read = MemoryProjects::new().with_keys(own.as_bytes(), &[], nothing());
+        let migrated = migrated(&[("ordy.toml", &own)], Writing(read));
+
+        let text = migrated.map(|migrated| migrated.texts.into_iter().next());
+        let expected = Text {
+            file: "ordy.toml".to_owned(),
+            how: How::Appended,
+            text: format!("{own}{parted}units\n"),
+        };
+        assert_eq!(text, Ok(Some(expected)));
+    }
+}
+
 /// A configuration that declares something is refused, as is a file where the migration makes one, and two configurations at the top.
 ///
 /// Scenario: the tree's `ordy.toml` holds `forbid`; then its `shop/ordy.toml` holds `forbid`, where the migration makes a local file; then `lib/ordy.toml`, where it makes none, holds `forbid`; then both `ordy.toml` and a `[tool.ordy]` stand.
@@ -240,9 +286,9 @@ fn a_tree_that_declares_already_is_refused() {
     assert_eq!(other, declared("lib/ordy.toml"));
     assert_eq!(
         both,
-        Err(Unmigrated::TwoConfigurations {
+        Err(Unmigrated::Unread(Unjudged::TwoConfigurations {
             folder: "shop".to_owned()
-        })
+        }))
     );
 }
 
@@ -277,4 +323,106 @@ fn a_migration_that_cannot_be_read_or_written_is_refused() {
         unwritten,
         Err(Unmigrated::Unwritten { file, .. }) if file == "ordy.toml"
     ));
+}
+
+/// What a check would not read is refused before anything is written: what the top holds with what the migration declares after it, and a local file, each as the check refuses it.
+///
+/// Scenario: the shop migrated where the reader reads the whole text of `ordy.toml`, `[impact]` and what follows it, as a table that holds the key `unit`; and where it reads the text of `shop/ordy.toml` so.
+///
+/// Expected behavior:
+/// - each is refused as a check refuses the key that no version knows, with the file and the key.
+#[test]
+fn what_a_check_would_not_read_is_refused() {
+    let miskeyed = || Ok(Some(keys(&["unit"])));
+    let top = MemoryProjects::new()
+        .with_keys(b"[impact]\n", &[], Ok(Some(keys(&["impact"]))))
+        .with_keys(b"[impact]\n\nunits\n", &[], miskeyed());
+    let local = MemoryProjects::new().with_keys(b"forbid\n", &[], miskeyed());
+
+    let top = migrated(&[("ordy.toml", "[impact]\n")], Writing(top));
+    let local = migrated(&[], Writing(local));
+
+    let refused = |answer: Result<crate::migrated::Migrated, Unmigrated>| match answer {
+        Err(Unmigrated::Unread(Unjudged::UnknownKey { file, key, .. })) => Some((file, key)),
+        Ok(_) | Err(_) => None,
+    };
+    let unit = |file: &str| Some((file.to_owned(), "unit".to_owned()));
+    assert_eq!(refused(top), unit("ordy.toml"));
+    assert_eq!(refused(local), unit("shop/ordy.toml"));
+}
+
+/// No file is made where no check would read it: where git ignores it, or beneath a link, where it would stand at two paths.
+///
+/// Scenario: the shop, whose `.gitignore` ignores `shop/ordy.toml` on its third line; and the shop's package in `lib/shop`, to which a link `shop` at the top leads.
+///
+/// Expected behavior:
+/// - the first is refused as unwritten, naming the file, the rule's line and its file;
+/// - the second is refused as unwritten, naming the link.
+#[test]
+fn a_file_that_no_check_would_read_is_not_made() {
+    let path = |text: &str| TreePath::new(text.as_bytes()).unwrap();
+    let ignored = shop(&[]).ignoring(
+        path("shop/ordy.toml"),
+        ".gitignore",
+        NonZeroU32::new(3).unwrap(),
+    );
+    let mut linked = MemoryTree::new(Revision::Working)
+        .with_file(path(".importlinter"), CONTRACTS)
+        .unwrap()
+        .with_link(path("shop"), "lib/shop")
+        .unwrap();
+    for file in ["lib/shop/__init__.py", "lib/shop/a.py", "lib/shop/b.py"] {
+        linked = linked.with_file(path(file), "").unwrap();
+    }
+
+    let answers = [
+        of(ignored, Writing(MemoryProjects::new())),
+        of(linked, Writing(MemoryProjects::new())),
+    ];
+
+    let told = answers.map(|answer| match answer {
+        Err(Unmigrated::Unwritten { file, why }) => (file, why),
+        answered => (String::new(), format!("{answered:?}")),
+    });
+    assert_eq!(
+        told,
+        [
+            (
+                "shop/ordy.toml",
+                "git ignores it, by line 3 of `.gitignore`, so that no check reads it"
+            ),
+            (
+                "shop/ordy.toml",
+                "`shop` is a link, and a check would read the file where the link leads too"
+            )
+        ]
+        .map(|(file, why)| (file.to_owned(), why.to_owned()))
+    );
+}
+
+/// Nothing is written over the file that a link at the top leads to.
+///
+/// Scenario: the shop's `ordy.toml` is a link to `settings/ordy-shared.toml`, which holds `[impact]` alone.
+///
+/// Expected behavior:
+/// - the migration is refused, since a file stands where it writes.
+#[test]
+fn a_configuration_read_through_a_link_is_not_followed() {
+    let held = "[impact]\n";
+    let tree = shop(&[("settings/ordy-shared.toml", held)])
+        .with_link(
+            TreePath::new(b"ordy.toml").unwrap(),
+            "settings/ordy-shared.toml",
+        )
+        .unwrap();
+    let read = MemoryProjects::new().with_keys(held.as_bytes(), &[], Ok(Some(keys(&["impact"]))));
+
+    let answer = of(tree, Writing(read));
+
+    assert_eq!(
+        answer,
+        Err(Unmigrated::OutputExists {
+            file: "ordy.toml".to_owned()
+        })
+    );
 }

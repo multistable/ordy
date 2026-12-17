@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a migration writes module by module where no glob names as compat's pattern does, each rule listed `expanded`: a pattern that the contract's other side splits, protected modules that a pattern names, and a pattern whose glob would miss a module of compat's.
+//! What a migration writes module by module where no glob names as compat's pattern does, each listed `expanded`: two patterns of one contract that can name one module, protected modules that a pattern names, and a pattern whose glob would miss a module of compat's.
 
 use graph::{Graph, Head, Loads};
 use ordy_compat::{Cause, Given, Migration, migrate_modules};
@@ -32,32 +32,61 @@ fn expanded(migration: &Migration) -> Vec<&str> {
         .collect()
 }
 
-/// A pattern of forbidden modules that the sources split is written module by module, and its rule listed `expanded`.
+/// Two patterns of one contract that can name the same module, where no path tells which, are written module by module, and each is listed `expanded`, at its line.
 ///
-/// Scenario: a contract that `shop.a` never reaches the shop's modules, which the pattern `shop.*` names, `shop.a` among them, so that compat sets it aside from the targets.
+/// Scenario: a contract that the shop's web modules, `shop.*.web`, never reach the modules of its packages, `shop.*.*`, which name each web module too, so that compat skips each with itself.
 ///
 /// Expected behavior:
-/// - the contract is kept, as compat keeps it, and its rule listed `expanded`.
+/// - the contract is kept, as compat keeps it, and both patterns are listed `expanded`, at the lines that hold them.
 #[test]
-fn a_pattern_of_targets_that_the_sources_split_is_listed_expanded() {
+fn two_patterns_that_can_name_one_module_are_listed_expanded() {
     let snapshot = tree(&SHOP, &[]);
     let file = format!(
-        "{HEAD}[importlinter:contract:never]\nname = Never\ntype = forbidden\nsource_modules =\n    shop.a\nforbidden_modules =\n    shop.*\n"
+        "{HEAD}[importlinter:contract:never]\nname = Never\ntype = forbidden\nsource_modules =\n    shop.*.web\nforbidden_modules =\n    shop.*.*\n"
     );
 
     let (compat, native, migration) = judged(&snapshot, &["."], &file);
 
     assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
-    assert_eq!(expanded(&migration), ["never"]);
+    assert_eq!(expanded(&migration), ["shop.*.web", "shop.*.*"]);
+    let lines: Vec<Option<usize>> = migration.left.iter().map(|left| left.line).collect();
+    assert_eq!(lines, [Some(10), Some(12)]);
 }
 
-/// Protected modules that a pattern names each keep a rule of their own, each listed `expanded`.
+/// A pattern each of whose modules import-linter skips today, and that another pattern of the contract can name apart from one added later, is listed `expanded` though no rule is written for it.
+///
+/// Scenario: a contract that the library and the shop's children never reach any module of the shop, on a shop of one package, whose only child overlaps each module that the contract forbids; then a module added in the shop, which imports the package.
+///
+/// Expected behavior:
+/// - both patterns are listed `expanded`;
+/// - the module added breaks the contract in compat and no native rule, which is what the entry says.
+#[test]
+fn a_pattern_that_is_skipped_whole_today_is_listed_expanded() {
+    let beside = ["shop/b/__init__.py", "shop/b/web.py", "shop/db.py"];
+    let one = SHOP.into_iter().filter(|(path, _)| !beside.contains(path));
+    let one: Vec<File> = one.collect();
+    let mut more = one.clone();
+    more.push(("shop/c.py", Some("shop.c")));
+    let before = tree(&one, &[]);
+    let after = tree(&more, &[("shop/c.py", "shop/a/web.py", Loads::AtImport)]);
+    let file = format!(
+        "{HEAD}[importlinter:contract:never]\nname = Never\ntype = forbidden\nsource_modules =\n    lib.y\n    shop.*\nforbidden_modules =\n    shop.**\n"
+    );
+
+    let (_, _, migration) = judged(&before, &["."], &file);
+    let grown = super::grown::grown(&before, &after, &["."], &file);
+
+    assert_eq!(expanded(&migration), ["shop.*", "shop.**"]);
+    assert_eq!(grown, (vec![Some(true)], vec![Some(false)]));
+}
+
+/// Protected modules that a pattern names, and that the allowed importers do not cover, each keep a rule of their own, and the pattern is listed `expanded`.
 ///
 /// Scenario: a contract that protects the shop's modules, `shop.*`, from all but the library, none of which another module imports.
 ///
 /// Expected behavior:
 /// - the contract is kept, as compat keeps it;
-/// - its three rules, one for each of `shop.a`, `shop.b` and `shop.db`, are listed `expanded`.
+/// - it has three rules, one for each of `shop.a`, `shop.b` and `shop.db`, and the pattern is listed `expanded`.
 #[test]
 fn protected_modules_that_a_pattern_names_are_listed_expanded() {
     let snapshot = tree(&SHOP, &[]);
@@ -68,7 +97,12 @@ fn protected_modules_that_a_pattern_names_are_listed_expanded() {
     let (compat, native, migration) = judged(&snapshot, &["."], &file);
 
     assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
-    assert_eq!(expanded(&migration).len(), 3);
+    assert_eq!(expanded(&migration), ["shop.*"]);
+    let rules = migration
+        .contracts
+        .first()
+        .map(|contract| contract.rules.len());
+    assert_eq!(rules, Some(3));
 }
 
 /// A pattern whose glob would miss a module that compat expands it to is written module by module, and its rule listed `expanded`.
@@ -77,7 +111,7 @@ fn protected_modules_that_a_pattern_names_are_listed_expanded() {
 ///
 /// Expected behavior:
 /// - the contract is broken, as compat breaks it;
-/// - its rule is listed `expanded`.
+/// - the pattern is listed `expanded`.
 #[test]
 fn a_pattern_whose_glob_misses_a_module_is_listed_expanded() {
     let mut files = SHOP.to_vec();
@@ -96,5 +130,5 @@ fn a_pattern_whose_glob_misses_a_module_is_listed_expanded() {
 
     assert_eq!((differs, broken), (Vec::<String>::new(), 1));
     let listed = migration.as_ref().map(expanded);
-    assert_eq!(listed, Ok(vec!["never"]));
+    assert_eq!(listed, Ok(vec!["shop.*.odd"]));
 }

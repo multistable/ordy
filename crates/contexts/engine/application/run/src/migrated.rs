@@ -3,6 +3,7 @@
 
 use compat::Migration;
 
+use crate::check::Unjudged;
 use crate::compatible::Unchecked;
 
 /// What a migration answers of a folder: the contract file read, what its contracts migrate to, and each file that it writes.
@@ -69,23 +70,13 @@ pub enum Unmigrated {
         /// The file, by its path from the top.
         file: String,
     },
-    /// Both `ordy.toml` and the table `[tool.ordy]` of `pyproject.toml`
-    /// stand at the top of the folder.
-    TwoConfigurations {
-        /// The folder asked of.
-        folder: String,
-    },
-    /// A configuration does not read as TOML.
-    Invalid {
-        /// The file, by its path from the top.
-        file: String,
-        /// The line of the fault.
-        line: u32,
-        /// Why, in the reader's words.
-        why: String,
-    },
-    /// A file's text is not written: the reader writes no TOML, or a value
-    /// is none that TOML writes.
+    /// As a check in the native reading is refused by what stands, or by
+    /// what the migration would write: two configurations, one that does not
+    /// read, or a key that its table does not hold.
+    Unread(Unjudged),
+    /// A file is not written: the reader writes no TOML, a value is none
+    /// that TOML writes, or no check would read the file where it would
+    /// stand, since git ignores it or a link leads to its folder.
     Unwritten {
         /// The file, by its path from the top.
         file: String,
@@ -97,5 +88,11 @@ pub enum Unmigrated {
 impl From<Unchecked> for Unmigrated {
     fn from(unchecked: Unchecked) -> Self {
         Self::Unchecked(unchecked)
+    }
+}
+
+impl From<Unjudged> for Unmigrated {
+    fn from(unjudged: Unjudged) -> Self {
+        Self::Unread(unjudged)
     }
 }

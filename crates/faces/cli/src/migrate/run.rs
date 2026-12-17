@@ -7,19 +7,25 @@ use ::run::Engine;
 use formats::{NextAction, Outcome, PROGRAM, Refusal, echo};
 use serde_json::{Map, Value};
 
-use crate::check::args::{asked, file, here};
+use crate::check::args::{asked, file, here, valued};
 use crate::migrate::leaf::PATH;
 use crate::migrate::out::{Unwritten, write};
 use crate::{Asking, Ran, Tree};
 
-/// Returns what `engine` answers of the migration that the words of `asking` ask for, its files written, as an outcome with `args`, and the next actions: after a result of the current folder, the native check of what the working tree changes since `HEAD`, and, where `--config` names no file, the contracts read as import-linter reads them; then the leaf's description and the list of the tree.
+/// The option that names the file that the whole result is written in.
+pub(super) const OUT: &str = "--out";
+
+/// Returns what `engine` answers of the migration that the words of `asking` ask for, its files written, and the whole of it where `--out` names a file, as an outcome with `args`, and the next actions: after a result of the current folder, the native check of what the working tree changes since `HEAD`, and, where `--config` names no file, the contracts read as import-linter reads them; then the leaf's description and the list of the tree.
 pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Value>) -> Ran {
     let asked = asked(asking.words, asking.options);
     let answer = ::run::migrate(engine, &asked, file(asking.options), asking.version);
     let (outcome, mut next) = match answer {
         Ok(migrating) => {
             let top = Path::new(asked.folder());
-            match write(top, &migrating.texts) {
+            let whole = valued(asking.options, OUT);
+            let whole = whole.map(|out| (out, format!("{}\n", migrating.whole.value())));
+            let whole = whole.as_ref().map(|(out, text)| (*out, text.as_str()));
+            match write(top, &migrating.texts, whole) {
                 Ok(()) => (
                     Outcome::Result {
                         args,

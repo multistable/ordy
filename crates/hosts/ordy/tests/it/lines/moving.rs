@@ -8,19 +8,20 @@ use crate::projects::repository;
 /// The contract that each repository of [`MOVING`] holds: `lib.one` never imports `lib.two`, which a migration writes as a unit in `ordy.toml` and a rule in `lib/ordy.toml`.
 const APART: &str = "[importlinter]\nroot_package = lib\n\n[importlinter:contract:apart]\nname = One never imports two\ntype = forbidden\nsource_modules =\n    lib.one\nforbidden_modules =\n    lib.two\n";
 
-/// The repositories whose contract, [`APART`], is not migrated, each with what it holds besides: `moved`, a configuration that declares a unit; `stood`, an empty local file where the migration makes one; `blocked`, nothing, the test making a folder at its `ordy.toml`; `doubled`, two configurations; and `jumbled`, one that is no TOML.
-const MOVING: [(&str, &[(&str, &str)]); 5] = [
+/// The repositories whose contract, [`APART`], is not migrated, each with what it holds besides: `moved`, a configuration that declares a unit; `stood`, an empty local file where the migration makes one; `blocked`, a rule by which `git` ignores the files that it makes; `doubled`, two configurations; `jumbled`, one that is no TOML; and `miskeyed`, one that holds a key that no version knows.
+const MOVING: [(&str, &[(&str, &str)]); 6] = [
     ("moved", &[("ordy.toml", "[[units]]\nmatch = \"//lib\"\n")]),
     ("stood", &[("lib/ordy.toml", "")]),
-    ("blocked", &[]),
+    ("blocked", &[(".gitignore", "ordy.toml\n")]),
     (
         "doubled",
         &[("ordy.toml", ""), ("pyproject.toml", "[tool.ordy]\n")],
     ),
     ("jumbled", &[("ordy.toml", "[\n")]),
+    ("miskeyed", &[("ordy.toml", "[impact]\nnope = 1\n")]),
 ];
 
-/// Makes in `room` each repository of [`MOVING`], as the user whose home is `home`, and a folder at `blocked/ordy.toml`; returns whether `git` made every one.
+/// Makes in `room` each repository of [`MOVING`], as the user whose home is `home`; returns whether `git` made every one.
 ///
 /// # Errors
 ///
@@ -36,6 +37,5 @@ pub(super) fn moving(room: &Path, home: &Path) -> std::io::Result<bool> {
         ];
         made &= repository(&room.join(name), home, &[&held[..], besides].concat())?;
     }
-    std::fs::create_dir_all(room.join("blocked/ordy.toml"))?;
     Ok(made)
 }

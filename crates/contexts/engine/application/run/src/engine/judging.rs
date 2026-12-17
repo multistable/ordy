@@ -240,7 +240,7 @@ fn configured(
 ///
 /// [`Unjudged::UnknownKey`] and [`Unjudged::InvalidConfiguration`], as the
 /// policy's reading gives them.
-fn policed(
+pub(super) fn policed(
     folder: &str,
     read: Option<&check::Read>,
 ) -> Result<Option<(::impact::Policy, String)>, Unjudged> {

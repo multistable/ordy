@@ -9,7 +9,7 @@ use super::{File, Import, tree, written};
 /// What a contract file migrated on one tree gives on another: each
 /// contract's verdict in the compatible reading there, and the same folded
 /// from the native rules written on the first tree.
-type Grown = (Vec<Option<bool>>, Vec<Option<bool>>);
+pub(super) type Grown = (Vec<Option<bool>>, Vec<Option<bool>>);
 
 /// Returns what `file`, migrated on the tree of `before`, gives on the tree
 /// of `after`, whose roots stand in `folders` on both.
@@ -17,7 +17,7 @@ type Grown = (Vec<Option<bool>>, Vec<Option<bool>>);
     clippy::unwrap_used,
     reason = "a contract file that a test writes and that does not read fails the test, as an assertion does"
 )]
-fn grown(before: &Snapshot, after: &Snapshot, folders: &[&str], file: &str) -> Grown {
+pub(super) fn grown(before: &Snapshot, after: &Snapshot, folders: &[&str], file: &str) -> Grown {
     let folders: Vec<String> = folders.iter().map(|folder| (*folder).to_owned()).collect();
     let given = Given::Ini(file.to_owned());
     let migration = migrate(&Graph::<Head>::of(before), &folders, &given).unwrap();
@@ -96,7 +96,7 @@ fn a_package_added_after_migration_is_a_sibling_as_compat_makes_it_one() {
 ///
 /// Expected behavior:
 /// - the contract is kept, as compat keeps it;
-/// - the second generation's rule is listed `expanded`, and the first's is not.
+/// - the ancestor is listed `expanded` once, for the second generation.
 #[test]
 fn a_generation_that_no_match_names_alike_is_listed_expanded() {
     let mut files = BEFORE.to_vec();
@@ -113,7 +113,7 @@ fn a_generation_that_no_match_names_alike_is_listed_expanded() {
         .filter(|left| left.cause == Cause::Expanded)
         .map(|left| left.what.as_str())
         .collect();
-    assert_eq!(expanded, ["apart-shop-2"]);
+    assert_eq!(expanded, ["shop"]);
 }
 
 /// The shop with a library: two packages with a web module each, a module
@@ -201,28 +201,32 @@ fn a_glob_leaves_out_what_it_names_and_its_pattern_does_not() {
     assert_eq!((native, native_after), (compat, compat_after));
 }
 
-/// A pattern that names a module that the contract's other side names too is written module by module, and its rule listed `expanded`.
+/// A pattern that names the module of the contract's other side too leaves that module out by its path, and is a glob still: a module added later, on either side, is judged as compat judges it.
 ///
-/// Scenario: a contract that the shop's modules never reach its database, which the pattern `shop.*` names too, so that compat sets the database aside from the sources.
+/// Scenario: a contract that the shop's modules never reach its package `a`, which the pattern `shop.*` names too, so that compat skips the pair; then a module added in `a`, clean, which imports its neighbour; and then, on another tree, a module added in the shop, which imports `a`.
 ///
 /// Expected behavior:
-/// - the contract is kept, as compat keeps it;
-/// - its rule is listed `expanded`.
+/// - the migration writes the glob less `shop/a`, and lists nothing;
+/// - the first keeps the contract and the second breaks it, in both readings.
 #[test]
-fn a_pattern_that_its_contract_splits_is_listed_expanded() {
-    let file = forbidden("shop.*", "shop.db");
-    let snapshot = tree(&STORE, &[]);
+fn a_pattern_that_names_the_other_side_leaves_it_out_and_still_grows() {
+    let file = forbidden("shop.*", "shop.a");
+    let before = tree(&STORE, &[]);
+    let with = |path: &'static str, module: &'static str| {
+        let mut files = STORE.to_vec();
+        files.push((path, Some(module)));
+        tree(&files, &[(path, "shop/a/x.py", Loads::AtImport)])
+    };
 
-    let (compat, native, migration) = super::judged(&snapshot, &["."], &file);
+    let (_, _, migration) = super::judged(&before, &["."], &file);
+    let inside = grown(&before, &with("shop/a/w.py", "shop.a.w"), &["."], &file);
+    let beside = grown(&before, &with("shop/c.py", "shop.c"), &["."], &file);
 
-    assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
-    let expanded: Vec<&str> = migration
-        .left
-        .iter()
-        .filter(|left| left.cause == Cause::Expanded)
-        .map(|left| left.what.as_str())
-        .collect();
-    assert_eq!(expanded, ["never"]);
+    let local = written(&migration, "shop/ordy.toml");
+    assert!(local.contains("except \\\"//shop/a\\\""), "{local}");
+    assert_eq!(migration.left, []);
+    assert_eq!(inside, (vec![Some(false)], vec![Some(false)]));
+    assert_eq!(beside, (vec![Some(true)], vec![Some(true)]));
 }
 
 /// The shop of `STORE` and one more web module under a package of `b`,

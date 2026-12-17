@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "migration.v0",
   "title": "Migration",
-  "description": "What `rules migrate` returns: what wrote it, the contract file read, the universe and the point that the rules judge by, each file written, what each contract became, those not migrated first, how the ignored imports were written, and what was not written as it stood. Version 0.",
+  "description": "What `rules migrate` returns: what wrote it, the contract file read, the universe and the point that the rules judge by, each file written, what each contract became, those not migrated first, how the ignored imports were written, how much was left for each cause, and what was not written as it stood. Version 0.",
   "type": "object",
   "properties": {
     "format_version": {
@@ -105,7 +105,7 @@
         "contracts": {
           "type": "array",
           "items": {
-            "description": "What a contract became: its id, its type, whether it is `migrated`, with the ids of the rules that keep its verdict and the file that declares them, or `not_migrated`, with why.",
+            "description": "What a contract became: its id, its type, whether it is `migrated`, with the ids of the rules that keep its verdict and each file that declares one of them, or `not_migrated`, with why.",
             "type": "object",
             "properties": {
               "id": {
@@ -132,16 +132,20 @@
                   "minLength": 1
                 }
               },
-              "file": {
-                "type": "string",
-                "minLength": 1
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             },
             "required": [
               "id",
               "type",
               "state",
-              "rules"
+              "rules",
+              "files"
             ]
           }
         }
@@ -186,6 +190,29 @@
         "in_root"
       ]
     },
+    "causes": {
+      "description": "How many entries `left` counts for each cause, of the causes that one was left for.",
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "not_migrated",
+          "masks_no_breach",
+          "matches_no_import",
+          "expanded",
+          "one_kind",
+          "optional_absent",
+          "forbids_nothing",
+          "matches_no_module",
+          "empty_generation",
+          "tests_not_judged",
+          "left_out"
+        ]
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
     "left": {
       "type": "object",
       "properties": {
@@ -203,7 +230,7 @@
         "left": {
           "type": "array",
           "items": {
-            "description": "What the migration did not write as it stood: its cause, the contract's id, what it is, and the line of the contract file that says it, where one does.",
+            "description": "What the migration did not write as it stood: its cause, the contract's id, what it is, as the contract file writes it, the module that it is of, where the file writes a pattern and one module is meant, and the line of the contract file that says it, where one does.",
             "type": "object",
             "properties": {
               "cause": {
@@ -212,8 +239,13 @@
                   "masks_no_breach",
                   "matches_no_import",
                   "expanded",
+                  "one_kind",
                   "optional_absent",
-                  "forbids_nothing"
+                  "forbids_nothing",
+                  "matches_no_module",
+                  "empty_generation",
+                  "tests_not_judged",
+                  "left_out"
                 ]
               },
               "contract": {
@@ -221,6 +253,10 @@
               },
               "what": {
                 "type": "string"
+              },
+              "module": {
+                "type": "string",
+                "minLength": 1
               },
               "line": {
                 "type": "integer",
@@ -252,6 +288,7 @@
     "written",
     "contracts",
     "ignores",
+    "causes",
     "left"
   ]
 }

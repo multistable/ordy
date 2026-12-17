@@ -100,7 +100,7 @@ fn prepared(room: &Path, home: &Path) -> std::io::Result<Vec<bool>> {
         ("test_app.py", "import app\n"),
         (
             ".gitignore",
-            "locked/\nshop.git/\ncut/\nthin/\nhand/\nlone/\ntwofold/\ngarbled/\nkeyed/\nunread/\nmoved/\nstood/\nblocked/\ndoubled/\njumbled/\n",
+            "locked/\nshop.git/\ncut/\nthin/\nhand/\nlone/\ntwofold/\ngarbled/\nkeyed/\nunread/\nmoved/\nstood/\nblocked/\ndoubled/\njumbled/\nmiskeyed/\n",
         ),
         (".importlinter", CONTRACTS),
     ];
@@ -304,7 +304,7 @@ fn answered(printed: &Output) -> (Result<Option<String>, String>, Option<i32>) {
 
 /// Every example of a leaf is answered with a result, and every command line that a leaf states for a refusal is refused with that reason, when the program runs each as written over a tree that `git` made.
 ///
-/// Scenario: a tree is prepared with `git`: a repository whose project holds `app.py`, the package `lib` and the test `test_app.py`, with one contract of import-linter's that is kept, recorded twice, and in it a repository `shop` with its folder `billing`, a repository `shop.git` with no working tree, `cut`, a clone of the repository cut to its last revision, `thin`, a clone of it with no file's bytes, `hand`, a repository whose one revision records a file named `.GIT`, five repositories whose one contract no migration writes, each for a reason of its own, and a folder `locked` at the mode `000`. Each example and each refusing line of each leaf of the program's tree is run as written, by `bash` in the prepared repository, the program first on the path; a line for a reason that no tree gives is set apart. What the test made is removed when it ends, whether it passes or panics; a kill leaves the tree, `locked` at the mode `000` among it, and the next run gives each of its folders its owner's mode back and removes it before it makes its own.
+/// Scenario: a tree is prepared with `git`: a repository whose project holds `app.py`, the package `lib` and the test `test_app.py`, with one contract of import-linter's that is kept, recorded twice, and in it a repository `shop` with its folder `billing`, a repository `shop.git` with no working tree, `cut`, a clone of the repository cut to its last revision, `thin`, a clone of it with no file's bytes, `hand`, a repository whose one revision records a file named `.GIT`, six repositories whose one contract no migration writes, each for a reason of its own, and a folder `locked` at the mode `000`. Each example and each refusing line of each leaf of the program's tree is run as written, by `bash` in the prepared repository, the program first on the path; a line for a reason that no tree gives is set apart. What the test made is removed when it ends, whether it passes or panics; a kill leaves the tree, `locked` at the mode `000` among it, and the next run gives each of its folders its owner's mode back and removes it before it makes its own.
 ///
 /// Expected behavior:
 /// - the repositories, the revisions and the clones are made, and `locked` is a folder that the test's user cannot list;

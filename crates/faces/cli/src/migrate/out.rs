@@ -1,46 +1,72 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The files that `rules migrate` writes: each made where nothing stands, or the configuration at the top written with what it held before what the migration declares; and never a file over another, nor one left in part.
+//! The files that `rules migrate` writes: the whole result where `--out` asks for it, and each file of the migration, made where nothing stands, or the configuration at the top written with what it held before what the migration declares; never a file over another, nor one left in part, and where one step fails, everything put back, or said.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{Error, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
 use ::run::{How, Text};
 
-/// Why the files of a migration are not written: the file at which a step failed, by its path from the top, and what stopped it.
+/// Why the files of a migration are not written: the file at which a step failed, as the caller knows it, and what stopped it.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Unwritten {
-    /// A file stands where one is made: one that the tree's listing leaves out, as a file that git ignores.
+    /// A file stands where one is made: at `--out`, or one that the tree's listing leaves out.
     Stands(String),
-    /// The system refused a step, with what it said.
+    /// The system refused a step, with what it said; or what was written before the step could not be put back, with each file that was not and why.
     Refused(String, String),
 }
 
-/// Writes each of `texts` at its path from the folder `top`. Where one step fails, the files made before it are taken away again, and the configuration that was followed is written back as it was.
+/// What was written at a path: a file made, or one that stood, with the bytes and the permissions that it had.
+struct Done {
+    /// Where it was written.
+    path: PathBuf,
+    /// The file, as the caller knows it.
+    file: String,
+    /// What stood there, where something did.
+    before: Option<(Vec<u8>, Permissions)>,
+}
+
+/// Writes `whole`, the path that `--out` names with the result's text, where it is asked, and then each of `texts` at its path from the folder `top`. Where one step fails, the files made before it are taken away again, and the configuration that was followed is put back as it was, by the means that wrote it.
 ///
 /// # Errors
 ///
-/// [`Unwritten`], with the file at which a step failed.
-pub(super) fn write(top: &Path, texts: &[Text]) -> Result<(), Unwritten> {
-    let mut done: Vec<(PathBuf, Option<Vec<u8>>)> = Vec::new();
-    for text in texts {
+/// [`Unwritten`], with the file at which a step failed, and each file that could not be put back.
+pub(super) fn write(
+    top: &Path,
+    texts: &[Text],
+    whole: Option<(&str, &str)>,
+) -> Result<(), Unwritten> {
+    let mut done: Vec<Done> = Vec::new();
+    let whole = whole.map(|(out, text)| (PathBuf::from(out), out, How::Created, text));
+    let texts = texts.iter().map(|text| {
         let path = top.join(&text.file);
-        let placed = match text.how {
-            How::Created => made(&path, &text.text).map(|()| None),
-            How::Appended => followed(&path, &text.text).map(Some),
+        (path, text.file.as_str(), text.how, text.text.as_str())
+    });
+    for (path, file, how, text) in whole.into_iter().chain(texts) {
+        let placed = match how {
+            How::Created => made(&path, text.as_bytes()).map(|()| None),
+            How::Appended => followed(&path, text.as_bytes()).map(Some),
         };
         match placed {
-            Ok(before) => done.push((path, before)),
+            Ok(before) => done.push(Done {
+                path,
+                file: file.to_owned(),
+                before,
+            }),
             Err(error) => {
-                undone(&done);
-                let file = text.file.clone();
-                let stands = text.how == How::Created
+                let stands = how == How::Created
                     && error.kind() == ErrorKind::AlreadyExists
                     && !path.is_dir();
-                return Err(if stands {
-                    Unwritten::Stands(file)
-                } else {
-                    Unwritten::Refused(file, error.to_string())
+                let left = undone(&done);
+                return Err(match (left.as_slice(), stands) {
+                    ([], true) => Unwritten::Stands(file.to_owned()),
+                    (left, _) => Unwritten::Refused(
+                        file.to_owned(),
+                        std::iter::once(error.to_string())
+                            .chain(left.iter().cloned())
+                            .collect::<Vec<_>>()
+                            .join("; "),
+                    ),
                 });
             }
         }
@@ -48,52 +74,72 @@ pub(super) fn write(top: &Path, texts: &[Text]) -> Result<(), Unwritten> {
     Ok(())
 }
 
-/// Opens the file at `path` to write it, where nothing stands there.
+/// Makes the file at `path` with `bytes`, as [`filled`] makes it.
 ///
 /// # Errors
 ///
-/// What the system said, [`ErrorKind::AlreadyExists`] where something stands.
-fn opened(path: &Path) -> Result<File, Error> {
-    OpenOptions::new().write(true).create_new(true).open(path)
+/// Those of [`filled`].
+fn made(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    filled(path, |file| file.write_all(bytes))
 }
 
-/// Makes the file at `path` with `text`, and takes it away where its text is not written whole.
+/// Makes the file at `path`, where nothing stands there, and fills it with what `write` writes; takes it away where that fails, so that no file is left in part.
 ///
 /// # Errors
 ///
-/// What the system said of the step that failed.
-fn made(path: &Path, text: &str) -> Result<(), Error> {
-    let mut file = opened(path)?;
-    file.write_all(text.as_bytes()).inspect_err(|_| {
+/// What the system said of the step that failed, [`ErrorKind::AlreadyExists`] where something stands.
+fn filled(path: &Path, write: impl FnOnce(&mut File) -> Result<(), Error>) -> Result<(), Error> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    write(&mut file).inspect_err(|_| {
         let _ = fs::remove_file(path);
     })
 }
 
-/// Writes `text` at `path`, over the configuration that it follows, and returns the bytes that stood there: the text is written whole beside its place, with the permissions of the file that it takes the place of, and then moved into it.
+/// Writes `bytes` at `path`, over the configuration that they follow, and returns the bytes that stood there, with the permissions.
 ///
 /// # Errors
 ///
 /// What the system said of the step that failed.
-fn followed(path: &Path, text: &str) -> Result<Vec<u8>, Error> {
+fn followed(path: &Path, bytes: &[u8]) -> Result<(Vec<u8>, Permissions), Error> {
     let before = fs::read(path)?;
     let allowed = fs::metadata(path)?.permissions();
+    replaced(path, bytes, &allowed)?;
+    Ok((before, allowed))
+}
+
+/// Puts `bytes` in the place of the file at `path`: they are written whole beside it, with the permissions `allowed`, and then moved into its place, so that what the file allows is not asked of it.
+///
+/// # Errors
+///
+/// What the system said of the step that failed; nothing is then left beside the file.
+fn replaced(path: &Path, bytes: &[u8], allowed: &Permissions) -> Result<(), Error> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let partial = path.with_file_name(format!(".{name}.partial"));
-    made(&partial, text)?;
-    fs::set_permissions(&partial, allowed)
+    made(&partial, bytes)?;
+    fs::set_permissions(&partial, allowed.clone())
         .and_then(|()| fs::rename(&partial, path))
         .inspect_err(|_| {
             let _ = fs::remove_file(&partial);
-        })?;
-    Ok(before)
+        })
 }
 
-/// Takes away each of `done` that was made, and writes back what each other held before.
-fn undone(done: &[(PathBuf, Option<Vec<u8>>)]) {
-    for (path, before) in done {
-        let _ = match before {
-            None => fs::remove_file(path),
-            Some(bytes) => fs::write(path, bytes),
-        };
+/// Takes away each of `done` that was made, and puts back what each other held before, by [`replaced`]; returns what is told of each that the system let it neither take away nor put back.
+fn undone(done: &[Done]) -> Vec<String> {
+    let undo = |done: &Done| {
+        match &done.before {
+        None => fs::remove_file(&done.path)
+            .err()
+            .map(|why| format!("`{}`, made before it, could not be taken away: {why}", done.file)),
+        Some((bytes, allowed)) => replaced(&done.path, bytes, allowed).err().map(|why| {
+            format!(
+                "`{}`, written before it, could not be put back, and holds what the migration declares: {why}",
+                done.file
+            )
+        }),
     }
+    };
+    done.iter().rev().filter_map(undo).collect()
 }
+
+#[cfg(test)]
+mod tests;

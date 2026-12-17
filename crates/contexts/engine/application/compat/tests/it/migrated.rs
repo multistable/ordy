@@ -3,13 +3,15 @@
 
 use graph::{Builder, Certainty, Graph, Head, InTurn, Kind, Loads, Snapshot};
 use ordy_compat::{
-    Given, Migration, Verdict, check, check_modules, folded, migrate, migrate_modules, options,
+    Given, Migration, State, Verdict, check, check_modules, folded, migrate, migrate_modules,
+    options,
 };
 
 use super::cases::{built, ini, read};
 
 mod containers;
 mod folds;
+mod forms;
 mod grown;
 mod listed;
 mod placed;
@@ -102,7 +104,8 @@ fn written(migration: &Migration, file: &str) -> String {
 
 /// Returns each contract of `file` whose native verdict on `graph`, folded
 /// from the rules that it migrates to, differs from the compatible
-/// reading's, as a line that names both.
+/// reading's, as a line that names both; but one that compat keeps since it
+/// judges no pair of it, which no rule says and which is not migrated.
 #[expect(
     clippy::unwrap_used,
     reason = "a file that a case gives and that does not read fails the test, as an assertion does"
@@ -125,7 +128,14 @@ fn differing(graph: &Graph<'_, Head>, file: &str, label: &str) -> (Vec<String>, 
             Verdict::Broken => Some(true),
             Verdict::NotJudged(_) => None,
         };
-        if compat != native.broken {
+        let unsaid = migration.contracts.iter().any(|contract| {
+            let why = match &contract.state {
+                State::Migrated => None,
+                State::NotMigrated(why) => Some(why),
+            };
+            contract.id == checked.id && why.is_some_and(|why| why.starts_with("No rule says it"))
+        });
+        if compat != native.broken && !(unsaid && compat == Some(false)) {
             differing.push(format!(
                 "{label} {}: compat {compat:?}, native {:?}",
                 checked.id, native.broken
@@ -141,7 +151,7 @@ fn differing(graph: &Graph<'_, Head>, file: &str, label: &str) -> (Vec<String>, 
 ///
 /// Expected behavior:
 /// - each contract that the reading judges is broken natively where it breaks it, and kept where it keeps it, an ignored import of a route among them, which a debt's accepts take on by the ends of the breaches that it hides;
-/// - each that it does not judge is not migrated;
+/// - each that it does not judge is not migrated, and nor is one that it keeps since it judges no pair of it, which no rule says;
 /// - more than fifty contracts are broken, so that the verdicts are held both ways.
 #[test]
 fn each_contract_of_import_linter_s_tests_keeps_its_verdict_once_migrated() {
@@ -172,7 +182,7 @@ fn each_contract_of_import_linter_s_tests_keeps_its_verdict_once_migrated() {
 ///
 /// Expected behavior:
 /// - each contract that the reading judges is broken natively where it breaks it, and kept where it keeps it;
-/// - each that it does not judge, kopf's custom contract among them, is not migrated;
+/// - each that it does not judge, kopf's custom contract among them, is not migrated, and nor is one that it keeps since it judges no pair of it, which no rule says;
 /// - more than ten are broken, so that the verdicts are held both ways.
 #[test]
 fn each_contract_of_the_corpus_keeps_its_verdict_once_migrated() {

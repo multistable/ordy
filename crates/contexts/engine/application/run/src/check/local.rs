@@ -84,7 +84,7 @@ pub(crate) fn locals(
 /// [`Unjudged::UnknownKey`] of its first unknown key, else
 /// [`Unjudged::InvalidConfiguration`] of the fault on its first line that
 /// holds one.
-fn read(document: &Document, path: &str) -> Result<Local, Unjudged> {
+pub(crate) fn read(document: &Document, path: &str) -> Result<Local, Unjudged> {
     read_local(document, path).map_err(|fault| {
         if let Reason::UnknownKey {
             path: key, nearest, ..

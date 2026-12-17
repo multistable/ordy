@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use super::drafts::Unit;
-use super::homes::names;
+use super::drafts::{Match, Unit};
+use super::homes::named;
 use super::read::{Aside, Labelled, label, read};
 use super::sets::{Ids, spelled};
 use crate::given::Given;
@@ -50,7 +50,7 @@ fn a_label_is_one_word_before_its_note_and_its_colon() {
 ///
 /// Expected behavior:
 /// - the debt is an accept owed by `billing`, its reason both comments' words;
-/// - the design is an exception, and the sentence and no comment each an accept with no owner, the sentence's words its reason.
+/// - the design is an exception, and so are the sentence, with no owner and its words the reason, and no comment.
 #[test]
 fn the_comments_above_an_ignored_import_say_what_it_is_written_as() {
     let debt = Labelled::default()
@@ -74,9 +74,13 @@ fn the_comments_above_an_ignored_import_say_what_it_is_written_as() {
             sentence.owner(),
             sentence.reason.as_deref()
         ),
-        (Aside::Accept, None, Some("These modules must import it:"))
+        (
+            Aside::Exception,
+            None,
+            Some("These modules must import it:")
+        )
     );
-    assert_eq!(Labelled::default().aside(), Aside::Accept);
+    assert_eq!(Labelled::default().aside(), Aside::Exception);
 }
 
 /// An id is spelled in the native grammar, each once, never one that a later version keeps.
@@ -124,7 +128,7 @@ fn a_unit_is_named_by_the_shortest_run_of_its_last_parts_that_tells_it_apart() {
         .map(|path| (path.to_owned(), Unit::default()))
         .collect();
 
-    let named = names(&units);
+    let named = named(&units, &[]).units;
 
     let named: Vec<(&str, &str)> = named
         .iter()
@@ -156,7 +160,7 @@ fn a_unit_s_name_is_unique_whatever_the_lengths_of_the_runs() {
         .map(|path| (path.to_owned(), Unit::default()))
         .collect();
 
-    let named = names(&units);
+    let named = named(&units, &[]).units;
 
     let named: Vec<(&str, &str)> = named
         .iter()
@@ -188,21 +192,52 @@ fn a_numbered_name_is_never_a_run_that_a_path_gives() {
         .map(|path| (path.to_owned(), Unit::default()))
         .collect();
 
-    let named = names(&units);
+    let named = named(&units, &[]).units;
 
     let named: Vec<&str> = named.values().map(String::as_str).collect();
     assert_eq!(named, ["a-b-c", "a-b-c-3", "x-b-c", "a-b-c-2"]);
 }
 
-/// A label holds for the ignored imports below it in its own key's value, never for another key's.
+/// A match's units are named by the shortest run of its path's named parts that no other match takes, and then by what each `*` stands for, and never as the rules of another unit's layers.
 ///
-/// Scenario: a contract whose `source_modules` hold a comment labelled `allowed:` above their module, and whose `ignore_imports` hold an import under no comment.
+/// Scenario: a match of `contexts/*`, its members `orders` and `billing`, beside units at `app/orders` and at `contexts`; and the same with a member `layers`.
 ///
 /// Expected behavior:
-/// - the ignored import has no label, and so is an accept.
+/// - the match's units are `contexts/orders` and `contexts/billing`, and the units of tables of their own are `orders` and `contexts`;
+/// - with the member `layers`, the names of the match's units open with `contexts-2`, since `contexts/layers` opens the ids of the layers' rules of `contexts`.
+#[test]
+fn a_match_is_named_by_its_folder_beside_the_folder_s_own_unit() {
+    let tables = ["app/orders", "contexts"].map(|path| (path.to_owned(), Unit::default()));
+    let units = BTreeMap::from(tables);
+    let matched = |members: &[&str]| Match {
+        top: "contexts".to_owned(),
+        parts: vec!["*".to_owned()],
+        members: members.iter().map(|path| (*path).to_owned()).collect(),
+        unit: Unit::default(),
+    };
+    let held = matched(&["contexts/billing", "contexts/orders"]);
+    let layers = matched(&["contexts/layers", "contexts/orders"]);
+
+    let names = named(&units, std::slice::from_ref(&held));
+    let beside = named(&units, std::slice::from_ref(&layers));
+
+    let of = |at: Option<usize>, path: &str| names.of((at, path), std::slice::from_ref(&held));
+    assert_eq!(of(Some(0), "contexts/orders"), "contexts/orders");
+    assert_eq!(of(Some(0), "contexts/billing"), "contexts/billing");
+    assert_eq!(of(None, "app/orders"), "orders");
+    assert_eq!(of(None, "contexts"), "contexts");
+    assert_eq!(beside.prefixes, ["contexts-2"]);
+}
+
+/// A label holds for the ignored imports below it in its own key's value, never for another key's.
+///
+/// Scenario: a contract whose `source_modules` hold a comment labelled `debt:` above their module, and whose `ignore_imports` hold an import under no comment.
+///
+/// Expected behavior:
+/// - the ignored import has no label, and so is an exception.
 #[test]
 fn a_label_holds_within_its_own_key_alone() {
-    let file = "[importlinter]\nroot_package = app\n\n[importlinter:contract:c]\nname = C\ntype = forbidden\nsource_modules =\n    # allowed: the gateway\n    app.a\nforbidden_modules =\n    app.b\nignore_imports =\n    app.a -> app.b\n";
+    let file = "[importlinter]\nroot_package = app\n\n[importlinter:contract:c]\nname = C\ntype = forbidden\nsource_modules =\n    # debt: the gateway\n    app.a\nforbidden_modules =\n    app.b\nignore_imports =\n    app.a -> app.b\n";
 
     let read = read(&Given::Ini(file.to_owned()));
 
@@ -212,5 +247,5 @@ fn a_label_holds_within_its_own_key_alone() {
         .flat_map(|(_, notes)| &notes.ignores)
         .map(|(_, _, labelled)| (labelled.label.clone(), labelled.aside()))
         .collect();
-    assert_eq!(labels, [(None, Aside::Accept)]);
+    assert_eq!(labels, [(None, Aside::Exception)]);
 }

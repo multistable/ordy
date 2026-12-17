@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What `rules migrate` returns, as a reader sees it: the files written and how, why only where a contract is not migrated, a line only where the contract file has one, and every result valid against its committed schema.
+//! What `rules migrate` returns, as a reader sees it: the files written and how, why only where a contract is not migrated, a line only where the contract file has one, how much was left for each cause, and every result valid against its committed schema.
 
 use serde_json::{Value, json};
 
@@ -14,7 +14,7 @@ fn valid(value: &Value) -> bool {
     jsonschema::validator_for(&schema).unwrap().is_valid(value)
 }
 
-/// Returns a migration that made the configuration at the top and followed a local file, migrated one contract and not another, wrote one exception and two accepts of three ignored imports, and left one rule expanded and one ignored import, at a line, that matches nothing.
+/// Returns a migration that made the configuration at the top and followed a local file, migrated one contract and not another, wrote one exception and two accepts of three ignored imports, and left one module of a pattern written by itself and one ignored import, at a line, that matches nothing.
 fn migration() -> Migration {
     Migration {
         producer: "ordy 0.1.0".to_owned(),
@@ -45,14 +45,14 @@ fn migration() -> Migration {
                 kind: "custom".to_owned(),
                 became: Became::NotMigrated("no rule reads it".to_owned()),
                 rules: Vec::new(),
-                file: None,
+                files: Vec::new(),
             },
             MigratedContract {
                 id: "apart".to_owned(),
                 kind: "forbidden".to_owned(),
                 became: Became::Migrated,
                 rules: vec!["apart".to_owned()],
-                file: Some("app/ordy.toml".to_owned()),
+                files: vec!["ordy.toml".to_owned(), "app/ordy.toml".to_owned()],
             },
         ]),
         ignores: IgnoredImports {
@@ -62,17 +62,23 @@ fn migration() -> Migration {
             dropped: 1,
             in_root: 0,
         },
+        causes: vec![
+            (NotWrittenCause::MatchesNoImport, 1),
+            (NotWrittenCause::Expanded, 1),
+        ],
         left: Shown::of(vec![
             NotWritten {
                 cause: NotWrittenCause::Expanded,
                 contract: "apart".to_owned(),
-                what: "apart".to_owned(),
+                what: "app.*".to_owned(),
+                module: Some("app.a".to_owned()),
                 line: None,
             },
             NotWritten {
                 cause: NotWrittenCause::MatchesNoImport,
                 contract: "apart".to_owned(),
                 what: "app.x -> app.y".to_owned(),
+                module: None,
                 line: Some(12),
             },
         ]),
@@ -85,8 +91,9 @@ fn migration() -> Migration {
 ///
 /// Expected behavior:
 /// - the first file is `created` and the second `appended`;
-/// - only the contract not migrated says why, and only the migrated one names a file;
-/// - only the ignored import that was left has a line;
+/// - only the contract not migrated says why, and it names no file, where the migrated one names each of its two;
+/// - only the ignored import that was left has a line, and only the pattern's module is named;
+/// - the causes count one of each, under its name;
 /// - the result is valid against the committed schema, and a result whose file is `kept` is not.
 #[test]
 fn a_migration_names_what_it_wrote_and_what_it_left() {
@@ -100,23 +107,30 @@ fn a_migration_names_what_it_wrote_and_what_it_left() {
         .collect();
     assert_eq!(hows, [&json!("created"), &json!("appended")]);
     let contracts = value["contracts"]["contracts"].as_array().unwrap();
-    let says: Vec<(bool, bool)> = contracts
+    let says: Vec<(bool, usize)> = contracts
         .iter()
         .map(|contract| {
             (
                 contract.get("why").is_some(),
-                contract.get("file").is_some(),
+                contract["files"].as_array().map_or(0, Vec::len),
             )
         })
         .collect();
-    assert_eq!(says, [(true, false), (false, true)]);
-    let lines: Vec<Option<&Value>> = value["left"]["left"]
+    assert_eq!(says, [(true, 0), (false, 2)]);
+    let lines: Vec<(Option<&Value>, Option<&Value>)> = value["left"]["left"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|left| left.get("line"))
+        .map(|left| (left.get("module"), left.get("line")))
         .collect();
-    assert_eq!(lines, [None, Some(&json!(12))]);
+    assert_eq!(
+        lines,
+        [(Some(&json!("app.a")), None), (None, Some(&json!(12)))]
+    );
+    assert_eq!(
+        value["causes"],
+        json!({ "matches_no_import": 1, "expanded": 1 })
+    );
     assert!(valid(&value), "{value:#}");
     let mut kept = value;
     kept["written"]["files"][0]["how"] = json!("kept");

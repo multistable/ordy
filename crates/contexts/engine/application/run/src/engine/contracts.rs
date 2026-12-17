@@ -105,7 +105,7 @@ where
                 file: file.clone(),
                 why,
             })?;
-        let texts = super::migrating::texts((&tree, &through), projects, folder, &migration)?;
+        let texts = super::migrating::texts((&tree, listed), projects, folder, &migration)?;
         Ok(Migrated {
             file,
             migration,

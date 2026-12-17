@@ -21,7 +21,8 @@ pub struct Migration {
     pub left: Vec<Left>,
     /// How the ignored imports were written.
     pub ignores: Ignores,
-    /// The universe that each rule that names one names.
+    /// The universe that each rule that names one names: the folders of the
+    /// root packages, less the paths of it that are listed as left out.
     pub universe: String,
     /// The point up to which each rule follows: `mentioned`, or `loaded`
     /// where the file leaves out the imports for types only.
@@ -48,9 +49,11 @@ pub struct Migrated {
     pub state: State,
     /// The ids of the native rules that it became, as a check names them.
     pub rules: Vec<String>,
-    /// The file that declares its rules, none where it was not migrated.
-    pub file: Option<String>,
-    /// The paths of the units whose layers or exhaustive set it became.
+    /// Each file that declares a rule of it, in the order of their paths,
+    /// the top's first.
+    pub files: Vec<String>,
+    /// The paths of the units whose layers or exhaustive set it became, each
+    /// as its table's match names it.
     pub units: Vec<String>,
 }
 
@@ -70,9 +73,13 @@ pub struct Left {
     pub cause: Cause,
     /// The id of its contract.
     pub contract: String,
-    /// What it is: the contract's id, an ignored import, a module or a
-    /// layer, as written.
+    /// What it is: the contract's id, or an ignored import, a module, a
+    /// pattern or a layer, as the contract writes it; or a path that rules
+    /// leave out.
     pub what: String,
+    /// The module that it was left for, where the contract says it of
+    /// several.
+    pub module: Option<String>,
     /// Its line in the contract file, where the file is read with lines.
     pub line: Option<usize>,
 }
@@ -80,29 +87,47 @@ pub struct Left {
 /// Why something was left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Cause {
-    /// The compatible reading does not judge its contract.
+    /// The compatible reading does not judge its contract, or no native rule
+    /// says it.
     NotMigrated,
     /// An ignored import that matches an import and that the migration
-    /// drops: of design, one that masks no breach of its contract's rules
-    /// nor a step of one; of debt or with no label, one that hides no
-    /// breach alone and without which the debts still kept hide as many,
-    /// taken one at a time, so that every ignore listed so can be deleted
-    /// at once and compat's verdict stays.
+    /// drops: one that masks no breach of its contract's rules nor a step of
+    /// one; or, of debt, one that hides no breach alone and without which
+    /// the debts still kept hide as many, taken one at a time, so that every
+    /// ignore listed so can be deleted at once and compat's verdict stays.
     MasksNoBreach,
     /// An ignored import that matches no import, which its contract asks
     /// to be warned of, or not told.
     MatchesNoImport,
-    /// A rule whose set, or whose units, a pattern of the contract names,
-    /// or the exception of an ignored import that one names, written as what
-    /// the pattern names on the head, since no glob of the native reading
-    /// names alike, or since each module has a rule of its own: it does not
-    /// grow as compat's does.
+    /// A pattern, or an ignored import that one names, written as what it
+    /// names on the head, since no glob of the native reading names alike,
+    /// or since each module has a rule of its own: what is written does not
+    /// grow as the contract does.
     Expanded,
+    /// A pattern, or an ignored import that one names, whose last part names
+    /// modules alone on the head, or packages alone: the glob of the other
+    /// kind names nothing there, so that it cannot be written ahead.
+    OneKind,
+    /// A pattern, or a module, that names no module of the head: it cannot
+    /// be written ahead, so that a module that it names later is not judged
+    /// by it.
+    MatchesNoModule,
+    /// An ancestor below which a generation that its contract judges holds
+    /// no module yet, so that no rule judges that generation.
+    EmptyGeneration,
     /// An optional layer, or an item of `exhaustive_ignores`, that the head
     /// does not hold.
     OptionalAbsent,
-    /// A module that the graph does not hold, which forbids nothing.
+    /// A forbidden module inside the root packages that the head does not
+    /// hold, or one that no selector spells: it cannot be written ahead.
     ForbidsNothing,
+    /// A container whose unit holds a test file, which its layers' rules do
+    /// not judge and import-linter does.
+    TestsNotJudged,
+    /// A path that import-linter does not read and that the rules of the
+    /// contract leave out, since judging it finds a breach that the contract
+    /// does not.
+    LeftOut,
 }
 
 /// How the ignored imports were written.
@@ -129,8 +154,13 @@ impl Cause {
             Self::MasksNoBreach => "masks_no_breach",
             Self::MatchesNoImport => "matches_no_import",
             Self::Expanded => "expanded",
+            Self::OneKind => "one_kind",
+            Self::MatchesNoModule => "matches_no_module",
+            Self::EmptyGeneration => "empty_generation",
             Self::OptionalAbsent => "optional_absent",
             Self::ForbidsNothing => "forbids_nothing",
+            Self::TestsNotJudged => "tests_not_judged",
+            Self::LeftOut => "left_out",
         }
     }
 }
