@@ -1742,6 +1742,7 @@ dependencies = [
 name = "ordy-compat"
 version = "0.0.6"
 dependencies = [
+ "ordy-declarations",
  "ordy-facts",
  "ordy-graph",
  "ordy-ports",

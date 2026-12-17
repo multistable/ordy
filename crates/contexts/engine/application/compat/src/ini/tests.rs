@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The INI reader held to Python 3.15's `configparser.ConfigParser()`, on cases whose readings were recorded from it: each section as `dict(parser[section])` gives it, or the file or the section refused.
 
-use super::Ini;
+use super::{Ini, Kept};
 
 /// What Python gave of one case: the file refused, or each section with
 /// its keys, `None` for a section whose `%` it refused.
@@ -159,4 +159,45 @@ fn each_case_reads_as_cpython_reads_it() {
 
         assert_eq!(read, given, "{name}");
     }
+}
+
+/// The reading keeps each line that opens a section or a key, carries a value on or is a comment, by its number, beside what it reads, so that a comment can be found above a section or an item of a value.
+///
+/// Scenario: a file whose contract section has a comment above it, a key whose value is carried on over lines with a comment of one space and one of three before its words, and a comment after the last line.
+///
+/// Expected behavior:
+/// - each of those lines is kept in the order of the file, with its number: the comment's text after its `#` or `;`, with the white space before its words where it holds more than one space;
+/// - what the reading reads of the section is the same as with no comment.
+#[test]
+fn the_reading_keeps_each_comment_header_and_value_line_by_its_number() {
+    let text = "[importlinter]\nroot_package = shop\n\n# Why it holds.\n[importlinter:contract:one]\nignore_imports =\n    # debt: owed\n    #   to sales\n    shop.a -> shop.b\n; last\n";
+
+    let ini = Ini::read(text).expect("the file reads");
+
+    let comment = |text: &str| Kept::Comment(text.to_owned());
+    let value = |key: &str, text: &str| Kept::Value {
+        key: key.to_owned(),
+        text: text.to_owned(),
+    };
+    assert_eq!(
+        ini.kept(),
+        [
+            (1, Kept::Header("importlinter".to_owned())),
+            (2, value("root_package", "shop")),
+            (4, comment("Why it holds.")),
+            (5, Kept::Header("importlinter:contract:one".to_owned())),
+            (6, value("ignore_imports", "")),
+            (7, comment("debt: owed")),
+            (8, comment("   to sales")),
+            (9, value("ignore_imports", "shop.a -> shop.b")),
+            (10, comment("last")),
+        ]
+    );
+    assert_eq!(
+        ini.section("importlinter:contract:one"),
+        Ok(Some(vec![(
+            "ignore_imports".to_owned(),
+            "\nshop.a -> shop.b".to_owned()
+        )]))
+    );
 }

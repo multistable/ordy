@@ -1,5 +1,5 @@
 The compatible reading: import-linter 2.15's contracts, read from the file that it reads, translated into native rules and judged on the graph, and answered in import-linter's terms (`docs/spec/compat.md`).
-A crate of the engine's `application`, which `run` alone depends on (`crates/map.toml`). It reads a contract file's text or a `pyproject.toml`'s table, makes each contract as import-linter 2.15 makes it, reads it into the rules of `rules` with a cut for its ignored imports, judges them all on one graph, that of grimp's modules, which it builds from the graph's files and edges, and names each breach by the pair of modules that it stands under. It reads no file, makes no thread and spells no line: `run` hands it the file's text and what runs its pieces, and spells its report.
+A crate of the engine's `application`, which `run` alone depends on (`crates/map.toml`). It reads a contract file's text or a `pyproject.toml`'s table, makes each contract as import-linter 2.15 makes it, reads it into the rules of `rules` with a cut for its ignored imports, judges them all on one graph, that of grimp's modules, which it builds from the graph's files and edges, and names each breach by the pair of modules that it stands under. It also migrates the contracts (`src/migrate/`): it writes each that it judges as the documents of a configuration over the repository's own paths, read back as a check reads them and judged on the same graph before they are given, so that each keeps its verdict, held by `tests/it/migrated.rs`. It reads no file, makes no thread and spells no line: `run` hands it the file's text and what runs its pieces, and spells its report.
 
 ## Rules
 
@@ -28,8 +28,11 @@ Owns:
 - **packages' folders**: the folder that each root package names, wherever a root finds it, and the files that may be among its modules, `Packages`.
 - **ignored import**: an import expression of a contract, read into a cut of its rules.
 - **side**: how the modules at one end of a rule's breaches are named, `Side`: by the module of the file itself, or among modules, `Among`, one list that every rule naming it shares.
+- **migration**: the contracts written as native declarations, `Migration`: the documents to write, what each contract became, `Migrated`, and what was left, `Left`, by its `Cause`.
+- **label**: the word before `:` that opens the comment above an ignored import, with a note in parentheses, `# debt (owner: billing): …`; `debt`, or none, writes it as accepts, any other as an exception.
+- **folded**: a contract's native verdict, read from the rules and units that it was migrated to and from every finding that refuses the check, `Folded`.
 
-Reads from below: rule, forbid, subject, grain, universe, avoiding, cut, breach, identity, proof, chain, as [`rules`](../../domain/rules/AGENTS.md) defines them; graph, view, file, external package, edge, point, follows and spread (`Spread`, `InTurn`), as [`graph`](../../domain/graph/AGENTS.md) does; a tool's table, `Tool`, from `ports`.
+Reads from below: rule, forbid, subject, grain, universe, avoiding, cut, breach, identity, proof, chain, exception, accept, as [`rules`](../../domain/rules/AGENTS.md) defines them; document, unit and local file, as [`declarations`](../../domain/declarations/AGENTS.md) reads them; graph, view, file, external package, edge, point, follows and spread (`Spread`, `InTurn`), as [`graph`](../../domain/graph/AGENTS.md) does; a tool's table, `Tool`, from `ports`.
 
 Reads from the specification: module, module expression, import expression, layer, container, root package, as [`docs/spec/compat.md`](../../../../../docs/spec/compat.md) uses import-linter's words.
 

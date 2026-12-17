@@ -6,4 +6,4 @@ mod read;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use read::{Ini, Unread, strip};
+pub(crate) use read::{Ini, Kept, Unread, strip};
