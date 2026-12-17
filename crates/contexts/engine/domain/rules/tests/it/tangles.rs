@@ -47,7 +47,7 @@ pub(crate) fn in_units(random: &mut Random, graph: &Drawn) -> Result<Drawn, Stri
 /// from the first, so that the members of a rule of units may nest, as a
 /// base's do where the head's `[[units]]` place its files (13.1 and 13.10
 /// of `docs/spec/rules.md`).
-fn forest<R: Role>(
+pub(crate) fn forest<R: Role>(
     graph: &Graph<'_, R>,
     drawn: &Drawn,
     inner: Option<&str>,

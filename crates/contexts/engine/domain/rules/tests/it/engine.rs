@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use graph::{
     Alignment, Base, Certainty, Cut, Followed, Graph, Head, Hop, Loads, Node, Point, Role,
-    Selector, Signs, Witness,
+    Selector, Signs,
 };
 use model::graph::{Certainty as Sure, Files, IMPORT_STATEMENT};
 use model::laws::{Implementation, Model};
@@ -16,8 +16,10 @@ use model::{Selector as Drawn, Unbound};
 use ordy_rules as engine;
 
 pub(crate) use self::frozen::frozen;
+use self::route::{passing, route};
 
 mod frozen;
+mod route;
 
 /// The engine: each answer of the rules page from `ordy_rules` on a graph
 /// that `graph` froze. A selector that no text writes, as a reach
@@ -164,18 +166,6 @@ fn judged(rule: &Rule) -> engine::Rule {
         .unwrap_or_else(|| panic!("a law asks only the rules that the engine judges: {rule:?}"))
 }
 
-/// Returns the paths of the nodes of `chain`, in the route's order.
-fn route<R: Role>(graph: &Graph<'_, R>, chain: &Witness<R>) -> Vec<String> {
-    let path = |node| match node {
-        Node::File(file) => graph.path(file).unwrap_or_default().to_owned(),
-        Node::External(package) => graph.external_name(package).unwrap_or_default().to_owned(),
-    };
-    std::iter::once(chain.start)
-        .chain(chain.hops.iter().filter_map(Hop::to))
-        .map(path)
-        .collect()
-}
-
 /// Returns the names of the nodes of `one`, the one hop that proves a
 /// breach of `rule` found as `certainty`, into a file or an external
 /// package, and after them its hop word and certainty where the model
@@ -280,19 +270,6 @@ fn breach<R: Role>(
             },
         },
         certainty: sure(breach.certainty),
-    }
-}
-
-/// Returns `route`, an acyclic rule's route on `graph`, in the model's
-/// words: each chain by its files' paths, each member passed by its name.
-fn passing<R: Role>(graph: &Graph<'_, R>, route: &engine::Route<R>) -> rules::Route {
-    rules::Route {
-        chain: self::route(graph, &route.chain),
-        passed: route
-            .passed
-            .iter()
-            .map(|(passed, chain)| (member(passed), self::route(graph, chain)))
-            .collect(),
     }
 }
 

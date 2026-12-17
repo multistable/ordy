@@ -177,10 +177,15 @@ impl<R: Role> Route<R> {
         }
     }
 
+    /// Returns its chains, in its order.
+    pub fn witnesses(&self) -> impl Iterator<Item = &Witness<R>> {
+        let passed = self.passed.iter().map(|(_, chain)| chain);
+        std::iter::once(&self.chain).chain(passed)
+    }
+
     /// Returns its chains' hops, chain by chain, in its order.
     pub fn chains(&self) -> impl Iterator<Item = &[Hop<R>]> {
-        let passed = self.passed.iter().map(|(_, chain)| chain.hops.as_slice());
-        std::iter::once(self.chain.hops.as_slice()).chain(passed)
+        self.witnesses().map(|chain| chain.hops.as_slice())
     }
 
     /// Returns its hops where it passes no member: its chain's.

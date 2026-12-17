@@ -27,7 +27,7 @@
 
 use model::{
     Breach, Certainty, Declared, Files, Form, Grain, Holds, Identity, Member, Node, OnUnits, Proof,
-    Rule, Selector, Side, State, Step, Unmatched, Verdict,
+    Route, Rule, Selector, Side, State, Step, Unmatched, Verdict,
 };
 
 use super::fields::{At, Fields, Value, list, number, table, text, texts, truth, word};
@@ -315,8 +315,8 @@ fn breach(
                 second: member(at, fields.required("second")?, subject.grain)?,
             },
             Proof::Cycle {
-                there: texts(at, fields.required("there")?)?,
-                back: texts(at, fields.required("back")?)?,
+                there: Route::direct(texts(at, fields.required("there")?)?),
+                back: Route::direct(texts(at, fields.required("back")?)?),
             },
         ),
         Form::Bound { subject, side, .. } => {
