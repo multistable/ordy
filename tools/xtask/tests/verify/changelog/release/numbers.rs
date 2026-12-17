@@ -131,8 +131,8 @@ const HELD: [(&str, &str); 29] = [
         include_str!("../../../../../../python/src/ordy/version.py"),
     ),
     (
-        "tools/model/Cargo.toml",
-        include_str!("../../../../../model/Cargo.toml"),
+        "tools/ordy-model/Cargo.toml",
+        include_str!("../../../../../ordy-model/Cargo.toml"),
     ),
     (
         "tools/replay/Cargo.toml",
@@ -223,7 +223,7 @@ fn the_hosts_alone_take_the_workspace_s_version_and_every_other_crate_states_one
         tools,
         [
             "tools/xtask/Cargo.toml",
-            "tools/model/Cargo.toml",
+            "tools/ordy-model/Cargo.toml",
             "tools/replay/Cargo.toml"
         ]
     );

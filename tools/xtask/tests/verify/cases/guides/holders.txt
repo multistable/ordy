@@ -267,7 +267,7 @@ Held by `each_committed_file_is_what_the_code_states_and_carries_the_version_in_
 - **The stub `src/ordy/_native.pyi` declares exactly the names that the extension module has,** so that pyright, which reads the stub, judges what ships. Held by `test_the_stub_declares_exactly_the_names_that_the_extension_module_has`.
 === python/AGENTS.md:13: each_licence_text_under_python_is_the_file_at_the_top_byte_for_byte
 - **`LICENSE-APACHE`, `LICENSE-MIT` and `NOTICE` here are copies of the files at the top,** since a wheel takes its licence files from its own project's folder alone. Held by `each_licence_text_under_python_is_the_file_at_the_top_byte_for_byte`, in `../tools/xtask/tests/verify/python/licences.rs`; that the wheel carries the three, each as the top holds it, by the test of `tests/test_distribution.py`.
-=== tools/model/AGENTS.md:7: no_answer_depends_on_order
+=== tools/ordy-model/AGENTS.md:7: no_answer_depends_on_order
 - **Every answer is a set or a sorted list,** so that no answer depends on the order in which anything was given. Held by `no_answer_depends_on_order`.
 === tools/replay/AGENTS.md:11: iter_over_hash_type
 - **Every answer is in an ordered map or set,** so that the report is the same whatever order the files gave. Held by `iter_over_hash_type`, which refuses a hash container iterated.

@@ -182,7 +182,7 @@ fn the_wheel_may_differ_when_the_pin_of_its_builder_moves() {
     for path in [
         "tools/xtask/src/lib.rs",
         "python/uv.lock",
-        "tools/model/Cargo.toml",
+        "tools/ordy-model/Cargo.toml",
     ] {
         assert!(!built_from(path), "{path}");
     }

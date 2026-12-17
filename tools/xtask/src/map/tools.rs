@@ -95,18 +95,18 @@ mod tests {
     use crate::map::read::read;
     use crate::map::workspace::{Dependency, Member, Section};
 
-    /// A map of three rows, one context and one layer, and two tools: `model`,
+    /// A map of three rows, one context and one layer, and two tools: `ordy-model`,
     /// which a member may depend on in its tests, and `replay`, whose list
     /// names it by its place.
-    const MAP: &str = "rows = [\"contexts\", \"formats\", \"utils\"]\ncontexts = [\"engine\"]\nlayers = [\"domain\"]\n\n[row.contexts]\nsays = \"The contexts.\"\nholds = \"contexts\"\nmay_depend_on = [\"formats\", \"utils\"]\n\n[row.formats]\nsays = \"The published language.\"\nholds = \"itself\"\nmay_depend_on = []\n\n[row.utils]\nsays = \"Plumbing.\"\nholds = \"crates\"\nmay_depend_on = []\n\n[context.engine]\nsays = \"The engine.\"\nmay_depend_on = []\n\n[layer.domain]\nsays = \"The pure core.\"\nmay_depend_on = []\n\n[tool.model]\nsays = \"The model.\"\nmay_depend_on = []\ndepended_on = \"in tests alone\"\n\n[tool.replay]\nsays = \"The comparers.\"\nmay_depend_on = [\"tools.model\"]\n";
+    const MAP: &str = "rows = [\"contexts\", \"formats\", \"utils\"]\ncontexts = [\"engine\"]\nlayers = [\"domain\"]\n\n[row.contexts]\nsays = \"The contexts.\"\nholds = \"contexts\"\nmay_depend_on = [\"formats\", \"utils\"]\n\n[row.formats]\nsays = \"The published language.\"\nholds = \"itself\"\nmay_depend_on = []\n\n[row.utils]\nsays = \"Plumbing.\"\nholds = \"crates\"\nmay_depend_on = []\n\n[context.engine]\nsays = \"The engine.\"\nmay_depend_on = []\n\n[layer.domain]\nsays = \"The pure core.\"\nmay_depend_on = []\n\n[tool.ordy-model]\nsays = \"The model.\"\nmay_depend_on = []\ndepended_on = \"in tests alone\"\n\n[tool.replay]\nsays = \"The comparers.\"\nmay_depend_on = [\"tools.ordy-model\"]\n";
 
-    /// A tool's member, of the word `word`, with `targets` its examples and benches.
-    fn member(word: &str, targets: &[&str]) -> Member {
+    /// A tool's member, named `name` for its folder, with `targets` its examples and benches.
+    fn member(name: &str, targets: &[&str]) -> Member {
         Member {
-            name: word.to_owned(),
-            word: word.to_owned(),
-            folder: format!("tools/{word}"),
-            manifest: format!("tools/{word}/Cargo.toml"),
+            name: name.to_owned(),
+            word: crate::map::workspace::word(name).to_owned(),
+            folder: format!("tools/{name}"),
+            manifest: format!("tools/{name}/Cargo.toml"),
             dependencies: Vec::new(),
             examples_and_benches: targets.iter().map(|&target| target.to_owned()).collect(),
         }
@@ -115,20 +115,20 @@ mod tests {
     /// What `MAP-002` answers of `replay`'s dependency on `model` under `section`, by the map `map`, where `replay` has `targets`.
     fn answered(map: &str, section: Section, targets: &[&str]) -> Answer {
         let table = read(map).unwrap();
-        let (replay, model) = (member("replay", targets), member("model", &[]));
+        let (replay, model) = (member("replay", targets), member("ordy-model", &[]));
         let from = Placed {
             member: &replay,
             place: Place::Tool("replay".to_owned()),
         };
         let to = Placed {
             member: &model,
-            place: Place::Tool("model".to_owned()),
+            place: Place::Tool("ordy-model".to_owned()),
         };
         let dependency = Dependency {
-            name: "model".to_owned(),
+            name: "ordy-model".to_owned(),
             key: "model".to_owned(),
             section,
-            folder: Some("tools/model".to_owned()),
+            folder: Some("tools/ordy-model".to_owned()),
             target: None,
         };
         tools(&table, &from, &to, &dependency)
@@ -136,21 +136,24 @@ mod tests {
 
     /// A tool depends in its tests on a tool that allows it, where its list names that tool by its place.
     ///
-    /// Scenario: in a map whose `[tool.replay]` names `tools.model`, a tool that states `depended_on = "in tests alone"`, `replay` depends on `model` under `[dev-dependencies]`; then the same with `replay`'s list empty.
+    /// Scenario: in a map whose `[tool.replay]` names `tools.ordy-model`, a tool that states `depended_on = "in tests alone"`, `replay` depends on `model` under `[dev-dependencies]`; then the same with `replay`'s list empty.
     ///
     /// Expected behavior:
-    /// - with `tools.model` in the list, the dependency holds;
+    /// - with `tools.ordy-model` in the list, the dependency holds;
     /// - with the list empty, it is one `MAP-002`, which says that `replay` depends on no crate of the workspace.
     #[test]
     fn a_tool_depends_in_its_tests_on_a_tool_that_allows_it_where_its_list_names_it() {
-        let empty = MAP.replace("may_depend_on = [\"tools.model\"]", "may_depend_on = []");
+        let empty = MAP.replace(
+            "may_depend_on = [\"tools.ordy-model\"]",
+            "may_depend_on = []",
+        );
 
         assert_eq!(answered(MAP, Section::Tests, &[]), Answer::Holds);
         assert_eq!(
             answered(&empty, Section::Tests, &[]),
             Answer::Breaks(Broken {
                 lint: "MAP-002",
-                message: "The tool `replay` depends in its tests on `model`, in tool `model`, and the tool `replay` depends on no crate of the workspace.".to_owned(),
+                message: "The tool `replay` depends in its tests on `model`, in tool `ordy-model`, and the tool `replay` depends on no crate of the workspace.".to_owned(),
                 fix: "Remove the dependency: `[tool.replay]` in `crates/map.toml` lists what `replay` may depend on.".to_owned(),
             })
         );
@@ -172,7 +175,7 @@ mod tests {
             normal,
             Answer::Breaks(Broken {
                 lint: "MAP-002",
-                message: "`replay` depends on `model`, the tool in `tools/model`, and a crate depends on that tool in its tests alone.".to_owned(),
+                message: "`replay` depends on `model`, the tool in `tools/ordy-model`, and a crate depends on that tool in its tests alone.".to_owned(),
                 fix: "Move `model` from `[dependencies]` to `[dev-dependencies]`, or remove it.".to_owned(),
             })
         );
@@ -180,7 +183,7 @@ mod tests {
             example,
             Answer::Breaks(Broken {
                 lint: "MAP-002",
-                message: "`replay` depends in its tests on `model`, the tool in `tools/model`, and Cargo gives its example `demo` that dependency too, while a crate depends on that tool in its tests alone.".to_owned(),
+                message: "`replay` depends in its tests on `model`, the tool in `tools/ordy-model`, and Cargo gives its example `demo` that dependency too, while a crate depends on that tool in its tests alone.".to_owned(),
                 fix: "Move the example `demo` to a crate whose tests do not depend on `model`, or remove it.".to_owned(),
             })
         );

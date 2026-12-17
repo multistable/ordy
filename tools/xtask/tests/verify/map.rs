@@ -304,7 +304,7 @@ fn map_002_the_tools_depend_only_on_what_the_map_lists_and_nothing_depends_on_th
             "[MAP-002] tools/replay/Cargo.toml:19",
         ]
     );
-    assert!(printed.contains(&"[MAP-002] crates/contexts/engine/domain/measures/Cargo.toml:16: `measures` depends in its tests on `model`, the tool in `tools/model`, and Cargo gives its example `demo` that dependency too, while a crate depends on that tool in its tests alone. — fix: Move the example `demo` to a crate whose tests do not depend on `model`, or remove it.".to_owned()));
+    assert!(printed.contains(&"[MAP-002] crates/contexts/engine/domain/measures/Cargo.toml:16: `measures` depends in its tests on `model`, the tool in `tools/ordy-model`, and Cargo gives its example `demo` that dependency too, while a crate depends on that tool in its tests alone. — fix: Move the example `demo` to a crate whose tests do not depend on `model`, or remove it.".to_owned()));
 }
 
 /// MAP-003: of a context, a face depends on a crate of its application alone, and of the engine's on `run` alone.

@@ -73,4 +73,4 @@ cargo test --doc -p ordy-graph  # doc examples
 
 - [`docs/spec/graph.md`](../../../../../docs/spec/graph.md), sections 1, 2 and 4: what a graph holds
 - [`src/snapshot/tests/sample.rs`](src/snapshot/tests/sample.rs), one small graph
-- [`tools/model/AGENTS.md`](../../../../../tools/model/AGENTS.md), the reference model
+- [`tools/ordy-model/AGENTS.md`](../../../../../tools/ordy-model/AGENTS.md), the reference model
