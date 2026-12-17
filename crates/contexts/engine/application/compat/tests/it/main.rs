@@ -5,6 +5,7 @@ mod cases;
 mod chains;
 mod corpus;
 mod exhaustive;
+mod migrated;
 mod toml;
 mod translated;
 mod upstream;

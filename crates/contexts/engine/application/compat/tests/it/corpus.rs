@@ -28,11 +28,11 @@ struct Answer {
 
 /// One reading of a project's contracts: its label, its contract file and
 /// each contract's answer, in order.
-struct Run {
+pub(super) struct Run {
     /// Its label.
-    label: String,
+    pub(super) label: String,
     /// Its contract file, in the INI form.
-    file: String,
+    pub(super) file: String,
     /// Each contract's answer.
     answers: Vec<Answer>,
 }
@@ -44,7 +44,7 @@ struct Run {
     clippy::indexing_slicing,
     reason = "a case file that does not read as the recorder writes it fails the test, as an assertion does: only the tests read it"
 )]
-fn read(text: &str) -> (Listed, Vec<Run>) {
+pub(super) fn read(text: &str) -> (Listed, Vec<Run>) {
     let mut modules = Listed::default();
     let mut runs: Vec<Run> = Vec::new();
     let mut in_graph = false;

@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! What a migration gives: the documents to write, what each contract became and what was left, by its cause; and the two ways in, on a tree's graph and on a graph of grimp's modules.
+
+use declarations::Table as Document;
+use graph::{Graph, Head, Role};
+
+use crate::given::Given;
+use crate::modules::Modules;
+use crate::table::{Reader, Table, built};
+
+/// What a contract file migrates to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Migration {
+    /// The documents to write: the configuration at the top first, then
+    /// each local file, in the order of their paths.
+    pub files: Vec<Written>,
+    /// Each contract, in the order of the file.
+    pub contracts: Vec<Migrated>,
+    /// What was not written, or written narrower, in the order of the
+    /// contracts.
+    pub left: Vec<Left>,
+    /// How the ignored imports were written.
+    pub ignores: Ignores,
+    /// The universe that each rule that names one names.
+    pub universe: String,
+    /// The point up to which each rule follows: `mentioned`, or `loaded`
+    /// where the file leaves out the imports for types only.
+    pub when: String,
+}
+
+/// One document to write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Written {
+    /// Its path from the top: `ordy.toml`, or a local file's.
+    pub file: String,
+    /// What it declares.
+    pub document: Document,
+}
+
+/// What a contract became.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Migrated {
+    /// The contract's id, as the file gives it.
+    pub id: String,
+    /// Its type, as written.
+    pub kind: String,
+    /// Whether it was migrated.
+    pub state: State,
+    /// The ids of the native rules that it became, as a check names them.
+    pub rules: Vec<String>,
+    /// The file that declares its rules, none where it was not migrated.
+    pub file: Option<String>,
+    /// The paths of the units whose layers it became.
+    pub units: Vec<String>,
+}
+
+/// Whether a contract was migrated.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum State {
+    /// It was.
+    Migrated,
+    /// It was not, with the compatible reading's reason.
+    NotMigrated(String),
+}
+
+/// Something that the migration did not write, or wrote narrower.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Left {
+    /// Why.
+    pub cause: Cause,
+    /// The id of its contract.
+    pub contract: String,
+    /// What it is: the contract's id, an ignored import, a module or a
+    /// layer, as written.
+    pub what: String,
+    /// Its line in the contract file, where the file is read with lines.
+    pub line: Option<usize>,
+}
+
+/// Why something was left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Cause {
+    /// The compatible reading does not judge its contract.
+    NotMigrated,
+    /// An ignored import that masks no breach of its contract's rules, nor
+    /// a step of one, and takes on none.
+    MasksNoBreach,
+    /// An ignored import that matches no import, which its contract asks
+    /// to be warned of, or not told.
+    MatchesNoImport,
+    /// An optional layer that the head does not hold.
+    OptionalAbsent,
+    /// A module that the graph does not hold, which forbids nothing.
+    ForbidsNothing,
+    /// A `layers` contract with containers, whose rules judge the source
+    /// files alone.
+    UniverseNarrowed,
+}
+
+/// How the ignored imports were written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Ignores {
+    /// How many the contracts that were migrated give.
+    pub total: usize,
+    /// How many exceptions they became.
+    pub exceptions: usize,
+    /// How many accepts they became.
+    pub accepts: usize,
+    /// How many were dropped, each listed.
+    pub dropped: usize,
+    /// How many exceptions and accepts stand at the top.
+    pub in_root: usize,
+}
+
+impl Cause {
+    /// Returns its word, as a result names it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::NotMigrated => "not_migrated",
+            Self::MasksNoBreach => "masks_no_breach",
+            Self::MatchesNoImport => "matches_no_import",
+            Self::OptionalAbsent => "optional_absent",
+            Self::ForbidsNothing => "forbids_nothing",
+            Self::UniverseNarrowed => "universe_narrowed",
+        }
+    }
+}
+
+/// Returns the contracts of `given` migrated on `graph`, the head, whose
+/// roots are the folders `folders`, in the order that stands for Python's
+/// path: read as the compatible reading reads them, on grimp 3.20's
+/// modules of the graph's files, and written over the graph's own paths.
+///
+/// # Errors
+///
+/// Why nothing is migrated, as the compatible reading stops: the file
+/// does not read, it holds no section of import-linter's, or a root
+/// package is not found.
+pub fn migrate<R: Role>(
+    graph: &Graph<'_, R>,
+    folders: &[String],
+    given: &Given,
+) -> Result<Migration, String> {
+    let read = super::read::read(given)?;
+    let table = Table::of(graph, folders, &read.roots)?;
+    let reader = Reader {
+        table: &table,
+        roots: &read.roots,
+        external: read.options.says("include_external_packages"),
+    };
+    let snapshot = built(graph, &reader)?;
+    let compat = Graph::<Head>::of(&snapshot);
+    let modules = Modules::of(&compat, &read.roots);
+    let places = super::places::Places::of_tree(graph, &table, &read.roots);
+    super::drafts::migrated(graph, &modules, &places, &read)
+}
+
+/// Returns the contracts of `given` migrated on `graph`, whose files are
+/// grimp's modules already, as a graph recorded from grimp holds them.
+///
+/// # Errors
+///
+/// As [`migrate`].
+pub fn migrate_modules<R: Role>(graph: &Graph<'_, R>, given: &Given) -> Result<Migration, String> {
+    let read = super::read::read(given)?;
+    let modules = Modules::of(graph, &read.roots);
+    let places = super::places::Places::of_modules(graph, &read.roots);
+    super::drafts::migrated(graph, &modules, &places, &read)
+}
