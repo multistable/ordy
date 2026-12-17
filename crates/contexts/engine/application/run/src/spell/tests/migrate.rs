@@ -47,17 +47,8 @@ fn contract(id: &str, state: State) -> Contract {
     }
 }
 
-/// A migration is spelled with what each file declares, the contracts not migrated first, and each thing left by its cause's word.
-///
-/// Scenario: an engine answers the current folder with a configuration at the top that was followed, which declares two units, one acyclic rule and one exception, and a local file made, of three forbids and two accepts; the contracts `one`, migrated, and `two`, not; and one thing left of each cause.
-///
-/// Expected behavior:
-/// - the first file is `appended`, with two units, one rule, one exception and no accept, and the second `created`, with three rules and two accepts;
-/// - `two` stands before `one`, though the file has it after;
-/// - the six causes are spelled as the schema spells them, in order, the line only of the one that has one;
-/// - the texts to write are the engine's.
-#[test]
-fn a_migration_is_spelled_by_what_its_files_declare() {
+/// Returns the migration of two contracts: a configuration at the top that was followed, which declares two units, one acyclic rule and one exception, and a local file made, of three forbids and two accepts; the contract `one`, migrated, and then `two`, not; and one thing left of each cause, the third with its line.
+fn migrated() -> Migrated {
     let written = |file: &str, counts: &[(&str, usize)]| Written {
         file: file.to_owned(),
         document: document(counts),
@@ -85,7 +76,7 @@ fn a_migration_is_spelled_by_what_its_files_declare() {
         text("pyproject.toml", How::Appended),
         text("app/ordy.toml", How::Created),
     ];
-    let migrated = Migrated {
+    Migrated {
         file: ".importlinter".to_owned(),
         migration: Migration {
             files: vec![
@@ -104,8 +95,23 @@ fn a_migration_is_spelled_by_what_its_files_declare() {
             universe: "//app".to_owned(),
             when: "loaded".to_owned(),
         },
-        texts: texts.clone(),
-    };
+        texts,
+    }
+}
+
+/// A migration is spelled with what each file declares, the contracts not migrated first, and each thing left by its cause's word.
+///
+/// Scenario: an engine answers the current folder with the migration of [`migrated`].
+///
+/// Expected behavior:
+/// - the first file is `appended`, with two units, one rule, one exception and no accept, and the second `created`, with three rules and two accepts;
+/// - `two` stands before `one`, though the file has it after;
+/// - the six causes are spelled as the schema spells them, in order, the line only of the one that has one;
+/// - the texts to write are the engine's.
+#[test]
+fn a_migration_is_spelled_by_what_its_files_declare() {
+    let migrated = migrated();
+    let texts = migrated.texts.clone();
     let engine = InMemory::new().with_migration(".", None, Ok(migrated));
 
     let spelled = migrate(&engine, &Asked::here(), None, AT).ok().unwrap();
