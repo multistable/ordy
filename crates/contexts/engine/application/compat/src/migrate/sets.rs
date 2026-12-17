@@ -71,19 +71,126 @@ pub(super) fn written<R: Role>(
     })
 }
 
-/// Returns `names` written in `scope`, together.
-pub(super) fn together<R: Role>(
+/// Returns the paths of the globs that may stand for `expression` in
+/// `scope` below the folder `top` of its first part: in `Scope::Package`,
+/// the folders and the modules that its parts name; in `Scope::Module`,
+/// those modules' own files and the packages' `__init__.py`; with `**` in
+/// a last part, every `.py` file below.
+fn globs(top: &str, rest: &[&str], scope: Scope) -> Vec<String> {
+    let path = std::iter::once(top)
+        .chain(rest.iter().copied())
+        .collect::<Vec<_>>()
+        .join("/");
+    let last_any = rest.last() == Some(&"**");
+    match (scope, last_any) {
+        (Scope::Package, true) => vec![path],
+        (Scope::Package, false) => vec![path.clone(), format!("{path}.py")],
+        (Scope::Module, true) => vec![format!("{path}/*.py")],
+        (Scope::Module, false) => vec![format!("{path}.py"), format!("{path}/__init__.py")],
+    }
+}
+
+/// Returns the wild `expression` written in `scope` as a glob that names on
+/// the head exactly the files that compat's expansion of it names, of
+/// compat's walk, which is each rule's universe: the globs of its parts
+/// from each folder of its first part, less each file that they name and
+/// compat does not, as a package's own `__init__.py`; a glob that names no
+/// file there, or none that those before it do not, is not written, since a
+/// path that names nothing refuses the check (5.1 of `docs/spec/check.md`),
+/// so that a package added later under a pattern that named modules alone
+/// on the head, or a module under one that named packages alone, is not
+/// named until its glob is written. None where it is no
+/// pattern, its first part is one, a match is no module of the codebase, or
+/// the globs miss a file of the expansion: it is then written module by
+/// module.
+pub(super) fn globbed<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
-    names: &[String],
+    expression: &Expression,
     scope: Scope,
-) -> Written {
-    let mut together = Written::default();
-    for name in names {
-        if let Some(one) = written(drafting, name, scope) {
-            together.extend(&one);
+) -> Option<Written> {
+    let parts: Vec<&str> = expression.parts().collect();
+    let (first, rest) = parts.split_first()?;
+    if !expression.is_wild() || first.contains('*') {
+        return None;
+    }
+    let names = drafting.modules.expand(expression);
+    if names.is_empty() || names.iter().any(|name| !drafting.modules.holds(name)) {
+        return None;
+    }
+    let mut expected: BTreeSet<&str> = BTreeSet::new();
+    let mut paths: Vec<String> = Vec::new();
+    for name in &names {
+        for path in drafting.places.paths(name, scope) {
+            expected.extend(drafting.places.walked(&path));
+            paths.push(path);
         }
     }
-    together
+    let mut texts = Vec::new();
+    let mut globbed: BTreeSet<&str> = BTreeSet::new();
+    for top in drafting.places.folders(first) {
+        for glob in globs(&top, rest, scope) {
+            let text = Selector::written_path(&glob);
+            let selector = Selector::read(&text, "").ok()?;
+            let below = drafting.places.walked(&top);
+            let these: BTreeSet<&str> = below
+                .into_iter()
+                .filter(|path| selector.names_path(path) == Some(true))
+                .collect();
+            if these.is_subset(&globbed) {
+                continue;
+            }
+            globbed.extend(these);
+            texts.push(text);
+        }
+    }
+    if !expected.is_subset(&globbed) {
+        return None;
+    }
+    let extra: Vec<String> = globbed
+        .difference(&expected)
+        .map(|path| Selector::written_path(path))
+        .collect();
+    if !extra.is_empty() {
+        texts = vec![format!("({} except {})", union(&texts), union(&extra))];
+    }
+    Some(Written { texts, paths })
+}
+
+/// Returns `expressions` written in `scope`, each wild one as its glob
+/// where one names alike, else each module that compat expands it to, and
+/// whether a wild one was written module by module; of the modules that
+/// `keep` takes alone, where an expression's modules are not all kept, its
+/// kept ones module by module.
+pub(super) fn patterned<R: Role>(
+    drafting: &Drafting<'_, '_, '_, R>,
+    expressions: &[Expression],
+    scope: Scope,
+    keep: &dyn Fn(&str) -> bool,
+) -> (Written, bool) {
+    let mut together = Written::default();
+    let mut expanded = false;
+    for expression in expressions {
+        let names = drafting.modules.expand(expression);
+        let kept: Vec<String> = names.iter().filter(|name| keep(name)).cloned().collect();
+        if kept.is_empty() {
+            continue;
+        }
+        let whole = kept.len() == names.len();
+        if let Some(glob) = whole
+            .then(|| globbed(drafting, expression, scope))
+            .flatten()
+        {
+            together.extend(&glob);
+            continue;
+        }
+        expanded |= expression.is_wild();
+        for name in &kept {
+            if let Some(one) = written(drafting, name, scope) {
+                together.extend(&one);
+            }
+        }
+    }
+    (together, expanded)
 }
 
 /// Returns the union of `texts` as one selector's text, each path in

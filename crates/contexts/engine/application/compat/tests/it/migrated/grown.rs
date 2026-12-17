@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a migration writes as a pattern grows with the tree as compat's pattern does: a generation of siblings written as one match, which a package added after the migration joins, and a generation that no match names alike, written unit by unit and listed `expanded`.
+//! What a migration writes as a pattern grows with the tree as compat's pattern does: a generation of siblings written as one match, which a package added after the migration joins, a contract's pattern written as a glob, under which a module added after the migration falls, less what the glob names and the pattern does not; and what no glob names alike, written module by module and listed `expanded`.
 
 use graph::{Graph, Head, Loads, Snapshot};
 use ordy_compat::{Cause, Given, Verdict, check, folded, migrate, options};
@@ -114,4 +114,113 @@ fn a_generation_that_no_match_names_alike_is_listed_expanded() {
         .map(|left| left.what.as_str())
         .collect();
     assert_eq!(expanded, ["apart-shop-2"]);
+}
+
+/// The shop with a library: two packages with a web module each, a module
+/// that the web modules must not reach, and a library.
+const STORE: [File; 9] = [
+    ("shop/__init__.py", Some("shop")),
+    ("shop/a/__init__.py", Some("shop.a")),
+    ("shop/a/web.py", Some("shop.a.web")),
+    ("shop/b/__init__.py", Some("shop.b")),
+    ("shop/b/web.py", Some("shop.b.web")),
+    ("shop/db.py", Some("shop.db")),
+    ("lib/__init__.py", Some("lib")),
+    ("lib/y.py", Some("lib.y")),
+    ("shop/a/x.py", Some("shop.a.x")),
+];
+
+/// Returns a contract file of a forbidden contract `id` from `sources` to
+/// `forbidden`, over the shop and the library.
+fn forbidden(sources: &str, forbidden: &str) -> String {
+    format!(
+        "[importlinter]\nroot_packages =\n    shop\n    lib\n\n[importlinter:contract:never]\nname = Never\ntype = forbidden\nsource_modules =\n    {sources}\nforbidden_modules =\n    {forbidden}\n"
+    )
+}
+
+/// A contract's pattern is written as a glob, so that a module added after the migration that the pattern names is judged as compat judges it.
+///
+/// Scenario: a contract that every web module of a package of the shop never reaches the database, kept; then a package `c` added, whose web module imports the database.
+///
+/// Expected behavior:
+/// - the migration writes the glob `shop/*/web.py` and lists nothing `expanded`;
+/// - on the grown tree, the rule written before the package was added is broken, as compat breaks the contract.
+#[test]
+fn a_module_added_after_migration_falls_under_the_glob_of_its_pattern() {
+    let file = forbidden("shop.*.web", "shop.db");
+    let before = tree(&STORE, &[]);
+    let mut more = STORE.to_vec();
+    more.extend([
+        ("shop/c/__init__.py", Some("shop.c")),
+        ("shop/c/web.py", Some("shop.c.web")),
+    ]);
+    let after = tree(&more, &[("shop/c/web.py", "shop/db.py", Loads::AtImport)]);
+
+    let (compat, native) = grown(&before, &after, &["."], &file);
+
+    let (_, _, migration) = super::judged(&before, &["."], &file);
+    let local = written(&migration, "shop/ordy.toml");
+    assert!(local.contains("//shop/*/web.py"), "{local}");
+    assert!(
+        migration
+            .left
+            .iter()
+            .all(|left| left.cause != Cause::Expanded)
+    );
+    assert_eq!((compat.clone(), native), (vec![Some(true)], compat));
+}
+
+/// A glob that names a file that the pattern does not leaves it out, so that both name the same files on the head and after.
+///
+/// Scenario: a contract that the packages of the shop never reach the library, where the shop's own `__init__.py`, which `shop/*` names and `shop.*` does not, imports it; then a module `c` added to the shop, which imports it too.
+///
+/// Expected behavior:
+/// - the migration writes the glob less the shop's own file;
+/// - the contract is kept before, broken after, as compat judges it.
+#[test]
+fn a_glob_leaves_out_what_it_names_and_its_pattern_does_not() {
+    let file = forbidden("shop.*", "lib");
+    let into: Import = ("shop/__init__.py", "lib/y.py", Loads::AtImport);
+    let before = tree(&STORE, &[into]);
+    let mut more = STORE.to_vec();
+    more.push(("shop/c.py", Some("shop.c")));
+    let after = tree(&more, &[into, ("shop/c.py", "lib/y.py", Loads::AtImport)]);
+
+    let (compat, native, migration) = super::judged(&before, &["."], &file);
+    let (compat_after, native_after) = grown(&before, &after, &["."], &file);
+
+    let local = written(&migration, "shop/ordy.toml");
+    assert!(
+        local.contains("except \\\"//shop/__init__.py\\\""),
+        "{local}"
+    );
+    assert_eq!(
+        (compat.clone(), compat_after.clone()),
+        (vec![Some(false)], vec![Some(true)])
+    );
+    assert_eq!((native, native_after), (compat, compat_after));
+}
+
+/// A pattern that names a module that the contract's other side names too is written module by module, and its rule listed `expanded`.
+///
+/// Scenario: a contract that the shop's modules never reach its database, which the pattern `shop.*` names too, so that compat sets the database aside from the sources.
+///
+/// Expected behavior:
+/// - the contract is kept, as compat keeps it;
+/// - its rule is listed `expanded`.
+#[test]
+fn a_pattern_that_its_contract_splits_is_listed_expanded() {
+    let file = forbidden("shop.*", "shop.db");
+    let snapshot = tree(&STORE, &[]);
+
+    let (compat, native, migration) = super::judged(&snapshot, &["."], &file);
+
+    assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
+    let expanded: Vec<&str> = migration
+        .left
+        .iter()
+        .filter(|left| left.cause == Cause::Expanded)
+        .map(|left| left.what.as_str())
+        .collect();
+    assert_eq!(expanded, ["never"]);
 }

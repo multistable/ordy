@@ -301,6 +301,18 @@ impl Places {
         units
     }
 
+    /// Returns the files of compat's walk at `path` or under it.
+    pub(super) fn walked(&self, path: &str) -> BTreeSet<&str> {
+        let prefix = format!("{path}/");
+        let mut walked: BTreeSet<&str> = self
+            .walked
+            .range(prefix.clone()..)
+            .map_while(|file| file.starts_with(&prefix).then_some(file.as_str()))
+            .collect();
+        walked.extend(self.walked.get(path).map(String::as_str));
+        walked
+    }
+
     /// Returns the folders of the module `name`.
     pub(super) fn folders(&self, name: &str) -> Vec<String> {
         self.by_name
