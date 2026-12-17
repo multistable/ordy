@@ -16,6 +16,8 @@ use formats::{Outcome, Reason};
 use crate::profile::{Made, fresh, placed, ran};
 use crate::projects::repository;
 
+mod moving;
+
 /// The reasons that no tree gives, each a fault of the program and none of the files (section 5 of `docs/spec/output.md`): entries that are no tree's, which the working tree of a repository never lists, and a graph that cannot be built. The line that a leaf states for one is proven over the stand-in of `cli`'s census alone.
 const NO_TREE_GIVES: [Reason; 2] = [Reason::NotATree, Reason::UnbuiltGraph];
 
@@ -89,7 +91,7 @@ const LONE: &[(&str, &str)] = &[
     ("tests/slow/test_slow.py", "import app\n"),
 ];
 
-/// Makes at `room`, as the user whose home is `home`, the tree over which every stated line runs, and returns whether `git` made each of its repositories and revisions: `room` is a repository whose project holds `app.py`, the package `lib` and `test_app.py`, a test that loads `app.py`, whose `.importlinter` holds one contract that is kept, which records them and then records nothing changed, lets a clone filter its objects, holds the branch `orphan`, which shares none of its history, and whose own files ignore the repositories in it; in it the repository `shop` holds `billing/ledger.py`, `shop.git` is a repository with no working tree, `cut` is a clone of `room` cut to its last revision, `thin` a clone of `room` with no file's bytes and no checkout, `hand` a repository whose one revision, written by hand, records a file named `.GIT`, `lone` a repository of one revision with no remote, whose revision is `orphan`'s and whose policy's `suite` holds `tests/unit` and leaves out the test `tests/slow/test_slow.py`, `twofold`, `garbled` and `keyed` repositories that record no revision, whose working trees hold an `ordy.toml` and a `[tool.ordy]` table, an `ordy.toml` that is no TOML and one that holds a key that no table holds, `unread` one whose working tree adds a file that the grammar refuses, and `locked` is a folder. Nothing stands at `nope`.
+/// Makes at `room`, as the user whose home is `home`, the tree over which every stated line runs, and returns whether `git` made each of its repositories and revisions: `room` is a repository whose project holds `app.py`, the package `lib` and `test_app.py`, a test that loads `app.py`, whose `.importlinter` holds one contract that is kept, which records them and then records nothing changed, lets a clone filter its objects, holds the branch `orphan`, which shares none of its history, and whose own files ignore the repositories in it; in it the repository `shop` holds `billing/ledger.py`, `shop.git` is a repository with no working tree, `cut` is a clone of `room` cut to its last revision, `thin` a clone of `room` with no file's bytes and no checkout, `hand` a repository whose one revision, written by hand, records a file named `.GIT`, `lone` a repository of one revision with no remote, whose revision is `orphan`'s and whose policy's `suite` holds `tests/unit` and leaves out the test `tests/slow/test_slow.py`, `twofold`, `garbled` and `keyed` repositories that record no revision, whose working trees hold an `ordy.toml` and a `[tool.ordy]` table, an `ordy.toml` that is no TOML and one that holds a key that no table holds, `unread` one whose working tree adds a file that the grammar refuses, `moved`, `stood`, `blocked`, `doubled` and `jumbled` those of [`moving::moving`], and `locked` is a folder. Nothing stands at `nope`.
 fn prepared(room: &Path, home: &Path) -> std::io::Result<Vec<bool>> {
     let top = [
         ("pyproject.toml", "[project]\nname = \"room\"\n"),
@@ -98,7 +100,7 @@ fn prepared(room: &Path, home: &Path) -> std::io::Result<Vec<bool>> {
         ("test_app.py", "import app\n"),
         (
             ".gitignore",
-            "locked/\nshop.git/\ncut/\nthin/\nhand/\nlone/\ntwofold/\ngarbled/\nkeyed/\nunread/\n",
+            "locked/\nshop.git/\ncut/\nthin/\nhand/\nlone/\ntwofold/\ngarbled/\nkeyed/\nunread/\nmoved/\nstood/\nblocked/\ndoubled/\njumbled/\nmiskeyed/\n",
         ),
         (".importlinter", CONTRACTS),
     ];
@@ -158,6 +160,7 @@ fn prepared(room: &Path, home: &Path) -> std::io::Result<Vec<bool>> {
         repository(&room.join("garbled"), home, &[("ordy.toml", "[\n")])?,
         repository(&room.join("keyed"), home, &[("ordy.toml", "rules = 1\n")])?,
         unread(&room.join("unread"), home)?,
+        moving::moving(room, home)?,
     ];
     placed(room, "locked/kept.py", "")?;
     Ok(made)
@@ -301,14 +304,14 @@ fn answered(printed: &Output) -> (Result<Option<String>, String>, Option<i32>) {
 
 /// Every example of a leaf is answered with a result, and every command line that a leaf states for a refusal is refused with that reason, when the program runs each as written over a tree that `git` made.
 ///
-/// Scenario: a tree is prepared with `git`: a repository whose project holds `app.py`, the package `lib` and the test `test_app.py`, with one contract of import-linter's that is kept, recorded twice, and in it a repository `shop` with its folder `billing`, a repository `shop.git` with no working tree, `cut`, a clone of the repository cut to its last revision, `thin`, a clone of it with no file's bytes, `hand`, a repository whose one revision records a file named `.GIT`, and a folder `locked` at the mode `000`. Each example and each refusing line of each leaf of the program's tree is run as written, by `bash` in the prepared repository, the program first on the path; a line for a reason that no tree gives is set apart. What the test made is removed when it ends, whether it passes or panics; a kill leaves the tree, `locked` at the mode `000` among it, and the next run gives each of its folders its owner's mode back and removes it before it makes its own.
+/// Scenario: a tree is prepared with `git`: a repository whose project holds `app.py`, the package `lib` and the test `test_app.py`, with one contract of import-linter's that is kept, recorded twice, and in it a repository `shop` with its folder `billing`, a repository `shop.git` with no working tree, `cut`, a clone of the repository cut to its last revision, `thin`, a clone of it with no file's bytes, `hand`, a repository whose one revision records a file named `.GIT`, six repositories whose one contract no migration writes, each for a reason of its own, and a folder `locked` at the mode `000`. Each example and each refusing line of each leaf of the program's tree is run as written, by `bash` in the prepared repository, the program first on the path; a line for a reason that no tree gives is set apart. What the test made is removed when it ends, whether it passes or panics; a kill leaves the tree, `locked` at the mode `000` among it, and the next run gives each of its folders its owner's mode back and removes it before it makes its own.
 ///
 /// Expected behavior:
 /// - the repositories, the revisions and the clones are made, and `locked` is a folder that the test's user cannot list;
 /// - `/tmp`, which the line for `no_repository` names, is in no repository on this machine: no `.git` stands at it or above it, and `git` finds none;
 /// - each example exits `0` with a result;
 /// - each refusing line exits with its reason's class, and is refused with that reason;
-/// - the six lines set apart are `ordy profile torn`, `ordy impact torn` and `ordy check torn`, for `not_a_tree`, and `ordy profile odd`, `ordy impact odd` and `ordy check odd`, for `unbuilt_graph`.
+/// - the eight lines set apart are `ordy profile torn`, `ordy impact torn`, `ordy check torn` and `ordy rules migrate torn`, for `not_a_tree`, and the same four of `odd`, for `unbuilt_graph`.
 #[test]
 fn every_line_that_a_leaf_states_is_answered_as_stated_by_the_program_over_a_prepared_tree() {
     let left = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lines");
@@ -348,7 +351,7 @@ fn every_line_that_a_leaf_states_is_answered_as_stated_by_the_program_over_a_pre
         }
     }
 
-    assert_eq!(made, [true; 16]);
+    assert_eq!(made, [true; 17]);
     assert!(std::fs::read_dir(&locked).is_err());
     assert_tmp_is_in_no_repository(&home);
     assert_eq!(examples, Vec::<String>::new());
@@ -361,7 +364,9 @@ fn every_line_that_a_leaf_states_is_answered_as_stated_by_the_program_over_a_pre
             "ordy impact torn",
             "ordy impact odd",
             "ordy check torn",
-            "ordy check odd"
+            "ordy check odd",
+            "ordy rules migrate torn",
+            "ordy rules migrate odd"
         ]
     );
 }
@@ -453,7 +458,7 @@ fn each_question_is_refused_for_the_folder_where_the_program_runs() {
         }
     }
 
-    assert_eq!(made, [true; 16]);
+    assert_eq!(made, [true; 17]);
     assert_tmp_is_in_no_repository(&home);
     assert_eq!(leaves, ["why", "reach", "dependents"]);
     assert_eq!(wrong, Vec::<String>::new());

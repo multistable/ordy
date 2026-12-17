@@ -12,7 +12,22 @@ use declarations::{Table, Value};
 /// Why it cannot be written: a value of a shape that no key of a
 /// configuration holds, or one that TOML cannot write.
 pub fn written(document: &Table) -> Result<String, String> {
-    toml::to_string(&table(document)?).map_err(|refused| refused.to_string())
+    written_at(document, &[])
+}
+
+/// Returns `document` written as [`written`] writes it, under the keys
+/// `at`, each table under the one before.
+///
+/// # Errors
+///
+/// Those of [`written`].
+pub(crate) fn written_at(document: &Table, at: &[&str]) -> Result<String, String> {
+    let nested = at.iter().rev().try_fold(table(document)?, |inner, key| {
+        let mut outer = toml::Table::new();
+        outer.insert((*key).to_owned(), toml::Value::Table(inner));
+        Ok::<_, String>(outer)
+    })?;
+    toml::to_string(&nested).map_err(|refused| refused.to_string())
 }
 
 /// Returns `document` as a table of the encoder.

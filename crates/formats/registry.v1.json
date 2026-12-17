@@ -370,10 +370,10 @@
     {
       "name": "unwritable_output",
       "code": "generic",
-      "message": "The files that `--out` asks for cannot be written in its folder: an earlier list of tests there is taken away, or emptied where it cannot be, and stays only where the system lets it be neither.",
-      "fix": "Give `--out` a folder that the program may make and write in, and ask again.",
+      "message": "A file that the command writes cannot be written there: of `--out`, an earlier list of tests is taken away, or emptied where it cannot be, and stays only where the system lets it be neither; of `rules migrate`, no file is left written in part.",
+      "fix": "Let the program write in the folder, or give `--out` one that it may make and write in, and ask again.",
       "details": {
-        "folder": "The folder that `--out` names, as it was given, cut as a caller's text is.",
+        "folder": "The folder that `--out` names, or the folder that `rules migrate` writes in, as it was given, cut as a caller's text is.",
         "why": "What the system said, cut as a caller's text is."
       }
     },
@@ -386,6 +386,26 @@
         "option": "The option that named the test, `--test`.",
         "selector": "The test's canonical form.",
         "suite": "The canonical form of the policy's `suite`, which chooses the tests that the command chooses among."
+      }
+    },
+    {
+      "name": "already_declared",
+      "code": "refused",
+      "message": "A configuration or a local file already declares something, and the command writes only where nothing is declared.",
+      "fix": "Take the declarations away, with the line that `line` names first, or write the rules by hand beside them: the command writes only into a configuration that declares nothing.",
+      "details": {
+        "file": "The file that declares something, by its path from the repository's top.",
+        "line": "The line of its first key that declares something, in digits, from 1.",
+        "key": "That key, as the file writes it."
+      }
+    },
+    {
+      "name": "output_exists",
+      "code": "refused",
+      "message": "A file stands where the command would make one.",
+      "fix": "Move or delete the file, and ask again: the command never writes over a file.",
+      "details": {
+        "file": "The file, by its path from the repository's top."
       }
     }
   ]

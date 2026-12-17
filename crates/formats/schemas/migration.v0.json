@@ -1,0 +1,294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "migration.v0",
+  "title": "Migration",
+  "description": "What `rules migrate` returns: what wrote it, the contract file read, the universe and the point that the rules judge by, each file written, what each contract became, those not migrated first, how the ignored imports were written, how much was left for each cause, and what was not written as it stood. Version 0.",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "const": 0
+    },
+    "producer": {
+      "type": "string",
+      "pattern": "^ordy [^ ]+$"
+    },
+    "file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "universe": {
+      "type": "string"
+    },
+    "when": {
+      "type": "string",
+      "minLength": 1
+    },
+    "written": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "description": "A file that the migration wrote: its path from the top, whether it was `created` or `appended` to the configuration at the top, and how many units, rules, exceptions and accepts it declares.",
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "how": {
+                "enum": [
+                  "created",
+                  "appended"
+                ]
+              },
+              "units": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rules": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "exceptions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "accepts": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "file",
+              "how",
+              "units",
+              "rules",
+              "exceptions",
+              "accepts"
+            ]
+          }
+        }
+      },
+      "required": [
+        "count",
+        "total",
+        "truncated",
+        "files"
+      ]
+    },
+    "contracts": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "contracts": {
+          "type": "array",
+          "items": {
+            "description": "What a contract became: its id, its type, whether it is `migrated`, with the ids of the rules that keep its verdict and each file that declares one of them, or `not_migrated`, with why.",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "migrated",
+                  "not_migrated"
+                ]
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "state",
+              "rules",
+              "files"
+            ]
+          }
+        }
+      },
+      "required": [
+        "count",
+        "total",
+        "truncated",
+        "contracts"
+      ]
+    },
+    "ignores": {
+      "description": "How the ignored imports were written: how many there are, how many exceptions and how many accepts were written of them, how many wrote nothing, and how many of the exceptions and accepts stand at the top.",
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "exceptions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "accepts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dropped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "in_root": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "total",
+        "exceptions",
+        "accepts",
+        "dropped",
+        "in_root"
+      ]
+    },
+    "causes": {
+      "description": "How many entries `left` counts for each cause, of the causes that one was left for.",
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "not_migrated",
+          "masks_no_breach",
+          "matches_no_import",
+          "expanded",
+          "one_kind",
+          "optional_absent",
+          "forbids_nothing",
+          "matches_no_module",
+          "empty_generation",
+          "tests_not_judged",
+          "left_out"
+        ]
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "left": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "left": {
+          "type": "array",
+          "items": {
+            "description": "What the migration did not write as it stood: its cause, the contract's id, what it is, as the contract file writes it, the module that it is of, where the file writes a pattern and one module is meant, and the line of the contract file that says it, where one does.",
+            "type": "object",
+            "properties": {
+              "cause": {
+                "enum": [
+                  "not_migrated",
+                  "masks_no_breach",
+                  "matches_no_import",
+                  "expanded",
+                  "one_kind",
+                  "optional_absent",
+                  "forbids_nothing",
+                  "matches_no_module",
+                  "empty_generation",
+                  "tests_not_judged",
+                  "left_out"
+                ]
+              },
+              "contract": {
+                "type": "string"
+              },
+              "what": {
+                "type": "string"
+              },
+              "module": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "cause",
+              "contract",
+              "what"
+            ]
+          }
+        }
+      },
+      "required": [
+        "count",
+        "total",
+        "truncated",
+        "left"
+      ]
+    }
+  },
+  "required": [
+    "format_version",
+    "producer",
+    "file",
+    "universe",
+    "when",
+    "written",
+    "contracts",
+    "ignores",
+    "causes",
+    "left"
+  ]
+}

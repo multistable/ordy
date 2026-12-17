@@ -193,6 +193,24 @@ fn first(one: Unjudged, other: Unjudged) -> Unjudged {
     }
 }
 
+/// The bytes of `ordy.toml` and of `pyproject.toml` at the top of a tree,
+/// each none where no file stands there.
+pub(crate) type Standing = (Option<Vec<u8>>, Option<Vec<u8>>);
+
+/// Returns the bytes of the two files of the top of `tree`, which `through`
+/// reads through its links, that may hold a configuration.
+///
+/// # Errors
+///
+/// Those of [`own_at_top`], and then those of [`at_top`].
+pub(crate) fn standing(
+    tree: (&impl Tree, &ReadThrough<'_>),
+    refused: &impl Fn(TreeError) -> Unjudged,
+) -> Result<Standing, Unjudged> {
+    let own = own_at_top(tree, refused)?;
+    Ok((own, at_top(tree, PROJECT, refused)?))
+}
+
 /// Returns the configuration that the top of `tree` holds, which `through`
 /// reads through its links, read by `projects`, where it holds one:
 /// `ordy.toml`, or the table `[tool.ordy]` of `pyproject.toml`; none where
@@ -219,8 +237,21 @@ pub(crate) fn configuration(
     folder: &str,
     refused: impl Fn(TreeError) -> Unjudged,
 ) -> Result<Option<Read>, Unjudged> {
-    let own = own_at_top(tree, &refused)?;
-    let project = at_top(tree, PROJECT, &refused)?;
+    held(projects, standing(tree, &refused)?, folder)
+}
+
+/// Returns the configuration that `own`, the bytes of `ordy.toml`, or
+/// `project`, those of `pyproject.toml`, holds, as [`configuration`] returns
+/// it, `folder` naming the folder asked of.
+///
+/// # Errors
+///
+/// Those of [`configuration`] that a file's bytes give.
+pub(crate) fn held(
+    projects: &impl Projects,
+    (own, project): Standing,
+    folder: &str,
+) -> Result<Option<Read>, Unjudged> {
     let own = own
         .map(|bytes| document(projects, (OWN, &bytes), &[]).map(|read| (bytes, read)))
         .transpose()?;

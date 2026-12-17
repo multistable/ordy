@@ -1,6 +1,6 @@
 # The configuration
 
-What a codebase declares of itself in its configuration: the file that holds it, the tables and the keys that it may hold, what each key holds, and what is refused of it. The rules that it declares are those of section 12 of [`rules.md`](rules.md); its table `impact`, the repository's policy of selection, is that of section 7 of [`impact.md`](impact.md), read beside them; and [`check.md`](check.md) says where `check` looks for it and how it refuses. Section 7 names what holds each statement.
+What a codebase declares of itself in its configuration: the file that holds it, the tables and the keys that it may hold, what each key holds, and what is refused of it. The rules that it declares are those of section 12 of [`rules.md`](rules.md); its table `impact`, the repository's policy of selection, is that of section 7 of [`impact.md`](impact.md), read beside them; [`check.md`](check.md) says where `check` looks for it and how it refuses; and [`migrate.md`](migrate.md) how import-linter's contracts are written as one. Section 7 names what holds each statement.
 
 ## 1. Where it stands
 

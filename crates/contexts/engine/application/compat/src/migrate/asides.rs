@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A contract's ignored imports drafted as exceptions and accepts: each beside every rule of its contract, an exception where its label says design and an accept where it says debt or nothing, its two ends the own files of the modules that compat matches, so that the judgment of the rules on the head keeps those of them that set something aside.
+//! A contract's ignored imports drafted as exceptions and accepts: each beside every rule of its contract, an accept where its label says debt and an exception where it says anything else or it has none, its two ends the own files of the modules that compat matches, so that the judgment of the rules on the head keeps those of them that set something aside.
 
 use graph::{Certainty, Role};
 
@@ -26,14 +26,15 @@ enum Side {
 /// an ignored import's end: the own file of each module that it names,
 /// and, on the imported side where the session reads external packages,
 /// each external package that it names; a pattern as its glob where one
-/// names alike, and whether a pattern was written module by module.
+/// names alike; and why it does not grow as the contract's, where it does
+/// not.
 fn ends<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     expression: &Expression,
     side: Side,
-) -> (Written, bool) {
+) -> (Written, Option<Cause>) {
     if let Some(glob) = globbed(drafting, expression, Scope::Module) {
-        return (glob, false);
+        return glob;
     }
     let outside = side == Side::Imported && drafting.session.external;
     let mut ends = Written::default();
@@ -46,7 +47,7 @@ fn ends<R: Role>(
             ends.texts.push(format!("ext:{name}"));
         }
     }
-    (ends, expression.is_wild())
+    (ends, expression.is_wild().then_some(Cause::Expanded))
 }
 
 /// Returns whether the ignored import `import` of `ignored` matches an
@@ -73,10 +74,10 @@ pub(super) fn drafted<R: Role>(
     drafted: &mut Drafted,
 ) {
     let declared = (0..drafted.rules.len()).map(Target::Declared);
-    let layered = drafted.layered.iter().flat_map(|(folder, layers)| {
+    let layered = drafted.layered.iter().flat_map(|(at, layers)| {
         layers
             .iter()
-            .map(|layer| Target::Layer(folder.clone(), layer.clone()))
+            .map(|layer| Target::Layer(at.clone(), layer.clone()))
     });
     let targets: Vec<Target> = declared.chain(layered).collect();
     for (at, import) in ignored.imports.iter().enumerate() {
@@ -85,13 +86,15 @@ pub(super) fn drafted<R: Role>(
         drafted
             .ignores
             .push((written.clone(), line, matches(drafting, ignored, at)));
-        let (from, wild) = ends(drafting, &import.importer, Side::Importing);
-        let (to, wilder) = ends(drafting, &import.imported, Side::Imported);
+        let (from, less) = ends(drafting, &import.importer, Side::Importing);
+        let (to, lesser) = ends(drafting, &import.imported, Side::Imported);
         if from.is_empty() || to.is_empty() {
             continue;
         }
-        if (wild || wilder) && labelled.aside() == Kind::Exception {
-            drafted.leave(Cause::Expanded, &written, line);
+        if labelled.aside() == Kind::Exception {
+            for cause in [less, lesser].into_iter().flatten() {
+                drafted.list(cause, (&written, line), None);
+            }
         }
         let why = labelled
             .reason

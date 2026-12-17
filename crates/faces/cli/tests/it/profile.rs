@@ -163,8 +163,8 @@ pub(crate) fn program() -> Tree {
             },
         );
     let engine = crate::questions::planted(at_revisions(engine));
-    tree(Arc::new(crate::impact::planted(crate::check::planted(
-        engine,
+    tree(Arc::new(crate::migrate::planted(crate::impact::planted(
+        crate::check::planted(engine),
     ))))
 }
 
@@ -256,7 +256,8 @@ fn the_leaf_profile_planted_on_the_program_s_tree_passes_every_check_of_the_cens
             "reach",
             "dependents",
             "impact",
-            "check"
+            "check",
+            "rules migrate"
         ]
     );
 }

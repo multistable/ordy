@@ -8,6 +8,7 @@ use super::port::Engine;
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::impact::{Asking, Impacted, Unimpacted};
+use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{Chain, Members, Question, Unanswered, Unasked};
 use crate::resolve::{Side, Unresolved};
@@ -35,6 +36,7 @@ pub struct InMemory {
     chains: BTreeMap<(String, Question), Result<Chain, Unasked>>,
     members: BTreeMap<(String, Of, Question), Result<Members, Unasked>>,
     checks: BTreeMap<(String, Option<String>), Result<Checked, Unchecked>>,
+    migrations: BTreeMap<(String, Option<String>), Result<Migrated, Unmigrated>>,
     judged: BTreeMap<Judging, Result<Judged, Unjudged>>,
     impacted: BTreeMap<(Judging, Option<String>), Result<Impacted, Unimpacted>>,
 }
@@ -63,6 +65,7 @@ impl InMemory {
             chains: BTreeMap::new(),
             members: BTreeMap::new(),
             checks: BTreeMap::new(),
+            migrations: BTreeMap::new(),
             judged: BTreeMap::new(),
             impacted: BTreeMap::new(),
         }
@@ -177,6 +180,19 @@ impl InMemory {
         self
     }
 
+    /// Returns the engine, answering `migrate` of `folder`, with the file that `file` names or with none named, with `answer`; any other folder or file is refused as `profile` refuses its folder.
+    #[must_use]
+    pub fn with_migration(
+        mut self,
+        folder: impl Into<String>,
+        file: Option<&str>,
+        answer: Result<Migrated, Unmigrated>,
+    ) -> Self {
+        self.migrations
+            .insert((folder.into(), file.map(str::to_owned)), answer);
+        self
+    }
+
     /// Returns what was given for `question` of `of` from the folder that `asked` names, and no such folder where nothing was.
     fn members(&self, asked: &Asked, of: Of, question: &Question) -> Result<Members, Unasked> {
         self.members
@@ -234,6 +250,14 @@ impl Engine for InMemory {
             .get(&key)
             .cloned()
             .unwrap_or_else(|| Err(self.unanswered(asked).into()))
+    }
+
+    fn migrate(&self, asked: &Asked, file: Option<&str>) -> Result<Migrated, Unmigrated> {
+        let key = (asked.folder().to_owned(), file.map(str::to_owned));
+        self.migrations
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| Err(Unchecked::Unanswered(self.unanswered(asked)).into()))
     }
 
     fn judge(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged> {

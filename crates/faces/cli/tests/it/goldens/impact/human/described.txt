@@ -447,7 +447,7 @@ result:
         reason: unwritable_output
         code: generic
         exit_class: 1
-        fix: Give `--out` a folder that the program may make and write in, and ask again.
+        fix: Let the program write in the folder, or give `--out` one that it may make and write in, and ask again.
 next_actions:
   -
     command: ordy describe

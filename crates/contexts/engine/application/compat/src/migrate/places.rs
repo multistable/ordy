@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Where each of grimp's modules stands among the repository's own files: its own files and, of a package, its folders; the universe that compat's walk of the root packages gives, written over those paths (3.5 of `docs/spec/compat.md`); each folder's children on the head, as a unit's are read (13.9 of `docs/spec/rules.md`); and the files where a unit's structural rules, which judge the source files, and compat would read apart.
+//! Where each of grimp's modules stands among the repository's own files: its own files and, of a package, its folders; the folders of the root packages, which every rule judges, and the paths below them that compat's walk leaves out (3.5 of `docs/spec/compat.md`); each folder's children on the head, as a unit's are read (13.9 of `docs/spec/rules.md`); and the units that a match makes there.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{FileId, Graph, Kind, Role};
+use graph::{Graph, Kind, Role};
 
 use crate::modules::Scope;
 
@@ -25,16 +25,23 @@ pub(super) struct Places {
     by_name: BTreeMap<String, Place>,
     /// The folder of each module folder, the root packages' among them.
     folders: BTreeSet<String>,
-    /// The universe, as a selector's text.
-    universe: String,
+    /// The folders of the root packages, which every rule's universe holds.
+    tops: Vec<String>,
+    /// The paths that compat's walk leaves out below them, each the highest
+    /// folder that it does not enter, or a file that it names no module.
+    outside: Vec<String>,
     /// The path of each file of the head.
     files: BTreeSet<String>,
     /// The path of each file that compat's walk names.
     walked: BTreeSet<String>,
-    /// The paths of the files that compat's walk names and that are no
-    /// source files, or the reverse, and of each file that reaches one of
-    /// those that reaches back into the files that both read.
-    differing: BTreeSet<String>,
+    /// The path of each test file that compat's walk names.
+    tests: BTreeSet<String>,
+}
+
+/// Returns whether `path` stands below the folder `folder`.
+fn under(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// Returns the folder that holds `path`, the top's being empty.
@@ -105,19 +112,26 @@ impl Places {
             .values()
             .flat_map(|place| place.folders.iter().cloned())
             .collect();
+        let tests = graph
+            .files()
+            .filter(|file| graph.kind(*file) == Some(Kind::Test))
+            .filter_map(|file| graph.path(file))
+            .filter(|path| own.contains(*path))
+            .map(str::to_owned)
+            .collect();
         let mut places = Self {
             by_name,
             folders,
-            universe: String::new(),
+            tops: Vec::new(),
+            outside: Vec::new(),
             files: graph
                 .files()
                 .filter_map(|file| graph.path(file).map(str::to_owned))
                 .collect(),
-            differing: differing(graph, &own),
-            walked: BTreeSet::new(),
+            walked: own,
+            tests,
         };
-        places.universe = places.universe_of(graph, roots, &own);
-        places.walked = own;
+        places.walk(roots);
         places
     }
 
@@ -149,35 +163,25 @@ impl Places {
         Self::of(graph, modules, roots)
     }
 
-    /// Returns the universe: each root package's folder, less each folder
-    /// below one that compat's walk does not enter and each file there that
-    /// it names no module, each taken where it stands highest.
-    fn universe_of<R: Role>(
-        &self,
-        graph: &Graph<'_, R>,
-        roots: &[String],
-        own: &BTreeSet<String>,
-    ) -> String {
-        let tops: BTreeSet<&str> = roots
+    /// Finds the folders of the root packages `roots`, and what compat's
+    /// walk leaves out below them: each folder that it does not enter and
+    /// each file that it names no module, each taken where it stands
+    /// highest.
+    fn walk(&mut self, roots: &[String]) {
+        let tops: BTreeSet<String> = roots
             .iter()
             .filter_map(|root| self.by_name.get(root))
-            .flat_map(|place| place.folders.iter().map(String::as_str))
+            .flat_map(|place| place.folders.iter().cloned())
             .collect();
         let mut left: BTreeSet<String> = BTreeSet::new();
-        for path in graph.files().filter_map(|file| graph.path(file)) {
-            if own.contains(path) {
-                continue;
-            }
-            let Some(top) = tops.iter().find(|top| {
-                path.strip_prefix(**top)
-                    .is_some_and(|rest| rest.starts_with('/'))
-            }) else {
+        for path in self.files.difference(&self.walked) {
+            let Some(top) = tops.iter().find(|top| under(path, top)) else {
                 continue;
             };
-            let mut at = (*top).to_owned();
+            let mut at = top.clone();
             let rest = path.get(top.len() + 1..).unwrap_or_default();
             let parts: Vec<&str> = rest.split('/').collect();
-            let mut outside = path.to_owned();
+            let mut outside = path.clone();
             for part in parts.iter().take(parts.len().saturating_sub(1)) {
                 at = format!("{at}/{part}");
                 if !self.folders.contains(&at) {
@@ -187,31 +191,63 @@ impl Places {
             }
             left.insert(outside);
         }
-        let union = |paths: Vec<String>| match paths.as_slice() {
-            [one] => one.clone(),
-            _ => format!("({})", paths.join(" union ")),
-        };
-        let quoted = |path: &str| format!("\"//{path}\"");
-        let tops = union(tops.iter().map(|top| quoted(top)).collect());
-        let mut outermost: Vec<&String> = Vec::new();
-        for path in &left {
-            if !outermost.iter().any(|kept| {
-                path.strip_prefix(kept.as_str())
-                    .is_some_and(|rest| rest.starts_with('/'))
-            }) {
-                outermost.push(path);
+        for path in left {
+            if !self.outside.iter().any(|kept| under(&path, kept)) {
+                self.outside.push(path);
             }
         }
-        if outermost.is_empty() {
-            return tops;
-        }
-        let left = union(outermost.iter().map(|path| quoted(path)).collect());
-        format!("{tops} except {left}")
+        self.tops = tops.into_iter().collect();
     }
 
-    /// Returns the universe's text.
-    pub(super) fn universe(&self) -> &str {
-        &self.universe
+    /// Returns the universe that every rule names where none of its paths
+    /// needs naming: the folders of the root packages.
+    pub(super) fn universe(&self) -> String {
+        less(&self.tops, &[])
+    }
+
+    /// Returns the universe of a rule that judges the files of `top`, or of
+    /// the root packages where it is none, and leaves out the paths `left`.
+    pub(super) fn universe_of(&self, top: Option<&str>, left: &[String]) -> String {
+        match top {
+            Some(top) => less(&[top.to_owned()], left),
+            None => less(&self.tops, left),
+        }
+    }
+
+    /// Returns the files that compat's walk names, as a selector's text.
+    pub(super) fn walk_text(&self) -> String {
+        less(&self.tops, &self.outside)
+    }
+
+    /// Returns the path that compat's walk leaves out which is `path` or
+    /// holds it, none where the walk names it or no root package holds it.
+    pub(super) fn outside(&self, path: &str) -> Option<&str> {
+        self.outside
+            .iter()
+            .map(String::as_str)
+            .find(|outside| path == *outside || under(path, outside))
+    }
+
+    /// Returns whether a test file that compat's walk names stands in the
+    /// folder `folder`.
+    pub(super) fn tested(&self, folder: &str) -> bool {
+        let prefix = format!("{folder}/");
+        let mut below = self.tests.range(prefix.clone()..);
+        below.next().is_some_and(|path| path.starts_with(&prefix))
+    }
+
+    /// Returns the path of the unit of the module `name`: its folder, or
+    /// its file without `.py`; none where it has neither, or where it is a
+    /// namespace package of several folders.
+    pub(super) fn unit(&self, name: &str) -> Option<String> {
+        match self.folders(name).as_slice() {
+            [folder] => Some(folder.clone()),
+            [] => self
+                .paths(name, Scope::Module)
+                .into_iter()
+                .find_map(|path| path.strip_suffix(".py").map(str::to_owned)),
+            _ => None,
+        }
     }
 
     /// Returns the paths that the module `name` stands for in `scope`, from
@@ -266,36 +302,32 @@ impl Places {
         children
     }
 
-    /// Returns whether a unit at `folder`, whose structural rules judge the
-    /// source files and name no universe, judges what compat judges there
-    /// on the head: no file under it is read apart, nor reaches one that is
-    /// and that reaches back into the files that both read.
-    pub(super) fn exact(&self, folder: &str) -> bool {
-        let prefix = format!("{folder}/");
-        let mut below = self.differing.range(prefix.clone()..);
-        below.next().is_none_or(|path| !path.starts_with(&prefix))
-    }
-
-    /// Returns the units that a match of `top` and `generation` parts, each
-    /// a `*`, makes on the head and that hold a file of compat's walk, each
-    /// by its path: each folder of that depth below `top`, and each module
-    /// there, a `.py` file but a package's `__init__` (13.2 of
+    /// Returns the units that a match of `parts`, each a `*` or a name,
+    /// below the folder `top` makes on the head and that hold a file of
+    /// compat's walk, each by its path: each folder there, and each module,
+    /// a `.py` file but a package's `__init__` (13.2 of
     /// `docs/spec/rules.md`).
-    pub(super) fn generation(&self, top: &str, generation: usize) -> BTreeSet<String> {
+    pub(super) fn matched(&self, top: &str, parts: &[String]) -> BTreeSet<String> {
         let prefix = format!("{top}/");
         let below = self.walked.range(prefix.clone()..);
         let below = below.map_while(|path| path.strip_prefix(&prefix));
         let mut units = BTreeSet::new();
         for rest in below {
-            let parts: Vec<&str> = rest.split('/').collect();
-            let unit = match parts.len().cmp(&generation) {
-                std::cmp::Ordering::Greater => parts.get(..generation).map(|parts| parts.join("/")),
+            let held: Vec<&str> = rest.split('/').collect();
+            let unit = match held.len().cmp(&parts.len()) {
+                std::cmp::Ordering::Greater => held.get(..parts.len()).map(|held| held.join("/")),
                 std::cmp::Ordering::Equal => rest
                     .strip_suffix(".py")
-                    .filter(|_| parts.last() != Some(&"__init__.py"))
+                    .filter(|_| held.last() != Some(&"__init__.py"))
                     .map(str::to_owned),
                 std::cmp::Ordering::Less => None,
             };
+            let unit = unit.filter(|unit| {
+                let names = unit.split('/').zip(parts);
+                names
+                    .into_iter()
+                    .all(|(held, part)| part == "*" || part == held)
+            });
             units.extend(unit.map(|unit| format!("{prefix}{unit}")));
         }
         units
@@ -321,46 +353,18 @@ impl Places {
     }
 }
 
-/// Returns the paths of the files of `graph` that compat's walk, which
-/// names the files at `own`, and the source files read apart: each that
-/// one names and the other does not, and each file that reaches, by any
-/// edge, one of those that reaches back into the files that both name.
-fn differing<R: Role>(graph: &Graph<'_, R>, own: &BTreeSet<String>) -> BTreeSet<String> {
-    let mut both = Vec::new();
-    let mut apart = Vec::new();
-    for file in graph.files() {
-        let walked = graph.path(file).is_some_and(|path| own.contains(path));
-        match (walked, graph.kind(file) == Some(Kind::Source)) {
-            (true, true) => both.push(file),
-            (true, false) | (false, true) => apart.push(file),
-            (false, false) => {}
+/// Returns the files of the folders `tops` less the paths `left`, as a
+/// selector's text.
+fn less(tops: &[String], left: &[String]) -> String {
+    let union = |paths: &[String]| {
+        let quoted: Vec<String> = paths.iter().map(|path| format!("\"//{path}\"")).collect();
+        match quoted.as_slice() {
+            [one] => one.clone(),
+            _ => format!("({})", quoted.join(" union ")),
         }
+    };
+    if left.is_empty() {
+        return union(tops);
     }
-    let back = reaching(graph, both);
-    let leaving: Vec<FileId<R>> = apart
-        .iter()
-        .copied()
-        .filter(|file| back.contains(file))
-        .collect();
-    let reached = reaching(graph, leaving);
-    apart
-        .into_iter()
-        .chain(reached)
-        .filter_map(|file| graph.path(file).map(str::to_owned))
-        .collect()
-}
-
-/// Returns `from` and each file of `graph` that reaches one of them, by
-/// any edge.
-fn reaching<R: Role>(graph: &Graph<'_, R>, from: Vec<FileId<R>>) -> BTreeSet<FileId<R>> {
-    let mut seen: BTreeSet<FileId<R>> = from.iter().copied().collect();
-    let mut left = from;
-    while let Some(file) = left.pop() {
-        for edge in graph.edges_to(file) {
-            if seen.insert(edge.from) {
-                left.push(edge.from);
-            }
-        }
-    }
-    seen
+    format!("{} except {}", union(tops), union(left))
 }

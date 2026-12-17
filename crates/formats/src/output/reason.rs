@@ -74,25 +74,39 @@ pub enum Reason {
     UnknownKey,
     /// A file that the change added or changed is not read whole.
     UnreadChange,
-    /// The files that an option asked for cannot be written where it says.
+    /// The files that a command writes cannot be written where it writes them.
     UnwritableOutput,
     /// The test asked about is one that the policy's suite leaves out, so the command never judges whether a change owes it.
     OutsideSuite,
+    /// A configuration or a local file already declares something where the command writes declarations.
+    AlreadyDeclared,
+    /// A file stands where the command would make one.
+    OutputExists,
 }
+
+/// The fix of `invalid_setting`: a value that the setting takes.
+const A_VALUE_OF_THE_SETTING: &str =
+    "Set the setting to one of the values that `expected` gives, or unset it.";
 
 /// The fix of `shallow_history`: how to fetch the history that a check needs.
 const FETCH_THE_HISTORY: &str = "Fetch the whole history: `git fetch --unshallow`, or in GitHub Actions `actions/checkout` with `fetch-depth: 0`. On a pull request's test merge, check against its first parent instead: `--base HEAD^1` needs only `fetch-depth: 2`. Or check the name.";
 
-/// The fix of `unwritable_output`: a folder that `--out` can write in.
-const WRITABLE_FOLDER: &str =
-    "Give `--out` a folder that the program may make and write in, and ask again.";
+/// The fix of `unwritable_output`: a folder that the program can write in.
+const WRITABLE_FOLDER: &str = "Let the program write in the folder, or give `--out` one that it may make and write in, and ask again.";
 
 /// The fix of `outside_suite`: a test of the suite, or a wider suite.
 const A_TEST_OF_THE_SUITE: &str = "Ask about a test of the suite, as the next actions do, or widen the policy's `suite` so that it holds the test.";
 
+/// The fix of `already_declared`: an empty set of declarations to write into.
+const AN_EMPTY_CONFIGURATION: &str = "Take the declarations away, with the line that `line` names first, or write the rules by hand beside them: the command writes only into a configuration that declares nothing.";
+
+/// The fix of `output_exists`: no file where one is made.
+const NO_FILE_THERE: &str =
+    "Move or delete the file, and ask again: the command never writes over a file.";
+
 impl Reason {
     /// Every member of the registry, in the order of the sum.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::UnknownCommand,
         Self::UnknownOption,
         Self::UnknownName,
@@ -124,6 +138,8 @@ impl Reason {
         Self::UnreadChange,
         Self::UnwritableOutput,
         Self::OutsideSuite,
+        Self::AlreadyDeclared,
+        Self::OutputExists,
     ];
 
     /// Returns the reason's name, which is how the line spells it.
@@ -161,6 +177,8 @@ impl Reason {
             Self::UnreadChange => "unread_change",
             Self::UnwritableOutput => "unwritable_output",
             Self::OutsideSuite => "outside_suite",
+            Self::AlreadyDeclared => "already_declared",
+            Self::OutputExists => "output_exists",
         }
     }
 
@@ -205,6 +223,7 @@ impl Reason {
             | Self::UnbuiltGraph
             | Self::MissingObjects
             | Self::UnwritableOutput => Code::Generic,
+            Self::AlreadyDeclared | Self::OutputExists => Code::Refused,
         }
     }
 
@@ -256,11 +275,15 @@ impl Reason {
                 "A file that the change added or changed was not read whole, so the graph may lack its imports."
             }
             Self::UnwritableOutput => {
-                "The files that `--out` asks for cannot be written in its folder: an earlier list of tests there is taken away, or emptied where it cannot be, and stays only where the system lets it be neither."
+                "A file that the command writes cannot be written there: of `--out`, an earlier list of tests is taken away, or emptied where it cannot be, and stays only where the system lets it be neither; of `rules migrate`, no file is left written in part."
             }
             Self::OutsideSuite => {
                 "The test asked about is one that the policy's `suite` leaves out, so the command never judges whether a change owes it."
             }
+            Self::AlreadyDeclared => {
+                "A configuration or a local file already declares something, and the command writes only where nothing is declared."
+            }
+            Self::OutputExists => "A file stands where the command would make one.",
             Self::NoDefaultBase => {
                 "No base was named, and the history records no default branch for its remote."
             }
@@ -291,9 +314,7 @@ impl Reason {
             Self::UnknownName => {
                 "Ask about a path of the tree: the next actions describe the nearest leaf and list every leaf."
             }
-            Self::InvalidSetting => {
-                "Set the setting to one of the values that `expected` gives, or unset it."
-            }
+            Self::InvalidSetting => A_VALUE_OF_THE_SETTING,
             Self::InvalidWord => {
                 "Give each word of the command line as text, in UTF-8: the word at `place` is not."
             }
@@ -360,6 +381,8 @@ impl Reason {
             }
             Self::UnwritableOutput => WRITABLE_FOLDER,
             Self::OutsideSuite => A_TEST_OF_THE_SUITE,
+            Self::AlreadyDeclared => AN_EMPTY_CONFIGURATION,
+            Self::OutputExists => NO_FILE_THERE,
         }
     }
 
@@ -432,7 +455,9 @@ impl Reason {
             | Self::UnknownKey
             | Self::UnreadChange
             | Self::UnwritableOutput
-            | Self::OutsideSuite => self.asked_details(),
+            | Self::OutsideSuite
+            | Self::AlreadyDeclared
+            | Self::OutputExists => self.asked_details(),
         }
     }
 }

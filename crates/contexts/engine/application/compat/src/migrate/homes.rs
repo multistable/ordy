@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::drafts::{Drafted, Form, Pattern, Target, Unit};
+use super::drafts::{Drafted, Form, Match, Target, Unit};
 use super::places::{Places, folder};
 use super::read::Aside as Kind;
 
@@ -48,11 +48,14 @@ fn deepest(paths: &[String], places: &Places) -> Option<String> {
 }
 
 /// Returns `home`, or the folder of the unit whose layer it is, where a
-/// unit of `units` has a layer there: a local file there would declare of
-/// the layer's unit too.
-fn above_layers(home: String, units: &BTreeMap<String, Unit>) -> String {
-    let layered = units.iter().filter(|(_, unit)| !unit.layers.is_empty());
-    for (path, unit) in layered {
+/// unit of `units` or of `matches` has a layer there: a local file there
+/// would declare of the layer's unit too.
+fn above_layers(home: String, units: &BTreeMap<String, Unit>, matches: &[Match]) -> String {
+    let folders = matches.iter().flat_map(|held| {
+        let members = held.members.iter();
+        members.map(move |path| (path, &held.unit))
+    });
+    for (path, unit) in units.iter().chain(folders) {
         let Some(inside) = home
             .strip_prefix(path.as_str())
             .and_then(|rest| rest.strip_prefix('/'))
@@ -68,7 +71,7 @@ fn above_layers(home: String, units: &BTreeMap<String, Unit>) -> String {
 }
 
 /// Returns `home`, or the deepest module folder above it, where two tables
-/// make it a unit, as `made` counts those of `patterns`: a local file there
+/// make it a unit, as `made` counts those of the matches: a local file there
 /// would declare of each (15.1 of `docs/spec/rules.md`), and its rules be
 /// judged twice; none where no folder above it is a module's.
 fn once(
@@ -100,15 +103,15 @@ fn once(
 
 /// Places each forbid of `contracts` in the local file of the folder that
 /// it speaks for, where one does and its exceptions allow it, and declares
-/// an open unit at each such folder among `units` that no match of
-/// `patterns` makes a unit.
+/// an open unit at each such folder among `units` that none of `matches`
+/// makes a unit.
 pub(super) fn placed(
     contracts: &mut [Drafted],
-    (units, patterns): (&mut BTreeMap<String, Unit>, &[Pattern]),
+    (units, matches): (&mut BTreeMap<String, Unit>, &[Match]),
     places: &Places,
 ) {
     let mut made: BTreeMap<&str, usize> = BTreeMap::new();
-    for path in patterns.iter().flat_map(|pattern| &pattern.members) {
+    for path in matches.iter().flat_map(|held| &held.members) {
         *made.entry(path.as_str()).or_default() += 1;
     }
     for drafted in contracts.iter_mut() {
@@ -116,12 +119,13 @@ pub(super) fn placed(
             let Some(rule) = drafted.rules.get(at) else {
                 continue;
             };
-            if matches!(rule.form, Form::Acyclic { .. }) {
-                continue;
+            match rule.form {
+                Form::Forbid { .. } => {}
+                Form::Acyclic { .. } | Form::Siblings(_) => continue,
             }
             let home = deepest(&rule.subject, places)
                 .or_else(|| deepest(&rule.second, places))
-                .map(|home| above_layers(home, units))
+                .map(|home| above_layers(home, units, matches))
                 .and_then(|home| once(home, (units, &made), places));
             let Some(home) = home else {
                 continue;
@@ -199,21 +203,71 @@ pub(super) fn names(units: &BTreeMap<String, Unit>) -> BTreeMap<String, String> 
     names
 }
 
-/// Returns the name of each unit by its path: those of `units` as `names`
-/// gives them, and each other unit that a match of `patterns` makes, by its
-/// match's prefix and its parts below the match's folder, which hold a `/`
-/// that no name of `names` holds.
-pub(super) fn named(
-    units: &BTreeMap<String, Unit>,
-    patterns: &[Pattern],
-) -> BTreeMap<String, String> {
-    let mut named = names(units);
-    for pattern in patterns {
-        for path in &pattern.members {
-            if let Some(name) = pattern.name(path) {
-                named.entry(path.clone()).or_insert(name);
+/// The names that a migration's units take.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Names {
+    /// The name of each unit by its path: of a table of its own, as
+    /// [`names`] gives it, and else of the first match that makes it.
+    pub(super) units: BTreeMap<String, String>,
+    /// What the names of each match's units open with.
+    pub(super) prefixes: Vec<String>,
+}
+
+impl Names {
+    /// Returns the name of the unit at `path`, that the match at `at` of
+    /// `matches` makes where one does.
+    pub(super) fn of(&self, (at, path): (Option<usize>, &str), matches: &[Match]) -> String {
+        let name = match at {
+            Some(at) => matches
+                .get(at)
+                .zip(self.prefixes.get(at))
+                .and_then(|(held, prefix)| held.name(prefix, path)),
+            None => self.units.get(path).cloned(),
+        };
+        name.unwrap_or_default()
+    }
+}
+
+/// Returns the names of `units` and of the units of `matches`, whose names
+/// open with the shortest run of the parts of their match that are names
+/// that no other match takes, and then `/`, which no name of a unit of a
+/// table of its own holds: so the units below `shop` are `shop/a` and
+/// `shop/b` beside the unit `shop`, save where that unit has layers, each of
+/// which is a unit so named itself (13.3 of `docs/spec/rules.md`).
+pub(super) fn named(units: &BTreeMap<String, Unit>, matches: &[Match]) -> Names {
+    let own = names(units);
+    let layered = units.iter().filter(|(_, unit)| !unit.layers.is_empty());
+    let layered: BTreeSet<&String> = layered.filter_map(|(path, _)| own.get(path)).collect();
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut prefixes = Vec::new();
+    for held in matches {
+        let free = |run: &String| !taken.contains(run) && !layered.contains(run);
+        let named = held.parts.iter().filter(|part| *part != "*");
+        let parts: Vec<&str> = held
+            .top
+            .split('/')
+            .chain(named.map(String::as_str))
+            .collect();
+        let runs = runs(&parts.join("/"));
+        let shortest = runs.iter().find(|run| free(run)).cloned();
+        let prefix = shortest.unwrap_or_else(|| {
+            let whole = runs.last().cloned().unwrap_or_default();
+            let mut counted = (2_usize..).map(|count| format!("{whole}-{count}"));
+            counted.find(free).unwrap_or(whole)
+        });
+        taken.insert(prefix.clone());
+        prefixes.push(prefix);
+    }
+    let mut given = Names {
+        units: own,
+        prefixes,
+    };
+    for (held, prefix) in matches.iter().zip(&given.prefixes) {
+        for path in &held.members {
+            if let Some(name) = held.name(prefix, path) {
+                given.units.entry(path.clone()).or_insert(name);
             }
         }
     }
-    named
+    given
 }

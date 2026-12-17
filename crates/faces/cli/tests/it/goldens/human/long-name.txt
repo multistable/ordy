@@ -18,8 +18,8 @@ next_actions:
     command: ordy describe impact
     description: Describe `impact`, the leaf nearest to what was asked.
   -
-    command: ordy describe describe
-    description: Describe `describe`, the leaf nearest to what was asked.
+    command: ordy describe rules migrate
+    description: Describe `rules migrate`, the leaf nearest to what was asked.
   -
     command: ordy describe
     description: List every leaf of the tree, and the options that every command takes.
