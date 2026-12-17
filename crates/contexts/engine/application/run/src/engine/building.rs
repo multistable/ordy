@@ -383,7 +383,7 @@ where
             build::alike(*last, here, &read, (cache, parser.extractor()))
         });
         // What the write did, written, unchanged or not written and why, is the run's record's, which no command writes yet: the answer is the same whatever it did. It is written before linking, so that the cache's bytes are let go before linking's peak.
-        let _ = cache.map(Cache::write);
+        let _ = cache.map(|cache| reads.written(cache));
         let (snapshot, said, linked) = if let Some(alike) = alike {
             again(folder, &read, given, alike)?
         } else {

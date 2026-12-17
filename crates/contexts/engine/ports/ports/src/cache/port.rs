@@ -20,7 +20,8 @@ pub trait Caches {
     /// Returns the cache of the tree at `place` for the facts that
     /// `extractor` reads: what the last run of that place kept, or, where
     /// no run of it kept anything, the facts that the last run of another
-    /// tree of its repository kept, with no stamp; and nothing where nothing
+    /// tree of its repository kept, with no stamp, of the runs that wrote
+    /// by [`Cache::write`] and not [`Cache::write_part`]; and nothing where nothing
     /// that was kept can be read. The cache of one repository is never read
     /// for another's, nor what one extractor read for another. Returns none
     /// where these caches keep nothing: where they have no folder, or one
@@ -172,6 +173,16 @@ pub trait Cache: Sync {
     /// written; a stamp kept again that was not trusted is written anew,
     /// with this run's start, so that the next run trusts it.
     fn write(self) -> Stored
+    where
+        Self: Sized;
+
+    /// Writes what this run kept as [`Cache::write`] does, for a run that
+    /// read a part of its tree's files: what it kept is never the facts
+    /// that a tree that no run wrote starts from, which stay those of the
+    /// last run of the repository that wrote by [`Cache::write`], so that
+    /// the facts of the files that the part leaves out are not dropped for
+    /// such a tree.
+    fn write_part(self) -> Stored
     where
         Self: Sized;
 }

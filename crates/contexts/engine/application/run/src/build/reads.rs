@@ -2,6 +2,7 @@
 //! Which files of a codebase a build reads the bytes and the facts of: every file, or those that a check in the compatible reading can be answered by (2.11 of `docs/spec/compat.md`).
 
 use compat::Packages;
+use ports::{Cache, Stored};
 
 /// The name of a package's own file, whose facts linking reads for the module name of every file beneath it (2.37 of `docs/spec/graph.md`).
 const INIT: &str = "__init__.py";
@@ -24,6 +25,14 @@ impl Reads<'_> {
                 let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
                 name == INIT || packages.may_hold(path)
             }
+        }
+    }
+
+    /// Writes what a build that reads these files kept in `cache`: as a part where it reads a part, so that a tree that no run wrote never starts from it.
+    pub(crate) fn written(self, cache: impl Cache) -> Stored {
+        match self {
+            Self::Every => cache.write(),
+            Self::Packages(_) => cache.write_part(),
         }
     }
 }

@@ -188,6 +188,10 @@ impl Cache for Lying {
     fn write(self) -> Stored {
         Stored::NotWritten("it is never written".to_owned())
     }
+
+    fn write_part(self) -> Stored {
+        Stored::NotWritten("it is never written".to_owned())
+    }
 }
 
 /// A codebase read with a cache that gives what is not the parser's is the one read with none.

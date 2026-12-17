@@ -10,7 +10,7 @@ use std::time::SystemTime;
 use facts::{ContentId, Extractor};
 use impact::Recording;
 
-use super::graph::GraphKey;
+use super::graph::{Extent, GraphKey};
 use super::kept::{Kept, Stored};
 use super::port::{Cache, Caches, REVISIONS_KEPT};
 use crate::tree::{Place, Stamp, TreePath, nanoseconds};
@@ -370,6 +370,19 @@ impl Cache for MemoryCache {
     }
 
     fn write(self) -> Stored {
+        self.written(Extent::Whole)
+    }
+
+    fn write_part(self) -> Stored {
+        self.written(Extent::Part)
+    }
+}
+
+impl MemoryCache {
+    /// Writes what this run kept, as [`Cache::write`] says, from a run that
+    /// read the files of `extent`: its tree is made the one that a tree of
+    /// its repository that no run wrote starts from where it read them all.
+    fn written(self, extent: Extent) -> Stored {
         let Ok(kept) = self.kept.into_inner() else {
             return Stored::NotWritten("a thread stopped while it kept facts".to_owned());
         };
@@ -391,7 +404,9 @@ impl Cache for MemoryCache {
                 store
                     .places
                     .insert((place, self.extractor), (kept, self.begun));
-                store.last.insert((repository, self.extractor), tree);
+                if extent == Extent::Whole {
+                    store.last.insert((repository, self.extractor), tree);
+                }
             }
             Slot::Revisions(repository) => {
                 store
@@ -401,9 +416,7 @@ impl Cache for MemoryCache {
         }
         Stored::Written
     }
-}
 
-impl MemoryCache {
     /// Returns whether a stamp kept by the run that wrote what was read is
     /// trusted by this one.
     const fn trusted(&self, stamp: &Stamp) -> bool {

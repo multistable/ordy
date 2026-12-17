@@ -4,14 +4,14 @@
 use std::path::Path;
 
 use compat::{FILES, Given, Options, Packages};
-use graph::{Graph, Head};
+use graph::{Graph, Head, Snapshot};
 use ports::{Caches, Parser, Projects, Tree, TreeError, TreePath, WorkingTrees};
 
 use super::asked::Asked;
 use super::building::{Building, through};
-use crate::build::{self, Reads};
+use crate::build::{self, Linked, Reads, Said};
 use crate::compatible::{Checked, Unchecked};
-use crate::question::unanswered;
+use crate::question::{Unanswered, unanswered};
 
 impl<W, P, J, C, R> Building<W, P, J, C, R>
 where
@@ -41,19 +41,7 @@ where
             .map_err(|refused| unanswered(folder, refused))?;
         let (file, options) = contracts(&tree, &self.outside().projects, folder, file)?;
         let packages = Packages::of(&options);
-        let entries = self.entries_of(folder, &tree)?;
-        let through = through(folder, &entries)?;
-        let listed = (entries.as_slice(), &through);
-        let given = asked.roots();
-        let whole = self
-            .keeps_whole(&tree, given)
-            .then(|| self.built_reading(folder, &tree, listed, (given, Reads::Every), None))
-            .and_then(Result::ok);
-        let reads = (given, Reads::Packages(&packages));
-        let (snapshot, _, linked) = match whole {
-            Some(built) => built,
-            None => self.built_reading(folder, &tree, listed, reads, None)?,
-        };
+        let (snapshot, _, linked) = self.built_checked(folder, &tree, asked.roots(), &packages)?;
         // The roots, in their order, stand for Python's path, on which grimp finds the root packages.
         let folders: Vec<String> = linked
             .found
@@ -69,6 +57,37 @@ where
             }
         })?;
         Ok(Checked { file, report })
+    }
+
+    /// Returns the graph of `tree`, the tree at `folder`, that a check of the root packages whose folders `packages` holds judges, under the roots `given`: that of a whole reading, taken or linked anew, where the tree's place keeps one under those roots; else, or where that build is refused, that of the files that the folders may hold and of every `__init__.py`. What the tree listed is let go before the graph is judged.
+    ///
+    /// # Errors
+    ///
+    /// The tree's refusal of its listing, and those of the build of the folders' files.
+    fn built_checked(
+        &self,
+        folder: &str,
+        tree: &W::Tree,
+        given: &[String],
+        packages: &Packages,
+    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
+        let entries = self.entries_of(folder, tree)?;
+        let through = through(folder, &entries)?;
+        let listed = (entries.as_slice(), &through);
+        let whole = self
+            .keeps_whole(tree, given)
+            .then(|| self.built_reading(folder, tree, listed, (given, Reads::Every), None))
+            .and_then(Result::ok);
+        match whole {
+            Some(built) => Ok(built),
+            None => self.built_reading(
+                folder,
+                tree,
+                listed,
+                (given, Reads::Packages(packages)),
+                None,
+            ),
+        }
     }
 
     /// Returns whether the place of `tree`, a tree that no history holds,

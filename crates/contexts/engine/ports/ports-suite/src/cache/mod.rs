@@ -25,6 +25,7 @@ mod tests;
 
 pub use checks::{
     assert_keeps_each_place_apart, assert_keeps_for_the_next_run, assert_keeps_from_threads,
+    assert_starts_no_tree_from_a_part,
 };
 pub use disk::{assert_reads_damage_as_nothing, assert_refuses_nothing_when_not_written};
 pub use folders::{

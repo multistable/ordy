@@ -10,7 +10,8 @@ use ports_suite::cache::{
     EXTRACTOR, assert_keeps_a_graph_for_the_next_run, assert_keeps_a_recording_for_the_next_run,
     assert_keeps_again_by_stamp_what_it_trusts, assert_keeps_each_place_apart,
     assert_keeps_folders_for_the_next_run, assert_keeps_for_the_next_run,
-    assert_keeps_from_threads, assert_trusts_a_stamp_only_once_settled,
+    assert_keeps_from_threads, assert_starts_no_tree_from_a_part,
+    assert_trusts_a_stamp_only_once_settled,
 };
 
 /// The caches in memory keep what one run kept for the next run of the place, and nothing else.
@@ -40,6 +41,19 @@ fn the_caches_in_memory_keep_what_one_run_kept_for_the_next() {
 #[test]
 fn the_caches_in_memory_keep_each_place_apart() {
     assert_keeps_each_place_apart(&MemoryCaches::new());
+}
+
+/// The caches in memory never start a tree that no run wrote from a part.
+///
+/// Scenario: caches in memory that hold nothing are held to the suite's starting no tree from a part: a first tree of a repository written, a second that keeps a file of its own written as a part, and a third, that no run wrote, opened.
+///
+/// Expected behavior:
+/// - the first tree is written, and the second as a part;
+/// - the third reads the first tree's facts by their content ids, and nothing that the second kept;
+/// - the second still reads what it kept.
+#[test]
+fn the_caches_in_memory_never_start_a_tree_from_a_part() {
+    assert_starts_no_tree_from_a_part(&MemoryCaches::new());
 }
 
 /// The caches in memory keep what several threads keep at once.

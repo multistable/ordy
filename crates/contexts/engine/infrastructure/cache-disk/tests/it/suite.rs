@@ -10,7 +10,8 @@ use ports::{Caches, Place};
 use ports_suite::cache::{
     EXTRACTOR, assert_keeps_again_by_stamp_what_it_trusts, assert_keeps_each_place_apart,
     assert_keeps_for_the_next_run, assert_keeps_from_threads, assert_reads_damage_as_nothing,
-    assert_refuses_nothing_when_not_written, assert_trusts_a_stamp_only_once_settled,
+    assert_refuses_nothing_when_not_written, assert_starts_no_tree_from_a_part,
+    assert_trusts_a_stamp_only_once_settled,
 };
 
 use crate::{at, files, fresh};
@@ -67,6 +68,19 @@ fn the_caches_on_disk_keep_what_one_run_kept_for_the_next() {
 #[test]
 fn the_caches_on_disk_keep_each_place_apart() {
     assert_keeps_each_place_apart(&caches("apart").1);
+}
+
+/// The caches on disk never start a tree that no run wrote from a part.
+///
+/// Scenario: caches in a fresh folder are held to the suite's starting no tree from a part: a first tree of a repository written, a second that keeps a file of its own written as a part, and a third, that no run wrote, opened.
+///
+/// Expected behavior:
+/// - the first tree is written, and the second as a part;
+/// - the third reads the first tree's facts by their content ids, and nothing that the second kept;
+/// - the second still reads what it kept.
+#[test]
+fn the_caches_on_disk_never_start_a_tree_from_a_part() {
+    assert_starts_no_tree_from_a_part(&caches("parted").1);
 }
 
 /// The caches on disk keep what several threads keep at once.

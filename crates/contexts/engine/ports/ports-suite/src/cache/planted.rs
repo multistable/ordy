@@ -12,7 +12,9 @@ use std::time::SystemTime;
 
 use facts::{ContentId, Extractor};
 use impact::{Ran, Recorded, Recording};
-use ports::{Cache, Caches, GraphKey, Kept, Place, SETTLED, Stamp, Stored, TreePath, nanoseconds};
+use ports::{
+    Cache, Caches, Extent, GraphKey, Kept, Place, SETTLED, Stamp, Stored, TreePath, nanoseconds,
+};
 
 pub(super) use super::lie::Lie;
 
@@ -405,6 +407,22 @@ impl Cache for PlantedCache {
     }
 
     fn write(self) -> Stored {
+        self.written(Extent::Whole)
+    }
+
+    fn write_part(self) -> Stored {
+        if self.caches.lie == Lie::StartsTreesFromAPart {
+            return self.written(Extent::Whole);
+        }
+        self.written(Extent::Part)
+    }
+}
+
+impl PlantedCache {
+    /// Writes what this run kept, as the lie says, from a run that read the
+    /// files of `extent`: its place is made the newest of its repository
+    /// where it read them all.
+    fn written(self, extent: Extent) -> Stored {
         let lie = self.caches.lie;
         let Ok(mut kept) = self.kept.into_inner() else {
             return Stored::NotWritten("a thread stopped".to_owned());
@@ -445,8 +463,10 @@ impl Cache for PlantedCache {
         let Ok(mut store) = self.caches.store.lock() else {
             return Stored::NotWritten("a run stopped".to_owned());
         };
-        store.written.retain(|written| *written != self.key);
-        store.written.push(self.key.clone());
+        if extent == Extent::Whole {
+            store.written.retain(|written| *written != self.key);
+            store.written.push(self.key.clone());
+        }
         store.places.insert(self.key, (kept, self.caches.begun));
         Stored::Written
     }
