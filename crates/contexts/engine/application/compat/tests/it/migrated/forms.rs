@@ -210,6 +210,38 @@ fn a_last_globstar_names_a_module_directly_below_its_folder() {
     assert_eq!(grown, (vec![Some(true)], vec![Some(true)]));
 }
 
+/// The file of a package added later is no module below the package, read as modules, though a glob's `*` names it there.
+///
+/// Scenario: on the store, a contract that the modules `shop.*.*`, as modules, never reach the library; then a package is added in the shop, whose own `__init__.py` imports it, with a module that does not, and then one that does.
+///
+/// Expected behavior:
+/// - the migration lists the pattern `one_kind` alone, since it names no package today;
+/// - the package's own import is kept in both readings, and its module's breaks the contract in both.
+#[test]
+fn the_file_of_a_package_added_later_is_no_module_below_it() {
+    let before = tree(&STORE, &[]);
+    let files = store(&[
+        ("shop/c/__init__.py", Some("shop.c")),
+        ("shop/c/x.py", Some("shop.c.x")),
+    ]);
+    let file = contract(
+        "type = forbidden\nsource_modules =\n    shop.*.*\nforbidden_modules =\n    lib.y\nas_packages = False\n",
+    );
+    let (_, _, migration) = super::judged(&before, &["."], &file);
+    let causes: Vec<Cause> = migration.left.iter().map(|left| left.cause).collect();
+    assert_eq!(causes, [Cause::OneKind]);
+
+    for (importer, broken) in [("shop/c/__init__.py", false), ("shop/c/x.py", true)] {
+        let after = tree(&files, &[(importer, "lib/y.py", Loads::AtImport)]);
+        let grown = grown(&before, &after, &["."], &file);
+        assert_eq!(
+            grown,
+            (vec![Some(broken)], vec![Some(broken)]),
+            "{importer}"
+        );
+    }
+}
+
 /// What a listed pattern of allowed importers, or of ignored imports, does not name later is not let through: the native rule is the stricter one, where the entry says it.
 ///
 /// Scenario: on the store, a contract that the library is imported by the web modules alone, and one that the shop never reaches the library, with the imports by its web modules ignored, the first package's being one; then the second package's `web` is added, a package, and imports the library.
