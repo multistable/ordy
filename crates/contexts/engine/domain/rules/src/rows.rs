@@ -6,9 +6,9 @@ use crate::judge::WORD;
 /// A square of bits over the names of a rule's members: for each name, a
 /// set of names.
 #[derive(Clone, Debug)]
-pub(super) struct Rows {
+pub(crate) struct Rows {
     /// How many names there are.
-    pub(super) names: usize,
+    pub(crate) names: usize,
     /// How many words a row takes.
     words: usize,
     /// The rows, `words` words each, by the place of their name.
@@ -17,7 +17,7 @@ pub(super) struct Rows {
 
 impl Rows {
     /// Returns the rows of `names` names, each empty.
-    pub(super) fn new(names: usize) -> Self {
+    pub(crate) fn new(names: usize) -> Self {
         let words = names.div_ceil(WORD);
         Self {
             names,
@@ -27,7 +27,7 @@ impl Rows {
     }
 
     /// Returns the row of the name at `at`.
-    pub(super) fn row(&self, at: usize) -> &[u64] {
+    pub(crate) fn row(&self, at: usize) -> &[u64] {
         let start = at.saturating_mul(self.words);
         self.bits
             .get(start..start.saturating_add(self.words))
@@ -35,7 +35,7 @@ impl Rows {
     }
 
     /// Puts the name at `other` in the row of the name at `at`.
-    pub(super) fn set(&mut self, at: usize, other: usize) {
+    pub(crate) fn set(&mut self, at: usize, other: usize) {
         let word = at.saturating_mul(self.words).saturating_add(other / WORD);
         if let Some(word) = self.bits.get_mut(word) {
             *word |= 1 << (other % WORD);
@@ -44,25 +44,25 @@ impl Rows {
 
     /// Returns whether the row of the name at `at` holds the name at
     /// `other`.
-    pub(super) fn holds(&self, at: usize, other: usize) -> bool {
+    pub(crate) fn holds(&self, at: usize, other: usize) -> bool {
         let word = self.row(at).get(other / WORD);
         word.is_some_and(|word| word & (1 << (other % WORD)) != 0)
     }
 
     /// Returns the places of the names that the row of the name at `at`
     /// holds, in their order.
-    pub(super) fn ones(&self, at: usize) -> impl Iterator<Item = usize> + '_ {
+    pub(crate) fn ones(&self, at: usize) -> impl Iterator<Item = usize> + '_ {
         ones(self.row(at))
     }
 
     /// Returns whether no row holds a name.
-    pub(super) fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.bits.iter().all(|word| *word == 0)
     }
 
     /// Returns how many pairs of names the rows hold, each pair held by
     /// both of its rows.
-    pub(super) fn pairs(&self) -> usize {
+    pub(crate) fn pairs(&self) -> usize {
         let ones: usize = self
             .bits
             .iter()
@@ -73,7 +73,7 @@ impl Rows {
 
     /// Returns the rows that `join` makes of these and `other`, word by
     /// word.
-    pub(super) fn with(&self, other: &Self, join: impl Fn(u64, u64) -> u64) -> Self {
+    pub(crate) fn with(&self, other: &Self, join: impl Fn(u64, u64) -> u64) -> Self {
         let bits = self.bits.iter().zip(&other.bits);
         Self {
             names: self.names,
@@ -85,7 +85,7 @@ impl Rows {
     /// Returns the rows of each name that these hold and that hold it,
     /// itself left out: of the names that each name reaches, those that
     /// reach it too.
-    pub(super) fn mutual(&self) -> Self {
+    pub(crate) fn mutual(&self) -> Self {
         let mut back = Self::new(self.names);
         for at in 0..self.names {
             for other in self.ones(at) {

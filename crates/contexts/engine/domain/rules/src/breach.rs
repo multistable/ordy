@@ -112,31 +112,80 @@ pub enum Proof<R: Role> {
     /// import by which such a file writes the missing name, the one whose
     /// hop word comes first.
     Hop(Hop<R>),
-    /// An acyclic rule's: the chain from the first member's files to the
-    /// second's, and the chain back.
+    /// An acyclic rule's: the route from the first member to the second,
+    /// and the route back.
     Cycle {
-        /// The chain from the first member to the second.
-        there: Witness<R>,
-        /// The chain from the second member back to the first.
-        back: Witness<R>,
+        /// The route from the first member to the second.
+        there: Route<R>,
+        /// The route from the second member back to the first.
+        back: Route<R>,
     },
 }
 
 impl<R: Role> Proof<R> {
-    /// Returns its routes, one, or an acyclic rule's two, the one there and
-    /// then the one back.
-    pub(crate) fn routes(&self) -> impl Iterator<Item = &[Hop<R>]> {
-        let (first, second) = match self {
+    /// Returns its chains: a forbid's one, its hop, or each chain of an
+    /// acyclic rule's route there and then of its route back.
+    pub(crate) fn chains(&self) -> impl Iterator<Item = &[Hop<R>]> {
+        let (first, cycle) = match self {
             Self::Chain(witness) => (witness.hops.as_slice(), None),
             Self::Hop(hop) => (std::slice::from_ref(hop), None),
-            Self::Cycle { there, back } => (there.hops.as_slice(), Some(back.hops.as_slice())),
+            Self::Cycle { there, back } => (&[][..], Some(there.chains().chain(back.chains()))),
         };
-        std::iter::once(first).chain(second)
+        let first = cycle.is_none().then_some(first);
+        first.into_iter().chain(cycle.into_iter().flatten())
     }
 
-    /// Returns its hops, in the routes' order.
+    /// Returns its routes that pass no member, each by its hops: a
+    /// forbid's, or an acyclic rule's route there and route back, each
+    /// where it is its chain alone.
+    pub(crate) fn routes(&self) -> impl Iterator<Item = &[Hop<R>]> {
+        let (first, second) = match self {
+            Self::Chain(witness) => (Some(witness.hops.as_slice()), None),
+            Self::Hop(hop) => (Some(std::slice::from_ref(hop)), None),
+            Self::Cycle { there, back } => (there.alone(), back.alone()),
+        };
+        first.into_iter().chain(second)
+    }
+
+    /// Returns its hops, in the chains' order.
     pub(crate) fn hops(&self) -> impl Iterator<Item = &Hop<R>> {
-        self.routes().flatten()
+        self.chains().flatten()
+    }
+}
+
+/// A route of an acyclic rule's breach from one member to another (3.1):
+/// the chain to the other member, or to the first member that the route
+/// passes, and each member that it passes, with the chain from it on, the
+/// last of which ends at the other member. A route that comes to a file of
+/// a member it passes goes on from any of its files (1.6).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Route<R: Role> {
+    /// The chain from the first member's files.
+    pub chain: Witness<R>,
+    /// Each member passed, in the route's order, with the chain from its
+    /// files to the next member's.
+    pub passed: Vec<(Member, Witness<R>)>,
+}
+
+impl<R: Role> Route<R> {
+    /// Returns the route that passes no member: `chain` alone.
+    #[must_use]
+    pub const fn direct(chain: Witness<R>) -> Self {
+        Self {
+            chain,
+            passed: Vec::new(),
+        }
+    }
+
+    /// Returns its chains' hops, chain by chain, in its order.
+    pub fn chains(&self) -> impl Iterator<Item = &[Hop<R>]> {
+        let passed = self.passed.iter().map(|(_, chain)| chain.hops.as_slice());
+        std::iter::once(self.chain.hops.as_slice()).chain(passed)
+    }
+
+    /// Returns its hops where it passes no member: its chain's.
+    fn alone(&self) -> Option<&[Hop<R>]> {
+        self.passed.is_empty().then_some(self.chain.hops.as_slice())
     }
 }
 

@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 
 use graph::{Base, Certainty};
 
-use super::rows::Rows;
 use super::sides::{Pairs, Side};
 use super::whole::Split;
 use crate::breach::{Identity, Member};
+use crate::rows::Rows;
 
 /// What one graph of the base pays: the pairs that the head pays, the
 /// certain ones and the possible ones, and the member of each key there,

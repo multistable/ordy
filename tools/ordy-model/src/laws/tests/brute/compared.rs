@@ -115,11 +115,11 @@ fn cause(rule: &Rule, base: &Graph, names: &Names, breach: &Breach) -> Vec<Step>
             Node::Missing(_) => hops(route, Node::Missing),
             Node::File(_) => hops(route, Node::File),
         },
-        (Proof::Cycle { there, back }, _) => {
-            let mut both = hops(there, Node::File);
-            both.extend(hops(back, Node::File));
-            both
-        }
+        (Proof::Cycle { there, back }, _) => there
+            .chains()
+            .chain(back.chains())
+            .flat_map(|chain| hops(chain, Node::File))
+            .collect(),
         _ => Vec::new(),
     };
     steps

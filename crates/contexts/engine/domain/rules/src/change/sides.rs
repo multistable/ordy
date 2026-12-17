@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! One reading of one graph for an acyclic rule held by the sets of its members: its members, placed by their keys, the members that each reaches and is reached by, from one closure of its view, or of its view split at the set that it avoids, and the chains between two of them.
+//! One reading of one graph for an acyclic rule held by the sets of its members: its members, placed by their keys, the members that each reaches and is reached by, each member taken whole, from the components of its view or of its view split at the set that it avoids, and the routes between two of them, as `judge`'s `Acyclic` reads them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use graph::{Cut, Edge, FileId, Node, Role, Set, Unbound, View, Witness};
+use graph::{Cut, Edge, FileId, Role, Set, Unbound, View};
 
-use super::rows::Rows;
-use crate::judge::{Asked, Held, Reading, chains_to, own};
+use crate::breach::Route;
+use crate::judge::{Acyclic, Asked, Held, Reading};
+use crate::rows::Rows;
 use crate::rule::{Form, Rule};
 
 /// One reading of one graph: the rule's members on it, the place among
@@ -97,12 +98,18 @@ impl<'a, R: Role> Side<'a, R> {
         self.members.get(at)
     }
 
+    /// Returns the members by the places of their keys, as [`Acyclic`]
+    /// takes them, avoiding `avoided`.
+    fn acyclic<'h>(&'h self, avoided: &'h Set<R>) -> Acyclic<'h, 'a, R> {
+        let members = (0..self.at.len()).map(|name| self.held(name)).collect();
+        Acyclic::new(&self.view, members, avoided)
+    }
+
     /// Returns, for each key, the keys of the members of `rule` that its
-    /// member reaches and that reach it on the side, from one closure of the
-    /// view with a column for each key; where the rule avoids a set, and
-    /// that closure finds a pair, the set is asked of `asked`, and the pairs
-    /// are read again from one closure of the view split at it, as
-    /// [`Side::split`] says.
+    /// member reaches and that reach it on the side, each member taken
+    /// whole, as [`Acyclic::partners`] reads them; where the rule avoids a
+    /// set, and they find a pair, the set is asked of `asked`, and the pairs
+    /// are read again avoiding it.
     ///
     /// # Errors
     ///
@@ -112,7 +119,8 @@ impl<'a, R: Role> Side<'a, R> {
         asked: &mut Asked<'a, R>,
         rule: &Rule,
     ) -> Result<Rows, Unbound> {
-        let partners = self.reaches(None).mutual();
+        let none = Set::of_files([], []);
+        let partners = self.acyclic(&none).partners();
         let Form::Acyclic {
             avoiding: Some(avoiding),
             ..
@@ -127,64 +135,9 @@ impl<'a, R: Role> Side<'a, R> {
         let at = asked.set(avoiding, universe, self.reading.flipped(), &rule.followed)?;
         let avoided = asked.get(at).cloned();
         let avoided = avoided.unwrap_or_else(|| Set::of_files([], []));
-        let found = self.reaches(Some(&avoided)).mutual();
+        let found = self.acyclic(&avoided).partners();
         self.avoided = Some(avoided);
         Ok(found)
-    }
-
-    /// Returns, for each key, the keys of the members that its member
-    /// reaches: on the view, or, where `avoided` is given, on the view split
-    /// at it, as [`Side::split`] says, from one closure with a column for
-    /// each key, a member's row read once for each component of its files.
-    fn reaches(&self, avoided: Option<&Set<R>>) -> Rows {
-        let names = self.at.len();
-        let columns: Vec<Set<R>> = (0..names)
-            .map(|name| self.held(name).map_or_else(|| Set::of_files([], []), own))
-            .collect();
-        let graph = self.view.graph();
-        let starts = |file: FileId<R>| avoided.is_some_and(|set| set.holds_file(&graph, file));
-        let view = avoided.map_or_else(|| self.view.clone(), |set| self.split(set));
-        let closure = view.closure(&columns);
-        let mut reaches = Rows::new(names);
-        for name in 0..names {
-            let Some(held) = self.held(name) else {
-                continue;
-            };
-            let mut seen: BTreeSet<usize> = BTreeSet::new();
-            let mut read = |file: FileId<R>| {
-                let number = closure.condensed().of(file);
-                if number.is_some_and(|number| seen.insert(number)) {
-                    for column in closure.reached(file) {
-                        reaches.set(name, column);
-                    }
-                }
-            };
-            for file in &held.files {
-                read(*file);
-                if starts(*file) {
-                    let next = self.view.edges_from(*file).map(|edge| edge.to);
-                    next.for_each(&mut read);
-                }
-            }
-        }
-        reaches
-    }
-
-    /// Returns the view split at `avoided`: each of its files stands as two
-    /// nodes, one that starts routes, with its edges out, and one that ends
-    /// them, with its edges in, so that a route takes no step in the set
-    /// and may start or end there (1.32 to 1.34 of `docs/spec/rules.md`).
-    /// The node that ends routes is the file on this view, which follows no
-    /// edge out of it; the one that starts them is read by
-    /// [`Side::reaches`], from the files that the file's own edges reach.
-    fn split(&self, avoided: &Set<R>) -> View<'a, R> {
-        let graph = self.view.graph();
-        let out = avoided.files(&graph).flat_map(|file| {
-            let edges = self.view.edges_from(file);
-            edges.map(|edge| (edge.from, Node::File(edge.to)))
-        });
-        let out: Vec<(FileId<R>, Node<R>)> = out.collect();
-        self.view.clone().without(&Cut::of(out))
     }
 
     /// Returns each pair of keys, the first before the second, that `new`
@@ -226,18 +179,14 @@ impl<'a, R: Role> Side<'a, R> {
         joined
     }
 
-    /// Returns the chain from the files of the member of the key at `from`
-    /// to those of the member of each key at `to`, as [`chains_to`] finds
-    /// them, taking no step in the set to avoid (1.32 of
+    /// Returns the route from the member of the key at `from` to the
+    /// member of each key at `to` that it reaches, as [`Acyclic::routes`]
+    /// finds it, taking no step in the set to avoid (1.32 of
     /// `docs/spec/rules.md`).
-    pub(super) fn chains(&self, from: usize, to: &BTreeSet<usize>) -> BTreeMap<usize, Witness<R>> {
-        let Some(held) = self.held(from) else {
-            return BTreeMap::new();
-        };
-        let to = to.iter().filter_map(|key| Some((*key, self.held(*key)?)));
+    pub(super) fn chains(&self, from: usize, to: &BTreeSet<usize>) -> BTreeMap<usize, Route<R>> {
         let none = Set::of_files([], []);
         let avoided = self.avoided.as_ref().unwrap_or(&none);
-        chains_to(&self.view, held, to, avoided)
+        self.acyclic(avoided).routes(from, to)
     }
 }
 

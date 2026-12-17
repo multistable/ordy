@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The tests of the view: what each point includes, the edges that a view follows, and the components of a view with their order; `closure.rs` its components numbered sinks first and its closure.
+//! The tests of the view: what each point includes, the edges that a view follows, and the components of a view with their order; `closure.rs` its components numbered sinks first and its closure; `joined.rs` a view whose sets of files are joined.
 
 use crate::{Builder, Certainty, Followed, Graph, Head, Kind, Loads, Point, Snapshot};
 
 mod closure;
+mod joined;
 
 /// The first label that these tests give their edges, in the labels' order.
 const STATEMENT: &str = "import statement";

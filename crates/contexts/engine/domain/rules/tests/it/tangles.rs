@@ -455,8 +455,8 @@ fn a_tangle_of_many_members_is_counted_and_its_pairs_never_listed()
     let Proof::Cycle { there, back } = &built[0].breach.proof else {
         return Err("an acyclic rule's breach is proved by a cycle".into());
     };
-    let through = |chain: &graph::Witness<Head>| {
-        let hops = chain.hops.iter();
+    let through = |route: &ordy_rules::Route<Head>| {
+        let hops = route.chains().flatten();
         hops.map(|hop| tangled.path(hop.from())).collect::<Vec<_>>()
     };
     assert_eq!(through(there), [Some("u0000.py"), Some("hub.py")]);

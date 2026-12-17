@@ -275,11 +275,24 @@ fn breach<R: Role>(
                 Proof::Chain(hop(graph, model, rule, one, sure(breach.certainty)))
             }
             engine::Proof::Cycle { there, back } => Proof::Cycle {
-                there: route(graph, there),
-                back: route(graph, back),
+                there: passing(graph, there),
+                back: passing(graph, back),
             },
         },
         certainty: sure(breach.certainty),
+    }
+}
+
+/// Returns `route`, an acyclic rule's route on `graph`, in the model's
+/// words: each chain by its files' paths, each member passed by its name.
+fn passing<R: Role>(graph: &Graph<'_, R>, route: &engine::Route<R>) -> rules::Route {
+    rules::Route {
+        chain: self::route(graph, &route.chain),
+        passed: route
+            .passed
+            .iter()
+            .map(|(passed, chain)| (member(passed), self::route(graph, chain)))
+            .collect(),
     }
 }
 

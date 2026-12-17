@@ -92,7 +92,7 @@ impl<R: Role> Closure<R> {
 
 /// The columns that each file and each external package stands in,
 /// gathered so that each is read in one run.
-struct Own {
+pub(super) struct Own {
     /// Where the columns of each file start in `columns`, and where the
     /// last one's end.
     file_starts: Vec<usize>,
@@ -105,7 +105,7 @@ struct Own {
 impl Own {
     /// Returns the columns that each file and each external package of
     /// `view`'s graph stands in, of `columns`.
-    fn of<R: Role>(view: &View<'_, R>, columns: &[Set<R>]) -> Self {
+    pub(super) fn of<R: Role>(view: &View<'_, R>, columns: &[Set<R>]) -> Self {
         let graph = view.graph();
         let mut files: Vec<(u32, u32)> = Vec::new();
         let mut packages: Vec<(u32, u32)> = Vec::new();
@@ -342,7 +342,7 @@ impl<R: Role> View<'_, R> {
     /// columns' words, and its size with the components times the columns.
     #[must_use]
     pub fn closure(&self, columns: &[Set<R>]) -> Closure<R> {
-        self.closed(Own::of(self, columns), columns.len())
+        self.closed(self.condensed(), Own::of(self, columns), columns.len())
     }
 
     /// Returns the closure of the view on each of `nodes` alone, a column
@@ -351,13 +351,12 @@ impl<R: Role> View<'_, R> {
     /// made.
     #[must_use]
     pub fn closure_on(&self, nodes: &[Node<R>]) -> Closure<R> {
-        self.closed(Own::each(self, nodes), nodes.len())
+        self.closed(self.condensed(), Own::each(self, nodes), nodes.len())
     }
 
-    /// Returns the closure of the view on `count` columns, in which each
-    /// node stands as `own` says.
-    fn closed(&self, own: Own, count: usize) -> Closure<R> {
-        let condensed = self.condensed();
+    /// Returns the closure of the view, whose components are `condensed`,
+    /// on `count` columns, in which each node stands as `own` says.
+    pub(super) fn closed(&self, condensed: Condensed<R>, own: Own, count: usize) -> Closure<R> {
         let words = count.div_ceil(WORD);
         let sets = self.graph().target_set_count();
         let mut work = Work {
