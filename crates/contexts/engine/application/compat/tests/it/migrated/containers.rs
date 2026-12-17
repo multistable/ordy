@@ -200,3 +200,185 @@ fn an_ignored_import_between_top_peers_is_set_aside() {
     );
     assert_eq!(migration.ignores.exceptions, 1);
 }
+
+/// Nested containers of one exhaustive contract each judge their own children, and a module under the inner one that compat finds undeclared is no child of the outer one.
+///
+/// Scenario: the application holding a container `inner` with layers `web` and `domain` and a module `stray` in none; one exhaustive contract on `app` and `app.inner`, with the layers `web`, `domain` and `(inner)`.
+///
+/// Expected behavior:
+/// - the contract is migrated and broken, as compat breaks it, by `app.inner.stray`.
+#[test]
+fn a_nested_container_s_undeclared_module_is_its_own() {
+    let snapshot = tree(
+        &app(&[
+            ("app/inner/__init__.py", Some("app.inner")),
+            ("app/inner/web/__init__.py", Some("app.inner.web")),
+            ("app/inner/domain/__init__.py", Some("app.inner.domain")),
+            ("app/inner/stray.py", Some("app.inner.stray")),
+        ]),
+        &[],
+    );
+    let file = "[importlinter]\nroot_package = app\n\n[importlinter:contract:stack]\nname = Stack\ntype = layers\ncontainers =\n    app\n    app.inner\nlayers =\n    web\n    domain\n    (inner)\nexhaustive = True\n";
+
+    let (compat, native, migration) = judged(&snapshot, &["."], file);
+
+    assert_eq!((compat.clone(), native), (vec![Some(true)], compat));
+    assert!(
+        migration
+            .left
+            .iter()
+            .all(|left| left.cause != Cause::NotMigrated)
+    );
+}
+
+/// A child that stands as a stub alone is named as a module is, without its suffix, in the exhaustive set that leaves it out.
+///
+/// Scenario: the application with a stub `stub.pyi`, the module `app.stub`, which an exhaustive contract ignores.
+///
+/// Expected behavior:
+/// - the contract is kept, as compat keeps it.
+#[test]
+fn a_stub_child_is_left_out_by_its_module_s_name() {
+    let snapshot = tree(&app(&[("app/stub.pyi", Some("app.stub"))]), &[]);
+    let file = layered(
+        &["web", "domain"],
+        "exhaustive = True\nexhaustive_ignores =\n    stub\n",
+    );
+
+    let (compat, native, _) = judged(&snapshot, &["."], &file);
+
+    assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
+}
+
+/// A unit that holds an exhaustive set alone is taken: another contract on its container is written as forbids, and both keep their verdicts.
+///
+/// Scenario: an exhaustive contract on `app` whose one layer is absent, so that its unit holds no layer and finds both children undeclared; then a contract with the layers `web` and `domain` on `app`.
+///
+/// Expected behavior:
+/// - the first is broken and the second kept, as compat judges them;
+/// - the second is not a unit's layers.
+#[test]
+fn a_unit_with_an_exhaustive_set_alone_is_taken() {
+    let snapshot = tree(&APP, &[]);
+    let file = format!(
+        "{}\n[importlinter:contract:plain]\nname = Plain\ntype = layers\ncontainers =\n    app\nlayers =\n    web\n    domain\n",
+        layered(&["(gone)"], "exhaustive = True\n")
+    );
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!(
+        (compat.clone(), native),
+        (vec![Some(true), Some(false)], compat)
+    );
+    assert!(!united(&migration));
+}
+
+/// The words of an exhaustive contract are written for its unit's layers and for its exhaustive set alike.
+///
+/// Scenario: an exhaustive contract on `app`, with a comment above its section.
+///
+/// Expected behavior:
+/// - the root file holds the comment twice: as `why` of the layers and of the exhaustive set.
+#[test]
+fn an_exhaustive_set_keeps_its_contract_s_words() {
+    let snapshot = tree(&APP, &[]);
+    let file = layered(&["web", "domain"], "exhaustive = True\n").replace(
+        "[importlinter:contract:stack]",
+        "# The web stays on top.\n[importlinter:contract:stack]",
+    );
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
+    let root = written(&migration, "ordy.toml");
+    assert_eq!(root.matches("The web stays on top.").count(), 2, "{root}");
+}
+
+/// A root whose name is a word of a selector is matched from the top, and its contract keeps its verdict.
+///
+/// Scenario: the root package `files`, a container with the layers `web` and `domain`, its domain importing its web.
+///
+/// Expected behavior:
+/// - the migration writes the unit's match as `//files`;
+/// - the contract is broken, as compat breaks it.
+#[test]
+fn a_root_named_as_a_word_of_a_selector_is_matched_from_the_top() {
+    let files: [File; 5] = [
+        ("files/__init__.py", Some("files")),
+        ("files/web/__init__.py", Some("files.web")),
+        ("files/web/views.py", Some("files.web.views")),
+        ("files/domain/__init__.py", Some("files.domain")),
+        ("files/domain/model.py", Some("files.domain.model")),
+    ];
+    let up: Import = (
+        "files/domain/model.py",
+        "files/web/views.py",
+        Loads::AtImport,
+    );
+    let snapshot = tree(&files, &[up]);
+    let file = layered(&["web", "domain"], "exhaustive = True\n")
+        .replace("root_package = app", "root_package = files")
+        .replace("    app\nlayers", "    files\nlayers");
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!((compat.clone(), native), (vec![Some(true)], compat));
+    let root = written(&migration, "ordy.toml");
+    assert!(root.contains("Text(\"//files\")"), "{root}");
+}
+
+/// A child that an exhaustive set must leave out and that no `except` can name, as a word of a selector, leaves its contract not migrated, with why.
+///
+/// Scenario: the application with a package `files`, which an exhaustive contract ignores.
+///
+/// Expected behavior:
+/// - the contract is kept by compat and not migrated, its reason naming `files`.
+#[test]
+fn a_child_that_no_except_can_name_leaves_its_contract_not_migrated() {
+    let snapshot = tree(&app(&[("app/files/__init__.py", Some("app.files"))]), &[]);
+    let file = layered(
+        &["web", "domain"],
+        "exhaustive = True\nexhaustive_ignores =\n    files\n",
+    );
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!((compat, native), (vec![Some(false)], vec![None]));
+    let why = migration
+        .contracts
+        .first()
+        .map(|contract| format!("{:?}", contract.state));
+    assert!(
+        why.as_deref().is_some_and(|why| why.contains("files")),
+        "{why:?}"
+    );
+}
+
+/// A route that leaves the files that compat walks and comes back through a walked file outside the container makes the container's rules judge other files than compat: it is written as forbids, and keeps its verdict.
+///
+/// Scenario: the application's domain imports a library outside the root, which imports a module of the application outside both layers, which imports the web.
+///
+/// Expected behavior:
+/// - the contract is kept, as compat keeps it, and is not a unit's layers.
+#[test]
+fn a_route_out_and_back_through_a_walked_file_is_judged_as_compat_judges_it() {
+    let snapshot = tree(
+        &app(&[
+            ("app/other.py", Some("app.other")),
+            ("lib/__init__.py", None),
+            ("lib/a.py", None),
+        ]),
+        &[
+            ("app/domain/model.py", "lib/a.py", Loads::AtImport),
+            ("lib/a.py", "app/other.py", Loads::AtImport),
+            ("app/other.py", "app/web/views.py", Loads::AtImport),
+        ],
+    );
+    let file = layered(&["web", "domain"], "");
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
+    assert!(!united(&migration));
+}

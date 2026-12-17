@@ -146,7 +146,7 @@ fn an_exception_stands_where_its_imported_end_lies() {
 ///
 /// Expected behavior:
 /// - each contract is kept, as compat keeps it;
-/// - the accept is owed by `core`, the unit of `app/core`, not by `app`, the unit around it.
+/// - the accept is owed by `sib-app-1/core`, the unit of `app/core` that the siblings' match makes, not by `app`, the unit around it.
 #[test]
 fn an_accept_is_owed_by_the_deepest_unit_of_its_importing_end() {
     let files: [File; 7] = [
@@ -167,7 +167,7 @@ fn an_accept_is_owed_by_the_deepest_unit_of_its_importing_end() {
     assert_eq!(native, compat);
     let local = written(&migration, "app/ordy.toml");
     assert!(
-        local.contains("accept") && local.contains("Text(\"core\")"),
+        local.contains("accept") && local.contains("Text(\"sib-app-1/core\")"),
         "{local}"
     );
 }
@@ -285,4 +285,136 @@ fn a_finding_that_refuses_the_check_breaks_the_fold() {
         .map(|folded| folded.broken)
         .collect();
     assert_eq!(broken, [Some(true)]);
+}
+
+/// Of debts that hide a breach together, one is dropped at a time, against those still kept, so that deleting every ignore listed `masks_no_breach` leaves compat's verdict as it was.
+///
+/// Scenario: `app.a` reaches `lib.x` through `app.r1` and `app.h1`, and through `app.r2` and `app.h2`; a contract forbids it with `app.r1 -> app.h1`, `app.h1 -> lib.x` and `app.h2 -> lib.x` ignored as debt; then the same contract with the ignores listed `masks_no_breach` deleted.
+///
+/// Expected behavior:
+/// - the contract is kept, as compat keeps it;
+/// - `app.r1 -> app.h1` alone is listed `masks_no_breach`, and with it deleted compat still keeps the contract.
+#[test]
+fn debts_that_hide_a_breach_together_are_never_both_dropped() {
+    let files: [File; 8] = [
+        ("app/__init__.py", Some("app")),
+        ("app/a.py", Some("app.a")),
+        ("app/r1.py", Some("app.r1")),
+        ("app/r2.py", Some("app.r2")),
+        ("app/h1.py", Some("app.h1")),
+        ("app/h2.py", Some("app.h2")),
+        ("lib/__init__.py", Some("lib")),
+        ("lib/x.py", Some("lib.x")),
+    ];
+    let imports: [Import; 6] = [
+        ("app/a.py", "app/r1.py", Loads::AtImport),
+        ("app/a.py", "app/r2.py", Loads::AtImport),
+        ("app/r1.py", "app/h1.py", Loads::AtImport),
+        ("app/r2.py", "app/h2.py", Loads::AtImport),
+        ("app/h1.py", "lib/x.py", Loads::AtImport),
+        ("app/h2.py", "lib/x.py", Loads::AtImport),
+    ];
+    let snapshot = tree(&files, &imports);
+    let ignores = ["app.r1 -> app.h1", "app.h1 -> lib.x", "app.h2 -> lib.x"];
+    let file = |ignores: &[&str]| {
+        let ignores: String = ignores
+            .iter()
+            .flat_map(|ignore| ["    ", ignore, "\n"])
+            .collect();
+        format!(
+            "[importlinter]\nroot_packages =\n    app\n    lib\n\n[importlinter:contract:d]\nname = D\ntype = forbidden\nsource_modules =\n    app.a\nforbidden_modules =\n    lib\nignore_imports =\n    # debt: cut\n{ignores}"
+        )
+    };
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file(&ignores));
+    let dropped: Vec<&str> = migration
+        .left
+        .iter()
+        .filter(|left| left.cause == Cause::MasksNoBreach)
+        .map(|left| left.what.as_str())
+        .collect();
+    let kept: Vec<&str> = ignores
+        .iter()
+        .copied()
+        .filter(|ignore| !dropped.contains(ignore))
+        .collect();
+    let (followed, _, _) = judged(&snapshot, &["."], &file(&kept));
+
+    assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
+    assert_eq!(dropped, ["app.r1 -> app.h1"]);
+    assert_eq!(followed, [Some(false)]);
+}
+
+/// A debt that hides a breach alone is kept, though another debt hides the same breach.
+///
+/// Scenario: `app.a` reaches `lib.x` through `app.h` alone; a contract forbids it with `app.a -> app.h` and `app.h -> lib.x` both ignored as debt, each of which cuts the one route.
+///
+/// Expected behavior:
+/// - the contract is kept, as compat keeps it;
+/// - neither debt is dropped.
+#[test]
+fn a_debt_that_hides_a_breach_alone_is_kept() {
+    let files: [File; 5] = [
+        ("app/__init__.py", Some("app")),
+        ("app/a.py", Some("app.a")),
+        ("app/h.py", Some("app.h")),
+        ("lib/__init__.py", Some("lib")),
+        ("lib/x.py", Some("lib.x")),
+    ];
+    let imports: [Import; 2] = [
+        ("app/a.py", "app/h.py", Loads::AtImport),
+        ("app/h.py", "lib/x.py", Loads::AtImport),
+    ];
+    let snapshot = tree(&files, &imports);
+    let file = "[importlinter]\nroot_packages =\n    app\n    lib\n\n[importlinter:contract:d]\nname = D\ntype = forbidden\nsource_modules =\n    app.a\nforbidden_modules =\n    lib\nignore_imports =\n    # debt: cut\n    app.a -> app.h\n    app.h -> lib.x\n";
+
+    let (compat, native, migration) = judged(&snapshot, &["."], file);
+
+    assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
+    assert!(
+        migration
+            .left
+            .iter()
+            .all(|left| left.cause != Cause::MasksNoBreach)
+    );
+}
+
+/// A rule whose folder two matches of units make a unit stands in the local file above it, since a local file there would declare it of each unit and judge it twice.
+///
+/// Scenario: two `acyclic_siblings` contracts on the shop, each making `shop/a` a unit of its match, and a contract that `shop.a` never reaches the library, broken by `shop.a.x`.
+///
+/// Expected behavior:
+/// - the siblings are kept and the third contract broken, as compat judges them;
+/// - its rule stands in the shop's local file, not in `shop/a`'s.
+#[test]
+fn a_folder_that_two_tables_make_a_unit_holds_no_rule() {
+    let files: [File; 7] = [
+        ("shop/__init__.py", Some("shop")),
+        ("shop/a/__init__.py", Some("shop.a")),
+        ("shop/a/x.py", Some("shop.a.x")),
+        ("shop/b/__init__.py", Some("shop.b")),
+        ("shop/b/y.py", Some("shop.b.y")),
+        ("lib/__init__.py", Some("lib")),
+        ("lib/z.py", Some("lib.z")),
+    ];
+    let snapshot = tree(&files, &[("shop/a/x.py", "lib/z.py", Loads::AtImport)]);
+    let siblings = |id: &str| {
+        format!(
+            "[importlinter:contract:{id}]\nname = {id}\ntype = acyclic_siblings\nancestors =\n    shop\ndepth = 0\n\n"
+        )
+    };
+    let file = format!(
+        "[importlinter]\nroot_packages =\n    shop\n    lib\n\n{}{}[importlinter:contract:never]\nname = Never\ntype = forbidden\nsource_modules =\n    shop.a\nforbidden_modules =\n    lib\n",
+        siblings("one"),
+        siblings("two")
+    );
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!(
+        (compat.clone(), native),
+        (vec![Some(false), Some(false), Some(true)], compat)
+    );
+    assert_eq!(written(&migration, "shop/a/ordy.toml"), "");
+    assert!(written(&migration, "shop/ordy.toml").contains("forbid"));
 }

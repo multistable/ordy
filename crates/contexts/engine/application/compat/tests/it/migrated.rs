@@ -9,6 +9,8 @@ use ordy_compat::{
 use super::cases::{built, ini, read};
 
 mod containers;
+mod folds;
+mod grown;
 mod placed;
 mod rows;
 

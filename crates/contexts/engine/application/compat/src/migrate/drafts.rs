@@ -51,9 +51,40 @@ pub(super) enum Form {
         members: Vec<String>,
         /// Its universe's text.
         universe: String,
-        /// Its set to avoid.
+        /// Its set to avoid, where its members are units of their own.
         avoiding: String,
+        /// The place among the migration's patterns of the match whose
+        /// units are its members, where one is.
+        pattern: Option<usize>,
     },
+}
+
+/// A match of units that one `[[units]]` declares: every folder and module
+/// a number of parts below a folder, each a `*` (13.2 of
+/// `docs/spec/rules.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Pattern {
+    /// What its units' names open with, before a `/`.
+    pub(super) prefix: String,
+    /// The folder that its units stand below.
+    pub(super) top: String,
+    /// How many parts below it.
+    pub(super) generation: usize,
+    /// The paths of its units on the head.
+    pub(super) members: Vec<String>,
+}
+
+impl Pattern {
+    /// Returns the text of its parts, each a `*`, joined by `/`.
+    pub(super) fn stars(&self) -> String {
+        vec!["*"; self.generation].join("/")
+    }
+
+    /// Returns the name of its unit at `path`, where it is one.
+    pub(super) fn name(&self, path: &str) -> Option<String> {
+        let rest = path.strip_prefix(&self.top)?.strip_prefix('/')?;
+        Some(format!("{}/{rest}", self.prefix))
+    }
 }
 
 /// A unit that the migration declares, open, at a folder or a module.
@@ -139,6 +170,8 @@ pub(super) struct Drafting<'a, 'g, 'bytes, R: Role> {
     pub(super) session: &'a Session,
     /// The units declared so far, by their paths.
     pub(super) units: &'a mut BTreeMap<String, Unit>,
+    /// The matches of units declared so far.
+    pub(super) patterns: &'a mut Vec<Pattern>,
 }
 
 impl Drafted {
@@ -226,19 +259,21 @@ pub(super) fn migrated<R: Role, M: Role>(
     let excluded = read.options.says("exclude_type_checking_imports");
     let session = Session::of(modules, read.roots.clone(), (external, excluded))?;
     let mut units: BTreeMap<String, Unit> = BTreeMap::new();
+    let mut patterns: Vec<Pattern> = Vec::new();
     let mut drafting = Drafting {
         modules,
         places,
         session: &session,
         units: &mut units,
+        patterns: &mut patterns,
     };
     let mut contracts: Vec<Drafted> = read
         .contracts
         .iter()
         .map(|(contract, notes)| drafted(&mut drafting, (contract, notes)))
         .collect();
-    super::homes::placed(&mut contracts, &mut units, places);
-    let names = super::homes::names(&units);
+    super::homes::placed(&mut contracts, (&mut units, &patterns), places);
+    let names = super::homes::named(&units, &patterns);
     let when = if excluded { "loaded" } else { "mentioned" };
     let settings = super::written::Settings {
         universe: places.universe().to_owned(),
@@ -249,6 +284,7 @@ pub(super) fn migrated<R: Role, M: Role>(
             .map(|root| (root.clone(), places.folders(root)))
             .collect(),
         names,
+        patterns,
     };
     super::taken::kept(graph, (&mut contracts, &units), &settings)?;
     Ok(super::written::migration(&contracts, &units, &settings))

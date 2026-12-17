@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! An `acyclic_siblings` contract drafted: for each ancestor and each generation below it that compat judges, the packages and modules of that generation as open units, and one acyclic rule over them whose universe is the ancestor and whose set to avoid is the ancestor's files of no unit, so that a route through a package's own file joins no two of its children, as grimp's squashed children do not (4.6 of `docs/spec/compat.md`).
+//! An `acyclic_siblings` contract drafted: for each ancestor and each generation below it that compat judges, the packages and modules of that generation as open units, and one acyclic rule over them whose universe is the ancestor and whose set to avoid is the ancestor's files of no unit, so that a route through a package's own file joins no two of its children, as grimp's squashed children do not (4.6 of `docs/spec/compat.md`). The units are one match, a `*` for each part below the ancestor, where its units that hold a file of compat's walk are the generation's on the head, so that a package added later is a member as compat makes it one; else each unit of its own, and the rule is listed `expanded`.
 
 use std::collections::BTreeSet;
 
@@ -8,8 +8,9 @@ use graph::Role;
 use crate::contract::Siblings;
 use crate::modules::Scope;
 
-use super::drafts::{Drafted, Drafting, Form, Rule};
-use super::sets::{named, slug, union};
+use super::Cause;
+use super::drafts::{Drafted, Drafting, Form, Pattern, Rule};
+use super::sets::{named, slug, spelled, union};
 
 /// Returns the path of the unit of the module `name`: its folder, or its
 /// file without `.py`; none where it has neither.
@@ -74,21 +75,41 @@ fn rule<R: Role>(
     members: &[(String, Vec<String>)],
     drafted: &mut Drafted,
 ) {
-    for (path, _) in members {
-        drafting.units.entry(path.clone()).or_default();
-    }
-    let files: Vec<String> = members
-        .iter()
-        .flat_map(|(_, files)| files.iter().map(|file| format!("//{file}")))
-        .collect();
+    let id = format!("{}-{}-{generation}", drafted.id, slug(ancestor));
+    let paths: BTreeSet<String> = members.iter().map(|(path, _)| path.clone()).collect();
     let universe = format!("\"//{top}\" intersect ({})", drafting.places.universe());
-    let avoiding = format!("\"//{top}\" except {}", union(&files));
+    let (avoiding, pattern) = if drafting.places.generation(top, generation) == paths {
+        let mut prefix = spelled(&id);
+        let mut count = 1_usize;
+        while drafting.patterns.iter().any(|held| held.prefix == prefix) {
+            count += 1;
+            prefix = format!("{}-{count}", spelled(&id));
+        }
+        drafting.patterns.push(Pattern {
+            prefix,
+            top: top.to_owned(),
+            generation,
+            members: paths.iter().cloned().collect(),
+        });
+        (String::new(), Some(drafting.patterns.len() - 1))
+    } else {
+        for path in &paths {
+            drafting.units.entry(path.clone()).or_default();
+        }
+        let files: Vec<String> = members
+            .iter()
+            .flat_map(|(_, files)| files.iter().map(|file| format!("//{file}")))
+            .collect();
+        drafted.leave(Cause::Expanded, &id, None);
+        (format!("\"//{top}\" except {}", union(&files)), None)
+    };
     drafted.rules.push(Rule {
-        id: format!("{}-{}-{generation}", drafted.id, slug(ancestor)),
+        id,
         form: Form::Acyclic {
             members: members.iter().map(|(path, _)| path.clone()).collect(),
             universe,
             avoiding,
+            pattern,
         },
         subject: members.iter().map(|(path, _)| path.clone()).collect(),
         second: Vec::new(),

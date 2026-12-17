@@ -7,9 +7,10 @@ use crate::contract::Ignored;
 use crate::fields::{Alerting, Expression};
 use crate::modules::Scope;
 
+use super::Cause;
 use super::drafts::{Aside, Drafted, Drafting, Target};
-use super::read::Notes;
-use super::sets::{Written, written};
+use super::read::{Aside as Kind, Notes};
+use super::sets::{Written, globbed, written};
 
 /// Which ends an ignored import's side may name.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -24,12 +25,16 @@ enum Side {
 /// Returns the ends that `expression` names on `side`, as compat matches
 /// an ignored import's end: the own file of each module that it names,
 /// and, on the imported side where the session reads external packages,
-/// each external package that it names.
+/// each external package that it names; a pattern as its glob where one
+/// names alike, and whether a pattern was written module by module.
 fn ends<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     expression: &Expression,
     side: Side,
-) -> Written {
+) -> (Written, bool) {
+    if let Some(glob) = globbed(drafting, expression, Scope::Module) {
+        return (glob, false);
+    }
     let outside = side == Side::Imported && drafting.session.external;
     let mut ends = Written::default();
     for name in drafting.modules.expand(expression) {
@@ -41,7 +46,7 @@ fn ends<R: Role>(
             ends.texts.push(format!("ext:{name}"));
         }
     }
-    ends
+    (ends, expression.is_wild())
 }
 
 /// Returns whether the ignored import `import` of `ignored` matches an
@@ -79,11 +84,14 @@ pub(super) fn drafted<R: Role>(
         let written = format!("{} -> {}", import.importer.0, import.imported.0);
         drafted
             .ignores
-            .push((written, line, matches(drafting, ignored, at)));
-        let from = ends(drafting, &import.importer, Side::Importing);
-        let to = ends(drafting, &import.imported, Side::Imported);
+            .push((written.clone(), line, matches(drafting, ignored, at)));
+        let (from, wild) = ends(drafting, &import.importer, Side::Importing);
+        let (to, wilder) = ends(drafting, &import.imported, Side::Imported);
         if from.is_empty() || to.is_empty() {
             continue;
+        }
+        if (wild || wilder) && labelled.aside() == Kind::Exception {
+            drafted.leave(Cause::Expanded, &written, line);
         }
         let why = labelled
             .reason
