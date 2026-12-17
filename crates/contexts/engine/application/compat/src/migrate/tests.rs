@@ -198,28 +198,33 @@ fn a_numbered_name_is_never_a_run_that_a_path_gives() {
     assert_eq!(named, ["a-b-c", "a-b-c-3", "x-b-c", "a-b-c-2"]);
 }
 
-/// A match's units are named by the shortest run of its path's named parts that no other match takes, and then by what each `*` stands for, and never as the rules of another unit's layers.
+/// A match's units are named by the shortest run of its path's named parts that no other match takes, and then by what each `*` stands for, and never as another unit's layers, which are units too.
 ///
-/// Scenario: a match of `contexts/*`, its members `orders` and `billing`, beside units at `app/orders` and at `contexts`; and the same with a member `layers`.
+/// Scenario: a match of `contexts/*`, its members `orders` and `billing`, beside units at `app/orders` and at `contexts`; and the same where the unit at `contexts` has a layer, `orders`.
 ///
 /// Expected behavior:
 /// - the match's units are `contexts/orders` and `contexts/billing`, and the units of tables of their own are `orders` and `contexts`;
-/// - with the member `layers`, the names of the match's units open with `contexts-2`, since `contexts/layers` opens the ids of the layers' rules of `contexts`.
+/// - where `contexts` has the layer, which is a unit named `contexts/orders`, the names of the match's units open with `contexts-2`.
 #[test]
 fn a_match_is_named_by_its_folder_beside_the_folder_s_own_unit() {
     let tables = ["app/orders", "contexts"].map(|path| (path.to_owned(), Unit::default()));
     let units = BTreeMap::from(tables);
-    let matched = |members: &[&str]| Match {
+    let held = Match {
         top: "contexts".to_owned(),
         parts: vec!["*".to_owned()],
-        members: members.iter().map(|path| (*path).to_owned()).collect(),
+        members: ["contexts/billing", "contexts/orders"]
+            .map(str::to_owned)
+            .to_vec(),
         unit: Unit::default(),
     };
-    let held = matched(&["contexts/billing", "contexts/orders"]);
-    let layers = matched(&["contexts/layers", "contexts/orders"]);
+    let layers = Unit {
+        layers: vec![(vec!["orders".to_owned()], false)],
+        ..Unit::default()
+    };
+    let layered = BTreeMap::from([("contexts".to_owned(), layers)]);
 
     let names = named(&units, std::slice::from_ref(&held));
-    let beside = named(&units, std::slice::from_ref(&layers));
+    let beside = named(&layered, std::slice::from_ref(&held));
 
     let of = |at: Option<usize>, path: &str| names.of((at, path), std::slice::from_ref(&held));
     assert_eq!(of(Some(0), "contexts/orders"), "contexts/orders");

@@ -232,19 +232,16 @@ impl Names {
 /// open with the shortest run of the parts of their match that are names
 /// that no other match takes, and then `/`, which no name of a unit of a
 /// table of its own holds: so the units below `shop` are `shop/a` and
-/// `shop/b` beside the unit `shop`, save where one would be `shop/layers`,
-/// which opens the ids of that unit's own layers' rules.
+/// `shop/b` beside the unit `shop`, save where that unit has layers, each of
+/// which is a unit so named itself (13.3 of `docs/spec/rules.md`).
 pub(super) fn named(units: &BTreeMap<String, Unit>, matches: &[Match]) -> Names {
     let own = names(units);
+    let layered = units.iter().filter(|(_, unit)| !unit.layers.is_empty());
+    let layered: BTreeSet<&String> = layered.filter_map(|(path, _)| own.get(path)).collect();
     let mut taken: BTreeSet<String> = BTreeSet::new();
     let mut prefixes = Vec::new();
     for held in matches {
-        let free = |run: &String| {
-            let layers = format!("{run}/layers");
-            let mut names = held.members.iter().filter_map(|path| held.name(run, path));
-            !taken.contains(run)
-                && !(own.values().any(|name| name == run) && names.any(|name| name == layers))
-        };
+        let free = |run: &String| !taken.contains(run) && !layered.contains(run);
         let named = held.parts.iter().filter(|part| *part != "*");
         let parts: Vec<&str> = held
             .top

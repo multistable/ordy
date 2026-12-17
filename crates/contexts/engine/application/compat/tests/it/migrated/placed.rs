@@ -146,7 +146,7 @@ fn an_exception_stands_where_its_imported_end_lies() {
 ///
 /// Expected behavior:
 /// - each contract is kept, as compat keeps it;
-/// - the accept is owed by `app/core`, the unit of `app/core` that the siblings' match makes, not by `app`, the unit around it.
+/// - the accept is owed by `app-2/core`, the unit of `app/core` that the siblings' match makes, not by `app`, the unit around it.
 #[test]
 fn an_accept_is_owed_by_the_deepest_unit_of_its_importing_end() {
     let files: [File; 7] = [
@@ -167,7 +167,7 @@ fn an_accept_is_owed_by_the_deepest_unit_of_its_importing_end() {
     assert_eq!(native, compat);
     let local = written(&migration, "app/ordy.toml");
     assert!(
-        local.contains("accept") && local.contains("Text(\"app/core\")"),
+        local.contains("accept") && local.contains("Text(\"app-2/core\")"),
         "{local}"
     );
 }
