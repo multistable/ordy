@@ -50,6 +50,7 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
     for (unit, at) in &made {
         by_declaration.entry(*at).or_default().insert(&unit.name);
     }
+    let none = BTreeSet::new();
     let mut resolved = Resolved::default();
     let mut homes = Homes::new();
     let locals = declarations
@@ -75,8 +76,8 @@ pub fn resolve(declarations: &Declarations, paths: &[&str]) -> Resolved {
             let unit = Selector::written_unit(&unit.name);
             found.push(Found::of(units, Says::SameName(unit)));
         }
-        let mine = by_declaration.get(at).cloned().unwrap_or_default();
-        let named = (&mine, &every);
+        let mine = by_declaration.get(at).unwrap_or(&none);
+        let named = (mine, &every);
         let mut grants = Vec::new();
         let raised = (&mut found, &mut grants);
         let mut rules = structural(units, unit, named, (&places, &sorted), raised);
