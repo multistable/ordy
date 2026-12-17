@@ -378,3 +378,43 @@ fn a_debt_that_hides_a_breach_alone_is_kept() {
             .all(|left| left.cause != Cause::MasksNoBreach)
     );
 }
+
+/// A rule whose folder two matches of units make a unit stands in the local file above it, since a local file there would declare it of each unit and judge it twice.
+///
+/// Scenario: two `acyclic_siblings` contracts on the shop, each making `shop/a` a unit of its match, and a contract that `shop.a` never reaches the library, broken by `shop.a.x`.
+///
+/// Expected behavior:
+/// - the siblings are kept and the third contract broken, as compat judges them;
+/// - its rule stands in the shop's local file, not in `shop/a`'s.
+#[test]
+fn a_folder_that_two_tables_make_a_unit_holds_no_rule() {
+    let files: [File; 7] = [
+        ("shop/__init__.py", Some("shop")),
+        ("shop/a/__init__.py", Some("shop.a")),
+        ("shop/a/x.py", Some("shop.a.x")),
+        ("shop/b/__init__.py", Some("shop.b")),
+        ("shop/b/y.py", Some("shop.b.y")),
+        ("lib/__init__.py", Some("lib")),
+        ("lib/z.py", Some("lib.z")),
+    ];
+    let snapshot = tree(&files, &[("shop/a/x.py", "lib/z.py", Loads::AtImport)]);
+    let siblings = |id: &str| {
+        format!(
+            "[importlinter:contract:{id}]\nname = {id}\ntype = acyclic_siblings\nancestors =\n    shop\ndepth = 0\n\n"
+        )
+    };
+    let file = format!(
+        "[importlinter]\nroot_packages =\n    shop\n    lib\n\n{}{}[importlinter:contract:never]\nname = Never\ntype = forbidden\nsource_modules =\n    shop.a\nforbidden_modules =\n    lib\n",
+        siblings("one"),
+        siblings("two")
+    );
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!(
+        (compat.clone(), native),
+        (vec![Some(false), Some(false), Some(true)], compat)
+    );
+    assert!(written(&migration, "shop/a/ordy.toml").is_empty());
+    assert!(written(&migration, "shop/ordy.toml").contains("forbid"));
+}
