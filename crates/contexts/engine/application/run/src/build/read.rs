@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use facts::{ContentId, Facts, ParseStatus};
+use facts::{ContentId, Extractor, Facts, Header, ParseStatus};
 use ports::{Cache, NotATree, Parser, Projects, ReadThrough, Reading, Tree, TreeError, TreePath};
 
 use super::facts::{Hashed, Read, ahead};
@@ -116,6 +116,34 @@ impl AsRead {
     }
 }
 
+/// Returns the facts of a file that the build does not read, under `extractor`: a file admitted whole that imports, defines and says nothing, as linking reads a file that it is given no facts of.
+fn nothing(extractor: Extractor) -> Facts {
+    Facts {
+        header: Header {
+            extractor,
+            content: ContentId::of(&[]),
+            parse: ParseStatus::Valid,
+            caps: Vec::new(),
+        },
+        enclosures: Vec::new(),
+        definitions: Vec::new(),
+        imports: Vec::new(),
+        lazy_modules: Vec::new(),
+        all: Vec::new(),
+        strings: Vec::new(),
+        chains: Vec::new(),
+        fixtures: Vec::new(),
+        requests: Vec::new(),
+        pytest_plugins: Vec::new(),
+        pragmas: Vec::new(),
+        folded: Vec::new(),
+        catching: Vec::new(),
+        installs: false,
+        main_guards: Vec::new(),
+        calls: Vec::new(),
+    }
+}
+
 /// Returns the codebase that `tree` holds, read through its links and listed, and read as [`read_listed`] reads it: the one reading of a tree, as the build's tests ask for it.
 ///
 /// # Errors
@@ -178,7 +206,9 @@ pub(crate) fn read(
 /// Each file's facts are kept in `cache`, those that it gave or those
 /// read, so that what is kept is what this codebase holds; and what the
 /// cache gives is taken only where it is the parser's, so that the
-/// codebase is the same whatever the cache holds.
+/// codebase is the same whatever the cache holds. A file that `listed`
+/// leaves unread is neither read nor kept: it stands, with facts that say
+/// nothing, and no content id.
 ///
 /// A folder in which the tree lists a file `pyproject.toml`, and whose
 /// path is text, is a project (1.15, 1.75), and its file is read for what
@@ -223,6 +253,10 @@ pub(crate) fn read_listed(
                 contents.insert((*of).clone(), facts.header.content);
                 first.entry(*of).or_insert(files.len());
                 files.push((path.clone(), facts));
+                bytes_of.push((path.clone(), (*of).clone()));
+            }
+            Wanted::Unread { path, of } => {
+                files.push((path.clone(), nothing(parser.extractor())));
                 bytes_of.push((path.clone(), (*of).clone()));
             }
             Wanted::Project { folder, file, path } => {

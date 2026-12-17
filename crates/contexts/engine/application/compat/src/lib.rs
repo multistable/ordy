@@ -5,7 +5,7 @@
 //! `configparser` does; `options.rs` takes the session's and each
 //! contract's options from it, or from a `pyproject.toml`'s table; `fields/` and `contract.rs` make each
 //! contract as import-linter does; `table/` finds grimp's modules in the
-//! graph's files and makes the graph of them that contracts are judged on;
+//! graph's files and makes the graph of them that contracts are judged on, and says which files may be among them, which a check reads;
 //! `modules.rs` names that graph's files by their modules, each name split once into the tree of
 //! its parts of `modules/names.rs`, on which module expressions are matched; `ignores.rs` reads ignored imports into a cut;
 //! `translate/` reads each contract into rules, and finds an exhaustive
@@ -34,3 +34,4 @@ pub use given::{FILES, Given, options};
 pub use nominate::Nominated;
 pub use options::Options;
 pub use report::{Checked, Pair, Report, Verdict};
+pub use table::Packages;

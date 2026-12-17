@@ -1,13 +1,68 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The file of import-linter's contracts at the top of a tree, and its options, as `check --compat` reads them (2.1 of `docs/spec/compat.md`).
+//! The file of import-linter's contracts at the top of a tree, and its options, as `check --compat` reads them, and the check that the building engine answers of them, on the graph of the files that their verdicts can depend on (2.1 and 2.11 of `docs/spec/compat.md`).
 
 use std::path::Path;
 
-use compat::{FILES, Given, Options};
-use ports::{Projects, Tree, TreeError, TreePath};
+use compat::{FILES, Given, Options, Packages};
+use graph::{Graph, Head};
+use ports::{Caches, Parser, Projects, Tree, TreeError, TreePath, WorkingTrees};
 
-use crate::compatible::Unchecked;
+use super::asked::Asked;
+use super::building::{Building, through};
+use crate::build::Reads;
+use crate::compatible::{Checked, Unchecked};
 use crate::question::unanswered;
+
+impl<W, P, J, C, R> Building<W, P, J, C, R>
+where
+    W: WorkingTrees,
+    W::Tree: Sync,
+    P: Parser + Sync,
+    J: Projects,
+    C: Caches,
+{
+    /// Returns the check of the folder that `asked` names in the compatible reading, with the file of contracts that `file` names, or the first that holds them: the file read first, as import-linter reads it, so that a check with no contracts builds nothing; then the graph of the working tree there, every file listed and the facts read of those alone that the root packages' folders may hold and of every `__init__.py`, which the contracts are judged on.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`contracts`], those of the graph's build, and
+    /// [`Unchecked::Unread`] where import-linter stops before it judges a
+    /// contract.
+    pub(super) fn compatible(
+        &self,
+        asked: &Asked,
+        file: Option<&str>,
+    ) -> Result<Checked, Unchecked> {
+        let folder = asked.folder();
+        let tree = self
+            .outside()
+            .trees
+            .working_tree(Path::new(folder))
+            .map_err(|refused| unanswered(folder, refused))?;
+        let (file, options) = contracts(&tree, &self.outside().projects, folder, file)?;
+        let packages = Packages::of(&options);
+        let entries = self.entries_of(folder, &tree)?;
+        let through = through(folder, &entries)?;
+        let listed = (entries.as_slice(), &through);
+        let reads = (asked.roots(), Reads::Packages(&packages));
+        let (snapshot, _, linked) = self.built_reading(folder, &tree, listed, reads, None)?;
+        // The roots, in their order, stand for Python's path, on which grimp finds the root packages.
+        let folders: Vec<String> = linked
+            .found
+            .roots()
+            .into_iter()
+            .map(|root| root.folder)
+            .collect();
+        let graph = Graph::<Head>::of(&snapshot);
+        let report = compat::check(&graph, &folders, &options, self.readers()).map_err(|why| {
+            Unchecked::Unread {
+                file: file.clone(),
+                why,
+            }
+        })?;
+        Ok(Checked { file, report })
+    }
+}
 
 /// The key under `[tool]` of a `pyproject.toml` that holds import-linter's options.
 const TOOL: &str = "importlinter";

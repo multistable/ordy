@@ -8,10 +8,11 @@ use facts::{ContentId, Extractor, seal};
 use graph::{AskedBy, LINKER, LazyMode, Loads, Statements};
 use ports::{Entry, Ignoring, Reading, Stamp, Stands, StatedRoot, TreePath};
 
-use super::key::{Context, LAZY, context, key};
+use super::key::{Context, LAZY, context, context_reading, key};
 use super::record::{Layer, Record, Row};
 use crate::build::link::IgnoredAt;
 use crate::build::read::Stated;
+use crate::build::reads::Reads;
 
 mod hashed;
 
@@ -313,6 +314,41 @@ fn the_context_moves_with_each_input_of_linking_that_is_not_the_tree() {
     contexts.sort();
     contexts.dedup();
     assert_eq!(contexts.len(), 12);
+}
+
+/// The key's context moves with the files that a build reads: one that reads every file keeps the context of a build before the reading of a part, and one that reads the files of root packages' folders has a context of its own for each list of folders.
+///
+/// Scenario: the context of a run with extractor 5, reader 1 and no root is computed reading every file, and reading the files that the folders of the root packages `a`, of `a.b`, of `a` then `b`, and of `b` then `a` may hold.
+///
+/// Expected behavior:
+/// - reading every file gives the context that `context` gives, and the one that `Context::now` gives;
+/// - each of the four readings of root packages gives a context that differs from it, and from each other.
+#[test]
+fn the_context_moves_with_the_files_that_the_build_reads() {
+    let packages = |roots: &str| {
+        let text = format!("[importlinter]\nroot_packages =\n{roots}\n");
+        compat::Packages::of(&compat::options(&compat::Given::Ini(text)).unwrap().unwrap())
+    };
+    let read = [
+        packages("    a"),
+        packages("    a.b"),
+        packages("    a\n    b"),
+        packages("    b\n    a"),
+    ];
+    let every = context_reading(Extractor::new(5), 1, &[], Reads::Every);
+
+    assert_eq!(every, context(Extractor::new(5), 1, &[]));
+    assert_eq!(every, Context::now(Extractor::new(5), 1, &[]).key());
+    let mut contexts: Vec<ContentId> = read
+        .iter()
+        .map(|packages| {
+            context_reading(Extractor::new(5), 1, &[], Reads::Packages(packages)).context
+        })
+        .collect();
+    contexts.push(every.context);
+    contexts.sort();
+    contexts.dedup();
+    assert_eq!(contexts.len(), 5);
 }
 
 /// The key moves with each entry, with what stands there, with each content id, and with the ignore rules.

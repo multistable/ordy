@@ -26,6 +26,8 @@ mod tests;
 pub(crate) use alike::{Alike, alike};
 #[cfg(test)]
 pub(crate) use key::Context;
-pub(crate) use key::{LAZY, context};
+#[cfg(test)]
+pub(crate) use key::context;
+pub(crate) use key::{LAZY, context_reading};
 pub(crate) use record::Layer;
 pub(crate) use taken::{Here, Missed, Taken, keep, taken};
