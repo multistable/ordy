@@ -138,6 +138,6 @@ fn an_exception_of_a_rule_that_avoids_a_set_stays_set_aside_where_the_view_is_sp
     assert_eq!(rule.verdict, Some(Verdict::Kept));
     assert_eq!((rule.new, rule.owed), (Split::default(), Split::default()));
     assert_eq!(rule.masked, Some(2));
-    assert!(judged.declarations.is_empty());
+    assert_eq!(judged.declarations, []);
     assert!(!judged.refuses);
 }

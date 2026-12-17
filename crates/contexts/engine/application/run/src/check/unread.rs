@@ -55,8 +55,8 @@ fn weighed(
         Form::Acyclic { subject, .. } => {
             let set = subject.set.set(head, signs, None);
             let files = set.map_or_else(|_| BTreeSet::new(), |set| set.files(head).collect());
-            let held = |file: &FileId<Head>| head.units_of(*file).next().is_some();
-            files.into_iter().filter(held).collect()
+            let in_a_unit = |file: &FileId<Head>| head.units_of(*file).next().is_some();
+            files.into_iter().filter(in_a_unit).collect()
         }
     };
     within

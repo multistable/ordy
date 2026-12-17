@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use graph::{FileId, Node, Role, Set, View};
 
 use crate::judge::asked::Held;
+use crate::rule::Form;
 
 /// Which way a walk goes along the edges.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -35,14 +36,15 @@ pub(super) struct Walks<'v, 'bytes, R: Role> {
 }
 
 impl<'v, 'bytes, R: Role> Walks<'v, 'bytes, R> {
-    /// Returns the walks of `members` on `view`, avoiding `avoided` where it
-    /// is given, a route going on from any file of a member that it comes
-    /// to where `joined` says so, as an acyclic rule's routes do (1.6).
+    /// Returns the walks of `members` of a rule of the form `form` on
+    /// `view`, avoiding `avoided` where it is given, a route going on from
+    /// any file of a member that it comes to where the rule is acyclic
+    /// (1.6).
     pub(super) fn new(
         view: &'v View<'bytes, R>,
         avoided: Option<&'v Set<R>>,
         members: &[Held<R>],
-        joined: bool,
+        form: &Form,
     ) -> Self {
         let mut walks = Self {
             view,
@@ -51,7 +53,7 @@ impl<'v, 'bytes, R: Role> Walks<'v, 'bytes, R> {
             joins: Vec::new(),
             files: view.graph().files().len(),
         };
-        if joined {
+        if matches!(form, Form::Acyclic { .. }) {
             let passable = |held: &Held<R>| -> Vec<FileId<R>> {
                 let files = held.files.iter().copied();
                 let files: Vec<FileId<R>> = files.filter(|file| walks.passes(*file)).collect();

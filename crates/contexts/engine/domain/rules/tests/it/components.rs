@@ -137,7 +137,7 @@ fn the_engine_lists_the_pairs_of_units_that_avoid_a_set_as_the_model_does() {
         }
         let passes = |breach: &Breach| match &breach.proof {
             Proof::Cycle { there, back } => !there.passed.is_empty() || !back.passed.is_empty(),
-            _ => false,
+            Proof::Chain(_) | Proof::Over { .. } | Proof::Under { .. } => false,
         };
         Ok(Case {
             met: !model.breaches.is_empty(),
@@ -199,7 +199,7 @@ fn the_unit_graph_does_not_show_kept_a_cycle_that_passes_each_unit_by_the_unit_i
         .iter()
         .map(|breach| match &breach.proof {
             ordy_rules::Proof::Cycle { there, back } => there.passed.len() + back.passed.len(),
-            _ => 0,
+            ordy_rules::Proof::Chain(_) | ordy_rules::Proof::Hop(_) => 0,
         })
         .collect();
     assert_eq!(passed, [1, 1, 1]);

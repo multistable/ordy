@@ -122,8 +122,7 @@ fn stepped<R: Role>(asked: &mut Asked<'_, R>, rule: &Rule, imports: &Imports<R>)
         rule.followed.clone()
     };
     let view = asked.view(ask.universe, reading.positive(), &followed);
-    let acyclic = matches!(rule.form, Form::Acyclic { .. });
-    let walks = Walks::new(&view, avoided.as_ref(), &ask.members, acyclic);
+    let walks = Walks::new(&view, avoided.as_ref(), &ask.members, &rule.form);
     let asked = &*asked;
     match &rule.form {
         Form::Forbid { .. } if naming => {
