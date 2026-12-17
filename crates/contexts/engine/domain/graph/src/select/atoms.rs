@@ -2,7 +2,8 @@
 //! One graph with what each glob and kind of the selectors asked of it names, and the files of each universe's selector, each found once, so that a glob, a kind or a universe that many selectors share costs its files once and not once for each (1.2 and 1.8 to 1.12 of `docs/spec/selector.md`, 1.18 and 1.19 of `docs/spec/rules.md`).
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{BuildHasherDefault, DefaultHasher};
 
 use super::among;
 use super::evaluate::{Binding, Signs, Unbound};
@@ -63,8 +64,9 @@ pub struct Atoms<'bytes, R: Role> {
     /// The files of each atom asked so far.
     found: RefCell<BTreeMap<Atom, Row<FileId<R>>>>,
     /// The files of each universe's selector asked so far, by the selector
-    /// itself, compared as it is made and never as a text written for it.
-    universes: RefCell<Vec<(Selector, Set<R>)>>,
+    /// itself, as it is made and never as a text written for it; looked up,
+    /// and never iterated.
+    universes: RefCell<HashMap<Selector, Set<R>, BuildHasherDefault<DefaultHasher>>>,
 }
 
 impl<'bytes, R: Role> Atoms<'bytes, R> {
@@ -74,7 +76,7 @@ impl<'bytes, R: Role> Atoms<'bytes, R> {
         Self {
             graph: *graph,
             found: RefCell::new(BTreeMap::new()),
-            universes: RefCell::new(Vec::new()),
+            universes: RefCell::new(HashMap::with_hasher(BuildHasherDefault::new())),
         }
     }
 
@@ -123,12 +125,7 @@ impl<'bytes, R: Role> Atoms<'bytes, R> {
     /// depend on the graph and the selector alone (1.18 and 1.19 of
     /// `docs/spec/rules.md`). One that names a member names none.
     pub fn universe(&self, selector: &Selector) -> Set<R> {
-        if let Some((_, files)) = self
-            .universes
-            .borrow()
-            .iter()
-            .find(|(held, _)| held == selector)
-        {
+        if let Some(files) = self.universes.borrow().get(selector) {
             return files.clone();
         }
         let every = Followed::up_to(Point::Mentioned);
@@ -143,7 +140,7 @@ impl<'bytes, R: Role> Atoms<'bytes, R> {
         );
         self.universes
             .borrow_mut()
-            .push((selector.clone(), files.clone()));
+            .insert(selector.clone(), files.clone());
         files
     }
 

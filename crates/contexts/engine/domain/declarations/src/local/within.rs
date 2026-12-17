@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use graph::{Atoms, Certainty, Followed, Graph, Role, Selector, Set, Signs};
-use rules::{Declaration, Form, Grain, Place, Rule, Subject, Universe, universe_set};
+use rules::{Declaration, Form, Grain, Place, Rule, Subject, universe_set};
 
 use crate::findings::Emptied;
 use crate::resolve::{Found, Says};
@@ -58,25 +58,17 @@ pub fn within<R: Role>(atoms: &Atoms<'_, R>, scoped: &[Within], rules: &[Declara
     let mut held = Held::default();
     let mut told: Vec<(String, String)> = Vec::new();
     let mut units: BTreeMap<&str, Set<R>> = BTreeMap::new();
-    let mut universes: Vec<(&Universe, Set<R>)> = Vec::new();
     let by_id = rules.iter().map(|rule| (rule.rule.id.as_str(), rule));
     let by_id: BTreeMap<&str, &Declaration> = by_id.collect();
     for each in scoped {
         let Some(declared) = by_id.get(each.rule.as_str()).copied() else {
             continue;
         };
-        let universe = &declared.rule.universe;
-        if !universes.iter().any(|(read, _)| *read == universe) {
-            universes.push((universe, universe_set(atoms, universe)));
-        }
-        let within = universes.iter().find(|(read, _)| *read == universe);
-        let Some((_, within)) = within else {
-            continue;
-        };
+        let within = universe_set(atoms, &declared.rule.universe);
         let unit = units
             .entry(&each.unit)
             .or_insert_with(|| files_of(graph, &each.unit));
-        match narrowed(atoms, &declared.rule, (&each.unit, unit), within) {
+        match narrowed(atoms, &declared.rule, (&each.unit, unit), &within) {
             Scope::Inside(rule) => {
                 held.narrowed.insert(each.rule.clone(), *rule);
             }

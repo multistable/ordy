@@ -100,13 +100,16 @@ pub fn universe_files<'g, R: Role>(
 }
 
 /// Returns the files of the graph of `atoms` that `universe` holds, as a
-/// set of files: those that [`universe_files`] gives, a named universe's
-/// and the source files asked through `atoms`, which finds each once for
-/// all who ask it (1.10, 1.11, 1.18).
+/// set of files: those that [`universe_files`] gives, each universe asked
+/// through `atoms`, which finds it once for all who ask it, the files of
+/// both kinds as those of `kind:source union kind:test` (1.10, 1.11, 1.18).
 pub fn universe_set<R: Role>(atoms: &Atoms<'_, R>, universe: &Universe) -> Set<R> {
     match universe {
         Universe::Sources => atoms.universe(&Selector::of_kind(Kind::Source)),
-        Universe::WithTests => Set::of_files(atoms.graph().files(), []),
+        Universe::WithTests => {
+            let tests = Selector::of_kind(Kind::Test);
+            atoms.universe(&Selector::of_kind(Kind::Source).or(tests))
+        }
         Universe::Named(named) => atoms.universe(named.selector()),
     }
 }

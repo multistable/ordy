@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use graph::{Atoms, Certainty, FileId, Followed, Graph, Point, Role, Selector, Set, Signs};
-use rules::{Declaration, Form, Place, Universe, universe_set};
+use rules::{Declaration, Form, Place, universe_set};
 
 use crate::findings::Emptied;
 use crate::local::folder_of;
@@ -57,19 +57,10 @@ pub fn weighed<R: Role>(
     // A pattern that the grants and rules of many units share, as a glob
     // of `reads` that each unit reads alike, is found once.
     let read = |selector: &Selector, followed| head.set(selector, signs(followed), None).ok();
-    let mut universes: Vec<(&Universe, Set<R>)> = Vec::new();
     let mut constraints: Vec<Constraint<R>> = Vec::new();
     let mut judged: BTreeMap<&str, Set<R>> = BTreeMap::new();
     for declared in rules {
-        let universe = &declared.rule.universe;
-        let within = if let Some((_, files)) = universes.iter().find(|(held, _)| *held == universe)
-        {
-            files.clone()
-        } else {
-            let files = universe_set(head, universe);
-            universes.push((universe, files.clone()));
-            files
-        };
+        let within = universe_set(head, &declared.rule.universe);
         constraints.extend(constraint(graph, declared, &read, &within));
         judged.insert(&declared.rule.id, within);
     }
