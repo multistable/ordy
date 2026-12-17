@@ -81,6 +81,26 @@ fn a_container_whose_rules_would_judge_other_files_is_written_as_forbids() {
     assert!(!united(&migration) && !united(&migration_test));
 }
 
+/// Contracts that give the same pattern share one match of units.
+///
+/// Scenario: the application, its web holding a model too; a contract whose containers are `app.*`, with the layers `views` and `model`, and one that the modules `app.*` are independent.
+///
+/// Expected behavior:
+/// - both are kept, as compat keeps them;
+/// - the root declares one match, `//app/*`, which holds the first's layers and whose units the second's rule names.
+#[test]
+fn contracts_of_one_pattern_share_one_match() {
+    let snapshot = tree(&app(&[("app/web/model.py", Some("app.web.model"))]), &[]);
+    let file = "[importlinter]\nroot_package = app\n\n[importlinter:contract:stack]\nname = Stack\ntype = layers\ncontainers =\n    app.*\nlayers =\n    (views)\n    (model)\n\n[importlinter:contract:apart]\nname = Apart\ntype = independence\nmodules =\n    app.*\n";
+
+    let (compat, native, migration) = judged(&snapshot, &["."], file);
+
+    assert_eq!(compat, [Some(false); 2]);
+    assert_eq!(native, compat);
+    let root = written(&migration, "ordy.toml");
+    assert_eq!(root.matches("Text(\"//app/*\")").count(), 1, "{root}");
+}
+
 /// An exhaustive container's set excepts each child on the head that needs no layer, compat's walk naming it or not, and lists each of `exhaustive_ignores` that the head does not hold.
 ///
 /// Scenario: the application with a `cli` module, exhaustive with `cli` and `legacy` ignored, `legacy` absent; and the same with a folder `scripts` with no `__init__.py` below the container, and a test in the domain that imports the web, which a unit's layers do not judge.
