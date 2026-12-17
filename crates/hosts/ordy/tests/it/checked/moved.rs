@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The moved contract of the case `docs/spec/cases/u03-moved-contracts.md`: its second layer run by the program over the history that it states, the contract checked, migrated and then judged by the rule that the migration wrote; the rule judged again where the tree names what the contract forbids; and the rules that a migration writes from patterns, judged by the program beside the contracts as the tree grows.
+//! The moved contract of the case `docs/spec/cases/u03-moved-contracts.md`: its second layer run by the program over the history that it states, the contract checked, migrated and then judged by the rule that the migration wrote; the rule judged again where the tree names what the contract forbids; and the rules that a migration writes from patterns, judged by the program beside the contracts as the tree grows; and an exception and an accept that the migration writes, which a later change leaves with nothing to set aside.
 
 use std::process::Output;
 
@@ -247,4 +247,107 @@ fn the_rules_written_from_patterns_judge_a_package_added_later_as_the_contracts_
         both("apart", "apart")
     );
     assert_eq!(grown(db, "import httpx\n"), both("shop/offline", "offline"));
+}
+
+/// A tree where `app.a` reaches `app.c` through `app.b`.
+const ASIDE: [(&str, &str); 5] = [
+    ("app/__init__.py", ""),
+    ("app/a.py", "import app.b\n"),
+    ("app/b.py", "import app.c\n"),
+    ("app/c.py", ""),
+    (".importlinter", ASIDES),
+];
+
+/// Two contracts that `app.a` never reaches `app.c`, each ignoring the import of `app.b` by `app.a`: with no label, and labelled `debt`.
+const ASIDES: &str = "[importlinter]
+root_package = app
+
+[importlinter:contract:it]
+name = A reaches no C
+type = forbidden
+source_modules =
+    app.a
+forbidden_modules =
+    app.c
+ignore_imports =
+    app.a -> app.b
+
+[importlinter:contract:owed]
+name = A reaches no C, owed
+type = forbidden
+source_modules =
+    app.a
+forbidden_modules =
+    app.c
+ignore_imports =
+    # debt: moves later
+    app.a -> app.b
+";
+
+/// An exception or an accept that the migration writes sets aside the breaches of the tree as it stands, and once a change takes away the last of them, the check refuses it at its line and says to take it out, where import-linter keeps the contract.
+///
+/// Scenario: `app.a` reaches `app.c` through `app.b`, and two contracts forbid it, each ignoring the import of `app.b` by `app.a`, one with no label and one labelled `debt`; the tree is migrated, and what was written is recorded; then `app.b` stops importing `app.c`.
+///
+/// Expected behavior:
+/// - the check after the migration exits `0`;
+/// - after the change it exits `4`, refused by `exception_matches_nothing` of the rule `app/it` and `accept_matches_nothing` of `app/owed`, each at the line of its own table in `app/ordy.toml`, its `fix` saying to take it out;
+/// - the compatible reading exits `0`, each contract kept.
+#[test]
+fn what_a_later_change_leaves_with_nothing_to_set_aside_refuses_the_check() {
+    let (folder, home) = fresh("moved-asides").unwrap();
+    assert!(committed(&folder, &home, &ASIDE).unwrap());
+    let migrated = asked(&folder, &home, &["rules", "migrate"]).unwrap();
+    assert!(committed(&folder, &home, &[]).unwrap());
+    let before = asked(&folder, &home, &["check", "--base", "HEAD"]).unwrap();
+    placed(&folder, "app/b.py", "").unwrap();
+
+    let native = asked(&folder, &home, &["check", "--base", "HEAD"]).unwrap();
+    let compatible = asked(&folder, &home, &["check", "--compat"]).unwrap();
+
+    assert_eq!(migrated.status.code(), Some(0), "{migrated:?}");
+    assert_eq!(before.status.code(), Some(0), "{before:?}");
+    assert_eq!(native.status.code(), Some(4));
+    let local = std::fs::read_to_string(folder.join("app/ordy.toml")).unwrap();
+    let lines: Vec<&str> = local.lines().collect();
+    let record = recorded(&native).unwrap();
+    let told: Vec<(&str, &str, &str, bool)> = record
+        .declarations
+        .iter()
+        .map(|found| {
+            let line = usize::try_from(found.declared.line).unwrap();
+            let table = lines.get(line - 1).copied().unwrap_or_default();
+            (
+                found.code.as_str(),
+                found.says.as_str(),
+                table,
+                found.refuses,
+            )
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (
+                "app/it",
+                formats::EXCEPTION_MATCHES_NOTHING,
+                "[[exceptions]]",
+                true
+            ),
+            (
+                "app/owed",
+                formats::ACCEPT_MATCHES_NOTHING,
+                "[[accept]]",
+                true
+            ),
+        ],
+        "{local}"
+    );
+    assert!(
+        record
+            .declarations
+            .iter()
+            .all(|found| found.fix.contains("out"))
+    );
+    assert_eq!(compatible.status.code(), Some(0));
+    assert_eq!(broken(&compatible, "/contracts"), Vec::<String>::new());
 }
