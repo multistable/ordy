@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Where each drafted rule is declared, and what each unit is named: in the local file of the deepest module folder that holds every file its subject can name, else every file of its second set, and else at the top, so that a rule file speaks only of pairs with an end in its own subtree (15.5 of `docs/spec/rules.md`); a rule whose exceptions mask an import with no end there stays at the top, where an exception masks every import that it names (16.4).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::drafts::{Drafted, Form, Target, Unit};
 use super::places::{Places, folder};
@@ -51,13 +51,16 @@ fn deepest(paths: &[String], places: &Places) -> Option<String> {
 /// unit of `units` has a layer there: a local file there would declare of
 /// the layer's unit too.
 fn above_layers(home: String, units: &BTreeMap<String, Unit>) -> String {
-    for (path, unit) in units {
-        let layer = unit
-            .layers
-            .iter()
-            .flat_map(|(paths, _)| paths)
-            .any(|layer| within(&home, &format!("{path}/{layer}")));
-        if layer {
+    let layered = units.iter().filter(|(_, unit)| !unit.layers.is_empty());
+    for (path, unit) in layered {
+        let Some(inside) = home
+            .strip_prefix(path.as_str())
+            .and_then(|rest| rest.strip_prefix('/'))
+        else {
+            continue;
+        };
+        let mut layers = unit.layers.iter().flat_map(|(paths, _)| paths);
+        if layers.any(|layer| within(inside, layer)) {
             return path.clone();
         }
     }
@@ -110,30 +113,49 @@ pub(super) fn placed(
     }
 }
 
-/// Returns the name of each unit by its path: the shortest run of its
-/// path's last parts, joined by `-`, that no other unit's run of as many
-/// parts is.
-pub(super) fn names(units: &BTreeMap<String, Unit>) -> BTreeMap<String, String> {
-    let parts: Vec<(&String, Vec<&str>)> = units
-        .keys()
-        .map(|path| (path, path.split('/').collect()))
-        .collect();
-    let last = |of: &[&str], count: usize| {
-        of.get(of.len().saturating_sub(count)..)
-            .unwrap_or(of)
-            .join("-")
-    };
-    let mut names = BTreeMap::new();
-    for (path, own) in &parts {
-        let mut count = 1;
-        while count < own.len()
-            && parts
-                .iter()
-                .any(|(other, theirs)| other != path && last(theirs, count) == last(own, count))
-        {
-            count += 1;
+/// Returns the runs of the last parts of `path`, each joined by `-`, the
+/// shortest first, each once.
+fn runs(path: &str) -> Vec<String> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let mut runs: Vec<String> = Vec::new();
+    for count in 1..=parts.len() {
+        let run = parts
+            .get(parts.len().saturating_sub(count)..)
+            .unwrap_or_default()
+            .join("-");
+        if !runs.contains(&run) {
+            runs.push(run);
         }
-        names.insert((*path).clone(), last(own, count));
+    }
+    runs
+}
+
+/// Returns the name of each unit by its path, each unique: the shortest
+/// run of its path's last parts, joined by `-`, that no other unit's path
+/// gives as a run of any length; else its whole run, with `-2`, `-3` and
+/// so on where that is taken, never a run that a path gives.
+pub(super) fn names(units: &BTreeMap<String, Unit>) -> BTreeMap<String, String> {
+    let runs: Vec<(&String, Vec<String>)> = units.keys().map(|path| (path, runs(path))).collect();
+    let mut given: BTreeMap<&str, usize> = BTreeMap::new();
+    for run in runs.iter().flat_map(|(_, runs)| runs) {
+        *given.entry(run.as_str()).or_default() += 1;
+    }
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut names = BTreeMap::new();
+    for (path, own) in &runs {
+        let alone = own.iter().find(|run| given.get(run.as_str()) == Some(&1));
+        let name = alone.cloned().unwrap_or_else(|| {
+            let whole = own.last().cloned().unwrap_or_default();
+            let mut name = whole.clone();
+            let mut count = 1_usize;
+            while taken.contains(&name) || (count > 1 && given.contains_key(name.as_str())) {
+                count += 1;
+                name = format!("{whole}-{count}");
+            }
+            name
+        });
+        taken.insert(name.clone());
+        names.insert((*path).clone(), name);
     }
     names
 }

@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a migration keeps of its exceptions and accepts once what it writes is judged on the head: each exception that masks a breach of its rule or a step of one, and, of the ignored imports labelled debt or not labelled, the accepts of the breaches that they hide, each named by its two ends, so that what compat leaves out stays counted and owed (16.5 to 16.7 of `docs/spec/rules.md`). On a rule that judges what its members name, a hidden breach is the ignored import itself; on one that follows routes, one ignored import may hide several.
+//! What a migration keeps of its exceptions and accepts once what it writes is judged on the head: each exception that masks a breach of its rule or a step of one, and, of the ignored imports labelled debt or not labelled, the accepts of the breaches that they hide, each named by its two ends, so that what compat leaves out stays counted and owed (16.5 to 16.7 of `docs/spec/rules.md`). On a rule that judges what its members name, a hidden breach is the ignored import itself; on one that follows routes, one ignored import may hide several, and one that hides none, where another route still breaks the rule, is dropped and listed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Graph, Role};
-use rules::{Forbidden, Identity, Member};
+use graph::{Graph, Role, Selector};
+use rules::{Forbidden, Identity, Imports, Member, Rule, judge_all_without};
 
 use super::drafts::{Aside, Drafted, Target, Unit};
-use super::judged::{back, forest, judged, paths_of};
-use super::places::text;
+use super::judged::{Judged, back, forest, judged, paths_of};
 use super::read::Aside as Kind;
 use super::written::{Settings, writ};
 
 /// Returns the text and the path, where it is a file's, of `member`.
 fn member(member: &Member) -> (String, Option<String>) {
     match member {
-        Member::File(path) => (text(path), Some(path.clone())),
-        Member::Unit(name) => (format!("unit:{name}"), None),
+        Member::File(path) => (Selector::written_path(path), Some(path.clone())),
+        Member::Unit(name) => (Selector::written_unit(name), None),
     }
 }
 
@@ -31,7 +30,7 @@ fn accept(identity: &Identity, target: &Target, debts: &[&Aside]) -> Option<Asid
             ..
         } => {
             let to = match reached {
-                Forbidden::File(path) => (text(path), Some(path.clone())),
+                Forbidden::File(path) => (Selector::written_path(path), Some(path.clone())),
                 Forbidden::Package(name) => (format!("ext:{name}"), None),
                 Forbidden::Missing(name) => (format!("missing:{name}"), None),
             };
@@ -80,10 +79,82 @@ fn targets(
     targets
 }
 
+/// An accept as read back: its place among the judged ones, and its
+/// contract's place and its own among the contract's.
+type Debt = (usize, (usize, usize));
+
+/// Returns the breaches of `rule` on `graph` with the cut of `design`'s
+/// imports and the imports of `masks`.
+fn breaches<'m, R: Role + 'm>(
+    graph: &Graph<'_, R>,
+    rule: &Rule,
+    (design, masks): (&Imports<R>, impl Iterator<Item = &'m Imports<R>>),
+) -> BTreeSet<Identity> {
+    let mut imports = design.clone();
+    for mask in masks {
+        imports.extend(mask.clone());
+    }
+    let cut = graph::Cut::of(imports.edges.iter().copied());
+    let judged = judge_all_without(graph, std::slice::from_ref(rule), &[&cut]);
+    let judged = judged.into_iter().flatten();
+    judged
+        .flat_map(|judgment| judgment.breaches.into_iter().map(|breach| breach.identity))
+        .collect()
+}
+
+/// Returns the keys of the accepts `debts` of the rule at `at`, each with
+/// its place among `judged`'s, which hide a breach, where together they
+/// hide `hidden`: each that hides one alone, or without which the others
+/// hide fewer; all of them where none of them does.
+fn holding<R: Role>(
+    graph: &Graph<'_, R>,
+    (rule, at, hidden): (&Rule, usize, &[Identity]),
+    debts: &[Debt],
+    judged: &Judged<R>,
+) -> Vec<(usize, usize)> {
+    let keys = || debts.iter().map(|(_, key)| *key);
+    if debts.len() < 2 {
+        return keys().collect();
+    }
+    let (Some(design), Some(Some(judgment))) = (judged.designs.get(at), judged.judgments.get(at))
+    else {
+        return keys().collect();
+    };
+    let open: BTreeSet<Identity> = judgment
+        .breaches
+        .iter()
+        .map(|breach| breach.identity.clone())
+        .collect();
+    let left: BTreeSet<Identity> = open
+        .iter()
+        .filter(|identity| !hidden.contains(identity))
+        .cloned()
+        .collect();
+    let mask = |place: usize| judged.masks.get(place);
+    let mut holding = Vec::new();
+    for (place, key) in debts {
+        let alone = breaches(graph, rule, (design, mask(*place).into_iter()));
+        let others = debts.iter().filter(|(other, _)| other != place);
+        let without = breaches(
+            graph,
+            rule,
+            (design, others.filter_map(|(other, _)| mask(*other))),
+        );
+        if alone != open || without != left {
+            holding.push(*key);
+        }
+    }
+    if holding.is_empty() {
+        return keys().collect();
+    }
+    holding
+}
+
 /// Keeps, of the exceptions of `contracts`, those that mask a breach of
 /// their rule or a step of one when what they and `units` write is judged
 /// on `graph`, and writes their accepts as the accepts of the breaches
-/// that they hide; and records which ignored imports each contract keeps.
+/// that they hide; and records which ignored imports each contract keeps:
+/// each exception kept, and each accept among those that hide a breach.
 ///
 /// # Errors
 ///
@@ -105,35 +176,41 @@ pub(super) fn kept<R: Role>(
         .map(|(key, place)| ((place.file.clone(), place.line), *key))
         .collect();
     let mut kept: BTreeSet<(usize, usize)> = BTreeSet::new();
-    let mut debts: BTreeMap<String, Vec<(usize, usize)>> = BTreeMap::new();
-    for (placed, used) in back.resolved.asides.iter().zip(&judged.used) {
-        let place = (placed.aside.place.file.clone(), placed.aside.place.line);
-        let (Some(key), Some(rule), true) = (places.get(&place), &placed.rule, *used) else {
+    let mut debts: BTreeMap<String, Vec<Debt>> = BTreeMap::new();
+    let asides = back.resolved.asides.iter().zip(&judged.used).enumerate();
+    for (place, (placed, used)) in asides {
+        let at = (placed.aside.place.file.clone(), placed.aside.place.line);
+        let (Some(key), Some(rule), true) = (places.get(&at), &placed.rule, *used) else {
             continue;
         };
         match placed.aside.taken {
             declarations::Taken::Exception => {
                 kept.insert(*key);
             }
-            declarations::Taken::Accept { .. } => debts.entry(rule.clone()).or_default().push(*key),
+            declarations::Taken::Accept { .. } => {
+                debts.entry(rule.clone()).or_default().push((place, *key));
+            }
         }
     }
     let targets = targets(contracts, &writ.ruled);
     let mut accepts: Vec<(usize, Aside)> = Vec::new();
-    for (rule, hidden) in back.rules.iter().zip(&judged.hidden) {
-        let (Some((of, target)), Some(keys)) = (targets.get(&rule.id), debts.get(&rule.id)) else {
+    for (at, (rule, hidden)) in back.rules.iter().zip(&judged.hidden).enumerate() {
+        let (Some((of, target)), Some(debts), false) = (
+            targets.get(&rule.id),
+            debts.get(&rule.id),
+            hidden.is_empty(),
+        ) else {
             continue;
         };
-        let drafted: Vec<&Aside> = keys
+        let holding = holding(&united, (rule, at, hidden), debts, &judged);
+        let drafted: Vec<&Aside> = holding
             .iter()
             .filter_map(|(of, at)| contracts.get(*of)?.asides.get(*at))
             .collect();
         for identity in hidden {
             accepts.extend(accept(identity, target, &drafted).map(|aside| (*of, aside)));
         }
-        for (of, at) in keys {
-            kept.insert((*of, *at));
-        }
+        kept.extend(holding);
     }
     for (of, drafted) in contracts.iter_mut().enumerate() {
         let mut at = 0;

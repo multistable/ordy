@@ -50,7 +50,7 @@ pub struct Migrated {
     pub rules: Vec<String>,
     /// The file that declares its rules, none where it was not migrated.
     pub file: Option<String>,
-    /// The paths of the units whose layers it became.
+    /// The paths of the units whose layers or exhaustive set it became.
     pub units: Vec<String>,
 }
 
@@ -88,13 +88,11 @@ pub enum Cause {
     /// An ignored import that matches no import, which its contract asks
     /// to be warned of, or not told.
     MatchesNoImport,
-    /// An optional layer that the head does not hold.
+    /// An optional layer, or an item of `exhaustive_ignores`, that the head
+    /// does not hold.
     OptionalAbsent,
     /// A module that the graph does not hold, which forbids nothing.
     ForbidsNothing,
-    /// A `layers` contract with containers, whose rules judge the source
-    /// files alone.
-    UniverseNarrowed,
 }
 
 /// How the ignored imports were written.
@@ -122,7 +120,6 @@ impl Cause {
             Self::MatchesNoImport => "matches_no_import",
             Self::OptionalAbsent => "optional_absent",
             Self::ForbidsNothing => "forbids_nothing",
-            Self::UniverseNarrowed => "universe_narrowed",
         }
     }
 }

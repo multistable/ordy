@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The migration's own readings: a label above an ignored import, the ids that it spells, and the names of its units.
+//! The migration's own readings: a label above an ignored import, and within its key alone, the ids that it spells, and the names of its units.
 
 use std::collections::BTreeMap;
 
 use super::drafts::Unit;
 use super::homes::names;
-use super::read::{Aside, Labelled, label};
+use super::read::{Aside, Labelled, label, read};
 use super::sets::{Ids, spelled};
+use crate::given::Given;
 
 /// A label is one word before `:`, or before a note in parentheses and `:`, and anything else is a reason with no label.
 ///
@@ -138,4 +139,58 @@ fn a_unit_is_named_by_the_shortest_run_of_its_last_parts_that_tells_it_apart() {
             ("src/shop/web", "web"),
         ]
     );
+}
+
+/// A unit's name is unique among every unit's, whatever the lengths of the runs that make them.
+///
+/// Scenario: units at `a`, `x/a`, `a-b/c`, `a/b/c` and `z/b/c`, whose runs `a`, `c`, `b-c` and `a-b-c` two or three of them give.
+///
+/// Expected behavior:
+/// - `x-a` and `z-b-c`, each a run that no other unit gives;
+/// - `a` and `a-b-c`, the whole runs, and `a-b-c-2` for the second unit whose whole run is taken.
+#[test]
+fn a_unit_s_name_is_unique_whatever_the_lengths_of_the_runs() {
+    let paths = ["a", "x/a", "a-b/c", "a/b/c", "z/b/c"];
+    let units: BTreeMap<String, Unit> = paths
+        .into_iter()
+        .map(|path| (path.to_owned(), Unit::default()))
+        .collect();
+
+    let named = names(&units);
+
+    let named: Vec<(&str, &str)> = named
+        .iter()
+        .map(|(path, name)| (path.as_str(), name.as_str()))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("a", "a"),
+            ("a-b/c", "a-b-c"),
+            ("a/b/c", "a-b-c-2"),
+            ("x/a", "x-a"),
+            ("z/b/c", "z-b-c"),
+        ]
+    );
+}
+
+/// A label holds for the ignored imports below it in its own key's value, never for another key's.
+///
+/// Scenario: a contract whose `source_modules` hold a comment labelled `allowed:` above their module, and whose `ignore_imports` hold an import under no comment.
+///
+/// Expected behavior:
+/// - the ignored import has no label, and so is an accept.
+#[test]
+fn a_label_holds_within_its_own_key_alone() {
+    let file = "[importlinter]\nroot_package = app\n\n[importlinter:contract:c]\nname = C\ntype = forbidden\nsource_modules =\n    # allowed: the gateway\n    app.a\nforbidden_modules =\n    app.b\nignore_imports =\n    app.a -> app.b\n";
+
+    let read = read(&Given::Ini(file.to_owned()));
+
+    let labels: Vec<(Option<String>, Aside)> = read
+        .iter()
+        .flat_map(|read| &read.contracts)
+        .flat_map(|(_, notes)| &notes.ignores)
+        .map(|(_, _, labelled)| (labelled.label.clone(), labelled.aside()))
+        .collect();
+    assert_eq!(labels, [(None, Aside::Accept)]);
 }

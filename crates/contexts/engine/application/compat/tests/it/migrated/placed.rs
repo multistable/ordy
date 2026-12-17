@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Where a migration writes what it writes, and what it keeps: units named apart whatever their paths' lengths, paths that hold a character that ends a word, an exception in the local file of the folder that holds one of its ends, an accept owed by the deepest unit of its importing end, a debt kept only where it hides a breach, and a fold that every refusing finding breaks.
+
+use declarations::{Entry, Table, Value};
+use graph::Loads;
+use ordy_compat::{Cause, folded};
+
+use super::{File, Import, judged, tree, written};
+
+/// Units whose paths' last parts, joined by `-`, are alike across lengths are named apart, and the contracts keep their verdicts.
+///
+/// Scenario: the roots `c`, under the folder `a-b`, and `a`, `z` and `q`; each of `c`, `a.b.c` and `z.b.c` imports `q.t` and is forbidden to reach `q`, so that each rule stands in the local file of its package.
+///
+/// Expected behavior:
+/// - each contract is broken, as compat breaks it;
+/// - the units at `a-b/c`, `a/b/c` and `z/b/c` are named `a-b-c`, `a-b-c-2` and `z-b-c`.
+#[test]
+fn units_are_named_apart_whatever_their_paths_lengths() {
+    let files: [File; 13] = [
+        ("a-b/c/__init__.py", Some("c")),
+        ("a-b/c/x.py", Some("c.x")),
+        ("a/__init__.py", Some("a")),
+        ("a/b/__init__.py", Some("a.b")),
+        ("a/b/c/__init__.py", Some("a.b.c")),
+        ("a/b/c/x.py", Some("a.b.c.x")),
+        ("z/__init__.py", Some("z")),
+        ("z/b/__init__.py", Some("z.b")),
+        ("z/b/c/__init__.py", Some("z.b.c")),
+        ("z/b/c/x.py", Some("z.b.c.x")),
+        ("q/__init__.py", Some("q")),
+        ("q/t.py", Some("q.t")),
+        ("q/u.py", Some("q.u")),
+    ];
+    let imports: [Import; 3] = [
+        ("a-b/c/x.py", "q/t.py", Loads::AtImport),
+        ("a/b/c/x.py", "q/t.py", Loads::AtImport),
+        ("z/b/c/x.py", "q/t.py", Loads::AtImport),
+    ];
+    let snapshot = tree(&files, &imports);
+    let contract = |at: usize, source: &str| {
+        format!(
+            "[importlinter:contract:k{at}]\nname = K{at}\ntype = forbidden\nsource_modules =\n    {source}\nforbidden_modules =\n    q\n\n"
+        )
+    };
+    let file = format!(
+        "[importlinter]\nroot_packages =\n    c\n    a\n    z\n    q\n\n{}{}{}",
+        contract(0, "c"),
+        contract(1, "a.b.c"),
+        contract(2, "z.b.c")
+    );
+
+    let (compat, native, migration) = judged(&snapshot, &[".", "a-b"], &file);
+
+    assert_eq!(compat, [Some(true); 3]);
+    assert_eq!(native, compat);
+    let rules: Vec<&str> = migration
+        .contracts
+        .iter()
+        .flat_map(|contract| &contract.rules)
+        .map(String::as_str)
+        .collect();
+    assert_eq!(rules, ["a-b-c/k0", "a-b-c-2/k1", "z-b-c/k2"]);
+}
+
+/// A folder whose path holds a space, `(`, `)`, `,` or `=` is written in double quotes, and the contracts keep their verdicts.
+///
+/// Scenario: for each of the five characters, the root `app` under a folder whose name holds it; `app.a` imports `app.b`, which a contract forbids, so that its rule stands in the local file of `app/a`, and a `layers` contract on the container `app`.
+///
+/// Expected behavior:
+/// - each migration is written, and each contract keeps compat's verdict, the first broken and the second kept;
+/// - the unit at the container is matched by its path in double quotes.
+#[test]
+fn a_path_that_holds_a_character_that_ends_a_word_is_quoted() {
+    for character in [' ', '(', ')', ',', '='] {
+        let top = format!("odd{character}dir");
+        let paths: Vec<String> = [
+            "__init__.py",
+            "a/__init__.py",
+            "a/x.py",
+            "b/__init__.py",
+            "b/y.py",
+        ]
+        .iter()
+        .map(|path| format!("{top}/app/{path}"))
+        .collect();
+        let modules = ["app", "app.a", "app.a.x", "app.b", "app.b.y"];
+        let files: Vec<(&str, Option<&str>)> = paths
+            .iter()
+            .zip(modules)
+            .map(|(path, module)| (path.as_str(), Some(module)))
+            .collect();
+        let (from, to) = (format!("{top}/app/a/x.py"), format!("{top}/app/b/y.py"));
+        let snapshot = tree(&files, &[(&from, &to, Loads::AtImport)]);
+        let file = "[importlinter]\nroot_package = app\n\n[importlinter:contract:apart]\nname = Apart\ntype = forbidden\nsource_modules =\n    app.a\nforbidden_modules =\n    app.b\n\n[importlinter:contract:stack]\nname = Stack\ntype = layers\ncontainers =\n    app\nlayers =\n    a\n    b\n";
+
+        let (compat, native, migration) = judged(&snapshot, &[top.as_str()], file);
+
+        assert_eq!(compat, [Some(true), Some(false)], "{top}");
+        assert_eq!(native, compat, "{top}");
+        let root = written(&migration, "ordy.toml");
+        assert!(
+            root.contains(&format!("Text(\"\\\"//{top}/app\\\"\")")),
+            "{root}"
+        );
+    }
+}
+
+/// An exception stands in the local file of its rule's folder where its imported end lies there, though its importing end does not.
+///
+/// Scenario: a library `lib.pay` that only `app.gateway` may import, and `app.domain`, which imports it too, an import that the contract ignores as design.
+///
+/// Expected behavior:
+/// - the contract is kept, as compat keeps it;
+/// - its rule and the exception stand in the local file of `lib/pay`.
+#[test]
+fn an_exception_stands_where_its_imported_end_lies() {
+    let files: [File; 6] = [
+        ("app/__init__.py", Some("app")),
+        ("app/gateway.py", Some("app.gateway")),
+        ("app/domain.py", Some("app.domain")),
+        ("lib/__init__.py", Some("lib")),
+        ("lib/pay/__init__.py", Some("lib.pay")),
+        ("lib/pay/client.py", Some("lib.pay.client")),
+    ];
+    let imports: [Import; 2] = [
+        ("app/gateway.py", "lib/pay/client.py", Loads::AtImport),
+        ("app/domain.py", "lib/pay/client.py", Loads::AtImport),
+    ];
+    let snapshot = tree(&files, &imports);
+    let file = "[importlinter]\nroot_packages =\n    app\n    lib\n\n[importlinter:contract:only]\nname = Only\ntype = protected\nprotected_modules =\n    lib.pay\nallowed_importers =\n    app.gateway\nignore_imports =\n    # design: the domain pays\n    app.domain -> lib.pay.client\n";
+
+    let (compat, native, migration) = judged(&snapshot, &["."], file);
+
+    assert_eq!(compat, [Some(false)]);
+    assert_eq!(native, compat);
+    let local = written(&migration, "lib/pay/ordy.toml");
+    assert!(
+        local.contains("exceptions") && local.contains("//app/domain.py"),
+        "{local}"
+    );
+}
+
+/// An accept with no owner in its note is owed by the deepest unit that holds its importing end.
+///
+/// Scenario: a container `app`, a unit by its layers; the children of `app`, units of an `acyclic_siblings` contract; and a contract that `app.core.x` never reaches `lib`, whose rule stands in the local file of `app`, with the import of `lib.y` by `app.core.x` ignored with no label.
+///
+/// Expected behavior:
+/// - each contract is kept, as compat keeps it;
+/// - the accept is owed by `core`, the unit of `app/core`, not by `app`, the unit around it.
+#[test]
+fn an_accept_is_owed_by_the_deepest_unit_of_its_importing_end() {
+    let files: [File; 7] = [
+        ("app/__init__.py", Some("app")),
+        ("app/core/__init__.py", Some("app.core")),
+        ("app/core/x.py", Some("app.core.x")),
+        ("app/web/__init__.py", Some("app.web")),
+        ("lib/__init__.py", Some("lib")),
+        ("lib/y.py", Some("lib.y")),
+        ("lib/z.py", Some("lib.z")),
+    ];
+    let snapshot = tree(&files, &[("app/core/x.py", "lib/y.py", Loads::AtImport)]);
+    let file = "[importlinter]\nroot_packages =\n    app\n    lib\n\n[importlinter:contract:stack]\nname = Stack\ntype = layers\ncontainers =\n    app\nlayers =\n    web\n    core\n\n[importlinter:contract:sib]\nname = Sib\ntype = acyclic_siblings\nancestors =\n    app\ndepth = 0\n\n[importlinter:contract:rule]\nname = Rule\ntype = forbidden\nsource_modules =\n    app.core.x\nforbidden_modules =\n    lib\nignore_imports =\n    app.core.x -> lib.y\n";
+
+    let (compat, native, migration) = judged(&snapshot, &["."], file);
+
+    assert_eq!(compat, [Some(false); 3]);
+    assert_eq!(native, compat);
+    let local = written(&migration, "app/ordy.toml");
+    assert!(
+        local.contains("accept") && local.contains("Text(\"core\")"),
+        "{local}"
+    );
+}
+
+/// A debt is kept where it hides a breach, alone or as one without which the others hide fewer, and dropped where another route still breaks its rule.
+///
+/// Scenario: `app.a` reaches `lib.x` through `app.b` and through `app.c`, and `lib.y` through `app.e` alone; a contract forbids it with `app.b -> lib.x` ignored as debt; another with `app.b -> lib.x`, `app.c -> lib.x` and `app.e -> lib.y` ignored as debt.
+///
+/// Expected behavior:
+/// - the first is broken and the second kept, as compat judges them;
+/// - the first's debt hides no breach, so it is dropped `masks_no_breach`; the second's three are each kept, the last hiding a breach alone and the first two one together, one accept for each breach.
+#[test]
+fn a_debt_that_hides_no_breach_is_dropped() {
+    let files: [File; 8] = [
+        ("app/__init__.py", Some("app")),
+        ("app/a.py", Some("app.a")),
+        ("app/b.py", Some("app.b")),
+        ("app/c.py", Some("app.c")),
+        ("app/e.py", Some("app.e")),
+        ("lib/__init__.py", Some("lib")),
+        ("lib/x.py", Some("lib.x")),
+        ("lib/y.py", Some("lib.y")),
+    ];
+    let imports: [Import; 6] = [
+        ("app/a.py", "app/b.py", Loads::AtImport),
+        ("app/a.py", "app/c.py", Loads::AtImport),
+        ("app/a.py", "app/e.py", Loads::AtImport),
+        ("app/b.py", "lib/x.py", Loads::AtImport),
+        ("app/c.py", "lib/x.py", Loads::AtImport),
+        ("app/e.py", "lib/y.py", Loads::AtImport),
+    ];
+    let snapshot = tree(&files, &imports);
+    let contract = |id: &str, ignores: &str| {
+        format!(
+            "\n[importlinter:contract:{id}]\nname = {id}\ntype = forbidden\nsource_modules =\n    app.a\nforbidden_modules =\n    lib\nignore_imports =\n    # debt: owed\n{ignores}"
+        )
+    };
+    let file = [
+        "[importlinter]\nroot_packages =\n    app\n    lib\n".to_owned(),
+        contract("one", "    app.b -> lib.x\n"),
+        contract(
+            "all",
+            "    app.b -> lib.x\n    app.c -> lib.x\n    app.e -> lib.y\n",
+        ),
+    ]
+    .concat();
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &file);
+
+    assert_eq!(compat, [Some(true), Some(false)]);
+    assert_eq!(native, compat);
+    let left: Vec<(Cause, &str)> = migration
+        .left
+        .iter()
+        .map(|left| (left.cause, left.contract.as_str()))
+        .collect();
+    assert_eq!(left, [(Cause::MasksNoBreach, "one")]);
+    assert_eq!(
+        (migration.ignores.accepts, migration.ignores.dropped),
+        (2, 1)
+    );
+}
+
+/// Every finding of the declarations that refuses the check breaks the contracts that it is about, or every contract where it is about none.
+///
+/// Scenario: the migration of a contract kept, its configuration given a `[[units]]` whose match names nothing.
+///
+/// Expected behavior:
+/// - the contract is folded broken.
+#[test]
+fn a_finding_that_refuses_the_check_breaks_the_fold() {
+    let files: [File; 3] = [
+        ("app/__init__.py", Some("app")),
+        ("app/a.py", Some("app.a")),
+        ("app/b.py", Some("app.b")),
+    ];
+    let snapshot = tree(&files, &[]);
+    let file = "[importlinter]\nroot_package = app\n\n[importlinter:contract:apart]\nname = Apart\ntype = independence\nmodules =\n    app.a\n    app.b\n";
+    let (compat, native, mut migration) = judged(&snapshot, &["."], file);
+    let ghost = Table {
+        line: 900,
+        entries: vec![Entry {
+            key: "match".to_owned(),
+            line: 901,
+            value: Value::Text("ghost/here".to_owned()),
+        }],
+    };
+    let root = migration
+        .files
+        .iter_mut()
+        .find(|written| written.file == "ordy.toml");
+    if let Some(root) = root {
+        let units = root
+            .document
+            .entries
+            .iter_mut()
+            .find(|entry| entry.key == "units");
+        match units.map(|entry| &mut entry.value) {
+            Some(Value::List(tables)) => tables.push((900, Value::Table(ghost))),
+            _ => root.document.entries.push(Entry {
+                key: "units".to_owned(),
+                line: 900,
+                value: Value::List(vec![(900, Value::Table(ghost))]),
+            }),
+        }
+    }
+    let graph = graph::Graph::<graph::Head>::of(&snapshot);
+
+    let refolded = folded(&graph, &migration);
+
+    assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
+    let broken: Vec<Option<bool>> = refolded
+        .unwrap_or_default()
+        .iter()
+        .map(|folded| folded.broken)
+        .collect();
+    assert_eq!(broken, [Some(true)]);
+}

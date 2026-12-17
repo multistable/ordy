@@ -28,8 +28,9 @@ pub struct Folded {
     /// The contract's id.
     pub id: String,
     /// Whether one of its rules is broken by a breach that no accept takes
-    /// on, possible breaches among them, or a unit of its layers leaves a
-    /// child undeclared; none where it was not migrated.
+    /// on, possible breaches among them, or what it became refuses the
+    /// check, as a unit of its layers that leaves a child undeclared; none
+    /// where it was not migrated.
     pub broken: Option<bool>,
 }
 
@@ -183,12 +184,21 @@ pub(super) struct Judged<R: Role> {
     pub(super) used: Vec<bool>,
     /// Each placed accept's ends, with its rule's place.
     pub(super) accepts: Vec<Option<(usize, Accept)>>,
+    /// The imports that each placed exception and accept masks.
+    pub(super) masks: Vec<Imports<R>>,
+    /// The imports that each rule's exceptions mask.
+    pub(super) designs: Vec<Imports<R>>,
 }
 
 /// The imports that each placed exception and accept of `back` masks on
-/// `graph`, and the cuts of each rule: its exceptions', and its
-/// exceptions' with its accepts'.
-type Masked<R> = (Vec<Imports<R>>, Vec<graph::Cut<R>>, Vec<graph::Cut<R>>);
+/// `graph`, those that each rule's exceptions mask, and the cuts of each
+/// rule: its exceptions', and its exceptions' with its accepts'.
+type Masked<R> = (
+    Vec<Imports<R>>,
+    Vec<Imports<R>>,
+    Vec<graph::Cut<R>>,
+    Vec<graph::Cut<R>>,
+);
 
 /// Returns what `back`'s exceptions and accepts mask on `graph`.
 fn masked<R: Role>(graph: &Graph<'_, R>, back: &Back, by_id: &BTreeMap<&str, usize>) -> Masked<R> {
@@ -219,7 +229,7 @@ fn masked<R: Role>(graph: &Graph<'_, R>, back: &Back, by_id: &BTreeMap<&str, usi
             cut(&both)
         })
         .collect();
-    (each, design, both)
+    (each, designs, design, both)
 }
 
 /// Returns `back` judged on `graph`, its units given.
@@ -242,7 +252,7 @@ pub(super) fn judged<R: Role>(graph: &Graph<'_, R>, back: &Back, paths: &[&str])
             )
         })
         .collect();
-    let (each, design, both) = masked(graph, back, &by_id);
+    let (each, designs, design, both) = masked(graph, back, &by_id);
     let judge = |cuts: &[graph::Cut<R>]| -> Vec<Option<Judgment<R>>> {
         let cuts: Vec<&graph::Cut<R>> = cuts.iter().collect();
         let judged = judge_all_without(graph, &back.rules, &cuts);
@@ -289,6 +299,8 @@ pub(super) fn judged<R: Role>(graph: &Graph<'_, R>, back: &Back, paths: &[&str])
         hidden,
         used,
         accepts,
+        masks: each,
+        designs,
     }
 }
 
@@ -319,11 +331,71 @@ pub(super) fn forest<R: Role>(
     Forest::of(graph, units).map_err(|tangled| format!("the units make no forest: {tangled:?}"))
 }
 
+/// Returns whether `says`, a finding of the declarations, refuses the
+/// check: each but a grant that is unused or overridden (5.1 of
+/// `docs/spec/check.md`).
+const fn refuses(says: &Says) -> bool {
+    match says {
+        Says::Unused { .. } | Says::Overridden { .. } => false,
+        Says::MatchesNothing(..)
+        | Says::NotExhaustive(_)
+        | Says::SameName(_)
+        | Says::NotAUnit(_)
+        | Says::Outside(..)
+        | Says::OverLimit(_) => true,
+    }
+}
+
+/// Returns the codes of what `back`, judged on `graph` as `judged` gives
+/// it, breaks or refuses: the id of each rule broken by a breach that no
+/// accept takes on, judged on no graph, that matches nothing, or beside
+/// which an exception masks nothing or an accept takes on nothing; and the
+/// code of each finding of the declarations that refuses the check.
+fn refused<R: Role>(graph: &Graph<'_, R>, back: &Back, judged: &Judged<R>) -> BTreeSet<String> {
+    let mut taken: BTreeMap<usize, Vec<&Accept>> = BTreeMap::new();
+    for (at, accept) in judged.accepts.iter().flatten() {
+        taken.entry(*at).or_default().push(accept);
+    }
+    let mut refused: BTreeSet<String> = BTreeSet::new();
+    for (at, (rule, judgment)) in back.rules.iter().zip(&judged.judgments).enumerate() {
+        let accepts = taken.get(&at).map_or(&[][..], Vec::as_slice);
+        let breaches = judgment
+            .as_ref()
+            .map_or(&[][..], |judgment| judgment.breaches.as_slice());
+        let broken = judgment.is_none()
+            || breaches
+                .iter()
+                .any(|breach| !accepts.iter().any(|accept| accept.takes(&breach.identity)));
+        let idle = accepts
+            .iter()
+            .any(|accept| !breaches.iter().any(|breach| accept.takes(&breach.identity)));
+        let nothing = rules::declared(rule, graph).is_ok_and(|unmatched| !unmatched.is_empty());
+        if broken || idle || nothing {
+            refused.insert(rule.id.clone());
+        }
+    }
+    for (placed, used) in back.resolved.asides.iter().zip(&judged.used) {
+        if !used && placed.aside.taken == Taken::Exception {
+            refused.extend(placed.rule.clone());
+        }
+    }
+    let found = back
+        .resolved
+        .found
+        .iter()
+        .filter(|found| refuses(&found.says));
+    refused.extend(found.map(|found| found.code.clone()));
+    refused
+}
+
 /// Returns each contract of `migration` with its native verdict: its
 /// documents read back as a check reads them and judged on `graph`, each
 /// rule with its exceptions' cut, a breach that an accept takes on read as
 /// an ignored import, and a possible breach as a broken one, as the
-/// compatible reading follows every import as certain.
+/// compatible reading follows every import as certain. A contract is
+/// broken by what breaks or refuses one of its rules or the units whose
+/// layers or exhaustive set it became, and every contract by what refuses
+/// the check and is no contract's.
 ///
 /// # Errors
 ///
@@ -334,30 +406,16 @@ pub fn folded<R: Role>(graph: &Graph<'_, R>, migration: &Migration) -> Result<Ve
     let forest = forest(graph, &back, &paths)?;
     let united = graph.with_units(&forest);
     let judged = judged(&united, &back, &paths);
-    let mut taken: BTreeMap<usize, Vec<&Accept>> = BTreeMap::new();
-    for (at, accept) in judged.accepts.iter().flatten() {
-        taken.entry(*at).or_default().push(accept);
-    }
-    let mut broken: BTreeSet<&str> = BTreeSet::new();
-    for (at, (rule, judgment)) in back.rules.iter().zip(&judged.judgments).enumerate() {
-        let accepts = taken.get(&at).map_or(&[][..], Vec::as_slice);
-        let breached = judgment.as_ref().is_none_or(|judgment| {
-            judgment
-                .breaches
-                .iter()
-                .any(|breach| !accepts.iter().any(|accept| accept.takes(&breach.identity)))
-        });
-        if breached {
-            broken.insert(rule.id.as_str());
-        }
-    }
-    let undeclared: BTreeSet<&str> = back
-        .resolved
-        .found
-        .iter()
-        .filter(|found| matches!(found.says, Says::NotExhaustive(_)))
-        .filter_map(|found| found.code.strip_prefix("//"))
-        .collect();
+    let refused = refused(&united, &back, &judged);
+    let codes = |contract: &super::Migrated| -> BTreeSet<String> {
+        let units = contract
+            .units
+            .iter()
+            .map(|unit| Selector::written_path(unit));
+        contract.rules.iter().cloned().chain(units).collect()
+    };
+    let owned: BTreeSet<String> = migration.contracts.iter().flat_map(codes).collect();
+    let whole = refused.iter().any(|code| !owned.contains(code));
     Ok(migration
         .contracts
         .iter()
@@ -365,13 +423,9 @@ pub fn folded<R: Role>(graph: &Graph<'_, R>, migration: &Migration) -> Result<Ve
             id: contract.id.clone(),
             broken: match contract.state {
                 State::NotMigrated(_) => None,
-                State::Migrated => Some(
-                    contract.rules.iter().any(|id| broken.contains(id.as_str()))
-                        || contract
-                            .units
-                            .iter()
-                            .any(|unit| undeclared.contains(unit.as_str())),
-                ),
+                State::Migrated => {
+                    Some(whole || codes(contract).iter().any(|code| refused.contains(code)))
+                }
             },
         })
         .collect())

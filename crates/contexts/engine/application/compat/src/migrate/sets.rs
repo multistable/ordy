@@ -3,14 +3,13 @@
 
 use std::collections::BTreeSet;
 
-use graph::Role;
+use graph::{Role, Selector};
 
 use crate::fields::Expression;
 use crate::modules::Scope;
 use crate::translate::expanded;
 
 use super::drafts::Drafting;
-use super::places::text;
 
 /// What a module is written as.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -59,7 +58,10 @@ pub(super) fn written<R: Role>(
             return None;
         }
         return Some(Written {
-            texts: paths.iter().map(|path| text(path)).collect(),
+            texts: paths
+                .iter()
+                .map(|path| Selector::written_path(path))
+                .collect(),
             paths,
         });
     }

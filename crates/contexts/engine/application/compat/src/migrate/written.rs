@@ -4,10 +4,11 @@
 use std::collections::BTreeMap;
 
 use declarations::{Entry, Table, Value};
+use graph::Selector;
 use rules::Place;
 
 use super::drafts::{Aside, Drafted, Form, Rule, Target, Unit};
-use super::homes::{names, within};
+use super::homes::within;
 use super::read::Aside as Kind;
 use super::sets::Ids;
 use super::{Cause, Ignores, Left, Migrated, Migration, State, Written};
@@ -26,6 +27,8 @@ pub(super) struct Settings {
     pub(super) when: String,
     /// Each root package's name, with its folders.
     pub(super) roots: Vec<(String, Vec<String>)>,
+    /// The units' names, by their paths.
+    pub(super) names: BTreeMap<String, String>,
 }
 
 /// The tables of a document as it is written, by the place of their key
@@ -120,7 +123,7 @@ struct Writer<'a> {
     /// What every rule says alike.
     settings: &'a Settings,
     /// The units' names, by their paths.
-    names: BTreeMap<String, String>,
+    names: &'a BTreeMap<String, String>,
     /// Each file's document as it is written, by its folder, the top's
     /// empty.
     files: BTreeMap<String, (Writing, Ids)>,
@@ -181,7 +184,7 @@ impl Writer<'_> {
                 let members: Vec<String> = members
                     .iter()
                     .map(|path| {
-                        format!("unit:{}", self.names.get(path).cloned().unwrap_or_default())
+                        Selector::written_unit(self.names.get(path).map_or("", String::as_str))
                     })
                     .collect();
                 let entries = vec![
@@ -211,54 +214,61 @@ impl Writer<'_> {
 
 impl Writer<'_> {
     /// Writes the unit at `path` at the top: its match, its name where the
-    /// path's last part is not, open, and its layers with their words.
+    /// path's last part is not, open, its layers and its exhaustive set,
+    /// with their words.
     fn unit(&mut self, path: &str, unit: &Unit) {
         let name = self.names.get(path).cloned().unwrap_or_default();
-        let mut entries = vec![("match", Value::Text(path.to_owned()))];
+        let written = Selector::written_path(path);
+        let matched = if written.starts_with('"') {
+            written
+        } else {
+            path.to_owned()
+        };
+        let mut entries = vec![("match", Value::Text(matched))];
         if path.rsplit('/').next() != Some(name.as_str()) {
             entries.push(("name", Value::Text(name)));
         }
         entries.push(("open", Value::Boolean(true)));
-        if !unit.layers.is_empty() {
+        let layered = !unit.layers.is_empty();
+        if layered {
             let levels = unit.layers.iter().map(|(paths, independent)| {
                 let level = match (paths.as_slice(), independent) {
                     ([one], _) => Value::Text(one.clone()),
                     (_, true) => texts(paths),
-                    (_, false) => Value::Table(Table {
-                        line: 0,
-                        entries: vec![Entry {
-                            key: "open".to_owned(),
-                            line: 0,
-                            value: texts(paths),
-                        }],
-                    }),
+                    (_, false) => keyed(vec![("open", texts(paths))]),
                 };
                 (0, level)
             });
             entries.push(("layers", Value::List(levels.collect())));
-            if let Some(except) = &unit.exhaustive {
-                let exhaustive = if except.is_empty() {
-                    Value::Boolean(true)
-                } else {
-                    keyed(vec![("except", texts(except))])
-                };
-                entries.push(("exhaustive", exhaustive));
-            }
             let when = Value::Text(self.settings.when.clone());
             entries.push(("when", keyed(vec![("layers", when)])));
             let mechanisms = texts(&[STATEMENT.to_owned()]);
             entries.push(("mechanisms", keyed(vec![("layers", mechanisms)])));
             entries.push(("possible", Value::Text("hold".to_owned())));
-            let (why, fix) = &unit.words;
-            if let Some(why) = why {
-                entries.push(("why", keyed(vec![("layers", Value::Text(why.clone()))])));
-            }
-            if let Some(fix) = fix {
-                let mut fixes = vec![("layers", Value::Text(fix.clone()))];
-                if unit.exhaustive.is_some() {
-                    fixes.push(("exhaustive", Value::Text(fix.clone())));
-                }
-                entries.push(("fix", keyed(fixes)));
+        }
+        if let Some(except) = &unit.exhaustive {
+            let exhaustive = if except.is_empty() {
+                Value::Boolean(true)
+            } else {
+                keyed(vec![("except", texts(except))])
+            };
+            entries.push(("exhaustive", exhaustive));
+        }
+        let kinds = [
+            layered.then_some("layers"),
+            unit.exhaustive.as_ref().map(|_| "exhaustive"),
+        ];
+        let (why, fix) = &unit.words;
+        for (key, words) in [("why", why), ("fix", fix)] {
+            let Some(words) = words else {
+                continue;
+            };
+            let each = kinds.iter().flatten();
+            let each: Vec<_> = each
+                .map(|kind| (*kind, Value::Text(words.clone())))
+                .collect();
+            if !each.is_empty() {
+                entries.push((key, keyed(each)));
             }
         }
         self.file(None).0.add("units", entries);
@@ -349,7 +359,7 @@ pub(super) fn writ(
 ) -> Writ {
     let mut writer = Writer {
         settings,
-        names: names(units),
+        names: &settings.names,
         files: BTreeMap::new(),
         placed: BTreeMap::new(),
     };

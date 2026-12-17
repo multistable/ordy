@@ -112,8 +112,8 @@ pub(super) struct Drafted {
     pub(super) not: Option<String>,
     /// Its rules that a configuration declares.
     pub(super) rules: Vec<Rule>,
-    /// The paths of the units whose layers' rules are its own, with the
-    /// layers' paths.
+    /// The paths of the units whose layers' rules or exhaustive set are its
+    /// own, with the paths of the layers that make rules.
     pub(super) layered: Vec<(String, Vec<String>)>,
     /// Its exceptions and accepts.
     pub(super) asides: Vec<Aside>,
@@ -154,7 +154,7 @@ impl Drafted {
 }
 
 /// Returns `contract` drafted, or not migrated where the compatible
-/// reading does not judge it.
+/// reading does not judge it or no native form says it.
 fn drafted<R: Role>(
     drafting: &mut Drafting<'_, '_, '_, R>,
     (contract, notes): (&Contract, &Notes),
@@ -165,12 +165,15 @@ fn drafted<R: Role>(
         words: (notes.why.clone(), notes.fix.clone()),
         ..Drafted::default()
     };
-    let read: Translated<R> = translated(drafting.modules, drafting.session, contract);
-    if let Translated::NotJudged(why) = read {
-        drafted.leave(Cause::NotMigrated, &contract.id, notes.line);
-        drafted.not = Some(why);
-        return drafted;
-    }
+    let undeclared = match translated(drafting.modules, drafting.session, contract) {
+        Translated::NotJudged(why) => {
+            drafted.leave(Cause::NotMigrated, &contract.id, notes.line);
+            drafted.not = Some(why);
+            return drafted;
+        }
+        Translated::Rules { undeclared, .. } => undeclared,
+        Translated::Siblings { .. } => Vec::new(),
+    };
     let ignored = match &contract.form {
         Declared::Forbidden(form) => {
             super::forbids::forbidden(drafting, form, &mut drafted);
@@ -185,7 +188,7 @@ fn drafted<R: Role>(
             &form.ignored
         }
         Declared::Layers(form) => {
-            super::layered::layers(drafting, form, &mut drafted);
+            super::layered::layers(drafting, (form, &undeclared), &mut drafted);
             &form.ignored
         }
         Declared::Siblings(form) => {
@@ -197,6 +200,10 @@ fn drafted<R: Role>(
             return drafted;
         }
     };
+    if drafted.not.is_some() {
+        drafted.leave(Cause::NotMigrated, &contract.id, notes.line);
+        return drafted;
+    }
     super::asides::drafted(drafting, (ignored, notes), &mut drafted);
     drafted
 }
@@ -231,6 +238,7 @@ pub(super) fn migrated<R: Role, M: Role>(
         .map(|(contract, notes)| drafted(&mut drafting, (contract, notes)))
         .collect();
     super::homes::placed(&mut contracts, &mut units, places);
+    let names = super::homes::names(&units);
     let when = if excluded { "loaded" } else { "mentioned" };
     let settings = super::written::Settings {
         universe: places.universe().to_owned(),
@@ -240,6 +248,7 @@ pub(super) fn migrated<R: Role, M: Role>(
             .iter()
             .map(|root| (root.clone(), places.folders(root)))
             .collect(),
+        names,
     };
     super::taken::kept(graph, (&mut contracts, &units), &settings)?;
     Ok(super::written::migration(&contracts, &units, &settings))

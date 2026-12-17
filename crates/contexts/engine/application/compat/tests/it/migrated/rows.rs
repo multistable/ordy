@@ -1,93 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Each row of the migration's reading of a contract file, on a tree of the repository's own paths: each contract checked in the compatible reading and migrated, the migration read back as a check reads it and judged on the same graph, its verdict kept or its difference stated by cause, and what it writes for the row.
 
-use graph::{Builder, Certainty, Graph, Head, InTurn, Kind, Loads, Snapshot};
-use ordy_compat::{Cause, Given, Migration, State, Verdict, check, folded, migrate, options};
+use graph::Loads;
+use ordy_compat::{Cause, State};
 
-/// A file of a tree: its path, and its module where it has one.
-type File = (&'static str, Option<&'static str>);
-
-/// An import of a tree: the importing file, the imported file or
-/// external package, and when it loads.
-type Import = (&'static str, &'static str, Loads);
-
-/// Returns the graph of `files` and `imports`, each import into a path that
-/// is no file an import of that external package; a file whose name opens
-/// with `test_` a test.
-#[expect(
-    clippy::unwrap_used,
-    reason = "a tree that a test draws and that does not build fails the test, as an assertion does"
-)]
-fn tree(files: &[File], imports: &[Import]) -> Snapshot {
-    let mut builder = Builder::default();
-    for (path, module) in files {
-        let test = path
-            .rsplit('/')
-            .next()
-            .is_some_and(|name| name.starts_with("test_"));
-        builder.file(path, if test { Kind::Test } else { Kind::Source });
-        if let Some(module) = module {
-            builder.module(path, module);
-        }
-    }
-    for (from, to, loads) in imports {
-        if files.iter().any(|(path, _)| path == to) {
-            builder.edge(
-                from,
-                to,
-                Certainty::Certain,
-                *loads,
-                "import statement",
-                None,
-            );
-        } else {
-            builder.external(from, to, *loads, None);
-        }
-    }
-    Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap()
-}
-
-/// What a contract file gives on a tree: each contract's verdict in the
-/// compatible reading, broken or not and none where it is not judged; the
-/// same folded from its native rules; and the migration.
-type Judged = (Vec<Option<bool>>, Vec<Option<bool>>, Migration);
-
-/// Returns what `file` gives on the tree of `snapshot`, whose roots stand
-/// in `folders`.
-#[expect(
-    clippy::unwrap_used,
-    reason = "a contract file that a test writes and that does not read fails the test, as an assertion does"
-)]
-fn judged(snapshot: &Snapshot, folders: &[&str], file: &str) -> Judged {
-    let graph: Graph<'_, Head> = Graph::of(snapshot);
-    let folders: Vec<String> = folders.iter().map(|folder| (*folder).to_owned()).collect();
-    let given = Given::Ini(file.to_owned());
-    let read = options(&given).unwrap().unwrap();
-    let report = check(&graph, &folders, &read, &InTurn).unwrap();
-    let compat = report
-        .contracts
-        .iter()
-        .map(|checked| match checked.verdict {
-            Verdict::Kept => Some(false),
-            Verdict::Broken => Some(true),
-            Verdict::NotJudged(_) => None,
-        })
-        .collect();
-    let migration = migrate(&graph, &folders, &given).unwrap();
-    let native = folded(&graph, &migration).unwrap();
-    let native = native.iter().map(|folded| folded.broken).collect();
-    (compat, native, migration)
-}
-
-/// Returns the document of `file` in `migration` as its debugging text, for
-/// what a test looks for in it; empty where it writes no such file.
-fn written(migration: &Migration, file: &str) -> String {
-    migration
-        .files
-        .iter()
-        .find(|written| written.file == file)
-        .map_or_else(String::new, |written| format!("{:?}", written.document))
-}
+use super::{File, Import, judged, tree, written};
 
 /// The tree of a payment library that the contexts may reach only through
 /// billing's gateway, with a test inside a root, a test outside and a
@@ -253,14 +170,18 @@ const SHOPPING: [Import; 4] = [
 
 /// A `layers` contract keeps its verdict as a unit's layers where it has a container, and as forbids where it has none or its container is taken; an `independence` contract as forbids.
 ///
-/// Scenario: the shop, under `src`; a contract with the container `shop`, the layers `web`, `app`, `domain` and an optional `(admin)` that the tree lacks, exhaustive with `cli` and `helpers` excepted; the same layers named whole with no container; a second contract on the container `shop`; and `web` and `domain` independent.
+/// Scenario: the shop, under `src`, without its test; a contract with the container `shop`, the layers `web`, `app`, `domain` and an optional `(admin)` that the tree lacks, exhaustive with `cli` and `helpers` excepted; the same layers named whole with no container; a second contract on the container `shop`; and `web` and `domain` independent.
 ///
 /// Expected behavior:
 /// - each keeps compat's verdict, each broken by the domain reaching the web through the helper;
-/// - the first is a unit at `src/shop` with its layers and `exhaustive`, its optional layer left `optional_absent` and its universe left `universe_narrowed`; the second contract on the container, whose unit is taken, is written as forbids.
+/// - the first is a unit at `src/shop` with its layers and `exhaustive`, its optional layer left `optional_absent`; the second contract on the container, whose unit is taken, is written as forbids.
 #[test]
 fn a_layers_contract_keeps_its_verdict_as_a_unit_s_layers_or_as_forbids() {
-    let snapshot = tree(&SHOP, &SHOPPING);
+    let files: Vec<File> = SHOP
+        .into_iter()
+        .filter(|(path, _)| !path.contains("test_"))
+        .collect();
+    let snapshot = tree(&files, &SHOPPING);
     let layers = "layers =\n    web\n    app\n    domain\n    (admin)\n";
     let file = format!(
         "[importlinter]\nroot_package = shop\n\n[importlinter:contract:united]\nname = United\ntype = layers\ncontainers =\n    shop\n{layers}exhaustive = True\nexhaustive_ignores =\n    cli\n    helpers\n\n[importlinter:contract:whole]\nname = Whole\ntype = layers\nlayers =\n    shop.web\n    shop.app\n    shop.domain\n\n[importlinter:contract:taken]\nname = Taken\ntype = layers\ncontainers =\n    shop\n{layers}\n[importlinter:contract:apart]\nname = Apart\ntype = independence\nmodules =\n    shop.web\n    shop.domain\n"
@@ -276,7 +197,6 @@ fn a_layers_contract_keeps_its_verdict_as_a_unit_s_layers_or_as_forbids() {
         .map(|left| (left.cause, left.contract.as_str()))
         .collect();
     assert!(causes.contains(&(Cause::OptionalAbsent, "united")));
-    assert!(causes.contains(&(Cause::UniverseNarrowed, "united")));
     let root = written(&migration, "ordy.toml");
     assert!(
         root.contains("Text(\"src/shop\")") && root.contains("exhaustive"),
