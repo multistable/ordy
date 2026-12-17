@@ -64,8 +64,9 @@ pub struct Atoms<'bytes, R: Role> {
     /// The files of each atom asked so far.
     found: RefCell<BTreeMap<Atom, Row<FileId<R>>>>,
     /// The files of each universe's selector asked so far, by the selector
-    /// itself, as it is made and never as a text written for it; looked up,
-    /// and never iterated.
+    /// itself, as it is made and never as a text written for it: a map that
+    /// is looked up and never iterated, so that no answer depends on its
+    /// order.
     universes: RefCell<HashMap<Selector, Set<R>, BuildHasherDefault<DefaultHasher>>>,
 }
 

@@ -103,12 +103,21 @@ pub fn universe_files<'g, R: Role>(
 /// set of files: those that [`universe_files`] gives, each universe asked
 /// through `atoms`, which finds it once for all who ask it, the files of
 /// both kinds as those of `kind:source union kind:test` (1.10, 1.11, 1.18).
+/// [`universe_files`] stays the reading of those who are lent no atoms of
+/// the head: the judging, which keeps its own for each graph, the
+/// undecided missing imports and the unread files. This is that reading
+/// asked through atoms, and no second one.
 pub fn universe_set<R: Role>(atoms: &Atoms<'_, R>, universe: &Universe) -> Set<R> {
     match universe {
         Universe::Sources => atoms.universe(&Selector::of_kind(Kind::Source)),
         Universe::WithTests => {
-            let tests = Selector::of_kind(Kind::Test);
-            atoms.universe(&Selector::of_kind(Kind::Source).or(tests))
+            // The files of every kind, each kind by a match with no
+            // wildcard, so that a kind added fails to compile here until
+            // its files are named too.
+            let of = |kind| match kind {
+                Kind::Source | Kind::Test => Selector::of_kind(kind),
+            };
+            atoms.universe(&of(Kind::Source).or(of(Kind::Test)))
         }
         Universe::Named(named) => atoms.universe(named.selector()),
     }
