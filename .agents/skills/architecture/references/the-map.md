@@ -9,7 +9,7 @@ The facts are in [`crates/map.toml`](../../../../crates/map.toml): read them the
 **A crate's folder is its place, and its name is its folder's,** so that a path says where a crate stands and what it may know.
 
 - **The folder** takes one of three forms: `crates/<row>/<crate>`; `crates/<row>` for a row that is one crate; `crates/contexts/<context>/<layer>/<crate>`. A tool is `tools/<name>`.
-- **The name** that a crate's manifest states is `ordy-<word>`, where the word is the crate's last folder. The program alone is `ordy`, and a tool is named for its folder.
+- **The name** that a crate's manifest states is `ordy-<word>`, where the word is the crate's last folder. The program alone is `ordy`, and a tool is named for its folder, alone or after `ordy-`.
 - **The root `Cargo.toml`** names each crate once in `members`, by its folder, and keys each crate that another depends on by its word, under `[workspace.dependencies]`.
 - **In the map** a crate is spelled by its place: `<context>.<layer>.<crate>`, `<row>.<crate>`, or the row alone for a row that is one crate. So `engine.domain.facts`, `mechanisms.fold` and `formats`.
 

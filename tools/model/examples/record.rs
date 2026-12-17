@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Records Python's own answers: makes each tree of `model::recorded` under a temporary place, puts each question to the interpreter that it is given, and writes the files of `tests/python/`.
+//! Records Python's own answers: makes each tree of `ordy_model::recorded` under a temporary place, puts each question to the interpreter that it is given, and writes the files of `tests/python/`.
 //!
-//! `cargo run -p model --example record -- <python>` records with the
+//! `cargo run -p ordy-model --example record -- <python>` records with the
 //! interpreter at the path `<python>` and writes each file. With `--check`
 //! after the path it writes no file of the tree: it records again into the
 //! temporary place, compares each text with the committed file byte for
@@ -22,7 +22,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
-use model::recorded::{Answer, Question, Recorded, Recording, Tree, families, written};
+use ordy_model::recorded::{Answer, Question, Recorded, Recording, Tree, families, written};
 
 /// The program that puts one question to the interpreter that runs it.
 const ASK: &str = include_str!("../tests/python/ask.py");

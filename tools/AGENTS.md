@@ -3,7 +3,7 @@ Members outside the rows: a tool is no part of the product, and each stands in `
 
 ## Rules
 
-- **A tool sits in `tools/<name>`, is named for its folder, and depends on a crate of the workspace only where `crates/map.toml` lists it; nothing depends on a tool, save in tests on one that the map says so of,** so that no change to the product rebuilds the tool that judges it: `xtask` is given none. Held by MAP-002. Each tool's manifest also states `publish = false`, so that a tool is never published; no lint holds that.
+- **A tool sits in `tools/<name>`, is named for its folder, alone or after `ordy-`, and depends on a crate of the workspace only where `crates/map.toml` lists it; nothing depends on a tool, save in tests on one that the map says so of,** so that no change to the product rebuilds the tool that judges it: `xtask` is given none. Held by MAP-002. Each tool's manifest also states `publish = false`, so that a tool is never published; no lint holds that.
 
 ## Map
 

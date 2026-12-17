@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 [package]
-name = "model"
+name = "ordy-model"
 version = "0.0.6"
 description = "The reference model: the plainest reading of the specification, which every fast path is tested against."
 edition.workspace = true

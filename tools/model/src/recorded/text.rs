@@ -12,7 +12,7 @@ pub(super) const OPENING: &str = "\
 # What CPython itself loads for one import statement of one file of a small
 # tree, on one order of the tree's roots: recorded from real runs, never typed.
 # Recorded by {interpreter}, isolated (`-I -S -B`), with:
-#     cargo run -p model --example record -- <python>
+#     cargo run -p ordy-model --example record -- <python>
 # `tree` opens a tree. `roots` names its roots, each a folder from the top (`.`
 # is the top): every order of those before the bar is recorded, and those after
 # it stand last on every order. `project` names a folder and the roots that it

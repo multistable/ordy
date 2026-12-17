@@ -16,6 +16,6 @@ A tool, outside the rows: it depends on nothing of the workspace, and a crate or
 ## Commands
 
 ```sh
-cargo nextest run -p model  # the model's tests, and every law on it and on its wrong implementations
-cargo run -p model --example record -- <python> --check  # a maintainer's: records again with the interpreter at that path, and compares each file of `tests/python/` byte for byte; without `--check` it writes them
+cargo nextest run -p ordy-model  # the model's tests, and every law on it and on its wrong implementations
+cargo run -p ordy-model --example record -- <python> --check  # a maintainer's: records again with the interpreter at that path, and compares each file of `tests/python/` byte for byte; without `--check` it writes them
 ```

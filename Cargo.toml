@@ -157,7 +157,7 @@ inherits = "release"
 panic = "abort"
 
 # The model's laws run thousands of seeds; overflow checks and debug assertions stay on.
-[profile.test.package.model]
+[profile.test.package.ordy-model]
 opt-level = 1
 
 # The facts' fuzz seals and reads tens of thousands of inputs, each hashed

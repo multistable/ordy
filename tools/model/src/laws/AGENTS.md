@@ -10,5 +10,5 @@ A folder of `model`: they hold each fast path to the model.
 ## Commands
 
 ```sh
-cargo nextest run -p model -E 'test(/^laws::/)'  # each law
+cargo nextest run -p ordy-model -E 'test(/^laws::/)'  # each law
 ```
