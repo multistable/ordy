@@ -1587,13 +1587,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a86d3146ed3995b5913c414f6664344b9617457320782e64f0bb44afd49d74"
 
 [[package]]
-name = "model"
-version = "0.0.6"
-dependencies = [
- "unicode-ident",
-]
-
-[[package]]
 name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1753,8 +1746,8 @@ dependencies = [
 name = "ordy-declarations"
 version = "0.0.6"
 dependencies = [
- "model",
  "ordy-graph",
+ "ordy-model",
  "ordy-rules",
  "ordy-spelling",
 ]
@@ -1794,8 +1787,8 @@ name = "ordy-graph"
 version = "0.0.6"
 dependencies = [
  "fastrand",
- "model",
  "ordy-facts",
+ "ordy-model",
  "ordy-spelling",
  "zerocopy",
 ]
@@ -1811,8 +1804,15 @@ dependencies = [
 name = "ordy-impact"
 version = "0.0.6"
 dependencies = [
- "model",
  "ordy-graph",
+ "ordy-model",
+]
+
+[[package]]
+name = "ordy-model"
+version = "0.0.6"
+dependencies = [
+ "unicode-ident",
 ]
 
 [[package]]
@@ -1832,10 +1832,10 @@ name = "ordy-ports"
 version = "0.0.6"
 dependencies = [
  "fastrand",
- "model",
  "ordy-declarations",
  "ordy-facts",
  "ordy-impact",
+ "ordy-model",
  "ordy-ports-suite",
  "ordy-written",
  "peak_alloc",
@@ -1855,10 +1855,10 @@ dependencies = [
 name = "ordy-project-files"
 version = "0.0.6"
 dependencies = [
- "model",
  "ordy-declarations",
  "ordy-facts",
  "ordy-graph",
+ "ordy-model",
  "ordy-ports",
  "ordy-ports-suite",
  "toml",
@@ -1886,8 +1886,8 @@ dependencies = [
 name = "ordy-rules"
 version = "0.0.6"
 dependencies = [
- "model",
  "ordy-graph",
+ "ordy-model",
 ]
 
 [[package]]
@@ -2333,8 +2333,8 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 name = "replay"
 version = "0.0.6"
 dependencies = [
- "model",
  "ordy-formats",
+ "ordy-model",
  "pulldown-cmark",
  "serde",
  "serde_json",

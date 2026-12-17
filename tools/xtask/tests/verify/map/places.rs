@@ -14,7 +14,7 @@ use crate::map::{manifest, planted, replayed};
 /// cases of the tools were recorded under: `formats` alone.
 pub(crate) fn as_recorded() -> String {
     MAP.1.replacen(
-        "may_depend_on = [\"formats\", \"tools.model\"]",
+        "may_depend_on = [\"formats\", \"tools.ordy-model\"]",
         "may_depend_on = [\"formats\"]",
         1,
     )
@@ -84,12 +84,12 @@ fn a_crate_s_own_section_applies_at_its_one_place() {
 
 /// A crate asked of the registry under a tool's name is not the tool.
 ///
-/// Scenario: a clean stand-in in which the host depends by a version on two crates named `model` and `replay`, as two tools of the workspace are. Stand-ins outside the workspace, given by a patch, answer for the registry, and cargo describes each dependency with no path.
+/// Scenario: a clean stand-in in which the host depends by a version on two crates named `ordy-model` and `replay`, as two tools of the workspace are. Stand-ins outside the workspace, given by a patch, answer for the registry, and cargo describes each dependency with no path.
 ///
 /// Expected behavior:
 /// - the run prints what the real run printed, and exits clean;
 /// - no finding: a tool is never published, so a dependency with no path is never one;
-/// - the case does hold them: the host declares `model = "0.2.0"` and `replay = "0.2.0"`, and the workspace holds `tools/model` and `tools/replay`.
+/// - the case does hold them: the host declares `ordy-model = "0.2.0"` and `replay = "0.2.0"`, and the workspace holds `tools/ordy-model` and `tools/replay`.
 #[test]
 fn a_crate_asked_of_the_registry_under_a_tool_s_name_is_not_the_tool() {
     let case = include_str!("../cases/map/map-version-tool-names.txt");
@@ -101,9 +101,9 @@ fn a_crate_asked_of_the_registry_under_a_tool_s_name_is_not_the_tool() {
     assert_eq!(heads(&run.out), Vec::<String>::new());
 
     let host = manifest(case, "crates/hosts/ordy/Cargo.toml");
-    assert!(host.contains(&"model = \"0.2.0\""));
+    assert!(host.contains(&"ordy-model = \"0.2.0\""));
     assert!(host.contains(&"replay = \"0.2.0\""));
-    assert!(manifest(case, "tools/model/Cargo.toml").contains(&"name = \"model\""));
+    assert!(manifest(case, "tools/ordy-model/Cargo.toml").contains(&"name = \"ordy-model\""));
     assert!(manifest(case, "tools/replay/Cargo.toml").contains(&"name = \"replay\""));
 }
 
@@ -166,15 +166,15 @@ fn a_tool_s_list_and_the_parser_s_exception_name_a_crate_at_its_place() {
 
 /// A tool's finding names what the tool may depend on as the map spells it.
 ///
-/// Scenario: the stand-in of the tools, in which `replay` depends on `fold` on line 16, is judged by the tree's map with `engine.domain.facts` put into the list of `[tool.replay]`, between `formats` and `tools.model`.
+/// Scenario: the stand-in of the tools, in which `replay` depends on `fold` on line 16, is judged by the tree's map with `engine.domain.facts` put into the list of `[tool.replay]`, between `formats` and `tools.ordy-model`.
 ///
 /// Expected behavior:
-/// - the finding names the three by their places, `formats`, `engine.domain.facts` and `tools.model`: the word `facts` alone could be a crate of another context.
+/// - the finding names the three by their places, `formats`, `engine.domain.facts` and `tools.ordy-model`: the word `facts` alone could be a crate of another context.
 #[test]
 fn a_tool_s_finding_names_what_the_tool_may_depend_on_by_place() {
     let map = MAP.1.replace(
-        "may_depend_on = [\"formats\", \"tools.model\"]",
-        "may_depend_on = [\"formats\", \"engine.domain.facts\", \"tools.model\"]",
+        "may_depend_on = [\"formats\", \"tools.ordy-model\"]",
+        "may_depend_on = [\"formats\", \"engine.domain.facts\", \"tools.ordy-model\"]",
     );
     let (fake, _) = planted(include_str!("../cases/map/map-002-tools.txt"));
     let fake = fake.with_file(MAP.0, &map);
@@ -182,5 +182,5 @@ fn a_tool_s_finding_names_what_the_tool_may_depend_on_by_place() {
     let run = run("verify --fast", &fake);
 
     assert_eq!(run.exit, Exit::Findings);
-    assert!(run.out.contains(&"[MAP-002] tools/replay/Cargo.toml:16: The tool `replay` depends on `fold`, in row `mechanisms`, and the tool `replay` may depend only on `formats`, `engine.domain.facts` and `tools.model`. — fix: Remove the dependency: `[tool.replay]` in `crates/map.toml` lists what `replay` may depend on.".to_owned()));
+    assert!(run.out.contains(&"[MAP-002] tools/replay/Cargo.toml:16: The tool `replay` depends on `fold`, in row `mechanisms`, and the tool `replay` may depend only on `formats`, `engine.domain.facts` and `tools.ordy-model`. — fix: Remove the dependency: `[tool.replay]` in `crates/map.toml` lists what `replay` may depend on.".to_owned()));
 }

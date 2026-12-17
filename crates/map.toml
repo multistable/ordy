@@ -200,7 +200,7 @@ says = "How far one text is spelled from another."
 # alone"` as `tools.<name>`. Nothing depends on a tool, save one that states
 # `depended_on = "in tests alone"`: in tests, and never a bench or an example.
 
-[tool.model]
+[tool.ordy-model]
 says = "The reference model: the plainest reading of the specification, which every fast path is tested against."
 may_depend_on = []
 depended_on = "in tests alone"
@@ -209,7 +209,7 @@ depended_on = "in tests alone"
 says = "The comparers that hold the engine's answers against recorded ones, the verdicts of import-linter first, and the runner of the specification's cases."
 # The runner of the specification's cases judges each case's first layer on
 # the reference model, in the tool's tests alone.
-may_depend_on = ["formats", "tools.model"]
+may_depend_on = ["formats", "tools.ordy-model"]
 
 [tool.xtask]
 says = "Judges a change to the repository, writes the generated files, checks the pinned tools, and answers the hooks, the workflows and a maintainer."

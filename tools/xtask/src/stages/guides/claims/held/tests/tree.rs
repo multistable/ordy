@@ -20,7 +20,7 @@ const TESTS: (&str, &str) = (
 
 /// A file in which a macro is given the name of the test that it makes.
 const MADE: (&str, &str) = (
-    "tools/model/src/laws/apart.rs",
+    "tools/ordy-model/src/laws/apart.rs",
     "a_test_for_each_fault! {\n    a_reading_is_red_where_a_pair_is_swapped => SwapsMembers;\n}\n",
 );
 
