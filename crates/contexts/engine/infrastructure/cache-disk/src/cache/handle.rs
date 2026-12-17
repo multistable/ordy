@@ -29,14 +29,12 @@ use super::recording::{from_laid, laid};
 /// A tree's pack is read whole when its cache is given. A tree that has
 /// none, or whose pack cannot be read, starts from the facts of its
 /// repository's newest pack, by content id alone. A run's write is a whole
-/// pack, renamed over the old, and names the tree as its repository's
-/// newest, unless the run read a part of the tree's files and the newest
-/// names a pack still kept, decided after the prune (`newest.rs`); once a
-/// day at most, the prune removes what no run kept for 30 days.
+/// pack, renamed over the old; `newest.rs` says which runs name their tree
+/// the newest. Once a day at most, a run prunes what none kept for 30 days.
 /// Beside each pack, a tree's graph is kept under its key, in a file of
 /// its own, read bounded and written whole as a pack is; a graph given
-/// refreshes the time of both files once a day, as an unchanged write
-/// does, and prunes as a write does, once a day at most. The memory of a
+/// refreshes the time of both files once a day, and prunes and names a
+/// newest that is gone, as an unchanged write does. The memory of a
 /// tree's folders is kept beside them the same way, as the bytes that the
 /// tree gave, and its file's time is refreshed once a day when it is read;
 /// and so is a recording of a run, in `<tree>.recording`, laid out under
@@ -171,8 +169,9 @@ impl Caches for DiskCaches {
         let graph = graph::read(folder.bounded(&own, LARGEST)?, key)?;
         folder.refreshed(&own, self.begun);
         folder.refreshed(&format!("{tree}{PACK}"), self.begun);
-        // A run that takes its graph writes no pack, so it prunes here, once a day at most, as a write does.
+        // A run that takes its graph writes no pack, so it prunes here, once a day at most, and names a newest that is gone, as a write does.
         pruned(root, self.begun);
+        seeded(&folder, &tree);
         Some(graph)
     }
 
@@ -243,7 +242,7 @@ impl Caches for DiskCaches {
         let graph = graph::read(kept.bounded(&own, LARGEST)?, key)?;
         kept.touched(&own, self.begun);
         folder.refreshed(&format!("{REVISIONS}{PACK}"), self.begun);
-        // A run that takes its graph writes no pack, so it prunes here, once a day at most, as a write does.
+        // A run that takes its graph writes no pack, so it prunes here, once a day at most, as a write does; and as a write of the revisions' pack does, it names no newest.
         pruned(root, self.begun);
         Some(graph)
     }
@@ -359,7 +358,7 @@ pub struct DiskCache {
 impl DiskCache {
     /// Writes what this run kept, as [`Cache::write`] says, from a run that
     /// read the files of `extent`: its tree is named its repository's
-    /// newest where it read them all and the pack is no fixed revisions'.
+    /// newest as `newest.rs` says, unless the pack is the fixed revisions'.
     fn written(self, extent: Extent) -> Stored {
         let Ok(held) = self.kept.lock() else {
             return Stored::NotWritten("a thread stopped while it kept facts".to_owned());

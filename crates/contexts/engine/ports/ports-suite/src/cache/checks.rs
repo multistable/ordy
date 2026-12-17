@@ -172,8 +172,9 @@ pub fn assert_keeps_each_place_apart(caches: &impl Caches) {
 }
 
 /// Asserts that `caches` starts a tree that no run wrote from what a run
-/// that read a part of its tree's files wrote only where no tree of its
-/// repository was written whole. It checks that:
+/// that read a part of its tree's files wrote where no tree of its
+/// repository was written whole, and from the last tree written whole
+/// while what it kept is kept. It checks that:
 ///
 /// - a first tree of the repository, which no tree was written before, is
 ///   written as a part, and a tree that no run wrote reads its facts by

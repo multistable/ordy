@@ -206,7 +206,7 @@ fn a_check_whose_whole_build_is_refused_falls_back_to_its_packages_and_keeps_wha
     assert_eq!(profile, fresh.profile(&asked).unwrap());
 }
 
-/// A check in a new worktree of a repository leaves the facts that a whole reading kept for the next new worktree: what it writes, having read its packages alone, is never what a tree that no run wrote starts from.
+/// A check in a new worktree of a repository leaves the facts that a whole reading kept for the next new worktree: what it writes, having read its packages alone, is not what a tree that no run wrote starts from while what the whole reading kept is kept.
 ///
 /// Scenario: three worktrees of one repository, each holding the files of `FILES` at a place of its own, share counted caches in memory that hold nothing: the first is asked its profile, the second is checked, and the third is asked its profile.
 ///
