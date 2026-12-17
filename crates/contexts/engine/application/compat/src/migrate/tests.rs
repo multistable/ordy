@@ -174,6 +174,26 @@ fn a_unit_s_name_is_unique_whatever_the_lengths_of_the_runs() {
     );
 }
 
+/// A number that sets a unit's name apart never makes a name that another unit's path gives.
+///
+/// Scenario: units at `a-b/c`, `a/b/c` and `x/b/c`, whose runs `c`, `b-c` and `a-b-c` two or three of them give, and at `z/a-b-c-2`, which gives `a-b-c-2`.
+///
+/// Expected behavior:
+/// - `a-b-c` for the first unit whose whole run is taken, and `a-b-c-3` for the second, since `a-b-c-2` is the run of `z/a-b-c-2`, which is named by it.
+#[test]
+fn a_numbered_name_is_never_a_run_that_a_path_gives() {
+    let paths = ["a-b/c", "a/b/c", "x/b/c", "z/a-b-c-2"];
+    let units: BTreeMap<String, Unit> = paths
+        .into_iter()
+        .map(|path| (path.to_owned(), Unit::default()))
+        .collect();
+
+    let named = names(&units);
+
+    let named: Vec<&str> = named.values().map(String::as_str).collect();
+    assert_eq!(named, ["a-b-c", "a-b-c-3", "x-b-c", "a-b-c-2"]);
+}
+
 /// A label holds for the ignored imports below it in its own key's value, never for another key's.
 ///
 /// Scenario: a contract whose `source_modules` hold a comment labelled `allowed:` above their module, and whose `ignore_imports` hold an import under no comment.

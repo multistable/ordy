@@ -104,8 +104,10 @@ fn breaches<'m, R: Role + 'm>(
 
 /// Returns the keys of the accepts `debts` of the rule at `at`, each with
 /// its place among `judged`'s, which hide a breach, where together they
-/// hide `hidden`: each that hides one alone, or without which the others
-/// hide fewer; all of them where none of them does.
+/// hide `hidden`: each that hides one alone, and each without which the
+/// debts still kept hide fewer, taken one at a time in their order, so
+/// that two debts that hide a breach together are never both dropped, and
+/// those dropped can all be deleted at once.
 fn holding<R: Role>(
     graph: &Graph<'_, R>,
     (rule, at, hidden): (&Rule, usize, &[Identity]),
@@ -131,23 +133,21 @@ fn holding<R: Role>(
         .cloned()
         .collect();
     let mask = |place: usize| judged.masks.get(place);
-    let mut holding = Vec::new();
-    for (place, key) in debts {
+    let mut kept: Vec<&Debt> = debts.iter().collect();
+    for debt in debts {
+        let (place, _) = debt;
         let alone = breaches(graph, rule, (design, mask(*place).into_iter()));
-        let others = debts.iter().filter(|(other, _)| other != place);
+        let others = kept.iter().filter(|(other, _)| other != place);
         let without = breaches(
             graph,
             rule,
             (design, others.filter_map(|(other, _)| mask(*other))),
         );
-        if alone != open || without != left {
-            holding.push(*key);
+        if alone == open && without == left {
+            kept.retain(|(other, _)| other != place);
         }
     }
-    if holding.is_empty() {
-        return keys().collect();
-    }
-    holding
+    kept.into_iter().map(|(_, key)| *key).collect()
 }
 
 /// Keeps, of the exceptions of `contracts`, those that mask a breach of

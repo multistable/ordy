@@ -82,12 +82,20 @@ pub struct Left {
 pub enum Cause {
     /// The compatible reading does not judge its contract.
     NotMigrated,
-    /// An ignored import that masks no breach of its contract's rules, nor
-    /// a step of one, and takes on none.
+    /// An ignored import that matches an import and that the migration
+    /// drops: of design, one that masks no breach of its contract's rules
+    /// nor a step of one; of debt or with no label, one that hides no
+    /// breach alone and without which the debts still kept hide as many,
+    /// taken one at a time, so that every ignore listed so can be deleted
+    /// at once and compat's verdict stays.
     MasksNoBreach,
     /// An ignored import that matches no import, which its contract asks
     /// to be warned of, or not told.
     MatchesNoImport,
+    /// A rule whose set, or whose units, a pattern of the contract names,
+    /// written as what the pattern names on the head, since no glob of the
+    /// native reading names alike: it does not grow as compat's does.
+    Expanded,
     /// An optional layer, or an item of `exhaustive_ignores`, that the head
     /// does not hold.
     OptionalAbsent,
@@ -118,6 +126,7 @@ impl Cause {
             Self::NotMigrated => "not_migrated",
             Self::MasksNoBreach => "masks_no_breach",
             Self::MatchesNoImport => "matches_no_import",
+            Self::Expanded => "expanded",
             Self::OptionalAbsent => "optional_absent",
             Self::ForbidsNothing => "forbids_nothing",
         }

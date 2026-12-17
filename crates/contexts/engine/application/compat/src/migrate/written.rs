@@ -7,10 +7,10 @@ use declarations::{Entry, Table, Value};
 use graph::Selector;
 use rules::Place;
 
-use super::drafts::{Aside, Drafted, Form, Rule, Target, Unit};
+use super::drafts::{Aside, Drafted, Form, Pattern, Rule, Target, Unit};
 use super::homes::within;
 use super::read::Aside as Kind;
-use super::sets::Ids;
+use super::sets::{Ids, keyed, set, texts};
 use super::{Cause, Ignores, Left, Migrated, Migration, State, Written};
 
 /// The file of the configuration at the top.
@@ -29,6 +29,8 @@ pub(super) struct Settings {
     pub(super) roots: Vec<(String, Vec<String>)>,
     /// The units' names, by their paths.
     pub(super) names: BTreeMap<String, String>,
+    /// The matches of units.
+    pub(super) patterns: Vec<Pattern>,
 }
 
 /// The tables of a document as it is written, by the place of their key
@@ -94,30 +96,6 @@ impl Writing {
     }
 }
 
-/// Returns `texts` as a set's value: a text where there is one, and else
-/// an array of them.
-fn set(texts: &[String]) -> Value {
-    match texts {
-        [one] => Value::Text(one.clone()),
-        _ => Value::List(
-            texts
-                .iter()
-                .map(|text| (0, Value::Text(text.clone())))
-                .collect(),
-        ),
-    }
-}
-
-/// Returns `texts` as an array of texts.
-fn texts(texts: &[String]) -> Value {
-    Value::List(
-        texts
-            .iter()
-            .map(|text| (0, Value::Text(text.clone())))
-            .collect(),
-    )
-}
-
 /// What the writing of a migration reads and keeps.
 struct Writer<'a> {
     /// What every rule says alike.
@@ -179,18 +157,24 @@ impl Writer<'_> {
                 ("forbid", entries)
             }
             Form::Acyclic {
-                members, avoiding, ..
+                members,
+                avoiding,
+                pattern,
+                ..
             } => {
-                let members: Vec<String> = members
-                    .iter()
-                    .map(|path| {
+                let pattern = pattern.and_then(|at| self.settings.patterns.get(at));
+                let (members, avoiding) = if let Some(pattern) = pattern {
+                    self.pattern(pattern)
+                } else {
+                    let members = members.iter().map(|path| {
                         Selector::written_unit(self.names.get(path).map_or("", String::as_str))
-                    })
-                    .collect();
+                    });
+                    (texts(&members.collect::<Vec<_>>()), avoiding.clone())
+                };
                 let entries = vec![
                     ("id", Value::Text(id.clone())),
-                    ("members", texts(&members)),
-                    ("avoiding", Value::Text(avoiding.clone())),
+                    ("members", members),
+                    ("avoiding", Value::Text(avoiding)),
                 ];
                 ("acyclic", entries)
             }
@@ -213,17 +197,32 @@ impl Writer<'_> {
 }
 
 impl Writer<'_> {
-    /// Writes the unit at `path` at the top: its match, its name where the
+    /// Writes the match of units `pattern` at the top, open, its units named
+    /// by its prefix and the parts that its `*` stand for, and returns the
+    /// set of its units and the set to avoid of the acyclic rule over them:
+    /// the files of its folder in none of them.
+    fn pattern(&mut self, pattern: &Pattern) -> (Value, String) {
+        let stars = pattern.stars();
+        let matched = Selector::written_path(&format!("{}/{stars}", pattern.top));
+        let name = format!("{}/{stars}", pattern.prefix);
+        let entries = vec![
+            ("match", Value::Text(matched)),
+            ("name", Value::Text(name.clone())),
+            ("open", Value::Boolean(true)),
+        ];
+        self.file(None).0.add("units", entries);
+        let unit = Selector::written_unit(&name);
+        let top = Selector::written_path(&pattern.top);
+        (Value::Text(unit.clone()), format!("{top} except {unit}"))
+    }
+
+    /// Writes the unit at `path` at the top: its match, from the top, so
+    /// that no path reads as a word of a selector, its name where the
     /// path's last part is not, open, its layers and its exhaustive set,
     /// with their words.
     fn unit(&mut self, path: &str, unit: &Unit) {
         let name = self.names.get(path).cloned().unwrap_or_default();
-        let written = Selector::written_path(path);
-        let matched = if written.starts_with('"') {
-            written
-        } else {
-            path.to_owned()
-        };
+        let matched = Selector::written_path(path);
         let mut entries = vec![("match", Value::Text(matched))];
         if path.rsplit('/').next() != Some(name.as_str()) {
             entries.push(("name", Value::Text(name)));
@@ -321,21 +320,6 @@ impl Writer<'_> {
             line,
         }
     }
-}
-
-/// Returns a table of `entries`.
-fn keyed(entries: Vec<(&'static str, Value)>) -> Value {
-    Value::Table(Table {
-        line: 0,
-        entries: entries
-            .into_iter()
-            .map(|(key, value)| Entry {
-                key: key.to_owned(),
-                line: 0,
-                value,
-            })
-            .collect(),
-    })
 }
 
 /// What a migration writes: its documents, where each exception and

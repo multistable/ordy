@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::drafts::{Drafted, Form, Target, Unit};
+use super::drafts::{Drafted, Form, Pattern, Target, Unit};
 use super::places::{Places, folder};
 use super::read::Aside as Kind;
 
@@ -67,14 +67,50 @@ fn above_layers(home: String, units: &BTreeMap<String, Unit>) -> String {
     home
 }
 
+/// Returns `home`, or the deepest module folder above it, where two tables
+/// make it a unit, as `made` counts those of `patterns`: a local file there
+/// would declare of each (15.1 of `docs/spec/rules.md`), and its rules be
+/// judged twice; none where no folder above it is a module's.
+fn once(
+    home: String,
+    (units, made): (&BTreeMap<String, Unit>, &BTreeMap<&str, usize>),
+    places: &Places,
+) -> Option<String> {
+    let mut at = home;
+    loop {
+        let tables = made.get(at.as_str()).copied().unwrap_or_default()
+            + usize::from(units.contains_key(&at));
+        if tables <= 1 {
+            return Some(at);
+        }
+        let mut up = at.clone();
+        loop {
+            let above = folder(&up).len();
+            up.truncate(above);
+            if up.is_empty() || places.is_module_folder(&up) {
+                break;
+            }
+        }
+        if up.is_empty() {
+            return None;
+        }
+        at = up;
+    }
+}
+
 /// Places each forbid of `contracts` in the local file of the folder that
 /// it speaks for, where one does and its exceptions allow it, and declares
-/// an open unit at each such folder among `units`.
+/// an open unit at each such folder among `units` that no match of
+/// `patterns` makes a unit.
 pub(super) fn placed(
     contracts: &mut [Drafted],
-    units: &mut BTreeMap<String, Unit>,
+    (units, patterns): (&mut BTreeMap<String, Unit>, &[Pattern]),
     places: &Places,
 ) {
+    let mut made: BTreeMap<&str, usize> = BTreeMap::new();
+    for path in patterns.iter().flat_map(|pattern| &pattern.members) {
+        *made.entry(path.as_str()).or_default() += 1;
+    }
     for drafted in contracts.iter_mut() {
         for at in 0..drafted.rules.len() {
             let Some(rule) = drafted.rules.get(at) else {
@@ -85,7 +121,8 @@ pub(super) fn placed(
             }
             let home = deepest(&rule.subject, places)
                 .or_else(|| deepest(&rule.second, places))
-                .map(|home| above_layers(home, units));
+                .map(|home| above_layers(home, units))
+                .and_then(|home| once(home, (units, &made), places));
             let Some(home) = home else {
                 continue;
             };
@@ -105,7 +142,9 @@ pub(super) fn placed(
             if !masked_there {
                 continue;
             }
-            units.entry(home.clone()).or_default();
+            if !made.contains_key(home.as_str()) {
+                units.entry(home.clone()).or_default();
+            }
             if let Some(rule) = drafted.rules.get_mut(at) {
                 rule.home = Some(home);
             }
@@ -158,4 +197,23 @@ pub(super) fn names(units: &BTreeMap<String, Unit>) -> BTreeMap<String, String> 
         names.insert((*path).clone(), name);
     }
     names
+}
+
+/// Returns the name of each unit by its path: those of `units` as `names`
+/// gives them, and each other unit that a match of `patterns` makes, by its
+/// match's prefix and its parts below the match's folder, which hold a `/`
+/// that no name of `names` holds.
+pub(super) fn named(
+    units: &BTreeMap<String, Unit>,
+    patterns: &[Pattern],
+) -> BTreeMap<String, String> {
+    let mut named = names(units);
+    for pattern in patterns {
+        for path in &pattern.members {
+            if let Some(name) = pattern.name(path) {
+                named.entry(path.clone()).or_insert(name);
+            }
+        }
+    }
+    named
 }

@@ -29,6 +29,8 @@ pub(super) struct Places {
     universe: String,
     /// The path of each file of the head.
     files: BTreeSet<String>,
+    /// The path of each file that compat's walk names.
+    walked: BTreeSet<String>,
     /// The paths of the files that compat's walk names and that are no
     /// source files, or the reverse, and of each file that reaches one of
     /// those that reaches back into the files that both read.
@@ -112,8 +114,10 @@ impl Places {
                 .filter_map(|file| graph.path(file).map(str::to_owned))
                 .collect(),
             differing: differing(graph, &own),
+            walked: BTreeSet::new(),
         };
         places.universe = places.universe_of(graph, roots, &own);
+        places.walked = own;
         places
     }
 
@@ -270,6 +274,43 @@ impl Places {
         let prefix = format!("{folder}/");
         let mut below = self.differing.range(prefix.clone()..);
         below.next().is_none_or(|path| !path.starts_with(&prefix))
+    }
+
+    /// Returns the units that a match of `top` and `generation` parts, each
+    /// a `*`, makes on the head and that hold a file of compat's walk, each
+    /// by its path: each folder of that depth below `top`, and each module
+    /// there, a `.py` file but a package's `__init__` (13.2 of
+    /// `docs/spec/rules.md`).
+    pub(super) fn generation(&self, top: &str, generation: usize) -> BTreeSet<String> {
+        let prefix = format!("{top}/");
+        let below = self.walked.range(prefix.clone()..);
+        let below = below.map_while(|path| path.strip_prefix(&prefix));
+        let mut units = BTreeSet::new();
+        for rest in below {
+            let parts: Vec<&str> = rest.split('/').collect();
+            let unit = match parts.len().cmp(&generation) {
+                std::cmp::Ordering::Greater => parts.get(..generation).map(|parts| parts.join("/")),
+                std::cmp::Ordering::Equal => rest
+                    .strip_suffix(".py")
+                    .filter(|_| parts.last() != Some(&"__init__.py"))
+                    .map(str::to_owned),
+                std::cmp::Ordering::Less => None,
+            };
+            units.extend(unit.map(|unit| format!("{prefix}{unit}")));
+        }
+        units
+    }
+
+    /// Returns the files of compat's walk at `path` or under it.
+    pub(super) fn walked(&self, path: &str) -> BTreeSet<&str> {
+        let prefix = format!("{path}/");
+        let mut walked: BTreeSet<&str> = self
+            .walked
+            .range(prefix.clone()..)
+            .map_while(|file| file.starts_with(&prefix).then_some(file.as_str()))
+            .collect();
+        walked.extend(self.walked.get(path).map(String::as_str));
+        walked
     }
 
     /// Returns the folders of the module `name`.

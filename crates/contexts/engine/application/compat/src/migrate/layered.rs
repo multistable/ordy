@@ -153,6 +153,16 @@ fn levels<R: Role>(
     (levels, absent)
 }
 
+/// Returns whether `child`, a child of a unit, can be named in the unit's
+/// `exhaustive.except`, which names a child by its text alone, read as a
+/// selector: where it reads as its own path, and not as a word of a
+/// selector, as `files` or `self` do, nor in quotes.
+fn spelled(child: &str) -> bool {
+    Selector::read(child, "").is_ok_and(|read| read.names_path(child) == Some(true))
+        && !Selector::written_path(child).starts_with('"')
+        && !child.contains('*')
+}
+
 /// Returns the children of the folder `folder`, of the container
 /// `container`, that its exhaustive set leaves out: each child on the head
 /// that holds none of `layers` and that compat does not find among
@@ -173,6 +183,7 @@ fn excepted<R: Role>(
     let left: BTreeSet<&str> = undeclared
         .iter()
         .filter_map(|name| name.strip_prefix(container)?.strip_prefix('.'))
+        .filter(|child| !child.contains('.'))
         .collect();
     let children = drafting.places.children(folder);
     if let Some(lost) = left.iter().find(|child| !children.contains(**child)) {
@@ -186,9 +197,7 @@ fn excepted<R: Role>(
         match (layered, left.contains(child.as_str())) {
             (true, true) => return Ok(None),
             (true, false) | (false, true) => {}
-            (false, false)
-                if Selector::written_path(&child).starts_with('"') || child.contains('*') =>
-            {
+            (false, false) if !spelled(&child) => {
                 return Err(format!(
                     "the child `{child}` of `{folder}` needs no layer, and no `except` can spell it"
                 ));
