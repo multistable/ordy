@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use facts::{ContentId, Extractor};
 use impact::Recording;
-use ports::{Cache, Caches, GraphKey, Kept, Place, Stamp, Stored, TreePath, nanoseconds};
+use ports::{Cache, Caches, Extent, GraphKey, Kept, Place, Stamp, Stored, TreePath, nanoseconds};
 
 use super::folder::{
     FOLDERS, GRAPH, NEWEST, PACK, RECORDING, REVISIONS, named, repository, repository_made,
@@ -29,7 +29,8 @@ use super::recording::{from_laid, laid};
 /// none, or whose pack cannot be read, starts from the facts of its
 /// repository's newest pack, by content id alone. A run's write is a whole
 /// pack, renamed over the old, and names the tree as its repository's
-/// newest; once a day at most, it removes what no run kept for 30 days.
+/// newest, unless the run read a part of the tree's files; once a day at
+/// most, it removes what no run kept for 30 days.
 /// Beside each pack, a tree's graph is kept under its key, in a file of
 /// its own, read bounded and written whole as a pack is; a graph given
 /// refreshes the time of both files once a day, as an unchanged write
@@ -362,6 +363,62 @@ pub struct DiskCache {
 }
 
 impl DiskCache {
+    /// Writes what this run kept, as [`Cache::write`] says, from a run that
+    /// read the files of `extent`: its tree is named its repository's
+    /// newest where it read them all and the pack is no fixed revisions'.
+    fn written(self, extent: Extent) -> Stored {
+        let Ok(held) = self.kept.lock() else {
+            return Stored::NotWritten("a thread stopped while it kept facts".to_owned());
+        };
+        let own = format!("{}{PACK}", self.tree);
+        let stored = if self.unchanged(&held) {
+            if let Some(folder) = &self.folder {
+                folder.refreshed(&own, self.begun);
+            }
+            Stored::Unchanged
+        } else {
+            let facts: BTreeMap<Content, &[u8]> = held
+                .facts
+                .iter()
+                .filter_map(|(content, made)| {
+                    Some((
+                        *content,
+                        made.as_deref().or_else(|| self.read.facts(content))?,
+                    ))
+                })
+                .collect();
+            let Some(bytes) = written(nanoseconds(self.begun), &facts, &held.paths) else {
+                return Stored::NotWritten(
+                    "the pack would be larger than a pack may be".to_owned(),
+                );
+            };
+            let (extractor, name) = &self.repository;
+            let made;
+            let folder = match &self.folder {
+                Some(folder) => folder,
+                None => match repository_made(&self.root, *extractor, name) {
+                    Ok(folder) => {
+                        made = folder;
+                        &made
+                    }
+                    Err(why) => return Stored::NotWritten(why),
+                },
+            };
+            let done = folder.whole(&own, &bytes).and_then(|()| {
+                if self.revisions || extent == Extent::Part {
+                    return Ok(());
+                }
+                folder.whole(NEWEST, self.tree.as_bytes())
+            });
+            match done {
+                Ok(()) => Stored::Written,
+                Err(why) => return Stored::NotWritten(why),
+            }
+        };
+        pruned(&self.root, self.begun);
+        stored
+    }
+
     /// Returns the facts kept for `content`, in what was read or, for the
     /// fixed revisions, in the newest pack beside it.
     fn facts(&self, content: &Content) -> Option<&[u8]> {
@@ -424,56 +481,20 @@ impl Cache for DiskCache {
         }
     }
 
+    fn keep_stamped(&self, path: &TreePath, stamp: Stamp) {
+        if let Some((content, kept)) = self.read.path(path.as_bytes())
+            && self.trusted(kept, &stamp)
+        {
+            let content = ContentId::from_digest(content);
+            self.keep(path, Some(stamp), content, Kept::AsRead);
+        }
+    }
+
     fn write(self) -> Stored {
-        let Ok(held) = self.kept.lock() else {
-            return Stored::NotWritten("a thread stopped while it kept facts".to_owned());
-        };
-        let own = format!("{}{PACK}", self.tree);
-        let stored = if self.unchanged(&held) {
-            if let Some(folder) = &self.folder {
-                folder.refreshed(&own, self.begun);
-            }
-            Stored::Unchanged
-        } else {
-            let facts: BTreeMap<Content, &[u8]> = held
-                .facts
-                .iter()
-                .filter_map(|(content, made)| {
-                    Some((
-                        *content,
-                        made.as_deref().or_else(|| self.read.facts(content))?,
-                    ))
-                })
-                .collect();
-            let Some(bytes) = written(nanoseconds(self.begun), &facts, &held.paths) else {
-                return Stored::NotWritten(
-                    "the pack would be larger than a pack may be".to_owned(),
-                );
-            };
-            let (extractor, name) = &self.repository;
-            let made;
-            let folder = match &self.folder {
-                Some(folder) => folder,
-                None => match repository_made(&self.root, *extractor, name) {
-                    Ok(folder) => {
-                        made = folder;
-                        &made
-                    }
-                    Err(why) => return Stored::NotWritten(why),
-                },
-            };
-            let done = folder.whole(&own, &bytes).and_then(|()| {
-                if self.revisions {
-                    return Ok(());
-                }
-                folder.whole(NEWEST, self.tree.as_bytes())
-            });
-            match done {
-                Ok(()) => Stored::Written,
-                Err(why) => return Stored::NotWritten(why),
-            }
-        };
-        pruned(&self.root, self.begun);
-        stored
+        self.written(Extent::Whole)
+    }
+
+    fn write_part(self) -> Stored {
+        self.written(Extent::Part)
     }
 }

@@ -7,16 +7,17 @@
 //! which a test that calls it lists as its outcomes.
 
 use facts::{ContentId, Extractor};
-use ports::{Caches, GraphKey, Stored};
+use ports::{Caches, Extent, GraphKey, Stored};
 
 use super::kept::{EXTRACTOR, OTHER_EXTRACTOR, place};
 
 /// Returns the key of a graph linked from the facts of `extractor`, under
-/// the context numbered `context`.
+/// the context numbered `context`, of every file.
 fn key(extractor: Extractor, context: u8) -> GraphKey {
     GraphKey {
         extractor,
         context: ContentId::of(&[context]),
+        extent: Extent::Whole,
     }
 }
 
@@ -35,7 +36,9 @@ fn graph(number: u8) -> Vec<u8> {
 ///   and another repository are each given none;
 /// - a graph kept again under the same key takes the place of the first;
 /// - a graph kept under another key takes the place of the first, whose
-///   key is then given none.
+///   key is then given none;
+/// - a graph kept under the key of a part takes the place of the whole
+///   one's, and is never given for the whole key of the same context.
 ///
 /// # Panics
 ///
@@ -78,6 +81,16 @@ pub fn assert_keeps_a_graph_for_the_next_run(caches: &impl Caches) {
         (caches.graph(&here, &two), caches.graph(&here, &one)),
         (Some(graph(4)), None),
         "a graph kept under another key takes the place of the first"
+    );
+    let part = GraphKey {
+        extent: Extent::Part,
+        ..two
+    };
+    caches.keep_graph(&here, &part, &graph(5));
+    assert_eq!(
+        (caches.graph(&here, &part), caches.graph(&here, &two)),
+        (Some(graph(5)), None),
+        "a graph kept under the key of a part takes the place of the whole one's, and is never given for the whole key of the same context"
     );
 }
 
