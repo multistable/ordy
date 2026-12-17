@@ -60,6 +60,18 @@ impl<R: Role> Cut<R> {
         self
     }
 
+    /// Returns the cut of every edge and every missing import that this one
+    /// or `other` cuts.
+    pub(crate) fn and(&self, other: &Self) -> Self {
+        Self {
+            files: &self.files | &other.files,
+            packages: &self.packages | &other.packages,
+            leaving: &self.leaving | &other.leaving,
+            entering: &self.entering | &other.entering,
+            missing: &self.missing | &other.missing,
+        }
+    }
+
     /// Returns whether the cut holds no edge and no missing import.
     #[must_use]
     pub fn is_empty(&self) -> bool {

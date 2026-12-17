@@ -5,9 +5,16 @@ use graph::{
     Alignment, Base, Builder, Certainty, Cut, FileId, Followed, Graph, Head, Kind, Loads, Node,
     Point, Role, Selector, Snapshot,
 };
+use model::graph::Graph as Drawn;
+use model::laws::{Case, Outcome, Random, check};
 use ordy_rules::{
-    Accept, Aside, Changes, Forbids, Form, Grain, Rule, Split, Standing, Subject, Universe,
+    Accept, Aside, Breach, Changes, Forbids, Form, Grain, Rule, Split, Standing, Subject, Universe,
+    judge_all_without,
 };
+
+use crate::components::tangled;
+use crate::engine;
+use crate::tangles::{Avoids, acyclic, in_units};
 
 /// Returns a graph of the source files `a.py` to `d.py`, each of `edges` a certain import, as two of their letters.
 #[expect(
@@ -180,6 +187,109 @@ fn an_acyclic_rule_is_counted_with_its_exception_s_cut() {
         (standing.new, standing.owed, standing.paid),
         (certain(1), certain(0), certain(0))
     );
+}
+
+/// An acyclic rule with an exception and a set to avoid finds no cycle that only an import of either closes: a masked import stays masked where the rule's routes avoid the set.
+///
+/// Scenario: an acyclic rule of `a.py` and `b.py` avoids `d.py`; the base imports `b` to `a`, and the head adds `a` to `b`, which the exception masks, and `a` to `d` and `d` to `b`, a route that takes a step in the set.
+///
+/// Expected behavior:
+/// - the rule is kept, with no breach new, owed or paid;
+/// - with nothing set aside, `a.py` and `b.py` are one certain breach, new.
+#[test]
+fn an_exception_s_cut_stays_where_the_rule_avoids_a_set() {
+    let (base, head) = (frozen(&["ba"]), frozen(&["ba", "ab", "ad", "db"]));
+    let avoiding = || {
+        let mut rule = rule("a.py union b.py", None);
+        if let Form::Acyclic { avoiding, .. } = &mut rule.form {
+            *avoiding = Some(Selector::read("d.py", "").unwrap());
+        }
+        rule
+    };
+
+    let (masked, _) = counted(avoiding(), (&base, &head), |head, _| Aside {
+        head: cut(head, "a", "b"),
+        ..Aside::default()
+    });
+    let (whole, _) = counted(avoiding(), (&base, &head), |_, _| Aside::default());
+
+    assert_eq!(masked.verdict, ordy_rules::Verdict::Kept);
+    assert_eq!(
+        (masked.new, masked.owed, masked.paid),
+        (certain(0), certain(0), certain(0))
+    );
+    assert_eq!(
+        (whole.new, whole.owed, whole.paid),
+        (certain(1), certain(0), certain(0))
+    );
+}
+
+/// Returns the cut, on `graph`, of those edges of `drawn`, by their places, that `picked` picks.
+fn cut_of<R: Role>(graph: &Graph<'_, R>, drawn: &Drawn, picked: &[bool]) -> Cut<R> {
+    let edges = drawn.edges().iter().zip(picked).filter(|(_, held)| **held);
+    Cut::of(
+        edges.filter_map(|(edge, _)| {
+            Some((graph.file(&edge.from)?, Node::File(graph.file(&edge.to)?)))
+        }),
+    )
+}
+
+/// The breaches that a check counts of an acyclic rule with exceptions, each built, are those that a judgment of the rule with their cut lists, where the rule avoids a set and where it avoids none.
+///
+/// Scenario: over the seeds 0 to 149, a graph of `tangled`, of twelve to thirty files with one or two rings and many more edges, whose files three to ten units hold, but one in six, is its own base; an acyclic rule that `tangles.rs` draws, avoiding a few files, their reach or their dependents more often than not, is judged with an exception that masks each edge once in ten, on both graphs.
+///
+/// Expected behavior:
+/// - each breach of the judgment is owed, with its certainty and its proof, and none is new or paid;
+/// - the property holds on enough cases able to fail, those where the rule has a breach with the exception and more without it.
+#[test]
+fn what_is_counted_of_a_rule_with_exceptions_is_what_a_judgment_with_their_cut_lists() {
+    let outcome = check(0..150, |random: &mut Random| {
+        let drawn = tangled(random).map_err(|malformed| format!("{malformed:?}"))?;
+        let drawn = in_units(random, &drawn)?;
+        let avoids = if random.one_in(3) {
+            Avoids::OnceInThree
+        } else {
+            Avoids::Always
+        };
+        let rules: Vec<Rule> = engine::rule(&acyclic(random, &drawn, avoids))
+            .into_iter()
+            .collect();
+        let picked: Vec<bool> = drawn.edges().iter().map(|_| random.one_in(10)).collect();
+        let frozen = engine::frozen(&drawn);
+        let (head, base): (Graph<'_, Head>, Graph<'_, Base>) =
+            (Graph::of(&frozen), Graph::of(&frozen));
+        let cut = cut_of(&head, &drawn, &picked);
+        let asides = [Aside {
+            head: cut.clone(),
+            bases: vec![cut_of(&base, &drawn, &picked)],
+            ..Aside::default()
+        }];
+        let listed = |cut: &Cut<Head>| -> Vec<Breach<Head>> {
+            let judged = judge_all_without(&head, &rules, &[cut]).pop();
+            judged
+                .and_then(Result::ok)
+                .map_or_else(Vec::new, |judged| judged.breaches)
+        };
+        let (with, without) = (listed(&cut), listed(&Cut::of([])));
+
+        let aligned = [Alignment::of(base, head)];
+        let changes = Changes::set_aside(&head, &aligned, (&rules, &asides));
+
+        let standing = changes.standing(0).ok_or("the rule is judged")?;
+        let owed = changes.built(&changes.owed(0, usize::MAX));
+        let owed: Vec<Breach<Head>> = owed.into_iter().map(|built| built.breach).collect();
+        if owed != with || standing.new.total() + standing.paid.total() > 0 {
+            return Err(format!(
+                "{standing:?}, {owed:?} are not {with:?}: {rules:?} on {drawn:?}"
+            ));
+        }
+        Ok(Case {
+            met: !with.is_empty(),
+            could_fail: !with.is_empty() && with.len() < without.len(),
+        })
+    });
+
+    assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
 }
 
 /// A breach that an accept takes on is accepted: counted among the owed and as accepted, and never new, though the base lacks it; an accept counts what it takes on, none where it names no breach.
