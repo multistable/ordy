@@ -12,7 +12,9 @@
 //! contract's undeclared modules; `nominate.rs` ports grimp's
 //! nomination of the imports that break cycles; `check.rs` judges them all,
 //! `chains.rs` lists each pair's chains, and `report.rs` holds the answer;
-//! the pieces that depend on none of each other run on `graph`'s `Spread`.
+//! the pieces that depend on none of each other run on `graph`'s `Spread`;
+//! `migrate/` writes the contracts as native declarations over the
+//! repository's own paths.
 
 mod chains;
 mod check;
@@ -21,6 +23,7 @@ mod fields;
 mod given;
 mod ignores;
 mod ini;
+mod migrate;
 mod modules;
 mod nominate;
 mod options;
@@ -31,6 +34,10 @@ mod translate;
 pub use check::{check, check_modules};
 pub use contract::slug;
 pub use given::{FILES, Given, options};
+pub use migrate::{
+    Cause, Folded, Ignores, Left, Migrated, Migration, State, Written, folded, migrate,
+    migrate_modules,
+};
 pub use nominate::Nominated;
 pub use options::Options;
 pub use report::{Checked, Pair, Report, Verdict};
