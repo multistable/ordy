@@ -426,19 +426,23 @@ fn units_on(
 /// `aligned`, each under the name of each unit that `declarations` make of
 /// it by its path on the base: a file that the head lacks, or an empty
 /// `__init__.py` whose move the pairing does not see, is placed by its
-/// path, as units are declared (13.1 of `docs/spec/rules.md`).
+/// path, as units are declared (13.1 of `docs/spec/rules.md`). Where every
+/// file of the base is paired, none is placed, and no unit is made of them.
 fn placed(
     declarations: &Declarations,
     base: &Graph<'_, Base>,
     aligned: &Alignment<'_, '_>,
 ) -> BTreeMap<String, Vec<FileId<Base>>> {
-    let paths: Vec<&str> = base
-        .files()
-        .map(|file| base.path(file).unwrap_or_default())
-        .collect();
     let unpaired: Vec<bool> = base
         .files()
         .map(|file| aligned.head_file(file).is_none())
+        .collect();
+    if !unpaired.contains(&true) {
+        return BTreeMap::new();
+    }
+    let paths: Vec<&str> = base
+        .files()
+        .map(|file| base.path(file).unwrap_or_default())
         .collect();
     let mut placed: BTreeMap<String, Vec<FileId<Base>>> = BTreeMap::new();
     for unit in resolve(declarations, &paths).units {
