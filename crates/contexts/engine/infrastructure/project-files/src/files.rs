@@ -39,6 +39,10 @@ impl Projects for ProjectFiles {
         paths_at(file, at)
     }
 
+    fn written(&self, document: &Table, at: &[&str]) -> Result<Option<String>, String> {
+        crate::written::written_at(document, at).map(Some)
+    }
+
     fn reader(&self) -> u32 {
         READER
     }

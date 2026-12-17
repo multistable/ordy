@@ -89,6 +89,19 @@ pub trait Projects {
         Ok(self.table(file, at)?.as_ref().map(named_paths))
     }
 
+    /// Returns `document` written as the text of a TOML file, under the
+    /// keys `at`, each table under the one before, the file's own top where
+    /// `at` is empty, so that [`Projects::document`] reads the same tables
+    /// back at `at`; none where this reader writes no TOML.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot be written, as a text: a value that TOML cannot write.
+    fn written(&self, document: &Table, at: &[&str]) -> Result<Option<String>, String> {
+        let _ = (document, at);
+        Ok(None)
+    }
+
     /// Returns the number of what this reader gives, which moves with every
     /// change to the reading of some file: a graph kept from its readings
     /// is not this reader's where the number differs.

@@ -5,12 +5,15 @@ use std::path::Path;
 
 use compat::{FILES, Given, Options, Packages};
 use graph::{Graph, Head, Snapshot};
-use ports::{Caches, Parser, Projects, Tree, TreeError, TreePath, WorkingTrees};
+use ports::{
+    Caches, Entry, Parser, Projects, ReadThrough, Tree, TreeError, TreePath, WorkingTrees,
+};
 
 use super::asked::Asked;
 use super::building::{Building, through};
 use crate::build::{self, Linked, Reads, Said};
 use crate::compatible::{Checked, Unchecked};
+use crate::migrated::{Migrated, Unmigrated};
 use crate::question::{Unanswered, unanswered};
 
 impl<W, P, J, C, R> Building<W, P, J, C, R>
@@ -39,9 +42,13 @@ where
             .trees
             .working_tree(Path::new(folder))
             .map_err(|refused| unanswered(folder, refused))?;
-        let (file, options) = contracts(&tree, &self.outside().projects, folder, file)?;
+        let (file, options, _) = contracts(&tree, &self.outside().projects, folder, file)?;
         let packages = Packages::of(&options);
-        let (snapshot, _, linked) = self.built_checked(folder, &tree, asked.roots(), &packages)?;
+        let entries = self.entries_of(folder, &tree)?;
+        let through = through(folder, &entries)?;
+        let listed = (entries.as_slice(), &through);
+        let (snapshot, _, linked) =
+            self.built_checked(folder, (&tree, listed), asked.roots(), &packages)?;
         // The roots, in their order, stand for Python's path, on which grimp finds the root packages.
         let folders: Vec<String> = linked
             .found
@@ -59,21 +66,65 @@ where
         Ok(Checked { file, report })
     }
 
-    /// Returns the graph of `tree`, the tree at `folder`, that a check of the root packages whose folders `packages` holds judges, under the roots `given`: that of a whole reading, taken or linked anew, where the tree's place keeps one under those roots; else, or where that build is refused, that of the files that the folders may hold and of every `__init__.py`. What the tree listed is let go before the graph is judged.
+    /// Returns what a migration of import-linter's contracts writes in the folder that `asked` names, read from the file that `file` names, or from the first that holds them, as a check in the compatible reading reads them: the contracts migrated on the graph that such a check judges, and each file's whole text, made, or following the configuration at the top where it declares nothing (`docs/spec/migrate.md`).
     ///
     /// # Errors
     ///
-    /// The tree's refusal of its listing, and those of the build of the folders' files.
+    /// Those of [`Building::compatible`], as [`Unmigrated::Unchecked`];
+    /// [`Unchecked::Unread`] where the contracts migrate to no rules; and
+    /// those of what is written, in the order of `migrating::texts`.
+    pub(super) fn migrated(
+        &self,
+        asked: &Asked,
+        file: Option<&str>,
+    ) -> Result<Migrated, Unmigrated> {
+        let folder = asked.folder();
+        let tree = self
+            .outside()
+            .trees
+            .working_tree(Path::new(folder))
+            .map_err(|refused| Unchecked::from(unanswered(folder, refused)))?;
+        let projects = &self.outside().projects;
+        let (file, options, given) = contracts(&tree, projects, folder, file)?;
+        let packages = Packages::of(&options);
+        let entries = self.entries_of(folder, &tree).map_err(Unchecked::from)?;
+        let through = through(folder, &entries).map_err(Unchecked::from)?;
+        let listed = (entries.as_slice(), &through);
+        let (snapshot, _, linked) = self
+            .built_checked(folder, (&tree, listed), asked.roots(), &packages)
+            .map_err(Unchecked::from)?;
+        let folders: Vec<String> = linked
+            .found
+            .roots()
+            .into_iter()
+            .map(|root| root.folder)
+            .collect();
+        let graph = Graph::<Head>::of(&snapshot);
+        let migration =
+            compat::migrate(&graph, &folders, &given).map_err(|why| Unchecked::Unread {
+                file: file.clone(),
+                why,
+            })?;
+        let texts = super::migrating::texts((&tree, &through), projects, folder, &migration)?;
+        Ok(Migrated {
+            file,
+            migration,
+            texts,
+        })
+    }
+
+    /// Returns the graph of `tree`, the tree at `folder`, whose entries and the reading through its links `listed` gives, that a check of the root packages whose folders `packages` holds judges, under the roots `given`: that of a whole reading, taken or linked anew, where the tree's place keeps one under those roots; else, or where that build is refused, that of the files that the folders may hold and of every `__init__.py`.
+    ///
+    /// # Errors
+    ///
+    /// Those of the build of the folders' files.
     fn built_checked(
         &self,
         folder: &str,
-        tree: &W::Tree,
+        (tree, listed): (&W::Tree, (&[Entry], &ReadThrough<'_>)),
         given: &[String],
         packages: &Packages,
     ) -> Result<(Snapshot, Said, Linked), Unanswered> {
-        let entries = self.entries_of(folder, tree)?;
-        let through = through(folder, &entries)?;
-        let listed = (entries.as_slice(), &through);
         let whole = self
             .keeps_whole(tree, given)
             .then(|| self.built_reading(folder, tree, listed, (given, Reads::Every), None))
@@ -106,7 +157,7 @@ where
 /// The key under `[tool]` of a `pyproject.toml` that holds import-linter's options.
 const TOOL: &str = "importlinter";
 
-/// Returns the file of import-linter's contracts at the top of `tree`, and its options: `named`, where `--config` named one, or else the first of `setup.cfg`, `.importlinter` and `pyproject.toml` that holds them, as import-linter looks (2.1 of `docs/spec/compat.md`).
+/// Returns the file of import-linter's contracts at the top of `tree`, its options, and what it gives: `named`, where `--config` named one, or else the first of `setup.cfg`, `.importlinter` and `pyproject.toml` that holds them, as import-linter looks (2.1 of `docs/spec/compat.md`).
 ///
 /// # Errors
 ///
@@ -118,7 +169,7 @@ pub(super) fn contracts(
     projects: &impl Projects,
     folder: &str,
     named: Option<&str>,
-) -> Result<(String, Options), Unchecked> {
+) -> Result<(String, Options, Given), Unchecked> {
     let named = named.map(from_top);
     let looked: Vec<&str> = named
         .as_deref()
@@ -147,7 +198,7 @@ pub(super) fn contracts(
             Given::Ini(text)
         };
         if let Some(options) = compat::options(&given).map_err(unread)? {
-            return Ok(((*name).to_owned(), options));
+            return Ok(((*name).to_owned(), options, given));
         }
     }
     Err(Unchecked::NoFile {

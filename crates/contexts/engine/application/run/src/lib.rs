@@ -53,6 +53,7 @@ mod engine;
 mod impact;
 pub mod impacted;
 pub mod judged;
+mod migrated;
 mod profile;
 mod question;
 mod resolve;
@@ -64,6 +65,7 @@ pub use build::Threads;
 pub use compat;
 pub use compatible::{Checked, Unchecked};
 pub use engine::{Asked, Building, Engine, InMemory, NoRecordings, Outside, Unanswered};
+pub use migrated::{How, Migrated, Text, Unmigrated};
 pub use profile::{
     Cycle, Dropped, Files, Imports, LeftOut, NotThrough, Package, Passed, Profile, Project, Root,
     Roots, Source, Unread, Why,

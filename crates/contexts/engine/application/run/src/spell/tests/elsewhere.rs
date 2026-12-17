@@ -6,6 +6,7 @@ use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::engine::{Asked, Engine, Unanswered};
 use crate::impact::{Asking, Impacted, Unimpacted};
+use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{Chain, Members, Question, Unasked};
 use crate::resolve::{Side, Unresolved};
@@ -42,6 +43,10 @@ impl Engine for Elsewhere {
 
     fn check(&self, _: &Asked, _: Option<&str>) -> Result<Checked, Unchecked> {
         Err(Self::unknown().into())
+    }
+
+    fn migrate(&self, _: &Asked, _: Option<&str>) -> Result<Migrated, Unmigrated> {
+        Err(Unchecked::from(Self::unknown()).into())
     }
 
     fn judge(&self, _: &Asked, _: Option<&str>) -> Result<Judged, Unjudged> {
