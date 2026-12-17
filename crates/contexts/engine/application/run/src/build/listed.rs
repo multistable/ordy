@@ -254,6 +254,21 @@ impl<'t> Listed<'t> {
         }
     }
 
+    /// Returns each path whose bytes the build does not read, in the order of the paths, each once: each file whose bytes no file of the codebase that it reads holds.
+    pub(crate) fn unread(&self) -> Vec<&'t TreePath> {
+        let read: BTreeSet<&TreePath> = self.files.iter().copied().collect();
+        let unread: BTreeSet<&TreePath> = self
+            .wanted
+            .iter()
+            .filter_map(|wanted| match wanted {
+                Wanted::Unread { of, .. } => Some(*of),
+                Wanted::Code { .. } | Wanted::Project { .. } => None,
+            })
+            .filter(|of| !read.contains(of))
+            .collect();
+        unread.into_iter().collect()
+    }
+
     /// Returns each path whose bytes the build reads, in the order of the paths, each once: each file whose bytes the codebase holds, and each project's file.
     pub(crate) fn needed(&self) -> Vec<&'t TreePath> {
         let needed: BTreeSet<&TreePath> =

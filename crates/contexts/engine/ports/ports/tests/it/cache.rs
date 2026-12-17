@@ -3,7 +3,9 @@
 //! what it keeps of a repository's fixed revisions.
 
 use facts::ContentId;
-use ordy_ports::{Cache, Caches, GraphKey, Kept, MemoryCaches, Place, Stamp, Stored, TreePath};
+use ordy_ports::{
+    Cache, Caches, Extent, GraphKey, Kept, MemoryCaches, Place, Stamp, Stored, TreePath,
+};
 use ports_suite::cache::{
     EXTRACTOR, assert_keeps_a_graph_for_the_next_run, assert_keeps_a_recording_for_the_next_run,
     assert_keeps_each_place_apart, assert_keeps_folders_for_the_next_run,
@@ -125,6 +127,7 @@ fn the_caches_in_memory_keep_the_eight_fixed_revisions_read_most_recently() {
     let key = |context: &[u8]| GraphKey {
         extractor: EXTRACTOR,
         context: ContentId::of(context),
+        extent: Extent::Whole,
     };
     let mut written = Vec::new();
     for number in 0..8 {

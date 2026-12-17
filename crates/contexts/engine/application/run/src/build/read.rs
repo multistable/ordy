@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use facts::{ContentId, Extractor, Facts, Header, ParseStatus};
 use ports::{Cache, NotATree, Parser, Projects, ReadThrough, Reading, Tree, TreeError, TreePath};
 
-use super::facts::{Hashed, Read, ahead};
+use super::facts::{Hashed, Read, ahead, kept_unread};
 use super::listed::{Listed, Said, Wanted, beside};
 use super::readers::{NoReader, Readers};
 #[cfg(test)]
@@ -207,8 +207,10 @@ pub(crate) fn read(
 /// read, so that what is kept is what this codebase holds; and what the
 /// cache gives is taken only where it is the parser's, so that the
 /// codebase is the same whatever the cache holds. A file that `listed`
-/// leaves unread is neither read nor kept: it stands, with facts that say
-/// nothing, and no content id.
+/// leaves unread is not read: it stands, with facts that say nothing, and
+/// no content id; and the facts that the cache trusts for its stamp are
+/// kept again, on `readers`, so that the next run that reads it reads no
+/// file whose bytes did not change.
 ///
 /// A folder in which the tree lists a file `pyproject.toml`, and whose
 /// path is text, is a project (1.15, 1.75), and its file is read for what
@@ -236,6 +238,13 @@ pub(crate) fn read_listed(
     let (cache, mut hashed) = before;
     let mut ahead = ahead(tree, parser, &listed.files, readers, cache, &mut hashed)
         .map_err(NotRead::NoReader)?;
+    if let Some(cache) = cache {
+        let extractor = parser.extractor();
+        let unread = listed.unread();
+        readers
+            .each(&unread, &|path| kept_unread(tree, cache, extractor, path))
+            .map_err(NotRead::NoReader)?;
+    }
     // The place in `files` of the first file read that holds the bytes of each listed file: a second path of those bytes takes its facts from there.
     let mut first: BTreeMap<&TreePath, usize> = BTreeMap::new();
     let mut files: Vec<(String, Facts)> = Vec::new();

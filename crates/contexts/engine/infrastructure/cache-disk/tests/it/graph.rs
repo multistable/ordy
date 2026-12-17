@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use facts::ContentId;
 use ordy_cache_disk::DiskCaches;
-use ports::{Cache, Caches, GraphKey, Kept, Place, Stored, TreePath};
+use ports::{Cache, Caches, Extent, GraphKey, Kept, Place, Stored, TreePath};
 use ports_suite::cache::{
     EXTRACTOR, assert_keeps_a_graph_for_the_next_run, assert_reads_a_damaged_graph_as_nothing,
     assert_refuses_nothing_when_a_graph_is_not_written,
@@ -41,6 +41,7 @@ fn key() -> GraphKey {
     GraphKey {
         extractor: EXTRACTOR,
         context: ContentId::of(b"a context"),
+        extent: Extent::Whole,
     }
 }
 
@@ -269,6 +270,55 @@ fn a_graph_given_refreshes_its_files_and_the_prune_keeps_a_tree_answered_from_it
         Some(&b"a graph"[..])
     );
     assert_eq!(ending(&root, "pack").len(), 2);
+}
+
+/// A graph of a part of a tree's codebase is kept in a file of its own beside the whole one's, and the prune removes it as it removes a whole one's.
+///
+/// Scenario: in a folder that the first run makes, the tree `both` has its facts, its graph and a graph of a part kept, and every file is aged to the first run's second; then a run 31 days after the first writes the facts of a second tree, which prunes.
+///
+/// Expected behavior:
+/// - before the prune, each graph is given under its own key, from two files, one of them ending in `.part.graph`;
+/// - after it, neither file stands.
+#[test]
+fn a_graph_of_a_part_is_kept_beside_the_whole_one_s_and_pruned_as_it_is() {
+    let root = fresh("graph-part").join("cache");
+    let both = place("/both");
+    let part = GraphKey {
+        extent: Extent::Part,
+        ..key()
+    };
+    kept(&root, &both, at(FIRST));
+    let written = caches(&root, at(FIRST)).keep_graph(&both, &part, b"a part's graph");
+    aged(&root, at(FIRST));
+    let given = {
+        let caches = caches(&root, at(FIRST + 3600));
+        (caches.graph(&both, &key()), caches.graph(&both, &part))
+    };
+    let before = ending(&root, "graph");
+    if let (Some(cache), Ok(path)) = (
+        caches(&root, at(FIRST + 31 * DAY)).at(&place("/second"), EXTRACTOR),
+        TreePath::new("a.py"),
+    ) {
+        cache.keep(
+            &path,
+            None,
+            ContentId::of(b"second"),
+            Kept::Made(b"facts".to_vec()),
+        );
+        assert_eq!(cache.write(), Stored::Written, "the second tree is written");
+    }
+
+    assert_eq!(written, Stored::Written);
+    assert_eq!(
+        (given.0.as_deref(), given.1.as_deref()),
+        (Some(&b"a graph"[..]), Some(&b"a part's graph"[..]))
+    );
+    let parts = before
+        .iter()
+        .filter(|file| file.to_string_lossy().ends_with(".part.graph"))
+        .count();
+    assert_eq!((before.len(), parts), (2, 1));
+    assert_eq!(ending(&root, "graph"), Vec::<PathBuf>::new());
 }
 
 /// A graph given prunes the cache's folder as a write does, once a day at most, so that a run that only takes its graph still removes what no run kept for a month.

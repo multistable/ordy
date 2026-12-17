@@ -12,7 +12,9 @@ use std::time::SystemTime;
 
 use facts::{ContentId, Extractor};
 use impact::{Ran, Recorded, Recording};
-use ports::{Cache, Caches, GraphKey, Kept, Place, SETTLED, Stamp, Stored, TreePath, nanoseconds};
+use ports::{
+    Cache, Caches, Extent, GraphKey, Kept, Place, SETTLED, Stamp, Stored, TreePath, nanoseconds,
+};
 
 pub(super) use super::lie::Lie;
 
@@ -28,6 +30,9 @@ struct Held {
 /// A recording kept, with the key that it was kept under.
 type Keyed = (Vec<u8>, Recording);
 
+/// Names where a graph is kept: by its repository, its tree and its extent, none where the caches keep one graph of every extent.
+type GraphAt = (PathBuf, PathBuf, Option<Extent>);
+
 /// Holds every place's last write, in the order written.
 #[derive(Debug, Default)]
 struct Store {
@@ -36,9 +41,9 @@ struct Store {
     places: BTreeMap<(PathBuf, PathBuf, Option<Extractor>), (Held, i128)>,
     /// The places in the order written, each once, the newest last.
     written: Vec<(PathBuf, PathBuf, Option<Extractor>)>,
-    /// The graph kept for each place, by its repository and tree, with its
-    /// key.
-    graphs: BTreeMap<(PathBuf, PathBuf), (GraphKey, Vec<u8>)>,
+    /// The graph kept for each place, by its repository, tree and extent,
+    /// with its key.
+    graphs: BTreeMap<GraphAt, (GraphKey, Vec<u8>)>,
     /// The memory of its folders kept for each place, by its repository,
     /// tree and extractor.
     folders: BTreeMap<(PathBuf, PathBuf, Option<Extractor>), Vec<u8>>,
@@ -159,7 +164,7 @@ impl Caches for Planted {
             return None;
         }
         let store = self.store.lock().ok()?;
-        let (kept, graph) = store.graphs.get(&self.graph_at(place))?;
+        let (kept, graph) = store.graphs.get(&self.graph_at(place, key.extent))?;
         (kept == key || self.lie == Lie::IgnoresTheGraphKey).then(|| graph.clone())
     }
 
@@ -184,7 +189,7 @@ impl Caches for Planted {
         };
         store
             .graphs
-            .insert(self.graph_at(place), (*key, graph.to_vec()));
+            .insert(self.graph_at(place, key.extent), (*key, graph.to_vec()));
         Stored::Written
     }
 
@@ -303,15 +308,17 @@ impl Planted {
         (place.repository.clone(), tree, extractor)
     }
 
-    /// Returns where the graph of `place` is kept: by its repository and
-    /// its tree, or, where it lies so, by its repository alone.
-    fn graph_at(&self, place: &Place) -> (PathBuf, PathBuf) {
+    /// Returns where the graph of `place` of the extent `extent` is kept:
+    /// by its repository, its tree and its extent, or, where it lies so, by
+    /// its repository alone, or with no extent.
+    fn graph_at(&self, place: &Place, extent: Extent) -> GraphAt {
         let tree = if self.lie == Lie::KeepsGraphsByRepository {
             PathBuf::new()
         } else {
             place.tree.clone()
         };
-        (place.repository.clone(), tree)
+        let extent = (self.lie != Lie::KeepsOneGraphOfEveryExtent).then_some(extent);
+        (place.repository.clone(), tree, extent)
     }
 }
 

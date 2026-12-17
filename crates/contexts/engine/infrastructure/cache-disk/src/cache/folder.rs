@@ -36,6 +36,10 @@ pub(super) const PACK: &str = ".pack";
 /// The ending of the file that keeps a tree's graph, beside its pack.
 pub(super) const GRAPH: &str = ".graph";
 
+/// What stands before [`GRAPH`] in the name of the file that keeps the
+/// graph of a part of a tree's codebase, beside the whole one's.
+pub(super) const PART: &str = ".part";
+
 /// The ending of the file that keeps the memory of a tree's folders,
 /// beside its pack.
 pub(super) const FOLDERS: &str = ".folders";

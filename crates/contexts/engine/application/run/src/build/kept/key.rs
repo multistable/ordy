@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use encoded::Writer;
 use facts::{ContentId, Extractor};
 use graph::{LINKER, LazyMode};
-use ports::{Entry, GraphKey, Stands, Tree, TreePath};
+use ports::{Entry, Extent, GraphKey, Stands, Tree, TreePath};
 
 use super::record::{Record, Row};
 use crate::build::facts::{Hashed, Read};
@@ -71,7 +71,7 @@ impl<'g> Context<'g> {
         Self { reads, ..self }
     }
 
-    /// Returns the key's context: the extractor, and the digest of every input, the roots given in their order, and the folders of the root packages where the build reads the files that they may hold alone: a build that reads every file adds nothing, so that its key is the one that a build before the reading of a part kept, and a part's key is never a whole one's, every list in the digest standing after its count.
+    /// Returns the key's context: the extractor, and the digest of every input, the roots given in their order, and the folders of the root packages where the build reads the files that they may hold alone: a build that reads every file adds nothing, so that its key is the one that a build before the reading of a part kept, and a part's key is never a whole one's, every list in the digest standing after its count; and its extent, a part's where the build reads a part, which a place keeps beside the whole one's.
     pub(crate) fn key(&self) -> GraphKey {
         let mut material = Writer::default();
         material.run(b"ordy graph");
@@ -103,6 +103,10 @@ impl<'g> Context<'g> {
         GraphKey {
             extractor: self.extractor,
             context: ContentId::of(material.bytes()),
+            extent: match self.reads {
+                Reads::Every => Extent::Whole,
+                Reads::Packages(_) => Extent::Part,
+            },
         }
     }
 }

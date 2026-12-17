@@ -331,6 +331,20 @@ fn a_cache_that_keeps_one_graph_for_each_repository_fails_the_check() {
     assert_keeps_a_graph_for_the_next_run(&planted(Lie::KeepsGraphsByRepository));
 }
 
+/// A cache that keeps one graph for each place, whichever extent is asked, fails the check.
+///
+/// Scenario: a cache that keeps one graph for each place, so that a graph of a part takes the place of the whole one's, is held to keeping a graph for the next run.
+///
+/// Expected behavior:
+/// - the check panics, saying that a graph of a part kept beside the whole one leaves it in place, and each is given under its own key.
+#[test]
+#[should_panic(
+    expected = "a graph of a part kept beside the whole one leaves it in place, and each is given under its own key"
+)]
+fn a_cache_that_keeps_one_graph_of_every_extent_fails_the_check() {
+    assert_keeps_a_graph_for_the_next_run(&planted(Lie::KeepsOneGraphOfEveryExtent));
+}
+
 /// A cache that gives a graph that was damaged fails the check.
 ///
 /// Scenario: a cache that reads what was damaged is held to reading a damaged graph as nothing.

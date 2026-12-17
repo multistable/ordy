@@ -55,6 +55,8 @@ pub(super) enum Lie {
     IgnoresTheGraphKey,
     /// It keeps one graph for each repository, whichever tree is asked.
     KeepsGraphsByRepository,
+    /// It keeps one graph for each place, whichever extent is asked.
+    KeepsOneGraphOfEveryExtent,
     /// It says that it kept a memory of folders, and keeps none.
     ForgetsFolders,
     /// It keeps one memory of folders for each repository, whichever tree
