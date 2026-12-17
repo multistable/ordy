@@ -8,11 +8,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use encoded::Writer;
 use facts::{ContentId, Extractor};
 use graph::{LINKER, LazyMode};
-use ports::{Entry, GraphKey, Stands, Tree, TreePath};
+use ports::{Entry, Extent, GraphKey, Stands, Tree, TreePath};
 
 use super::record::{Record, Row};
 use crate::build::facts::{Hashed, Read};
 use crate::build::readers::Readers;
+use crate::build::reads::Reads;
 use crate::build::threads::Threads;
 
 /// Each path whose bytes linking reads, with the content id of its bytes, in the order of the paths.
@@ -46,10 +47,12 @@ pub(crate) struct Context<'g> {
     pub(crate) lazy: LazyMode,
     /// The roots given, in their order.
     pub(crate) given: &'g [String],
+    /// Which files' facts the build reads.
+    pub(crate) reads: Reads<'g>,
 }
 
 impl<'g> Context<'g> {
-    /// Returns the inputs of a run that links the facts of `extractor`, with the readings of the reader numbered `reader`, under the roots `given`: those, with this build's versions of the snapshot's layout and of the facts' codec, `LINKER` and `LAZY`.
+    /// Returns the inputs of a run that links the facts of `extractor`, with the readings of the reader numbered `reader`, under the roots `given`, every file's facts read: those, with this build's versions of the snapshot's layout and of the facts' codec, `LINKER` and `LAZY`.
     pub(crate) const fn now(extractor: Extractor, reader: u32, given: &'g [String]) -> Self {
         Self {
             layout: (graph::VERSION.major, graph::VERSION.minor),
@@ -59,10 +62,16 @@ impl<'g> Context<'g> {
             reader,
             lazy: LAZY,
             given,
+            reads: Reads::Every,
         }
     }
 
-    /// Returns the key's context: the extractor, and the digest of every input, the roots given in their order.
+    /// Returns these inputs, the facts of the files that `reads` holds read alone.
+    pub(crate) const fn reading(self, reads: Reads<'g>) -> Self {
+        Self { reads, ..self }
+    }
+
+    /// Returns the key's context: the extractor, and the digest of every input, the roots given in their order, and the folders of the root packages where the build reads the files that they may hold alone: a build that reads every file adds nothing, so that its key is the one that a build before the reading of a part kept, and a part's key is never a whole one's, every list in the digest standing after its count; and its extent, a part's where the build reads a part, so that a part's graph is never given for the whole one's.
     pub(crate) fn key(&self) -> GraphKey {
         let mut material = Writer::default();
         material.run(b"ordy graph");
@@ -81,16 +90,41 @@ impl<'g> Context<'g> {
         for root in self.given {
             material.run(root.as_bytes());
         }
+        match self.reads {
+            Reads::Every => {}
+            Reads::Packages(packages) => {
+                material.run(b"packages");
+                material.count(packages.folders().len());
+                for folder in packages.folders() {
+                    material.run(folder.as_bytes());
+                }
+            }
+        }
         GraphKey {
             extractor: self.extractor,
             context: ContentId::of(material.bytes()),
+            extent: match self.reads {
+                Reads::Every => Extent::Whole,
+                Reads::Packages(_) => Extent::Part,
+            },
         }
     }
 }
 
-/// Returns the key's context for a graph linked by this build from the facts of `extractor`, with the readings of the reader numbered `reader`, under the roots `given`, as [`Context::now`] and [`Context::key`] give it.
+/// Returns the key's context for a graph linked by this build from the facts of `extractor`, with the readings of the reader numbered `reader`, under the roots `given`, every file's facts read, as [`Context::now`] and [`Context::key`] give it: what the tests ask of a whole build.
+#[cfg(test)]
 pub(crate) fn context(extractor: Extractor, reader: u32, given: &[String]) -> GraphKey {
-    Context::now(extractor, reader, given).key()
+    context_reading(extractor, reader, given, Reads::Every)
+}
+
+/// Returns the key's context of [`context`], the facts of the files that `reads` holds read alone.
+pub(crate) fn context_reading(
+    extractor: Extractor,
+    reader: u32,
+    given: &[String],
+    reads: Reads<'_>,
+) -> GraphKey {
+    Context::now(extractor, reader, given).reading(reads).key()
 }
 
 /// Returns the key of a graph kept under `context` for a tree that lists `entries`, in their order, whose files that linking reads hold the bytes of the content ids `contents`, in the order of their paths, and whose ignore rules are `rules`, as the tree's [`Tree::rules_read`] gives them: the digest of the context, of each entry's path and what stands there, a link with its target, of each path with its content id, and of the rules.

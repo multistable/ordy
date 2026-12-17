@@ -3,18 +3,17 @@
 
 use std::path::Path;
 
-use graph::{BuildError, Builder, Direction, Graph, Head, Snapshot};
+use graph::{BuildError, Builder, Direction, Graph, Snapshot};
 use ports::{
     Cache, Caches, Changes, Entry, NotATree, Parser, Projects, ReadThrough, Recordings,
     RecordingsError, Revisions, Stamp, Tree, TreeError, WorkingTrees, read_through,
 };
 
 use super::asked::Asked;
-use super::contracts::contracts;
 use super::frozen::{again, frozen};
 use super::heads::Heads;
 use super::port::Engine;
-use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Said, Threads};
+use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Reads, Said, Threads};
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::impact::{Asking, Impacted, Unimpacted};
@@ -202,7 +201,7 @@ where
     C: Caches,
 {
     /// Returns the engine's readers, which its builds read files on at once: as many as its threads, each with the stack that its parser states, the same at every build, and asked of the system the first time that a step has files to read.
-    fn readers(&self) -> &Readers {
+    pub(super) fn readers(&self) -> &Readers {
         let outside = &self.outside;
         self.readers
             .readers(outside.threads, outside.parser.stack())
@@ -307,11 +306,33 @@ where
         given: &[String],
         from_base: Option<(&build::Base<'_>, &Changes)>,
     ) -> Result<(Snapshot, Said, Linked), Unanswered> {
+        let listed = (entries, through);
+        self.built_reading(folder, tree, listed, (given, Reads::Every), from_base)
+    }
+
+    /// Returns the graph of [`Building::built_or_written`], the facts of
+    /// the files that `reads` holds read alone, every other file standing
+    /// with facts that say nothing; kept and taken under a key that names
+    /// `reads`, so that a graph of a part is never taken for the whole, nor
+    /// the whole for a part.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Building::built`], save those of its listing.
+    pub(super) fn built_reading<T: Tree + Sync>(
+        &self,
+        folder: &str,
+        tree: &T,
+        (entries, through): (&[Entry], &ReadThrough<'_>),
+        (given, reads): (&[String], Reads<'_>),
+        from_base: Option<(&build::Base<'_>, &Changes)>,
+    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
         let (outside, readers) = (&self.outside, self.readers());
         let refused = |refused: NotRead| not_read(folder, refused);
         let (place, files) = (tree.place(), tree.files_id());
-        let listed = build::listed(through);
-        let context = build::context(outside.parser.extractor(), outside.projects.reader(), given);
+        let listed = build::listed(through).reading(reads);
+        let (extractor, reader) = (outside.parser.extractor(), outside.projects.reader());
+        let context = build::context_reading(extractor, reader, given, reads);
         let here = place.as_ref().map(|place| Here {
             place,
             files: files.as_deref(),
@@ -362,7 +383,7 @@ where
             build::alike(*last, here, &read, (cache, parser.extractor()))
         });
         // What the write did, written, unchanged or not written and why, is the run's record's, which no command writes yet: the answer is the same whatever it did. It is written before linking, so that the cache's bytes are let go before linking's peak.
-        let _ = cache.map(Cache::write);
+        let _ = cache.map(|cache| reads.written(cache));
         let (snapshot, said, linked) = if let Some(alike) = alike {
             again(folder, &read, given, alike)?
         } else {
@@ -453,30 +474,7 @@ where
     }
 
     fn check(&self, asked: &Asked, file: Option<&str>) -> Result<Checked, Unchecked> {
-        let folder = asked.folder();
-        let tree = self
-            .outside
-            .trees
-            .working_tree(Path::new(folder))
-            .map_err(|refused| unanswered(folder, refused))?;
-        // The file is read before the graph is built, as import-linter reads it, so that a check with no contracts builds nothing.
-        let (file, options) = contracts(&tree, &self.outside.projects, folder, file)?;
-        let (snapshot, _, linked) = self.built(folder, &tree, asked.roots())?;
-        // The roots, in their order, stand for Python's path, on which grimp finds the root packages.
-        let folders: Vec<String> = linked
-            .found
-            .roots()
-            .into_iter()
-            .map(|root| root.folder)
-            .collect();
-        let graph = Graph::<Head>::of(&snapshot);
-        let report = compat::check(&graph, &folders, &options, self.readers()).map_err(|why| {
-            Unchecked::Unread {
-                file: file.clone(),
-                why,
-            }
-        })?;
-        Ok(Checked { file, report })
+        self.compatible(asked, file)
     }
 
     fn judge(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged> {

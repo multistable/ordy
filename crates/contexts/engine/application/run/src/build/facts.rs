@@ -104,6 +104,20 @@ fn kept_or_read(
     Ok(facts)
 }
 
+/// Keeps in `cache`, for the next run, the facts that it holds for the
+/// file at `path` of `tree`, which this run does not read: those kept for
+/// the file's stamp, where the tree gives one and the cache trusts it,
+/// without reading the file or its facts; so that a run that reads a part
+/// of a codebase leaves the facts of every other file unchanged since they
+/// were kept for the next run that reads it. Facts that the cache does not
+/// trust for the stamp are not kept, and the next run that reads the file
+/// reads its bytes.
+pub(super) fn kept_unread(tree: &impl Tree, cache: &impl Cache, path: &TreePath) {
+    if let Some(stamp) = tree.stamp(path) {
+        cache.keep_stamped(path, stamp);
+    }
+}
+
 /// Returns the facts of the file at each of `files`, whose bytes `tree`
 /// gives and `parser` reads, or the tree's refusal of its bytes, by its
 /// path, each kept in `cache` where one is given; a file that `read` holds

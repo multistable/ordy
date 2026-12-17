@@ -20,7 +20,8 @@ pub trait Caches {
     /// Returns the cache of the tree at `place` for the facts that
     /// `extractor` reads: what the last run of that place kept, or, where
     /// no run of it kept anything, the facts that the last run of another
-    /// tree of its repository kept, with no stamp; and nothing where nothing
+    /// tree of its repository kept, with no stamp, of the runs that wrote
+    /// by [`Cache::write`] and not [`Cache::write_part`]; and nothing where nothing
     /// that was kept can be read. The cache of one repository is never read
     /// for another's, nor what one extractor read for another. Returns none
     /// where these caches keep nothing: where they have no folder, or one
@@ -158,12 +159,30 @@ pub trait Cache: Sync {
     /// gave one: those given, or those that this cache gave for `content`.
     fn keep(&self, path: &TreePath, stamp: Option<Stamp>, content: ContentId, facts: Kept);
 
+    /// Keeps again, for the next run, the facts that were kept for the
+    /// file at `path` with the stamp `stamp`, where this cache trusts it as
+    /// [`Cache::by_stamp`] does, without the facts being read or the file's
+    /// bytes asked; and keeps nothing where it does not, so that a run
+    /// that reads no file leaves the facts of those unchanged for the next
+    /// run that reads them.
+    fn keep_stamped(&self, path: &TreePath, stamp: Stamp);
+
     /// Writes what this run kept, and nothing else, for the next run of
     /// the place: facts that no path of this run kept are dropped. Where
     /// that is what was read and every stamp kept is trusted, nothing is
     /// written; a stamp kept again that was not trusted is written anew,
     /// with this run's start, so that the next run trusts it.
     fn write(self) -> Stored
+    where
+        Self: Sized;
+
+    /// Writes what this run kept as [`Cache::write`] does, for a run that
+    /// read a part of its tree's files: what it kept is never the facts
+    /// that a tree that no run wrote starts from, which stay those of the
+    /// last run of the repository that wrote by [`Cache::write`], so that
+    /// the facts of the files that the part leaves out are not dropped for
+    /// such a tree.
+    fn write_part(self) -> Stored
     where
         Self: Sized;
 }

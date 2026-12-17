@@ -11,6 +11,7 @@ A crate of the engine's `application`, which `run` alone depends on (`crates/map
 - **Each module name is split once for a check, into a tree of its parts, on which every contract's module expressions and ignored imports are matched,** so that reading the contracts costs the modules once and not once for each contract. Held by `src/modules/tests.rs`, against the plain reading of 3.6 of the page.
 - **What the rules of one contract share is read and made once, and held once by each rule that asks it: a `forbidden` contract's sources, read into one forbid for each forbidden module; each layer's union and the union of a container's elements; a `protected` contract's universe outside its allowed importers; and each side's modules, which name a node by its own module and the packages above it; a pair of a source module and a forbidden module that overlap left out by the rule's `overlapping` scope,** so that a contract of many modules costs them once and not once for each rule. Held by `tests/it/translated.rs`, each pair as that pair alone gives it, by `src/translate/tests.rs` for a side, and by the speed stated in its pull request for what it costs.
 - **Each contract is read into rules, and its pairs and nominated imports found, apart from every other, on the `Spread` that `run` hands, and what each gives is kept at its place,** so that no answer depends on which piece runs first or where. Held by `a_report_is_the_same_whichever_order_its_pieces_run_in` of `tests/it/corpus.rs`.
+- **Every module of the module table stands in a file that its root packages' folders may hold, `Packages`: beneath a folder that a root package names, its name with `/` for each `.`, wherever it stands, or beside one, as its name with `.py`,** so that `run` reads those files alone for a check, and every other file's facts are never asked (2.11 of the page). Held by `src/table/tests.rs`.
 - **The nomination of `acyclic_siblings` is grimp's, and an exhaustive contract's undeclared modules are import-linter's, each ported inside this crate alone,** so that no native rule takes their grain. Held by `tests/it/upstream.rs` and `tests/it/corpus.rs`.
 
 ## Language
@@ -24,6 +25,7 @@ Owns:
 - **undeclared**: a module one part below a container of an exhaustive `layers` contract that no layer and no `exhaustive_ignores` names.
 - **not judged**: a contract that the reading cannot judge, with its reason.
 - **module table**: grimp 3.20's modules, found in the graph's files on the path of its roots, `Table`, in `src/table/`; the graph of grimp's imports is built on it.
+- **packages' folders**: the folder that each root package names, wherever a root finds it, and the files that may be among its modules, `Packages`.
 - **ignored import**: an import expression of a contract, read into a cut of its rules.
 - **side**: how the modules at one end of a rule's breaches are named, `Side`: by the module of the file itself, or among modules, `Among`, one list that every rule naming it shares.
 - **migration**: the contracts written as native declarations, `Migration`: the documents to write, what each contract became, `Migrated`, and what was left, `Left`, by its `Cause`.

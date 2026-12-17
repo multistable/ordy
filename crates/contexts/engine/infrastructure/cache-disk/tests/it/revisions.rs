@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 
 use facts::ContentId;
 use ordy_cache_disk::DiskCaches;
-use ports::{Cache, Caches, GraphKey, Kept, Place, REVISIONS_KEPT, Stamp, Stored, TreePath};
+use ports::{
+    Cache, Caches, Extent, GraphKey, Kept, Place, REVISIONS_KEPT, Stamp, Stored, TreePath,
+};
 use ports_suite::cache::EXTRACTOR;
 
 use crate::{at, files, fresh};
@@ -37,6 +39,7 @@ fn key(context: &[u8]) -> GraphKey {
     GraphKey {
         extractor: EXTRACTOR,
         context: ContentId::of(context),
+        extent: Extent::Whole,
     }
 }
 

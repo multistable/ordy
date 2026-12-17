@@ -1,13 +1,107 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The file of import-linter's contracts at the top of a tree, and its options, as `check --compat` reads them (2.1 of `docs/spec/compat.md`).
+//! The file of import-linter's contracts at the top of a tree, and its options, as `check --compat` reads them, and the check that the building engine answers of them, on the graph of the files that their verdicts can depend on (2.1 and 2.11 of `docs/spec/compat.md`).
 
 use std::path::Path;
 
-use compat::{FILES, Given, Options};
-use ports::{Projects, Tree, TreeError, TreePath};
+use compat::{FILES, Given, Options, Packages};
+use graph::{Graph, Head, Snapshot};
+use ports::{Caches, Parser, Projects, Tree, TreeError, TreePath, WorkingTrees};
 
-use crate::compatible::Unchecked;
-use crate::question::unanswered;
+use super::asked::Asked;
+use super::building::{Building, through};
+use crate::build::{self, Linked, Reads, Said};
+use crate::compatible::{Checked, Unchecked};
+use crate::question::{Unanswered, unanswered};
+
+impl<W, P, J, C, R> Building<W, P, J, C, R>
+where
+    W: WorkingTrees,
+    W::Tree: Sync,
+    P: Parser + Sync,
+    J: Projects,
+    C: Caches,
+{
+    /// Returns the check of the folder that `asked` names in the compatible reading, with the file of contracts that `file` names, or the first that holds them: the file read first, as import-linter reads it, so that a check with no contracts builds nothing; then the graph of the working tree there, which the contracts are judged on: the graph of a whole reading, taken or linked anew, where the tree's place keeps one under the roots given, so that a check keeps it for the reading after it as it would have been kept; else, or where that build is refused, every file listed and the facts read of those alone that the root packages' folders may hold and of every `__init__.py`. Either graph gives the same answer, so the answer never depends on what the cache keeps.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`contracts`], those of the graph's build, and
+    /// [`Unchecked::Unread`] where import-linter stops before it judges a
+    /// contract.
+    pub(super) fn compatible(
+        &self,
+        asked: &Asked,
+        file: Option<&str>,
+    ) -> Result<Checked, Unchecked> {
+        let folder = asked.folder();
+        let tree = self
+            .outside()
+            .trees
+            .working_tree(Path::new(folder))
+            .map_err(|refused| unanswered(folder, refused))?;
+        let (file, options) = contracts(&tree, &self.outside().projects, folder, file)?;
+        let packages = Packages::of(&options);
+        let (snapshot, _, linked) = self.built_checked(folder, &tree, asked.roots(), &packages)?;
+        // The roots, in their order, stand for Python's path, on which grimp finds the root packages.
+        let folders: Vec<String> = linked
+            .found
+            .roots()
+            .into_iter()
+            .map(|root| root.folder)
+            .collect();
+        let graph = Graph::<Head>::of(&snapshot);
+        let report = compat::check(&graph, &folders, &options, self.readers()).map_err(|why| {
+            Unchecked::Unread {
+                file: file.clone(),
+                why,
+            }
+        })?;
+        Ok(Checked { file, report })
+    }
+
+    /// Returns the graph of `tree`, the tree at `folder`, that a check of the root packages whose folders `packages` holds judges, under the roots `given`: that of a whole reading, taken or linked anew, where the tree's place keeps one under those roots; else, or where that build is refused, that of the files that the folders may hold and of every `__init__.py`. What the tree listed is let go before the graph is judged.
+    ///
+    /// # Errors
+    ///
+    /// The tree's refusal of its listing, and those of the build of the folders' files.
+    fn built_checked(
+        &self,
+        folder: &str,
+        tree: &W::Tree,
+        given: &[String],
+        packages: &Packages,
+    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
+        let entries = self.entries_of(folder, tree)?;
+        let through = through(folder, &entries)?;
+        let listed = (entries.as_slice(), &through);
+        let whole = self
+            .keeps_whole(tree, given)
+            .then(|| self.built_reading(folder, tree, listed, (given, Reads::Every), None))
+            .and_then(Result::ok);
+        match whole {
+            Some(built) => Ok(built),
+            None => self.built_reading(
+                folder,
+                tree,
+                listed,
+                (given, Reads::Packages(packages)),
+                None,
+            ),
+        }
+    }
+
+    /// Returns whether the place of `tree`, a tree that no history holds,
+    /// keeps the graph of a whole reading under the roots `given`, whatever
+    /// the tree holds now: one that a check takes, or links anew, in place
+    /// of its part's.
+    fn keeps_whole(&self, tree: &impl Tree, given: &[String]) -> bool {
+        let outside = self.outside();
+        let (extractor, reader) = (outside.parser.extractor(), outside.projects.reader());
+        let key = build::context_reading(extractor, reader, given, Reads::Every);
+        let place = tree.place().filter(|_| tree.files_id().is_none());
+        place.is_some_and(|place| outside.caches.graph(&place, &key).is_some())
+    }
+}
 
 /// The key under `[tool]` of a `pyproject.toml` that holds import-linter's options.
 const TOOL: &str = "importlinter";

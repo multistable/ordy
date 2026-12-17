@@ -7,6 +7,7 @@ use graph::{TOP, UnresolvedCall};
 use ports::{Beside, ReadThrough, Standing, TreePath};
 
 use super::read::Stated;
+use super::reads::Reads;
 use crate::profile::{LeftOut, NotThrough};
 
 /// How the name of a codebase's file ends, after one character at least.
@@ -134,6 +135,13 @@ pub(crate) enum Wanted<'t> {
         /// The path of the file whose bytes it holds.
         of: &'t TreePath,
     },
+    /// A file of the codebase whose bytes and facts this build does not read: the path at which it stands, a text, and the path of the file whose bytes it holds. It stands, and says nothing.
+    Unread {
+        /// The path at which it stands.
+        path: String,
+        /// The path of the file whose bytes it holds.
+        of: &'t TreePath,
+    },
     /// A project's `pyproject.toml`: the project's folder, the file's path as a text, and the path at which the tree lists it.
     Project {
         /// The project's folder: `.` for the top.
@@ -221,6 +229,46 @@ pub(crate) fn listed<'t>(through: &'t ReadThrough<'_>) -> Listed<'t> {
 }
 
 impl<'t> Listed<'t> {
+    /// Returns what a build that reads the files that `reads` holds lists: each file of the codebase that it does not hold stands unread, and the bytes of a file are read only where a file of the codebase that it holds holds them, so that a file read through a link is read whole.
+    pub(crate) fn reading(self, reads: Reads<'_>) -> Self {
+        let wanted: Vec<Wanted<'t>> = self
+            .wanted
+            .into_iter()
+            .map(|wanted| match wanted {
+                Wanted::Code { path, of } if !reads.reads(&path) => Wanted::Unread { path, of },
+                Wanted::Code { .. } | Wanted::Unread { .. } | Wanted::Project { .. } => wanted,
+            })
+            .collect();
+        let read: BTreeSet<&TreePath> = wanted
+            .iter()
+            .filter_map(|wanted| match wanted {
+                Wanted::Code { of, .. } => Some(*of),
+                Wanted::Unread { .. } | Wanted::Project { .. } => None,
+            })
+            .collect();
+        let files = self.files.into_iter().filter(|path| read.contains(path));
+        Self {
+            wanted,
+            files: files.collect(),
+            ..self
+        }
+    }
+
+    /// Returns each path whose bytes the build does not read, in the order of the paths, each once: each file whose bytes no file of the codebase that it reads holds.
+    pub(crate) fn unread(&self) -> Vec<&'t TreePath> {
+        let read: BTreeSet<&TreePath> = self.files.iter().copied().collect();
+        let unread: BTreeSet<&TreePath> = self
+            .wanted
+            .iter()
+            .filter_map(|wanted| match wanted {
+                Wanted::Unread { of, .. } => Some(*of),
+                Wanted::Code { .. } | Wanted::Project { .. } => None,
+            })
+            .filter(|of| !read.contains(of))
+            .collect();
+        unread.into_iter().collect()
+    }
+
     /// Returns each path whose bytes the build reads, in the order of the paths, each once: each file whose bytes the codebase holds, and each project's file.
     pub(crate) fn needed(&self) -> Vec<&'t TreePath> {
         let needed: BTreeSet<&TreePath> =
@@ -234,7 +282,7 @@ impl<'t> Listed<'t> {
             .iter()
             .filter_map(|wanted| match wanted {
                 Wanted::Project { path, .. } => Some(*path),
-                Wanted::Code { .. } => None,
+                Wanted::Code { .. } | Wanted::Unread { .. } => None,
             })
             .collect()
     }
@@ -244,7 +292,9 @@ impl<'t> Listed<'t> {
         self.wanted
             .iter()
             .filter_map(|wanted| match wanted {
-                Wanted::Code { path, of } => Some((path.clone(), (*of).clone())),
+                Wanted::Code { path, of } | Wanted::Unread { path, of } => {
+                    Some((path.clone(), (*of).clone()))
+                }
                 Wanted::Project { .. } => None,
             })
             .collect()

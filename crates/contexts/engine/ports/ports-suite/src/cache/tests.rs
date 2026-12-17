@@ -7,11 +7,11 @@
 
 use super::planted::{Lie, planted};
 use super::{
-    assert_keeps_a_graph_for_the_next_run, assert_keeps_each_place_apart,
-    assert_keeps_for_the_next_run, assert_keeps_from_threads,
+    assert_keeps_a_graph_for_the_next_run, assert_keeps_again_by_stamp_what_it_trusts,
+    assert_keeps_each_place_apart, assert_keeps_for_the_next_run, assert_keeps_from_threads,
     assert_reads_a_damaged_graph_as_nothing, assert_reads_damage_as_nothing,
     assert_refuses_nothing_when_a_graph_is_not_written, assert_refuses_nothing_when_not_written,
-    assert_trusts_a_stamp_only_once_settled,
+    assert_starts_no_tree_from_a_part, assert_trusts_a_stamp_only_once_settled,
 };
 
 mod folders;
@@ -267,15 +267,57 @@ fn a_cache_that_keeps_unsettled_stamps_unwritten_fails_the_check() {
     assert_trusts_a_stamp_only_once_settled(|begun| caches.begun_at(begun));
 }
 
+/// A cache that keeps nothing again by a stamp fails the check.
+///
+/// Scenario: a cache that keeps nothing again by a stamp is held to keeping again by a stamp what it trusts.
+///
+/// Expected behavior:
+/// - the check panics, saying that the run after it gives the facts kept again by a trusted stamp.
+#[test]
+#[should_panic(expected = "the run after it gives the facts kept again by a trusted stamp")]
+fn a_cache_that_forgets_what_is_kept_again_by_a_stamp_fails_the_check() {
+    let caches = planted(Lie::ForgetsStampedKeeps);
+    assert_keeps_again_by_stamp_what_it_trusts(|begun| caches.begun_at(begun));
+}
+
+/// A cache that keeps a file's facts again by any stamp, trusted or not, fails the check.
+///
+/// Scenario: a cache that keeps a path's facts again by any stamp asked is held to keeping again by a stamp what it trusts.
+///
+/// Expected behavior:
+/// - the check panics, saying that a file whose stamp the run did not trust is not kept again.
+#[test]
+#[should_panic(expected = "a file whose stamp the run did not trust is not kept again")]
+fn a_cache_that_keeps_again_by_any_stamp_fails_the_check() {
+    let caches = planted(Lie::KeepsAgainByAnyStamp);
+    assert_keeps_again_by_stamp_what_it_trusts(|begun| caches.begun_at(begun));
+}
+
+/// A cache that starts a tree that no run wrote from a part fails the check.
+///
+/// Scenario: a cache that makes a tree written as a part the one that a tree no run wrote starts from is held to starting no tree from a part.
+///
+/// Expected behavior:
+/// - the check panics, saying that a tree that no run wrote starts from the last tree written whole, never from a part.
+#[test]
+#[should_panic(
+    expected = "a tree that no run wrote starts from the last tree written whole, never from a part"
+)]
+fn a_cache_that_starts_a_tree_from_a_part_fails_the_check() {
+    assert_starts_no_tree_from_a_part(&planted(Lie::StartsTreesFromAPart));
+}
+
 /// A cache that does not lie passes every check.
 ///
-/// Scenario: caches that lie in no way are held to keeping for the next run, keeping each place apart, keeping from several threads, trusting a stamp only once settled, reading damage as nothing and refusing nothing when closed to writing, each on caches of their own.
+/// Scenario: caches that lie in no way are held to keeping for the next run, keeping each place apart, keeping from several threads, trusting a stamp only once settled, keeping again by a stamp only what they trust, starting no tree from a part, reading damage as nothing and refusing nothing when closed to writing, each on caches of their own.
 ///
 /// Expected behavior:
 /// - each check passes, its every outcome holding: what one run keeps is what the next reads, and nothing else;
 /// - each place, repository and extractor is kept apart, and a tree that no run wrote starts from its repository's newest;
 /// - what several threads keep at once is all kept;
 /// - a stamp is trusted only once settled, and never from the future;
+/// - a file's facts are kept again by its stamp where it is trusted, and by no other;
+/// - a tree that no run wrote never starts from a part;
 /// - what was damaged is read as nothing, and written over;
 /// - a store closed to writing refuses nothing, and the next run reads what the earlier run kept.
 #[test]
@@ -285,6 +327,9 @@ fn a_cache_that_does_not_lie_passes_every_check() {
     assert_keeps_from_threads(&planted(Lie::None));
     let settled = planted(Lie::None);
     assert_trusts_a_stamp_only_once_settled(|begun| settled.begun_at(begun));
+    let stamped = planted(Lie::None);
+    assert_keeps_again_by_stamp_what_it_trusts(|begun| stamped.begun_at(begun));
+    assert_starts_no_tree_from_a_part(&planted(Lie::None));
     let damaged = planted(Lie::None);
     assert_reads_damage_as_nothing(&damaged, || damaged.damage());
     let closed = planted(Lie::None);
@@ -329,6 +374,20 @@ fn a_cache_that_ignores_the_graph_s_key_fails_the_check() {
 )]
 fn a_cache_that_keeps_one_graph_for_each_repository_fails_the_check() {
     assert_keeps_a_graph_for_the_next_run(&planted(Lie::KeepsGraphsByRepository));
+}
+
+/// A cache that gives a graph kept under a part's key for the whole key of the same context fails the check.
+///
+/// Scenario: a cache that gives a graph kept under the key of one extent for the key of the other is held to keeping a graph for the next run.
+///
+/// Expected behavior:
+/// - the check panics, saying that a graph kept under the key of a part takes the place of the whole one's, and is never given for the whole key of the same context.
+#[test]
+#[should_panic(
+    expected = "a graph kept under the key of a part takes the place of the whole one's, and is never given for the whole key of the same context"
+)]
+fn a_cache_that_ignores_the_extent_of_the_graph_s_key_fails_the_check() {
+    assert_keeps_a_graph_for_the_next_run(&planted(Lie::IgnoresTheExtent));
 }
 
 /// A cache that gives a graph that was damaged fails the check.
