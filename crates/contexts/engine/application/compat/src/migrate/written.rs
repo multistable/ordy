@@ -7,7 +7,7 @@ use declarations::{Entry, Table, Value};
 use graph::Selector;
 use rules::Place;
 
-use super::drafts::{Aside, Drafted, Form, Rule, Target, Unit};
+use super::drafts::{Aside, Drafted, Form, Pattern, Rule, Target, Unit};
 use super::homes::within;
 use super::read::Aside as Kind;
 use super::sets::Ids;
@@ -29,6 +29,8 @@ pub(super) struct Settings {
     pub(super) roots: Vec<(String, Vec<String>)>,
     /// The units' names, by their paths.
     pub(super) names: BTreeMap<String, String>,
+    /// The matches of units.
+    pub(super) patterns: Vec<Pattern>,
 }
 
 /// The tables of a document as it is written, by the place of their key
@@ -179,18 +181,24 @@ impl Writer<'_> {
                 ("forbid", entries)
             }
             Form::Acyclic {
-                members, avoiding, ..
+                members,
+                avoiding,
+                pattern,
+                ..
             } => {
-                let members: Vec<String> = members
-                    .iter()
-                    .map(|path| {
+                let pattern = pattern.and_then(|at| self.settings.patterns.get(at));
+                let (members, avoiding) = if let Some(pattern) = pattern {
+                    self.pattern(pattern)
+                } else {
+                    let members = members.iter().map(|path| {
                         Selector::written_unit(self.names.get(path).map_or("", String::as_str))
-                    })
-                    .collect();
+                    });
+                    (texts(&members.collect::<Vec<_>>()), avoiding.clone())
+                };
                 let entries = vec![
                     ("id", Value::Text(id.clone())),
-                    ("members", texts(&members)),
-                    ("avoiding", Value::Text(avoiding.clone())),
+                    ("members", members),
+                    ("avoiding", Value::Text(avoiding)),
                 ];
                 ("acyclic", entries)
             }
@@ -213,6 +221,36 @@ impl Writer<'_> {
 }
 
 impl Writer<'_> {
+    /// Writes the match of units `pattern` at the top, open, its units named
+    /// by its prefix and the parts that its `*` stand for, and returns the
+    /// set of its units and the set to avoid of the acyclic rule over them:
+    /// the files of its folder in none of them.
+    fn pattern(&mut self, pattern: &Pattern) -> (Value, String) {
+        let stars = pattern.stars();
+        let glob = format!("{}/{stars}", pattern.top);
+        let written = Selector::written_path(&glob);
+        let matched = if written.starts_with('"') {
+            written
+        } else {
+            glob
+        };
+        let name = format!("{}/{stars}", pattern.prefix);
+        let entries = vec![
+            ("match", Value::Text(matched)),
+            ("name", Value::Text(name.clone())),
+            ("open", Value::Boolean(true)),
+        ];
+        self.file(None).0.add("units", entries);
+        let unit = Selector::written_unit(&name);
+        let top = Selector::written_path(&pattern.top);
+        let top = if top.starts_with('"') {
+            top
+        } else {
+            format!("\"{top}\"")
+        };
+        (Value::Text(unit.clone()), format!("{top} except {unit}"))
+    }
+
     /// Writes the unit at `path` at the top: its match, its name where the
     /// path's last part is not, open, its layers and its exhaustive set,
     /// with their words.

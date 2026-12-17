@@ -88,6 +88,10 @@ pub enum Cause {
     /// An ignored import that matches no import, which its contract asks
     /// to be warned of, or not told.
     MatchesNoImport,
+    /// A rule whose set, or whose units, a pattern of the contract names,
+    /// written as what the pattern names on the head, since no glob of the
+    /// native reading names alike: it does not grow as compat's does.
+    Expanded,
     /// An optional layer, or an item of `exhaustive_ignores`, that the head
     /// does not hold.
     OptionalAbsent,
@@ -118,6 +122,7 @@ impl Cause {
             Self::NotMigrated => "not_migrated",
             Self::MasksNoBreach => "masks_no_breach",
             Self::MatchesNoImport => "matches_no_import",
+            Self::Expanded => "expanded",
             Self::OptionalAbsent => "optional_absent",
             Self::ForbidsNothing => "forbids_nothing",
         }

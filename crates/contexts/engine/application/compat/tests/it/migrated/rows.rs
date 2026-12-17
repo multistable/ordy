@@ -251,7 +251,7 @@ fn an_acyclic_siblings_contract_keeps_its_verdict_over_units() {
     assert_eq!((native, native_through), (compat, compat_through));
     let root = written(&migration, "ordy.toml");
     assert!(
-        root.contains("unit:web") && root.contains("acyclic"),
+        root.contains("Text(\"unit:apart-shop-1/*\")") && root.contains("Text(\"src/shop/*\")"),
         "{root}"
     );
 }
