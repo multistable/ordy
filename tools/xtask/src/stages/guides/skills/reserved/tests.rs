@@ -137,7 +137,10 @@ fn a_folder_is_found_at_the_top_or_in_any_folder_below_at_a_name_s_boundary() {
         Some((".claude/skills", "x/SKILL.md"))
     );
     assert_eq!(
-        below("tools/ordy-model/.claude/skills/x/SKILL.md", ".claude/skills"),
+        below(
+            "tools/ordy-model/.claude/skills/x/SKILL.md",
+            ".claude/skills"
+        ),
         Some(("tools/ordy-model/.claude/skills", "x/SKILL.md"))
     );
     for path in [

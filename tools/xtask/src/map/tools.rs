@@ -143,7 +143,10 @@ mod tests {
     /// - with the list empty, it is one `MAP-002`, which says that `replay` depends on no crate of the workspace.
     #[test]
     fn a_tool_depends_in_its_tests_on_a_tool_that_allows_it_where_its_list_names_it() {
-        let empty = MAP.replace("may_depend_on = [\"tools.ordy-model\"]", "may_depend_on = []");
+        let empty = MAP.replace(
+            "may_depend_on = [\"tools.ordy-model\"]",
+            "may_depend_on = []",
+        );
 
         assert_eq!(answered(MAP, Section::Tests, &[]), Answer::Holds);
         assert_eq!(
