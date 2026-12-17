@@ -10,7 +10,7 @@ use ports_suite::cache::{
     EXTRACTOR, assert_keeps_a_graph_for_the_next_run, assert_keeps_a_recording_for_the_next_run,
     assert_keeps_again_by_stamp_what_it_trusts, assert_keeps_each_place_apart,
     assert_keeps_folders_for_the_next_run, assert_keeps_for_the_next_run,
-    assert_keeps_from_threads, assert_starts_no_tree_from_a_part,
+    assert_keeps_from_threads, assert_starts_a_tree_from_a_part_only_where_no_whole_is_kept,
     assert_trusts_a_stamp_only_once_settled,
 };
 
@@ -43,17 +43,17 @@ fn the_caches_in_memory_keep_each_place_apart() {
     assert_keeps_each_place_apart(&MemoryCaches::new());
 }
 
-/// The caches in memory never start a tree that no run wrote from a part.
+/// The caches in memory start a tree that no run wrote from a part only where no tree of its repository was written whole.
 ///
-/// Scenario: caches in memory that hold nothing are held to the suite's starting no tree from a part: a first tree of a repository written, a second that keeps a file of its own written as a part, and a third, that no run wrote, opened.
+/// Scenario: caches in memory that hold nothing are held to the suite's starting a tree from a part only where no whole is kept: a first tree of a repository written as a part, and a tree that no run wrote opened; a second written whole, a third that keeps a file of its own written as a part, and a fourth, that no run wrote, opened.
 ///
 /// Expected behavior:
-/// - the first tree is written, and the second as a part;
-/// - the third reads the first tree's facts by their content ids, and nothing that the second kept;
-/// - the second still reads what it kept.
+/// - the tree opened after the first reads its facts;
+/// - the fourth reads the second tree's facts by their content ids, and none that the third kept;
+/// - the third still reads what it kept.
 #[test]
-fn the_caches_in_memory_never_start_a_tree_from_a_part() {
-    assert_starts_no_tree_from_a_part(&MemoryCaches::new());
+fn the_caches_in_memory_start_a_tree_from_a_part_only_where_no_whole_is_kept() {
+    assert_starts_a_tree_from_a_part_only_where_no_whole_is_kept(&MemoryCaches::new());
 }
 
 /// The caches in memory keep what several threads keep at once.

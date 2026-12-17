@@ -32,8 +32,9 @@ struct Store {
     /// What was kept of each place, for each extractor, with the start of
     /// the run that wrote it.
     places: BTreeMap<(Place, Extractor), (Held, i128)>,
-    /// The tree of each repository that was written last, for each
-    /// extractor.
+    /// The tree of each repository that was written last by a run that
+    /// read every file, or first by one that read a part where no run read
+    /// them all, for each extractor.
     last: BTreeMap<(PathBuf, Extractor), PathBuf>,
     /// The graph that each place's last run kept, with its key.
     graphs: BTreeMap<Place, (GraphKey, Vec<u8>)>,
@@ -381,7 +382,8 @@ impl Cache for MemoryCache {
 impl MemoryCache {
     /// Writes what this run kept, as [`Cache::write`] says, from a run that
     /// read the files of `extent`: its tree is made the one that a tree of
-    /// its repository that no run wrote starts from where it read them all.
+    /// its repository that no run wrote starts from where it read them all,
+    /// or where no tree of its repository was made so.
     fn written(self, extent: Extent) -> Stored {
         let Ok(kept) = self.kept.into_inner() else {
             return Stored::NotWritten("a thread stopped while it kept facts".to_owned());
@@ -404,8 +406,9 @@ impl MemoryCache {
                 store
                     .places
                     .insert((place, self.extractor), (kept, self.begun));
-                if extent == Extent::Whole {
-                    store.last.insert((repository, self.extractor), tree);
+                let last = (repository, self.extractor);
+                if extent == Extent::Whole || !store.last.contains_key(&last) {
+                    store.last.insert(last, tree);
                 }
             }
             Slot::Revisions(repository) => {

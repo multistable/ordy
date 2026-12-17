@@ -54,6 +54,12 @@ pub(super) enum Lie {
     /// It starts a tree that no run wrote from a tree whose last run read
     /// a part of its files.
     StartsTreesFromAPart,
+    /// It never starts a tree that no run wrote from a tree whose last run
+    /// read a part of its files, even where no tree was written whole.
+    NeverStartsTreesFromAPart,
+    /// It starts a tree that no run wrote from the facts of every tree of
+    /// its repository.
+    StartsTreesFromEveryTree,
     /// It keeps a path's facts again by any stamp asked, trusted or not.
     KeepsAgainByAnyStamp,
     /// It says that it kept a graph, and keeps none.

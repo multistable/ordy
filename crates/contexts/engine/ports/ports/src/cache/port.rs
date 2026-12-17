@@ -19,10 +19,12 @@ pub trait Caches {
 
     /// Returns the cache of the tree at `place` for the facts that
     /// `extractor` reads: what the last run of that place kept, or, where
-    /// no run of it kept anything, the facts that the last run of another
-    /// tree of its repository kept, with no stamp, of the runs that wrote
-    /// by [`Cache::write`] and not [`Cache::write_part`]; and nothing where nothing
-    /// that was kept can be read. The cache of one repository is never read
+    /// no run of it kept anything, the facts that the newest of its
+    /// repository's trees kept, with no stamp; and nothing where nothing
+    /// that was kept can be read. The newest is the tree last written by
+    /// [`Cache::write`]; where there is none, or its facts are no longer
+    /// kept, it is the tree of the next run, though that run wrote by
+    /// [`Cache::write_part`]. The cache of one repository is never read
     /// for another's, nor what one extractor read for another. Returns none
     /// where these caches keep nothing: where they have no folder, or one
     /// that is not the user's own.
@@ -177,11 +179,11 @@ pub trait Cache: Sync {
         Self: Sized;
 
     /// Writes what this run kept as [`Cache::write`] does, for a run that
-    /// read a part of its tree's files: what it kept is never the facts
-    /// that a tree that no run wrote starts from, which stay those of the
-    /// last run of the repository that wrote by [`Cache::write`], so that
-    /// the facts of the files that the part leaves out are not dropped for
-    /// such a tree.
+    /// read a part of its tree's files: its tree is made the newest of its
+    /// repository, which a tree that no run wrote starts from, only where
+    /// there is none, or its facts are no longer kept. So such a tree does
+    /// not lose the facts of the files that the part leaves out while the
+    /// newest holds them, and does not start from nothing where none does.
     fn write_part(self) -> Stored
     where
         Self: Sized;

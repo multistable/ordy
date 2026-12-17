@@ -28,7 +28,7 @@ impl Reads<'_> {
         }
     }
 
-    /// Writes what a build that reads these files kept in `cache`: as a part where it reads a part, so that a tree that no run wrote never starts from it.
+    /// Writes what a build that reads these files kept in `cache`: as a part where it reads a part, so that a tree that no run wrote starts from it only where the repository's newest is no longer kept, or there is none.
     pub(crate) fn written(self, cache: impl Cache) -> Stored {
         match self {
             Self::Every => cache.write(),

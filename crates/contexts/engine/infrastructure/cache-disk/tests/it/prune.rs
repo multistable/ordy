@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What the prune removes, and what a run that reads and writes nothing
-//! refreshes.
+//! What the prune removes, what a run that reads and writes nothing
+//! refreshes, and what a tree that no run wrote starts from once the
+//! newest is gone.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use ordy_cache_disk::DiskCaches;
-use ports::{Cache, Caches, Kept, Place, Stored, TreePath};
+use ordy_cache_disk::{DiskCache, DiskCaches};
+use ports::{Cache, Caches, Extent, GraphKey, Kept, Place, Stored, TreePath};
 use ports_suite::cache::EXTRACTOR;
 
 use crate::{at, files, fresh};
@@ -29,15 +30,54 @@ fn place(repository: &str, tree: &str) -> Place {
 /// Writes, by a run that began at `begun`, one file's facts for the tree at
 /// `place`: not written where the caches give no cache.
 fn written(root: &Path, place: &Place, begun: SystemTime) -> Stored {
+    wrote(root, place, begun, made(), Cache::write)
+}
+
+/// Keeps `kept`, by a run that began at `begun`, as the facts of the one
+/// file of the tree at `place`, and writes as `write` does: not written
+/// where the caches give no cache.
+fn wrote(
+    root: &Path,
+    place: &Place,
+    begun: SystemTime,
+    kept: Kept,
+    write: fn(DiskCache) -> Stored,
+) -> Stored {
     let caches = DiskCaches::new(Some(root.to_path_buf()), begun);
     let Some(cache) = caches.at(place, EXTRACTOR) else {
         return Stored::NotWritten("no cache is given".to_owned());
     };
-    let content = facts::ContentId::of(place.tree.as_os_str().as_encoded_bytes());
     if let Ok(path) = TreePath::new("a.py") {
-        cache.keep(&path, None, content, Kept::Made(b"facts".to_vec()));
+        cache.keep(&path, None, content(place), kept);
     }
-    cache.write()
+    write(cache)
+}
+
+/// Returns the facts that a run makes of a tree's one file.
+fn made() -> Kept {
+    Kept::Made(b"facts".to_vec())
+}
+
+/// Returns the content id of the one file of the tree at `place`, which no
+/// other tree's has.
+fn content(place: &Place) -> facts::ContentId {
+    facts::ContentId::of(place.tree.as_os_str().as_encoded_bytes())
+}
+
+/// Returns whether the tree at `place`, opened by a run that began at
+/// `begun`, reads the facts kept of the tree at `from`.
+fn starts_from(root: &Path, place: &Place, begun: SystemTime, from: &Place) -> bool {
+    DiskCaches::new(Some(root.to_path_buf()), begun)
+        .at(place, EXTRACTOR)
+        .is_some_and(|cache| cache.by_content(&content(from)).is_some())
+}
+
+/// Returns the packs under `root`.
+fn packs(root: &Path) -> Vec<PathBuf> {
+    files(root)
+        .into_iter()
+        .filter(|place| place.extension().is_some_and(|ending| ending == "pack"))
+        .collect()
 }
 
 /// Sets the time of every file under `root` to `when`.
@@ -213,4 +253,117 @@ fn a_run_that_writes_nothing_refreshes_a_pack_older_than_a_day() {
         at(FIRST + 2 * DAY),
         "the run two days later sets the pack's time"
     );
+}
+
+/// A part written after the prune removed its repository's newest names its tree newest, so a tree that no run wrote starts from it.
+///
+/// Scenario: in a folder that the first run makes, a repository's first tree is written whole and every file aged to the first run's second; a run 31 days later writes a second tree as a part; a third tree, that no run wrote, is opened then.
+///
+/// Expected behavior:
+/// - the part is written, and the prune removes the first tree's pack;
+/// - the third tree reads the second's facts by their content id.
+#[test]
+fn a_part_written_after_the_prune_removed_the_newest_names_its_tree_newest() {
+    let root = fresh("pruned-newest").join("cache");
+    let [first, second, third] = ["/first", "/second", "/third"].map(|tree| place("/one", tree));
+    assert_eq!(written(&root, &first, at(FIRST)), Stored::Written);
+    aged(&root, at(FIRST));
+
+    let later = at(FIRST + 31 * DAY);
+    assert_eq!(
+        wrote(&root, &second, later, made(), Cache::write_part),
+        Stored::Written
+    );
+
+    assert_eq!(packs(&root).len(), 1);
+    assert!(starts_from(&root, &third, later, &second));
+}
+
+/// A run that takes its graph after the prune removed its repository's newest names its tree newest, so a tree that no run wrote starts from what is kept of it.
+///
+/// Scenario: in a folder that the first run makes, a repository's first tree and its second are each written as a part, the second with its graph, and every file is aged to the first run's second; a run 40 days later asks the second's graph and writes nothing; a third tree, that no run wrote, is opened then.
+///
+/// Expected behavior:
+/// - the graph is given, and the prune removes the first tree's pack, the newest's;
+/// - the third tree reads the second's facts by their content id.
+#[test]
+fn a_run_that_takes_its_graph_after_the_prune_removed_the_newest_names_its_tree_newest() {
+    let root = fresh("pruned-newest-graph").join("cache");
+    let [first, second, third] = ["/first", "/second", "/third"].map(|tree| place("/one", tree));
+    let key = GraphKey {
+        extractor: EXTRACTOR,
+        context: facts::ContentId::of(b"a context"),
+        extent: Extent::Part,
+    };
+    for tree in [&first, &second] {
+        assert_eq!(
+            wrote(&root, tree, at(FIRST), made(), Cache::write_part),
+            Stored::Written
+        );
+    }
+    let caches = |begun| DiskCaches::new(Some(root.clone()), begun);
+    assert_eq!(
+        caches(at(FIRST)).keep_graph(&second, &key, b"a graph"),
+        Stored::Written
+    );
+    aged(&root, at(FIRST));
+
+    let later = at(FIRST + 40 * DAY);
+    let graph = caches(later).graph(&second, &key);
+
+    assert_eq!(graph.as_deref(), Some(b"a graph".as_slice()));
+    assert_eq!(packs(&root).len(), 1);
+    assert!(starts_from(&root, &third, later, &second));
+}
+
+/// A run that read every file of its tree and writes nothing names its tree newest after the prune removed its repository's newest.
+///
+/// Scenario: in a folder that the first run makes, a repository's first tree and then its second are written whole, and every file is aged to the first run's second; a run 31 days later keeps what it read of the first, and writes; a third tree, that no run wrote, is opened then.
+///
+/// Expected behavior:
+/// - the run writes nothing, and the prune removes the second tree's pack, the newest's;
+/// - the third tree reads the first's facts by their content id.
+#[test]
+fn an_unchanged_write_after_the_prune_removed_the_newest_names_its_tree_newest() {
+    let root = fresh("pruned-newest-unchanged").join("cache");
+    let [first, second, third] = ["/first", "/second", "/third"].map(|tree| place("/one", tree));
+    for tree in [&first, &second] {
+        assert_eq!(written(&root, tree, at(FIRST)), Stored::Written);
+    }
+    aged(&root, at(FIRST));
+
+    let later = at(FIRST + 31 * DAY);
+    assert_eq!(
+        wrote(&root, &first, later, Kept::AsRead, Cache::write),
+        Stored::Unchanged
+    );
+
+    assert_eq!(packs(&root).len(), 1);
+    assert!(starts_from(&root, &third, later, &first));
+}
+
+/// A part names its tree newest where its repository's newest names a tree whose pack is gone from the folder.
+///
+/// Scenario: in a fresh folder, a repository's first tree is written whole and its pack removed, the name of the newest left; a run an hour later writes a second tree as a part; a third tree, that no run wrote, is opened then.
+///
+/// Expected behavior:
+/// - the part is written;
+/// - the third tree reads the second's facts by their content id.
+#[test]
+fn a_part_names_its_tree_newest_where_the_newest_names_a_pack_that_is_gone() {
+    let root = fresh("gone-newest");
+    let [first, second, third] = ["/first", "/second", "/third"].map(|tree| place("/one", tree));
+    assert_eq!(written(&root, &first, at(FIRST)), Stored::Written);
+    for pack in packs(&root) {
+        fs::remove_file(pack).expect("the pack is removed");
+    }
+    assert!(names(&root).iter().any(|name| name.ends_with("newest")));
+
+    let later = at(FIRST + 3600);
+    assert_eq!(
+        wrote(&root, &second, later, made(), Cache::write_part),
+        Stored::Written
+    );
+
+    assert!(starts_from(&root, &third, later, &second));
 }
