@@ -6,7 +6,7 @@ What `ordy rules migrate` reads of a repository's import-linter contracts, the n
 ## 1. What it keeps
 
 1. The command reads the file of contracts that a check in the compatible reading reads: the one that `--config` names, else the first that holds them (2.1 of [`compat.md`](compat.md)); and the working tree of the repository whose top is the folder asked of, the current one where none is given.
-2. A contract that the compatible reading judges is **migrated**: written as native rules that, on the tree as it stands, are broken where the contract is broken and kept where it is kept. One whose verdict no native rule gives, and one that the compatible reading does not judge (5.1 of [`compat.md`](compat.md)), is **not migrated**, with its reason, and nothing is written for it.
+2. A contract that the compatible reading judges is **migrated**: written as native rules that, on the tree as it stands, are broken where the contract is broken and kept where it is kept, save where 3.5 says. One whose verdict no native rule gives, and one that the compatible reading does not judge (5.1 of [`compat.md`](compat.md)), is **not migrated**, with its reason, and nothing is written for it.
 3. The rules are written over the repository's own paths, as it stands, and not over module names. They are what a check in the native reading judges from then on: of a change, its new breaches ([`check.md`](check.md)).
 4. The contracts' file is read and never written: `ordy check --compat` reads it as before.
 
