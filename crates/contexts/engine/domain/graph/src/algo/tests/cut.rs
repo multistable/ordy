@@ -171,6 +171,39 @@ fn a_cut_edge_of_a_shared_target_set_leaves_the_closure_of_that_edge_alone() {
     assert_eq!(found, [true; 4]);
 }
 
+/// A view given a second cut follows no edge of either, so that a rule's exceptions stay masked where its view is cut again.
+///
+/// Scenario: on the graph where `a.py` and `b.py` share one target set, `x.py` and `y.py`, the view is given the cut of `a.py` to `x.py`, then that of `b.py` to `y.py`, and, again, the two in the other order.
+///
+/// Expected behavior:
+/// - in either order, `a.py` reaches `y.py` and not `x.py`, and `b.py` `x.py` and not `y.py`.
+#[test]
+fn a_second_cut_adds_to_the_first() {
+    let snapshot = shared();
+    let graph: Graph<'_, Head> = Graph::of(&snapshot);
+    let cut = |from: &str, to: &str| {
+        let to = Node::File(graph.file(to).unwrap());
+        Cut::of([(graph.file(from).unwrap(), to)])
+    };
+    let cuts = [cut("a.py", "x.py"), cut("b.py", "y.py")];
+    let mut found = Vec::new();
+
+    for (first, second) in [(0, 1), (1, 0)] {
+        let view = graph.view(Certainty::Certain, &Followed::up_to(Point::Mentioned));
+        let ways = Ways {
+            view: view.without(&cuts[first]).without(&cuts[second]),
+            outward: None,
+        };
+        for from in ["a.py", "b.py"] {
+            let reached = reach(&ways, nodes(&graph, &[from]), &nodes(&graph, &[]));
+            found.push(paths(&graph, &reached));
+        }
+    }
+
+    let each = [vec!["a.py", "y.py"], vec!["b.py", "x.py"]];
+    assert_eq!(found, [each.clone(), each].concat());
+}
+
 /// Returns `paths` in the order of their paths.
 fn sorted<'path>(paths: &[&'path str]) -> Vec<&'path str> {
     let mut sorted = paths.to_vec();

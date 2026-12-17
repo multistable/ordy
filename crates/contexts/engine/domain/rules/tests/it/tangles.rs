@@ -20,7 +20,7 @@ use crate::engine::{frozen, rule};
 
 /// Returns `graph` with three to ten units, `u0` on, each file in one of
 /// them but one in six, which no unit holds.
-fn in_units(random: &mut Random, graph: &Drawn) -> Result<Drawn, String> {
+pub(crate) fn in_units(random: &mut Random, graph: &Drawn) -> Result<Drawn, String> {
     let mut units: Vec<Unit> = (0..3 + random.below(8))
         .map(|at| Unit {
             name: format!("u{at}"),
@@ -132,7 +132,7 @@ enum Second {
 
 /// How often a drawn acyclic rule avoids a set.
 #[derive(Clone, Copy)]
-enum Avoids {
+pub(crate) enum Avoids {
     /// Always.
     Always,
     /// Once in three, or always at the grain of files, whose rules with no
@@ -146,7 +146,7 @@ enum Avoids {
 /// `laws::followed` draws, and avoiding, as `avoids` says, a few of the
 /// graph's files, their reach or their dependents, each as likely, so that
 /// the set to avoid may differ between the two readings.
-fn acyclic(random: &mut Random, graph: &Drawn, avoids: Avoids) -> model::rules::Rule {
+pub(crate) fn acyclic(random: &mut Random, graph: &Drawn, avoids: Avoids) -> model::rules::Rule {
     let some = |random: &mut Random| -> Selector {
         let paths: Vec<&str> = graph
             .files()
