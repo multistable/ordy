@@ -21,7 +21,7 @@ quick-xml = "0.42.0"
 # rule files of `.perch/rules/` as perch itself reads them, the lint on a
 # skill's front matter reads it as a harness does, and the tests read the
 # workflow whose structure they hold to `src/ci/shape.rs`.
-serde-saphyr = { version = "2.1.1", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize"] }
 # `preserve_order` is stated because a build of the whole workspace has it
 # anyway: a crate of the workspace switches it on, and cargo then builds
 # `serde_json` with it for every crate. Left unstated, a build of the tool
