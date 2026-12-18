@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = true
+surfaces = ["ordy check", "ordy rules migrate"]
+text = "With `exclude_type_checking_imports = True`, `ordy check --compat` and `ordy rules migrate` read an external package that only imports under `if TYPE_CHECKING:` name as import-linter 2.15 does, as a module that its graph does not hold: a contract that names one as a layer, as a peer, as a protected module or as a source is not judged, in import-linter's words, where the check kept it, and a pattern does not name it, so a contract that asks for a package with descendants is judged where the check refused it."

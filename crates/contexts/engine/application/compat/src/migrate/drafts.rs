@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Graph, Role};
+use graph::{Graph, Point, Role};
 
 use crate::contract::{Contract, Form as Declared};
 use crate::fields::Expression;
@@ -431,9 +431,13 @@ pub(super) fn migrated<R: Role, M: Role>(
     read: &Read,
 ) -> Result<Migration, String> {
     let external = read.options.says("include_external_packages");
-    let excluded = read.options.says("exclude_type_checking_imports");
-    let session = Session::of(modules, read.roots.clone(), (external, excluded))?;
-    let when = if excluded { "loaded" } else { "mentioned" };
+    let point = read.options.point();
+    let session = Session::of(modules, read.roots.clone(), (external, point))?;
+    let when = match point {
+        Point::AtImport => "at-import",
+        Point::Loaded => "loaded",
+        Point::Mentioned => "mentioned",
+    };
     let mut parted: BTreeSet<(usize, String)> = BTreeSet::new();
     loop {
         let mut units: BTreeMap<String, Unit> = BTreeMap::new();
