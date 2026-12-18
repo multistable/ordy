@@ -3,6 +3,7 @@
 
 use declarations::{Table, Value};
 use graph::{Graph, Head};
+use ordy_compat::Listing;
 
 use super::declared::{document, listed, table, text, tree};
 use super::judged::{alone, aside, frozen, held, read_from_the_top, refrozen};
@@ -153,7 +154,8 @@ fn a_contract_with_ignored_imports_is_judged_as_its_frozen_file_is() {
 /// Scenario: on `app`, whose `a` imports `c`, `c` imports `b` and `b` imports `a`, the rule that keeps its children acyclic, with the accepts from `a` to `b`, from `b` to `c` and from `c` to `a`, none of which names an import as it stands.
 ///
 /// Expected behavior:
-/// - the frozen contract ignores the import from `a` to `c` alone, and is kept.
+/// - the frozen contract ignores the import from `a` to `c` alone, and is kept;
+/// - the two accepts whose import leads the other way are listed left out, with that way named.
 #[test]
 fn accepts_round_a_cycle_are_written_one_way() {
     let imports = [
@@ -170,12 +172,21 @@ fn accepts_round_a_cycle_are_written_one_way() {
         tables.push(aside(("accept", line), "it", (&from, &to), &owed));
     }
 
-    let frozen = frozen(&graph, &document(&tables, &[])).text;
+    let written = frozen(&graph, &document(&tables, &[]));
 
-    let judged = read_from_the_top(&graph, &frozen);
+    let frozen = &written.text;
+    let judged = read_from_the_top(&graph, frozen);
     assert_eq!(alone(&judged), ["kept"], "{frozen}");
     assert_eq!(frozen.matches(" -> ").count(), 1, "{frozen}");
     assert!(frozen.contains("    app.a.** -> app.c.**\n"), "{frozen}");
+    let out = written.listed.iter();
+    let out: Vec<&str> = out
+        .filter(|one| one.listing == Listing::LeftOut)
+        .map(|one| one.why.as_str())
+        .collect();
+    assert_eq!(out.len(), 2, "{out:?}");
+    let way = "leads from the first of its two ends by name to the second";
+    assert!(out.iter().all(|why| why.contains(way)), "{out:?}");
 }
 
 /// A generation whose universe leaves out a folder that import-linter does not read, as a migration writes it where a route through the folder breaks the rule, is written as that generation, so that the file breaks on a cycle that the contract breaks on.

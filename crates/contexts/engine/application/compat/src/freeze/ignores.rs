@@ -145,7 +145,14 @@ fn written(
         untaken.extend(less);
     }
     if written.is_empty() && untaken.is_empty() {
-        return Err("No import of the head that import-linter reads of the file's root packages joins its ends, and it refuses the whole file for an ignored import that matches none.".to_owned());
+        let joins = if kind == Kind::Siblings && placed.aside.taken != Taken::Exception {
+            "leads from the first of its two ends by name to the second, the one way that an accept of a cycle is written"
+        } else {
+            "joins its ends"
+        };
+        return Err(format!(
+            "No import of the head that import-linter reads of the file's root packages {joins}, and it refuses the whole file for an ignored import that matches none."
+        ));
     }
     let external = written
         .iter()
