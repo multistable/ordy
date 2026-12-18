@@ -145,7 +145,7 @@ fn every_drafted_rule_is_kept_by_the_codebase_that_it_is_drafted_from() {
 
 /// A draft grants no more than the code needs: without any one of its grants, a rule of it is no longer kept, and the engine does not hold it.
 ///
-/// Scenario: each grant of the draft of each of 1000 drawn codebases whose units do not nest is taken out in turn, the fault that a draft could have, and both the model and the engine judge what is left.
+/// Scenario: each grant of the draft of each of 1000 drawn codebases, save those whose units nest, is taken out in turn, the fault that a draft could have, and both the model and the engine judge what is left.
 ///
 /// Expected behavior:
 /// - the model finds a rule broken, or possibly broken;
