@@ -11,6 +11,7 @@ use crate::profile::{
 };
 
 mod checks;
+mod compatible;
 mod elsewhere;
 mod init;
 mod links;

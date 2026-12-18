@@ -11,7 +11,7 @@ use super::declared::declaration;
 use super::profile::spelled as profiled;
 use super::question::hop;
 use super::refused::Refused;
-use crate::check::{self, Finding, Judged, Judgement};
+use crate::check::{self, Finding, Judged, Judgement, Named};
 use crate::engine::{Asked, Engine};
 use crate::question::Sure;
 use crate::resolve::BaseAsked;
@@ -215,7 +215,9 @@ fn recorded(judged: &Judged, version: &str) -> Record {
 /// Returns what `engine` answers of the check in the native reading of the
 /// change that `asked` names, against the base that `base` names, or the
 /// default branch of the history's remote, as a record that the program at
-/// `version` writes (`docs/spec/check.md`).
+/// `version` writes (`docs/spec/check.md`), naming as many rules and
+/// breaches of each as `named` says: its producer's choice (2.2 of
+/// `docs/spec/record.md`).
 ///
 /// # Errors
 ///
@@ -230,10 +232,10 @@ pub fn native(
     engine: &dyn Engine,
     asked: &Asked,
     base: Option<&str>,
-    version: &str,
+    (named, version): (Named, &str),
 ) -> Result<Native, Box<Refused>> {
     engine
-        .judge(asked, base)
+        .judge(asked, base, named)
         .map(|judged| Native {
             record: recorded(&judged, version),
             contracts: judged.contracts,

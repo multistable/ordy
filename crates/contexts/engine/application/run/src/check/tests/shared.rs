@@ -4,8 +4,8 @@
 use formats::Record;
 
 use super::declared::{asked, declaring, rule, text};
-use super::{FOLDER, judged};
-use crate::check::Finding;
+use super::{FOLDER, NAMED, judged};
+use crate::check::{Finding, Named};
 use crate::engine::Asked;
 
 /// The base: the package `a` and its package `b`, whose one module `x.py`
@@ -60,7 +60,8 @@ fn a_member_that_holds_a_file_of_the_second_set_breaches_at_that_file_in_a_recor
     let engine = asked((&BASE, &head), declaring(vec![rule("forbid", 3, forbid)]));
 
     let judged = judged(&engine).unwrap();
-    let written = crate::native(&engine, &Asked::at(FOLDER), None, "1.2.3").unwrap();
+    let most = Named::AtMost(NAMED);
+    let written = crate::native(&engine, &Asked::at(FOLDER), None, (most, "1.2.3")).unwrap();
     let read = Record::read(&written.record.value().to_string()).unwrap();
 
     let new = ("a/b/y.py", None);

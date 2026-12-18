@@ -25,6 +25,7 @@ pub use answer::{
     Undecided, Unjudged, Unset, Verdict, Wrong,
 };
 pub(crate) use configured::{Read, Standing, configuration, held, standing};
+pub use judging::Named;
 pub(crate) use judging::{Moves, ruled_with};
 pub(crate) use local::{locals, read as local};
 #[cfg(test)]
