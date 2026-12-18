@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use declarations::Unit;
-use graph::{Selector, Shape};
+use graph::{Outline, Selector};
 use rules::{Declaration, Form, Universe};
 
 use super::forbids::contract;
@@ -48,8 +48,8 @@ fn named_by(pattern: &[&str], name: &[&str]) -> bool {
 /// Returns the paths of the units that `selector` names among `units`: a
 /// unit, or a union of them.
 fn unit_paths<'u>(selector: &Selector, units: &'u [Unit]) -> Option<Vec<&'u str>> {
-    match selector.shape() {
-        Shape::Unit(pattern) => {
+    match selector.outline() {
+        Outline::Unit(pattern) => {
             let pattern: Vec<&str> = pattern.split('/').collect();
             let paths: Vec<&str> = units
                 .iter()
@@ -58,19 +58,19 @@ fn unit_paths<'u>(selector: &Selector, units: &'u [Unit]) -> Option<Vec<&'u str>
                 .collect();
             (!paths.is_empty()).then_some(paths)
         }
-        Shape::Union(operands) => {
+        Outline::Union(operands) => {
             let mut paths = Vec::new();
             for operand in &operands {
                 paths.extend(unit_paths(operand, units)?);
             }
             Some(paths)
         }
-        Shape::Path(_)
-        | Shape::External(_)
-        | Shape::Member
-        | Shape::Siblings
-        | Shape::Except(..)
-        | Shape::Other => None,
+        Outline::Path(_)
+        | Outline::External(_)
+        | Outline::Member
+        | Outline::Siblings
+        | Outline::Except(..)
+        | Outline::Other => None,
     }
 }
 
@@ -94,11 +94,11 @@ pub(super) fn generation(
     let Universe::Named(universe) = &declaration.rule.universe else {
         return Err(alone.to_owned());
     };
-    let Shape::Path(top) = universe.selector().shape() else {
+    let Outline::Path(top) = universe.selector().outline() else {
         return Err(alone.to_owned());
     };
-    let rest = avoiding.as_ref().map(Selector::shape);
-    if !matches!(&rest, Some(Shape::Except(kept, _)) if kept.shape() == Shape::Path(top)) {
+    let rest = avoiding.as_ref().map(Selector::outline);
+    if !matches!(&rest, Some(Outline::Except(kept, _)) if kept.outline() == Outline::Path(top)) {
         return Err(alone.to_owned());
     }
     let ancestor = names.named(top).ok_or_else(|| alone.to_owned())?.module;

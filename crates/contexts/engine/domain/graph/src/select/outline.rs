@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A selector's shape at its top: the atom that it is, or a union or an `except` with its operands, so that a writer of another form reads what a selector says without its text.
+//! A selector's outline, what it is at its top: the atom that it is, or a union or an `except` with its operands, so that a writer of another form reads what a selector says without its text.
 
 use super::selector::{Node, Operator, Selector};
 
 /// What a selector is at its top.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Shape<'s> {
+pub enum Outline<'s> {
     /// A path or a glob, from the codebase's top.
     Path(&'s str),
     /// A unit, by its name or by a glob over names.
@@ -31,46 +31,46 @@ impl Selector {
     /// # Examples
     ///
     /// ```
-    /// use ordy_graph::{Selector, Shape};
+    /// use ordy_graph::{Selector, Outline};
     ///
     /// let selector = Selector::read("(//shop/a union //shop/b) except ext:requests", "")?;
     ///
-    /// let Shape::Except(kept, taken) = selector.shape() else {
+    /// let Outline::Except(kept, taken) = selector.outline() else {
     ///     return Ok(());
     /// };
     /// assert_eq!(kept.to_string(), "//shop/a union //shop/b");
-    /// assert_eq!(taken.shape(), Shape::External("requests"));
+    /// assert_eq!(taken.outline(), Outline::External("requests"));
     /// # Ok::<(), ordy_graph::Refusal>(())
     /// ```
     #[must_use]
-    pub fn shape(&self) -> Shape<'_> {
+    pub fn outline(&self) -> Outline<'_> {
         match self.node() {
-            Node::Path(path) => Shape::Path(path),
-            Node::Unit(name) => Shape::Unit(name),
-            Node::External(name) => Shape::External(name),
-            Node::Member => Shape::Member,
-            Node::Siblings => Shape::Siblings,
+            Node::Path(path) => Outline::Path(path),
+            Node::Unit(name) => Outline::Unit(name),
+            Node::External(name) => Outline::External(name),
+            Node::Member => Outline::Member,
+            Node::Siblings => Outline::Siblings,
             Node::Operation(Operator::Union, first, rest) => {
                 let mut operands = Vec::new();
                 united(first, &mut operands);
                 for operand in rest {
                     united(operand, &mut operands);
                 }
-                Shape::Union(operands)
+                Outline::Union(operands)
             }
             Node::Operation(Operator::Except, first, rest) => {
                 let kept = Self::of_node(Node::clone(first));
                 let mut taken = rest.iter().map(|node| Self::of_node(node.clone()));
                 // An operation holds an operand after its first: none is
                 // made of one alone.
-                taken.next().map_or(Shape::Other, |one| {
-                    Shape::Except(kept, taken.fold(one, Self::or))
+                taken.next().map_or(Outline::Other, |one| {
+                    Outline::Except(kept, taken.fold(one, Self::or))
                 })
             }
             Node::Operation(Operator::Intersect, ..)
             | Node::Missing(_)
             | Node::Kind(_)
-            | Node::Call(..) => Shape::Other,
+            | Node::Call(..) => Outline::Other,
         }
     }
 }

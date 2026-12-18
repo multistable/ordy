@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use graph::{Selector, Shape};
+use graph::{Outline, Selector};
 
 use super::names::{Names, covers};
 
@@ -47,8 +47,8 @@ impl Modules {
 /// module expression writes, or a part that is no path, glob, external
 /// package, union or `except`, by its text.
 pub(super) fn read(names: &Names, selector: &Selector) -> Result<Modules, String> {
-    match selector.shape() {
-        Shape::Path(path) => {
+    match selector.outline() {
+        Outline::Path(path) => {
             let module = names.named(path).ok_or_else(|| {
                 format!(
                     "`{}` names no module that a contract can write",
@@ -61,18 +61,18 @@ pub(super) fn read(names: &Names, selector: &Selector) -> Result<Modules, String
                 ..Modules::default()
             })
         }
-        Shape::External(name) => Ok(Modules {
+        Outline::External(name) => Ok(Modules {
             external: BTreeSet::from([name.to_owned()]),
             ..Modules::default()
         }),
-        Shape::Union(operands) => {
+        Outline::Union(operands) => {
             let mut read_all = Modules::default();
             for operand in &operands {
                 read_all.extend(read(names, operand)?);
             }
             Ok(read_all)
         }
-        Shape::Except(kept, taken) => {
+        Outline::Except(kept, taken) => {
             let mut held = read(names, &kept)?;
             let out = taken_out(names, &taken)?;
             let within = |module: &String| {
@@ -82,7 +82,7 @@ pub(super) fn read(names: &Names, selector: &Selector) -> Result<Modules, String
             held.taken.extend(taken);
             Ok(held)
         }
-        Shape::Unit(_) | Shape::Member | Shape::Siblings | Shape::Other => Err(format!(
+        Outline::Unit(_) | Outline::Member | Outline::Siblings | Outline::Other => Err(format!(
             "`{selector}` is no union of paths, globs and external packages, which alone a contract writes"
         )),
     }
@@ -96,24 +96,24 @@ pub(super) fn read(names: &Names, selector: &Selector) -> Result<Modules, String
 ///
 /// As [`read`], save that a path that names no module is passed over.
 fn taken_out(names: &Names, selector: &Selector) -> Result<BTreeSet<String>, String> {
-    match selector.shape() {
-        Shape::Path(path) => Ok(names
+    match selector.outline() {
+        Outline::Path(path) => Ok(names
             .named(path)
             .map(|named| named.module)
             .into_iter()
             .collect()),
-        Shape::Union(operands) => {
+        Outline::Union(operands) => {
             let mut out = BTreeSet::new();
             for operand in &operands {
                 out.extend(taken_out(names, operand)?);
             }
             Ok(out)
         }
-        Shape::External(_)
-        | Shape::Except(..)
-        | Shape::Unit(_)
-        | Shape::Member
-        | Shape::Siblings
-        | Shape::Other => read(names, selector).map(|modules| modules.all()),
+        Outline::External(_)
+        | Outline::Except(..)
+        | Outline::Unit(_)
+        | Outline::Member
+        | Outline::Siblings
+        | Outline::Other => read(names, selector).map(|modules| modules.all()),
     }
 }

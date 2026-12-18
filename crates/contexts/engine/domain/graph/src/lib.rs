@@ -87,7 +87,7 @@
 //! routes that avoid a set's steps, never their ends.
 //! [`Selector::set_within`] asks it of the graph of some files alone, a
 //! universe. [`Selector::positions`] gives each [`Position`] of a selector
-//! with the [`Sign`] of its place, and [`Selector::shape`] its [`Shape`]:
+//! with the [`Sign`] of its place, and [`Selector::outline`] its [`Outline`]:
 //! the atom that it is, or a union or an `except` with its operands.
 //!
 //! [`Graph::witness`] gives the [`Witness`] from one set to another: the
@@ -200,7 +200,7 @@ pub use roots::{
     Dropped, Found, Passed, Project, Root, Rooted, Source, StatedRoot, States, Unfound, Why, roots,
 };
 pub use select::{
-    Atoms, Binding, Place, Position, Reason, Refusal, Selector, Set, Shape, Sign, Signs, Unbound,
+    Atoms, Binding, Outline, Place, Position, Reason, Refusal, Selector, Set, Sign, Signs, Unbound,
 };
 pub use snapshot::{Fault, OpenError, Section, Snapshot, VERSION, Version};
 pub use spread::{InTurn, Spread};

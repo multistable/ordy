@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use declarations::Units;
-use graph::{Selector, Shape};
+use graph::{Outline, Selector};
 use rules::{Declaration, Forbids, Form, Grain};
 
 use super::frozen::{Contract, Kind, Listing, lines};
@@ -251,10 +251,10 @@ fn siblings(
     else {
         return Ok(None);
     };
-    let (Shape::Unit(name), Shape::Siblings) = (subject.set.shape(), to.shape()) else {
+    let (Outline::Unit(name), Outline::Siblings) = (subject.set.outline(), to.outline()) else {
         return Ok(None);
     };
-    if avoiding.shape() != Shape::Unit(name) {
+    if avoiding.outline() != Outline::Unit(name) {
         return Ok(None);
     }
     let modules = matched(reading, name).ok_or_else(|| {
@@ -292,7 +292,7 @@ fn protected(
     let Form::Forbid { subject, to, .. } = &declaration.rule.form else {
         return Ok(None);
     };
-    let Shape::Except(kept, taken) = subject.set.shape() else {
+    let Outline::Except(kept, taken) = subject.set.outline() else {
         return Ok(None);
     };
     let roots = read(reading.names, &kept)?;

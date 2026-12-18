@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a selector is at its top: each atom that a writer of another form reads, a union of its operands, an `except` of what it keeps and what it takes out, and anything else (1.1 to 1.16 and 2.1 to 2.3 of `docs/spec/selector.md`).
 
-use crate::{Selector, Shape};
+use crate::{Outline, Selector};
 
 /// Returns the selector that `text` writes, read from the top.
 fn read(text: &str) -> Selector {
@@ -25,22 +25,22 @@ fn forms(selectors: &[Selector]) -> Vec<String> {
 #[test]
 fn each_atom_is_the_atom_that_it_names() {
     let atoms = [
-        ("//shop/cart.py", Shape::Path("shop/cart.py")),
-        ("//shop/*/web", Shape::Path("shop/*/web")),
-        ("unit:shop", Shape::Unit("shop")),
-        ("unit:shop/*", Shape::Unit("shop/*")),
+        ("//shop/cart.py", Outline::Path("shop/cart.py")),
+        ("//shop/*/web", Outline::Path("shop/*/web")),
+        ("unit:shop", Outline::Unit("shop")),
+        ("unit:shop/*", Outline::Unit("shop/*")),
         (
             "ext:requests.adapters",
-            Shape::External("requests.adapters"),
+            Outline::External("requests.adapters"),
         ),
-        ("self", Shape::Member),
-        ("siblings(self)", Shape::Siblings),
+        ("self", Outline::Member),
+        ("siblings(self)", Outline::Siblings),
     ];
 
     for (text, expected) in atoms {
         let selector = read(text);
 
-        assert_eq!(selector.shape(), expected, "{text}");
+        assert_eq!(selector.outline(), expected, "{text}");
     }
 }
 
@@ -54,7 +54,7 @@ fn each_atom_is_the_atom_that_it_names() {
 fn a_union_is_its_operands_with_a_union_within_it_read_in_its_place() {
     let selector = read("//a union (//b union ext:c) union unit:d");
 
-    let Shape::Union(operands) = selector.shape() else {
+    let Outline::Union(operands) = selector.outline() else {
         panic!("{selector} is no union");
     };
 
@@ -73,7 +73,8 @@ fn an_except_is_what_it_keeps_and_the_union_of_what_it_takes_out() {
     let first = read("(//a union //b) except //a/x except ext:c");
     let second = read("//a except (//b intersect //c)");
 
-    let (Shape::Except(kept, taken), Shape::Except(other, out)) = (first.shape(), second.shape())
+    let (Outline::Except(kept, taken), Outline::Except(other, out)) =
+        (first.outline(), second.outline())
     else {
         panic!("{first} or {second} is no except");
     };
@@ -97,10 +98,10 @@ fn an_except_is_what_it_keeps_and_the_union_of_what_it_takes_out() {
 /// - each is something else.
 #[test]
 fn an_intersection_a_kind_missing_names_and_a_call_are_something_else() {
-    let shapes: Vec<bool> = ["//a intersect //b", "kind:test", "missing:", "reach(//a)"]
+    let outlines: Vec<bool> = ["//a intersect //b", "kind:test", "missing:", "reach(//a)"]
         .iter()
-        .map(|text| read(text).shape() == Shape::Other)
+        .map(|text| read(text).outline() == Outline::Other)
         .collect();
 
-    assert_eq!(shapes, [true, true, true, true]);
+    assert_eq!(outlines, [true, true, true, true]);
 }

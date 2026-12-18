@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Forbids that avoid a set read together as levels: those that share one set of elements, each one's member and set to avoid, are one group, read from its shape; its top level the elements that no forbid starts from, and each level below either elements that may not reach every element above them alone, or peers that may not reach those nor each other. One level of peers is an `independence` contract, and else the levels are the layers of a `layers` contract with no container.
+//! Forbids that avoid a set read together as levels: those that share one set of elements, each one's member and set to avoid, are one group, read from what each of its members may not reach; its top level the elements that no forbid starts from, and each level below either elements that may not reach every element above them alone, or peers that may not reach those nor each other. One level of peers is an `independence` contract, and else the levels are the layers of a `layers` contract with no container.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -242,7 +242,7 @@ pub(super) fn protected(contracts: Vec<Contract>) -> Vec<Contract> {
 pub(super) fn containers(units: Vec<(Contract, Settings)>) -> Vec<(Contract, Settings)> {
     let mut made: Vec<(Contract, Settings)> = Vec::new();
     for (mut contract, settings) in units {
-        let shape = |held: &Contract| -> Vec<(&'static str, Text)> {
+        let options = |held: &Contract| -> Vec<(&'static str, Text)> {
             held.options
                 .iter()
                 .filter(|(key, _)| !matches!(*key, "containers" | "exhaustive_ignores"))
@@ -250,7 +250,7 @@ pub(super) fn containers(units: Vec<(Contract, Settings)>) -> Vec<(Contract, Set
                 .collect()
         };
         let alike = made.iter_mut().find(|(held, kept)| {
-            shape(held) == shape(&contract)
+            options(held) == options(&contract)
                 && *kept == settings
                 && (held.point, &held.words) == (contract.point, &contract.words)
         });
