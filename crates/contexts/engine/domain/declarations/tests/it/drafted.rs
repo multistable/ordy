@@ -2,13 +2,14 @@
 //! The draft of a codebase that declares nothing, held equal to the reference model's on drawn codebases, every rule of it kept, and one broken once a grant is taken out.
 
 use graph::{Graph, Head};
-use model::declarations::{self as reference, Entry, Table, Value};
+use model::declarations::{Entry, Table, Value};
+use model::draft as reference;
 use model::laws::Random;
 use model::rules::Verdict;
 use ordy_declarations::{drafted, held};
 use rules::draft;
 
-use self::drawn::{Codebase, codebase, frozen};
+use self::drawn::{Codebase, codebase};
 use super::held::table;
 
 mod drawn;
@@ -21,15 +22,13 @@ const LOSING: std::ops::Range<u64> = 0..1000;
 
 /// Returns the document of the engine's draft of `codebase`.
 fn engine(codebase: &Codebase) -> ordy_declarations::Table {
-    let snapshot = frozen(codebase);
-    drafted(&draft(&Graph::<Head>::of(&snapshot)))
+    drafted(&draft(&Graph::<Head>::of(&codebase.frozen)))
 }
 
 /// Returns whether the engine holds that a check of `codebase` keeps every
 /// rule of `document`.
 fn holds(codebase: &Codebase, document: &Table) -> bool {
-    let snapshot = frozen(codebase);
-    held(&Graph::<Head>::of(&snapshot), &table(document)).is_ok()
+    held(&Graph::<Head>::of(&codebase.frozen), &table(document)).is_ok()
 }
 
 /// Returns the entries of the `[[units]]` of `document`.
@@ -37,34 +36,58 @@ fn units(document: &Table) -> Vec<&[Entry]> {
     let Some(Value::List(units)) = document.entry("units").map(|entry| &entry.value) else {
         return Vec::new();
     };
-    let entries = units.iter().map(|(_, unit)| match unit {
-        Value::Table(unit) => unit.entries.as_slice(),
-        _ => &[],
+    let entries = units.iter().filter_map(|(_, unit)| {
+        let Value::Table(unit) = unit else {
+            return None;
+        };
+        Some(unit.entries.as_slice())
     });
     entries.collect()
 }
 
+/// Returns the document whose `[[units]]` hold `units`, the one at `place` with `entries` in place of its own.
+fn instead(units: &[&[Entry]], place: usize, entries: &[Entry]) -> Table {
+    let tables = units.iter().enumerate().map(|(at, unit)| {
+        let entries = if at == place { entries } else { unit };
+        let entries = entries.to_vec();
+        (0, Value::Table(Table { line: 0, entries }))
+    });
+    let units = Entry {
+        key: "units".to_owned(),
+        line: 0,
+        value: Value::List(tables.collect()),
+    };
+    Table {
+        line: 0,
+        entries: vec![units],
+    }
+}
+
 /// Returns `document` once for each grant that it holds, without that grant, and without the key that held it alone, since a list of none is refused.
 fn each_without_a_grant(document: &Table) -> Vec<Table> {
+    let units = units(document);
     let mut without = Vec::new();
-    for (at, unit) in units(document).into_iter().enumerate() {
+    for (place, unit) in units.iter().enumerate() {
         for (key, entry) in unit.iter().enumerate() {
             let Value::List(grants) = &entry.value else {
                 continue;
             };
             for grant in 0..grants.len() {
-                let mut less = document.clone();
-                let Value::List(units) = &mut less.entries[0].value else {
-                    continue;
-                };
-                let Value::Table(unit) = &mut units[at].1 else {
-                    continue;
-                };
-                match &mut unit.entries[key].value {
-                    Value::List(grants) if grants.len() > 1 => drop(grants.remove(grant)),
-                    _ => drop(unit.entries.remove(key)),
+                let mut grants = grants.clone();
+                grants.remove(grant);
+                let mut entries = unit.to_vec();
+                entries.remove(key);
+                if !grants.is_empty() {
+                    let value = Value::List(grants);
+                    entries.insert(
+                        key,
+                        Entry {
+                            value,
+                            ..entry.clone()
+                        },
+                    );
                 }
-                without.push(less);
+                without.push(instead(&units, place, &entries));
             }
         }
     }
@@ -73,13 +96,13 @@ fn each_without_a_grant(document: &Table) -> Vec<Table> {
 
 /// Returns whether a unit of `document` stands in another's folder.
 fn nests(document: &Table) -> bool {
-    let matches: Vec<&str> = units(document)
-        .into_iter()
-        .filter_map(|unit| match &unit.first()?.value {
-            Value::Text(path) => Some(path.as_str()),
-            _ => None,
-        })
-        .collect();
+    let matches = units(document).into_iter().filter_map(|unit| {
+        let Value::Text(path) = &unit.first()?.value else {
+            return None;
+        };
+        Some(path.as_str())
+    });
+    let matches: Vec<&str> = matches.collect();
     matches.iter().any(|outer| {
         let folder = format!("{outer}/");
         matches.iter().any(|inner| inner.starts_with(&folder))
@@ -98,7 +121,7 @@ fn nests(document: &Table) -> bool {
 fn every_drafted_rule_is_kept_by_the_codebase_that_it_is_drafted_from() {
     let (mut several, mut none, mut nested) = (0, 0, 0);
     for seed in SEEDS {
-        let codebase = codebase(&mut Random::new(seed));
+        let codebase = codebase(&mut Random::new(seed)).unwrap();
         let document = reference::draft(&codebase.graph, &codebase.modules);
 
         assert_eq!(engine(&codebase), table(&document), "seed {seed}");
@@ -132,7 +155,7 @@ fn every_drafted_rule_is_kept_by_the_codebase_that_it_is_drafted_from() {
 fn a_draft_without_one_of_its_grants_is_not_held() {
     let mut taken = 0;
     for seed in LOSING {
-        let codebase = codebase(&mut Random::new(seed));
+        let codebase = codebase(&mut Random::new(seed)).unwrap();
         let document = reference::draft(&codebase.graph, &codebase.modules);
         if nests(&document) {
             continue;

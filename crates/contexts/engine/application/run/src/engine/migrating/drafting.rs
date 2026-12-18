@@ -7,11 +7,11 @@ use std::path::Path;
 use graph::{Graph, Head};
 use ports::{Caches, Parser, Projects, WorkingTrees};
 
-use super::asked::Asked;
-use super::building::{self, Building, through};
-use super::migrating::{self, OWN};
+use super::{OWN, followed, stood};
 use crate::check::Unjudged;
 use crate::drafted::Draft;
+use crate::engine::asked::Asked;
+use crate::engine::building::{self, Building, through};
 use crate::migrated::Unmigrated;
 use crate::resolve::{Side, refused, unbuilt};
 
@@ -32,10 +32,10 @@ where
     ///
     /// # Errors
     ///
-    /// Those of `migrating::stood`; those of the graph's build, and the
+    /// Those of [`stood`]; those of the graph's build, and the
     /// graph's own refusal where a check would not keep every rule of the
-    /// draft, a fault of the program; and those of `migrating::followed`.
-    pub(super) fn drafted(&self, asked: &Asked) -> Result<Draft, Unmigrated> {
+    /// draft, a fault of the program; and those of [`followed`].
+    pub(in crate::engine) fn drafted(&self, asked: &Asked) -> Result<Draft, Unmigrated> {
         let folder = asked.folder();
         let unread = |unanswered| Unjudged::from(unbuilt(Side::Head)(unanswered));
         let tree = self
@@ -46,7 +46,7 @@ where
         let entries = self.entries_of(folder, &tree).map_err(unread)?;
         let listed = through(folder, &entries).map_err(unread)?;
         let projects = &self.outside().projects;
-        let stood = migrating::stood((&tree, &listed), projects, folder, &BTreeSet::new())?;
+        let stood = stood((&tree, &listed), projects, folder, &BTreeSet::new())?;
         let (snapshot, _, _) = self
             .built_through(folder, &tree, (&entries, &listed), asked.roots())
             .map_err(unread)?;
@@ -61,7 +61,7 @@ where
         } else {
             &files[..]
         };
-        let texts = migrating::followed((&tree, &entries), projects, folder, stood, files)?;
+        let texts = followed((&tree, &entries), projects, folder, stood, files)?;
         Ok(Draft {
             file: texts.first().map(|text| text.file.clone()),
             units,

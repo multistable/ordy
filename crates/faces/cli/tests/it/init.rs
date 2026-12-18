@@ -109,13 +109,17 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
 }
 
 /// Returns a fresh folder `name` under cargo's folder for test files.
-fn room(name: &str) -> PathBuf {
+///
+/// # Errors
+///
+/// Where the folder cannot be made.
+fn room(name: &str) -> std::io::Result<PathBuf> {
     let room = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("init")
         .join(name);
     let _ = std::fs::remove_dir_all(&room);
-    std::fs::create_dir_all(&room).unwrap();
-    room
+    std::fs::create_dir_all(&room)?;
+    Ok(room)
 }
 
 /// Returns the golden of `case` in `form`: the line, or the rendering.
@@ -180,7 +184,7 @@ fn every_answer_of_the_leaf_init_is_its_golden() {
 /// - the second is refused `output_exists`, and the file holds what it held.
 #[test]
 fn a_draft_writes_its_configuration_and_never_over_a_file() {
-    let room = room("made");
+    let room = room("made").unwrap();
     let folder = room.to_str().unwrap().to_owned();
     let engine = |text: &str| {
         let draft = Ok(drafted(vec![made(text)]));

@@ -3,12 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::declarations::{Entry, Table, Value, read, resolve};
 use crate::graph::{Edge, File, Graph, IMPORT_STATEMENT, Kind, Unit};
 use crate::rules::{Verdict, judge};
 use crate::selector::{Selector, canonical, read as read_selector};
-
-use super::document::{Entry, Table, Value};
-use super::{read, resolve};
 
 /// The module name of each file that has one (1.10 of `docs/spec/graph.md`).
 pub type Modules = BTreeMap<File, String>;

@@ -22,27 +22,26 @@ fn said(document: &Table) -> Vec<Vec<(String, String)>> {
     let Some(Value::List(units)) = document.entry("units").map(|entry| entry.value.clone()) else {
         return Vec::new();
     };
-    let text = |value: &Value| match value {
-        Value::Text(text) => text.clone(),
-        other => panic!("{other:?}"),
+    let text = |value: &Value| {
+        let Value::Text(text) = value else {
+            panic!("{value:?}")
+        };
+        text.clone()
     };
-    let unit = |(_, unit): &(u32, Value)| match unit {
-        Value::Table(unit) => unit
-            .entries
-            .iter()
-            .map(|entry| {
-                let said = match &entry.value {
-                    Value::List(texts) => texts
-                        .iter()
-                        .map(|(_, value)| text(value))
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                    value => text(value),
-                };
-                (entry.key.clone(), said)
-            })
-            .collect(),
-        other => panic!("{other:?}"),
+    let unit = |(_, unit): &(u32, Value)| {
+        let Value::Table(unit) = unit else {
+            panic!("{unit:?}")
+        };
+        let entries = unit.entries.iter().map(|entry| {
+            let said = if let Value::List(texts) = &entry.value {
+                let texts = texts.iter().map(|(_, value)| text(value));
+                texts.collect::<Vec<_>>().join(", ")
+            } else {
+                text(&entry.value)
+            };
+            (entry.key.clone(), said)
+        });
+        entries.collect()
     };
     units.iter().map(unit).collect()
 }

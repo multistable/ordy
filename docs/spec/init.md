@@ -56,7 +56,7 @@ What `ordy init` writes for a repository that declares no rule: the units that i
 |---|---|
 | 1.1, 3.1, 3.5 | `crates/contexts/engine/domain/declarations/tests/it/drafted.rs`, on drawn codebases, where the reference model judges both rules of each unit kept, and broken once any one grant is taken out; `crates/contexts/engine/domain/declarations/src/drafted/tests.rs`, for a draft that does not hold, refused |
 | 2.1 to 2.7, 3.2 to 3.4 | `crates/contexts/engine/domain/declarations/tests/it/drafted.rs`, where what is drafted is held equal to the model's reading of this page on drawn codebases; `crates/contexts/engine/domain/rules/src/draft/tests.rs`, for each case by itself |
-| 1.2, 4.1 to 4.5 | `crates/contexts/engine/application/run/src/engine/drafting/tests.rs`; `crates/faces/cli/tests/it/init.rs`, for the file written; `crates/hosts/ordy/tests/it/lines.rs`, for each line that the leaf states is refused |
+| 1.2, 4.1 to 4.5 | `crates/contexts/engine/application/run/src/engine/migrating/drafting/tests.rs`; `crates/faces/cli/tests/it/init.rs`, for the file written; `crates/hosts/ordy/tests/it/lines.rs`, for each line that the leaf states is refused |
 | 5.1 to 5.4 | `crates/formats/src/draft/tests.rs`; `crates/faces/cli/tests/it/init.rs`, on its goldens, and `census.rs`, for the result against its schema |
 | 5.5 | `crates/faces/cli/tests/it/init.rs` |
 | the whole | `crates/hosts/ordy/tests/it/checked/first_hour.rs`, for the case [`u01-first-hour.md`](cases/u01-first-hour.md), and `crates/hosts/ordy/tests/it/checked/drafted.rs`, where a draft is checked, exits `0` for what stands, and refuses a new import that it does not grant |

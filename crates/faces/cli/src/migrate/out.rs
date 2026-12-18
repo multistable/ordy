@@ -6,6 +6,7 @@ use std::io::{Error, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
 use ::run::{How, Text};
+use formats::{Refusal, echo};
 
 /// Why the files of a migration are not written: the file at which a step failed, as the caller knows it, and what stopped it.
 #[derive(Debug, PartialEq, Eq)]
@@ -14,6 +15,18 @@ pub(crate) enum Unwritten {
     Stands(String),
     /// The system refused a step, with what it said; or what was written before the step could not be put back, with each file that was not and why.
     Refused(String, String),
+}
+
+impl Unwritten {
+    /// Returns the refusal that says it, of a command that writes in `folder`, the folder asked of.
+    pub(crate) fn refusal(&self, folder: &str) -> Refusal {
+        match self {
+            Self::Stands(file) => Refusal::output_exists(&echo(file)),
+            Self::Refused(file, why) => {
+                Refusal::unwritable_output(&echo(folder), &echo(&format!("{file}: {why}")))
+            }
+        }
+    }
 }
 
 /// What was written at a path: a file made, or one that stood, with the bytes and the permissions that it had.

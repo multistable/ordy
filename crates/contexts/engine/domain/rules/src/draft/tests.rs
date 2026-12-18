@@ -14,7 +14,7 @@ fn builder(files: &[(&str, &str)], edges: &[(&str, &str)]) -> Builder {
             builder.module(path, module);
         }
         for (dot, _) in module.match_indices('.') {
-            builder.package(&module[..dot]);
+            builder.package(module.get(..dot).unwrap_or_default());
         }
     }
     for (from, to) in edges {

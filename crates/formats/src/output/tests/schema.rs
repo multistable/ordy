@@ -147,24 +147,12 @@ fn each_committed_file_is_what_the_code_states_and_carries_the_version_in_its_na
         .flatten()
         .map(|schema| schema.get("$id").and_then(Value::as_str))
         .collect();
-    assert_eq!(
-        ids,
-        [
-            Some("output.v1"),
-            Some("description.v1"),
-            Some("registry.v1"),
-            Some("record.v1"),
-            Some("profile.v0"),
-            Some("chain.v0"),
-            Some("set.v0"),
-            Some("compatible.v0"),
-            Some("decision.v0"),
-            Some("impact.v0"),
-            Some("recording.v0"),
-            Some("migration.v0"),
-            Some("draft.v0")
-        ]
-    );
+    let named: Vec<Option<&str>> = paths
+        .iter()
+        .filter_map(|path| path.strip_prefix("schemas/"))
+        .map(|name| name.strip_suffix(".json"))
+        .collect();
+    assert_eq!(ids, named);
     for (file, committed) in files.iter().zip(committed_files()) {
         assert_eq!(file.text, committed, "{}", differs(file, committed));
     }

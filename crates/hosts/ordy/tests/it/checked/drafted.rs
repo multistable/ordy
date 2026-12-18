@@ -52,7 +52,7 @@ pub(super) fn drafted(printed: &Output) -> (Option<String>, String, [u64; 2]) {
     let names: Vec<&str> = names
         .filter_map(|unit| unit.get("name")?.as_str())
         .collect();
-    let count = |key: &str| at(key).and_then(|count| count.as_u64()).unwrap_or(0);
+    let count = |key: &str| at(key).map_or(0, |count| count.as_u64().unwrap_or(0));
     (
         at("/file").and_then(|file| Some(file.as_str()?.to_owned())),
         names.join(" "),
@@ -61,15 +61,20 @@ pub(super) fn drafted(printed: &Output) -> (Option<String>, String, [u64; 2]) {
 }
 
 /// Returns the exit of a check of `folder` against its last commit, with the id of each rule that is not kept.
-fn checked(folder: &Path, home: &Path) -> (Option<i32>, Vec<String>) {
-    let printed = asked(folder, home, &["check", "--base", "HEAD"]).unwrap();
-    let record = recorded(&printed).unwrap();
+///
+/// # Errors
+///
+/// What the program printed, where it is no record, or why it did not start.
+fn checked(folder: &Path, home: &Path) -> Result<(Option<i32>, Vec<String>), String> {
+    let printed = asked(folder, home, &["check", "--base", "HEAD"]);
+    let printed = printed.map_err(|error| error.to_string())?;
+    let record = recorded(&printed)?;
     let broken = record.rules.items().iter();
     let broken = broken.filter(|rule| rule.verdict != formats::Verdict::Kept);
-    (
+    Ok((
         printed.status.code(),
         broken.map(|rule| rule.id.clone()).collect(),
-    )
+    ))
 }
 
 /// A draft is kept by the code that it is drafted from, and refuses the next import that it does not grant.
@@ -87,10 +92,10 @@ fn a_draft_is_kept_as_the_code_stands_and_refuses_an_import_that_it_does_not_gra
 
     let first = drafted(&asked(&folder, &home, &["init"]).unwrap());
     let written = std::fs::read_to_string(folder.join("ordy.toml")).unwrap();
-    let standing = checked(&folder, &home);
+    let standing = checked(&folder, &home).unwrap();
     let import = "class Money: ...\n\ndef last():\n    from shop.sales.orders import Order\n    return Order\n";
     placed(&folder, "shop/money.py", import).unwrap();
-    let changed = checked(&folder, &home);
+    let changed = checked(&folder, &home).unwrap();
 
     assert!(made);
     let units = "billing money sales stock web".to_owned();

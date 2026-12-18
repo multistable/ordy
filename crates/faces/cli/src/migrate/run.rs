@@ -4,12 +4,12 @@
 use std::path::Path;
 
 use ::run::Engine;
-use formats::{NextAction, Outcome, PROGRAM, Refusal, echo};
+use formats::{NextAction, Outcome, PROGRAM};
 use serde_json::{Map, Value};
 
 use crate::check::args::{asked, file, here, valued};
 use crate::migrate::leaf::PATH;
-use crate::migrate::out::{Unwritten, write};
+use crate::migrate::out::write;
 use crate::{Asking, Ran, Tree};
 
 /// The option that names the file that the whole result is written in.
@@ -36,13 +36,7 @@ pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Val
                 Err(unwritten) => (
                     Outcome::Refusal {
                         args: Some(args),
-                        refusal: match unwritten {
-                            Unwritten::Stands(file) => Refusal::output_exists(&echo(&file)),
-                            Unwritten::Refused(file, why) => Refusal::unwritable_output(
-                                &echo(asked.folder()),
-                                &echo(&format!("{file}: {why}")),
-                            ),
-                        },
+                        refusal: unwritten.refusal(asked.folder()),
                     },
                     Vec::new(),
                 ),

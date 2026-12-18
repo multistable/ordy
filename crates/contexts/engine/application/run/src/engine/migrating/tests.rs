@@ -18,7 +18,7 @@ use crate::engine::{Asked, Building, Engine, Outside};
 use crate::migrated::{How, Text, Unmigrated};
 
 /// Reads projects' files as the form in memory does, and writes a document as the name of each of its keys on a line of its own, each after the keys that lead to its table.
-pub(in crate::engine) struct Writing(pub(in crate::engine) MemoryProjects);
+pub(super) struct Writing(pub(super) MemoryProjects);
 
 impl Projects for Writing {
     fn reading(
@@ -52,7 +52,7 @@ impl Projects for Writing {
 const CONTRACTS: &str = "[importlinter]\nroot_package = shop\n\n[importlinter:contract:apart]\nname = Apart\ntype = forbidden\nsource_modules =\n    shop.a\nforbidden_modules =\n    shop.b\n";
 
 /// Returns the facts of a file that the grammar admits whole and that imports nothing.
-pub(in crate::engine) fn empty() -> Facts {
+pub(super) fn empty() -> Facts {
     Facts {
         header: Header {
             extractor: Extractor::new(1),
@@ -119,7 +119,7 @@ fn of<J: Projects + Send + Sync>(
 }
 
 /// Returns `names` as the keys that a form in memory gives a table.
-pub(in crate::engine) fn keys(names: &[&str]) -> Vec<String> {
+pub(super) fn keys(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 

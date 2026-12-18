@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Builder, Certainty, Kind, Loads, Snapshot};
-use model::declarations::Modules;
+use model::draft::Modules;
 use model::graph as drawn;
 use model::laws::{Mix, Random, edge};
 
@@ -16,8 +16,10 @@ const ROOTS: [&str; 4] = ["", "src/", "packages/one/", "shop/plugins/"];
 /// text reads as words.
 const NAMES: [&str; 7] = ["shop", "sales", "api", "cart", "_inner", "self", "union"];
 
-/// A codebase: its graph, and the module names of its files.
+/// A codebase: its graph, as the model holds it and as the engine does, and the module names of its files.
 pub(super) struct Codebase {
+    /// Its graph of the engine, frozen.
+    pub(super) frozen: Snapshot,
     /// Its graph, its test files of their kind.
     pub(super) graph: model::Graph,
     /// Its files' module names, of those that have one.
@@ -58,8 +60,9 @@ fn package(random: &mut Random, files: &mut Modules, root: &str, folder: &str, d
 
 /// Returns a codebase of one root once in two, and of up to three otherwise,
 /// with up to fourteen edges between its files, each as the model's laws
-/// draw one: certain or possible, of any hop word and mechanism.
-pub(super) fn codebase(random: &mut Random) -> Codebase {
+/// draw one: certain or possible, of any hop word and mechanism; and none
+/// where what is drawn makes no graph.
+pub(super) fn codebase(random: &mut Random) -> Option<Codebase> {
     let mut files = Modules::new();
     let roots = if random.one_in(2) {
         1
@@ -86,27 +89,30 @@ pub(super) fn codebase(random: &mut Random) -> Codebase {
     let tests = tests.cloned().collect();
     files.retain(|_, module| !module.is_empty());
     let graph = model::Graph::new(paths, edges.into_values().collect(), Vec::new());
-    Codebase {
-        graph: graph.unwrap().with_tests(tests).unwrap(),
+    let graph = graph.ok()?.with_tests(tests).ok()?;
+    Some(Codebase {
+        frozen: frozen(&graph, &files)?,
+        graph,
         modules: files,
-    }
+    })
 }
 
-/// Returns `codebase` given to a builder and frozen, then opened.
-pub(super) fn frozen(codebase: &Codebase) -> Snapshot {
+/// Returns `graph`, whose files' module names are `modules`, given to a
+/// builder of the engine and frozen; none where the engine refuses it.
+fn frozen(graph: &model::Graph, modules: &Modules) -> Option<Snapshot> {
     let mut builder = Builder::default();
-    let tests: BTreeSet<&String> = codebase.graph.tests().iter().collect();
-    for path in codebase.graph.files() {
+    let tests: BTreeSet<&String> = graph.tests().iter().collect();
+    for path in graph.files() {
         let test = tests.contains(path);
         builder.file(path, if test { Kind::Test } else { Kind::Source });
-        if let Some(module) = codebase.modules.get(path) {
+        if let Some(module) = modules.get(path) {
             builder.module(path, module);
             for (dot, _) in module.match_indices('.') {
-                builder.package(&module[..dot]);
+                builder.package(module.get(..dot).unwrap_or_default());
             }
         }
     }
-    for edge in codebase.graph.edges() {
+    for edge in graph.edges() {
         let certainty = match edge.certainty {
             drawn::Certainty::Certain => Certainty::Certain,
             drawn::Certainty::Possible => Certainty::Possible,
@@ -125,5 +131,5 @@ pub(super) fn frozen(codebase: &Codebase) -> Snapshot {
             None,
         );
     }
-    Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap()
+    builder.freeze().ok()
 }

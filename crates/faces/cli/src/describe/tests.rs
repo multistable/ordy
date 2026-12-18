@@ -158,47 +158,26 @@ fn with_no_name_describe_returns_the_tree_and_the_next_actions_describe_each_lea
             }),
         }
     );
-    assert_eq!(
-        next_actions,
-        [
-            NextAction::new(
-                "ordy describe describe",
-                "Describe `describe`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe profile",
-                "Describe `profile`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe why",
-                "Describe `why`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe reach",
-                "Describe `reach`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe dependents",
-                "Describe `dependents`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe impact",
-                "Describe `impact`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe check",
-                "Describe `check`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe init",
-                "Describe `init`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe rules migrate",
-                "Describe `rules migrate`: its template, its parameters and its refusals."
-            ),
-        ]
-    );
+    let leaves = [
+        "describe",
+        "profile",
+        "why",
+        "reach",
+        "dependents",
+        "impact",
+        "check",
+        "init",
+        "rules migrate",
+    ];
+    let described: Vec<NextAction> = leaves
+        .iter()
+        .map(|path| {
+            let describe =
+                format!("Describe `{path}`: its template, its parameters and its refusals.");
+            NextAction::new(format!("ordy describe {path}"), describe)
+        })
+        .collect();
+    assert_eq!(next_actions, described);
 }
 
 /// With the path of a leaf, `describe` returns that leaf, and the next action lists the tree.

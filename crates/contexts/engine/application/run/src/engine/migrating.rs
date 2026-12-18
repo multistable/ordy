@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a migration or a draft writes at the top of a tree and beneath it: each file's whole text, made, or following a configuration at the top that declares nothing; refused where a configuration declares something, where a file stands at a path at which one is made, and where a check would not read what is written (`docs/spec/migrate.md` and section 4 of `docs/spec/init.md`).
 
+mod drafting;
+
 use std::collections::BTreeSet;
 
 use compat::Migration;
@@ -14,7 +16,7 @@ use crate::migrated::{How, Text, Unmigrated};
 use crate::resolve::{self, Side};
 
 /// The configuration's own file.
-pub(super) const OWN: &str = "ordy.toml";
+const OWN: &str = "ordy.toml";
 
 /// The project's file that may hold the configuration as a table.
 const PROJECT: &str = "pyproject.toml";
@@ -137,7 +139,7 @@ fn top(
 
 /// What stands at the top of a tree, where neither it nor any local file
 /// declares anything.
-pub(super) struct Stood {
+struct Stood {
     /// What the top holds.
     standing: check::Standing,
     /// The configuration there, where one stands.
@@ -253,7 +255,7 @@ fn read(
 ///
 /// Those of [`check::standing`], [`top`] and [`locals`], in this order,
 /// `folder` naming the folder asked of.
-pub(super) fn stood(
+fn stood(
     (tree, through): (&impl Tree, &ReadThrough<'_>),
     projects: &impl Projects,
     folder: &str,
@@ -277,7 +279,7 @@ pub(super) fn stood(
 /// none that TOML writes, or no check would read a file that is made, as
 /// [`unseen`] says; and those of [`read`], `folder` naming the folder asked
 /// of.
-pub(super) fn followed(
+fn followed(
     (tree, entries): (&impl Tree, &[Entry]),
     projects: &impl Projects,
     folder: &str,
@@ -351,4 +353,4 @@ pub(super) fn texts(
 }
 
 #[cfg(test)]
-pub(super) mod tests;
+mod tests;

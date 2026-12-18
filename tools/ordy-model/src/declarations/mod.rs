@@ -14,14 +14,11 @@
 //! each unit; and `resolve.rs` what the units make on a head's files,
 //! [`resolve`]: the units, the structural rules, the rules that their
 //! templates give, and the findings of sections 13 and 14 of
-//! `docs/spec/rules.md`; and `draft.rs` the document that a [`draft`] of a
-//! codebase that declares nothing is, as `docs/spec/init.md` states it,
-//! and the [`verdicts`] of the rules that a document's units make.
+//! `docs/spec/rules.md`.
 
 mod aside;
 mod closure;
 mod document;
-mod draft;
 mod faults;
 mod given;
 mod keys;
@@ -38,7 +35,6 @@ mod tests;
 
 pub use aside::{Aside, SetAside, Taken};
 pub use document::{Entry, Table, Value};
-pub use draft::{Modules, draft, verdicts};
 pub use faults::{Fault, Wrong, refusing};
 pub use given::{Given, Sets};
 pub use local::{Local, folder_of, read_local};
