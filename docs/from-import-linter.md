@@ -59,13 +59,7 @@ $ ordy check --compat
 {"format_version":1,"ok":true,"command":"ordy check","args":{"compat":true},"result":{…,"file":".importlinter","files":5,"dependencies":3,"kept":2,"broken":0,"not_judged":0,"contracts":[…]…}
 ```
 
-A contract of a type you wrote yourself is never run. The `.importlinter` of the public project kopf, for one, declares such a type, and its contract counts as broken:
-
-```text
-…
-3rd-party clients must be secured by conditional imports NOT JUDGED: its type `conditional` is a custom type, whose code is never run
-…
-```
+A contract of a type you wrote yourself, one that `contract_types` names, is never run: it is not judged, with that reason, and the check exits `1`.
 
 ## 3. Into ordy's own rules
 
@@ -87,7 +81,7 @@ universe = '"//shop"'
 when = "mentioned"
 ```
 
-Your contracts' file is never written, so `ordy check --compat` reads it as before. `left` lists what was not written, or does not judge as the contract does, each with its cause: kopf's custom contract is left `not_migrated`. The command exits `0` whatever it left: [section 6 of the migration's page](spec/migrate.md#6-what-it-answers) names every cause.
+Your contracts' file is never written, so `ordy check --compat` reads it as before. `left` lists what was not written, or does not judge as the contract does, each with its cause: a contract of a type you wrote yourself is left `not_migrated`. The command exits `0` whatever it left: [section 6 of the migration's page](spec/migrate.md#6-what-it-answers) names every cause.
 
 Then `ordy check` judges your change against the remote's default branch, or the base that `--base` names:
 
