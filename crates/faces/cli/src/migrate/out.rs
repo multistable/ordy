@@ -1,20 +1,33 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The files that `rules migrate`, `init` and `rules freeze` write: the whole result where `--out` asks for it, and each file of the migration, the draft or the freezing, made where nothing stands, or the configuration at the top written with what it held before what is declared; never a file over another, nor over an edit saved since the file was read, nor one left in part, and where one step fails, everything put back, or said.
+//! The files that `rules migrate`, `init` and `rules freeze` write: the whole result where `--out` asks for it, and each file of the migration, the draft or the freezing, made where nothing stands, or the configuration at the top written with what it held before what is declared; never a file over another, nor over an edit saved since the file was read, nor one left in part, and where one step fails, everything that nobody edited since put back, or said.
 
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{Error, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
 use ::run::{How, Text};
-use formats::{Refusal, echo};
+use formats::{ECHO, Refusal, cut, echo};
+
+/// The room that the reasons why files stay keep beside a long name: the words that each opens with, as `changed meanwhile`.
+const LEAD: usize = 18;
+
+/// What is told of a file that was written and that nothing stands at any more, as where a person took it away.
+const GONE: &str = "gone meanwhile";
 
 /// Why the files of a migration are not written: the file at which a step failed, as the caller knows it, and what stopped it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Unwritten {
     /// A file stands where one is made: at `--out`, or one that the tree's listing leaves out.
     Stands(String),
-    /// The system refused a step, with what it said; or what was written before the step could not be put back, with each file that was not and why.
-    Refused(String, String),
+    /// A step was refused.
+    Refused {
+        /// The file at which it was.
+        file: String,
+        /// What refused it.
+        why: String,
+        /// Each file written before it that stays, after why it does, or that is [`GONE`].
+        left: Vec<(String, String)>,
+    },
 }
 
 impl Unwritten {
@@ -22,11 +35,36 @@ impl Unwritten {
     pub(crate) fn refusal(&self, folder: &str) -> Refusal {
         match self {
             Self::Stands(file) => Refusal::output_exists(&echo(file)),
-            Self::Refused(file, why) => {
-                Refusal::unwritable_output(&echo(folder), &echo(&format!("{file}: {why}")))
+            Self::Refused { file, why, left } => {
+                Refusal::unwritable_output(&echo(folder), &echo(&told(file, why, left)))
             }
         }
     }
+}
+
+/// Returns what is told of the step at `file` that `why` refused, where each of `left` stays: `why` whole, each reason once, and the files: those that stay before those that are gone, and of each the shortest first. The first is named before the reasons take their room, and `file` gives way to both.
+fn told(file: &str, why: &str, left: &[(String, String)]) -> String {
+    let size = |text: &str| text.chars().count();
+    let mut left: Vec<&(String, String)> = left.iter().collect();
+    left.sort_by_key(|(reason, file)| (reason == GONE, size(file)));
+    let mut reasons: Vec<&str> = Vec::new();
+    for (reason, _) in &left {
+        if !reasons.contains(&reason.as_str()) {
+            reasons.push(reason);
+        }
+    }
+    let mut told = why.to_owned();
+    if let Some((_, first)) = left.first() {
+        let room = ECHO.saturating_sub(size(why) + size("…: ; …: `…`"));
+        let name = cut(first, room.saturating_sub(LEAD));
+        let reasons = cut(&reasons.join("; "), room.saturating_sub(size(&name)));
+        told = format!("{why}; {reasons}: `{name}`");
+    }
+    let file = cut(file, ECHO.saturating_sub(size(&told) + size(": …")));
+    let others = left.iter().skip(1);
+    others.fold(format!("{file}: {told}"), |told, (_, name)| {
+        format!("{told}, `{name}`")
+    })
 }
 
 /// What was written at a path: a file made, or one that stood, with what it held.
@@ -35,25 +73,25 @@ struct Done<'a> {
     path: PathBuf,
     /// The file, as the caller knows it.
     file: String,
+    /// What was written there.
+    written: &'a str,
     /// What stood there, where something did.
     before: Option<Before<'a>>,
 }
 
-/// What stood at a path where a configuration was followed, and what was put in its place.
+/// What stood at a path where a configuration was followed.
 struct Before<'a> {
     /// What the file held.
     held: &'a str,
-    /// What was written over it.
-    written: &'a str,
     /// The permissions that it had.
     allowed: Permissions,
 }
 
-/// Writes `whole`, the path that `--out` names with the result's text, where it is asked, and then each of `texts` at its path from the folder `top`. Where one step fails, the files made before it are taken away again, and the configuration that was followed is put back as it was, by the means that wrote it.
+/// Writes `whole`, the path that `--out` names with the result's text, where it is asked, and then each of `texts` at its path from the folder `top`. Where one step fails, the files made before it are taken away again, and the configuration that was followed is put back as it was, by the means that wrote it, save each that holds anything else by then than what was written.
 ///
 /// # Errors
 ///
-/// [`Unwritten`], with the file at which a step failed, and each file that could not be put back.
+/// [`Unwritten`], with the file at which a step failed, and each file written before it that stays.
 pub(crate) fn write(
     top: &Path,
     texts: &[Text],
@@ -78,21 +116,18 @@ pub(crate) fn write(
             Ok(before) => done.push(Done {
                 path,
                 file: file.to_owned(),
+                written: text,
                 before,
             }),
             Err(error) => {
                 let stands =
                     held.is_none() && error.kind() == ErrorKind::AlreadyExists && !path.is_dir();
                 let left = undone(&done);
-                return Err(match (left.as_slice(), stands) {
-                    ([], true) => Unwritten::Stands(file.to_owned()),
-                    (left, _) => Unwritten::Refused(
-                        file.to_owned(),
-                        std::iter::once(error.to_string())
-                            .chain(left.iter().cloned())
-                            .collect::<Vec<_>>()
-                            .join("; "),
-                    ),
+                return Err(if left.is_empty() && stands {
+                    Unwritten::Stands(file.to_owned())
+                } else {
+                    let (file, why) = (file.to_owned(), error.to_string());
+                    Unwritten::Refused { file, why, left }
                 });
             }
         }
@@ -129,11 +164,7 @@ fn filled(path: &Path, write: impl FnOnce(&mut File) -> Result<(), Error>) -> Re
 fn followed<'a>(path: &Path, text: &'a str, held: &'a str) -> Result<Before<'a>, Error> {
     let allowed = fs::metadata(path)?.permissions();
     replaced(path, text.as_bytes(), (held.as_bytes(), &allowed))?;
-    Ok(Before {
-        held,
-        written: text,
-        allowed,
-    })
+    Ok(Before { held, allowed })
 }
 
 /// Puts `bytes` in the place of the file at `path`, which held `held`: they are written whole beside it, with the permissions `allowed`, and then moved into its place, so that what the file allows is not asked of it. The text beside it is made where none stands, so that of two runs at once one alone writes, and the file is read again at the last step, so that an edit saved since it was read is kept.
@@ -150,47 +181,61 @@ fn replaced(
     let partial = path.with_file_name(format!(".{name}.partial"));
     made(&partial, bytes).map_err(|error| {
         if error.kind() == ErrorKind::AlreadyExists {
-            Error::other(format!("`.{name}.partial` stands beside it, left by a stopped run or made by one that still writes"))
+            Error::other(format!("`.{name}.partial` stands beside it"))
         } else {
             error
         }
     })?;
+    let moved = || {
+        if unchanged(path, held)? {
+            fs::rename(&partial, path)
+        } else {
+            Err(Error::other(
+                "it changed while the command ran, so it is kept",
+            ))
+        }
+    };
     fs::set_permissions(&partial, allowed.clone())
-        .and_then(|()| unchanged(path, held))
-        .and_then(|()| fs::rename(&partial, path))
+        .and_then(|()| moved())
         .inspect_err(|_| {
             let _ = fs::remove_file(&partial);
         })
 }
 
-/// Holds that the file at `path` still holds `held`.
+/// Returns whether the file at `path` still holds `held`.
 ///
 /// # Errors
 ///
-/// That it changed, or what the system said where it cannot be read.
-fn unchanged(path: &Path, held: &[u8]) -> Result<(), Error> {
-    if fs::read(path)? == held {
-        return Ok(());
-    }
-    Err(Error::other(
-        "it changed while the command ran, so what it holds is kept",
-    ))
+/// What the system said where it cannot be read.
+fn unchanged(path: &Path, held: &[u8]) -> Result<bool, Error> {
+    Ok(fs::read(path)? == held)
 }
 
-/// Takes away each of `done` that was made, and puts back what each other held before, by [`replaced`]; returns what is told of each that the system let it neither take away nor put back.
-fn undone(done: &[Done<'_>]) -> Vec<String> {
+/// Takes away each of `done` that was made, and puts back what each other held before, by [`replaced`], where each still holds what was written; returns each that stays, the last written first, with why, it holds anything else or the system refused the step, and each that is [`GONE`].
+fn undone(done: &[Done<'_>]) -> Vec<(String, String)> {
     let undo = |done: &Done<'_>| {
-        match &done.before {
-        None => fs::remove_file(&done.path)
-            .err()
-            .map(|why| format!("`{}`, made before it, could not be taken away: {why}", done.file)),
-        Some(before) => replaced(&done.path, before.held.as_bytes(), (before.written.as_bytes(), &before.allowed)).err().map(|why| {
-            format!(
-                "`{}`, written before it, could not be put back, and holds what the migration declares: {why}",
-                done.file
-            )
-        }),
-    }
+        let written = done.written.as_bytes();
+        let (step, undone) = match (unchanged(&done.path, written), &done.before) {
+            (Ok(false), _) => {
+                return Some(("changed meanwhile, so kept".to_owned(), done.file.clone()));
+            }
+            (Err(why), _) if why.kind() == ErrorKind::NotFound => {
+                return Some((GONE.to_owned(), done.file.clone()));
+            }
+            (Ok(true), None) => ("taken away", fs::remove_file(&done.path)),
+            (Ok(true), Some(before)) => (
+                "put back",
+                replaced(
+                    &done.path,
+                    before.held.as_bytes(),
+                    (written, &before.allowed),
+                ),
+            ),
+            (Err(why), None) => ("taken away", Err(why)),
+            (Err(why), Some(_)) => ("put back", Err(why)),
+        };
+        let why = undone.err()?;
+        Some((format!("not {step}, {why}"), done.file.clone()))
     };
     done.iter().rev().filter_map(undo).collect()
 }

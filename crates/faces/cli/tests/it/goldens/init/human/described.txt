@@ -161,7 +161,7 @@ result:
         reason: unwritable_output
         code: generic
         exit_class: 1
-        fix: Mend what `why` names, and ask again: let the program write in the folder, or name another place where the command takes one; take away the rule by which git ignores the file; or delete the `.partial` file that a stopped run left. Where the file changed while the command ran, only ask again.
+        fix: Mend what `why` names, and ask again: let the program write in the folder, or name another place where the command takes one; take away the rule by which git ignores the file; or delete the `.partial` file that a stopped run left. Where the file changed while the command ran, only ask again; where `why` says that another file was kept, first take what the command wrote out of it, or move the file away.
       -
         reason: unknown_option
         code: usage

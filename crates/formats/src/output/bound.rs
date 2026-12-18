@@ -24,7 +24,8 @@ pub fn echo(text: &str) -> String {
 }
 
 /// Returns `text` whole when it holds at most `most` characters, and else its first `most` characters followed by `…`.
-pub(crate) fn cut(text: &str, most: usize) -> String {
+#[must_use]
+pub fn cut(text: &str, most: usize) -> String {
     if text.chars().count() <= most {
         text.to_owned()
     } else {
