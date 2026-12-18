@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Acyclic rules read for their flat form: each the generation of an ancestor's descendants at one depth, its members the units at that depth below the ancestor's folder, which its universe is, and its set to avoid the rest of that folder; the generations of one ancestor, from the first, one `acyclic_siblings` contract whose depth is one less than their count, and whose skipped packages are those of a generation whose children the next one does not hold.
+//! Acyclic rules read for their flat form: each the generation of an ancestor's descendants at one depth, its members the units at that depth below the ancestor's folder, which its universe is, less what import-linter does not read, and its set to avoid the rest of that folder; the generations of one ancestor, from the first, one `acyclic_siblings` contract whose depth is one less than their count, and whose skipped packages are those of a generation whose children the next one does not hold.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,6 +10,7 @@ use rules::{Declaration, Form, Universe};
 use super::forbids::contract;
 use super::frozen::{Contract, Kind, lines};
 use super::names::Names;
+use super::sets::kept_paths;
 use super::settings::Settings;
 use crate::ini::Text;
 use crate::migrate::spelled;
@@ -47,7 +48,7 @@ fn named_by(pattern: &[&str], name: &[&str]) -> bool {
 
 /// Returns the paths of the units that `selector` names among `units`: a
 /// unit, or a union of them.
-fn unit_paths<'u>(selector: &Selector, units: &'u [Unit]) -> Option<Vec<&'u str>> {
+pub(super) fn unit_paths<'u>(selector: &Selector, units: &'u [Unit]) -> Option<Vec<&'u str>> {
     match selector.outline() {
         Outline::Unit(pattern) => {
             let pattern: Vec<&str> = pattern.split('/').collect();
@@ -74,14 +75,34 @@ fn unit_paths<'u>(selector: &Selector, units: &'u [Unit]) -> Option<Vec<&'u str>
     }
 }
 
+/// Returns the one folder that `universe` is, less paths at which
+/// import-linter reads nothing on `names`, as a migration leaves them out
+/// where a route through them breaks the rule; none where it is another set.
+fn folder(names: &Names, universe: &Selector) -> Option<String> {
+    match universe.outline() {
+        Outline::Path(top) => Some(top.to_owned()),
+        Outline::Except(kept, taken) => {
+            let mut left = Vec::new();
+            kept_paths(&taken, &mut left)?;
+            folder(names, &kept).filter(|_| left.iter().all(|path| names.unread(path)))
+        }
+        Outline::Union(_)
+        | Outline::Unit(_)
+        | Outline::External(_)
+        | Outline::Member
+        | Outline::Siblings
+        | Outline::Other => None,
+    }
+}
+
 /// Returns the generation that the acyclic rule `declaration`, whose
 /// settings are `settings`, keeps acyclic, read on `names` and `units`.
 ///
 /// # Errors
 ///
-/// Why it is none: its universe is no one folder of a module, its set to
-/// avoid is not the rest of that folder, or its members are no units at one
-/// depth below it.
+/// Why it is none: its universe is no one folder of a module, less what
+/// import-linter does not read, its set to avoid is not the rest of that
+/// folder, or its members are no units at one depth below it.
 pub(super) fn generation(
     (names, units): (&Names, &[Unit]),
     declaration: &Declaration,
@@ -94,19 +115,17 @@ pub(super) fn generation(
     let Universe::Named(universe) = &declaration.rule.universe else {
         return Err(alone.to_owned());
     };
-    let Outline::Path(top) = universe.selector().outline() else {
-        return Err(alone.to_owned());
-    };
+    let top = folder(names, universe.selector()).ok_or_else(|| alone.to_owned())?;
     let rest = avoiding.as_ref().map(Selector::outline);
-    if !matches!(&rest, Some(Outline::Except(kept, _)) if kept.outline() == Outline::Path(top)) {
+    if !matches!(&rest, Some(Outline::Except(kept, _)) if kept.outline() == Outline::Path(&top)) {
         return Err(alone.to_owned());
     }
-    let ancestor = names.named(top).ok_or_else(|| alone.to_owned())?.module;
+    let ancestor = names.named(&top).ok_or_else(|| alone.to_owned())?.module;
     let paths = unit_paths(&subject.set, units).ok_or_else(|| alone.to_owned())?;
     let prefix = format!("{top}/");
     let mut depths = BTreeSet::new();
     let mut members = BTreeSet::new();
-    for path in paths {
+    for path in paths.into_iter().filter(|path| !names.unread(path)) {
         let below = path.strip_prefix(&prefix).ok_or_else(|| alone.to_owned())?;
         depths.insert(below.split('/').count());
         members.insert(names.named(path).ok_or_else(|| alone.to_owned())?.module);

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The module names of a head's paths, as a contract writes a module: each file that bears one, each folder above it, and what a selector's path or glob names among them, a glob written as a module expression whose `*` is one part and `**` one part or more.
 
+mod globs;
 mod reads;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Graph, Kind, Role};
 
+use globs::{fewest, subsets, written_names};
 use reads::{package, read};
 
 /// The file of a package's own module.
@@ -211,6 +213,20 @@ impl Names {
         self.modules.iter().map(String::as_str)
     }
 
+    /// Returns whether import-linter reads a module `module` of one of the
+    /// root packages `roots`.
+    pub(super) fn reads(&self, module: &str, roots: &BTreeSet<String>) -> bool {
+        let top = module.split('.').next().unwrap_or(module);
+        roots.contains(top) && self.modules.contains(module)
+    }
+
+    /// Returns whether import-linter reads nothing at the path `path`, as of
+    /// a folder with no `__init__.py` inside a package; not of a glob.
+    pub(super) fn unread(&self, path: &str) -> bool {
+        let read = |named: Named| self.modules.contains(&named.module);
+        !path.contains('*') && !self.named(path).is_some_and(read)
+    }
+
     /// Returns the module of the file at `path`; none where it has none.
     pub(super) fn module(&self, path: &str) -> Option<&str> {
         self.by_path.get(path).map(String::as_str)
@@ -240,7 +256,8 @@ impl Names {
     /// paths and globs `paths` that `names` names, by their paths: none
     /// where it names none.
     /// They are written as a contract names modules: by expressions of the
-    /// globs, each `**` kept or taken as no part, where import-linter's
+    /// globs, each `**` kept or taken as no part, but those that name none of
+    /// the head's modules or that grimp does not take, where import-linter's
     /// wildcards name those modules and no other, alone or with those below
     /// them; where `taking`, by such expressions that name more, with what
     /// they name more taken out; else by the fewest of the modules that name
@@ -267,30 +284,36 @@ impl Names {
         }
         let mut spread: Vec<String> = Vec::new();
         for expression in paths.iter().filter_map(|path| self.named(path)) {
-            for written in self::spread(&expression.module) {
-                if !spread.contains(&written) {
+            for written in globs::spread(&expression.module) {
+                let stands = if written.contains('*') {
+                    let one = std::slice::from_ref(&written);
+                    expressed(&written) && !written_names(&under, one, Reach::Below).is_empty()
+                } else {
+                    self.modules.contains(&written)
+                };
+                if stands && !spread.contains(&written) {
                     spread.push(written);
                 }
             }
         }
-        let subsets = subsets(&spread);
         for reach in [Reach::Below, Reach::Alone] {
-            let alike = subsets
-                .iter()
-                .find(|written| written_names(&under, written, reach) == named);
-            if let Some(written) = alike {
-                return Some(Globbed::of(written.iter().cloned().collect(), reach));
+            let reached = |written: &[String]| written_names(&under, written, reach);
+            let mut inside = spread.clone();
+            inside.retain(|one| reached(std::slice::from_ref(one)).is_subset(&named));
+            let alike = subsets(&inside);
+            if let Some(written) = alike.into_iter().find(|written| reached(written) == named) {
+                return Some(Globbed::of(written.into_iter().collect(), reach));
             }
         }
         if taking {
-            let wider = subsets.iter().find_map(|written| {
-                let more = written_names(&under, written, Reach::Below);
+            let wider = subsets(&spread).into_iter().find_map(|written| {
+                let more = written_names(&under, &written, Reach::Below);
                 let extra: BTreeSet<&str> = more.difference(&named).copied().collect();
                 more.is_superset(&named)
                     .then(|| (written, fewest(&under, &extra)))
             });
             if let Some((written, Some(taken))) = wider {
-                let mut globbed = Globbed::of(written.iter().cloned().collect(), Reach::Below);
+                let mut globbed = Globbed::of(written.into_iter().collect(), Reach::Below);
                 globbed.taken = taken;
                 return Some(globbed);
             }
@@ -375,6 +398,18 @@ impl Names {
     }
 }
 
+/// Returns whether grimp takes `expression` as an expression of modules, as
+/// it reads one with a wildcard and each side of an ignored import: each of
+/// its parts a wildcard, or of letters, digits and `_`. Import-linter takes
+/// a module of another name, `app.run-it`, by its name alone in a set, and
+/// refuses the whole file for it elsewhere.
+pub(super) fn expressed(expression: &str) -> bool {
+    let word = |part: &str| facts::identifier(&format!("_{part}"));
+    expression
+        .split('.')
+        .all(|part| matches!(part, "*" | "**") || word(part))
+}
+
 /// Returns whether the module expression `expression` names `module` or a
 /// package that holds it: each `*` one part, and each `**` one part or
 /// more.
@@ -409,90 +444,4 @@ fn covered(wanted: &[&str], held: &[&str], reach: Reach) -> bool {
             (*part == "*" || part == name) && covered(rest, after, reach)
         }
     }
-}
-
-/// Returns the modules among `under` that an expression of `written`
-/// names, as `reach` says.
-fn written_names<'m>(
-    under: &BTreeSet<&'m str>,
-    written: &[String],
-    reach: Reach,
-) -> BTreeSet<&'m str> {
-    under
-        .iter()
-        .filter(|module| {
-            written.iter().any(|expression| {
-                let wanted: Vec<&str> = expression.split('.').collect();
-                let held: Vec<&str> = module.split('.').collect();
-                covered(&wanted, &held, reach)
-            })
-        })
-        .copied()
-        .collect()
-}
-
-/// Returns the fewest modules of `named`, among the modules `under`, each
-/// of which names with those below it modules of `named` alone, and which
-/// together name each module of `named`; none where no such modules do.
-fn fewest(under: &BTreeSet<&str>, named: &BTreeSet<&str>) -> Option<BTreeSet<String>> {
-    let mut fewest: Vec<&str> = Vec::new();
-    for module in named {
-        let below = format!("{module}.");
-        let whole = under
-            .range(*module..)
-            .take_while(|held| *held == module || held.starts_with(&below))
-            .all(|held| named.contains(held));
-        if whole && !fewest.iter().any(|kept| covers(kept, module)) {
-            fewest.push(module);
-        }
-    }
-    named
-        .iter()
-        .all(|module| fewest.iter().any(|kept| covers(kept, module)))
-        .then(|| fewest.into_iter().map(str::to_owned).collect())
-}
-
-/// Returns the sets of the expressions of `spread` that are not empty, the
-/// smaller first and, of one size, in the order of `spread`; `spread` alone
-/// where it holds more than six.
-fn subsets(spread: &[String]) -> Vec<Vec<String>> {
-    if spread.len() > 6 {
-        return vec![spread.to_vec()];
-    }
-    let mut subsets: Vec<Vec<String>> = (1_u32..1 << spread.len())
-        .map(|mask| {
-            spread
-                .iter()
-                .zip(0_u32..)
-                .filter(|(_, at)| mask & (1 << at) != 0)
-                .map(|(expression, _)| expression.clone())
-                .collect()
-        })
-        .collect();
-    subsets.sort_by_key(Vec::len);
-    subsets
-}
-
-/// Returns each expression that `expression` stands for where each `**`
-/// is kept or taken as no part: import-linter's `**` is one part or more,
-/// and a native glob's none or more.
-fn spread(expression: &str) -> Vec<String> {
-    let mut spread: Vec<Vec<&str>> = vec![Vec::new()];
-    for part in expression.split('.') {
-        let mut grown = Vec::new();
-        for parts in spread {
-            let mut kept = parts.clone();
-            kept.push(part);
-            grown.push(kept);
-            if part == "**" {
-                grown.push(parts);
-            }
-        }
-        spread = grown;
-    }
-    spread
-        .into_iter()
-        .filter(|parts| !parts.is_empty())
-        .map(|parts| parts.join("."))
-        .collect()
 }

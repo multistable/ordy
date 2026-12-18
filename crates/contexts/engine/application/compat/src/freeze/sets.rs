@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use graph::{Outline, Selector};
 
-use super::names::{Names, covers, names_alone};
+use super::names::{Named, Names, covers, expressed, names_alone};
 use crate::modules::Scope;
 
 /// A set read as a contract writes it.
@@ -29,6 +29,18 @@ impl Modules {
     /// order of names, the external packages among them.
     pub(super) fn all(&self) -> BTreeSet<String> {
         self.names.union(&self.external).cloned().collect()
+    }
+
+    /// Returns whether `module` is one that it names, or, where each stands
+    /// for those below it, is below one.
+    pub(super) fn holds(&self, module: &str) -> bool {
+        self.names.iter().any(|name| {
+            if self.own {
+                names_alone(name, module)
+            } else {
+                covers(name, module)
+            }
+        })
     }
 
     /// Adds what `other` names.
@@ -163,7 +175,7 @@ pub(super) fn named<'n>(names: &'n Names, selector: &Selector) -> BTreeSet<&'n s
 
 /// Adds to `paths` the paths and globs of `selector` that name what it
 /// keeps: none where it holds a form that names no path.
-fn kept_paths(selector: &Selector, paths: &mut Vec<String>) -> Option<()> {
+pub(super) fn kept_paths(selector: &Selector, paths: &mut Vec<String>) -> Option<()> {
     match selector.outline() {
         Outline::Path(path) => paths.push(path.to_owned()),
         Outline::External(_) => {}
@@ -203,14 +215,7 @@ fn exactly(names: &Names, selector: &Selector, modules: &Modules) -> bool {
             Some(false) => {}
             None => return false,
         }
-        let held = modules.names.iter().any(|name| {
-            if modules.own {
-                names_alone(name, module)
-            } else {
-                covers(name, module)
-            }
-        });
-        if held && !modules.taken.iter().any(|out| covers(out, module)) {
+        if modules.holds(module) && !modules.taken.iter().any(|out| covers(out, module)) {
             covered.insert(module);
         }
     }
@@ -275,7 +280,8 @@ fn globbed(names: &Names, kept: &Selector, taken: Option<&Selector>) -> Option<M
 ///
 /// Where it names no module that a contract can write.
 fn read_path(names: &Names, path: &str) -> Result<Modules, String> {
-    let module = names.named(path).ok_or_else(|| {
+    let written = |named: &Named| !named.module.contains('*') || expressed(&named.module);
+    let module = names.named(path).filter(written).ok_or_else(|| {
         format!(
             "`{}` names no module that a contract can write",
             Selector::written_path(path)

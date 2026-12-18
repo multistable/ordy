@@ -79,21 +79,20 @@ pub(super) fn allowed(contracts: &mut [Contract], roots: &BTreeSet<String>) {
 }
 
 /// Takes out of each `layers` and `independence` contract of `contracts`
-/// the external packages, by their top names, that no module of `roots`
-/// imports, as `imports` has it: no import of the head breaks its rule by
-/// one, and import-linter, whose graph lacks it, refuses the whole file for
-/// it.
-pub(super) fn unimported(contracts: &mut [Contract], imports: &Imports, roots: &BTreeSet<String>) {
+/// the external packages, by their top names, that none of `read`, the
+/// imports that import-linter reads of the root packages, is into: no import
+/// of the head breaks its rule by one, and import-linter, whose graph lacks
+/// it, refuses the whole file for it.
+pub(super) fn unimported(contracts: &mut [Contract], read: &Imports) {
     for contract in contracts
         .iter_mut()
         .filter(|contract| matches!(contract.kind, Kind::Layers | Kind::Independence))
     {
-        let read = |package: &str| {
-            package.contains('.') || imports.importing(package).any(|by| roots.contains(top(by)))
-        };
+        let imported =
+            |package: &str| package.contains('.') || read.importing(package).next().is_some();
         let (held, absent) = std::mem::take(&mut contract.external)
             .into_iter()
-            .partition::<BTreeSet<String>, _>(|package| read(package));
+            .partition::<BTreeSet<String>, _>(|package| imported(package));
         for (_, value) in &mut contract.options {
             if let Text::Lines(items) = value {
                 items.retain(|(_, item)| !absent.contains(item));

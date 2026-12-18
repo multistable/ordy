@@ -88,7 +88,8 @@ fn mechanised<'l>(
 }
 
 /// Returns the root packages that the universe `universe` names, with what
-/// it writes otherwise than it says.
+/// it writes otherwise than it says: each module that it leaves out and
+/// that import-linter reads.
 fn universal(
     names: &Names,
     universe: &Universe,
@@ -110,8 +111,11 @@ fn universal(
     };
     match read(names, selector) {
         Ok(modules) if modules.external.is_empty() && !modules.names.is_empty() => {
-            if !modules.taken.is_empty() {
-                let taken: Vec<&str> = modules.taken.iter().map(String::as_str).collect();
+            let taken = modules.taken.iter().map(String::as_str);
+            let taken: Vec<&str> = taken
+                .filter(|one| one.contains('*') || names.modules().any(|held| held == *one))
+                .collect();
+            if !taken.is_empty() {
                 listed.push((
                     Listing::Widened,
                     format!(

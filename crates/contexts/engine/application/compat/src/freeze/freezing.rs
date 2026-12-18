@@ -281,12 +281,14 @@ pub fn freeze<R: Role>(graph: &Graph<'_, R>, declarations: &Declarations) -> Fro
     let contracts = groups::protected(contracts);
     let (point, mut kept, left) = written::parted(contracts);
     drafts.listed.extend(minority(point, &left));
-    let imports = Imports::of((graph, &names), point);
-    let ignored = ignores::ignored((&names, &imports), &resolved.asides, &mut kept);
-    drafts.listed.extend(aside_listed(ignored.listed));
+    let imports = Imports::of((graph, &names), point, |_| true);
     let roots = roots::roots(&names, &imports, &kept);
+    let read = Imports::of((graph, &names), point, |module| names.reads(module, &roots));
+    let reading = (&names, &read, &resolved.units[..]);
+    let ignored = ignores::ignored(reading, &resolved.asides, &mut kept);
+    drafts.listed.extend(aside_listed(ignored));
     roots::allowed(&mut kept, &roots);
-    roots::unimported(&mut kept, &imports, &roots);
+    roots::unimported(&mut kept, &read);
     drafts
         .listed
         .extend(wider(&kept, roots::widened(&imports, &kept, &roots)));
