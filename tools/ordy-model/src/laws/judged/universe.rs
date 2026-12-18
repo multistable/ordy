@@ -160,7 +160,7 @@ fn named(breach: &Breach) -> Vec<&File> {
             let ends = chain.len().saturating_sub(usize::from(package));
             files.extend(chain.iter().take(ends));
         }
-        Proof::Cycle { there, back } => files.extend(there.iter().chain(back)),
+        Proof::Cycle { there, back } => files.extend(there.files().chain(back.files())),
         Proof::Over { counted, .. } => files.extend(counted),
         Proof::Under { .. } => {}
     }

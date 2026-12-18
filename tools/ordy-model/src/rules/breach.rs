@@ -4,6 +4,7 @@
 use crate::graph::{Certainty, File};
 use crate::selector::Node;
 
+use super::route::Route;
 use super::rule::Side;
 
 /// A member of a subject, by its file's path or its unit's name (1.4).
@@ -58,13 +59,13 @@ pub enum Proof {
     /// files' paths, or to the external package, its last hop the edge into
     /// it and its last node the package's dotted name.
     Chain(Vec<File>),
-    /// An acyclic rule's: the chain from the first member's files to the
-    /// second's, and back.
+    /// An acyclic rule's: the route from the first member to the second,
+    /// and the route back.
     Cycle {
-        /// The chain from the first member to the second.
-        there: Vec<File>,
-        /// The chain from the second member back to the first.
-        back: Vec<File>,
+        /// The route from the first member to the second.
+        there: Route,
+        /// The route from the second member back to the first.
+        back: Route,
     },
     /// An upper side's: how many files the count holds, and those files.
     Over {

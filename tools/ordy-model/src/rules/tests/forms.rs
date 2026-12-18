@@ -4,8 +4,8 @@
 use crate::graph::Certainty::Certain;
 use crate::graph::{Edge, Followed, IMPORT_STATEMENT, Loads, Point};
 use crate::rules::{
-    Breach, Forbids, Form, Grain, Identity, Judgment, Member, Proof, Rule, Side, Subject, Universe,
-    Verdict, judge,
+    Breach, Forbids, Form, Grain, Identity, Judgment, Member, Proof, Route, Rule, Side, Subject,
+    Universe, Verdict, judge,
 };
 use crate::selector::{Node, Selector, Unbound};
 
@@ -159,8 +159,8 @@ fn an_acyclic_rule_breaches_each_pair_of_members_that_reach_each_other_with_the_
     let on_units = judge(&of(of_units(&["a", "b", "c"])), &graph).unwrap();
 
     let cycle = || Proof::Cycle {
-        there: files(&["a", "b"]),
-        back: files(&["b", "a"]),
+        there: Route::direct(files(&["a", "b"])),
+        back: Route::direct(files(&["b", "a"])),
     };
     let pair = |first: Member, second: Member| Identity::Acyclic {
         rule: "rule".to_owned(),

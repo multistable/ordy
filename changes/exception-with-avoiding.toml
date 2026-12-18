@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy check"]
-text = "An exception of an acyclic rule that has `avoiding` too keeps its imports masked throughout `ordy check`. Where two members reached each other only by a route through the set to avoid, the check then read the rule without its exceptions, so an import that one of them masks could give a breach that the rule does not have."

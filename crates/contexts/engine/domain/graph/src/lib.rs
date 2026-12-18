@@ -205,4 +205,4 @@ pub use select::{
 pub use snapshot::{Fault, OpenError, Section, Snapshot, VERSION, Version};
 pub use spread::{InTurn, Spread};
 pub use stdlib::standard_library;
-pub use view::{Closure, Components, Condensed, Cut, Followed, Point, View};
+pub use view::{Closure, Components, Condensed, Cut, Followed, Joined, Point, View};

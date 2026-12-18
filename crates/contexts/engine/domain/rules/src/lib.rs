@@ -99,12 +99,13 @@ mod declared;
 mod defaults;
 mod finding;
 mod judge;
+mod rows;
 mod rule;
 mod sign;
 mod undecided;
 mod verdict;
 
-pub use breach::{Breach, Forbidden, Identity, Member, Proof};
+pub use breach::{Breach, Forbidden, Identity, Member, Proof, Route};
 pub use change::{Accept, Aside, Built, Changes, Handle, Split, Standing};
 pub use compare::{Compared, State, Stated, compare};
 pub use declaration::{Declaration, Mode, Place};

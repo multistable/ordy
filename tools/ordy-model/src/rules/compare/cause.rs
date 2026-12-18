@@ -44,8 +44,9 @@ fn hops(route: &[File], last: fn(File) -> Node) -> Vec<Step> {
 }
 
 /// Returns the hops of the proof of `breach`, in its order: a forbid's
-/// chain, the last hop into the package where it reaches one, and an
-/// acyclic rule's chain there and then back; none of a bound's.
+/// chain, the last hop into the package where it reaches one, and each
+/// chain of an acyclic rule's route there and then of its route back; none
+/// of a bound's.
 #[must_use]
 pub fn steps(breach: &Breach) -> Vec<Step> {
     match (&breach.proof, &breach.identity) {
@@ -54,11 +55,11 @@ pub fn steps(breach: &Breach) -> Vec<Step> {
             Node::Missing(_) => hops(route, Node::Missing),
             Node::File(_) => hops(route, Node::File),
         },
-        (Proof::Cycle { there, back }, _) => {
-            let mut both = hops(there, Node::File);
-            both.extend(hops(back, Node::File));
-            both
-        }
+        (Proof::Cycle { there, back }, _) => there
+            .chains()
+            .chain(back.chains())
+            .flat_map(|chain| hops(chain, Node::File))
+            .collect(),
         (Proof::Chain(_) | Proof::Over { .. } | Proof::Under { .. }, _) => Vec::new(),
     }
 }
@@ -149,8 +150,10 @@ pub fn cause(
 /// the file paired with the one that it reaches nor a package that
 /// `packages` pairs with the one that it reaches, or the base's set to
 /// avoid holds a step of its proof (1.32); for an acyclic rule, either
-/// member is so new, or the base's set to avoid holds a step of its chain
-/// there or back.
+/// member or a member that a route of its proof passes is so new, or the
+/// base's set to avoid holds a step of its route there or back, a file at
+/// which a route comes to a member that it passes or goes on from it among
+/// them.
 /// Never of a bound. Where no package of either graph is paired with two of
 /// the other's, a new breach whose cause is empty is one of which this
 /// holds (7.9); where one is, a hop into it may be held by the base's edge
@@ -258,8 +261,9 @@ fn files_of_base(head_files: &Files, files: &Moved) -> Option<Files> {
 
 /// Returns what [`joined`] returns of a breach of an acyclic rule, whose
 /// members are `subject` and whose set to avoid is `avoiding`, between the
-/// members `first` and `second`: whether either is new, or the base's set
-/// to avoid holds a step of its chain there or back.
+/// members `first` and `second`: whether either is new, or a member that a
+/// route of its proof passes, or the base's set to avoid holds a step of
+/// its route there or back.
 fn acyclic_joined(
     (subject, avoiding): (&Subject, Option<&Selector>),
     (old, new): (&Graph, &Graph),
@@ -285,9 +289,11 @@ fn acyclic_joined(
     };
     let avoided = avoided(avoiding, old, reading)?;
     let stepped = match &breach.proof {
-        Proof::Cycle { there, back } => [there, back]
-            .into_iter()
-            .any(|route| stepped(route, route.len().saturating_sub(1), &avoided, files)),
+        Proof::Cycle { there, back } => [there, back].into_iter().any(|route| {
+            let passed = route.passed.iter().any(|(member, _)| !same(member));
+            let route: Vec<File> = route.files().cloned().collect();
+            passed || stepped(&route, route.len().saturating_sub(1), &avoided, files)
+        }),
         Proof::Chain(_) | Proof::Over { .. } | Proof::Under { .. } => false,
     };
     Ok(!(same(first) && same(second)) || stepped)

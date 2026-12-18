@@ -2,6 +2,19 @@
 
 Each release of ordy and what it changed on a surface, newest first. `cargo xtask gen` writes this file from the entries under `releases/`, and nobody edits it. [The versioning policy](docs/versioning.md) says what a version promises.
 
+## 0.1.0-alpha.6 - 2026-12-18
+
+An alpha: it promises nothing beyond what its reference pages state, and every surface is in preview.
+
+### Added
+
+- `ordy rules migrate` writes a repository's import-linter contracts as ordy's rules, each as the rules that keep its verdict: the units and the rules of no one folder in `ordy.toml`, or after what the configuration at the top holds where it declares nothing, and each other rule in the local file of the folder that it speaks for. A pattern of modules is written as a glob, and the containers and the independent modules that a pattern gives as one match of units, where one names alike, so that a module added later is judged. An ignored import becomes an exception, and one labelled `# debt: …` an accept for each breach that it hides. The contracts' file is never written. The result, a `migration.v0`, says which files were written, what each contract became, and what was left or does not grow or judge as the contract does, by cause and, where the file of contracts is in the INI form, with its line; `--out <file>` writes the whole of it to a file. The command writes only where nothing is declared: a configuration that declares something is refused with the new reason `already_declared`, and a file that stands where one is made with `output_exists`. What it would write is read first as `ordy check` reads it, and refused as the check would refuse it. The message and the fix of `unwritable_output` speak of a file that either `ordy impact --out` or `ordy rules migrate` cannot write. [`ordy rules migrate`, `migration.v0`, `registry.v1`, `ordy describe`, `ordy profile`, `ordy impact`]
+
+### Fixed
+
+- An acyclic rule of units takes each unit whole: a route that comes to a file of a unit may go on from any of its files, so a cycle through three units or more is now a breach of each two of them, though no one file closes it. Such a cycle that the base already holds is owed and turns no check red; one that a change closes is new, and the check names the two units that the change's import joins. Every breach found before keeps its proof, and the line of a cycle that passes units names them, as `a and c now load each other at import, through b.`. Where such a rule holds, a file of one of its members that the change touches and the head does not read whole now refuses the check with `unread_change`, since a route may go on from it. The rules that `ordy rules migrate` writes for an `acyclic_siblings` contract broken by such a cycle are now broken as the contract is, where before they were kept. [`ordy check`, `ordy rules migrate`]
+- An exception of an acyclic rule that has `avoiding` too keeps its imports masked throughout `ordy check`. Where two members reached each other only by a route through the set to avoid, the check then read the rule without its exceptions, so an import that one of them masks could give a breach that the rule does not have. [`ordy check`]
+
 ## 0.1.0-alpha.5 - 2026-12-16
 
 An alpha: it promises nothing beyond what its reference pages state, and every surface is in preview.
