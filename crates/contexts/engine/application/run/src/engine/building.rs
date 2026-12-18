@@ -17,6 +17,7 @@ use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Reads, Said, Thre
 use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::drafted::Draft;
+use crate::flat::{Frozen, Unfrozen};
 use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::migrated::{Migrated, Text, Unmigrated};
 use crate::profile::Profile;
@@ -475,6 +476,10 @@ where
 
     fn migrate(&self, asked: &Asked, file: Option<&str>) -> Result<Migrated, Unmigrated> {
         self.migrated(asked, file)
+    }
+
+    fn freeze(&self, asked: &Asked, out: &str) -> Result<Frozen, Unfrozen> {
+        self.frozen(asked, out)
     }
 
     fn draft(&self, asked: &Asked) -> Result<Draft, Unmigrated> {

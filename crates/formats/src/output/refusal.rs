@@ -364,6 +364,20 @@ impl Refusal {
         Self::of(Reason::AlreadyDeclared, &[file, &line.to_string(), key])
     }
 
+    /// Returns the refusal of a command that reads declarations, of the
+    /// folder `folder`, whose configuration declares no rule and no unit.
+    #[must_use]
+    pub fn no_configuration(folder: &str) -> Self {
+        Self::of(Reason::NoConfiguration, &[folder])
+    }
+
+    /// Returns the refusal of a freezing of the folder `folder`, whose
+    /// declarations hold no rule that a contract says.
+    #[must_use]
+    pub fn nothing_to_freeze(folder: &str) -> Self {
+        Self::of(Reason::NothingToFreeze, &[folder])
+    }
+
     /// Returns the refusal of a command that would make the file `file`,
     /// at whose path a file stands.
     #[must_use]

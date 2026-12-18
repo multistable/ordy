@@ -161,6 +161,22 @@ name = "ordy rules migrate"
 tier = "preview"
 files = ["crates/faces/cli/tests/it/goldens/migrate/json/*.json"]
 
+# What `ordy rules freeze` returns, at version 0 and in preview: the file of
+# import-linter's contracts made, how many it holds, and each rule left out,
+# widened or narrowed, as section 7 of `docs/spec/migrate.md` states it.
+[[surface]]
+name = "frozen.v0"
+tier = "preview"
+files = ["crates/formats/schemas/frozen.v0.json"]
+
+# The command that writes a repository's rules as one file of import-linter's
+# contracts, in preview: its lines, as the goldens of its JSON output state
+# them.
+[[surface]]
+name = "ordy rules freeze"
+tier = "preview"
+files = ["crates/faces/cli/tests/it/goldens/freeze/json/*.json"]
+
 # What `ordy init` returns, at version 0 and in preview: the configuration
 # written, each unit drafted, and how many grants they hold, as
 # `docs/spec/init.md` states it.

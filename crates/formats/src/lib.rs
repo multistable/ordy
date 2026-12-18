@@ -38,6 +38,10 @@
 //! `init` returns a [`Draft`], the configuration that it wrote and each
 //! [`DraftedUnit`] that it declares; it carries its own [`DRAFT_VERSION`],
 //! its schema is [`DRAFT_SCHEMA`], and `docs/spec/init.md` states it.
+//! `rules freeze` returns a [`Frozen`], the file of import-linter's
+//! contracts that it made and each rule left out, widened or narrowed, a
+//! [`ListedRule`]; it carries its own [`FROZEN_VERSION`], its schema is
+//! [`FROZEN_SCHEMA`], and section 7 of `docs/spec/migrate.md` states it.
 //! `docs/spec/output.md` states what a reader may rely on, and [`breaks`]
 //! names each change to a schema that an older reader could not read.
 //!
@@ -62,6 +66,7 @@ mod compatible;
 mod decision;
 mod depth;
 mod draft;
+mod frozen;
 mod impact;
 mod migration;
 mod output;
@@ -81,6 +86,7 @@ pub use decision::{
 };
 pub use depth::DEPTH;
 pub use draft::{DRAFT_SCHEMA, DRAFT_VERSION, Draft, DraftedUnit, draft_schema};
+pub use frozen::{FROZEN_SCHEMA, FROZEN_VERSION, Frozen, ListedRule, frozen_schema};
 pub use impact::{
     Ground, GroundBy, IMPACT_SCHEMA, IMPACT_VERSION, Impact, Link, Pull, Reachable, ReachableBy,
     RecordingRead, Suite, impact_schema,

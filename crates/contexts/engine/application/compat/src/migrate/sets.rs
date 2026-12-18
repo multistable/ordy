@@ -415,7 +415,7 @@ pub(super) struct Ids {
 /// Returns `text` spelled in the grammar of an id: lower case, each
 /// character outside it, and each run of them, one `-`, none at either
 /// end; `contract` where nothing is left.
-pub(super) fn spelled(text: &str) -> String {
+pub(crate) fn spelled(text: &str) -> String {
     let mut spelled = String::new();
     for c in text.chars().flat_map(char::to_lowercase) {
         if c.is_ascii_lowercase() || c.is_ascii_digit() {

@@ -5,6 +5,7 @@ mod among;
 mod atoms;
 mod canonical;
 mod evaluate;
+mod outline;
 mod path;
 mod positions;
 mod read;
@@ -18,6 +19,7 @@ mod tests;
 
 pub use atoms::Atoms;
 pub use evaluate::{Binding, Signs, Unbound};
+pub use outline::Outline;
 pub use positions::{Position, Sign};
 pub use refusal::{Place, Reason, Refusal};
 pub use selector::Selector;

@@ -82,6 +82,10 @@ pub enum Reason {
     AlreadyDeclared,
     /// A file stands where the command would make one.
     OutputExists,
+    /// No configuration declares a rule or a unit for the command to read.
+    NoConfiguration,
+    /// The declarations hold no rule that a contract of import-linter says.
+    NothingToFreeze,
 }
 
 /// The fix of `invalid_setting`: a value that the setting takes.
@@ -100,13 +104,22 @@ const A_TEST_OF_THE_SUITE: &str = "Ask about a test of the suite, as the next ac
 /// The fix of `already_declared`: an empty set of declarations to write into.
 const AN_EMPTY_CONFIGURATION: &str = "Take the declarations away, with the line that `line` names first, or write the rules by hand beside them: the command writes only into a configuration that declares nothing.";
 
+/// The fix of `no_contract_file`: a file of contracts where a check looks.
+const WRITE_THE_CONTRACTS: &str = "Write the contracts in `setup.cfg`, `.importlinter` or `pyproject.toml` at the repository's top, as import-linter reads them, or name their file with `--config`.";
+
+/// The fix of `no_configuration`: rules declared to read.
+const DECLARE_RULES: &str = "Declare rules in the configuration at the repository's top, as `ordy rules migrate` writes them of import-linter's contracts, or ask of a folder whose configuration declares them.";
+
+/// The fix of `nothing_to_freeze`: a rule that a contract says.
+const A_RULE_WITH_A_FLAT_FORM: &str = "Declare a rule that a contract of import-linter says, such as a forbid between paths or a unit with `layers`, and ask again: a rule that only reports, follows the imports up to `at-import`, grants, or whose members are units, has none.";
+
 /// The fix of `output_exists`: no file where one is made.
 const NO_FILE_THERE: &str =
     "Move or delete the file, and ask again: the command never writes over a file.";
 
 impl Reason {
     /// Every member of the registry, in the order of the sum.
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 35] = [
         Self::UnknownCommand,
         Self::UnknownOption,
         Self::UnknownName,
@@ -140,6 +153,8 @@ impl Reason {
         Self::OutsideSuite,
         Self::AlreadyDeclared,
         Self::OutputExists,
+        Self::NoConfiguration,
+        Self::NothingToFreeze,
     ];
 
     /// Returns the reason's name, which is how the line spells it.
@@ -179,6 +194,8 @@ impl Reason {
             Self::OutsideSuite => "outside_suite",
             Self::AlreadyDeclared => "already_declared",
             Self::OutputExists => "output_exists",
+            Self::NoConfiguration => "no_configuration",
+            Self::NothingToFreeze => "nothing_to_freeze",
         }
     }
 
@@ -205,7 +222,9 @@ impl Reason {
             | Self::ShallowHistory
             | Self::NoDefaultBase
             | Self::NoMergeBase
-            | Self::NoContractFile => Code::NotFound,
+            | Self::NoContractFile
+            | Self::NoConfiguration
+            | Self::NothingToFreeze => Code::NotFound,
             Self::InsideRepository
             | Self::BareRepository
             | Self::InvalidPoint
@@ -286,6 +305,12 @@ impl Reason {
                 "A configuration or a local file already declares something, and the command writes only where nothing is declared."
             }
             Self::OutputExists => "A file stands where the command would make one.",
+            Self::NoConfiguration => {
+                "No configuration declares a rule or a unit for the command to read."
+            }
+            Self::NothingToFreeze => {
+                "The declarations hold no rule that a contract of import-linter says, so that the file would hold no contract."
+            }
             Self::NoDefaultBase => {
                 "No base was named, and the history records no default branch for its remote."
             }
@@ -362,9 +387,7 @@ impl Reason {
                 "Fetch every object of the repository, with `git fetch --refetch --no-filter` in a clone made with a filter, and ask again."
             }
             Self::InvalidPath => "Name another revision, one whose every path git can check out.",
-            Self::NoContractFile => {
-                "Write the contracts in `setup.cfg`, `.importlinter` or `pyproject.toml` at the repository's top, as import-linter reads them, or name their file with `--config`."
-            }
+            Self::NoContractFile => WRITE_THE_CONTRACTS,
             Self::InvalidContractFile | Self::InvalidConfiguration => {
                 "Mend the file as `why` says, and check again."
             }
@@ -385,6 +408,8 @@ impl Reason {
             Self::OutsideSuite => A_TEST_OF_THE_SUITE,
             Self::AlreadyDeclared => AN_EMPTY_CONFIGURATION,
             Self::OutputExists => NO_FILE_THERE,
+            Self::NoConfiguration => DECLARE_RULES,
+            Self::NothingToFreeze => A_RULE_WITH_A_FLAT_FORM,
         }
     }
 
@@ -462,7 +487,9 @@ impl Reason {
             | Self::UnwritableOutput
             | Self::OutsideSuite
             | Self::AlreadyDeclared
-            | Self::OutputExists => self.asked_details(),
+            | Self::OutputExists
+            | Self::NoConfiguration
+            | Self::NothingToFreeze => self.asked_details(),
         }
     }
 }

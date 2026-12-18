@@ -110,7 +110,7 @@ fn the_words_of_a_path_may_be_given_apart_and_a_long_name_is_carried_cut() {
 /// Scenario: `describe` runs on the program's tree with no argument.
 ///
 /// Expected behavior:
-/// - the result is the tree: its nine leaves, `describe`, `profile`, `why`, `reach`, `dependents`, `impact`, `check`, `init` and `rules migrate`, each with its description, and the three options that every command takes, `--human`, `--help` and `--version`;
+/// - the result is the tree: its ten leaves, `describe`, `profile`, `why`, `reach`, `dependents`, `impact`, `check`, `init`, `rules migrate` and `rules freeze`, each with its description, and the three options that every command takes, `--human`, `--help` and `--version`;
 /// - the arguments are returned as they were given: none;
 /// - the next actions describe each leaf, in the tree's order.
 #[test]
@@ -139,6 +139,7 @@ fn with_no_name_describe_returns_the_tree_and_the_next_actions_describe_each_lea
                         { "path": "check", "description": "Check a change: hold the default rules, and the rules that the repository declares, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them." },
                         { "path": "init", "description": "Write the first configuration of a repository that declares no rule: a unit for each folder and module of the first level of its package tree that holds two or more, each closed, with `reads` and `publishes` as wide as its import statements need today, so that every rule is kept and the next dependency that the code does not have is a new breach. No file is written over, and nothing is written where a configuration declares something." },
                         { "path": "rules migrate", "description": "Write import-linter's contracts as ordy's rules, each as the rules that keep its verdict, in the configuration at the top where it declares nothing and in a local file beside the folders that a rule judges, with each ignored import as an exception or an accept; and say what was not written as it stood, all of it in the file that `--out` names. No file is written over, and nothing is written where a configuration declares something." },
+                        { "path": "rules freeze", "description": "Write the rules that the repository declares as one flat file of import-linter's contracts, in its INI form, at the path that `--out` names: on what `ordy rules migrate` writes, the contracts that it read; on other rules, each that has a flat form, written as a contract; and say each rule left out, widened or narrowed, with why. Some differences are not said, and import-linter may refuse the file, so check it with `lint-imports`. The program's default rules, `decline` and `[impact]` are not frozen. No file is written over." },
                     ],
                     "options": [
                         {
@@ -168,6 +169,7 @@ fn with_no_name_describe_returns_the_tree_and_the_next_actions_describe_each_lea
         "check",
         "init",
         "rules migrate",
+        "rules freeze",
     ];
     let described: Vec<NextAction> = leaves
         .iter()

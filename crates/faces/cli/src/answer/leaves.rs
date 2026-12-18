@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use ::run::Engine;
 
-use crate::{Tree, check, dependents, describe, impact, init, migrate, profile, reach, why};
+use crate::{
+    Tree, check, dependents, describe, freeze, impact, init, migrate, profile, reach, why,
+};
 
 /// Returns the program's command tree, whose leaves that ask the engine ask `engine`. A leaf is added by one entry here.
 #[must_use]
@@ -19,6 +21,7 @@ pub fn tree(engine: Arc<dyn Engine>) -> Tree {
         impact::command(Arc::clone(&engine)),
         check::command(Arc::clone(&engine)),
         init::command(Arc::clone(&engine)),
-        migrate::command(engine),
+        migrate::command(Arc::clone(&engine)),
+        freeze::command(engine),
     ])
 }

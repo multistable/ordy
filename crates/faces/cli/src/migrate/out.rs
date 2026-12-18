@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The files that `rules migrate` and `init` write: the whole result where `--out` asks for it, and each file of the migration or the draft, made where nothing stands, or the configuration at the top written with what it held before what is declared; never a file over another, nor over an edit saved since the file was read, nor one left in part, and where one step fails, everything put back, or said.
+//! The files that `rules migrate`, `init` and `rules freeze` write: the whole result where `--out` asks for it, and each file of the migration, the draft or the freezing, made where nothing stands, or the configuration at the top written with what it held before what is declared; never a file over another, nor over an edit saved since the file was read, nor one left in part, and where one step fails, everything put back, or said.
 
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{Error, ErrorKind, Write as _};
