@@ -36,7 +36,7 @@ fn a_finding_of_the_declarations_or_a_refusal_on_the_migration_s_own_output_is_u
         ),
         ("refusing", folded(&kept, &refusing, &migrated())),
     ];
-    let found = "unexplained: c1 app/no-client: the records' declarations find `exception_matches_nothing` for `//app/extra`, which the migration's own output never gives.";
+    let found = "unexplained: c1 app/no-client: the records' declarations find `exception_matches_nothing` for `//app/extra`, and the comparison does not account for it.";
     let refused = "unexplained: c1: the record refuses the change, and no finding of its declarations says why.";
 
     for (member, ran) in members {
@@ -48,6 +48,53 @@ fn a_finding_of_the_declarations_or_a_refusal_on_the_migration_s_own_output_is_u
         assert_eq!(
             (ran.out.iter().any(|line| line == named), last, ran.exit),
             (true, true, 1),
+            "{member}: {ran:?}"
+        );
+    }
+}
+
+/// A child that is no layer, found of a unit that declares no contract's rule, is not accounted for by the comparison: it is unexplained as any other finding of the declarations is, its refusal excuses nothing, and the exit is `1`.
+///
+/// Scenario: the members are compat keeping `no-client` and every rule kept, the child found at line 9 of the file whose line 1 declares both rules; and compat breaking `no-client` by one pair and the record broken by that pair, so that the two sides agree, the child found in the file `ordy.toml`, which declares no rule.
+///
+/// Expected behavior:
+/// - each names, before the outcome, the commit, the unit and the finding, `not_exhaustive`;
+/// - each counts 0 rules broken by a child that is no layer, ends `unexplained`, and exits `1`.
+#[test]
+fn a_child_that_is_no_layer_of_a_unit_with_no_contract_s_rule_is_unexplained() {
+    let kept = compat(&[contract("no-client", "kept", &[])]);
+    let broken = compat(&[contract("no-client", "broken", &[["app.a", "app.client"]])]);
+    let all_kept = [("app/no-client", "kept"), ("app/no-client-of-b", "kept")];
+    let pair_broken = [("app/no-client", "broken"), ("app/no-client-of-b", "kept")];
+    let beside = record(&all_kept, &[], &[("not_exhaustive", "app/ordy.toml", 9)]);
+    let above = record(
+        &pair_broken,
+        &[BREACH],
+        &[("not_exhaustive", "ordy.toml", 1)],
+    );
+    let members = [
+        ("beside the rules", folded(&kept, &beside, &migrated())),
+        ("in another file", folded(&broken, &above, &migrated())),
+    ];
+    let found = "unexplained: c1 //app: the records' declarations find `not_exhaustive` for `//app/extra`, and no rule that its unit declares is of a contract, so the comparison does not account for it.";
+
+    for (member, ran) in members {
+        let counted = ran
+            .out
+            .first()
+            .is_some_and(|line| line.ends_with("; 0 rules broken by a child that is no layer."));
+        let last = ran
+            .out
+            .last()
+            .is_some_and(|line| line.starts_with("unexplained: 1 commits"));
+        assert_eq!(
+            (
+                ran.out.iter().any(|line| line == found),
+                counted,
+                last,
+                ran.exit
+            ),
+            (true, true, true, 1),
             "{member}: {ran:?}"
         );
     }
@@ -77,6 +124,27 @@ fn a_rule_listed_under_two_contracts_is_refused() {
         line.contains("`app/no-client`") && line.contains("`no-client`") && line.contains("`other`")
     });
     assert_eq!((ran.out.len(), named, ran.exit), (0, true, 2), "{ran:?}");
+}
+
+/// A rule that the migrations list twice under one contract is refused as that, and exits `2`.
+///
+/// Scenario: the migration lists `app/no-client` twice under `no-client`.
+///
+/// Expected behavior:
+/// - standard error says that the one contract lists the rule twice, nothing is on standard output, and the exit is `2`.
+#[test]
+fn a_rule_listed_twice_under_one_contract_is_refused_as_that() {
+    let compat = compat(&[contract("no-client", "kept", &[])]);
+    let twice = migrations(&[("no-client", Some(&["app/no-client", "app/no-client"]))]);
+
+    let ran = folded(
+        &compat,
+        &record(&[("app/no-client", "kept")], &[], &[]),
+        &twice,
+    );
+
+    let expected = vec!["error: `migrations.jsonl`, line 1: The contract `no-client` lists the rule `app/no-client` twice.".to_owned()];
+    assert_eq!((ran.out.len(), ran.err, ran.exit), (0, expected, 2));
 }
 
 /// An empty file of compat's answers is refused by its own reader, before any comparison, and exits `2`.

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The command end to end with compat's own answers for its oracle, the records folded by a migration's provenance: each outcome's exit, what the fold reads otherwise than as it stands, and each input that must not read as a pass; in `faults.rs`, what the migration's own output must never give, and the inputs that its readers refuse.
+//! The command end to end with compat's own answers for its oracle, the records folded by a migration's provenance: each outcome's exit, what the fold reads otherwise than as it stands, and each input that must not read as a pass; in `faults.rs`, what the migration's own output must never give, and the inputs that its readers refuse; and in `cycles.rs`, a contract about cycles.
 
 use super::given::ran;
 use crate::command::Ran;
 
+mod cycles;
 mod faults;
 
 /// A made-up contract of compat's answers: `no-client`, a `forbidden` contract that `verdict` judges, broken by `pairs`, each with its one direct import.

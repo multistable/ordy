@@ -13,13 +13,25 @@ use crate::{Answer, Answers, Commit, Judged, Proof, Unread, under};
 /// The version of `compatible.v0` that this reader reads, as its `format_version` says.
 const VERSION: u64 = 0;
 
-/// What compat answered: each commit's answers, and how many imports the ignored imports of each contract left out, by commit and then by contract.
+/// What compat answered: each commit's answers, how many imports the ignored imports of each contract left out, and how many pairs each contract about cycles names, by commit and then by contract.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Oracle {
     /// The answers of each commit, each contract read as a rule.
     pub answers: Answers,
     /// How many imports each contract's ignored imports left out, by commit and then by the contract's id.
     pub ignored: BTreeMap<String, BTreeMap<String, u64>>,
+    /// How many pairs of siblings each contract about cycles, as its type says, names by its nominated imports, by commit and then by the contract's id: each is compared by its verdict alone.
+    pub cycles: BTreeMap<String, BTreeMap<String, u64>>,
+}
+
+/// What one contract of a result says.
+struct Said {
+    /// Its answer.
+    answer: Answer,
+    /// How many imports its ignored imports left out.
+    ignored: u64,
+    /// How many pairs of siblings it names, where it is about cycles.
+    cycles: Option<u64>,
 }
 
 /// Returns the text at `key` of `fields`, which is never empty, or a refusal at `line`.
@@ -78,8 +90,8 @@ fn proof(chain: &Value, pair: &[String], line: usize) -> Result<Proof, Unread> {
     })
 }
 
-/// Returns the answer that `fields`, one contract of a result at `line`, gives, with how many imports its ignored imports left out.
-fn answer(fields: &Map<String, Value>, line: usize) -> Result<(Answer, u64), Unread> {
+/// Returns what `fields`, one contract of a result at `line`, says.
+fn said(fields: &Map<String, Value>, line: usize) -> Result<Said, Unread> {
     let verdict = match text(fields, "verdict", line)? {
         "kept" => Verdict::Kept,
         "broken" => Verdict::Broken,
@@ -95,24 +107,26 @@ fn answer(fields: &Map<String, Value>, line: usize) -> Result<(Answer, u64), Unr
         return Err(Unread::at(line, "`ignored` is not a whole number."));
     };
     let acyclic = text(fields, "type", line)? == ACYCLIC;
+    let (pairs, cycles) = if acyclic {
+        let named = list(fields, "cycles", line)?.len();
+        (&[][..], Some(u64::try_from(named).unwrap_or(u64::MAX)))
+    } else {
+        (list(fields, "pairs", line)?, None)
+    };
     let (mut breaches, mut proofs) = (BTreeSet::new(), BTreeMap::new());
-    for item in list(fields, "pairs", line)? {
+    for item in pairs {
         let pair = item
             .as_object()
             .ok_or(Unread::at(line, "A pair is not an object."))?;
-        let mut names = vec![
+        let names = vec![
             text(pair, "importer", line)?.to_owned(),
             text(pair, "imported", line)?.to_owned(),
         ];
-        if acyclic {
-            names.sort();
-        } else {
-            let listed = list(pair, "chains", line)?.iter();
-            let listed = listed.map(|chain| proof(chain, &names, line));
-            let listed = listed.collect::<Result<BTreeSet<Proof>, Unread>>()?;
-            if !listed.is_empty() {
-                proofs.insert(names.clone(), listed);
-            }
+        let listed = list(pair, "chains", line)?.iter();
+        let listed = listed.map(|chain| proof(chain, &names, line));
+        let listed = listed.collect::<Result<BTreeSet<Proof>, Unread>>()?;
+        if !listed.is_empty() {
+            proofs.insert(names.clone(), listed);
         }
         breaches.insert(names);
     }
@@ -122,6 +136,12 @@ fn answer(fields: &Map<String, Value>, line: usize) -> Result<(Answer, u64), Unr
             "A contract is kept, and its result lists a pair.",
         ));
     }
+    if verdict == Verdict::Kept && cycles.is_some_and(|named| named > 0) {
+        return Err(Unread::at(
+            line,
+            "A contract is kept, and its result names a cycle.",
+        ));
+    }
     let judged = Judged {
         verdict,
         breaches,
@@ -129,36 +149,38 @@ fn answer(fields: &Map<String, Value>, line: usize) -> Result<(Answer, u64), Unr
         units: BTreeSet::new(),
         acyclic,
     };
-    Ok((Answer::Judged(judged), ignored))
+    Ok(Said {
+        answer: Answer::Judged(judged),
+        ignored,
+        cycles,
+    })
 }
 
-/// Each contract's answer by its id, and how many imports its ignored imports left out by its id.
-type Answered = (BTreeMap<String, Answer>, BTreeMap<String, u64>);
-
-/// Returns what `result`, the `compatible.v0` result at `line`, answers: each contract's answer by its id, and how many imports its ignored imports left out.
-fn answered(result: &Map<String, Value>, line: usize) -> Result<Answered, Unread> {
+/// Returns what each contract of `result`, the `compatible.v0` result at `line`, says, by its id.
+fn contracts(result: &Map<String, Value>, line: usize) -> Result<BTreeMap<String, Said>, Unread> {
     if result.get("format_version").and_then(Value::as_u64) != Some(VERSION) {
         return Err(Unread::at(
             line,
             format!("The result is not `compatible.v{VERSION}`, which this reader reads."),
         ));
     }
-    let (mut rules, mut ignored) = (BTreeMap::new(), BTreeMap::new());
+    let mut contracts = BTreeMap::new();
     for item in list(result, "contracts", line)? {
         let contract = item
             .as_object()
             .ok_or(Unread::at(line, "A contract is not an object."))?;
         let id = text(contract, "id", line)?.to_owned();
-        let (said, left_out) = answer(contract, line)?;
-        if rules.insert(id.clone(), said).is_some() {
+        if contracts
+            .insert(id.clone(), said(contract, line)?)
+            .is_some()
+        {
             return Err(Unread::at(
                 line,
                 format!("The contract `{id}` is given twice."),
             ));
         }
-        ignored.insert(id, left_out);
     }
-    Ok((rules, ignored))
+    Ok(contracts)
 }
 
 /// Reads `text`, compat's answers, into the answers of each commit, each contract read as a rule.
@@ -170,11 +192,13 @@ fn answered(result: &Map<String, Value>, line: usize) -> Result<Answered, Unread
 /// `refused`, the reason why the check was refused there, which is read as
 /// the oracle failing at the commit. A contract's verdict is read as the
 /// record's, and each pair as a breach's fingerprint, the importer and then
-/// the imported, for every type but [`ACYCLIC`], whose two members are in
-/// the order of their names. Each chain of a pair is read as 8.13 to 8.17
+/// the imported. Each chain of a pair is read as 8.13 to 8.17
 /// of the page compare it: a chain of two modules as the direct import that
-/// it is, and a longer one by how many imports it holds; none is read of an
-/// acyclic pair. A field that the reader does not use is ignored.
+/// it is, and a longer one by how many imports it holds. A contract of the
+/// type [`ACYCLIC`] is about cycles: the pairs of siblings that its
+/// `cycles` name are counted, and none is read as a breach, since the
+/// contract is compared by its verdict alone ([`super::fold`]). A field
+/// that the reader does not use is ignored.
 ///
 /// # Errors
 ///
@@ -182,7 +206,7 @@ fn answered(result: &Map<String, Value>, line: usize) -> Result<Answered, Unread
 /// header that does not count the commits, a line that is not a JSON
 /// object, a commit given twice, a line that holds neither a result nor a
 /// reason, a result of another version, a contract given twice or with a
-/// field missing, a kept contract with a pair, a chain that is not two
+/// field missing, a kept contract with a pair or a cycle, a chain that is not two
 /// modules or more or that does not stand under its pair; then at the
 /// header, for a file that does not hold the commits that it counts.
 pub fn read(text: &str) -> Result<Oracle, Unread> {
@@ -202,8 +226,15 @@ pub fn read(text: &str) -> Result<Oracle, Unread> {
         let name = self::text(&fields, "commit", number)?.to_owned();
         let commit = match (fields.get("compatible"), fields.get("refused")) {
             (Some(Value::Object(result)), None) => {
-                let (rules, ignored) = answered(result, number)?;
+                let (mut rules, mut ignored) = (BTreeMap::new(), BTreeMap::new());
+                let mut cycles = BTreeMap::new();
+                for (id, said) in contracts(result, number)? {
+                    ignored.insert(id.clone(), said.ignored);
+                    cycles.extend(said.cycles.map(|named| (id.clone(), named)));
+                    rules.insert(id, said.answer);
+                }
                 oracle.ignored.insert(name.clone(), ignored);
+                oracle.cycles.insert(name.clone(), cycles);
                 Commit::Answered(rules)
             }
             (None, Some(Value::String(reason))) => {

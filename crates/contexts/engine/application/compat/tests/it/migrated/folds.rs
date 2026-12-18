@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A contract's native verdict breaks where what it was migrated to would refuse the check: an accept that takes on no breach, an exception that masks nothing, and a rule that matches nothing.
+//! A contract's native verdict breaks where what it was migrated to would refuse the check: an accept that takes on no breach, an exception that masks nothing, a rule that matches nothing, and a rule of a local file with no end in its unit.
 
 use declarations::{Entry, Table, Value};
 use graph::{Graph, Head, Loads, Snapshot};
 use ordy_compat::{Migration, folded};
 
-use super::{File, Import, judged, tree};
+use super::{File, Import, judged, tree, written};
 
 /// The application and a library that it does not reach.
 const APART: [File; 5] = [
@@ -71,6 +71,30 @@ fn pushed(migration: &mut Migration, key: &str, table: Table) {
                 line: 900,
                 value: Value::List(vec![(900, Value::Table(table))]),
             }),
+        }
+    }
+}
+
+/// Writes `text` as the value of the key `key` of each forbid of
+/// `migration`.
+fn set(migration: &mut Migration, key: &str, text: &str) {
+    let forbids = migration.files.iter_mut().flat_map(|written| {
+        written
+            .document
+            .entries
+            .iter_mut()
+            .filter(|entry| entry.key == "forbid")
+    });
+    for entry in forbids {
+        if let Value::List(tables) = &mut entry.value {
+            for (_, table) in tables {
+                if let Value::Table(table) = table {
+                    let held = table.entries.iter_mut().find(|entry| entry.key == key);
+                    if let Some(held) = held {
+                        held.value = Value::Text(text.to_owned());
+                    }
+                }
+            }
         }
     }
 }
@@ -145,28 +169,30 @@ fn an_exception_that_masks_nothing_breaks_the_fold() {
 fn a_rule_that_matches_nothing_breaks_the_fold() {
     let snapshot = tree(&APART, &INSIDE);
     let (compat, native, mut migration) = judged(&snapshot, &["."], NEVER);
-    let forbids = migration.files.iter_mut().flat_map(|written| {
-        written
-            .document
-            .entries
-            .iter_mut()
-            .filter(|entry| entry.key == "forbid")
-    });
-    for entry in forbids {
-        if let Value::List(tables) = &mut entry.value {
-            for (_, table) in tables {
-                if let Value::Table(table) = table {
-                    let from = table.entries.iter_mut().find(|entry| entry.key == "from");
-                    if let Some(from) = from {
-                        from.value = Value::Text("//app/gone.py".to_owned());
-                    }
-                }
-            }
-        }
-    }
+    set(&mut migration, "from", "//app/gone.py");
 
     let broken = refolded(&snapshot, &migration);
 
     assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
     assert_eq!(broken, Some(true));
+}
+
+/// A rule of a local file with no end in its unit breaks the fold, as the check finds it `outside`, judges it on no graph and refuses.
+///
+/// Scenario: the migration of a contract kept, whose rule `app/ordy.toml` declares; both ends of the rule then set to files of the library, the one reaching nothing.
+///
+/// Expected behavior:
+/// - the contract, kept before, is folded broken.
+#[test]
+fn a_rule_with_no_end_in_its_unit_breaks_the_fold() {
+    let snapshot = tree(&APART, &INSIDE);
+    let (compat, native, mut migration) = judged(&snapshot, &["."], NEVER);
+    let local = written(&migration, "app/ordy.toml").contains("forbid");
+    set(&mut migration, "from", "//lib/x.py");
+    set(&mut migration, "to", "//lib/__init__.py");
+
+    let broken = refolded(&snapshot, &migration);
+
+    assert_eq!((compat.clone(), native), (vec![Some(false)], compat));
+    assert_eq!((local, broken), (true, Some(true)));
 }

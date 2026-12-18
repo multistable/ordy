@@ -28,9 +28,10 @@ pub(super) struct Rule {
     pub(super) id: String,
     /// What it says.
     pub(super) form: Form,
-    /// The paths that its subject can name, from the top, which place it.
+    /// The paths that its subject can name, from the top, which place it;
+    /// none where an external package is in it, which no folder holds.
     pub(super) subject: Vec<String>,
-    /// The paths that its second set can name.
+    /// The paths that its second set can name, as `subject` gives its own.
     pub(super) second: Vec<String>,
     /// The folder of the local file that declares it, none at the top.
     pub(super) home: Option<String>,

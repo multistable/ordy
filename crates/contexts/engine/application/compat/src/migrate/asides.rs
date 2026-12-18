@@ -10,17 +10,7 @@ use crate::modules::Scope;
 use super::Cause;
 use super::drafts::{Aside, Drafted, Drafting, Target};
 use super::read::{Aside as Kind, Notes};
-use super::sets::{Written, globbed, written};
-
-/// Which ends an ignored import's side may name.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Side {
-    /// The codebase's modules alone: the importing side.
-    Importing,
-    /// Its modules, and the external packages where the session reads
-    /// them: the imported side.
-    Imported,
-}
+use super::sets::{Side, Written, globbed, written};
 
 /// Returns the ends that `expression` names on `side`, as compat matches
 /// an ignored import's end: the own file of each module that it names,
@@ -45,6 +35,7 @@ fn ends<R: Role>(
             }
         } else if outside && drafting.modules.external(&name).is_some() {
             ends.texts.push(format!("ext:{name}"));
+            ends.external = true;
         }
     }
     (ends, expression.is_wild().then_some(Cause::Expanded))
@@ -112,7 +103,7 @@ pub(super) fn drafted<R: Role>(
                 kind: labelled.aside(),
                 from: from.texts.clone(),
                 to: to.texts.clone(),
-                paths: (from.paths.clone(), to.paths.clone()),
+                paths: (from.paths.clone(), to.placing()),
                 why: why.clone(),
                 owner: labelled.owner(),
                 ignore: at,
