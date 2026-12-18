@@ -2,7 +2,7 @@
 [package]
 name = "ordy-spelling"
 description = "How far one text is spelled from another."
-version = "0.0.6"
+version = "0.0.7"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

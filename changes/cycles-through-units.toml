@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy check", "ordy rules migrate"]
-text = "An acyclic rule of units takes each unit whole: a route that comes to a file of a unit may go on from any of its files, so a cycle through three units or more is now a breach of each two of them, though no one file closes it. Such a cycle that the base already holds is owed and turns no check red; one that a change closes is new, and the check names the two units that the change's import joins. Every breach found before keeps its proof, and the line of a cycle that passes units names them, as `a and c now load each other at import, through b.`. Where such a rule holds, a file of one of its members that the change touches and the head does not read whole now refuses the check with `unread_change`, since a route may go on from it. The rules that `ordy rules migrate` writes for an `acyclic_siblings` contract broken by such a cycle are now broken as the contract is, where before they were kept."
