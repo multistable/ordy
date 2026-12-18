@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The head's imports as import-linter's graph holds them, module to module: each import statement from a file to a file, by their modules, and each into an external package, by its name; those that load for types alone left out where the file follows the imports up to `loaded`. An ignored import is written only where it matches one of them, since import-linter refuses the whole file for one that matches none.
+//! The head's imports as import-linter's graph holds them, module to module: each import statement from a file to a file, by their modules, and each into an external package, by its name; those that load for types alone left out where the file follows the imports up to `loaded`. An ignored import is written only where it matches one of them that the file's root packages hold, since import-linter refuses the whole file for one that matches none.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Graph, IMPORT_STATEMENT, Point, Role};
 
-use super::names::{Names, covers, names_alone};
+use super::names::{Names, names_alone};
 use super::sets::Modules;
 
 /// The head's imports, module to module.
@@ -19,12 +19,20 @@ pub(super) struct Imports {
 
 impl Imports {
     /// Returns the imports of `graph`, the head's, whose modules are those
-    /// of `names`, that import-linter follows where the file follows them
-    /// up to `point`.
-    pub(super) fn of<R: Role>((graph, names): (&Graph<'_, R>, &Names), point: Point) -> Self {
+    /// of `names` that `read` takes, that import-linter follows where the
+    /// file follows them up to `point`.
+    pub(super) fn of<R: Role>(
+        (graph, names): (&Graph<'_, R>, &Names),
+        point: Point,
+        read: impl Fn(&str) -> bool,
+    ) -> Self {
         let statement = graph.mechanism(IMPORT_STATEMENT);
         let mut imports = Self::default();
-        let module = |file| names.module(graph.path(file)?);
+        let module = |file| {
+            names
+                .module(graph.path(file)?)
+                .filter(|module| read(module))
+        };
         for file in graph.files() {
             let Some(from) = module(file) else {
                 continue;
@@ -99,19 +107,10 @@ impl Imports {
     /// import out of a module of `from` into one that is of `to`, or that
     /// reaches one, by its importer and its imported.
     pub(super) fn cut(&self, from: &Modules, to: &Modules) -> BTreeSet<(String, String)> {
-        let named = |modules: &Modules, module: &str| {
-            modules.names.iter().any(|name| {
-                if modules.own {
-                    names_alone(name, module)
-                } else {
-                    covers(name, module)
-                }
-            })
-        };
         let mut reaching: BTreeSet<&str> = self
             .by
             .keys()
-            .filter(|module| named(to, module) || to.external.contains(*module))
+            .filter(|module| to.holds(module) || to.external.contains(*module))
             .map(String::as_str)
             .collect();
         let mut next: Vec<&str> = reaching.iter().copied().collect();
@@ -124,7 +123,7 @@ impl Imports {
         }
         self.of
             .iter()
-            .filter(|(importer, _)| named(from, importer))
+            .filter(|(importer, _)| from.holds(importer))
             .flat_map(|(importer, imported)| {
                 imported
                     .iter()

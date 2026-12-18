@@ -88,7 +88,8 @@ fn mechanised<'l>(
 }
 
 /// Returns the root packages that the universe `universe` names, with what
-/// it writes otherwise than it says.
+/// it writes otherwise than it says: each module that it leaves out and
+/// that import-linter reads.
 fn universal(
     names: &Names,
     universe: &Universe,

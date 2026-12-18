@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each contract file of import-linter's own tests and of four projects, migrated to native declarations and frozen back to a flat file, reads in its normal form as it did, but for what the migration lists and the five differences of 8.2 of `docs/spec/migrate.md`; declarations written by hand, frozen (`declared.rs`); the smallest inputs of each shape, each frozen file judged as its rules are (`judged.rs`); its root packages (`rooted.rs`); contracts of levels that name external packages (`outside.rs`); what import-linter skips of a forbid's pairs, or reads beyond a unit's files (`overlapping.rs`); and the files that it reads and no import statement names (`unnamed.rs`).
+//! Each contract file of import-linter's own tests and of four projects, migrated to native declarations and frozen back to a flat file, reads in its normal form as it did, but for what the migration lists and the nine differences of 8.2 of `docs/spec/migrate.md`; declarations written by hand, frozen (`declared.rs`); the smallest inputs of each shape, each frozen file judged as its rules are (`judged.rs`); its root packages (`rooted.rs`); what a set or a universe leaves out (`less.rs`); contracts of levels that name external packages (`outside.rs`); what import-linter skips of a forbid's pairs, or reads beyond a unit's files (`overlapping.rs`); the files that it reads and no import statement names (`unnamed.rs`); what a file may name so that it is read whole (`whole.rs`); and the accepts of a contract that keeps siblings acyclic (`cycles.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,12 +11,15 @@ use ordy_compat::{
 
 use super::cases::{built, ini, read};
 
+mod cycles;
 mod declared;
 mod judged;
+mod less;
 mod outside;
 mod overlapping;
 mod rooted;
 mod unnamed;
+mod whole;
 
 /// The top's configuration, as a migration writes it.
 const ROOT: &str = "ordy.toml";
