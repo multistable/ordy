@@ -20,6 +20,8 @@ pub(super) struct Written {
     pub(super) texts: Vec<String>,
     /// The paths from the top that they name, none of an external package.
     pub(super) paths: Vec<String>,
+    /// Whether they name an external package.
+    pub(super) external: bool,
 }
 
 impl Written {
@@ -27,6 +29,17 @@ impl Written {
     pub(super) fn extend(&mut self, other: &Self) {
         self.texts.extend(other.texts.iter().cloned());
         self.paths.extend(other.paths.iter().cloned());
+        self.external |= other.external;
+    }
+
+    /// Returns the paths that tell which folder holds the whole of it: none
+    /// where it names an external package too, which no folder holds.
+    pub(super) fn placing(&self) -> Vec<String> {
+        if self.external {
+            Vec::new()
+        } else {
+            self.paths.clone()
+        }
     }
 
     /// Returns whether it writes nothing.
@@ -77,11 +90,13 @@ pub(super) fn written<R: Role>(
                 .map(|path| Selector::written_path(path))
                 .collect(),
             paths,
+            external: false,
         });
     }
     outside(drafting, name).then(|| Written {
         texts: vec![format!("ext:{name}")],
         paths: Vec::new(),
+        external: true,
     })
 }
 
@@ -275,7 +290,12 @@ pub(super) fn globbed<R: Role>(
     if !extra.is_empty() {
         texts = vec![format!("({} except {})", union(&texts), union(&extra))];
     }
-    Some((Written { texts, paths }, cause))
+    let written = Written {
+        texts,
+        paths,
+        external: false,
+    };
+    Some((written, cause))
 }
 
 /// Returns `expressions` written in `scope`, each wild one as its glob

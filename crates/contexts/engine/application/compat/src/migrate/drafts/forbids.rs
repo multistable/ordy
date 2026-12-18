@@ -211,13 +211,13 @@ pub(super) fn forbidden<R: Role>(
         } else {
             drafted.id.clone()
         };
+        let paths = (from.placing(), to.placing());
         let form = Form::Forbid {
             from: from.texts,
             to: to.texts,
             avoiding: None,
             direct: form.indirect,
         };
-        let paths = (from.paths, to.paths);
         drafted.rules.push(Rule::of(id, form, paths));
     }
 }
@@ -257,13 +257,14 @@ pub(super) fn protected<R: Role>(
         let inside = to.texts.iter().filter(|text| !text.starts_with("ext:"));
         let others = allowed.texts.iter().filter(|text| !to.texts.contains(text));
         let out: Vec<String> = inside.chain(others).cloned().collect();
+        let placing = to.placing();
         let form = Form::Forbid {
             from: vec![except(&tops, &out)],
             to: to.texts,
             avoiding: None,
             direct: true,
         };
-        Rule::of(id, form, (roots.clone(), to.paths))
+        Rule::of(id, form, (roots.clone(), placing))
     };
     let covers = |module: &&Expression| covered(&form.allowed, module, scope);
     if !modules.is_empty() && modules.iter().all(covers) {
