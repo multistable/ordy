@@ -261,7 +261,7 @@ fn reached<R: Role>(
                 ));
         return member && reaches(set);
     }
-    let members = walks.members(from, Way::Back);
+    let members = walks.members(from, Way::Back, &BTreeSet::new());
     members
         .iter()
         .filter_map(|member| second(asked, ask, *member))

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The walks that tell whether an import is a step of a breach: from a file along the edges, or back along them, by routes that take no step in the rule's set to avoid, and, of an acyclic rule, that go on from any file of a member that they come to (1.6 and 1.32 of `docs/spec/rules.md`).
+//! The walks that tell whether an import is a step of a breach: from a file along the edges, or back along them, by routes that take no step in the rule's set to avoid, and, of an acyclic rule, that go on from any file of a member that they come to, but of the members that the caller bars (1.6 and 1.32 of `docs/spec/rules.md`).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -92,6 +92,18 @@ impl<'v, 'bytes, R: Role> Walks<'v, 'bytes, R> {
         &self,
         start: FileId<R>,
         way: Way,
+        found: impl FnMut(Node<R>) -> bool,
+    ) -> bool {
+        self.finds_barring(start, way, &BTreeSet::new(), found)
+    }
+
+    /// Returns what [`Walks::finds`] returns, the routes going on from the
+    /// files of no member whose place `barred` holds.
+    fn finds_barring(
+        &self,
+        start: FileId<R>,
+        way: Way,
+        barred: &BTreeSet<usize>,
         mut found: impl FnMut(Node<R>) -> bool,
     ) -> bool {
         let mut seen = vec![false; self.files];
@@ -135,7 +147,7 @@ impl<'v, 'bytes, R: Role> Walks<'v, 'bytes, R> {
             } else {
                 &[]
             };
-            for member in members {
+            for member in members.iter().filter(|member| !barred.contains(*member)) {
                 let fresh = entered
                     .get_mut(*member)
                     .is_some_and(|entered| !std::mem::replace(entered, true));
@@ -149,12 +161,18 @@ impl<'v, 'bytes, R: Role> Walks<'v, 'bytes, R> {
 
     /// Returns the places of the members that `file` reaches, or that reach
     /// it, the way `way` says, by routes that take no step
-    /// in the set to avoid: of a file that a route may take no step
+    /// in the set to avoid and go on from the files of no member whose place
+    /// `barred` holds: of a file that a route may take no step
     /// through, those that hold it alone.
-    pub(super) fn members(&self, file: FileId<R>, way: Way) -> BTreeSet<usize> {
+    pub(super) fn members(
+        &self,
+        file: FileId<R>,
+        way: Way,
+        barred: &BTreeSet<usize>,
+    ) -> BTreeSet<usize> {
         let mut members: BTreeSet<usize> = self.owners(file).iter().copied().collect();
         if self.passes(file) {
-            self.finds(file, way, |node| {
+            self.finds_barring(file, way, barred, |node| {
                 if let Node::File(file) = node {
                     members.extend(self.owners(file));
                 }

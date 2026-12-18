@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! An acyclic rule of units judged by a check: a cycle that passes a unit, owed where the base holds it and new where the change closes it, its line naming the unit passed; and an exception of a rule that avoids a set, which stays set aside where the check splits the rule's view at the set (1.6, 1.32 and 16.4 of `docs/spec/rules.md`).
+//! An acyclic rule of units judged by a check: a cycle that passes a unit, owed where the base holds it and new where the change closes it, its line naming the unit passed; an exception of a rule that avoids a set, which stays set aside where the check splits the rule's view at the set; and an exception of an import that only a route back into one of its pair's own units takes, which matches nothing (1.6, 1.32, 16.4 and 16.7 of `docs/spec/rules.md`).
 
 use declarations::{Entry, Table, Value};
 use rules::Split;
 
 use super::super::declared::{declaring, rule, text};
 use super::asides::{checked, exception, tables};
-use crate::check::{Judged, Verdict};
+use super::local::told;
+use crate::check::{Judged, Unset, Verdict, Wrong};
 
 /// Returns the root that declares the open units of `shop/*` and the
 /// acyclic rule `apart` of `members`, avoiding `avoiding` where it gives a
@@ -140,4 +141,103 @@ fn an_exception_of_a_rule_that_avoids_a_set_stays_set_aside_where_the_view_is_sp
     assert_eq!(rule.masked, Some(2));
     assert_eq!(judged.declarations, []);
     assert!(!judged.refuses);
+}
+
+/// What a check makes of an exception: the owed breaches of its rule, the
+/// imports that it masks, and the findings of the declarations.
+type Excepted = (
+    Split,
+    Option<usize>,
+    Vec<(String, String, u32, Wrong, bool)>,
+);
+
+/// Returns what `apart`, an acyclic rule of the units `a` and `b` up to
+/// `at-import`, with no set to avoid and then avoiding `shop/__init__.py`,
+/// and with its exception at line 11 from `from` to `to`, makes of
+/// `files`: for each, its owed breaches, the imports that the exception
+/// masks, and the findings of the declarations.
+fn excepted(files: &[(&'static str, &'static str)], (from, to): (&str, &str)) -> Vec<Excepted> {
+    [None, Some("//shop/__init__.py")]
+        .into_iter()
+        .map(|avoiding| {
+            let masked = exception(11, "apart", (from, to));
+            let root = apart("unit:a union unit:b", (avoiding, "at-import"), vec![masked]);
+            let judged = checked((files, files), root, &[]);
+            let rule = judged.rules.iter().find(|rule| rule.id == "apart");
+            let (owed, masked) =
+                rule.map_or_else(Default::default, |rule| (rule.owed, rule.masked));
+            (owed, masked, told(&judged))
+        })
+        .collect()
+}
+
+/// What [`excepted`] gives where the exception matches nothing: one owed
+/// breach, no import masked, and the finding at line 11, which refuses;
+/// with no set to avoid and with one.
+fn matches_nothing() -> Vec<Excepted> {
+    let one = Split {
+        certain: 1,
+        possible: 0,
+    };
+    let told = (
+        "apart".to_owned(),
+        "ordy.toml".to_owned(),
+        11,
+        Wrong::ExceptionMatchesNothing(Unset::MasksNothing),
+        true,
+    );
+    vec![
+        (one, Some(0), vec![told.clone()]),
+        (one, Some(0), vec![told]),
+    ]
+}
+
+/// An exception of an import between two files of one unit of a pair matches nothing where only a route that comes back into that unit, and goes on from another of its files, takes it: a route of the pair passes only other units (3.1).
+///
+/// Scenario: the open units `a` and `b` of `shop/*`; `a/leave.py` imports `shop.b.enter`, `b/leave.py` imports `shop.a.enter`, and `a/side.py` imports `shop.a.end`, which imports nothing; an acyclic rule `apart` of the two units, with no set to avoid and then avoiding `shop/__init__.py`, and an exception of it from `a/side.py` to `a/end.py`; on the base and the head.
+///
+/// Expected behavior:
+/// - with no set to avoid and with one, `a` and `b` owe one breach, the exception masks no import, and it is told at its line as matching nothing.
+#[test]
+fn an_exception_inside_a_unit_of_the_pair_that_no_route_of_the_pair_takes_matches_nothing() {
+    let files = [
+        ("shop/__init__.py", ""),
+        ("shop/a/__init__.py", ""),
+        ("shop/a/enter.py", "x = 1\n"),
+        ("shop/a/end.py", "x = 1\n"),
+        ("shop/a/leave.py", "import shop.b.enter\n"),
+        ("shop/a/side.py", "import shop.a.end\n"),
+        ("shop/b/__init__.py", ""),
+        ("shop/b/enter.py", "x = 1\n"),
+        ("shop/b/leave.py", "import shop.a.enter\n"),
+    ];
+
+    let found = excepted(&files, ("//shop/a/side.py", "//shop/a/end.py"));
+
+    assert_eq!(found, matches_nothing());
+}
+
+/// An exception of an import into a unit of the pair, from a file of no unit that only that unit reaches, matches nothing: the route that takes it comes back into the unit that it left.
+///
+/// Scenario: the open units `a` and `b` of `shop/*`; `a/leave.py` imports `shop.b.enter`, `b/leave.py` imports `shop.a.enter`, `b/other.py` imports `shop.x`, and `shop/x.py`, of no unit, imports `shop.b.enter`; the rule `apart` of the two units, with no set to avoid and then avoiding `shop/__init__.py`, and an exception of it from `shop/x.py` to `b/enter.py`; on the base and the head.
+///
+/// Expected behavior:
+/// - with no set to avoid and with one, `a` and `b` owe one breach, the exception masks no import, and it is told at its line as matching nothing.
+#[test]
+fn an_exception_of_a_route_from_a_unit_of_the_pair_back_into_it_matches_nothing() {
+    let files = [
+        ("shop/__init__.py", ""),
+        ("shop/x.py", "import shop.b.enter\n"),
+        ("shop/a/__init__.py", ""),
+        ("shop/a/enter.py", "x = 1\n"),
+        ("shop/a/leave.py", "import shop.b.enter\n"),
+        ("shop/b/__init__.py", ""),
+        ("shop/b/enter.py", "x = 1\n"),
+        ("shop/b/leave.py", "import shop.a.enter\n"),
+        ("shop/b/other.py", "import shop.x\n"),
+    ];
+
+    let found = excepted(&files, ("//shop/x.py", "//shop/b/enter.py"));
+
+    assert_eq!(found, matches_nothing());
 }
