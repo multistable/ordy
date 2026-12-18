@@ -169,7 +169,7 @@ fn a_leaf_whose_example_is_not_answered_as_it_declares_is_found() {
 
 /// A leaf whose stated line is not refused as it states is found by the check of refusals.
 ///
-/// Scenario: `sample` is planted with one fault at a time: it lists a reason and states no line for it; it lists a reason twice; the current folder alone meets a reason that it does not list; its stated line is answered with a result; its stated line is refused for another reason, with that reason's own code and keys; its stated line is no line of the program; its stated line calls `describe`; its refusal carries another reason's name, under the stated reason's code and key; its refusal carries another code; its refusal carries other keys; its refusal carries an argument that it does not declare; its refusal's line fails the schema of an output.
+/// Scenario: `sample` is planted with one fault at a time, each in a tree of its own on a thread of its own: it lists a reason and states no line for it; it lists a reason twice; the current folder alone meets a reason that it does not list; its stated line is answered with a result; its stated line is refused for another reason, with that reason's own code and keys; its stated line is no line of the program; its stated line calls `describe`; its refusal carries another reason's name, under the stated reason's code and key; its refusal carries another code; its refusal carries other keys; its refusal carries an argument that it does not declare; its refusal's line fails the schema of an output.
 ///
 /// Expected behavior:
 /// - each of the twelve is found once, for exactly its fault;
@@ -226,9 +226,11 @@ fn a_leaf_whose_stated_line_is_not_refused_as_it_states_is_found() {
         ),
     ];
 
-    for (planted, finding) in cases {
-        assert_eq!(refusals(&with(planted)), [finding]);
-    }
+    std::thread::scope(|scope| {
+        for (planted, finding) in cases {
+            scope.spawn(move || assert_eq!(refusals(&with(planted)), [finding]));
+        }
+    });
 }
 
 /// A leaf that does not list a reason which a line to it meets is found.
