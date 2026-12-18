@@ -108,7 +108,7 @@ fn a_glob_of_any_depth_names_the_module_with_no_folder_between_where_the_head_ho
 }
 
 /// Returns the settings of [`held`] with the universe `universe`.
-fn held_in(universe: &str) -> Vec<(&'static str, Value)> {
+pub(super) fn held_in(universe: &str) -> Vec<(&'static str, Value)> {
     let mut settings = held();
     settings.retain(|(key, _)| *key != "universe");
     settings.push(("universe", text(universe)));
@@ -233,6 +233,57 @@ fn a_module_whose_name_holds_a_hyphen_is_written_by_its_name_and_not_in_an_ignor
     let sets = ("//app/*/go-on.py", "//app/x.py");
     let nothing = forbid_of("it", 1, sets, &held_in("//app"));
     assert_eq!(listed(&frozen(&graph, &document(&[nothing], &[]))), out);
+}
+
+/// The first import of a route of an accept, out of a module whose name import-linter takes in no ignored import, is listed left out, though the accept writes another.
+///
+/// Scenario: on `app`, whose `a/k` and `a/run-it` each import `m`, which imports `x`: the forbid from `//app/a` to `//app/x.py`, with an accept between the two.
+///
+/// Expected behavior:
+/// - the file ignores `app.a.k -> app.m` alone, and its contract is broken;
+/// - the accept is listed widened, and left out for `app.a.run-it -> app.m`.
+#[test]
+fn a_first_import_out_of_a_module_whose_name_holds_a_hyphen_is_listed() {
+    let files = [
+        ("app/__init__.py", "app"),
+        ("app/a/__init__.py", "app.a"),
+        ("app/a/k.py", "app.a.k"),
+        ("app/a/run-it.py", ""),
+        ("app/m.py", "app.m"),
+        ("app/x.py", "app.x"),
+    ];
+    let imports = [
+        ("app/a/k.py", "app/m.py"),
+        ("app/a/run-it.py", "app/m.py"),
+        ("app/m.py", "app/x.py"),
+    ];
+    let snapshot = tree(&files, &imports);
+    let graph = Graph::<Head>::of(&snapshot);
+    let ends = ("//app/a", "//app/x.py");
+    let owed = [("why", text("It waits.")), ("owner", text("us"))];
+    let tables = [
+        forbid_of("it", 1, ends, &held_in("//app")),
+        aside(("accept", 2), "it", ends, &owed),
+    ];
+
+    let frozen = frozen(&graph, &document(&tables, &[]));
+
+    assert_eq!(frozen.text.matches(" -> ").count(), 1, "{}", frozen.text);
+    assert!(
+        frozen.text.contains("    app.a.k -> app.m\n"),
+        "{}",
+        frozen.text
+    );
+    let judged = read_from_the_top(&graph, &frozen.text);
+    assert_eq!(alone(&judged), ["broken"], "{}", frozen.text);
+    let at = |how| ("it".to_owned(), how);
+    assert_eq!(listed(&frozen), [at("left_out"), at("widened")]);
+    let masks = |why: &str| why.contains("`app.a.run-it -> app.m`");
+    assert!(
+        frozen.listed.iter().any(|one| masks(&one.why)),
+        "{:?}",
+        frozen.listed
+    );
 }
 
 /// The folders that a drawn tree's files stand in, each but `app/old` with an `__init__.py`.

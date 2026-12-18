@@ -20,7 +20,8 @@ pub(super) struct Modules {
     /// contract writes as the module without its descendants.
     pub(super) own: bool,
     /// The modules that an `except` takes out of what the rest names, which
-    /// a contract's module expressions cannot take out.
+    /// a contract's module expressions cannot take out, each one that
+    /// import-linter reads.
     pub(super) taken: BTreeSet<String>,
 }
 
@@ -44,7 +45,7 @@ impl Modules {
     }
 
     /// Adds what `other` names.
-    fn extend(&mut self, other: Self) {
+    pub(super) fn extend(&mut self, other: Self) {
         self.names.extend(other.names);
         self.external.extend(other.external);
         self.own |= other.own;
@@ -65,11 +66,21 @@ enum Globs {
 ///
 /// # Errors
 ///
-/// Why it has no flat form: a path that names no module, a glob that no
-/// module expression writes, or a part that is no path, glob, external
-/// package, union or `except`, by its text.
+/// Why it has no flat form: a path that names no module, or a part that is
+/// no path, glob, external package, union or `except`, by its text; or a set
+/// that names nothing that a contract can write.
 pub(super) fn read(names: &Names, selector: &Selector) -> Result<Modules, String> {
-    reading(names, selector, Globs::AtHead)
+    let modules = reading(names, selector, Globs::AtHead)?;
+    if modules.names.is_empty() && modules.external.is_empty() {
+        return Err(unnamed(&selector.to_string()));
+    }
+    Ok(modules)
+}
+
+/// Returns why `set`, as it is written, has no flat form where it names
+/// nothing that a contract can write.
+fn unnamed(set: &str) -> String {
+    format!("`{set}` names no module that a contract can write")
 }
 
 /// Returns `selector` read on `names` as a contract writes it: where
@@ -123,11 +134,11 @@ fn reading(names: &Names, selector: &Selector, globs: Globs) -> Result<Modules, 
                             .under(&[])
                             .any(|(_, one)| covers(name, one) && takes_out(one))
                 };
+                let mut kept = held.names.iter();
                 held.external.contains(module)
-                    || held
-                        .names
-                        .iter()
-                        .any(|name| covers(name, module) || takes_out(name) || at_head(name))
+                    || (names.matches(module)
+                        && kept
+                            .any(|name| covers(name, module) || takes_out(name) || at_head(name)))
             };
             let taken: BTreeSet<(String, Scope)> = out.into_iter().filter(meets).collect();
             held.taken
@@ -135,7 +146,7 @@ fn reading(names: &Names, selector: &Selector, globs: Globs) -> Result<Modules, 
             Ok(held)
         }
         Outline::Unit(_) | Outline::Member | Outline::Siblings | Outline::Other => Err(format!(
-            "`{selector}` is no union of paths, globs and external packages, which alone a contract writes"
+            "`{selector}` is no union of paths, globs and external packages, as each set of a contract is"
         )),
     }
 }
@@ -192,7 +203,7 @@ pub(super) fn kept_paths(selector: &Selector, paths: &mut Vec<String>) -> Option
 
 /// Returns whether `selector` keeps what a glob names, so that its parts
 /// read alone may be written otherwise than they are read together.
-fn keeps_glob(selector: &Selector) -> bool {
+pub(super) fn keeps_glob(selector: &Selector) -> bool {
     let mut paths = Vec::new();
     kept_paths(selector, &mut paths).is_some() && paths.iter().any(|path| path.contains('*'))
 }
@@ -274,19 +285,22 @@ fn globbed(names: &Names, kept: &Selector, taken: Option<&Selector>) -> Option<M
 }
 
 /// Returns what the path `path` names, as a contract writes it: the module
-/// of a path, or the module expression of a glob.
+/// of a path, or the module expression of a glob. Nothing for a glob that no
+/// expression writes: it is read so only where it names nothing at the head,
+/// or where what its set names is then held to what is read of it.
 ///
 /// # Errors
 ///
-/// Where it names no module that a contract can write.
+/// Where a path names no module that a contract can write.
 fn read_path(names: &Names, path: &str) -> Result<Modules, String> {
     let written = |named: &Named| !named.module.contains('*') || expressed(&named.module);
-    let module = names.named(path).filter(written).ok_or_else(|| {
-        format!(
-            "`{}` names no module that a contract can write",
-            Selector::written_path(path)
-        )
-    })?;
+    let Some(module) = names.named(path).filter(written) else {
+        return if path.contains('*') {
+            Ok(Modules::default())
+        } else {
+            Err(unnamed(&Selector::written_path(path)))
+        };
+    };
     Ok(Modules {
         names: BTreeSet::from([module.module]),
         own: module.own,
@@ -304,7 +318,7 @@ fn read_path(names: &Names, path: &str) -> Result<Modules, String> {
 fn taken_out(names: &Names, selector: &Selector) -> Result<Vec<(String, Scope)>, String> {
     let scope = |own| if own { Scope::Module } else { Scope::Package };
     match selector.outline() {
-        Outline::Path(path) => Ok(names
+        Outline::Path(path) if !path.contains('*') => Ok(names
             .named(path)
             .map(|named| (named.module, scope(named.own)))
             .into_iter()
@@ -316,13 +330,15 @@ fn taken_out(names: &Names, selector: &Selector) -> Result<Vec<(String, Scope)>,
             }
             Ok(out)
         }
-        Outline::External(_)
+        Outline::Except(kept, _) if taken_out(names, &kept)?.is_empty() => Ok(Vec::new()),
+        Outline::Path(_)
+        | Outline::External(_)
         | Outline::Except(..)
         | Outline::Unit(_)
         | Outline::Member
         | Outline::Siblings
         | Outline::Other => {
-            let modules = read(names, selector)?;
+            let modules = reading(names, selector, Globs::AtHead)?;
             let all = modules.all().into_iter();
             Ok(all.map(|module| (module, scope(modules.own))).collect())
         }

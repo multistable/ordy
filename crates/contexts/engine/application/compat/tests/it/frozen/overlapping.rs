@@ -185,19 +185,21 @@ fn a_forbid_whose_sets_share_a_file_is_listed_and_one_of_a_file_and_itself_is_le
     }
 }
 
-/// A file that a glob takes out of a folder is judged with the folder that holds it, so the rule is listed widened.
+/// A file that a glob takes out of a folder is judged with the folder that holds it, so the rule is listed widened, whatever the glob's form.
 ///
-/// Scenario: from `m` to `legacy` less `//app/*/x.py`, where `m` imports `legacy.x`.
+/// Scenario: from `m` to `legacy` less `//app/*/x.py`, less `//app/legacy/x*.py`, whose `*` is a run of a part's characters, and less `//app/legacy/**/x.py`, whose `**` is no part, where `m` imports `legacy.x`.
 ///
 /// Expected behavior:
-/// - the contract is broken, though the rule leaves `legacy.x` out, and the rule is listed widened.
+/// - each contract is broken, though the rule leaves `legacy.x` out, and the rule is listed widened.
 #[test]
 fn a_file_that_a_glob_takes_out_of_a_folder_is_listed_widened() {
-    let sets = ("//app/m.py", "//app/legacy except //app/*/x.py");
-    let (frozen, found) = judged(&[("app/m.py", "app/legacy/x.py")], sets, None);
+    for out in ["//app/*/x.py", "//app/legacy/x*.py", "//app/legacy/**/x.py"] {
+        let sets = ("//app/m.py", &*format!("//app/legacy except {out}"));
+        let (frozen, found) = judged(&[("app/m.py", "app/legacy/x.py")], sets, None);
 
-    assert_eq!(found, "broken", "{}", frozen.text);
-    assert_eq!(listed(&frozen), [("it".to_owned(), "widened")]);
+        assert_eq!(found, "broken", "{out}: {}", frozen.text);
+        assert_eq!(listed(&frozen), [("it".to_owned(), "widened")], "{out}");
+    }
 }
 
 /// A unit's layers and its match's levels judge source files alone, so that their contracts, which judge the test files of the root packages too, are listed widened, as a forbid with no universe is; a unit that is exhaustive alone judges no import, and is not.

@@ -4,13 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use declarations::{Placed, Taken, Unit};
-use graph::Selector;
+use graph::{Outline, Selector};
 
 use super::acyclic::unit_paths;
 use super::frozen::{Contract, Kind, Listing};
 use super::imports::Imports;
 use super::names::{Names, expressed, names_alone};
-use super::sets::{Modules, read};
+use super::sets::{Modules, keeps_glob, read};
 
 /// An ignored import as it is written: its importer and what it imports.
 type Import = (String, String);
@@ -37,45 +37,59 @@ fn comment(placed: &Placed) -> String {
     }
 }
 
-/// Returns the patterns that `name`, a module or an expression, is with its
-/// modules below on a side of an ignored import: itself, and those modules,
-/// unless its last part already names them.
-fn below(name: &str) -> Vec<String> {
+/// Returns the patterns that `name`, a module or an expression of `modules`,
+/// is on a side of an ignored import: itself, and the modules below it,
+/// unless its last part already names them, or each of `modules` stands for
+/// its own module alone.
+fn each(modules: &Modules, name: &str) -> Vec<String> {
     let mut patterns = vec![name.to_owned()];
-    if !name.ends_with("**") {
+    if !modules.own && !name.ends_with("**") {
         patterns.push(format!("{name}.**"));
     }
     patterns
 }
 
 /// Returns the patterns that `modules` writes on a side of an ignored
-/// import: those of each module or expression, or, where each stands for
-/// its own module alone, itself; and each external package.
+/// import: those of each module or expression, and each external package.
 fn patterns(modules: &Modules) -> Vec<String> {
-    let mut patterns: Vec<String> = if modules.own {
-        modules.names.iter().cloned().collect()
-    } else {
-        modules.names.iter().flat_map(|name| below(name)).collect()
-    };
-    patterns.extend(modules.external.iter().cloned());
-    patterns
+    let named = modules.names.iter().flat_map(|name| each(modules, name));
+    named.chain(modules.external.iter().cloned()).collect()
 }
 
 /// Returns what `selector`, an end of an aside, names on `names`: the
-/// modules of those of `units` that it names, or what a set does.
+/// modules of those of `units` that it names, or what a set does; and of a
+/// union of units with paths, or of a package's own file with a folder, each
+/// module that a part of it names, alone.
 ///
 /// # Errors
 ///
 /// As [`read`].
 fn end((names, units): (&Names, &[Unit]), selector: &Selector) -> Result<Modules, String> {
-    let Some(paths) = unit_paths(selector, units) else {
-        return read(names, selector);
+    if let Some(paths) = unit_paths(selector, units) {
+        let module = |path: &str| names.named(path).map(|named| named.module);
+        return Ok(Modules {
+            names: paths.into_iter().filter_map(module).collect(),
+            ..Modules::default()
+        });
+    }
+    let whole = read(names, selector);
+    let alike = |whole: &Modules| !whole.own || keeps_glob(selector);
+    let apart = !whole.as_ref().is_ok_and(alike);
+    let (true, Outline::Union(operands)) = (apart, selector.outline()) else {
+        return whole;
     };
-    let module = |path: &str| names.named(path).map(|named| named.module);
-    Ok(Modules {
-        names: paths.into_iter().filter_map(module).collect(),
+    let mut joined = Modules {
+        own: true,
         ..Modules::default()
-    })
+    };
+    for operand in &operands {
+        let mut part = end((names, units), operand)?;
+        if !part.own {
+            part.names = names.expanded(&part.names);
+        }
+        joined.extend(part);
+    }
+    Ok(joined)
 }
 
 /// Returns the pairs of patterns that `placed`, whose ends are `from` and
@@ -92,10 +106,17 @@ fn pairs(placed: &Placed, (from, to): (&Modules, &Modules), kind: Kind) -> Vec<I
     if kind != Kind::Siblings || placed.aside.taken == Taken::Exception {
         return joined(patterns(from), &patterns(to));
     }
-    let two = |one| to.names.iter().map(move |other| (one, other));
-    let each = from.names.iter().flat_map(two);
-    each.flat_map(|(one, other)| joined(below(one.min(other)), &below(one.max(other))))
-        .collect()
+    let with = |one| to.names.iter().map(move |other| (one, other));
+    let two = from.names.iter().flat_map(with);
+    two.flat_map(|(one, other)| {
+        let (first, second) = (each(from, one), each(to, other));
+        if one <= other {
+            joined(first, &second)
+        } else {
+            joined(second, &first)
+        }
+    })
+    .collect()
 }
 
 /// The ignored imports that an aside writes.

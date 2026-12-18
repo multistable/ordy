@@ -220,6 +220,16 @@ impl Names {
         roots.contains(top) && self.modules.contains(module)
     }
 
+    /// Returns whether import-linter reads a module that `written`, a module
+    /// or an expression, names.
+    pub(super) fn matches(&self, written: &str) -> bool {
+        if written.contains('*') {
+            self.modules.iter().any(|held| names_alone(written, held))
+        } else {
+            self.modules.contains(written)
+        }
+    }
+
     /// Returns whether import-linter reads nothing at the path `path`, as of
     /// a folder with no `__init__.py` inside a package; not of a glob.
     pub(super) fn unread(&self, path: &str) -> bool {

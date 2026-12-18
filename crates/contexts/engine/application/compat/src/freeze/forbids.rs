@@ -139,7 +139,7 @@ pub(super) fn forbid(
         return element(reading, declaration, (&subject.set, to, avoiding));
     }
     let direct = *forbids == Forbids::Naming;
-    if direct && let Some(read) = protected(reading, declaration, settings)? {
+    if direct && let Some(read) = protected(reading, declaration, settings) {
         return Ok(read);
     }
     let Apart {
@@ -247,32 +247,29 @@ fn siblings(
     Ok(Some(Read::Contract(contract, Vec::new())))
 }
 
-/// Returns the `protected` contract that the forbid on naming
-/// `declaration` is, where its members are every file of the root packages
-/// but what it may not name and what else may name it, `<roots> except
-/// (<to> union <allowed>)`; none where it is not so. Its allowed importers
-/// are those others; and where it protects several modules, or a pattern
-/// of them, which may then name each other, as a contract's allowed
-/// importers let them, each of them that no other covers too. None too
-/// where a set leaves a part out, which the contract would hold.
-///
-/// # Errors
-///
-/// Where a set is no union of modules.
+/// Returns the `protected` contract that the forbid on naming `declaration`
+/// is, where its members are every file of the root packages but what it may
+/// not name and what else may name it, `<roots> except (<to> union
+/// <allowed>)`; none where it is not so. Its allowed importers are those
+/// others that import-linter reads; and where it protects several modules, or
+/// a pattern of them, which may then name each other, as a contract's allowed
+/// importers let them, each of them that no other covers too. None too where a
+/// set leaves a part out, which the contract would hold, or is not read: the
+/// forbid may have its other form all the same, which says why where it has
+/// not.
 fn protected(
     reading: &Reading<'_>,
     declaration: &Declaration,
     settings: &Settings,
-) -> Result<Option<Read>, String> {
+) -> Option<Read> {
     let Form::Forbid { subject, to, .. } = &declaration.rule.form else {
-        return Ok(None);
+        return None;
     };
     let Outline::Except(kept, taken) = subject.set.outline() else {
-        return Ok(None);
+        return None;
     };
-    let roots = read(reading.names, &kept)?;
-    let out = read(reading.names, &taken)?;
-    let protected = read(reading.names, to)?;
+    let read = |set| read(reading.names, set).ok();
+    let (roots, out, protected) = (read(&kept)?, read(&taken)?, read(to)?);
     let whole = roots.names.iter().all(|root| !root.contains('.'))
         && settings
             .roots
@@ -283,9 +280,13 @@ fn protected(
         .iter()
         .any(|set| !set.taken.is_empty());
     if !whole || parted || !protected.names.is_subset(&out.names) || !out.external.is_empty() {
-        return Ok(None);
+        return None;
     }
-    let mut allowed: BTreeSet<String> = out.names.difference(&protected.names).cloned().collect();
+    let others = out.names.difference(&protected.names);
+    let mut allowed: BTreeSet<String> = others
+        .filter(|one| one.contains('*') || reading.names.matches(one))
+        .cloned()
+        .collect();
     if protected.names.len() > 1 || protected.names.iter().any(|name| name.contains('*')) {
         let uncovered: Vec<String> = protected
             .names
@@ -323,5 +324,5 @@ fn protected(
     );
     contract.roots = roots.names;
     contract.external = protected.external;
-    Ok(Some(Read::Contract(contract, Vec::new())))
+    Some(Read::Contract(contract, Vec::new()))
 }

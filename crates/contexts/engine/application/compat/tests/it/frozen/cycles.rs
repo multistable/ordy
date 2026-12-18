@@ -100,6 +100,81 @@ fn an_aside_between_two_units_is_written_as_the_imports_between_their_modules() 
     }
 }
 
+/// An end that names a package's own file alone masks the imports of that file, and of no module below the package; and one that joins units, paths and own files, those of the modules of each.
+///
+/// Scenario: on `app`, the rule that keeps its children acyclic, with an exception each way between an end and `unit:b`, and with an accept from that end to `unit:b`. Where `a/p` and `b/p` import each other, the ends are the own file of `a`, and, `c/p` and `b/p` importing each other too, `unit:a`, alone, and joined with `//app/c`, with `//app/c/p.py` and with the own file of `c`. Where the own file of `a` and `b/p` import each other, they are that file, and, with `c` as before, that file joined with `unit:c` and with `//app/c`.
+///
+/// Expected behavior:
+/// - the contract is kept where the ends name each import between `b` and the two, and broken where an own file stands for a module below it;
+/// - where no import joins them, the aside is listed left out, and else an accept is listed widened, and an exception is not listed.
+#[test]
+fn an_end_masks_the_imports_of_the_modules_that_it_names_and_of_no_other() {
+    let below = [("app/a/p.py", "app/b/p.py"), ("app/b/p.py", "app/a/p.py")];
+    let own = [
+        ("app/a/__init__.py", "app/b/p.py"),
+        ("app/b/p.py", "app/a/__init__.py"),
+    ];
+    let third = [("app/c/p.py", "app/b/p.py"), ("app/b/p.py", "app/c/p.py")];
+    let file = "//app/a/__init__.py";
+    let rows = [
+        (below, &[][..], file, "broken", false),
+        (own, &[], file, "kept", true),
+        (below, &third, "unit:a", "broken", true),
+        (below, &third, "unit:a union //app/c", "kept", true),
+        (below, &third, "//app/c/p.py union unit:a", "kept", true),
+        (
+            below,
+            &third,
+            "unit:a union //app/c/__init__.py",
+            "broken",
+            true,
+        ),
+        (
+            own,
+            &third,
+            "unit:c union //app/a/__init__.py",
+            "kept",
+            true,
+        ),
+        (
+            own,
+            &third,
+            "//app/c union //app/a/__init__.py",
+            "kept",
+            true,
+        ),
+    ];
+    let why = ("why", text("It waits."));
+    let owed = [why.clone(), ("owner", text("us"))];
+    for (first, more, end, verdict, written) in rows {
+        let snapshot = tree(&FILES, &[&first[..], more].concat());
+        let graph = Graph::<Head>::of(&snapshot);
+        for (name, more, said) in [
+            ("exceptions", &owed[..1], None),
+            ("accept", &owed[..], Some("widened")),
+        ] {
+            let mut tables = acyclic().to_vec();
+            tables.push(aside((name, 3), "it", (end, "unit:b"), more));
+            if name == "exceptions" {
+                tables.push(aside((name, 4), "it", ("unit:b", end), more));
+            }
+
+            let frozen = frozen(&graph, &document(&tables, &[]));
+
+            let judged = read_from_the_top(&graph, &frozen.text);
+            assert_eq!(alone(&judged), [verdict], "{name} {end}: {}", frozen.text);
+            let said = if written { said } else { Some("left_out") };
+            let listed = listed(&frozen);
+            assert!(
+                listed.iter().all(|(_, how)| Some(*how) == said),
+                "{name} {end}: {:?}",
+                frozen.listed
+            );
+            assert_eq!(listed.is_empty(), said.is_none(), "{name} {end}");
+        }
+    }
+}
+
 /// An `acyclic_siblings` contract of one generation with ignored imports has the verdict of its frozen file: kept where they keep it, and broken where a cycle is left.
 ///
 /// Scenario: every set of up to twelve imports among the modules of four siblings that a number below 4096 gives, one bit an import, each nineteenth of them, with the ignored imports that a second number draws among those that the tree holds, each owed.

@@ -111,11 +111,8 @@ fn universal(
     };
     match read(names, selector) {
         Ok(modules) if modules.external.is_empty() && !modules.names.is_empty() => {
-            let taken = modules.taken.iter().map(String::as_str);
-            let taken: Vec<&str> = taken
-                .filter(|one| one.contains('*') || names.modules().any(|held| held == *one))
-                .collect();
-            if !taken.is_empty() {
+            if !modules.taken.is_empty() {
+                let taken: Vec<&str> = modules.taken.iter().map(String::as_str).collect();
                 listed.push((
                     Listing::Widened,
                     format!(
