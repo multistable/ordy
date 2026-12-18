@@ -8,6 +8,8 @@
 
 mod compared;
 mod declared;
+mod joined;
+mod ring;
 pub(super) mod spelled;
 
 use std::collections::BTreeMap;
@@ -206,8 +208,8 @@ fn add(found: &mut Found, (id, member, reached): (&str, &Member, Node), route: O
 }
 
 /// Adds to `found` each breach of an acyclic rule of `subject`: two members,
-/// each with a route to the other, taking no step in the set to avoid
-/// `avoiding` where it has one (1.32).
+/// each with a route to the other, each member taken whole, taking no step
+/// in the set to avoid `avoiding` where it has one (1.6, 1.32).
 fn cyclic(
     id: &str,
     (subject, avoiding): (&Subject, Option<&Selector>),
@@ -220,12 +222,13 @@ fn cyclic(
         None => Files::new(),
     };
     let given = members(subject, graph, reading)?;
-    for (first, there_from) in &given {
-        for (second, back_from) in given.iter().filter(|(second, _)| *second > first) {
-            let routes = edges(graph, reading.0, reading.2, reading.3);
+    let routes = edges(graph, reading.0, reading.2, reading.3);
+    for first in given.keys() {
+        for second in given.keys().filter(|second| *second > first) {
+            let ways = (&routes, &avoided);
             if let (Some(there), Some(back)) = (
-                chain((&routes, &avoided), there_from, back_from),
-                chain((&routes, &avoided), back_from, there_from),
+                joined::route(&given, (first, second), ways),
+                joined::route(&given, (second, first), ways),
             ) {
                 found.insert(
                     Identity::Acyclic {
@@ -390,7 +393,9 @@ fn judged((strict, lenient): &(Found, Found)) -> Judgment {
 
 /// Holds an implementation's lists to the page's definitions read by brute
 /// force: a rule of `strategy::rule` on a graph of two to six files, every
-/// size that `strategy::graph` draws, with
+/// size that `strategy::graph` draws, or, once in four, on the ring of three
+/// units that `ring.rs` draws, its rule once in two the acyclic rule of
+/// units drawn there, with
 /// certain and possible edges, a head changed from it, the judgment of each
 /// and the comparison, with what is paid and each cause, equal to what the
 /// definitions give, and so the head compared with itself as it reads with
@@ -408,15 +413,24 @@ pub(super) fn lists_the_breaches_that_the_pages_define(
 }
 
 /// Holds what [`lists_the_breaches_that_the_pages_define`] holds, of a rule
-/// that `draw` draws.
+/// that `draw` draws, or, on the ring, once in two of its acyclic rule.
 pub(super) fn lists_what_the_pages_define_of(
     draw: fn(&mut Random, &Graph) -> Rule,
     implementation: &dyn Implementation,
     random: &mut Random,
 ) -> Result<Case, String> {
-    let base = graph(random, Mix::Mixed);
+    let ring = random.one_in(4);
+    let base = if ring {
+        ring::ringed(random)
+    } else {
+        graph(random, Mix::Mixed)
+    };
     let head = crate::laws::changed(random, &base);
-    let rule = draw(random, &base);
+    let rule = if ring && random.one_in(2) {
+        ring::acyclic(random)
+    } else {
+        draw(random, &base)
+    };
     let read = |graph| readings(&rule, graph).ok_or("the definitions refused a well-made rule");
     let (on_base, on_head) = (read(&base)?, read(&head)?);
     let mut listed = false;

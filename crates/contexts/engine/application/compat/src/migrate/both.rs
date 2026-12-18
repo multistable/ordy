@@ -61,7 +61,11 @@ fn passed<R: Role>(graph: &Graph<'_, R>, proof: &Proof<R>) -> Vec<String> {
         Proof::Hop(hop) => std::iter::once(Node::File(hop.from()))
             .chain(hop.to())
             .collect(),
-        Proof::Cycle { there, back } => along(there).into_iter().chain(along(back)).collect(),
+        Proof::Cycle { there, back } => there
+            .witnesses()
+            .chain(back.witnesses())
+            .flat_map(along)
+            .collect(),
     };
     let files = nodes.into_iter().filter_map(|node| match node {
         Node::File(file) => graph.path(file).map(str::to_owned),

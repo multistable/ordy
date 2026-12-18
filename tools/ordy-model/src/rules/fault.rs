@@ -58,6 +58,10 @@ pub(crate) enum Fault {
     /// An external package of the base is paired with one of the head by
     /// the same name alone.
     PairsNoPackage,
+    /// An acyclic rule's route passes no member: one that comes to a file
+    /// of a member goes on from that file alone, as though each member's
+    /// files stood apart.
+    JoinsNoMember,
 }
 
 thread_local! {

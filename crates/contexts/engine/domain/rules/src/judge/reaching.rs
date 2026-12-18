@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A group of forbids and acyclic rules that follow one view, judged on one closure of it, an acyclic rule at the grain of files from the view's components instead: a column for each distinct second set, for each member's own second set, and for each member of an acyclic rule at the grain of units; a member is hit where its files' components have the column, and each breach of a hit member is proved by its chain, from one search for each member's files, whatever rules ask them (1.5, 1.6, 3.1 and 3.2 of `docs/spec/rules.md`).
+//! A group of forbids and acyclic rules that follow one view, judged on one closure of it, an acyclic rule from the view's components instead, at the grain of units with its members joined: a column for each distinct second set and for each member's own second set; a member is hit where its files' components have the column, and each breach of a hit member is proved by its chain, from one search for each member's files, whatever rules ask them (1.5, 1.6, 3.1 and 3.2 of `docs/spec/rules.md`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,7 +7,7 @@ use graph::{Closure, ExternalId, FileId, Node, Role, Set, View, Witness};
 
 use super::asked::{Asked, Held, Subjected};
 use super::plan::{Ask, Target};
-use super::{chained, cycles, units};
+use super::{cycles, units};
 use crate::breach::{Forbidden, Identity, Proof};
 use crate::rule::Rule;
 use crate::verdict::Found;
@@ -22,7 +22,8 @@ enum Placed {
 
 /// Returns what the view `view` finds of each rule of `asks`, by the
 /// rule's place in `rules`: an acyclic rule at the grain of files from the
-/// view's components, and the others on its closure; first, where that
+/// view's components, one at the grain of units from those of the view with
+/// its members joined, and the others on its closure; first, where that
 /// closure on files would take more than `pays` words, the rules that the
 /// unit graph shows kept are found to have no breach and are taken out of
 /// the closure.
@@ -38,6 +39,14 @@ pub(super) fn found<R: Role>(
     let by_files = cycles::found(rules, view, &by_components);
     let (mut found, asks) = sifted(asked, view, asks, pays);
     found.extend(by_files);
+    let (joined, asks): (Vec<Ask<R>>, Vec<Ask<R>>) = asks
+        .into_iter()
+        .partition(|ask| matches!(ask.target, Target::Members));
+    let none = Set::of_files([], []);
+    for ask in joined {
+        let id = rules.get(ask.rule).map_or("", |rule| rule.id.as_str());
+        found.push((ask.rule, cycles::joined(id, &ask.members, view, &none)));
+    }
     if asks.is_empty() {
         return found;
     }
@@ -51,7 +60,6 @@ pub(super) fn found<R: Role>(
     let hits: Vec<(&Held<R>, usize)> = asks
         .iter()
         .zip(&placed)
-        .filter(|(ask, _)| !matches!(ask.target, Target::Members))
         .flat_map(|(ask, placed)| {
             let members = ask.members.iter().enumerate();
             members.map(move |(member, held)| (held, placed.column(member)))
@@ -62,7 +70,6 @@ pub(super) fn found<R: Role>(
     for (ask, placed) in asks.iter().zip(placed) {
         let id = rules.get(ask.rule).map_or("", |rule| rule.id.as_str());
         let one = match (&ask.target, &placed) {
-            (Target::Members, Placed::Each(first)) => judged.acyclic(id, &ask.members, *first),
             (Target::Static(_), Placed::Static(_)) | (Target::PerMember(_), Placed::Each(_)) => {
                 judged.forbid(id, &ask.members, &placed, &chains)
             }
@@ -157,15 +164,9 @@ fn placed<R: Role>(asked: &Asked<'_, R>, asks: &[Ask<R>]) -> (Vec<Set<R>>, Vec<P
                 columns.extend(sets.iter().cloned());
                 Placed::Each(first)
             }
-            Target::Members => {
-                let first = columns.len();
-                let own = ask
-                    .members
-                    .iter()
-                    .map(|held| Set::of_files(held.files.iter().copied(), []));
-                columns.extend(own);
-                Placed::Each(first)
-            }
+            // An acyclic rule's members are joined apart, and ask no
+            // column.
+            Target::Members => Placed::Each(columns.len()),
         })
         .collect();
     (columns, placed)
@@ -187,14 +188,14 @@ impl Placed {
 type Searched<'a, R> = BTreeMap<&'a [FileId<R>], Vec<Witness<R>>>;
 
 /// Returns how many columns `asks` ask of a closure, a second set asked
-/// by several once.
+/// by several once, and none of an acyclic rule, judged apart.
 fn columns_asked<R: Role>(asks: &[Ask<R>]) -> usize {
     let mut statics: BTreeSet<usize> = BTreeSet::new();
     asks.iter()
         .map(|ask| match &ask.target {
             Target::Static(set) => usize::from(statics.insert(*set)),
             Target::PerMember(sets) => sets.len(),
-            Target::Members => ask.members.len(),
+            Target::Members => 0,
         })
         .sum()
 }
@@ -306,76 +307,6 @@ impl<R: Role> Judged<'_, '_, R> {
                     reached,
                 };
                 found.insert(identity, Proof::Chain(chain.clone()));
-            }
-        }
-        found
-    }
-
-    /// Returns the breaches of the acyclic rule `id`, whose members are
-    /// `members`, the closure's columns from `first` standing for them: each
-    /// pair that reach each other, proved by the chain there and the chain
-    /// back, the shortest of each and of those the first (3.6 of
-    /// `docs/spec/graph.md`). One search from each member that has a pair
-    /// finds its chains to every member that it pairs with, whatever their
-    /// count, so that the work grows with the members in a cycle and not
-    /// with their pairs.
-    fn acyclic(&self, id: &str, members: &[Held<R>], first: usize) -> Found<R> {
-        let reached: Vec<BTreeSet<usize>> = members
-            .iter()
-            .map(|held| {
-                held.files
-                    .iter()
-                    .flat_map(|file| self.closure.reached(*file))
-                    .filter_map(|column| column.checked_sub(first))
-                    .filter(|member| *member < members.len())
-                    .collect()
-            })
-            .collect();
-        let partners: Vec<Vec<usize>> = reached
-            .iter()
-            .enumerate()
-            .map(|(at, there)| {
-                let back = |other: &&usize| {
-                    **other != at && reached.get(**other).is_some_and(|set| set.contains(&at))
-                };
-                there.iter().filter(back).copied().collect()
-            })
-            .collect();
-        let none = Set::of_files([], []);
-        let chains: Vec<BTreeMap<usize, Witness<R>>> = members
-            .iter()
-            .zip(&partners)
-            .map(|(held, partners)| {
-                let to = partners
-                    .iter()
-                    .filter_map(|partner| Some((*partner, members.get(*partner)?)));
-                chained::chains_to(self.view, held, to, &none)
-            })
-            .collect();
-        let mut found = Found::new();
-        for (at, held) in members.iter().enumerate() {
-            let later = partners
-                .get(at)
-                .into_iter()
-                .flatten()
-                .filter(|other| **other > at);
-            for other in later {
-                let there = chains.get(at).and_then(|chains| chains.get(other));
-                let back = chains.get(*other).and_then(|chains| chains.get(&at));
-                let (Some(there), Some(back), Some(back_held)) = (there, back, members.get(*other))
-                else {
-                    continue;
-                };
-                let identity = Identity::Acyclic {
-                    rule: id.to_owned(),
-                    first: held.member.clone(),
-                    second: back_held.member.clone(),
-                };
-                let proof = Proof::Cycle {
-                    there: there.clone(),
-                    back: back.clone(),
-                };
-                found.insert(identity, proof);
             }
         }
         found

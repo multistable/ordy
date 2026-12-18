@@ -212,12 +212,47 @@ fn a_layers_contract_keeps_its_verdict_as_a_unit_s_layers_or_as_forbids() {
     );
 }
 
-/// An `acyclic_siblings` contract keeps its verdict as an acyclic rule over each generation's units, a route through a package's own file joining no two of its children.
+/// Three packages under `shop`, each entered by one file and left by
+/// another.
+const RING: [File; 10] = [
+    ("src/shop/__init__.py", Some("shop")),
+    ("src/shop/p/__init__.py", Some("shop.p")),
+    ("src/shop/p/enter.py", Some("shop.p.enter")),
+    ("src/shop/p/leave.py", Some("shop.p.leave")),
+    ("src/shop/q/__init__.py", Some("shop.q")),
+    ("src/shop/q/enter.py", Some("shop.q.enter")),
+    ("src/shop/q/leave.py", Some("shop.q.leave")),
+    ("src/shop/r/__init__.py", Some("shop.r")),
+    ("src/shop/r/enter.py", Some("shop.r.enter")),
+    ("src/shop/r/leave.py", Some("shop.r.leave")),
+];
+
+/// The imports of the three packages, in a cycle that passes each, and
+/// that no file closes.
+const RINGED: [Import; 3] = [
+    (
+        "src/shop/p/leave.py",
+        "src/shop/q/enter.py",
+        Loads::AtImport,
+    ),
+    (
+        "src/shop/q/leave.py",
+        "src/shop/r/enter.py",
+        Loads::AtImport,
+    ),
+    (
+        "src/shop/r/leave.py",
+        "src/shop/p/enter.py",
+        Loads::AtImport,
+    ),
+];
+
+/// An `acyclic_siblings` contract keeps its verdict as an acyclic rule over each generation's units, a route through a package's own file joining no two of its children, and a route between two children going on from any file of a third that it comes to.
 ///
-/// Scenario: the shop, whose `domain` imports the helper and the helper the web, so that the children of `shop` form a cycle through `app`; and the same children with the domain's import gone, where the package's own `__init__.py` imports `web` and `domain` imports `shop` itself, a route between children through their package's file alone.
+/// Scenario: the shop, whose `domain` imports the helper and the helper the web, so that the children of `shop` form a cycle through `app`; the same children with the domain's import gone, where the package's own `__init__.py` imports `web` and `domain` imports `shop` itself, a route between children through their package's file alone; and three packages `p`, `q` and `r` under `shop`, each entered by `enter.py` and left by `leave.py`, in a cycle that passes each and that no file closes.
 ///
 /// Expected behavior:
-/// - the first is broken and the second kept, as compat judges them;
+/// - the first is broken and the second kept, as compat judges them, and the third broken, as compat judges it, a route between two children passing the third;
 /// - the rule names the units of the children of `shop`, each open.
 #[test]
 fn an_acyclic_siblings_contract_keeps_its_verdict_over_units() {
@@ -237,15 +272,19 @@ fn an_acyclic_siblings_contract_keeps_its_verdict_over_units() {
         ),
     ];
     let acyclic = tree(&SHOP, &through);
+    let ring = tree(&RING, &RINGED);
 
     let (compat, native, migration) = judged(&cyclic, &["src"], file);
     let (compat_through, native_through, _) = judged(&acyclic, &["src"], file);
+    let (compat_ring, native_ring, _) = judged(&ring, &["src"], file);
 
     assert_eq!(
         (compat.clone(), compat_through.clone()),
         (vec![Some(true)], vec![Some(false)])
     );
     assert_eq!((native, native_through), (compat, compat_through));
+    assert_eq!(compat_ring, [Some(true)]);
+    assert_eq!(native_ring, compat_ring);
     let root = written(&migration, "ordy.toml");
     assert!(
         root.contains("Text(\"unit:shop/*\")") && root.contains("Text(\"//src/shop/*\")"),

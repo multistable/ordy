@@ -71,7 +71,7 @@ pub(super) fn found(
         place: rule.place.clone(),
         sure: sure(built.breach.certainty),
         new: state == State::New,
-        message: message(rule, &built.breach.identity, state),
+        message: message(rule, (&built.breach.identity, &finding.passed), state),
         span: span(head, built, &finding),
         chain: finding.chain.iter().map(|each| hop(head, each)).collect(),
         cause,

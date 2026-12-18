@@ -123,7 +123,9 @@ fn length(breach: &Breach<Head>) -> usize {
     match &breach.proof {
         ordy_rules::Proof::Chain(chain) => chain.hops.len(),
         ordy_rules::Proof::Hop(_) => 1,
-        ordy_rules::Proof::Cycle { there, back } => there.hops.len() + back.hops.len(),
+        ordy_rules::Proof::Cycle { there, back } => {
+            there.chains().chain(back.chains()).map(<[_]>::len).sum()
+        }
     }
 }
 

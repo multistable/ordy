@@ -7,17 +7,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Alignment, Base, Certainty, Cut, Head, Hop, Unbound, Witness};
+use graph::{Alignment, Base, Certainty, Cut, Head, Hop, Unbound};
 
 use super::aside::Accept;
 use super::groups::{Cutting, Walked};
 use super::paid::{Paid, first_paid, one_to_one, paid, paid_by_name};
-use super::rows::Rows;
 use super::sides::{Pairs, Side, paired};
 use super::whole::{Handle, Split, Standing, Which};
-use crate::breach::{Breach, Identity, Member, Proof};
+use crate::breach::{Breach, Identity, Member, Proof, Route};
 use crate::compare::{Causes, State};
 use crate::judge::{Held, Reading};
+use crate::rows::Rows;
 use crate::rule::{Form, Grain, Rule};
 use crate::verdict::Verdict;
 
@@ -405,9 +405,10 @@ impl<'a> Mutual<'a> {
     }
 
     /// Returns the breach of each of `handles`, of the rule `id`, proved on
-    /// the head's reading of its certainty: the chain there and the chain
+    /// the head's reading of its certainty: the route there and the route
     /// back, by one search from each member for every member that it is
-    /// asked with (3.1 and 3.2 of `docs/spec/rules.md`).
+    /// asked with, a route that passes members searched for alone (3.1 and
+    /// 3.2 of `docs/spec/rules.md`).
     fn proved(&self, id: &str, handles: &[Handle]) -> Vec<Option<Breach<Head>>> {
         let mut wanted: BTreeMap<(Certainty, usize), BTreeSet<usize>> = BTreeMap::new();
         for handle in handles {
@@ -417,7 +418,7 @@ impl<'a> Mutual<'a> {
                 wanted.entry((certainty, second)).or_default().insert(first);
             }
         }
-        let chains: BTreeMap<(Certainty, usize), BTreeMap<usize, Witness<Head>>> = wanted
+        let chains: BTreeMap<(Certainty, usize), BTreeMap<usize, Route<Head>>> = wanted
             .into_iter()
             .map(|((certainty, from), to)| {
                 ((certainty, from), self.side(certainty).chains(from, &to))

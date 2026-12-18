@@ -74,19 +74,20 @@ fn the_line_of_a_breach_says_what_its_rule_judges_and_now_where_the_change_makes
     let missing = reached(Forbidden::Missing("shop.gone".to_owned()));
     let names = forbid(Forbids::Naming, Point::Mentioned);
 
-    let cycles = points.map(|point| message(&acyclic(point), &closed, State::New));
-    let loads = points.map(|point| message(&forbid(Forbids::Reaching, point), &file, State::New));
-    let written = [&file, &package].map(|identity| message(&names, identity, State::New));
+    let cycles = points.map(|point| message(&acyclic(point), (&closed, &[]), State::New));
+    let loads =
+        points.map(|point| message(&forbid(Forbids::Reaching, point), (&file, &[]), State::New));
+    let written = [&file, &package].map(|identity| message(&names, (identity, &[]), State::New));
     let owed = [
-        message(&acyclic(Point::AtImport), &closed, State::Owed),
+        message(&acyclic(Point::AtImport), (&closed, &[]), State::Owed),
         message(
             &forbid(Forbids::Reaching, Point::Loaded),
-            &file,
+            (&file, &[]),
             State::Owed,
         ),
-        message(&names, &file, State::Owed),
+        message(&names, (&file, &[]), State::Owed),
     ];
-    let nothing = [State::New, State::Owed].map(|state| message(&names, &missing, state));
+    let nothing = [State::New, State::Owed].map(|state| message(&names, (&missing, &[]), state));
 
     assert_eq!(
         cycles,
@@ -122,5 +123,41 @@ fn the_line_of_a_breach_says_what_its_rule_judges_and_now_where_the_change_makes
     assert_eq!(
         nothing,
         ["shop/a.py imports shop.gone, which names nothing in the codebase."; 2]
+    );
+}
+
+/// The line of an acyclic rule's breach whose routes pass members names them after the cycle, in the order that the routes pass them.
+///
+/// Scenario: a breach of `shop/a` and `shop/b` of an acyclic rule at import, new, whose routes pass `shop/c`; and one, owed, whose routes pass `shop/c`, `shop/d` and `shop/e`.
+///
+/// Expected behavior:
+/// - each line is the one below.
+#[test]
+fn the_line_of_a_cycle_that_passes_members_names_them() {
+    let cycles = Form::Acyclic {
+        subject: sources(),
+        avoiding: None,
+    };
+    let declaration = declared(cycles, Point::AtImport);
+    let closed = Identity::Acyclic {
+        rule: "stated".to_owned(),
+        first: Member::Unit("shop/a".to_owned()),
+        second: Member::Unit("shop/b".to_owned()),
+    };
+
+    let one = message(&declaration, (&closed, &["shop/c"]), State::New);
+    let three = message(
+        &declaration,
+        (&closed, &["shop/c", "shop/d", "shop/e"]),
+        State::Owed,
+    );
+
+    assert_eq!(
+        one,
+        "shop/a and shop/b now load each other at import, through shop/c."
+    );
+    assert_eq!(
+        three,
+        "shop/a and shop/b load each other at import, through shop/c, shop/d and shop/e."
     );
 }

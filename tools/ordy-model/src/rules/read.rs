@@ -8,6 +8,7 @@ use crate::selector::{Binding, Node, Reading, Selector, Unbound, evaluate, names
 
 use super::breach::{Identity, Member, Proof};
 use super::cut::Cut;
+use super::route::route;
 use super::rule::{Forbids, Form, Grain, Grant, Rule, Side, Subject};
 
 /// A subject's members, each with the files that it holds.
@@ -81,10 +82,10 @@ pub fn read_without(
         Form::Acyclic { subject, avoiding } => {
             let avoided = avoided(avoiding.as_ref(), graph, reading)?;
             let members = members(subject, graph, reading)?;
-            for (at, (first, there_from)) in members.iter().enumerate() {
-                for (second, back_from) in members.iter().skip(at + 1) {
-                    let there = chain_avoiding(there_from, back_from, &routes, &avoided);
-                    let back = chain_avoiding(back_from, there_from, &routes, &avoided);
+            for (at, (first, _)) in members.iter().enumerate() {
+                for (other, (second, _)) in members.iter().enumerate().skip(at + 1) {
+                    let there = route(&members, (at, other), &routes, &avoided);
+                    let back = route(&members, (other, at), &routes, &avoided);
                     if let (Some(there), Some(back)) = (there, back) {
                         let identity = Identity::Acyclic {
                             rule: id.clone(),

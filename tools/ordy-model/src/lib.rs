@@ -50,7 +50,7 @@ pub use graph::{
 pub use laws::{Implementation, Model};
 pub use rules::{
     Breach, Compared, Declared, Forbids, Form, Grain, Holds, Identity, Judgment, Member, OnUnits,
-    Plain, Proof, Rule, Side, State, Stated, Step, Subject, Universe, Unmatched, Verdict,
+    Plain, Proof, Route, Rule, Side, State, Stated, Step, Subject, Universe, Unmatched, Verdict,
 };
 pub use selector::{Binding, Node, Nodes, Own, Reading, Selector, Set, Unbound};
 pub use witness::{Hop, Reached, Way, Witness};

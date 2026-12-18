@@ -137,7 +137,10 @@ fn chain<R: Role>(modules: &Modules<'_, '_, R>, proof: &Proof<R>) -> Vec<String>
                 .collect();
             names(modules, &nodes)
         }
-        Proof::Cycle { there, .. } => names(modules, &nodes(there)),
+        Proof::Cycle { there, .. } => {
+            let nodes: Vec<Node<R>> = there.witnesses().flat_map(nodes).collect();
+            names(modules, &nodes)
+        }
     }
 }
 

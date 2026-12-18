@@ -4,7 +4,8 @@
 //! `rule.rs` holds a [`Rule`]; `universe.rs` its [`Universe`], and the
 //! [`Plain`] selector that names one; `cut.rs` the edges that a rule judged
 //! with a [`Cut`] does not follow; `breach.rs` a [`Breach`] with its
-//! [`Identity`] and [`Proof`]; `read.rs` what one reading of a graph finds;
+//! [`Identity`] and [`Proof`]; `route.rs` the [`Route`] of an acyclic rule's
+//! breach; `read.rs` what one reading of a graph finds;
 //! `sign.rs` the sign of a rule; `verdict.rs` the two readings and the
 //! [`Judgment`]; `units.rs` what the unit graph shows; `compare/` a head's
 //! breaches against a base's, what of the base is paid, the external
@@ -22,6 +23,7 @@ mod declared;
 pub(crate) mod fault;
 mod read;
 mod refused;
+mod route;
 mod rule;
 mod sign;
 mod units;
@@ -40,6 +42,7 @@ pub use cut::Cut;
 pub use declared::{Declared, Unmatched, declared};
 pub use read::{read, read_without};
 pub use refused::Misplaced;
+pub use route::Route;
 pub use rule::{Forbids, Form, Grain, Grant, Rule, Side, Subject};
 pub use sign::{Holds, Sign, holds};
 pub use units::{OnUnits, on_units};
