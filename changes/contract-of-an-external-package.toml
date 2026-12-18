@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 kind = "fixed"
-breaks = true
+breaks = false
 surfaces = ["ordy check"]
 text = "`ordy check --compat` judges an external package that a contract names, by its name or by a pattern such as `*`, as import-linter 2.15 does: an `independence` contract that names one, and a `layers` contract that names one as an optional layer, are broken where a module may not import it and does, where the check kept them without a word; a `layers` contract with no container that names one is judged, where it was refused as a missing layer; and an external package named where only a module with descendants can stand is refused in grimp's words."
