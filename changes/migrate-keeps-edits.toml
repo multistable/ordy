@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy rules migrate", "ordy impact", "registry.v1"]
-text = "`ordy rules migrate` keeps an edit that is saved to the configuration at the top while it runs: where the file holds anything else than what it read, it writes nothing and is refused `unwritable_output`, and asked again it follows the edit, where it wrote over it before. It refuses `invalid_configuration` a policy whose `suite`, or an entry's `tests`, names no test, as `ordy check` does of the same file, and `unwritable_output` a configuration that git ignores though it stands, since no commit would carry the rules. A `.partial` file that a stopped run left beside the configuration is named in `why`. The fix of `unwritable_output` names a step for each of these, and no option that a command may lack."

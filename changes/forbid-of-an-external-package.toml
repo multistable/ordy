@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy rules migrate"]
-text = "`ordy rules migrate` declares a rule whose second set holds an external package, be its contract a `forbidden`, a `protected`, an `independence` or a `layers` one, in the configuration at the top where no one folder holds its subject, and writes no rule whose subject is an external package, where it could write either in the local file of the folder of the set's modules, so that a check found it `outside`, judged it on no graph and refused every change."

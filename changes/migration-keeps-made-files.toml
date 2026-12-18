@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy rules migrate", "ordy init", "ordy rules freeze", "ordy impact", "registry.v1"]
-text = "Where a later file cannot be written, `ordy rules migrate` keeps an edit that a person saved in a local file that it had just made: it took the file away with the edit before. The refusal, `unwritable_output`, gives in `why` what stopped the command, whole, then why files stay, as far as its 128 characters go, and always names at least one file that stays, where the cut of a long `why` hid that an edit was kept. Its fix says to take what the command wrote out of such a file, or to move the file away, before asking again."

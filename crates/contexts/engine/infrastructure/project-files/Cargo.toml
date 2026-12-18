@@ -2,7 +2,7 @@
 [package]
 name = "ordy-project-files"
 description = "A project's own facts, read from its packaging files: its roots and its external packages."
-version = "0.0.7"
+version = "0.0.8"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -28,5 +28,5 @@ toml = { version = "1.2.1", default-features = false, features = ["std", "parse"
 # `READER` digests the readings with.
 [dev-dependencies]
 facts.workspace = true
-model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.7" }
+model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.8" }
 ports-suite.workspace = true
