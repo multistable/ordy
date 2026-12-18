@@ -286,6 +286,7 @@ pub fn freeze<R: Role>(graph: &Graph<'_, R>, declarations: &Declarations) -> Fro
     drafts.listed.extend(aside_listed(ignored.listed));
     let roots = roots::roots(&names, &imports, &kept);
     roots::allowed(&mut kept, &roots);
+    roots::unimported(&mut kept, &imports, &roots);
     drafts
         .listed
         .extend(wider(&kept, roots::widened(&imports, &kept, &roots)));

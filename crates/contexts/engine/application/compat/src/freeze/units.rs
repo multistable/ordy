@@ -100,7 +100,7 @@ fn contract(
         point,
         roots: tops(containers),
         sources: true,
-        external: false,
+        external: BTreeSet::new(),
     }
 }
 

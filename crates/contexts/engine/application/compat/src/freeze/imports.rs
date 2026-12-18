@@ -62,6 +62,16 @@ impl Imports {
             .map(String::as_str)
     }
 
+    /// Returns the modules that import `module`, a module or an external
+    /// package.
+    pub(super) fn importing(&self, module: &str) -> impl Iterator<Item = &str> {
+        self.by
+            .get(module)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+    }
+
     /// Returns each import, by its importer and what it imports.
     pub(super) fn each(&self) -> impl Iterator<Item = (&str, &str)> {
         self.of

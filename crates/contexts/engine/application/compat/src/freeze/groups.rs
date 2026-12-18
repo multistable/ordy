@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Forbids that avoid a set read together as levels: those that share one set of elements, each one's member and set to avoid, are one group, read from what each of its members may not reach; its top level the elements that no forbid starts from, and each level below either elements that may not reach every element above them alone, or peers that may not reach those nor each other. One level of peers is an `independence` contract, and else the levels are the layers of a `layers` contract with no container.
+//! Forbids that avoid a set read together as levels: those that share one set of elements, each one's member and set to avoid, are one group, read from what each of its members may not reach; its top level the elements that no forbid starts from, and each level below either elements that may not reach every element above them alone, or peers that may not reach those nor each other. An external package imports nothing, so no forbid starts from one, and where it stands is told by who may not reach it alone. One level of peers, beneath external packages or none, is an `independence` contract, and else the levels are the layers of a `layers` contract with no container.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,16 +18,22 @@ pub(super) type Held = (Element, Declaration, Settings);
 type Level = (BTreeSet<String>, bool);
 
 /// Returns the levels of `group`, top first, whose elements are
-/// `elements`; none where its forbids form none.
-fn levels(group: &[&Held], elements: &BTreeSet<String>) -> Option<Vec<Level>> {
-    let mut to: BTreeMap<&str, &BTreeSet<String>> = BTreeMap::new();
+/// `elements`, those of `external` external packages; none where its
+/// forbids form none.
+fn levels(
+    group: &[&Held],
+    elements: &BTreeSet<String>,
+    external: &BTreeSet<String>,
+) -> Option<Vec<Level>> {
+    let mut to: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for (element, _, _) in group {
-        if to.insert(element.member.as_str(), &element.to).is_some() {
+        let inside = element.to.difference(external).cloned().collect();
+        if to.insert(element.member.as_str(), inside).is_some() {
             return None;
         }
     }
     let top: BTreeSet<String> = elements
-        .iter()
+        .difference(external)
         .filter(|element| !to.contains_key(element.as_str()))
         .cloned()
         .collect();
@@ -40,7 +46,7 @@ fn levels(group: &[&Held], elements: &BTreeSet<String>) -> Option<Vec<Level>> {
     while !left.is_empty() {
         let below: BTreeSet<String> = left
             .iter()
-            .filter(|element| to.get(**element).is_some_and(|reach| **reach == above))
+            .filter(|element| to.get(**element).is_some_and(|reach| *reach == above))
             .map(|element| (*element).to_owned())
             .collect();
         let level = if below.is_empty() {
@@ -54,6 +60,39 @@ fn levels(group: &[&Held], elements: &BTreeSet<String>) -> Option<Vec<Level>> {
         above.extend(level.0.iter().cloned());
         levels.push(level);
     }
+    placed(levels, group, external)
+}
+
+/// Returns `levels` with each of `external` on a level of its own: above
+/// the first level whose elements may not reach it, by `group`, and below
+/// every level where each may; none where some of a level may, or of one
+/// below a level that may not.
+fn placed(
+    mut levels: Vec<Level>,
+    group: &[&Held],
+    external: &BTreeSet<String>,
+) -> Option<Vec<Level>> {
+    let mut beside: Vec<(usize, &String)> = Vec::new();
+    for package in external {
+        let barred: BTreeSet<&String> = group
+            .iter()
+            .filter(|(element, _, _)| element.to.contains(package))
+            .map(|(element, _, _)| &element.member)
+            .collect();
+        let at = levels
+            .iter()
+            .position(|(level, _)| level.iter().any(|element| barred.contains(element)))
+            .unwrap_or(levels.len());
+        let below = levels.iter().skip(at).flat_map(|(level, _)| level);
+        if below.collect::<BTreeSet<_>>() != barred {
+            return None;
+        }
+        beside.push((at, package));
+    }
+    beside.sort_unstable();
+    for (at, package) in beside.into_iter().rev() {
+        levels.insert(at, (BTreeSet::from([package.clone()]), false));
+    }
     Some(levels)
 }
 
@@ -61,7 +100,7 @@ fn levels(group: &[&Held], elements: &BTreeSet<String>) -> Option<Vec<Level>> {
 /// those beside `above` that it may not reach, each of which may not reach
 /// `above` and every other of them; none where no element of `left` is so.
 fn peers(
-    to: &BTreeMap<&str, &BTreeSet<String>>,
+    to: &BTreeMap<&str, BTreeSet<String>>,
     left: &BTreeSet<&str>,
     above: &BTreeSet<String>,
 ) -> Option<Level> {
@@ -76,7 +115,7 @@ fn peers(
             let mut wanted: BTreeSet<String> = above.clone();
             wanted.extend(level.iter().filter(|other| *other != peer).cloned());
             left.contains(peer.as_str())
-                && to.get(peer.as_str()).is_some_and(|held| **held == wanted)
+                && to.get(peer.as_str()).is_some_and(|held| *held == wanted)
         });
         (each && level.len() > 1).then_some((level, true))
     })
@@ -117,7 +156,11 @@ pub(super) fn contracts(held: &[Held]) -> (Vec<Contract>, Vec<(Declaration, Stri
     let mut made = Vec::new();
     let mut refused = Vec::new();
     for ((elements, _), group) in grouped {
-        let Some(levels) = levels(&group, &elements) else {
+        let external: BTreeSet<String> = group
+            .iter()
+            .flat_map(|(element, _, _)| element.external.iter().cloned())
+            .collect();
+        let Some(levels) = levels(&group, &elements, &external) else {
             let why = "It avoids a set, and its group of forbids forms no levels of a `layers` contract nor the modules of an `independence` one.";
             refused.extend(
                 group
@@ -129,10 +172,13 @@ pub(super) fn contracts(held: &[Held]) -> (Vec<Contract>, Vec<(Declaration, Stri
         let Some((_, first, settings)) = group.first() else {
             continue;
         };
-        let options = if let [(peers, true)] = levels.as_slice() {
+        let outside = |(level, _): &Level| level.is_subset(&external);
+        let options = if let [above @ .., (_, true)] = levels.as_slice()
+            && above.iter().all(outside)
+        {
             (
                 Kind::Independence,
-                vec![("modules", lines(peers.iter().cloned()))],
+                vec![("modules", lines(elements.iter().cloned()))],
             )
         } else {
             let layers = levels.iter().map(|(level, independent)| {
@@ -141,7 +187,8 @@ pub(super) fn contracts(held: &[Held]) -> (Vec<Contract>, Vec<(Declaration, Stri
             });
             (Kind::Layers, vec![("layers", lines(layers))])
         };
-        let mut contract = contract(first, settings, options, &elements);
+        let mut contract = contract(first, settings, options, elements.difference(&external));
+        contract.external = external;
         contract.id = base(&group);
         contract.rules = group
             .iter()
@@ -293,7 +340,7 @@ fn joined(base: String, members: Vec<(String, Contract)>) -> Vec<Contract> {
             .unwrap_or_default();
         extend(&mut held, "protected_modules", &more);
         held.rules.append(&mut contract.rules);
-        held.external |= contract.external;
+        held.external.append(&mut contract.external);
     }
     vec![held]
 }

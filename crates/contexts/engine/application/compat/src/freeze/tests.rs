@@ -71,7 +71,7 @@ fn a_protected_contract_allows_each_root_package_that_it_does_not_ask() {
             point: None,
             roots: BTreeSet::from(["app".to_owned()]),
             sources: false,
-            external: false,
+            external: BTreeSet::new(),
         }
     };
     let allowed = |contract: &Contract| -> Vec<String> {

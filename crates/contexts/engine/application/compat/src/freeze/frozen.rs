@@ -131,8 +131,8 @@ pub(super) struct Contract {
     /// do and a forbid's that names no universe, and not a universe that
     /// they name.
     pub(super) sources: bool,
-    /// Whether it names an external package.
-    pub(super) external: bool,
+    /// The external packages that it names.
+    pub(super) external: BTreeSet<String>,
 }
 
 /// Returns `items` as a list's value.

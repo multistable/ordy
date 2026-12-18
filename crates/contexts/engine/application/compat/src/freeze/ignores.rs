@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Exceptions and accepts read as the ignored imports of the contract that their rule is written in, under a comment that says what each is, `design: <why>` or `debt (owner: <owner>): <why>`, which a migration reads back as an exception or an accept: each pair of what their two ends name, `importer -> imported`, a package's modules below it named by `<package>.**`, where it matches an import of the head, once a contract; and of an accept, each first import of a route between its ends that no such pair matches. An aside whose ends no import joins is left out, since import-linter refuses the whole file for an ignored import that matches none. An accept is widened: the file masks every import that its ends name, where an accept takes on only the breaches that the base holds.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use declarations::{Placed, Taken};
 
@@ -9,6 +9,9 @@ use super::frozen::{Contract, Listing};
 use super::imports::Imports;
 use super::names::{Names, names_alone};
 use super::sets::{Modules, read};
+
+/// An ignored import as it is written: its importer and what it imports.
+type Import = (String, String);
 
 /// What the asides freeze to beside the contracts.
 #[derive(Debug, Default)]
@@ -60,13 +63,13 @@ fn patterns(modules: &Modules) -> Vec<String> {
 fn written(
     (names, imports): (&Names, &Imports),
     placed: &Placed,
-) -> Result<(Vec<(String, String)>, bool), String> {
+) -> Result<(Vec<Import>, BTreeSet<String>), String> {
     let from = read(names, &placed.aside.from)?;
     let to = read(names, &placed.aside.to)?;
     if !from.external.is_empty() || !from.taken.is_empty() || !to.taken.is_empty() {
         return Err("Its ends take modules out, or name an external package as the importer, which an ignored import cannot.".to_owned());
     }
-    let mut written: Vec<(String, String)> = Vec::new();
+    let mut written: Vec<Import> = Vec::new();
     for importer in patterns(&from) {
         for imported in patterns(&to) {
             if imports.matched((&importer, &imported)) {
@@ -91,7 +94,9 @@ fn written(
     }
     let external = written
         .iter()
-        .any(|(_, imported)| to.external.contains(imported));
+        .filter(|(_, imported)| to.external.contains(imported))
+        .map(|(_, imported)| imported.clone())
+        .collect();
     Ok((written, external))
 }
 
@@ -123,7 +128,7 @@ pub(super) fn ignored(
         match written((names, imports), placed) {
             Ok((written, external)) => {
                 let above = comment(placed);
-                contract.external |= external;
+                contract.external.extend(external);
                 for (importer, imported) in written {
                     let import = format!("{importer} -> {imported}");
                     if contract.ignores.iter().all(|(_, held)| *held != import) {

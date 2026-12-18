@@ -78,6 +78,31 @@ pub(super) fn allowed(contracts: &mut [Contract], roots: &BTreeSet<String>) {
     }
 }
 
+/// Takes out of each `layers` and `independence` contract of `contracts`
+/// the external packages, by their top names, that no module of `roots`
+/// imports, as `imports` has it: no import of the head breaks its rule by
+/// one, and import-linter, whose graph lacks it, refuses the whole file for
+/// it.
+pub(super) fn unimported(contracts: &mut [Contract], imports: &Imports, roots: &BTreeSet<String>) {
+    for contract in contracts
+        .iter_mut()
+        .filter(|contract| matches!(contract.kind, Kind::Layers | Kind::Independence))
+    {
+        let read = |package: &str| {
+            package.contains('.') || imports.importing(package).any(|by| roots.contains(top(by)))
+        };
+        let (held, absent) = std::mem::take(&mut contract.external)
+            .into_iter()
+            .partition::<BTreeSet<String>, _>(|package| read(package));
+        for (_, value) in &mut contract.options {
+            if let Text::Lines(items) = value {
+                items.retain(|(_, item)| !absent.contains(item));
+            }
+        }
+        contract.external = held;
+    }
+}
+
 /// Returns, for each contract of `contracts` whose rules name their
 /// universe, but a `protected` one, why it is widened in a file whose root
 /// packages are `roots`: where a module of the root packages that it asks

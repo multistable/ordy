@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each contract file of import-linter's own tests and of four projects, migrated to native declarations and frozen back to a flat file, reads in its normal form as it did, but for what the migration lists and the four differences of 8.2 of `docs/spec/migrate.md`; declarations written by hand, frozen (`declared.rs`); the smallest inputs of each shape, each frozen file judged as its rules are (`judged.rs`); its root packages (`rooted.rs`); what import-linter skips of a forbid's pairs, or reads beyond a unit's files (`overlapping.rs`); and the files that it reads and no import statement names (`unnamed.rs`).
+//! Each contract file of import-linter's own tests and of four projects, migrated to native declarations and frozen back to a flat file, reads in its normal form as it did, but for what the migration lists and the five differences of 8.2 of `docs/spec/migrate.md`; declarations written by hand, frozen (`declared.rs`); the smallest inputs of each shape, each frozen file judged as its rules are (`judged.rs`); its root packages (`rooted.rs`); contracts of levels that name external packages (`outside.rs`); what import-linter skips of a forbid's pairs, or reads beyond a unit's files (`overlapping.rs`); and the files that it reads and no import statement names (`unnamed.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,6 +13,7 @@ use super::cases::{built, ini, read};
 
 mod declared;
 mod judged;
+mod outside;
 mod overlapping;
 mod rooted;
 mod unnamed;
@@ -319,7 +320,7 @@ fn round_trip(
 ///
 /// Expected behavior:
 /// - the session and each contract that the migration lists nothing of read the same, field by field, under the same id, and the frozen contract is written from the rules that the contract became;
-/// - what differs else is of a contract that the migration lists, by the migration's cause, or one of 8.2's four: a root package of one file, which the frozen `root_packages` lack; `include_external_packages`, set where an external package is named; an optional layer that the graph holds, written as no optional one; and the id of a `layers` contract that became a unit, which the unit's name replaces;
+/// - what differs else is of a contract that the migration lists, by the migration's cause, or one of 8.2's five, of which its cases hold four: a root package of one file, which the frozen `root_packages` lack; `include_external_packages`, set where an external package is named; an optional layer that the graph holds, written as no optional one; and the id of a `layers` contract that became a unit, which the unit's name replaces;
 /// - a contract that is not migrated is not frozen, and more than a hundred contracts read the same.
 #[test]
 fn each_contract_of_import_linter_s_tests_freezes_back_to_itself() {

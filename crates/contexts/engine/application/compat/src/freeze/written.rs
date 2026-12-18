@@ -99,7 +99,10 @@ pub(super) fn file(
         "root_packages".to_owned(),
         super::frozen::lines(roots.iter().cloned()),
     )];
-    if contracts.iter().any(|contract| contract.external) {
+    if contracts
+        .iter()
+        .any(|contract| !contract.external.is_empty())
+    {
         session.push((
             "include_external_packages".to_owned(),
             Text::One("True".to_owned()),

@@ -40,6 +40,8 @@ pub(super) struct Element {
     pub(super) to: BTreeSet<String>,
     /// Every element of its group: its member and its set to avoid.
     pub(super) elements: BTreeSet<String>,
+    /// The external packages among them.
+    pub(super) external: BTreeSet<String>,
 }
 
 /// What reading a forbid reads.
@@ -91,7 +93,7 @@ pub(super) fn contract<'m>(
         point: Some(settings.point),
         roots: settings.roots.clone().unwrap_or_else(|| tops(modules)),
         sources: settings.roots.is_none(),
-        external: false,
+        external: BTreeSet::new(),
     }
 }
 
@@ -162,7 +164,7 @@ pub(super) fn forbid(
         (Kind::Forbidden, options),
         &sources.names,
     );
-    contract.external = !targets.external.is_empty();
+    contract.external = targets.external;
     Ok(Read::Contract(contract, found))
 }
 
@@ -178,26 +180,26 @@ fn element(
     declaration: &Declaration,
     (set, to, avoiding): (&Selector, &Selector, &Selector),
 ) -> Result<Read, String> {
-    let alone = "It avoids a set, which a contract says only of the layers of a `layers` contract and the modules of an `independence` one: its member must be one module, and its sets modules.";
+    let alone = "It avoids a set, which a contract says only of the layers of a `layers` contract and the modules of an `independence` one: its member must be one module, and its sets modules and external packages.";
     let member = read(reading.names, set).map_err(|_| alone.to_owned())?;
     let to = read(reading.names, to).map_err(|_| alone.to_owned())?;
     let avoided = read(reading.names, avoiding).map_err(|_| alone.to_owned())?;
-    let plain =
-        |modules: &Modules| modules.external.is_empty() && modules.taken.is_empty() && !modules.own;
+    let plain = |modules: &Modules| modules.taken.is_empty() && !modules.own;
     let named: Vec<&String> = member.names.iter().collect();
     let ([element], true) = (
         named.as_slice(),
-        plain(&member) && plain(&to) && plain(&avoided),
+        member.external.is_empty() && plain(&member) && plain(&to) && plain(&avoided),
     ) else {
         return Err(alone.to_owned());
     };
-    let mut elements = avoided.names.clone();
+    let mut elements = avoided.all();
     elements.insert((*element).clone());
     Ok(Read::Element(Element {
         id: declaration.rule.id.clone(),
         member: (*element).clone(),
-        to: to.names,
+        to: to.all(),
         elements,
+        external: avoided.external,
     }))
 }
 
@@ -320,6 +322,6 @@ fn protected(
         &roots.names,
     );
     contract.roots = roots.names;
-    contract.external = !protected.external.is_empty();
+    contract.external = protected.external;
     Ok(Some(Read::Contract(contract, Vec::new())))
 }
