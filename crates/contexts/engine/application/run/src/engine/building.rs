@@ -3,14 +3,14 @@
 
 use std::path::Path;
 
-use graph::{BuildError, Builder, Direction, Graph, Snapshot};
+use graph::{Builder, Direction, Graph, Snapshot};
 use ports::{
     Cache, Caches, Changes, Entry, NotATree, Parser, Projects, ReadThrough, Recordings,
     RecordingsError, Revisions, Stamp, Tree, TreeError, WorkingTrees, read_through,
 };
 
 use super::asked::Asked;
-use super::frozen::{again, frozen};
+use super::frozen::{again, frozen, opened};
 use super::heads::Heads;
 use super::port::Engine;
 use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Reads, Said, Threads};
@@ -153,17 +153,6 @@ pub(super) fn unbuilt(folder: &str, why: &impl ToString) -> Unanswered {
         folder: folder.to_owned(),
         why: why.to_string(),
     }
-}
-
-/// Returns the graph that `builder` holds, frozen and opened to be asked:
-/// the one place where a graph is opened, so that a graph kept between
-/// questions changes this alone.
-///
-/// # Errors
-///
-/// The [`BuildError`] of a content that makes no graph.
-pub(super) fn opened(builder: Builder) -> Result<Snapshot, BuildError> {
-    builder.freeze()
 }
 
 /// Returns the graph `taken`, taken from where the last run of the tree's place kept it, with what the codebase listed as `listed` says beside its facts, as `taken` keeps it, and what linking found, its roots found anew under the roots `given`.

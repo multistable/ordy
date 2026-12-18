@@ -4,12 +4,23 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Snapshot, Spread, extends_its_path};
+use graph::{BuildError, Builder, Snapshot, Spread, extends_its_path};
 use ports::{Ignoring, TreeError, TreePath};
 
-use super::building::{not_read, opened, unbuilt};
+use super::building::{not_read, unbuilt};
 use crate::build::{self, AsRead, IgnoredAt, Layer, Linked, Said};
 use crate::question::Unanswered;
+
+/// Returns the graph that `builder` holds, frozen and opened to be asked:
+/// the one place where a graph is opened, so that a graph kept between
+/// questions changes this alone.
+///
+/// # Errors
+///
+/// The [`BuildError`] of a content that makes no graph.
+pub(super) fn opened(builder: Builder) -> Result<Snapshot, BuildError> {
+    builder.freeze()
+}
 
 /// Returns the graph of the codebase `read` from the files under `folder`, frozen, linked under the roots `given`, or under those that its projects state or that are inferred from them where none is given, its files' statements read in pieces on `spread`, with what the codebase says beside its facts and what linking found.
 ///

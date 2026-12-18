@@ -10,8 +10,8 @@
 mod asked;
 mod building;
 mod contracts;
-mod freezing;
 mod declaring;
+mod freezing;
 mod frozen;
 mod heads;
 mod impacting;
