@@ -16,7 +16,7 @@ use super::contracts::contracts;
 use super::scoped::scoped;
 use crate::Because;
 use crate::build;
-use crate::check::{self, Judged, LocalFile, Misdeclared, Unjudged, Wrong};
+use crate::check::{self, Judged, LocalFile, Misdeclared, Named, Unjudged, Wrong};
 use crate::impact;
 use crate::resolve::{self, Side, refused, unbuilt};
 
@@ -50,23 +50,29 @@ where
     /// its head, the working tree there, or the revision that `asked`
     /// names, against the base, each merge base of the head's commit and
     /// `base`, or of the default branch of the history's remote where
-    /// `base` names none.
+    /// `base` names none, naming as many rules and breaches of each as
+    /// `named` says.
     ///
     /// # Errors
     ///
     /// Those of [`Engine::judge`](super::Engine::judge).
-    pub(super) fn judged(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged> {
+    pub(super) fn judged(
+        &self,
+        asked: &Asked,
+        base: Option<&str>,
+        named: Named,
+    ) -> Result<Judged, Unjudged> {
         let folder = asked.folder();
         let trees = &self.outside().trees;
         let head = refused(folder, Side::Head);
         if let Some(at) = asked.revision() {
             let history = trees.history(Path::new(folder)).map_err(&head)?;
             let tree = history.tree(at).map_err(&head)?;
-            return self.judged_on(asked, (&tree, &history), base);
+            return self.judged_on(asked, (&tree, &history), (base, named));
         }
         let tree = trees.working_tree(Path::new(folder)).map_err(&head)?;
         let history = trees.history(Path::new(folder)).map_err(&head)?;
-        self.judged_on(asked, (&tree, &history), base)
+        self.judged_on(asked, (&tree, &history), (base, named))
     }
 
     /// Returns the check of [`Building::judged`], whose head is `tree`, in
@@ -75,14 +81,14 @@ where
         &self,
         asked: &Asked,
         (tree, history): (&T, &W::History),
-        base: Option<&str>,
+        (base, most): (Option<&str>, Named),
     ) -> Result<Judged, Unjudged> {
         let folder = asked.folder();
         let projects = &self.outside().projects;
         let entries = self.entries_of(folder, tree).map_err(unbuilt(Side::Head))?;
         let listed = through(folder, &entries).map_err(unbuilt(Side::Head))?;
         let (configuration, declarations, policy, beneath) =
-            configured((tree, &listed), projects, folder)?;
+            self.configured_on((tree, &listed), folder)?;
         let resolved = resolve::resolved(history, folder, asked.revision(), base)?;
         let (snapshot, said, linked) = self
             .built_through(folder, tree, (&entries, &listed), asked.roots())
@@ -148,7 +154,7 @@ where
             (&made.asides[..], &standing[..]),
         );
         let ruling = (declared, refused.as_slice(), told);
-        let checked = check::ruled_with(&atoms, &graphs, ruling, outside);
+        let checked = check::ruled_with(&atoms, &graphs, ruling, (outside, most));
         Ok(Judged {
             commit: resolved.head,
             working: asked.revision().is_none(),
@@ -181,11 +187,10 @@ where
         if !asides.iter().any(accept) {
             return vec![false; asides.len()];
         }
-        let projects = &self.outside().projects;
         let read = |tree: &T| {
             let entries = self.entries_of(folder, tree).ok()?;
             let listed = through(folder, &entries).ok()?;
-            let (_, declarations, _, _) = configured((tree, &listed), projects, folder).ok()?;
+            let (_, declarations, _, _) = self.configured_on((tree, &listed), folder).ok()?;
             Some(declarations)
         };
         let declared: Option<Vec<Declarations>> =
@@ -202,7 +207,7 @@ where
 /// is; the rules that it declares with the local files beneath it; the
 /// policy of its `impact`, where it states one, with its file; and the
 /// finding of each `[tool.ordy]` beneath the top.
-type Configured = (
+pub(super) type Configured = (
     Option<check::Configured>,
     Declarations,
     Option<(::impact::Policy, String)>,
@@ -217,7 +222,7 @@ type Configured = (
 /// # Errors
 ///
 /// As [`check::configuration`], [`check::locals`] and [`policed`].
-fn configured(
+pub(super) fn configured(
     (tree, through): (&impl Tree, &ports::ReadThrough<'_>),
     projects: &impl Projects,
     folder: &str,

@@ -11,6 +11,10 @@ use crate::check::args::{
 use crate::check::leaf::PATH;
 use crate::{Asking, Ran, Tree};
 
+/// How many rules, new breaches, owed breaches and paid breaches a check
+/// names at most, of each: it counts the rest (4.6 of `docs/spec/check.md`).
+const NAMED: usize = 20;
+
 /// Returns whether a check's `result` in the compatible reading says that a contract is not kept, or that an id is given twice: import-linter then exits 1 (5.2 of `docs/spec/compat.md`).
 pub(crate) fn failing(result: &Value) -> bool {
     let counted = |key: &str| result.get(key).and_then(Value::as_u64).unwrap_or(0);
@@ -100,7 +104,13 @@ pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Val
         };
         return (outcome, next);
     }
-    let outcome = match ::run::native(engine, &asked, base(asking.options), asking.version) {
+    let named = ::run::Named::AtMost(NAMED);
+    let outcome = match ::run::native(
+        engine,
+        &asked,
+        base(asking.options),
+        (named, asking.version),
+    ) {
         Ok(native) => {
             if native.contracts && here {
                 next.insert(0, compat(&kept));

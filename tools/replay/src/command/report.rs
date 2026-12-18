@@ -2,6 +2,7 @@
 //! What the comparer prints: a line for each difference and each explained extra, then the outcome; or why it gives none.
 
 use crate::compare::{Comparison, Difference, Explained, Failed, Failure, Outcome, Side};
+use crate::compatible::Counts;
 use crate::explained::Explanation;
 
 /// Returns `fingerprint` as the report shows it: a JSON list of texts, or `as a whole` for none.
@@ -235,4 +236,22 @@ pub fn failed(failure: &Failure) -> Vec<String> {
             )
             .collect(),
     }
+}
+
+/// Returns the line that says what a fold of the records counted, `counts`: what it compared, what it left out of each side, and what it read otherwise than as it stands.
+pub(super) fn folded(counts: &Counts) -> String {
+    let Counts {
+        contracts,
+        not_migrated,
+        dropped,
+        possible,
+        accepted,
+        design,
+        masked,
+        ignored,
+        not_exhaustive,
+    } = counts;
+    format!(
+        "folded: {contracts} rules folded from the migration's; {not_migrated} left unmigrated, out of the oracle; {dropped} rules of the records in none, out of the records; {possible} possible breaches read as broken; {accepted} accepted and {design} design breaches read as ignored; {masked} imports masked against {ignored} that the oracle's ignored imports leave out; {not_exhaustive} rules broken by a child that is no layer."
+    )
 }

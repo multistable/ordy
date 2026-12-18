@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The building engine that judges every check on the files that a migration gives, in place of what each tree it reads declares: what a program asks that judges a migration's rules on a revision of the history, with no file written.
+
+use declarations::Declarations;
+use ports::{Projects, ReadThrough, Tree};
+
+use super::building::Building;
+use super::judging::{Configured, configured, policed};
+use crate::Because;
+use crate::check::{self, Unjudged};
+use crate::migrated::Text;
+
+impl<W, P, J, C, R> Building<W, P, J, C, R> {
+    /// Returns the engine that judges every check on what `texts` declare,
+    /// each file by its path from the top with its whole text, as a
+    /// migration gives them ([`Migrated`](crate::Migrated)), in place of what
+    /// the head's tree and each base's declare, with no file written: what a
+    /// program asks that judges a migration's rules on a revision of the
+    /// history. A host leaves it unset.
+    #[must_use]
+    pub fn declaring(mut self, texts: Vec<Text>) -> Self {
+        self.declaring = Some(texts);
+        self
+    }
+}
+
+impl<W, P, J: Projects, C, R> Building<W, P, J, C, R> {
+    /// Returns what the tree `tree` of the folder at `folder`, which
+    /// `through` reads through its links, declares, as [`configured`]
+    /// reads it; or, where the engine is declaring, what its files declare,
+    /// whatever the tree holds.
+    ///
+    /// # Errors
+    ///
+    /// As [`configured`] and [`declared_by`].
+    pub(super) fn configured_on(
+        &self,
+        tree: (&impl Tree, &ReadThrough<'_>),
+        folder: &str,
+    ) -> Result<Configured, Unjudged> {
+        let projects = &self.outside().projects;
+        match &self.declaring {
+            Some(texts) => declared_by(projects, folder, texts),
+            None => configured(tree, projects, folder),
+        }
+    }
+}
+
+/// The configuration's own file.
+const OWN: &str = "ordy.toml";
+
+/// The project's file that may hold the configuration as a table.
+const PROJECT: &str = "pyproject.toml";
+
+/// Returns what `texts` declare, each file by its path from the top with
+/// its whole text, read by `projects` as a check reads the files of a tree:
+/// the configuration at the top, `ordy.toml` or the table `[tool.ordy]` of
+/// `pyproject.toml`, and each other file as a local file, in the order of
+/// their paths (section 3 of `docs/spec/check.md`).
+///
+/// # Errors
+///
+/// As [`check::held`], [`policed`] and [`check::local`], and
+/// [`Unjudged::InvalidConfiguration`] where a local file does not read as
+/// TOML.
+fn declared_by(
+    projects: &impl Projects,
+    folder: &str,
+    texts: &[Text],
+) -> Result<Configured, Unjudged> {
+    let at = |file: &str| {
+        let text = texts.iter().find(|text| text.file == file)?;
+        Some(text.text.clone().into_bytes())
+    };
+    let read = check::held(projects, (at(OWN), at(PROJECT)), folder)?;
+    let policy = policed(folder, read.as_ref())?;
+    let mut locals: Vec<&Text> = texts
+        .iter()
+        .filter(|text| text.file != OWN && text.file != PROJECT)
+        .collect();
+    locals.sort_by(|one, other| one.file.cmp(&other.file));
+    let locals = locals.into_iter().map(|text| {
+        let document = projects
+            .document(text.text.as_bytes(), &[])
+            .map_err(|fault| Unjudged::InvalidConfiguration {
+                file: text.file.clone(),
+                line: Some(fault.line),
+                why: Because::of(fault.why),
+            })?;
+        check::local(&document.unwrap_or_default(), &text.file)
+    });
+    let locals = locals.collect::<Result<Vec<_>, Unjudged>>()?;
+    let (configuration, mut declarations) = match read {
+        Some((configured, _, declarations)) => (Some(configured), declarations),
+        None => (None, Declarations::default()),
+    };
+    declarations.locals = locals;
+    Ok((configuration, declarations, policy, Vec::new()))
+}

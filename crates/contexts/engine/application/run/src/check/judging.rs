@@ -42,8 +42,26 @@ pub(crate) type Ruling<'r> = (
 const NEST: &str = "The rule's members are units, and two of them nest, so that a file would stand for two members:";
 
 /// How many rules, new breaches, owed breaches and paid breaches a check
-/// names at most, of each: it counts the rest.
-pub(super) const NAMED: usize = 20;
+/// names, of each: it counts the rest. Which it names is its producer's
+/// choice (2.2 of `docs/spec/record.md`): `ordy check` names 20 at most,
+/// and an answer recorded to be compared names every one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Named {
+    /// The first ones, at most this many of each.
+    AtMost(usize),
+    /// Every one.
+    Every,
+}
+
+impl Named {
+    /// Returns how many of each are named at most.
+    const fn most(self) -> usize {
+        match self {
+            Self::AtMost(most) => most,
+            Self::Every => usize::MAX,
+        }
+    }
+}
 
 /// What the rules of a check say of its head and its bases.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -169,24 +187,24 @@ const fn verdict(judged: Judged) -> Verdict {
 
 /// Returns the new breaches that a check names of `changes`, whose rules
 /// stand at `places`, given in the order of their ids: the first lead of
-/// each rule, then the second of each, and so on, until there are
-/// [`NAMED`] (4.1 of `docs/spec/check.md`).
-fn in_turn(changes: &Changes<'_>, places: &[usize]) -> Vec<Handle> {
+/// each rule, then the second of each, and so on, until `named` holds them
+/// (4.1 of `docs/spec/check.md`).
+fn in_turn(changes: &Changes<'_>, places: &[usize], named: Named) -> Vec<Handle> {
     let of = |place: &usize| changes.leads(*place);
     let most = places.iter().map(|place| of(place).len()).max();
     (0..most.unwrap_or(0))
         .flat_map(|turn| places.iter().filter_map(move |place| of(place).get(turn)))
-        .take(NAMED)
+        .take(named.most())
         .copied()
         .collect()
 }
 
-/// Returns the first [`NAMED`] items that `of` gives of the rule at each of
-/// `places` in turn, given how many more may be named.
-fn first<T>(places: &[usize], of: impl Fn(usize, usize) -> Vec<T>) -> Vec<T> {
+/// Returns the first items that `of` gives of the rule at each of `places`
+/// in turn, as many as `most` names, given how many more may be named.
+fn first<T>(places: &[usize], most: Named, of: impl Fn(usize, usize) -> Vec<T>) -> Vec<T> {
     let mut named: Vec<T> = Vec::new();
     for place in places {
-        let left = NAMED.saturating_sub(named.len());
+        let left = most.most().saturating_sub(named.len());
         named.extend(of(*place, left));
     }
     named
@@ -312,12 +330,12 @@ fn sorted_out<'r>(
 /// rule whose members are units that nest is judged on no graph too, with a
 /// finding of its own (13.10 of `docs/spec/rules.md`). `atoms` are the
 /// head's atoms, through which what of a declaration matches nothing is
-/// asked.
+/// asked; and `most`, how many of each it names.
 pub(crate) fn ruled_with(
     atoms: &Atoms<'_, Head>,
     bases: &[(Graph<'_, Base>, &Moves)],
     ((rules, made, narrowed, asides), refused, misdeclared): Ruling<'_>,
-    (installers, ignored): (&[String], &[IgnoredAt]),
+    ((installers, ignored), most): ((&[String], &[IgnoredAt]), Named),
 ) -> Ruled {
     let head = atoms.graph();
     // A rule that units make is no declaration of its own: what of it
@@ -382,10 +400,10 @@ pub(crate) fn ruled_with(
             .chain(told_of(&set, &changes))
             .chain(taking_nothing(&set, (&asked, &changes), &places)),
     );
-    let paid = first(&places, |place, many| changes.paid(place, many));
+    let paid = first(&places, most, |place, many| changes.paid(place, many));
     let mut named: Vec<&Each<'_>> = each.iter().collect();
     named.sort_by_key(|each| each.group());
-    named.truncate(NAMED);
+    named.truncate(most.most());
     named.sort_by(|one, other| one.rule.rule.id.cmp(&other.rule.rule.id));
     Ruled {
         refuses: each.iter().any(Each::refuses)
@@ -396,8 +414,10 @@ pub(crate) fn ruled_with(
             .map(|each| each.judgement(head, installers))
             .collect(),
         declarations,
-        new: found(&in_turn(&changes, &places)),
-        owed: found(&first(&places, |place, many| changes.owed(place, many))),
+        new: found(&in_turn(&changes, &places, most)),
+        owed: found(&first(&places, most, |place, many| {
+            changes.owed(place, many)
+        })),
         paid: paid.iter().map(paid_of).collect(),
     }
 }
