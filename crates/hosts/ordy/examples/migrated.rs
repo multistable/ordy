@@ -21,11 +21,15 @@
 //! each commit: the milliseconds of each step on the clock, `compatible`,
 //! `migration` and `record`, the reason of the first step refused, a check
 //! that refuses the change among them with the words that refuse it, and the
-//! counts of the ignored imports that the migration gives. It exits 1 where
-//! a step is refused at any commit, and 2 where its words or its file do
-//! not read, or a file cannot be written. It is a program of the tree's
-//! own, for its history's figures, and no part of `ordy`.
+//! counts of the ignored imports that the migration gives. A check that
+//! refuses for a child that is no layer of a unit that declares a
+//! contract's rule is no step refused: it is how that contract is broken,
+//! and `tools/replay` reads it so. It exits 1 where a step is refused at any
+//! commit, and 2 where its words or its file do not read, or a file cannot
+//! be written. It is a program of the tree's own, for its history's
+//! figures, and no part of `ordy`.
 
+use std::collections::BTreeSet;
 use std::io::Write as _;
 use std::path::Path;
 use std::process::ExitCode;
@@ -133,7 +137,7 @@ fn lines(
             let record_ms = since(started, now);
             match native {
                 Ok(native) => {
-                    let refusal = native.record.refuses.then(|| refusing(&native.record));
+                    let refusal = refusing(&native.record, &migrating.whole);
                     (Some(native.record.value().to_string()), record_ms, refusal)
                 }
                 Err(refused) => (None, record_ms, Some(refused.refusal.reason().to_owned())),
@@ -160,20 +164,46 @@ fn lines(
     }
 }
 
-/// Returns why the check refuses the change that `record` records: the
-/// words of the findings of its declarations that refuse it, each once.
-fn refusing(record: &formats::Record) -> String {
-    let words: std::collections::BTreeSet<&str> = record
+/// Returns why the check refuses the change that `record`, of the rules of
+/// `migration`, records, or none where it does not: the words of the
+/// findings of its declarations that refuse it, each once, but for a child
+/// that is no layer of a unit that declares a rule of a migrated contract,
+/// which breaks that contract and refuses no step. One of a unit that
+/// declares no such rule is named, though compat may find it undeclared too;
+/// `faults` of `tools/replay/src/compatible/fold.rs` states the two cases.
+fn refusing(record: &formats::Record, migration: &formats::Migration) -> Option<String> {
+    let written: BTreeSet<&str> = migration
+        .contracts
+        .items()
+        .iter()
+        .filter(|contract| contract.became == formats::Became::Migrated)
+        .flat_map(|contract| contract.rules.iter().map(String::as_str))
+        .collect();
+    let breaks = |finding: &formats::DeclarationFinding| {
+        finding.says == "not_exhaustive"
+            && record.rules.items().iter().any(|rule| {
+                written.contains(rule.id.as_str())
+                    && rule.declared.as_ref() == Some(&finding.declared)
+            })
+    };
+    let refusals: Vec<_> = record
         .declarations
         .iter()
         .filter(|finding| finding.refuses)
+        .collect();
+    if !record.refuses {
+        return None;
+    }
+    if refusals.is_empty() {
+        return Some("the check refuses the change".to_owned());
+    }
+    let words: BTreeSet<&str> = refusals
+        .into_iter()
+        .filter(|finding| !breaks(finding))
         .map(|finding| finding.says.as_str())
         .collect();
-    if words.is_empty() {
-        return "the check refuses the change".to_owned();
-    }
     let words: Vec<&str> = words.into_iter().collect();
-    format!("the check refuses the change: {}", words.join(", "))
+    (!words.is_empty()).then(|| format!("the check refuses the change: {}", words.join(", ")))
 }
 
 /// Returns each commit of `listed`, one a line, or none where a line that
