@@ -4,27 +4,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use formats::{Finding, Mode, Place, Record, RuleRecord, Shown, State, Verdict};
-use serde_json::{Map, Value};
 
 use super::read::Oracle;
+use super::translation::{Migration, Translation};
 use crate::answers::lines;
 use crate::records::{Roots, answered, cut};
-use crate::{Answers, Commit, Unread};
+use crate::{Answer, Answers, Commit, Unread};
 
 /// The word of a finding of the declarations where a child of an exhaustive unit is no layer and holds none (13.9 of `docs/spec/rules.md`).
 const NOT_EXHAUSTIVE: &str = "not_exhaustive";
-
-/// What a migration wrote of one commit.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Migration {
-    /// Each contract that it read, by its id: the ids of the rules that it migrated the contract to, or none where it left the contract unmigrated.
-    Migrated(BTreeMap<String, Option<Vec<String>>>),
-    /// The migration was refused, for the reason given.
-    Refused(String),
-}
-
-/// The migrations of each commit, by its name.
-pub type Translation = BTreeMap<String, Migration>;
 
 /// What one contract's rules mask and accept, and what its ignored imports leave out by compat's answers, over every commit: debt that each side sets aside in its own way, reported and never compared.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -58,7 +46,39 @@ pub struct Counts {
     pub masks: BTreeMap<String, Masks>,
 }
 
-/// Both sides once folded, and the counts of the fold.
+/// What a record of the migration's own output gives that it must never give, at a commit: a fault of the migration, which no comparison can call equal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// A finding of the declarations other than a child that is no layer: its code, its word, and the name that it is about, where it names one.
+    Declared {
+        /// The commit.
+        commit: String,
+        /// The finding's code: the rule or the unit that it is about.
+        code: String,
+        /// The finding's word.
+        says: String,
+        /// The name that it is about.
+        name: Option<String>,
+    },
+    /// The record refuses the change, and no finding of its declarations says why.
+    Refuses {
+        /// The commit.
+        commit: String,
+    },
+}
+
+/// A contract that the migration left unmigrated at a commit, with the oracle's verdict of it there: listed, and never compared.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unmigrated {
+    /// The commit.
+    pub commit: String,
+    /// The contract's id.
+    pub contract: String,
+    /// The oracle's verdict, by its word, or `failed`.
+    pub verdict: String,
+}
+
+/// Both sides once folded, and what the fold counted, listed and found at fault.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folded {
     /// The oracle's answers, with each contract that the migration left unmigrated left out.
@@ -67,113 +87,10 @@ pub struct Folded {
     pub engine: Answers,
     /// What the fold counted.
     pub counts: Counts,
-}
-
-/// Returns the text at `key` of `fields`, which is never empty, or a refusal at `line`.
-fn text<'a>(fields: &'a Map<String, Value>, key: &str, line: usize) -> Result<&'a str, Unread> {
-    match fields.get(key) {
-        Some(Value::String(text)) if !text.is_empty() => Ok(text),
-        Some(_) | None => Err(Unread::at(
-            line,
-            format!("`{key}` is not a text that is not empty."),
-        )),
-    }
-}
-
-/// Returns each contract of `migration`, the `migration.v0` result at `line`, by its id: the ids of its rules where it is migrated, or none.
-fn contracts(
-    migration: &Map<String, Value>,
-    line: usize,
-) -> Result<BTreeMap<String, Option<Vec<String>>>, Unread> {
-    let part = migration.get("contracts").and_then(Value::as_object);
-    let listed = part
-        .and_then(|part| part.get("contracts"))
-        .and_then(Value::as_array);
-    let (Some(part), Some(listed)) = (part, listed) else {
-        return Err(Unread::at(line, "`contracts` is not a list of contracts."));
-    };
-    if part.get("truncated").and_then(Value::as_bool) != Some(false) {
-        return Err(Unread::at(
-            line,
-            "The migration counts contracts that it does not name, so it cannot be folded by.",
-        ));
-    }
-    let mut read = BTreeMap::new();
-    for item in listed {
-        let contract = item
-            .as_object()
-            .ok_or(Unread::at(line, "A contract is not an object."))?;
-        let id = text(contract, "id", line)?.to_owned();
-        let rules = match text(contract, "state", line)? {
-            "migrated" => {
-                let rules = contract.get("rules").and_then(Value::as_array);
-                let rules = rules.and_then(|rules| {
-                    let ids = rules.iter().map(|rule| rule.as_str().map(str::to_owned));
-                    ids.collect::<Option<Vec<String>>>()
-                });
-                Some(rules.ok_or(Unread::at(line, "`rules` is not a list of texts."))?)
-            }
-            "not_migrated" => None,
-            other => {
-                return Err(Unread::at(
-                    line,
-                    format!("`state` is `{other}`, which no migration gives."),
-                ));
-            }
-        };
-        if read.insert(id.clone(), rules).is_some() {
-            return Err(Unread::at(
-                line,
-                format!("The contract `{id}` is given twice."),
-            ));
-        }
-    }
-    Ok(read)
-}
-
-/// Reads `text`, the migrations, into what the migration wrote of each commit.
-///
-/// Each line that holds something names its `commit` and holds either
-/// `migration`, the whole `migration.v0` result of that commit, or
-/// `refused`, the reason why the migration was refused there. Of a result
-/// the reader reads each contract's id, its state and, where it is
-/// migrated, the ids of its rules. A field that it does not use is ignored.
-///
-/// # Errors
-///
-/// An [`Unread`] at the first line that is not a JSON object, that holds
-/// neither a result nor a reason, whose result counts contracts that it
-/// does not name, whose contract has a field missing or is given twice, or
-/// that is a second line of a commit.
-pub fn translation(text: &str) -> Result<Translation, Unread> {
-    let mut read = Translation::new();
-    for (number, line) in lines(text) {
-        let fields: Map<String, Value> = match serde_json::from_str(line) {
-            Ok(Value::Object(fields)) => fields,
-            Ok(_) => return Err(Unread::at(number, "The line is not a JSON object.")),
-            Err(said) => {
-                return Err(Unread::at(number, format!("The line is not JSON: {said}.")));
-            }
-        };
-        let name = self::text(&fields, "commit", number)?.to_owned();
-        let migration = match (fields.get("migration"), fields.get("refused")) {
-            (Some(Value::Object(result)), None) => Migration::Migrated(contracts(result, number)?),
-            (None, Some(Value::String(reason))) => Migration::Refused(reason.clone()),
-            _ => {
-                return Err(Unread::at(
-                    number,
-                    "The line holds neither a result in `migration` nor a reason in `refused`.",
-                ));
-            }
-        };
-        if read.insert(name.clone(), migration).is_some() {
-            return Err(Unread::at(
-                number,
-                format!("The commit `{name}` has a second line."),
-            ));
-        }
-    }
-    Ok(read)
+    /// Each contract left unmigrated, by commit, in the order of the commits and the ids.
+    pub unmigrated: Vec<Unmigrated>,
+    /// Each fault of the migration's output, in the order of the records.
+    pub faults: Vec<Fault>,
 }
 
 /// Returns `place` as a file and its line, by which two places are compared.
@@ -343,27 +260,66 @@ fn rule(contract: &str, verdict: Verdict) -> RuleRecord {
     }
 }
 
-/// Returns `oracle`'s answers with each contract that `translation` says was left unmigrated at its commit left out, and adds to `counts` how many, and to each other's masks how many imports its ignored imports left out.
-fn compared(oracle: Oracle, translation: &Translation, counts: &mut Counts) -> Answers {
+/// Returns `oracle`'s answers with each contract that `translation` says was left unmigrated at its commit left out, each listed with its verdict, and adds to `counts` how many, and to each other's masks how many imports its ignored imports left out.
+fn compared(
+    oracle: Oracle,
+    translation: &Translation,
+    counts: &mut Counts,
+) -> (Answers, Vec<Unmigrated>) {
     let Oracle {
         mut answers,
         ignored,
     } = oracle;
+    let mut unmigrated = Vec::new();
     for (commit, answered) in &mut answers {
         let (Commit::Answered(rules), Some(Migration::Migrated(contracts))) =
             (answered, translation.get(commit))
         else {
             continue;
         };
-        let before = rules.len();
-        rules.retain(|id, _| !matches!(contracts.get(id), Some(None)));
-        counts.not_migrated += before - rules.len();
+        let left = contracts.iter().filter(|(_, rules)| rules.is_none());
+        for (id, _) in left {
+            let Some(answer) = rules.remove(id) else {
+                continue;
+            };
+            counts.not_migrated += 1;
+            let verdict = match answer {
+                Answer::Judged(judged) => judged.verdict.name().to_owned(),
+                Answer::Failed(_) => "failed".to_owned(),
+            };
+            unmigrated.push(Unmigrated {
+                commit: commit.clone(),
+                contract: id.clone(),
+                verdict,
+            });
+        }
         let left_out = ignored.get(commit).into_iter().flatten();
         for (id, many) in left_out.filter(|(id, _)| rules.contains_key(*id)) {
             counts.masks.entry(id.clone()).or_default().ignored += many;
         }
     }
-    answers
+    (answers, unmigrated)
+}
+
+/// Returns what `record`, of the migration's own output, gives that such output must never give: each finding of its declarations but a child that is no layer, which the fold reads as a broken contract; and its refusal of the change, where no finding of its declarations refuses it.
+fn faults(record: &Record) -> Vec<Fault> {
+    let mut faults: Vec<Fault> = record
+        .declarations
+        .iter()
+        .filter(|finding| finding.says != NOT_EXHAUSTIVE)
+        .map(|finding| Fault::Declared {
+            commit: record.commit.clone(),
+            code: finding.code.clone(),
+            says: finding.says.clone(),
+            name: finding.name.clone(),
+        })
+        .collect();
+    if record.refuses && !record.declarations.iter().any(|finding| finding.refuses) {
+        faults.push(Fault::Refuses {
+            commit: record.commit.clone(),
+        });
+    }
+    faults
 }
 
 /// Folds `text`, a file of records of the rules that `translation`'s migrations wrote, into each contract's answers by the migration's provenance, each name read under `roots`, and holds them beside `oracle`'s, compat's answers.
@@ -393,9 +349,11 @@ pub fn fold(
 ) -> Result<Folded, Unread> {
     let mut counts = Counts::default();
     let mut engine = Answers::new();
+    let mut at_fault = Vec::new();
     for (number, line) in lines(text) {
         let record =
             Record::read(line).map_err(|refused| Unread::at(number, refused.to_string()))?;
+        at_fault.extend(faults(&record));
         let owed_cut = record.owed.as_ref().is_some_and(Shown::truncated);
         if let Some(why) = cut(&record) {
             return Err(Unread::at(number, why.to_owned()));
@@ -446,10 +404,12 @@ pub fn fold(
         };
         engine.insert(commit.clone(), Commit::Failed(failed));
     }
-    let oracle = compared(oracle, translation, &mut counts);
+    let (oracle, unmigrated) = compared(oracle, translation, &mut counts);
     Ok(Folded {
         oracle,
         engine,
         counts,
+        unmigrated,
+        faults: at_fault,
     })
 }

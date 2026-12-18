@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The command end to end with compat's own answers for its oracle, the records folded by a migration's provenance: each outcome's exit, what the fold reads otherwise than as it stands, and each input that must not read as a pass.
+//! The command end to end with compat's own answers for its oracle, the records folded by a migration's provenance: each outcome's exit, what the fold reads otherwise than as it stands, and each input that must not read as a pass; in `faults.rs`, what the migration's own output must never give, and the inputs that its readers refuse.
 
 use super::given::ran;
 use crate::command::Ran;
+
+mod faults;
 
 /// A made-up contract of compat's answers: `no-client`, a `forbidden` contract that `verdict` judges, broken by `pairs`, each with its one direct import.
 fn contract(id: &str, verdict: &str, pairs: &[[&str; 2]]) -> String {
@@ -57,8 +59,11 @@ fn declared() -> serde_json::Value {
 /// A breach that a record owes: its rule, its verdict, whether an accept takes it on, and its two files.
 type Owed<'a> = (&'a str, &'a str, bool, [&'a str; 2]);
 
-/// Returns the record of `c1` against itself as its base: each of `rules` by its id with its verdict, each of `owed` an owed breach, and each place of `unlayered` a finding of the declarations that a child of an exhaustive unit declared there is no layer.
-fn record(rules: &[(&str, &str)], owed: &[Owed<'_>], unlayered: &[(&str, u64)]) -> String {
+/// A finding of the declarations: its word, and the file and line where it is declared.
+type Found<'a> = (&'a str, &'a str, u64);
+
+/// Returns the record of `c1` against itself as its base: each of `rules` by its id with its verdict, each of `owed` an owed breach, and each of `found` a finding of the declarations, which refuses the change: `not_exhaustive` of the unit `//app`, any other word of the rule `app/no-client`.
+fn record(rules: &[(&str, &str)], owed: &[Owed<'_>], found: &[Found<'_>]) -> String {
     let split = |rule: &str, accepted: bool| {
         let of = |verdict: &str| {
             let of_rule = owed.iter().filter(|(code, said, taken, _)| {
@@ -103,11 +108,16 @@ fn record(rules: &[(&str, &str)], owed: &[Owed<'_>], unlayered: &[(&str, u64)]) 
             finding
         })
         .collect();
-    let findings: Vec<serde_json::Value> = unlayered
+    let findings: Vec<serde_json::Value> = found
         .iter()
-        .map(|(file, line)| {
+        .map(|(says, file, line)| {
+            let code = if *says == "not_exhaustive" {
+                "//app"
+            } else {
+                "app/no-client"
+            };
             serde_json::json!({
-                "code": "//app", "says": "not_exhaustive", "name": "//app/extra",
+                "code": code, "says": says, "name": "//app/extra",
                 "file": file, "line": line, "message": "A child is no layer.",
                 "fix": "Declare it.", "refuses": true,
             })
@@ -166,7 +176,8 @@ const BREACH: Owed<'static> = (
 ///
 /// Expected behavior:
 /// - the first line counts 1 rule folded, 1 contract left unmigrated, 1 rule of the records in none;
-/// - the second is `equal`, 1 rule compared and 1 breach on each side, and the exit is `0`.
+/// - the second lists `custom` at `c1`, unmigrated, with the oracle's verdict, `not_judged`;
+/// - the third is `equal`, 1 rule compared and 1 breach on each side, and the exit is `0`.
 #[test]
 fn records_folded_that_answer_as_compat_does_print_the_fold_and_equal_and_exit_0() {
     let compat = compat(&[
@@ -194,6 +205,7 @@ fn records_folded_that_answer_as_compat_does_print_the_fold_and_equal_and_exit_0
         ran.out,
         [
             "folded: 1 rules folded from the migration's; 1 left unmigrated, out of the oracle; 1 rules of the records in none, out of the records; 0 possible breaches read as broken; 0 accepted and 0 design breaches read as ignored; 0 rules broken by a child that is no layer.",
+            "not migrated: c1 custom: the oracle's verdict is `not_judged`, and it is not compared.",
             "equal: 1 commits and 1 rules compared, 1 breaches of the oracle against 1 findings of the records; 0 commits of the oracle and 0 of the records stand in one side alone.",
         ],
         "{:?}",
@@ -353,7 +365,7 @@ fn a_child_that_is_no_layer_breaks_the_contract_that_its_unit_declares() {
 
     let found = folded(
         &compat,
-        &record(&rules, &[], &[("app/ordy.toml", 1)]),
+        &record(&rules, &[], &[("not_exhaustive", "app/ordy.toml", 1)]),
         &migrated(),
     );
     let lacking = folded(&compat, &record(&rules, &[], &[]), &migrated());

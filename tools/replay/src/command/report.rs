@@ -2,7 +2,7 @@
 //! What the comparer prints: a line for each difference and each explained extra, then the outcome; or why it gives none.
 
 use crate::compare::{Comparison, Difference, Explained, Failed, Failure, Outcome, Side};
-use crate::compatible::{Counts, Masks};
+use crate::compatible::{Counts, Fault, Folded, Masks, Unmigrated};
 use crate::explained::Explanation;
 
 /// Returns `fingerprint` as the report shows it: a JSON list of texts, or `as a whole` for none.
@@ -238,8 +238,8 @@ pub fn failed(failure: &Failure) -> Vec<String> {
     }
 }
 
-/// Returns the lines that say what a fold of the records counted, `counts`: what it compared, what it left out of each side, and what it read otherwise than as it stands; then, for each contract that sets debt aside on either side, what each side sets aside, by the contract's id.
-pub(super) fn folded(counts: &Counts) -> Vec<String> {
+/// Returns the lines that say what a fold of the records, `fold`, counted: what it compared, what it left out of each side, and what it read otherwise than as it stands; then, for each contract that sets debt aside on either side, what each side sets aside, by the contract's id; then each contract left unmigrated, by commit, with the oracle's verdict; then each fault of the migration's output.
+pub(super) fn folded(fold: &Folded) -> Vec<String> {
     let Counts {
         contracts,
         not_migrated,
@@ -249,7 +249,7 @@ pub(super) fn folded(counts: &Counts) -> Vec<String> {
         design,
         not_exhaustive,
         masks,
-    } = counts;
+    } = &fold.counts;
     let total = format!(
         "folded: {contracts} rules folded from the migration's; {not_migrated} left unmigrated, out of the oracle; {dropped} rules of the records in none, out of the records; {possible} possible breaches read as broken; {accepted} accepted and {design} design breaches read as ignored; {not_exhaustive} rules broken by a child that is no layer."
     );
@@ -261,5 +261,26 @@ pub(super) fn folded(counts: &Counts) -> Vec<String> {
                 "masks of {id}: {masked} imports masked and {accepted} breaches accepted by the records; {ignored} imports left out by the oracle's ignored imports."
             )
         });
-    std::iter::once(total).chain(each).collect()
+    let left = fold.unmigrated.iter().map(|Unmigrated { commit, contract, verdict }| {
+        format!("not migrated: {commit} {contract}: the oracle's verdict is `{verdict}`, and it is not compared.")
+    });
+    let faults = fold.faults.iter().map(|fault| match fault {
+        Fault::Declared {
+            commit,
+            code,
+            says,
+            name,
+        } => {
+            let about = name.as_ref().map_or_default(|name| format!(" for `{name}`"));
+            format!("unexplained: {commit} {code}: the records' declarations find `{says}`{about}, which the migration's own output never gives.")
+        }
+        Fault::Refuses { commit } => format!(
+            "unexplained: {commit}: the record refuses the change, and no finding of its declarations says why."
+        ),
+    });
+    std::iter::once(total)
+        .chain(each)
+        .chain(left)
+        .chain(faults)
+        .collect()
 }

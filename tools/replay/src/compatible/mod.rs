@@ -10,6 +10,8 @@
 
 mod fold;
 mod read;
+mod translation;
 
-pub use fold::{Counts, Folded, Masks, Migration, Translation, fold, translation};
+pub use fold::{Counts, Fault, Folded, Masks, Unmigrated, fold};
 pub use read::{Oracle, read};
+pub use translation::{Migration, Translation, translation};

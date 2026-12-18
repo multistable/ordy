@@ -19,7 +19,8 @@
 //! declarations, against the commit as its base, so that each breach is
 //! owed, and every rule and breach named. `steps.jsonl` holds a line for
 //! each commit: the milliseconds of each step on the clock, `compatible`,
-//! `migration` and `record`, the reason of the first step refused, and the
+//! `migration` and `record`, the reason of the first step refused, a check
+//! that refuses the change among them with the words that refuse it, and the
 //! counts of the ignored imports that the migration gives. It exits 1 where
 //! a step is refused at any commit, and 2 where its words or its file do
 //! not read, or a file cannot be written. It is a program of the tree's
@@ -131,7 +132,10 @@ fn lines(
             );
             let record_ms = since(started, now);
             match native {
-                Ok(native) => (Some(native.record.value().to_string()), record_ms, None),
+                Ok(native) => {
+                    let refusal = native.record.refuses.then(|| refusing(&native.record));
+                    (Some(native.record.value().to_string()), record_ms, refusal)
+                }
                 Err(refused) => (None, record_ms, Some(refused.refusal.reason().to_owned())),
             }
         }
@@ -154,6 +158,22 @@ fn lines(
         steps,
         refused,
     }
+}
+
+/// Returns why the check refuses the change that `record` records: the
+/// words of the findings of its declarations that refuse it, each once.
+fn refusing(record: &formats::Record) -> String {
+    let words: std::collections::BTreeSet<&str> = record
+        .declarations
+        .iter()
+        .filter(|finding| finding.refuses)
+        .map(|finding| finding.says.as_str())
+        .collect();
+    if words.is_empty() {
+        return "the check refuses the change".to_owned();
+    }
+    let words: Vec<&str> = words.into_iter().collect();
+    format!("the check refuses the change: {}", words.join(", "))
 }
 
 /// Returns each commit of `listed`, one a line, or none where a line that

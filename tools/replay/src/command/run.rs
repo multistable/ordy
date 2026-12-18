@@ -4,7 +4,7 @@
 use super::args::{Asked, DecisionFiles, Files, USAGE, parse};
 use super::report::{failed, folded, lines};
 use crate::compare::{Failure, compare};
-use crate::compatible::{self, Counts, Folded};
+use crate::compatible::{self, Folded};
 use crate::decisions::{self, Paths};
 use crate::explained::Explanation;
 use crate::records::Roots;
@@ -104,8 +104,8 @@ pub fn run(words: &[String], read: &dyn Fn(&str) -> Result<String, String>) -> R
 /// What reads the text of a file by its path, or says why not.
 type Read<'r> = dyn Fn(&str) -> Result<String, String> + 'r;
 
-/// The two sides of a comparison of verdicts, and the counts of the fold where the records were folded.
-type Sides = (Answers, Answers, Option<Counts>);
+/// The two sides of a comparison of verdicts, and what the fold counted, listed and found at fault, where the records were folded.
+type Sides = (Answers, Answers, Option<Folded>);
 
 /// Returns the two sides of `asked`, whose oracle is compat's answers: the oracle, then the migrations at `translation`, then the records, each read through `read` and the records folded by the migrations under `roots`; or the line that says why not.
 fn sides(
@@ -115,21 +115,22 @@ fn sides(
 ) -> Result<Sides, String> {
     let oracle = side(&asked.oracle, read, compatible::read)?;
     let migrations = side(translation, read, compatible::translation)?;
-    let Folded {
-        oracle,
-        engine,
-        counts,
-    } = side(&asked.records, read, |text| {
+    let mut folded = side(&asked.records, read, |text| {
         compatible::fold(text, roots, &migrations, oracle.clone())
     })?;
-    Ok((oracle, engine, Some(counts)))
+    let oracle = std::mem::take(&mut folded.oracle);
+    let engine = std::mem::take(&mut folded.engine);
+    Ok((oracle, engine, Some(folded)))
 }
 
-/// Returns what the comparison of `sides` under `explanations` prints and exits with: the counts of the fold first, where the records were folded, then the comparison's lines.
-fn compared((oracle, engine, counts): Sides, explanations: &[Explanation]) -> Ran {
+/// Returns what the comparison of `sides` under `explanations` prints and exits with: where the records were folded, what the fold counted, listed and found at fault first, then the comparison's lines; a fault makes the outcome unexplained, whatever else the sides say.
+fn compared((oracle, engine, fold): Sides, explanations: &[Explanation]) -> Ran {
     match compare(&oracle, &engine, explanations) {
-        Ok(comparison) => {
-            let mut out: Vec<String> = counts.iter().flat_map(folded).collect();
+        Ok(mut comparison) => {
+            let mut out: Vec<String> = fold.iter().flat_map(folded).collect();
+            if fold.as_ref().is_some_and(|fold| !fold.faults.is_empty()) {
+                comparison.outcome = comparison.outcome.unexplained();
+            }
             out.extend(lines(&comparison));
             Ran::of(&out, &[], comparison.outcome.exit())
         }
