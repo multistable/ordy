@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use graph::{
-    Alignment, Base, Certainty, Cut, Followed, Graph, Head, Hop, Loads, Node, Point, Role,
+    Alignment, Atoms, Base, Certainty, Cut, Followed, Graph, Head, Hop, Loads, Node, Point, Role,
     Selector, Signs, Witness,
 };
 use model::graph::{Certainty as Sure, Files, IMPORT_STATEMENT};
@@ -478,7 +478,7 @@ impl Implementation for Engine {
     ) -> Result<Declared, Unbound> {
         let snapshot = frozen(head);
         let graph: Graph<'_, Head> = Graph::of(&snapshot);
-        let found = engine::declared(&judged(rule), &graph).map_err(unbound)?;
+        let found = engine::declared(&judged(rule), &Atoms::of(&graph)).map_err(unbound)?;
         Ok(found
             .into_iter()
             .map(|unmatched| match unmatched {

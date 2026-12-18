@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use declarations::{Placed, Resolved, Says, Taken, read, read_local, resolve};
 use graph::{
-    Certainty, FileId, Followed, Forest, Graph, IMPORT_STATEMENT, Node, Role, Selector, Set, Signs,
+    Atoms, Certainty, FileId, Followed, Forest, Graph, IMPORT_STATEMENT, Node, Role, Selector, Set,
+    Signs,
 };
 use rules::{
     Accept, Forbids, Form, Identity, Imports, Judgment, Rule, Stepping, Universe, judge_all_without,
@@ -365,6 +366,7 @@ fn refused<R: Role>(graph: &Graph<'_, R>, back: &Back, judged: &Judged<R>) -> BT
         taken.entry(*at).or_default().push(accept);
     }
     let mut refused: BTreeSet<String> = BTreeSet::new();
+    let atoms = Atoms::of(graph);
     for (at, (rule, judgment)) in back.rules.iter().zip(&judged.judgments).enumerate() {
         let accepts = taken.get(&at).map_or(&[][..], Vec::as_slice);
         let breaches = judgment
@@ -377,7 +379,7 @@ fn refused<R: Role>(graph: &Graph<'_, R>, back: &Back, judged: &Judged<R>) -> BT
         let idle = accepts
             .iter()
             .any(|accept| !breaches.iter().any(|breach| accept.takes(&breach.identity)));
-        let nothing = rules::declared(rule, graph).is_ok_and(|unmatched| !unmatched.is_empty());
+        let nothing = rules::declared(rule, &atoms).is_ok_and(|unmatched| !unmatched.is_empty());
         if broken || idle || nothing {
             refused.insert(rule.id.clone());
         }
