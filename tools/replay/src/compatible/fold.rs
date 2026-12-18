@@ -25,6 +25,15 @@ pub struct Masks {
     pub ignored: u64,
 }
 
+/// How many pairs each side names of one contract about cycles, over every commit: each side names its members in its own way, so they are reported and never compared.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cycles {
+    /// How many pairs the contract's rules find, accepted or the architecture apart.
+    pub found: usize,
+    /// How many pairs of siblings compat's nominated imports stand between.
+    pub named: u64,
+}
+
 /// How much the fold read, left out and read otherwise than as it stands, over every commit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
@@ -44,6 +53,8 @@ pub struct Counts {
     pub not_exhaustive: usize,
     /// Each folded contract's masks, by its id.
     pub masks: BTreeMap<String, Masks>,
+    /// The pairs of each folded contract about cycles, by its id.
+    pub cycles: BTreeMap<String, Cycles>,
 }
 
 /// What a record of the migration's own output gives that it must never give, at a commit: a fault of the migration, which no comparison can call equal.
@@ -177,20 +188,28 @@ fn breaches_of<'r, 't>(
     named
 }
 
-/// Returns `record`, whose rules a migration wrote for `migrated`'s contracts, folded into a record of those contracts, each as one rule; and adds to `counts` what it reads.
+/// Returns `record`, whose rules a migration wrote for `migrated`'s contracts, folded into a record of those contracts, each as one rule; and adds to `counts` what it reads. `cycles` holds the contracts about cycles of compat's answer at the record's commit.
 ///
 /// A contract's verdict is the worst of its rules': not judged where one
 /// is not, broken where a breach of one is not accepted or the
 /// architecture, where one is broken and names no breach, or where the
 /// declarations find a child of its exhaustive unit that is no layer; kept
 /// otherwise. Its breaches are its rules' findings and owed breaches, the
-/// possible ones among them, each with the contract's id for its code.
+/// possible ones among them, each with the contract's id for its code. Those
+/// of a contract about cycles are counted and left out of the fold, so that
+/// its verdict alone is compared: its rules find pairs of units, whose names
+/// are no modules', where compat names siblings.
 ///
 /// # Errors
 ///
 /// Why the record cannot be folded: a rule that the migration writes for a
 /// contract and that the record does not name.
-fn folded(record: &Record, migrated: &Migrated<'_>, counts: &mut Counts) -> Result<Record, String> {
+fn folded(
+    record: &Record,
+    migrated: &Migrated<'_>,
+    cycles: &BTreeMap<String, u64>,
+    counts: &mut Counts,
+) -> Result<Record, String> {
     let rules: BTreeMap<&str, &RuleRecord> = record
         .rules
         .items()
@@ -230,7 +249,12 @@ fn folded(record: &Record, migrated: &Migrated<'_>, counts: &mut Counts) -> Resu
             Verdict::Kept
         };
         folded.push(rule(contract, verdict));
-        breaches.extend(at.breaches);
+        if cycles.contains_key(contract) {
+            let pairs = counts.cycles.entry(contract.clone()).or_default();
+            pairs.found += at.breaches.len();
+        } else {
+            breaches.extend(at.breaches);
+        }
     }
     counts.contracts += folded.len();
     let total = |items: usize| u64::try_from(items).unwrap_or(u64::MAX);
@@ -260,7 +284,7 @@ fn rule(contract: &str, verdict: Verdict) -> RuleRecord {
     }
 }
 
-/// Returns `oracle`'s answers with each contract that `translation` says was left unmigrated at its commit left out, each listed with its verdict, and adds to `counts` how many, and to each other's masks how many imports its ignored imports left out.
+/// Returns `oracle`'s answers with each contract that `translation` says was left unmigrated at its commit left out, each listed with its verdict, and adds to `counts` how many, and to each other's masks how many imports its ignored imports left out, and to the pairs of each other about cycles how many it names.
 fn compared(
     oracle: Oracle,
     translation: &Translation,
@@ -269,6 +293,7 @@ fn compared(
     let Oracle {
         mut answers,
         ignored,
+        cycles,
     } = oracle;
     let mut unmigrated = Vec::new();
     for (commit, answered) in &mut answers {
@@ -296,6 +321,10 @@ fn compared(
         let left_out = ignored.get(commit).into_iter().flatten();
         for (id, many) in left_out.filter(|(id, _)| rules.contains_key(*id)) {
             counts.masks.entry(id.clone()).or_default().ignored += many;
+        }
+        let pairs = cycles.get(commit).into_iter().flatten();
+        for (id, many) in pairs.filter(|(id, _)| rules.contains_key(*id)) {
+            counts.cycles.entry(id.clone()).or_default().named += many;
         }
     }
     (answers, unmigrated)
@@ -347,7 +376,8 @@ fn faults(record: &Record, migrated: &Migrated<'_>) -> Vec<Fault> {
 /// contract as one rule, whose answers are then read as a
 /// file of records reads them ([`crate::records::read`]): so a contract's
 /// breaches are compared at the oracle's grain, as section 8 of
-/// `docs/spec/record.md` states. The default rules and any rule that no
+/// `docs/spec/record.md` states, and a contract that compat's answer says is
+/// about cycles by its verdict alone. The default rules and any rule that no
 /// migrated contract holds are left out of the fold, and each contract left
 /// unmigrated out of the oracle's answers. A commit whose migration was
 /// refused, or which no record answers, is one at which the engine failed.
@@ -366,6 +396,7 @@ pub fn fold(
     oracle: Oracle,
 ) -> Result<Folded, Unread> {
     let mut counts = Counts::default();
+    let no_cycles = BTreeMap::new();
     let mut engine = Answers::new();
     let mut at_fault = Vec::new();
     for (number, line) in lines(text) {
@@ -397,8 +428,9 @@ pub fn fold(
             }
         };
         at_fault.extend(faults(&record, &migrated));
-        let record =
-            folded(&record, &migrated, &mut counts).map_err(|why| Unread::at(number, why))?;
+        let cycles = oracle.cycles.get(&record.commit).unwrap_or(&no_cycles);
+        let record = folded(&record, &migrated, cycles, &mut counts)
+            .map_err(|why| Unread::at(number, why))?;
         let commit = answered(&record, roots).map_err(|(name, why)| {
             Unread::at(
                 number,
