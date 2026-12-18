@@ -8,6 +8,12 @@ use std::path::{Path, PathBuf};
 use ::run::{How, Text};
 use formats::{ECHO, Refusal, cut, echo};
 
+/// The room that the reasons why files stay keep beside a long name: the words that each opens with, as `changed meanwhile`.
+const LEAD: usize = 18;
+
+/// What is told of a file that was written and that nothing stands at any more, as where a person took it away.
+const GONE: &str = "gone meanwhile";
+
 /// Why the files of a migration are not written: the file at which a step failed, as the caller knows it, and what stopped it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Unwritten {
@@ -17,10 +23,10 @@ pub(crate) enum Unwritten {
     Refused {
         /// The file at which it was.
         file: String,
-        /// What refused it, and then, each once, why a file written before it stays.
+        /// What refused it.
         why: String,
-        /// Each file that so stays.
-        left: Vec<String>,
+        /// Each file written before it that stays, after why it does, or that is [`GONE`].
+        left: Vec<(String, String)>,
     },
 }
 
@@ -30,18 +36,35 @@ impl Unwritten {
         match self {
             Self::Stands(file) => Refusal::output_exists(&echo(file)),
             Self::Refused { file, why, left } => {
-                let left: Vec<String> = left.iter().map(|file| format!("`{file}`")).collect();
-                let names = if left.is_empty() { "" } else { ": " };
-                // The causes are whole: the path gives way to them, and the names of what stays come last.
-                let file = cut(
-                    file,
-                    ECHO.saturating_sub(why.chars().count() + ": …".chars().count()),
-                );
-                let told = format!("{file}: {why}{names}{}", left.join(", "));
-                Refusal::unwritable_output(&echo(folder), &echo(&told))
+                Refusal::unwritable_output(&echo(folder), &echo(&told(file, why, left)))
             }
         }
     }
+}
+
+/// Returns what is told of the step at `file` that `why` refused, where each of `left` stays: `why` whole, each reason once, and the files: those that stay before those that are gone, and of each the shortest first. The first is named before the reasons take their room, and `file` gives way to both.
+fn told(file: &str, why: &str, left: &[(String, String)]) -> String {
+    let size = |text: &str| text.chars().count();
+    let mut left: Vec<&(String, String)> = left.iter().collect();
+    left.sort_by_key(|(reason, file)| (reason == GONE, size(file)));
+    let mut reasons: Vec<&str> = Vec::new();
+    for (reason, _) in &left {
+        if !reasons.contains(&reason.as_str()) {
+            reasons.push(reason);
+        }
+    }
+    let mut told = why.to_owned();
+    if let Some((_, first)) = left.first() {
+        let room = ECHO.saturating_sub(size(why) + size("…: ; …: `…`"));
+        let name = cut(first, room.saturating_sub(LEAD));
+        let reasons = cut(&reasons.join("; "), room.saturating_sub(size(&name)));
+        told = format!("{why}; {reasons}: `{name}`");
+    }
+    let file = cut(file, ECHO.saturating_sub(size(&told) + size(": …")));
+    let others = left.iter().skip(1);
+    others.fold(format!("{file}: {told}"), |told, (_, name)| {
+        format!("{told}, `{name}`")
+    })
 }
 
 /// What was written at a path: a file made, or one that stood, with what it held.
@@ -103,27 +126,13 @@ pub(crate) fn write(
                 return Err(if left.is_empty() && stands {
                     Unwritten::Stands(file.to_owned())
                 } else {
-                    refused(file, &error, left)
+                    let (file, why) = (file.to_owned(), error.to_string());
+                    Unwritten::Refused { file, why, left }
                 });
             }
         }
     }
     Ok(())
-}
-
-/// Returns why nothing is written: the step at `file` met `error`, and each file of `left`, with why, stays, each why told once.
-fn refused(file: &str, error: &Error, left: Vec<(String, String)>) -> Unwritten {
-    let mut whys = vec![error.to_string()];
-    for (why, _) in &left {
-        if !whys.contains(why) {
-            whys.push(why.clone());
-        }
-    }
-    Unwritten::Refused {
-        file: file.to_owned(),
-        why: whys.join("; "),
-        left: left.into_iter().map(|(_, file)| file).collect(),
-    }
 }
 
 /// Makes the file at `path` with `bytes`, as [`filled`] makes it.
@@ -172,7 +181,7 @@ fn replaced(
     let partial = path.with_file_name(format!(".{name}.partial"));
     made(&partial, bytes).map_err(|error| {
         if error.kind() == ErrorKind::AlreadyExists {
-            Error::other(format!("`.{name}.partial` stands beside it, left by a stopped run or made by one that still writes"))
+            Error::other(format!("`.{name}.partial` stands beside it"))
         } else {
             error
         }
@@ -182,7 +191,7 @@ fn replaced(
             fs::rename(&partial, path)
         } else {
             Err(Error::other(
-                "it changed while the command ran, so what it holds is kept",
+                "it changed while the command ran, so it is kept",
             ))
         }
     };
@@ -202,13 +211,16 @@ fn unchanged(path: &Path, held: &[u8]) -> Result<bool, Error> {
     Ok(fs::read(path)? == held)
 }
 
-/// Takes away each of `done` that was made, and puts back what each other held before, by [`replaced`], where each still holds what was written; returns each that stays, the last written first, with why: it holds anything else, or the system refused the step.
+/// Takes away each of `done` that was made, and puts back what each other held before, by [`replaced`], where each still holds what was written; returns each that stays, the last written first, with why, it holds anything else or the system refused the step, and each that is [`GONE`].
 fn undone(done: &[Done<'_>]) -> Vec<(String, String)> {
     let undo = |done: &Done<'_>| {
         let written = done.written.as_bytes();
         let (step, undone) = match (unchanged(&done.path, written), &done.before) {
             (Ok(false), _) => {
                 return Some(("changed meanwhile, so kept".to_owned(), done.file.clone()));
+            }
+            (Err(why), _) if why.kind() == ErrorKind::NotFound => {
+                return Some((GONE.to_owned(), done.file.clone()));
             }
             (Ok(true), None) => ("taken away", fs::remove_file(&done.path)),
             (Ok(true), Some(before)) => (
