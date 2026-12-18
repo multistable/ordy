@@ -48,6 +48,24 @@ impl Written {
     }
 }
 
+/// Which side of an import a set of modules stands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Side {
+    /// The importing side: the codebase's modules alone, since an external
+    /// package imports nothing.
+    Importing,
+    /// The imported side: the external packages too.
+    Imported,
+}
+
+impl Side {
+    /// Returns whether `name`, a module or an external package, stands on
+    /// this side.
+    pub(super) fn takes<R: Role>(self, drafting: &Drafting<'_, '_, '_, R>, name: &str) -> bool {
+        self == Self::Imported || drafting.modules.holds(name)
+    }
+}
+
 /// Returns the modules that `expressions` name, each once, in the order of
 /// their names, as compat expands them.
 pub(super) fn named<R: Role>(
@@ -339,18 +357,19 @@ pub(super) fn patterned<'e, R: Role>(
 }
 
 /// Returns those of `expressions`, the values of the key `key` of
-/// `drafted`, that name a module of the codebase, each other one listed: a
-/// path or a glob that names nothing refuses the check (5.1 of
-/// `docs/spec/check.md`), so that it cannot be written ahead.
+/// `drafted`, that name a module of the codebase, or an external package on
+/// the side that is imported, each other one listed: a path or a glob that
+/// names nothing refuses the check (5.1 of `docs/spec/check.md`), so that it
+/// cannot be written ahead.
 pub(super) fn naming<'e, R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
-    (key, expressions): (&str, &'e [Expression]),
+    (key, side, expressions): (&str, Side, &'e [Expression]),
     drafted: &mut Drafted,
 ) -> Vec<&'e Expression> {
     let mut naming = Vec::new();
     for expression in expressions {
         let mut names = drafting.modules.expand(expression).into_iter();
-        if names.any(|name| drafting.modules.holds(&name)) {
+        if names.any(|name| drafting.modules.present(&name) && side.takes(drafting, &name)) {
             naming.push(expression);
         } else {
             drafted.leave(Cause::MatchesNoModule, (key, &expression.0), None);

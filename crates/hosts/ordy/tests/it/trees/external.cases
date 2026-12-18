@@ -1,0 +1,692 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Contracts that name an external package, by its name or by a pattern: grimp's graph holds one for an import of it, squashed to its top name, and a contract reads it as any other module of that graph.
+# Each tree with import-linter 2.15's answers on grimp 3.20, run on the tree with its `path` lines on Python's path.
+# Where its words name whichever of two packages it met first, which changes from one run to the next, the words after the name are recorded.
+
+case external-packages-that-are-to-be-independent
+path .
+file app/__init__.py
+file app/a.py
+file app/store.py
+| import httpx
+file app/web.py
+| from app import store
+file app/jobs.py
+| import fastapi
+| from app import a
+file lib/__init__.py
+file lib/x.py
+| import httpx
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app
+|     lib
+| include_external_packages = True
+|
+| [importlinter:contract:a-peer-names-it]
+| name = a-peer-names-it
+| type = independence
+| modules =
+|     app.a
+|     app.store
+|     httpx
+|
+| [importlinter:contract:a-peer-reaches-it]
+| name = a-peer-reaches-it
+| type = independence
+| modules =
+|     app.web
+|     httpx
+|
+| [importlinter:contract:through-another-peer]
+| name = through-another-peer
+| type = independence
+| modules =
+|     app.web
+|     app.store
+|     httpx
+|
+| [importlinter:contract:no-peer-reaches-it]
+| name = no-peer-reaches-it
+| type = independence
+| modules =
+|     app.a
+|     httpx
+|
+| [importlinter:contract:two-that-no-peer-reaches]
+| name = two-that-no-peer-reaches
+| type = independence
+| modules =
+|     app.a
+|     fastapi
+|     httpx
+|
+| [importlinter:contract:two-that-peers-name]
+| name = two-that-peers-name
+| type = independence
+| modules =
+|     app.jobs
+|     app.store
+|     fastapi
+|     httpx
+|
+| [importlinter:contract:external-alone]
+| name = external-alone
+| type = independence
+| modules =
+|     fastapi
+|     httpx
+|
+| [importlinter:contract:beside-root-packages]
+| name = beside-root-packages
+| type = independence
+| modules =
+|     app
+|     lib
+|     httpx
+|
+| [importlinter:contract:beside-a-pattern]
+| name = beside-a-pattern
+| type = independence
+| modules =
+|     app.*
+|     httpx
+|
+| [importlinter:contract:ignored]
+| name = ignored
+| type = independence
+| modules =
+|     app.a
+|     app.store
+|     httpx
+| ignore_imports =
+|     app.store -> httpx
+|
+| [importlinter:contract:imported-by-no-file]
+| name = imported-by-no-file
+| type = independence
+| modules =
+|     app.a
+|     numpy
+|
+| [importlinter:contract:below-its-top]
+| name = below-its-top
+| type = independence
+| modules =
+|     app.a
+|     httpx.client
+contract a-peer-names-it broken
+pair app.store httpx 1
+ignored 0
+contract a-peer-reaches-it broken
+pair app.web httpx 2
+ignored 0
+contract through-another-peer broken
+pair app.store httpx 1
+pair app.web app.store 1
+ignored 0
+contract no-peer-reaches-it kept
+ignored 0
+contract two-that-no-peer-reaches kept
+ignored 0
+contract two-that-peers-name broken
+pair app.jobs fastapi 1
+pair app.store httpx 1
+ignored 0
+contract external-alone kept
+ignored 0
+contract beside-root-packages broken
+pair app httpx 1
+pair lib httpx 1
+ignored 0
+contract beside-a-pattern broken
+pair app.jobs app.a 1
+pair app.store httpx 1
+pair app.web app.store 1
+ignored 0
+contract ignored kept
+ignored 1
+contract imported-by-no-file not_judged
+why Module 'numpy' does not exist.
+contract below-its-top not_judged
+why Module 'httpx.client' does not exist.
+end
+
+case external-packages-as-layers
+path .
+file app/__init__.py
+file app/a.py
+file app/store.py
+| import httpx
+file app/web.py
+| from app import store
+file app/jobs.py
+| import fastapi
+| from app import a
+file lib/__init__.py
+file lib/x.py
+| import httpx
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app
+|     lib
+| include_external_packages = True
+|
+| [importlinter:contract:above]
+| name = above
+| type = layers
+| layers =
+|     httpx
+|     app.store
+|
+| [importlinter:contract:above-and-reached]
+| name = above-and-reached
+| type = layers
+| layers =
+|     httpx
+|     app.web
+|
+| [importlinter:contract:above-through-a-layer]
+| name = above-through-a-layer
+| type = layers
+| layers =
+|     httpx
+|     app.web
+|     app.store
+|
+| [importlinter:contract:below]
+| name = below
+| type = layers
+| layers =
+|     app.store
+|     httpx
+|
+| [importlinter:contract:below-two]
+| name = below-two
+| type = layers
+| layers =
+|     app.store
+|     fastapi
+|     httpx
+|
+| [importlinter:contract:beside-a-higher-layer]
+| name = beside-a-higher-layer
+| type = layers
+| layers =
+|     app.a | httpx
+|     app.store
+|
+| [importlinter:contract:in-one-independent-layer]
+| name = in-one-independent-layer
+| type = layers
+| layers =
+|     app.store | httpx
+|
+| [importlinter:contract:in-one-layer-that-is-not]
+| name = in-one-layer-that-is-not
+| type = layers
+| layers =
+|     app.store : httpx
+|
+| [importlinter:contract:two-above]
+| name = two-above
+| type = layers
+| layers =
+|     httpx | fastapi
+|     app.jobs
+|
+| [importlinter:contract:above-two-peers]
+| name = above-two-peers
+| type = layers
+| layers =
+|     httpx
+|     app.a | app.store
+|
+| [importlinter:contract:external-alone]
+| name = external-alone
+| type = layers
+| layers =
+|     httpx
+|     fastapi
+|
+| [importlinter:contract:above-a-root-package]
+| name = above-a-root-package
+| type = layers
+| layers =
+|     httpx
+|     app
+|
+| [importlinter:contract:optional]
+| name = optional
+| type = layers
+| layers =
+|     (httpx)
+|     app.store
+|
+| [importlinter:contract:optional-and-absent]
+| name = optional-and-absent
+| type = layers
+| layers =
+|     (numpy)
+|     app.store
+|
+| [importlinter:contract:ignored]
+| name = ignored
+| type = layers
+| layers =
+|     httpx
+|     app.store
+| ignore_imports =
+|     app.store -> httpx
+|
+| [importlinter:contract:imported-by-no-file]
+| name = imported-by-no-file
+| type = layers
+| layers =
+|     numpy
+|     app.store
+|
+| [importlinter:contract:below-its-top]
+| name = below-its-top
+| type = layers
+| layers =
+|     httpx.client
+|     app.store
+contract above broken
+pair app.store httpx 1
+ignored 0
+contract above-and-reached broken
+pair app.web httpx 2
+ignored 0
+contract above-through-a-layer broken
+pair app.store httpx 1
+ignored 0
+contract below kept
+ignored 0
+contract below-two kept
+ignored 0
+contract beside-a-higher-layer broken
+pair app.store httpx 1
+ignored 0
+contract in-one-independent-layer broken
+pair app.store httpx 1
+ignored 0
+contract in-one-layer-that-is-not kept
+ignored 0
+contract two-above broken
+pair app.jobs fastapi 1
+ignored 0
+contract above-two-peers broken
+pair app.store httpx 1
+ignored 0
+contract external-alone kept
+ignored 0
+contract above-a-root-package broken
+pair app httpx 1
+ignored 0
+contract optional broken
+pair app.store httpx 1
+ignored 0
+contract optional-and-absent kept
+ignored 0
+contract ignored kept
+ignored 1
+contract imported-by-no-file not_judged
+why Missing layer 'numpy': module numpy does not exist.
+contract below-its-top not_judged
+why Missing layer 'httpx.client': module httpx.client does not exist.
+end
+
+case a-pattern-that-names-every-top-package
+path .
+file app/__init__.py
+file app/a.py
+file app/store.py
+| import httpx
+file app/web.py
+| from app import store
+file app/jobs.py
+| import fastapi
+| from app import a
+file lib/__init__.py
+file lib/x.py
+| import httpx
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app
+|     lib
+| include_external_packages = True
+|
+| [importlinter:contract:independence]
+| name = independence
+| type = independence
+| modules =
+|     *
+|
+| [importlinter:contract:independence-beside-one]
+| name = independence-beside-one
+| type = independence
+| modules =
+|     *
+|     httpx
+|
+| [importlinter:contract:independence-of-two-parts]
+| name = independence-of-two-parts
+| type = independence
+| modules =
+|     *.*
+|
+| [importlinter:contract:independence-ignoring]
+| name = independence-ignoring
+| type = independence
+| modules =
+|     *
+| ignore_imports =
+|     *.* -> httpx
+|
+| [importlinter:contract:forbidden]
+| name = forbidden
+| type = forbidden
+| source_modules =
+|     app.web
+| forbidden_modules =
+|     *
+|
+| [importlinter:contract:forbidden-directly]
+| name = forbidden-directly
+| type = forbidden
+| source_modules =
+|     app.store
+| forbidden_modules =
+|     *
+| allow_indirect_imports = True
+|
+| [importlinter:contract:forbidden-to-all]
+| name = forbidden-to-all
+| type = forbidden
+| source_modules =
+|     *
+| forbidden_modules =
+|     *
+|
+| [importlinter:contract:forbidden-by-all]
+| name = forbidden-by-all
+| type = forbidden
+| source_modules =
+|     *
+| forbidden_modules =
+|     httpx
+|
+| [importlinter:contract:protected]
+| name = protected
+| type = protected
+| protected_modules =
+|     *
+| allowed_importers =
+|     app.web
+|
+| [importlinter:contract:containers]
+| name = containers
+| type = layers
+| containers =
+|     *
+| layers =
+|     (web)
+|     (store)
+|
+| [importlinter:contract:ancestors]
+| name = ancestors
+| type = acyclic_siblings
+| ancestors =
+|     *
+|
+| [importlinter:contract:ancestors-that-skip]
+| name = ancestors-that-skip
+| type = acyclic_siblings
+| ancestors =
+|     app
+| skip_descendants =
+|     *
+|
+| [importlinter:contract:allowed-importers]
+| name = allowed-importers
+| type = protected
+| protected_modules =
+|     httpx
+| allowed_importers =
+|     *
+|
+| [importlinter:contract:allowed-importers-alone]
+| name = allowed-importers-alone
+| type = protected
+| protected_modules =
+|     httpx
+| allowed_importers =
+|     *
+| as_packages = False
+contract independence broken
+pair app fastapi 1
+pair app httpx 1
+pair lib httpx 1
+ignored 0
+contract independence-beside-one broken
+pair app fastapi 1
+pair app httpx 1
+pair lib httpx 1
+ignored 0
+contract independence-of-two-parts broken
+pair app.jobs app.a 1
+pair app.web app.store 1
+ignored 0
+contract independence-ignoring broken
+pair app fastapi 1
+ignored 2
+contract forbidden broken
+pair app.web httpx 2
+ignored 0
+contract forbidden-directly broken
+pair app.store httpx 1
+ignored 0
+contract forbidden-to-all broken
+pair app fastapi 1
+pair app httpx 1
+pair lib httpx 1
+ignored 0
+contract forbidden-by-all broken
+pair app httpx 1
+pair lib httpx 1
+ignored 0
+contract protected broken
+pair app.jobs fastapi 1
+pair app.store httpx 1
+pair lib.x httpx 1
+ignored 0
+contract containers not_judged
+why a container must either be a root package, or a subpackage of one of them. (The root packages are: app, lib.)
+contract ancestors not_judged
+why Cannot find children of a squashed module.
+contract ancestors-that-skip kept
+ignored 0
+contract allowed-importers not_judged
+why Cannot find descendants of a squashed module.
+contract allowed-importers-alone broken
+pair app.store httpx 1
+pair lib.x httpx 1
+ignored 0
+end
+
+case external-packages-named-where-no-import-is-theirs
+path .
+file app/__init__.py
+file app/a.py
+file app/store.py
+| import httpx
+file app/web.py
+| from app import store
+file app/jobs.py
+| import fastapi
+| from app import a
+file lib/__init__.py
+file lib/x.py
+| import httpx
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app
+|     lib
+| include_external_packages = True
+|
+| [importlinter:contract:allowed-importer]
+| name = allowed-importer
+| type = protected
+| protected_modules =
+|     httpx
+| allowed_importers =
+|     fastapi
+|     app.store
+|
+| [importlinter:contract:allowed-importer-alone]
+| name = allowed-importer-alone
+| type = protected
+| protected_modules =
+|     httpx
+| allowed_importers =
+|     fastapi
+|     app.store
+| as_packages = False
+|
+| [importlinter:contract:ancestor]
+| name = ancestor
+| type = acyclic_siblings
+| ancestors =
+|     httpx
+|
+| [importlinter:contract:source]
+| name = source
+| type = forbidden
+| source_modules =
+|     httpx
+| forbidden_modules =
+|     app.a
+|
+| [importlinter:contract:source-beside-a-module]
+| name = source-beside-a-module
+| type = forbidden
+| source_modules =
+|     httpx
+|     app.store
+| forbidden_modules =
+|     fastapi
+|     httpx
+contract allowed-importer not_judged
+why Cannot find descendants of a squashed module.
+contract allowed-importer-alone broken
+pair lib.x httpx 1
+ignored 0
+contract ancestor not_judged
+why Cannot find children of a squashed module.
+contract source kept
+ignored 0
+contract source-beside-a-module broken
+pair app.store httpx 1
+ignored 0
+end
+
+case external-packages-left-out
+path .
+file app/__init__.py
+file app/a.py
+file app/store.py
+| import httpx
+file app/web.py
+| from app import store
+file app/jobs.py
+| import fastapi
+| from app import a
+file lib/__init__.py
+file lib/x.py
+| import httpx
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app
+|     lib
+|
+| [importlinter:contract:independence]
+| name = independence
+| type = independence
+| modules =
+|     app.a
+|     app.store
+|     httpx
+|
+| [importlinter:contract:layer]
+| name = layer
+| type = layers
+| layers =
+|     httpx
+|     app.store
+|
+| [importlinter:contract:optional-layer]
+| name = optional-layer
+| type = layers
+| layers =
+|     (httpx)
+|     app.store
+|
+| [importlinter:contract:every-module-independent]
+| name = every-module-independent
+| type = independence
+| modules =
+|     *
+|
+| [importlinter:contract:every-module-forbidden]
+| name = every-module-forbidden
+| type = forbidden
+| source_modules =
+|     app.web
+| forbidden_modules =
+|     *
+|
+| [importlinter:contract:every-module-protected]
+| name = every-module-protected
+| type = protected
+| protected_modules =
+|     *
+| allowed_importers =
+|     app.web
+|
+| [importlinter:contract:every-container]
+| name = every-container
+| type = layers
+| containers =
+|     *
+| layers =
+|     (web)
+|     (store)
+|
+| [importlinter:contract:every-ancestor]
+| name = every-ancestor
+| type = acyclic_siblings
+| ancestors =
+|     *
+contract independence not_judged
+why Module 'httpx' does not exist.
+contract layer not_judged
+why Missing layer 'httpx': module httpx does not exist.
+contract optional-layer kept
+ignored 0
+contract every-module-independent kept
+ignored 0
+contract every-module-forbidden kept
+ignored 0
+contract every-module-protected kept
+ignored 0
+contract every-container kept
+ignored 0
+contract every-ancestor kept
+ignored 0
+end

@@ -9,7 +9,7 @@ use crate::contract::{Independence, Layers};
 use crate::fields::{Expression, Layer};
 use crate::migrate::Cause;
 use crate::migrate::homes::within;
-use crate::migrate::sets::{Written, named, naming, spelled, written};
+use crate::migrate::sets::{Side, Written, named, naming, spelled, written};
 use crate::modules::Scope;
 
 use super::{Drafted, Drafting, Form, Rule, Unit};
@@ -37,9 +37,9 @@ struct Element {
     independent: bool,
 }
 
-/// Drafts `elements` as compat reads a contract of them: one forbid for
-/// each, on reaching, to the elements above it and to its peers in an
-/// independent level, avoiding every other element.
+/// Drafts `elements` as compat reads a contract of them: one forbid for each
+/// module, and none for an external package, on reaching, to the elements above
+/// it and to its peers in an independent level, avoiding every other element.
 fn forbids<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     elements: &[Element],
@@ -65,17 +65,17 @@ fn forbids<R: Role>(
                 to.extend(held);
             }
         }
-        if to.is_empty() {
+        if from.external || to.is_empty() {
             continue;
         }
         let id = format!("{}-{}", drafted.id, spelled(&element.name));
+        let paths = (from.paths.clone(), to.placing());
         let form = Form::Forbid {
             from: from.texts.clone(),
             to: to.texts,
             avoiding: (!avoiding.is_empty()).then_some(avoiding.texts),
             direct: false,
         };
-        let paths = (from.paths.clone(), to.paths);
         drafted.rules.push(Rule::of(id, form, paths));
     }
 }
@@ -88,7 +88,7 @@ pub(super) fn independence<R: Role>(
     form: &Independence,
     drafted: &mut Drafted,
 ) {
-    let modules = naming(drafting, (MODULES, &form.modules), drafted);
+    let modules = naming(drafting, (MODULES, Side::Imported, &form.modules), drafted);
     if let [module] = modules.as_slice()
         && let Some(units) = drafting.alike(module, &drafting.modules.expand(module))
     {
@@ -114,9 +114,8 @@ pub(super) fn independence<R: Role>(
     forbids(drafting, &elements, drafted);
 }
 
-/// Returns the elements of `stack` under the package `container`, none
-/// for the layers named whole, less each optional one that the codebase
-/// does not hold, which is left.
+/// Returns the elements of `stack` under the package `container`, none for the
+/// layers named whole, less each optional one that the graph lacks, listed.
 fn elements<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     stack: &[Layer],
@@ -128,7 +127,7 @@ fn elements<R: Role>(
         for tail in &layer.tails {
             let name =
                 container.map_or_else(|| tail.name.clone(), |c| format!("{c}.{}", tail.name));
-            if tail.optional && !drafting.modules.holds(&name) {
+            if tail.optional && !drafting.modules.present(&name) {
                 drafted.leave(Cause::OptionalAbsent, (LAYERS, &tail.name), container);
                 continue;
             }
@@ -439,7 +438,8 @@ pub(super) fn layers<R: Role>(
     }
     let before = (drafting.units.clone(), drafting.matches.clone());
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    for written in naming(drafting, (CONTAINERS, &form.containers), drafted) {
+    let containers = (CONTAINERS, Side::Importing, form.containers.as_slice());
+    for written in naming(drafting, containers, drafted) {
         let names = drafting.modules.expand(written);
         let new = names.iter().all(|name| !seen.contains(name));
         if new && matched(drafting, (form, undeclared), (written, &names), drafted) {

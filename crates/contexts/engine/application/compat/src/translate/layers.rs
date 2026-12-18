@@ -35,7 +35,7 @@ struct Element {
 /// # Errors
 ///
 /// Why the contract is not judged: a container outside the root packages,
-/// a layer that is not optional and that the codebase does not hold, a
+/// a layer that is not optional and that grimp's graph does not hold, a
 /// container of an exhaustive contract that the graph does not hold, in
 /// grimp's words, or a module in two layers, as grimp refuses it, in that
 /// order.
@@ -62,7 +62,7 @@ pub(super) fn layered<R: Role>(
     }
     if form.containers.is_empty() {
         for tail in tails.iter().filter(|tail| !tail.optional) {
-            if !modules.holds(&tail.name) {
+            if !modules.present(&tail.name) {
                 return Err(format!(
                     "Missing layer '{0}': module {0} does not exist.",
                     tail.name
@@ -137,7 +137,7 @@ fn left_undeclared<R: Role>(
 ///
 /// # Errors
 ///
-/// Why the contract is not judged: a module that the codebase does not
+/// Why the contract is not judged: a module that grimp's graph does not
 /// hold.
 pub(super) fn independent<R: Role>(
     modules: &Modules<'_, '_, R>,
@@ -218,7 +218,8 @@ fn nested(elements: &[Element]) -> bool {
 /// Returns the forbids of `layers` in `home`, the container, or the
 /// codebase where it is none, each id under `label`: each element's forbid
 /// to the elements of every layer above it, and of its own where its layer
-/// is independent, less itself, avoiding every element less itself. Since
+/// is independent, less itself, avoiding every element less itself; but
+/// none of an external package, which imports nothing. Since
 /// no element stands inside another, each set less the element is the
 /// union of the others; and each layer's union, the union of every
 /// element, and each side's names are made once, and shared by the
@@ -241,7 +242,7 @@ fn of_elements<R: Role>(
         for tail in &layer.tails {
             let name =
                 home.map_or_else(|| tail.name.clone(), |home| format!("{home}.{}", tail.name));
-            let Some(text) = modules.text(&name, Scope::Package) else {
+            let Some(text) = modules.imported(&name, Scope::Package) else {
                 continue;
             };
             if elements.iter().any(|held| held.name == name) {
@@ -263,7 +264,10 @@ fn of_elements<R: Role>(
     };
     let mut reached: BTreeMap<usize, (Selector, Arc<Among>)> = BTreeMap::new();
     let mut rules = Vec::new();
-    for element in &elements {
+    let importing = elements
+        .iter()
+        .filter(|element| modules.external(&element.name).is_none());
+    for element in importing {
         let held: Vec<&Element> = elements
             .iter()
             .filter(|other| {
