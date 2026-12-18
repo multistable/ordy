@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use declarations::Placed;
-use graph::{Alignment, Base, Certainty, Graph, Head, Signs, UnitId};
+use graph::{Alignment, Atoms, Base, Certainty, Graph, Head, Signs, UnitId};
 use rules::{
     Changes, Declaration, Grain, Handle, Mode, Rule, Split, Standing, Verdict as Judged, declared,
     undecided,
@@ -192,11 +192,11 @@ fn first<T>(places: &[usize], of: impl Fn(usize, usize) -> Vec<T>) -> Vec<T> {
     named
 }
 
-/// Returns the findings of the declaration of `rule` on `head`: each of its
-/// patterns that matches nothing, and then the rule, where it does (1.23 to
-/// 1.26 of `docs/spec/rules.md`); none of a default rule, which holds no
-/// pattern and is declared by no file (11.6 there).
-fn nothing(head: &Graph<'_, Head>, rule: &Declaration) -> Vec<Misdeclared> {
+/// Returns the findings of the declaration of `rule` on the head whose atoms
+/// are `head`: each of its patterns that matches nothing, and then the rule,
+/// where it does (1.23 to 1.26 of `docs/spec/rules.md`); none of a default
+/// rule, which holds no pattern and is declared by no file (11.6 there).
+fn nothing(head: &Atoms<'_, Head>, rule: &Declaration) -> Vec<Misdeclared> {
     let (Some(place), Ok(unmatched)) = (&rule.place, declared(&rule.rule, head)) else {
         return Vec::new();
     };
@@ -296,7 +296,7 @@ fn sorted_out<'r>(
     (judged, unjudged, nested)
 }
 
-/// Returns what `rules` say of `head` compared with each of `bases`, one
+/// Returns what `rules` say of the head compared with each of `bases`, one
 /// at least, each with the moves that take its files to the head's (7.11
 /// and 7.12 of `docs/spec/rules.md`): a rule that holds missing names where
 /// 1.38 there refuses them is judged on no graph, and says where; each
@@ -310,13 +310,16 @@ fn sorted_out<'r>(
 /// nothing. Of `rules`, `refused`, rules judged on no graph with why, and
 /// `found`, the findings of the declarations that units raise: a declared
 /// rule whose members are units that nest is judged on no graph too, with a
-/// finding of its own (13.10 of `docs/spec/rules.md`).
+/// finding of its own (13.10 of `docs/spec/rules.md`). `atoms` are the
+/// head's atoms, through which what of a declaration matches nothing is
+/// asked.
 pub(crate) fn ruled_with(
-    head: &Graph<'_, Head>,
+    atoms: &Atoms<'_, Head>,
     bases: &[(Graph<'_, Base>, &Moves)],
     ((rules, made, narrowed, asides), refused, misdeclared): Ruling<'_>,
     (installers, ignored): (&[String], &[IgnoredAt]),
 ) -> Ruled {
+    let head = atoms.graph();
     // A rule that units make is no declaration of its own: what of it
     // names nothing is told of its units (13.9 of `docs/spec/rules.md`).
     let made_ids: BTreeSet<&str> = made.iter().map(|rule| rule.rule.id.as_str()).collect();
@@ -373,7 +376,7 @@ pub(crate) fn ruled_with(
         each.iter()
             .filter(|each| each.stands.is_ok())
             .filter(|each| !made_ids.contains(each.rule.rule.id.as_str()))
-            .flat_map(|each| nothing(head, each.rule))
+            .flat_map(|each| nothing(atoms, each.rule))
             .chain(misdeclared)
             .chain(nested)
             .chain(told_of(&set, &changes))

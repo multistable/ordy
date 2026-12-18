@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use graph::{Atoms, Certainty, FileId, Followed, Graph, Point, Role, Selector, Set, Signs};
-use rules::{Declaration, Form, Place, Universe, universe_files};
+use rules::{Declaration, Form, Place, universe_set};
 
 use crate::findings::Emptied;
 use crate::local::folder_of;
@@ -29,23 +29,25 @@ struct Constraint<R: Role> {
     granted: Vec<(Set<R>, Set<R>)>,
 }
 
-/// Returns the findings of `grants`, the grants of the units of a head
-/// `graph` whose rules are `rules`, each by its entry: `unused`, of an entry
-/// of `publishes` with a `to` through which, in no unit, a file of its `to`
-/// names a file of its path; and `overridden`, of an entry that, in every
-/// unit where it takes a pair out of its rule, takes only pairs that one
-/// other rule forbids, a forbid whose sets name no member (13.12, 13.13).
-/// Each set is read on the lenient reading, so that a pair is forbidden
-/// where it surely is; and a pair is of two source files.
+/// Returns the findings of `grants`, the grants of the units of a head whose
+/// rules are `rules`, each by its entry, each set and universe asked through
+/// `head`, the head's atoms: `unused`, of an entry of `publishes` with a `to`
+/// through which, in no unit, a file of its `to` names a file of its path; and
+/// `overridden`, of an entry that, in every unit where it takes a pair out of
+/// its rule, takes only pairs that one other rule forbids, a forbid whose sets
+/// name no member (13.12, 13.13). Each set is read on the lenient reading, so
+/// that a pair is forbidden where it surely is; and a pair is of two source
+/// files.
 #[must_use]
 pub fn weighed<R: Role>(
-    graph: &Graph<'_, R>,
+    head: &Atoms<'_, R>,
     grants: &[Granted],
     rules: &[Declaration],
 ) -> Vec<Found> {
     if grants.is_empty() {
         return Vec::new();
     }
+    let graph = head.graph();
     let every = Followed::up_to(Point::Mentioned);
     let signs = |followed| Signs {
         positive: Certainty::Certain,
@@ -54,21 +56,11 @@ pub fn weighed<R: Role>(
     };
     // A pattern that the grants and rules of many units share, as a glob
     // of `reads` that each unit reads alike, is found once.
-    let atoms = Atoms::of(graph);
-    let read = |selector: &Selector, followed| atoms.set(selector, signs(followed), None).ok();
-    let mut universes: Vec<(&Universe, Set<R>)> = Vec::new();
+    let read = |selector: &Selector, followed| head.set(selector, signs(followed), None).ok();
     let mut constraints: Vec<Constraint<R>> = Vec::new();
     let mut judged: BTreeMap<&str, Set<R>> = BTreeMap::new();
     for declared in rules {
-        let universe = &declared.rule.universe;
-        let within = if let Some((_, files)) = universes.iter().find(|(held, _)| *held == universe)
-        {
-            files.clone()
-        } else {
-            let files = Set::of_files(universe_files(graph, universe), []);
-            universes.push((universe, files.clone()));
-            files
-        };
+        let within = universe_set(head, &declared.rule.universe);
         constraints.extend(constraint(graph, declared, &read, &within));
         judged.insert(&declared.rule.id, within);
     }
@@ -96,7 +88,7 @@ pub fn weighed<R: Role>(
         });
         let mut told: Vec<Found> = Vec::new();
         if matches!(entry, Grants::PublishesTo(_))
-            && !granted.iter().any(|grant| used(&atoms, grant, &every))
+            && !granted.iter().any(|grant| used(head, grant, &every))
         {
             let unused = |grant: &Granted| Says::Unused {
                 path: grant.echoed.clone(),

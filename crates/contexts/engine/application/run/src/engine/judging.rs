@@ -7,7 +7,7 @@ use std::path::Path;
 use declarations::{
     Attached, Declarations, Found, Grants, Placed, Resolved, Says, Taken, Why, resolve,
 };
-use graph::{Alignment, Base, Builder, FileId, Forest, Graph, Head};
+use graph::{Alignment, Atoms, Base, Builder, FileId, Forest, Graph, Head};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
 use super::asked::Asked;
@@ -111,6 +111,10 @@ where
         let plain: Vec<Graph<'_, Base>> = snapshots.iter().map(Graph::of).collect();
         let (made, forest, carried) = units_on(&head, &declarations, (&plain, &moved), file)?;
         let head = head.with_units(&forest);
+        // The head's atoms are lent to all that the check asks of the head
+        // beside the judging, so that a universe, a glob or a kind that many
+        // rules share is found once.
+        let atoms = Atoms::of(&head);
         let base_graphs: Vec<Graph<'_, Base>> = plain
             .iter()
             .zip(&carried)
@@ -121,7 +125,7 @@ where
         // of either; a rule that the configuration declares may weigh it,
         // named or not; and one that a base names otherwise, or not at all,
         // is moved into what they judge (4.3 of `docs/spec/check.md`).
-        let (rules, made_rules, refused, scope) = scoped(&head, &declarations, &made, file)?;
+        let (rules, made_rules, refused, scope) = scoped(&atoms, &declarations, &made, file)?;
         let weighed: Vec<_> = rules.iter().chain(&made_rules).cloned().collect();
         let unread = check::unread_of(&head, &said, &weighed);
         let named = |path: &str| head.file(path).and_then(|file| head.module(file));
@@ -134,9 +138,8 @@ where
         let graphs: Vec<(Graph<'_, Base>, &check::Moves)> =
             base_graphs.into_iter().zip(&moved).collect();
         let outside = (said.installers.as_slice(), linked.ignored.as_slice());
-        let mut told = findings(&head, &made, &weighed);
-        told.extend(scope.found.iter().map(misdeclared));
-        told.extend(beneath);
+        let mut told = findings(&atoms, &made, &weighed);
+        told.extend(scope.found.iter().map(misdeclared).chain(beneath));
         let standing = self.standing(folder, &bases, &made.asides);
         let declared = (
             &rules[..],
@@ -145,7 +148,7 @@ where
             (&made.asides[..], &standing[..]),
         );
         let ruling = (declared, refused.as_slice(), told);
-        let checked = check::ruled_with(&head, &graphs, ruling, outside);
+        let checked = check::ruled_with(&atoms, &graphs, ruling, outside);
         Ok(Judged {
             commit: resolved.head,
             working: asked.revision().is_none(),
@@ -317,12 +320,12 @@ fn misdeclared(found: &Found) -> Misdeclared {
     }
 }
 
-/// Returns the findings of the declarations that `made`, what they make
-/// on the head `head`, tells beside the rules `weighed` that the check
+/// Returns the findings of the declarations that `made`, what they make on the
+/// head whose atoms are `head`, tells beside the rules `weighed` that the check
 /// judges: those of the units, and those of their grants (13.12, 13.13 of
 /// `docs/spec/rules.md`).
 fn findings(
-    head: &Graph<'_, Head>,
+    head: &Atoms<'_, Head>,
     made: &Resolved,
     weighed: &[rules::Declaration],
 ) -> Vec<Misdeclared> {
@@ -331,11 +334,11 @@ fn findings(
     found.chain(unmembered(head, made)).collect()
 }
 
-/// Returns the finding of each rule that a template gives whose every
-/// instance on `head`, of those that `made` judges, matches nothing (1.24):
-/// once, of the template, at the rule's line (14.6 of
+/// Returns the finding of each rule that a template gives whose every instance
+/// on the head whose atoms are `head`, of those that `made` judges, matches
+/// nothing (1.24): once, of the template, at the rule's line (14.6 of
 /// `docs/spec/rules.md`). None of a rule that is an error (1.29).
-fn unmembered(head: &Graph<'_, Head>, made: &Resolved) -> Vec<Misdeclared> {
+fn unmembered(head: &Atoms<'_, Head>, made: &Resolved) -> Vec<Misdeclared> {
     let mut found = Vec::new();
     for given in &made.given {
         let instances = given.rules.iter().filter_map(|id| {
