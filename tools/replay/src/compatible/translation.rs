@@ -66,12 +66,14 @@ fn contracts(
                 let rules = rules.ok_or(Unread::at(line, "`rules` is not a list of texts."))?;
                 for rule in &rules {
                     if let Some(first) = whose.insert(rule.clone(), id.clone()) {
-                        return Err(Unread::at(
-                            line,
+                        let why = if first == id {
+                            format!("The contract `{id}` lists the rule `{rule}` twice.")
+                        } else {
                             format!(
                                 "The rule `{rule}` is listed under the contracts `{first}` and `{id}`, so its breaches belong to neither alone."
-                            ),
-                        ));
+                            )
+                        };
+                        return Err(Unread::at(line, why));
                     }
                 }
                 Some(rules)
@@ -106,8 +108,9 @@ fn contracts(
 ///
 /// An [`Unread`] at the first line that is not a JSON object, that holds
 /// neither a result nor a reason, whose result counts contracts that it
-/// does not name, whose contract has a field missing or is given twice, or
-/// that is a second line of a commit.
+/// does not name, whose contract has a field missing or is given twice,
+/// that lists a rule under two contracts or twice under one, or that is a
+/// second line of a commit.
 pub fn translation(text: &str) -> Result<Translation, Unread> {
     let mut read = Translation::new();
     for (number, line) in lines(text) {

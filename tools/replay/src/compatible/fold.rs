@@ -49,7 +49,7 @@ pub struct Counts {
 /// What a record of the migration's own output gives that it must never give, at a commit: a fault of the migration, which no comparison can call equal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fault {
-    /// A finding of the declarations other than a child that is no layer: its code, its word, and the name that it is about, where it names one.
+    /// A finding of the declarations that breaks no contract: its code, its word, and the name that it is about, where it names one.
     Declared {
         /// The commit.
         commit: String,
@@ -301,12 +301,30 @@ fn compared(
     (answers, unmigrated)
 }
 
-/// Returns what `record`, of the migration's own output, gives that such output must never give: each finding of its declarations but a child that is no layer, which the fold reads as a broken contract; and its refusal of the change, where no finding of its declarations refuses it.
-fn faults(record: &Record) -> Vec<Fault> {
+/// Returns what `record`, of the rules that a migration wrote for `migrated`'s contracts, gives that such output must never give: each finding of its declarations that breaks no contract, and its refusal of the change, where no finding of its declarations refuses it.
+///
+/// A child that is no layer breaks a contract where the unit that the
+/// finding names declares a rule of that contract, which [`folded`] then
+/// reads as broken. Found of any other unit, it is a fault as each other
+/// finding of the declarations is.
+fn faults(record: &Record, migrated: &Migrated<'_>) -> Vec<Fault> {
+    let written: BTreeSet<&str> = migrated
+        .values()
+        .flat_map(|ids| ids.iter().map(String::as_str))
+        .collect();
+    let declared: BTreeSet<(&str, u64)> = record
+        .rules
+        .items()
+        .iter()
+        .filter(|rule| written.contains(rule.id.as_str()))
+        .filter_map(|rule| rule.declared.as_ref().map(spot))
+        .collect();
     let mut faults: Vec<Fault> = record
         .declarations
         .iter()
-        .filter(|finding| finding.says != NOT_EXHAUSTIVE)
+        .filter(|finding| {
+            finding.says != NOT_EXHAUSTIVE || !declared.contains(&spot(&finding.declared))
+        })
         .map(|finding| Fault::Declared {
             commit: record.commit.clone(),
             code: finding.code.clone(),
@@ -353,7 +371,6 @@ pub fn fold(
     for (number, line) in lines(text) {
         let record =
             Record::read(line).map_err(|refused| Unread::at(number, refused.to_string()))?;
-        at_fault.extend(faults(&record));
         let owed_cut = record.owed.as_ref().is_some_and(Shown::truncated);
         if let Some(why) = cut(&record) {
             return Err(Unread::at(number, why.to_owned()));
@@ -379,6 +396,7 @@ pub fn fold(
                 ));
             }
         };
+        at_fault.extend(faults(&record, &migrated));
         let record =
             folded(&record, &migrated, &mut counts).map_err(|why| Unread::at(number, why))?;
         let commit = answered(&record, roots).map_err(|(name, why)| {

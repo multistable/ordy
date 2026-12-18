@@ -272,7 +272,7 @@ pub(super) fn folded(fold: &Folded) -> Vec<String> {
             name,
         } => {
             let about = name.as_ref().map_or_default(|name| format!(" for `{name}`"));
-            format!("unexplained: {commit} {code}: the records' declarations find `{says}`{about}, which the migration's own output never gives.")
+            format!("unexplained: {commit} {code}: the records' declarations find `{says}`{about}, and it breaks no contract.")
         }
         Fault::Refuses { commit } => format!(
             "unexplained: {commit}: the record refuses the change, and no finding of its declarations says why."
