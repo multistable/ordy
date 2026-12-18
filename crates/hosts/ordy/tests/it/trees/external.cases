@@ -690,3 +690,412 @@ ignored 0
 contract every-ancestor kept
 ignored 0
 end
+
+case external-packages-that-type-checking-imports-name-left-out
+path .
+file shop/web/__init__.py
+file shop/web/views.py
+| from shop.web import forms
+file shop/web/forms.py
+| from typing import TYPE_CHECKING
+|
+| if TYPE_CHECKING:
+|     import shop.mail.send
+|     import shop.pay.card
+file shop/web/basket.py
+| import shop.pay.card
+file shop/web/search.py
+| def found():
+|     import shop.index.words
+|
+|     return shop.index.words
+file .importlinter
+| [importlinter]
+| root_package = shop.web
+| include_external_packages = True
+| exclude_type_checking_imports = True
+|
+| [importlinter:contract:layer-below]
+| name = layer-below
+| type = layers
+| layers =
+|     shop.web.views
+|     shop.mail
+|
+| [importlinter:contract:layer-above]
+| name = layer-above
+| type = layers
+| layers =
+|     shop.mail
+|     shop.web.views
+|
+| [importlinter:contract:layer-that-may-be-absent]
+| name = layer-that-may-be-absent
+| type = layers
+| layers =
+|     (shop.mail)
+|     shop.web.views
+|
+| [importlinter:contract:independence]
+| name = independence
+| type = independence
+| modules =
+|     shop.web.views
+|     shop.mail
+|
+| [importlinter:contract:forbidden]
+| name = forbidden
+| type = forbidden
+| source_modules =
+|     shop.web.views
+| forbidden_modules =
+|     shop.mail
+|
+| [importlinter:contract:forbidden-source]
+| name = forbidden-source
+| type = forbidden
+| source_modules =
+|     shop.mail
+| forbidden_modules =
+|     shop.web.views
+|
+| [importlinter:contract:protected]
+| name = protected
+| type = protected
+| protected_modules =
+|     shop.mail
+| allowed_importers =
+|     shop.web.views
+|
+| [importlinter:contract:allowed-importer]
+| name = allowed-importer
+| type = protected
+| protected_modules =
+|     shop.web.forms
+| allowed_importers =
+|     shop.mail
+|     shop.web.views
+| as_packages = False
+|
+| [importlinter:contract:ignored]
+| name = ignored
+| type = forbidden
+| source_modules =
+|     shop.web.forms
+| forbidden_modules =
+|     shop.mail
+| ignore_imports =
+|     shop.web.forms -> shop.mail
+|
+| [importlinter:contract:layer-that-another-file-loads]
+| name = layer-that-another-file-loads
+| type = layers
+| layers =
+|     shop.pay
+|     shop.web.basket
+|
+| [importlinter:contract:layer-that-a-function-loads]
+| name = layer-that-a-function-loads
+| type = layers
+| layers =
+|     shop.index
+|     shop.web.search
+|
+| [importlinter:contract:independence-that-another-file-loads]
+| name = independence-that-another-file-loads
+| type = independence
+| modules =
+|     shop.web.forms
+|     shop.web.basket
+|     shop.pay
+contract layer-below not_judged
+why Missing layer 'shop.mail': module shop.mail does not exist.
+contract layer-above not_judged
+why Missing layer 'shop.mail': module shop.mail does not exist.
+contract layer-that-may-be-absent kept
+ignored 0
+contract independence not_judged
+why Module 'shop.mail' does not exist.
+contract forbidden not_judged
+why Invalid forbidden module shop.mail: subpackages of external packages are not valid.
+contract forbidden-source not_judged
+why Module 'shop.mail' does not exist.
+contract protected not_judged
+why "shop.mail" not present in the graph.
+contract allowed-importer kept
+ignored 0
+contract ignored not_judged
+why No matches for ignored import shop.web.forms -> shop.mail.
+contract layer-that-another-file-loads broken
+pair shop.web.basket shop.pay 1
+ignored 0
+contract layer-that-a-function-loads broken
+pair shop.web.search shop.index 1
+ignored 0
+contract independence-that-another-file-loads broken
+pair shop.web.basket shop.pay 1
+ignored 0
+end
+
+case patterns-over-an-external-package-that-a-type-checking-import-names-left-out
+path .
+file shop/web/__init__.py
+file shop/web/views.py
+| from shop.web import forms
+file shop/web/forms.py
+| from typing import TYPE_CHECKING
+|
+| if TYPE_CHECKING:
+|     import shop.mail.send
+file shop/web/basket.py
+file shop/web/search.py
+file .importlinter
+| [importlinter]
+| root_package = shop.web
+| include_external_packages = True
+| exclude_type_checking_imports = True
+|
+| [importlinter:contract:forbidden-by-a-pattern]
+| name = forbidden-by-a-pattern
+| type = forbidden
+| source_modules =
+|     shop.web.views
+| forbidden_modules =
+|     shop.*
+|
+| [importlinter:contract:protected-by-a-pattern]
+| name = protected-by-a-pattern
+| type = protected
+| protected_modules =
+|     shop.*
+| allowed_importers =
+|     shop.web.forms
+|
+| [importlinter:contract:allowed-importers-by-a-pattern]
+| name = allowed-importers-by-a-pattern
+| type = protected
+| protected_modules =
+|     shop.web.forms
+| allowed_importers =
+|     shop.*
+|
+| [importlinter:contract:ancestors-by-a-pattern]
+| name = ancestors-by-a-pattern
+| type = acyclic_siblings
+| ancestors =
+|     shop.*
+contract forbidden-by-a-pattern kept
+ignored 0
+contract protected-by-a-pattern kept
+ignored 0
+contract allowed-importers-by-a-pattern kept
+ignored 0
+contract ancestors-by-a-pattern kept
+ignored 0
+end
+
+case external-packages-that-type-checking-imports-name
+path .
+file shop/web/__init__.py
+file shop/web/views.py
+| from shop.web import forms
+file shop/web/forms.py
+| from typing import TYPE_CHECKING
+|
+| if TYPE_CHECKING:
+|     import shop.mail.send
+|     import shop.pay.card
+file shop/web/basket.py
+| import shop.pay.card
+file shop/web/search.py
+| def found():
+|     import shop.index.words
+|
+|     return shop.index.words
+file .importlinter
+| [importlinter]
+| root_package = shop.web
+| include_external_packages = True
+|
+| [importlinter:contract:layer-below]
+| name = layer-below
+| type = layers
+| layers =
+|     shop.web.views
+|     shop.mail
+|
+| [importlinter:contract:layer-above]
+| name = layer-above
+| type = layers
+| layers =
+|     shop.mail
+|     shop.web.views
+|
+| [importlinter:contract:layer-that-may-be-absent]
+| name = layer-that-may-be-absent
+| type = layers
+| layers =
+|     (shop.mail)
+|     shop.web.views
+|
+| [importlinter:contract:independence]
+| name = independence
+| type = independence
+| modules =
+|     shop.web.views
+|     shop.mail
+|
+| [importlinter:contract:forbidden]
+| name = forbidden
+| type = forbidden
+| source_modules =
+|     shop.web.views
+| forbidden_modules =
+|     shop.mail
+|
+| [importlinter:contract:forbidden-source]
+| name = forbidden-source
+| type = forbidden
+| source_modules =
+|     shop.mail
+| forbidden_modules =
+|     shop.web.views
+|
+| [importlinter:contract:protected]
+| name = protected
+| type = protected
+| protected_modules =
+|     shop.mail
+| allowed_importers =
+|     shop.web.views
+|
+| [importlinter:contract:allowed-importer]
+| name = allowed-importer
+| type = protected
+| protected_modules =
+|     shop.web.forms
+| allowed_importers =
+|     shop.mail
+|     shop.web.views
+| as_packages = False
+|
+| [importlinter:contract:ignored]
+| name = ignored
+| type = forbidden
+| source_modules =
+|     shop.web.forms
+| forbidden_modules =
+|     shop.mail
+| ignore_imports =
+|     shop.web.forms -> shop.mail
+|
+| [importlinter:contract:layer-that-another-file-loads]
+| name = layer-that-another-file-loads
+| type = layers
+| layers =
+|     shop.pay
+|     shop.web.basket
+|
+| [importlinter:contract:layer-that-a-function-loads]
+| name = layer-that-a-function-loads
+| type = layers
+| layers =
+|     shop.index
+|     shop.web.search
+|
+| [importlinter:contract:independence-that-another-file-loads]
+| name = independence-that-another-file-loads
+| type = independence
+| modules =
+|     shop.web.forms
+|     shop.web.basket
+|     shop.pay
+contract layer-below kept
+ignored 0
+contract layer-above broken
+pair shop.web.views shop.mail 2
+ignored 0
+contract layer-that-may-be-absent broken
+pair shop.web.views shop.mail 2
+ignored 0
+contract independence broken
+pair shop.web.views shop.mail 2
+ignored 0
+contract forbidden not_judged
+why Invalid forbidden module shop.mail: subpackages of external packages are not valid.
+contract forbidden-source kept
+ignored 0
+contract protected broken
+pair shop.web.forms shop.mail 1
+ignored 0
+contract allowed-importer kept
+ignored 0
+contract ignored not_judged
+why Invalid forbidden module shop.mail: subpackages of external packages are not valid.
+contract layer-that-another-file-loads broken
+pair shop.web.basket shop.pay 1
+ignored 0
+contract layer-that-a-function-loads broken
+pair shop.web.search shop.index 1
+ignored 0
+contract independence-that-another-file-loads broken
+pair shop.web.basket shop.pay 1
+pair shop.web.forms shop.pay 1
+ignored 0
+end
+
+case patterns-over-an-external-package-that-a-type-checking-import-names
+path .
+file shop/web/__init__.py
+file shop/web/views.py
+| from shop.web import forms
+file shop/web/forms.py
+| from typing import TYPE_CHECKING
+|
+| if TYPE_CHECKING:
+|     import shop.mail.send
+file shop/web/basket.py
+file shop/web/search.py
+file .importlinter
+| [importlinter]
+| root_package = shop.web
+| include_external_packages = True
+|
+| [importlinter:contract:forbidden-by-a-pattern]
+| name = forbidden-by-a-pattern
+| type = forbidden
+| source_modules =
+|     shop.web.views
+| forbidden_modules =
+|     shop.*
+|
+| [importlinter:contract:protected-by-a-pattern]
+| name = protected-by-a-pattern
+| type = protected
+| protected_modules =
+|     shop.*
+| allowed_importers =
+|     shop.web.forms
+|
+| [importlinter:contract:allowed-importers-by-a-pattern]
+| name = allowed-importers-by-a-pattern
+| type = protected
+| protected_modules =
+|     shop.web.forms
+| allowed_importers =
+|     shop.*
+|
+| [importlinter:contract:ancestors-by-a-pattern]
+| name = ancestors-by-a-pattern
+| type = acyclic_siblings
+| ancestors =
+|     shop.*
+contract forbidden-by-a-pattern not_judged
+why Invalid forbidden module shop.mail: subpackages of external packages are not valid.
+contract protected-by-a-pattern kept
+ignored 0
+contract allowed-importers-by-a-pattern not_judged
+why Cannot find descendants of a squashed module.
+contract ancestors-by-a-pattern not_judged
+why Cannot find children of a squashed module.
+end

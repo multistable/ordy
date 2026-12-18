@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The modules that a side names a file or an external package by, looked up by its own module and the packages above it, held to the plain reading: each module of the side asked in turn whether the node is of it (5.1 of `docs/spec/compat.md`).
 
-use graph::{Builder, Graph, Head, Kind, Loads, Node, Snapshot};
+use graph::{Builder, Graph, Head, Kind, Loads, Node, Point, Snapshot};
 
 use super::Among;
 use crate::modules::{Modules, Scope};
@@ -37,7 +37,7 @@ fn shop() -> Snapshot {
 fn a_side_names_a_node_by_the_modules_that_the_plain_reading_finds() {
     let snapshot = shop();
     let graph: Graph<'_, Head> = Graph::of(&snapshot);
-    let modules = Modules::of(&graph, &["shop".to_owned()]);
+    let modules = Modules::of(&graph, &["shop".to_owned()], Point::Mentioned);
     let names = [
         ("shop", Scope::Package),
         ("shop.web", Scope::Package),

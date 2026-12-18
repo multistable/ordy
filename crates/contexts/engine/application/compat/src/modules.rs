@@ -8,7 +8,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{ExternalId, FileId, Graph, Role};
+use graph::{ExternalId, FileId, Graph, Point, Role};
 
 use crate::fields::Expression;
 use names::Names;
@@ -34,7 +34,8 @@ pub(crate) struct Modules<'g, 'bytes, R: Role> {
     /// Each package's folder, by its name: of a package whose files say it,
     /// a namespace package's among them.
     folders: BTreeMap<String, String>,
-    /// Each external package, by its name.
+    /// Each external package that an import which the session follows
+    /// reaches, by its name.
     externals: BTreeMap<String, ExternalId<R>>,
     /// The modules that the codebase holds, as [`Modules::holds`] reads
     /// them, in the order of their names, each split once: gathered once,
@@ -62,9 +63,11 @@ pub(crate) enum Matched<'m> {
 }
 
 impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
-    /// Returns the modules of `graph`, whose root packages are `roots`.
+    /// Returns the modules of `graph`, whose root packages are `roots`, in a
+    /// session that follows imports up to `point`: grimp holds an external
+    /// package for an import that the session follows, and for no other.
     #[must_use]
-    pub(crate) fn of(graph: &'g Graph<'bytes, R>, roots: &[String]) -> Self {
+    pub(crate) fn of(graph: &'g Graph<'bytes, R>, roots: &[String], point: Point) -> Self {
         let mut files = BTreeMap::new();
         let mut names = BTreeMap::new();
         let mut folders = BTreeMap::new();
@@ -89,8 +92,14 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
                 take -= 1;
             }
         }
-        let externals: BTreeMap<String, ExternalId<R>> = graph
-            .externals()
+        let followed: BTreeSet<ExternalId<R>> = graph
+            .files()
+            .flat_map(|file| graph.externals_from(file))
+            .filter(|edge| point.includes(edge.loads))
+            .map(|edge| edge.package)
+            .collect();
+        let externals: BTreeMap<String, ExternalId<R>> = followed
+            .into_iter()
             .filter_map(|package| Some((graph.external_name(package)?.to_owned(), package)))
             .collect();
         let held = Names::of(
@@ -131,13 +140,15 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
     }
 
     /// Returns whether grimp's graph holds `name`: a module that the
-    /// codebase holds, or an external package that a file names.
+    /// codebase holds, or an external package that an import which the
+    /// session follows reaches.
     #[must_use]
     pub(crate) fn present(&self, name: &str) -> bool {
         self.holds(name) || self.external(name).is_some()
     }
 
-    /// Returns the external package `name`, where a file names it.
+    /// Returns the external package `name`, where an import that the session
+    /// follows reaches it.
     #[must_use]
     pub(crate) fn external(&self, name: &str) -> Option<ExternalId<R>> {
         self.externals.get(name).copied()

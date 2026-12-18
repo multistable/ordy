@@ -238,8 +238,7 @@ pub(crate) fn absent<R: Role>(modules: &Modules<'_, '_, R>, names: &[String]) ->
 
 impl Session {
     /// Returns the session of `roots`, its externals allowed where
-    /// `external` says, and type-checking imports left out where
-    /// `excluded` says.
+    /// `external` says, which follows imports up to `point`.
     ///
     /// # Errors
     ///
@@ -248,7 +247,7 @@ impl Session {
     pub(crate) fn of<R: Role>(
         modules: &Modules<'_, '_, R>,
         roots: Vec<String>,
-        (external, excluded): (bool, bool),
+        (external, point): (bool, Point),
     ) -> Result<Self, String> {
         let mut texts = Vec::new();
         for root in &roots {
@@ -264,11 +263,6 @@ impl Session {
         };
         let named = Named::of(selector(&text)?)
             .ok_or_else(|| format!("the universe `{text}` names no plain set"))?;
-        let point = if excluded {
-            Point::Loaded
-        } else {
-            Point::Mentioned
-        };
         Ok(Self {
             roots,
             external,
