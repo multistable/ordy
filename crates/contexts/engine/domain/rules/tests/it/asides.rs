@@ -12,9 +12,9 @@ use ordy_rules::{
     judge_all_without,
 };
 
-use crate::components::tangled;
+use crate::components::{in_units, tangled};
 use crate::engine;
-use crate::tangles::{Avoids, acyclic, in_units};
+use crate::tangles::{Avoids, acyclic};
 
 /// Returns a graph of the source files `a.py` to `d.py`, each of `edges` a certain import, as two of their letters.
 #[expect(
