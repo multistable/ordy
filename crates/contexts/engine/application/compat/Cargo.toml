@@ -2,7 +2,7 @@
 [package]
 name = "ordy-compat"
 description = "The compatible reading: import-linter's contracts read into native rules, judged on the graph and answered in import-linter's terms."
-version = "0.0.7"
+version = "0.0.8"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

@@ -2,7 +2,7 @@
 [package]
 name = "ordy-ports-suite"
 description = "What every adapter of a port must do."
-version = "0.0.7"
+version = "0.0.8"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
