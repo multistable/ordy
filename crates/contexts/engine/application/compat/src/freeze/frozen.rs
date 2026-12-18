@@ -121,10 +121,16 @@ pub(super) struct Contract {
     pub(super) units: Vec<String>,
     /// Where its first rule is declared, which orders the file.
     pub(super) place: Place,
-    /// The point that its rules follow up to.
-    pub(super) point: Point,
+    /// The point that its rules follow up to; none where it judges no
+    /// import, as a contract that only says what its containers hold, which
+    /// the file writes whatever point it follows.
+    pub(super) point: Option<Point>,
     /// The root packages that it asks.
     pub(super) roots: BTreeSet<String>,
+    /// Whether its rules judge the codebase's source files, as a unit's
+    /// do and a forbid's that names no universe, and not a universe that
+    /// they name.
+    pub(super) sources: bool,
     /// Whether it names an external package.
     pub(super) external: bool,
 }

@@ -2,23 +2,23 @@
 //! Declarations written by hand, frozen: what has a flat form is written as the contract that keeps it, read back by compat's own reader, and the rest is listed, each by its rule's id and how.
 
 use declarations::{Entry, Table, Value, read};
-use graph::{Builder, Graph, Head, Kind, Snapshot};
+use graph::{Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
 use ordy_compat::{Frozen, Given, Listing, freeze, migrate_modules, normalized};
 
 use crate::cases::{Listed, built};
 
 /// Returns a text.
-fn text(text: &str) -> Value {
+pub(super) fn text(text: &str) -> Value {
     Value::Text(text.to_owned())
 }
 
 /// Returns a list of texts.
-fn texts(texts: &[&str]) -> Value {
+pub(super) fn texts(texts: &[&str]) -> Value {
     Value::List(texts.iter().map(|item| (1, text(item))).collect())
 }
 
 /// Returns the table at `line` that holds `entries`, each at that line.
-fn table(line: u32, entries: &[(&str, Value)]) -> Table {
+pub(super) fn table(line: u32, entries: &[(&str, Value)]) -> Table {
     Table {
         line,
         entries: entries
@@ -33,7 +33,7 @@ fn table(line: u32, entries: &[(&str, Value)]) -> Table {
 }
 
 /// Returns the configuration that declares `tables`, each in the array that its name gives, and `more`, each a key of the top.
-fn document(tables: &[(&str, Table)], more: &[(&str, Value)]) -> Table {
+pub(super) fn document(tables: &[(&str, Table)], more: &[(&str, Value)]) -> Table {
     let mut entries: Vec<Entry> = Vec::new();
     for (name, table) in tables {
         let item = (table.line, Value::Table(table.clone()));
@@ -59,16 +59,29 @@ fn document(tables: &[(&str, Table)], more: &[(&str, Value)]) -> Table {
     Table { line: 1, entries }
 }
 
-/// Returns the graph of the source files `files`, each with the module name that it bears, frozen.
+/// Returns the graph of the source files `files`, each with the module name that it bears, and of `imports`, each an import statement from a file to a file, or to the external package that `ext:` names, frozen.
 #[expect(
     clippy::unwrap_used,
     reason = "a graph that a test draws and that does not build fails the test, as an assertion does"
 )]
-fn tree(files: &[(&str, &str)]) -> Snapshot {
+pub(super) fn tree(files: &[(&str, &str)], imports: &[(&str, &str)]) -> Snapshot {
     let mut builder = Builder::default();
     for (path, module) in files {
         builder.file(path, Kind::Source);
         builder.module(path, module);
+    }
+    for (from, to) in imports {
+        match to.strip_prefix("ext:") {
+            Some(package) => builder.external(from, package, Loads::AtImport, None),
+            None => builder.edge(
+                from,
+                to,
+                Certainty::Certain,
+                Loads::AtImport,
+                "import statement",
+                None,
+            ),
+        }
     }
     Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap()
 }
@@ -96,13 +109,13 @@ const PACKAGES: [(&str, &str); 5] = [
     reason = "a configuration that a test writes and that does not read fails the test, as an assertion does"
 )]
 fn frozen(files: &[(&str, &str)], document: &Table) -> Frozen {
-    let snapshot = tree(files);
+    let snapshot = tree(files, &[]);
     let declarations = read(document, "ordy.toml").unwrap();
     freeze(&Graph::<Head>::of(&snapshot), &declarations)
 }
 
 /// Returns each rule that `frozen` lists, by its id and how, once for each why, in order.
-fn listed(frozen: &Frozen) -> Vec<(String, &'static str)> {
+pub(super) fn listed(frozen: &Frozen) -> Vec<(String, &'static str)> {
     let mut listed: Vec<(String, &'static str)> = frozen
         .listed
         .iter()
@@ -117,7 +130,7 @@ fn listed(frozen: &Frozen) -> Vec<(String, &'static str)> {
     clippy::unwrap_used,
     reason = "a frozen file that compat does not read back fails the test, as an assertion does"
 )]
-fn contracts(frozen: &Frozen) -> Vec<(String, String)> {
+pub(super) fn contracts(frozen: &Frozen) -> Vec<(String, String)> {
     let normal = normalized(&Given::Ini(frozen.text.clone())).unwrap();
     normal
         .contracts
@@ -127,7 +140,7 @@ fn contracts(frozen: &Frozen) -> Vec<(String, String)> {
 }
 
 /// Returns the forbid `id` at `line`, from `from` to `to`, with `more` keys.
-fn forbid_of(
+pub(super) fn forbid_of(
     id: &str,
     line: u32,
     (from, to): (&str, &str),
@@ -190,7 +203,7 @@ fn a_rule_that_judges_otherwise_than_a_contract_is_written_and_listed() {
 
 /// An exception and an accept are written as ignored imports of their rule's contract, each under the comment that a migration reads back, and an accept is listed widened.
 ///
-/// Scenario: on a shop, the forbid `apart` from `shop/a.py` to `shop/b.py`, as migrate writes it, with its `why` and its `fix`, an exception from `shop/a.py` to `shop/c.py` and an accept from `shop/c.py` to `shop/b.py`, owed by `billing`.
+/// Scenario: on a shop where `a` imports `c` and `c` imports `b`, the forbid `apart` from `shop/a.py` to `shop/b.py`, as migrate writes it, with its `why` and its `fix`, an exception from `shop/a.py` to `shop/c.py` and an accept from `shop/c.py` to `shop/b.py`, owed by `billing`.
 ///
 /// Expected behavior:
 /// - the file holds the contract under its `why`, named by its id, with its `fix` as its guidance;
@@ -238,7 +251,12 @@ fn an_exception_and_an_accept_are_written_under_the_comments_that_a_migration_re
         &[],
     );
 
-    let frozen = frozen(&SHOP, &document);
+    let imports = [("shop/a.py", "shop/c.py"), ("shop/c.py", "shop/b.py")];
+    let snapshot = tree(&SHOP, &imports);
+    let frozen = freeze(
+        &Graph::<Head>::of(&snapshot),
+        &read(&document, "ordy.toml").unwrap(),
+    );
 
     for written in [
         "# They stay apart.\n[importlinter:contract:apart]\nname = apart\n",

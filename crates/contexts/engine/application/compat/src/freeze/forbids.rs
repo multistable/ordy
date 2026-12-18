@@ -84,8 +84,9 @@ pub(super) fn contract<'m>(
             file: String::new(),
             line: 0,
         }),
-        point: settings.point,
+        point: Some(settings.point),
         roots: settings.roots.clone().unwrap_or_else(|| tops(modules)),
+        sources: settings.roots.is_none(),
         external: false,
     }
 }
@@ -160,8 +161,16 @@ pub(super) fn forbid(
     if direct && let Some(read) = protected(reading, declaration, settings)? {
         return Ok(read);
     }
-    let sources = read(reading.names, &subject.set)?;
-    let targets = read(reading.names, to)?;
+    let mut sources = read(reading.names, &subject.set)?;
+    let mut targets = read(reading.names, to)?;
+    let alone = sources.own || targets.own;
+    if alone {
+        for side in [&mut sources, &mut targets] {
+            if !side.own {
+                side.names = reading.names.expanded(&side.names);
+            }
+        }
+    }
     if !sources.external.is_empty() {
         return Err(
             "Its members hold an external package, which a contract's source modules cannot."
@@ -181,7 +190,7 @@ pub(super) fn forbid(
     if direct {
         options.push(("allow_indirect_imports", Text::One("True".to_owned())));
     }
-    if sources.own || targets.own {
+    if alone {
         options.push(("as_packages", Text::One("False".to_owned())));
     }
     let mut contract = contract(
@@ -317,11 +326,24 @@ fn protected(
             .collect();
         allowed.extend(uncovered);
     }
+    if allowed.is_empty() {
+        // A contract allows one importer at least: its modules alone, which
+        // it judges no import within, is what allows no other.
+        allowed.clone_from(&protected.names);
+    }
+    let mut protected = protected;
+    let alone = protected.own || out.own;
+    if alone && !out.own {
+        allowed = reading.names.expanded(&allowed);
+    }
+    if alone && !protected.own {
+        protected.names = reading.names.expanded(&protected.names);
+    }
     let mut options = vec![
         ("protected_modules", listed(&protected)),
         ("allowed_importers", lines(allowed.iter().cloned())),
     ];
-    if protected.own || out.own {
+    if alone {
         options.push(("as_packages", Text::One("False".to_owned())));
     }
     let mut contract = contract(

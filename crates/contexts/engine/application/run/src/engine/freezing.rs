@@ -49,8 +49,10 @@ where
     ///
     /// Those of [`Engine::judge`](super::Engine::judge) that what stands
     /// gives, as [`Unfrozen::Unread`]; [`Unfrozen::NoConfiguration`], where
-    /// no configuration declares a rule or a unit; and
-    /// [`Unfrozen::OutputExists`], where a file of the tree stands at `out`.
+    /// no configuration declares a rule or a unit;
+    /// [`Unfrozen::OutputExists`], where a file of the tree stands at `out`;
+    /// and [`Unfrozen::NothingToFreeze`], where the declarations hold no
+    /// rule that a contract says.
     pub(super) fn frozen(&self, asked: &Asked, out: &str) -> Result<Frozen, Unfrozen> {
         let folder = asked.folder();
         let unread = |unanswered| Unjudged::from(unbuilt(Side::Head)(unanswered));
@@ -76,6 +78,11 @@ where
             .built_through(folder, &tree, (&entries, &listed), asked.roots())
             .map_err(unread)?;
         let frozen = compat::freeze(&Graph::<Head>::of(&snapshot), &declarations);
+        if frozen.contracts.is_empty() {
+            return Err(Unfrozen::NothingToFreeze {
+                folder: folder.to_owned(),
+            });
+        }
         Ok(Frozen {
             file: file.clone(),
             contracts: frozen.contracts.len(),

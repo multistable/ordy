@@ -177,7 +177,8 @@ impl Reason {
             | Self::BareRepository
             | Self::TwoConfigurations
             | Self::UnreadChange
-            | Self::NoConfiguration => &["folder"],
+            | Self::NoConfiguration
+            | Self::NothingToFreeze => &["folder"],
             Self::InsideRepository => &["folder", "top"],
             Self::UnreadableFolder | Self::UnbuiltGraph | Self::UnwritableOutput => {
                 &["folder", "why"]
@@ -209,7 +210,7 @@ impl Reason {
                 ("option", "The option, as the command's template writes it."),
                 (
                     "why",
-                    "Which it is: `twice`; `no_value`; `reading`, an option that the reading chosen by `--compat`, or by its absence, does not take; or `format`, a file whose name asks for a form that the command does not write.",
+                    "Which it is: `twice`; `no_value`; `reading`, an option that the reading chosen by `--compat`, or by its absence, does not take; `format`, a file whose name asks for a form that the command does not write; or `outside`, a file outside the repository, which a path that climbs above its top or one from the root of the file system outside it names.",
                 ),
             ],
             Self::MissingOption => &[(
@@ -238,7 +239,7 @@ impl Reason {
             Self::InvalidPath => OF_A_PATH,
             Self::NoContractFile => OF_NO_CONTRACT_FILE,
             Self::InvalidContractFile => OF_A_CONTRACT_FILE,
-            Self::TwoConfigurations | Self::NoConfiguration => &[FOLDER],
+            Self::TwoConfigurations | Self::NoConfiguration | Self::NothingToFreeze => &[FOLDER],
             Self::InvalidConfiguration => OF_A_CONFIGURATION,
             Self::UnknownKey => OF_A_KEY,
             Self::UnreadChange => OF_A_CHANGE,

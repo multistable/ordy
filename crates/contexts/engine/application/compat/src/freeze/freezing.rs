@@ -9,9 +9,10 @@ use super::acyclic::{self, Generation};
 use super::forbids::{self, Read};
 use super::frozen::{Contract, Frozen, Listed, Listing};
 use super::groups::{self, Held};
+use super::imports::Imports;
 use super::names::Names;
 use super::settings::{self, Settings};
-use super::{ignores, units, written};
+use super::{ignores, roots, units, written};
 
 /// What the rules freeze to before they are written.
 #[derive(Default)]
@@ -122,10 +123,15 @@ impl Drafts {
         let mut layered = Vec::new();
         for declared in &declarations.units {
             let read = units::units(&reading, declared);
-            for (id, why) in read.left {
+            let left = read.left.into_iter().map(|left| (Listing::LeftOut, left));
+            let narrowed = read
+                .narrowed
+                .into_iter()
+                .map(|narrowed| (Listing::Narrowed, narrowed));
+            for (listing, (id, why)) in left.chain(narrowed) {
                 self.listed.push(Listed {
                     place: declared.place.clone(),
-                    listing: Listing::LeftOut,
+                    listing,
                     id,
                     why,
                 });
@@ -201,14 +207,37 @@ fn aside_listed(listed: Vec<(Listing, Placed, String)>) -> Vec<Listed> {
         .collect()
 }
 
+/// Lists each rule of the contracts of `contracts` that `widened` gives,
+/// by their indexes, widened, with why.
+fn wider(contracts: &[Contract], widened: Vec<(usize, String)>) -> Vec<Listed> {
+    let mut listed = Vec::new();
+    for (at, why) in widened {
+        let Some(contract) = contracts.get(at) else {
+            continue;
+        };
+        for rule in &contract.rules {
+            listed.push(Listed {
+                place: contract.place.clone(),
+                listing: Listing::Widened,
+                id: rule.clone(),
+                why: why.clone(),
+            });
+        }
+    }
+    listed
+}
+
 /// Lists each rule of `left`, the contracts that follow the imports up to
 /// another point than `point`, the file's, left out.
 fn minority(point: Point, left: &[Contract]) -> Vec<Listed> {
     let mut listed = Vec::new();
     for contract in left {
+        let Some(own) = contract.point else {
+            continue;
+        };
         let why = format!(
             "It follows the imports up to `{}`, and the file's other contracts up to `{}`, which import-linter decides once for the whole run.",
-            word(contract.point),
+            word(own),
             word(point)
         );
         for rule in &contract.rules {
@@ -252,9 +281,15 @@ pub fn freeze<R: Role>(graph: &Graph<'_, R>, declarations: &Declarations) -> Fro
     let contracts = groups::protected(contracts);
     let (point, mut kept, left) = written::parted(contracts);
     drafts.listed.extend(minority(point, &left));
-    let ignored = ignores::ignored(&names, &resolved.asides, &mut kept);
+    let imports = Imports::of(graph, point);
+    let ignored = ignores::ignored((&names, &imports), &resolved.asides, &mut kept);
     drafts.listed.extend(aside_listed(ignored.listed));
-    let (text, contracts) = written::file(point, kept);
+    let roots = roots::roots(&names, &imports, &kept);
+    roots::allowed(&mut kept, &roots);
+    drafts
+        .listed
+        .extend(wider(&kept, roots::widened(&imports, &kept, &roots)));
+    let (text, contracts) = written::file((point, &roots), kept);
     drafts.listed.sort();
     drafts.listed.dedup();
     Frozen {

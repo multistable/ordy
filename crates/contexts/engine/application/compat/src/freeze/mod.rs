@@ -7,7 +7,9 @@ mod freezing;
 mod frozen;
 mod groups;
 mod ignores;
+mod imports;
 mod names;
+mod roots;
 mod sets;
 mod settings;
 #[cfg(test)]

@@ -103,8 +103,10 @@ pub trait Engine: Send + Sync {
     ///
     /// The refusals of [`Engine::judge`] that what stands gives, as
     /// [`Unfrozen::Unread`]; [`Unfrozen::NoConfiguration`], where no
-    /// configuration declares a rule or a unit; and
-    /// [`Unfrozen::OutputExists`], where a file of the tree stands at `out`.
+    /// configuration declares a rule or a unit;
+    /// [`Unfrozen::OutputExists`], where a file of the tree stands at `out`;
+    /// and [`Unfrozen::NothingToFreeze`], where the declarations hold no
+    /// rule that a contract says.
     fn freeze(&self, asked: &Asked, out: &str) -> Result<Frozen, Unfrozen>;
 
     /// Returns the check of the change of the repository that `asked`

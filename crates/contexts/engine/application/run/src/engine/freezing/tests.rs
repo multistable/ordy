@@ -156,3 +156,52 @@ fn a_folder_that_declares_nothing_or_whose_file_stands_is_refused() {
 
     assert_eq!(answered, [nothing.clone(), nothing, stands.clone(), stands]);
 }
+
+/// A folder whose declarations hold no rule that a contract says is refused, and no file is made: one that declares an open unit alone, and one whose one rule is left out.
+///
+/// Scenario: a shop whose `ordy.toml` declares only an open `[[units]]` of `shop`; and one whose one forbid, `apart`, only reports its breaches.
+///
+/// Expected behavior:
+/// - each is refused `NothingToFreeze`, naming the folder.
+#[test]
+fn a_folder_whose_rules_freeze_to_no_contract_is_refused() {
+    let units = Table {
+        line: 1,
+        entries: vec![
+            text("match", 1, "shop"),
+            Entry {
+                key: "open".to_owned(),
+                line: 1,
+                value: Value::Boolean(true),
+            },
+        ],
+    };
+    let open = Table {
+        line: 1,
+        entries: vec![Entry {
+            key: "units".to_owned(),
+            line: 1,
+            value: Value::List(vec![(1, Value::Table(units))]),
+        }],
+    };
+    let mut reported = apart();
+    if let Some(Entry {
+        value: Value::List(forbids),
+        ..
+    }) = reported.entries.first_mut()
+        && let Some((_, Value::Table(forbid))) = forbids.first_mut()
+    {
+        forbid.entries.push(text("mode", 5, "report"));
+    }
+    let nothing = Err(Unfrozen::NothingToFreeze {
+        folder: "shop".to_owned(),
+    });
+    let own = [("ordy.toml", OWN)];
+
+    let answered = [
+        frozen(&own, open, "flat.ini"),
+        frozen(&own, reported, "flat.ini"),
+    ];
+
+    assert_eq!(answered, [nothing.clone(), nothing]);
+}

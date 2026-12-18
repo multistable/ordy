@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each contract file of import-linter's own tests and of four projects, migrated to native declarations and frozen back to a flat file, reads in its normal form as it did, but for what the migration lists and the four differences of 8.2 of `docs/spec/migrate.md`; and declarations written by hand, frozen (`declared.rs`).
+//! Each contract file of import-linter's own tests and of four projects, migrated to native declarations and frozen back to a flat file, reads in its normal form as it did, but for what the migration lists and the four differences of 8.2 of `docs/spec/migrate.md`; declarations written by hand, frozen (`declared.rs`); the smallest inputs of each shape, each frozen file judged as its rules are (`judged.rs`); and its root packages (`rooted.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,6 +12,8 @@ use ordy_compat::{
 use super::cases::{built, ini, read};
 
 mod declared;
+mod judged;
+mod rooted;
 
 /// The top's configuration, as a migration writes it.
 const ROOT: &str = "ordy.toml";
@@ -37,32 +39,89 @@ fn declared(migration: &Migration) -> Declarations {
 }
 
 /// Returns the fields of `normal` that differ from `other`'s, each by its
-/// key with both values.
-fn differing(normal: &Normal, other: &Normal) -> Vec<String> {
+/// key, with a line that names it with both values.
+fn differing(normal: &Normal, other: &Normal) -> Vec<(String, String)> {
     let keys: BTreeSet<&String> = normal.fields.keys().chain(other.fields.keys()).collect();
     let mut differing = Vec::new();
     if normal.kind != other.kind {
-        differing.push(format!("type {} / {}", normal.kind, other.kind));
+        let line = format!("type {} / {}", normal.kind, other.kind);
+        differing.push(("type".to_owned(), line));
     }
     for key in keys {
         let (one, two) = (normal.fields.get(key), other.fields.get(key));
         if one != two {
-            differing.push(format!("{key} {one:?} / {two:?}"));
+            differing.push((key.clone(), format!("{key} {one:?} / {two:?}")));
         }
     }
     differing
 }
 
-/// Returns whether `held`, the root packages of a frozen file, lacks of
-/// `roots`, those of the file that it was migrated from, only packages of
-/// one file on `graph`, which no folder holds.
-fn lone(graph: &Graph<'_, Head>, roots: &[String], held: &[String]) -> bool {
+/// The fields that name modules, which a pattern or a module that the
+/// migration lists is written in.
+const NAMED: [&str; 10] = [
+    "source_modules",
+    "forbidden_modules",
+    "protected_modules",
+    "allowed_importers",
+    "modules",
+    "containers",
+    "layers",
+    "exhaustive_ignores",
+    "ignore_imports",
+    "as_packages",
+];
+
+/// Returns whether `cause`, which a migration lists of a contract, is the
+/// cause of a difference of its field `key`: what it says is written
+/// otherwise is there (8.2 of `docs/spec/migrate.md`).
+fn explains(cause: Cause, key: &str) -> bool {
+    match cause {
+        Cause::NotMigrated => false,
+        Cause::MasksNoBreach => key == "ignore_imports",
+        Cause::MatchesNoImport => {
+            matches!(key, "ignore_imports" | "unmatched_ignore_imports_alerting")
+        }
+        Cause::Expanded => NAMED.contains(&key) || key == "contract",
+        Cause::OneKind | Cause::MatchesNoModule | Cause::LeftOut => NAMED.contains(&key),
+        Cause::EmptyGeneration => matches!(key, "ancestors" | "depth" | "skip_descendants"),
+        Cause::OptionalAbsent => matches!(key, "layers" | "exhaustive_ignores"),
+        Cause::ForbidsNothing => key == "forbidden_modules",
+        Cause::TestsNotJudged => matches!(key, "containers" | "layers"),
+    }
+}
+
+/// Returns why `held`, the root packages of a frozen file, differ from
+/// `roots`, those of the file that it was migrated from, on `graph`: each
+/// that it lacks a package of one file, which no folder holds, and each
+/// that it adds a folder that a file of `roots` imports a file of, which a
+/// unit's files reach; none where another differs.
+fn rooted(graph: &Graph<'_, Head>, roots: &[String], held: &[String]) -> Option<Vec<&'static str>> {
     let files: BTreeSet<&str> = graph.files().filter_map(|file| graph.path(file)).collect();
-    roots
-        .iter()
-        .filter(|root| !held.contains(root))
-        .all(|root| files.contains(format!("{root}.py").as_str()))
-        && held.iter().all(|root| roots.contains(root))
+    let under = |path: &str, root: &str| path.starts_with(&format!("{root}/"));
+    let reached = |root: &String| {
+        graph.files().any(|file| {
+            graph
+                .path(file)
+                .is_some_and(|path| roots.iter().any(|from| under(path, from)))
+                && graph
+                    .edges_from(file)
+                    .any(|edge| graph.path(edge.to).is_some_and(|to| under(to, root)))
+        })
+    };
+    let mut causes = Vec::new();
+    for root in roots.iter().filter(|root| !held.contains(root)) {
+        if !files.contains(format!("{root}.py").as_str()) {
+            return None;
+        }
+        causes.push("a root package of one file");
+    }
+    for root in held.iter().filter(|root| !roots.contains(root)) {
+        if !reached(root) {
+            return None;
+        }
+        causes.push("a package that a unit's files reach");
+    }
+    Some(causes)
 }
 
 /// Returns whether `normal` and `frozen` differ only in their layers, and
@@ -102,7 +161,16 @@ fn session(
         let held = after.session.get(key).cloned().unwrap_or_default();
         let cause = match key.as_str() {
             _ if held == *value => continue,
-            "root_packages" if lone(graph, value, &held) => "a root package of one file",
+            "root_packages" => {
+                if let Some(causes) = rooted(graph, value, &held) {
+                    for cause in causes {
+                        *listed.entry(cause.to_owned()).or_default() += 1;
+                    }
+                } else {
+                    unlisted.push(format!("{label} session {key}: {value:?} / {held:?}"));
+                }
+                continue;
+            }
             "include_external_packages" if held == ["True"] => "an external package named",
             "include_external_packages" if left => "a contract listed",
             _ => {
@@ -118,12 +186,13 @@ fn session(
 /// its migration froze to, `flat`, differ, the contract having become
 /// `rules`: field by field, but in the marks of optional layers alone; by
 /// id, where the flat contract is no unit's; and by the rules that it was
-/// written from; and whether they differ in those marks alone.
+/// written from; each by its key, with a line; and whether they differ in
+/// those marks alone.
 fn compared(
     (normal, frozen): (&Normal, &Normal),
     flat: &Flat,
     rules: &BTreeSet<&String>,
-) -> (Vec<String>, bool) {
+) -> (Vec<(String, String)>, bool) {
     let marked = optional(normal, frozen);
     let mut differs = if marked {
         Vec::new()
@@ -131,11 +200,13 @@ fn compared(
         differing(normal, frozen)
     };
     if normal.id != frozen.id && flat.units.is_empty() {
-        differs.push(format!("id {} / {}", normal.id, frozen.id));
+        let line = format!("id {} / {}", normal.id, frozen.id);
+        differs.push(("id".to_owned(), line));
     }
     let written: BTreeSet<&String> = flat.rules.iter().collect();
     if written != *rules {
-        differs.push(format!("rules {rules:?} / {written:?}"));
+        let line = format!("rules {rules:?} / {written:?}");
+        differs.push(("rules".to_owned(), line));
     }
     (differs, marked)
 }
@@ -201,9 +272,10 @@ fn round_trip(
             .collect();
         let rules: BTreeSet<&String> = contract.rules.iter().collect();
         let written = written_in(&frozen.contracts, &rules, &contract.units);
+        let whole = |line: String| vec![("contract".to_owned(), line)];
         let differs = match (&contract.state, written.as_slice()) {
             (State::NotMigrated(_), []) => Vec::new(),
-            (State::NotMigrated(_), _) => vec!["frozen though not migrated".to_owned()],
+            (State::NotMigrated(_), _) => whole("frozen though not migrated".to_owned()),
             (State::Migrated, [one]) => {
                 let normals = (&before.contracts[at], &after.contracts[*one]);
                 let (differs, marked) = compared(normals, &frozen.contracts[*one], &rules);
@@ -214,19 +286,26 @@ fn round_trip(
                 }
                 differs
             }
-            (State::Migrated, _) => vec![format!("frozen to {} contracts", written.len())],
+            (State::Migrated, _) => whole(format!("frozen to {} contracts", written.len())),
         };
         if differs.is_empty() {
             *listed.entry("same".to_owned()).or_default() +=
                 usize::from(matches!(contract.state, State::Migrated));
             continue;
         }
-        if causes.is_empty() {
-            unlisted.push(format!("{label} {}: {}", contract.id, differs.join("; ")));
-        } else {
-            for cause in causes {
-                *listed.entry(format!("{cause:?}")).or_default() += 1;
+        let mut unexplained = Vec::new();
+        for (key, line) in differs {
+            match causes.iter().find(|cause| explains(**cause, &key)) {
+                Some(cause) => *listed.entry(format!("{cause:?}")).or_default() += 1,
+                None => unexplained.push(line),
             }
+        }
+        if !unexplained.is_empty() {
+            unlisted.push(format!(
+                "{label} {}: {}",
+                contract.id,
+                unexplained.join("; ")
+            ));
         }
     }
     (unlisted, listed)

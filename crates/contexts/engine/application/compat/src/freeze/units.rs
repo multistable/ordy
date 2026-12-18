@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A `[[units]]` read for its flat form: its layers a `layers` contract whose containers are the modules that its match names, and its levels, of the units of one match `<F>/*`, a `layers` contract whose container is F's module and whose layers are the units' names below it; a layer that a unit lacks optional, as a unit that lacks a layer has none; each exhaustive as the units are, what need be in no layer, and each folder that holds a layer below it, its `exhaustive_ignores`. What a closed unit may name, and what of it others may, has no flat form.
+//! A `[[units]]` read for its flat form: its layers a `layers` contract whose containers are the modules that its match names, and its levels, of the units of one match `<F>/*`, a `layers` contract whose container is F's module and whose layers are the units' names below it; a layer that a unit lacks optional, as a unit that lacks a layer has none; each exhaustive as the units are, what need be in no layer, and each folder that holds a layer below it, its `exhaustive_ignores`; and an exhaustive `[[units]]` with neither, a `layers` contract whose one layer is what its `except` names, exhaustive. What a closed unit may name, and what of it others may, has no flat form.
 
 use std::collections::BTreeSet;
 
@@ -31,6 +31,8 @@ pub(super) struct Read {
     pub(super) contracts: Vec<(Contract, Settings)>,
     /// What has no flat form.
     pub(super) left: Vec<(String, String)>,
+    /// What is written so that the file refuses less than it does.
+    pub(super) narrowed: Vec<(String, String)>,
 }
 
 /// Returns the units of `reading` that `units` makes: those at a path that
@@ -84,7 +86,7 @@ fn contract(
     units: &Units,
     (id, rules): (String, Vec<String>),
     (options, containers): (Vec<(&'static str, Text)>, &BTreeSet<String>),
-    (point, words): (Point, (Option<String>, Option<String>)),
+    (point, words): (Option<Point>, (Option<String>, Option<String>)),
 ) -> Contract {
     Contract {
         id: spelled(&id),
@@ -97,6 +99,7 @@ fn contract(
         place: units.place.clone(),
         point,
         roots: tops(containers),
+        sources: true,
         external: false,
     }
 }
@@ -112,15 +115,10 @@ fn exhaustive(units: &Units, nested: BTreeSet<String>) -> Vec<(&'static str, Tex
     })
 }
 
-/// Returns the folders of `units`' units that hold a layer below them and
-/// are no layer: a unit is exhaustive of them, and a contract judges each
-/// child that no layer names.
-fn nested(units: &Units) -> BTreeSet<String> {
-    let members: Vec<&String> = units
-        .layers
-        .iter()
-        .flat_map(|level| level.members.iter())
-        .collect();
+/// Returns the folders of a unit that hold a layer of `members` below them
+/// and are no layer: a unit is exhaustive of them, and a contract judges
+/// each child that no layer names.
+fn nested(members: &[&String]) -> BTreeSet<String> {
     members
         .iter()
         .filter_map(|member| member.split_once('/'))
@@ -142,6 +140,85 @@ fn id_of(units: &Units, made: &[&Unit]) -> String {
     }
 }
 
+/// Returns the modules that the match of `units` names, its contracts'
+/// containers.
+///
+/// # Errors
+///
+/// Where a path of its match holds no module.
+fn containers(reading: &Reading<'_>, units: &Units) -> Result<BTreeSet<String>, String> {
+    let containers: Option<BTreeSet<String>> = units
+        .matched
+        .iter()
+        .map(|path| reading.names.named(path).map(|named| named.module))
+        .collect();
+    containers.ok_or_else(|| {
+        "Its match names a path that holds no module, which a contract's containers cannot."
+            .to_owned()
+    })
+}
+
+/// Returns `member`, a path inside each unit of `made`, as a layer writes
+/// it: its module below the unit, optional where a unit lacks it, as a unit
+/// that lacks a layer has none.
+fn member(reading: &Reading<'_>, made: &[&Unit], member: &str) -> String {
+    let held = made.iter().all(|unit| {
+        let path = format!("{}/{member}", unit.path);
+        reading.names.named(&path).is_some()
+    });
+    let module = member.replace('/', ".");
+    if held { module } else { format!("({module})") }
+}
+
+/// Returns the contract of an exhaustive `units` with neither layers nor
+/// levels, whose units `made` are: a `layers` contract of its units whose
+/// one layer is what its `except` names, as siblings that may load each
+/// other, exhaustive, so that each other child of a unit is undeclared, as
+/// it is not exhaustive. It judges no import, and so follows whatever
+/// point the file does.
+///
+/// # Errors
+///
+/// Why it has no flat form: a path of its match that holds no module, or
+/// an `except` that names nothing, since a contract has one layer at
+/// least.
+fn exhausted(
+    reading: &Reading<'_>,
+    units: &Units,
+    made: &[&Unit],
+) -> Result<(Contract, Settings), String> {
+    let except: Vec<String> = units.exhaustive.clone().unwrap_or_default();
+    if except.is_empty() {
+        return Err("It is exhaustive with no layer and nothing in its `except`, and a `layers` contract has one layer at least, so that no child of its units is found undeclared.".to_owned());
+    }
+    let containers = containers(reading, units)?;
+    let level = Level {
+        members: except.clone(),
+        open: true,
+    };
+    let written = layer(&level, |path| Some(member(reading, made, path)));
+    let members: Vec<&String> = except.iter().collect();
+    let mut options = vec![
+        ("layers", lines(written)),
+        ("containers", lines(containers.iter().cloned())),
+        ("exhaustive", Text::One("True".to_owned())),
+    ];
+    options.push(("exhaustive_ignores", lines(nested(&members))));
+    let words = (units.why.exhaustive.clone(), units.fix.exhaustive.clone());
+    let contract = contract(
+        units,
+        (id_of(units, made), Vec::new()),
+        (options, &containers),
+        (None, words),
+    );
+    let settings = Settings {
+        point: Point::Mentioned,
+        roots: None,
+        listed: Vec::new(),
+    };
+    Ok((contract, settings))
+}
+
 /// Returns the contract of the layers of `units`: a layer that a unit of
 /// `made` lacks is optional, as a unit that lacks a layer has none.
 fn layered(
@@ -154,46 +231,29 @@ fn layered(
         units.when_layers.unwrap_or(Point::Loaded),
         units.mechanisms.layers.iter().copied(),
     )?;
-    let containers: Option<BTreeSet<String>> = units
-        .matched
-        .iter()
-        .map(|path| reading.names.named(path).map(|named| named.module))
-        .collect();
-    let containers = containers.ok_or_else(|| {
-        "Its match names a path that holds no module, which a contract's containers cannot."
-            .to_owned()
-    })?;
-    let held = |member: &str| {
-        made.iter().all(|unit| {
-            let path = format!("{}/{member}", unit.path);
-            reading.names.named(&path).is_some()
-        })
-    };
-    let written = |member: &str| {
-        let module = member.replace('/', ".");
-        Some(if held(member) {
-            module
-        } else {
-            format!("({module})")
-        })
-    };
+    let containers = containers(reading, units)?;
     let layers: Option<Vec<String>> = units
         .layers
         .iter()
-        .map(|level| layer(level, written))
+        .map(|level| layer(level, |path| Some(member(reading, made, path))))
         .collect();
     let mut options = vec![
         ("layers", lines(layers.unwrap_or_default())),
         ("containers", lines(containers.iter().cloned())),
     ];
-    options.extend(exhaustive(units, nested(units)));
+    let members: Vec<&String> = units
+        .layers
+        .iter()
+        .flat_map(|level| level.members.iter())
+        .collect();
+    options.extend(exhaustive(units, nested(&members)));
     let rules = ruled(reading, made, "/layers/");
     let words = (units.why.layers.clone(), units.fix.layers.clone());
     let contract = contract(
         units,
         (id_of(units, made), rules),
         (options, &containers),
-        (settings.point, words),
+        (Some(settings.point), words),
     );
     Ok((contract, settings))
 }
@@ -245,7 +305,7 @@ fn levelled(
         units,
         (id, rules),
         (options, &containers),
-        (settings.point, words),
+        (Some(settings.point), words),
     );
     Ok((contract, settings))
 }
@@ -270,7 +330,13 @@ pub(super) fn units(reading: &Reading<'_>, units: &Units) -> Read {
     if !units.levels.is_empty() {
         match levelled(reading, units, &made) {
             Ok(contract) => read.contracts.push(contract),
-            Err(why) => read.left.push((named, why)),
+            Err(why) => read.left.push((named.clone(), why)),
+        }
+    }
+    if units.layers.is_empty() && units.levels.is_empty() && units.exhaustive.is_some() {
+        match exhausted(reading, units, &made) {
+            Ok(contract) => read.contracts.push(contract),
+            Err(why) => read.narrowed.push((named, why)),
         }
     }
     read

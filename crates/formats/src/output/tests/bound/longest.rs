@@ -59,6 +59,7 @@ pub(super) fn longest(reason: Reason, text: &str) -> Refusal {
         Reason::AlreadyDeclared => Refusal::already_declared(t, u32::MAX, t),
         Reason::OutputExists => Refusal::output_exists(t),
         Reason::NoConfiguration => Refusal::no_configuration(t),
+        Reason::NothingToFreeze => Refusal::nothing_to_freeze(t),
     }
 }
 
@@ -97,6 +98,7 @@ pub(super) const fn own(reason: Reason) -> &'static [&'static str] {
         | Reason::TwoConfigurations
         | Reason::UnwritableOutput
         | Reason::OutputExists
-        | Reason::NoConfiguration => &[],
+        | Reason::NoConfiguration
+        | Reason::NothingToFreeze => &[],
     }
 }

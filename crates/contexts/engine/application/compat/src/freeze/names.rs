@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Graph, Role};
+use graph::{Graph, Kind, Role};
 
 /// The file of a package's own module.
 const OWN: &str = "__init__.py";
@@ -18,6 +18,68 @@ pub(super) struct Named {
     pub(super) own: bool,
 }
 
+/// How much of the modules that it matches an expression names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Reach {
+    /// Each module alone, as an ignored import's pattern names one.
+    Alone,
+    /// Each module with the modules below it.
+    Below,
+}
+
+/// What globs name on the head, as a contract writes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Globbed {
+    /// The modules and module expressions, in their order of names.
+    pub(super) modules: BTreeSet<String>,
+    /// Whether each names the module alone, without its descendants.
+    pub(super) own: bool,
+    /// The modules, with those below them, that the expressions name and
+    /// the globs do not.
+    pub(super) taken: BTreeSet<String>,
+}
+
+impl Globbed {
+    /// Returns `modules`, each named as `reach` says, with nothing taken
+    /// out.
+    const fn of(modules: BTreeSet<String>, reach: Reach) -> Self {
+        Self {
+            modules,
+            own: matches!(reach, Reach::Alone),
+            taken: BTreeSet::new(),
+        }
+    }
+}
+
+/// Returns the folder that holds every path of `paths`, a glob's up to its
+/// first part with a `*`, and a path's above it, with a `/` after it; none
+/// at the top.
+fn folder(paths: &[&str]) -> String {
+    let mut common: Option<Vec<&str>> = None;
+    for path in paths {
+        let mut parts: Vec<&str> = path.split('/').collect();
+        match parts.iter().position(|part| part.contains('*')) {
+            Some(first) => parts.truncate(first),
+            None => {
+                parts.pop();
+            }
+        }
+        common = Some(match common {
+            None => parts,
+            Some(held) => held
+                .iter()
+                .zip(&parts)
+                .take_while(|(one, other)| one == other)
+                .map(|(one, _)| *one)
+                .collect(),
+        });
+    }
+    match common {
+        Some(parts) if !parts.is_empty() => format!("{}/", parts.join("/")),
+        Some(_) | None => String::new(),
+    }
+}
+
 /// The module names of a head's paths.
 #[derive(Debug, Default)]
 pub(super) struct Names {
@@ -26,6 +88,15 @@ pub(super) struct Names {
     by_path: BTreeMap<String, String>,
     /// The modules one part below each module that a path names.
     children: BTreeMap<String, BTreeSet<String>>,
+    /// The top-level packages that hold a source file, each with its
+    /// folders: the first part of each module of one below the top, and
+    /// each module of a package's own file at the top; not a module of one
+    /// file at the top.
+    packages: BTreeMap<String, BTreeSet<String>>,
+    /// The modules of the source files.
+    sources: BTreeSet<String>,
+    /// The module of each file, by its path.
+    files: BTreeMap<String, String>,
 }
 
 /// Returns `path` without the file that stands for its module: a package's
@@ -37,16 +108,51 @@ fn stem(path: &str) -> &str {
         .unwrap_or(path)
 }
 
+/// Returns the top-level package of `module`, the module of the file
+/// `path`, and the folder that holds that package: none where the module is
+/// of one file at the top, or its parts are not its path's last.
+fn package<'m>(path: &str, module: &'m str) -> Option<(&'m str, String)> {
+    let top = module.split('.').next().unwrap_or(module);
+    if !module.contains('.') && !own(path) {
+        return None;
+    }
+    let parts: Vec<&str> = stem(path).split('/').collect();
+    let cut = (parts.len() + 1).checked_sub(module.split('.').count())?;
+    if parts.get(cut.checked_sub(1)?) != Some(&top) {
+        return None;
+    }
+    Some((top, parts.get(..cut)?.join("/")))
+}
+
+/// Returns whether `path` is a package's own file, `__init__.py` or
+/// `__init__.pyi`.
+fn own(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name == OWN || name == "__init__.pyi"
+}
+
 impl Names {
     /// Returns the names of the paths of `graph`, each file read for the
     /// module that the graph names it by, and each folder above it for the
     /// module that its parts name there.
     pub(super) fn of<R: Role>(graph: &Graph<'_, R>) -> Self {
         let mut by_path = BTreeMap::new();
+        let mut packages: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut sources = BTreeSet::new();
+        let mut files = BTreeMap::new();
         for file in graph.files() {
             let (Some(path), Some(module)) = (graph.path(file), graph.module(file)) else {
                 continue;
             };
+            files
+                .entry(path.to_owned())
+                .or_insert_with(|| module.to_owned());
+            if graph.kind(file) == Some(Kind::Source) {
+                sources.insert(module.to_owned());
+                if let Some((top, folder)) = package(path, module) {
+                    packages.entry(top.to_owned()).or_default().insert(folder);
+                }
+            }
             by_path
                 .entry(path.to_owned())
                 .or_insert_with(|| module.to_owned());
@@ -74,7 +180,129 @@ impl Names {
                     .insert(module.clone());
             }
         }
-        Self { by_path, children }
+        Self {
+            by_path,
+            children,
+            packages,
+            sources,
+            files,
+        }
+    }
+
+    /// Returns the top-level packages that hold a source file and that a
+    /// file may name as root packages, in their order of names: not one
+    /// whose folder holds another's, whose files import-linter would read
+    /// under two names.
+    pub(super) fn packages(&self) -> BTreeSet<&str> {
+        let folders: Vec<&String> = self.packages.values().flatten().collect();
+        self.packages
+            .iter()
+            .filter(|(_, own)| {
+                own.iter().all(|folder| {
+                    let below = format!("{folder}/");
+                    !folders.iter().any(|other| other.starts_with(&below))
+                })
+            })
+            .map(|(name, _)| name.as_str())
+            .collect()
+    }
+
+    /// Returns each file under the folder that holds every path of
+    /// `paths`, by its path, with its module.
+    pub(super) fn under<'n>(&'n self, paths: &[&str]) -> impl Iterator<Item = (&'n str, &'n str)> {
+        let prefix = folder(paths);
+        self.files
+            .range(prefix.clone()..)
+            .take_while(move |(file, _)| file.starts_with(&prefix))
+            .map(|(file, module)| (file.as_str(), module.as_str()))
+    }
+
+    /// Returns whether `module` is a source file's.
+    pub(super) fn source(&self, module: &str) -> bool {
+        self.sources.contains(module)
+    }
+
+    /// Returns the modules of the source files, in their order of names.
+    pub(super) fn sources(&self) -> impl Iterator<Item = &str> {
+        self.sources.iter().map(String::as_str)
+    }
+
+    /// Returns the modules of the head's files under the paths and globs
+    /// `paths` that `names` names, by their paths: none where it names none.
+    /// They are written as a contract names modules: by expressions of the
+    /// globs, each `**` kept or taken as no part, where import-linter's
+    /// wildcards name those modules and no other, alone or with those below
+    /// them; where `taking`, by such expressions that name more, with what
+    /// they name more taken out; else by the fewest of the modules that name
+    /// those below them too; and else each alone, without those below.
+    pub(super) fn globbed(
+        &self,
+        (paths, taking): (&[&str], bool),
+        selected: impl Fn(&str) -> bool,
+    ) -> Option<Globbed> {
+        let prefix = folder(paths);
+        let files: Vec<(&String, &String)> = self
+            .files
+            .range(prefix.clone()..)
+            .take_while(|(file, _)| file.starts_with(&prefix))
+            .collect();
+        let under: BTreeSet<&str> = files.iter().map(|(_, module)| module.as_str()).collect();
+        let named: BTreeSet<&str> = files
+            .iter()
+            .filter(|(file, _)| selected(file))
+            .map(|(_, module)| module.as_str())
+            .collect();
+        if named.is_empty() {
+            return None;
+        }
+        let mut spread: Vec<String> = Vec::new();
+        for expression in paths.iter().filter_map(|path| self.named(path)) {
+            for written in self::spread(&expression.module) {
+                if !spread.contains(&written) {
+                    spread.push(written);
+                }
+            }
+        }
+        let subsets = subsets(&spread);
+        for reach in [Reach::Below, Reach::Alone] {
+            let alike = subsets
+                .iter()
+                .find(|written| written_names(&under, written, reach) == named);
+            if let Some(written) = alike {
+                return Some(Globbed::of(written.iter().cloned().collect(), reach));
+            }
+        }
+        if taking {
+            let wider = subsets.iter().find_map(|written| {
+                let more = written_names(&under, written, Reach::Below);
+                let extra: BTreeSet<&str> = more.difference(&named).copied().collect();
+                more.is_superset(&named)
+                    .then(|| (written, fewest(&under, &extra)))
+            });
+            if let Some((written, Some(taken))) = wider {
+                let mut globbed = Globbed::of(written.iter().cloned().collect(), Reach::Below);
+                globbed.taken = taken;
+                return Some(globbed);
+            }
+        }
+        if let Some(fewest) = fewest(&under, &named) {
+            return Some(Globbed::of(fewest, Reach::Below));
+        }
+        Some(Globbed::of(
+            named.into_iter().map(str::to_owned).collect(),
+            Reach::Alone,
+        ))
+    }
+
+    /// Returns each module of the head's files that a module or expression
+    /// of `written` names, or a package that holds it, in their order of
+    /// names: what they name read without their modules below.
+    pub(super) fn expanded(&self, written: &BTreeSet<String>) -> BTreeSet<String> {
+        self.files
+            .values()
+            .filter(|module| written.iter().any(|expression| covers(expression, module)))
+            .cloned()
+            .collect()
     }
 
     /// Returns the modules one part below `module` that a path names, in
@@ -140,20 +368,118 @@ impl Names {
 pub(super) fn covers(expression: &str, module: &str) -> bool {
     let wanted: Vec<&str> = expression.split('.').collect();
     let held: Vec<&str> = module.split('.').collect();
-    covered(&wanted, &held)
+    covered(&wanted, &held, Reach::Below)
+}
+
+/// Returns whether the module expression `expression` names `module`
+/// itself, as an ignored import's pattern names a module: each `*` one part,
+/// each `**` one part or more, and no module below.
+pub(super) fn names_alone(expression: &str, module: &str) -> bool {
+    let wanted: Vec<&str> = expression.split('.').collect();
+    let held: Vec<&str> = module.split('.').collect();
+    covered(&wanted, &held, Reach::Alone)
 }
 
 /// Returns whether the parts `wanted` name a run of `held` from its first
-/// part, as [`covers`] reads it.
-fn covered(wanted: &[&str], held: &[&str]) -> bool {
+/// part, as [`covers`] reads it, or, where `reach` is [`Reach::Alone`], all
+/// of `held`.
+fn covered(wanted: &[&str], held: &[&str], reach: Reach) -> bool {
     match (wanted.split_first(), held.split_first()) {
-        (None, _) => true,
+        (None, rest) => reach == Reach::Below || rest.is_none(),
         (Some(_), None) => false,
-        (Some((&"**", rest)), Some((_, after))) => {
-            (0..=after.len()).any(|skip| after.get(skip..).is_some_and(|tail| covered(rest, tail)))
-        }
+        (Some((&"**", rest)), Some((_, after))) => (0..=after.len()).any(|skip| {
+            after
+                .get(skip..)
+                .is_some_and(|tail| covered(rest, tail, reach))
+        }),
         (Some((part, rest)), Some((name, after))) => {
-            (*part == "*" || part == name) && covered(rest, after)
+            (*part == "*" || part == name) && covered(rest, after, reach)
         }
     }
+}
+
+/// Returns the modules among `under` that an expression of `written`
+/// names, as `reach` says.
+fn written_names<'m>(
+    under: &BTreeSet<&'m str>,
+    written: &[String],
+    reach: Reach,
+) -> BTreeSet<&'m str> {
+    under
+        .iter()
+        .filter(|module| {
+            written.iter().any(|expression| {
+                let wanted: Vec<&str> = expression.split('.').collect();
+                let held: Vec<&str> = module.split('.').collect();
+                covered(&wanted, &held, reach)
+            })
+        })
+        .copied()
+        .collect()
+}
+
+/// Returns the fewest modules of `named`, among the modules `under`, each
+/// of which names with those below it modules of `named` alone, and which
+/// together name each module of `named`; none where no such modules do.
+fn fewest(under: &BTreeSet<&str>, named: &BTreeSet<&str>) -> Option<BTreeSet<String>> {
+    let mut fewest: Vec<&str> = Vec::new();
+    for module in named {
+        let below = format!("{module}.");
+        let whole = under
+            .range(*module..)
+            .take_while(|held| *held == module || held.starts_with(&below))
+            .all(|held| named.contains(held));
+        if whole && !fewest.iter().any(|kept| covers(kept, module)) {
+            fewest.push(module);
+        }
+    }
+    named
+        .iter()
+        .all(|module| fewest.iter().any(|kept| covers(kept, module)))
+        .then(|| fewest.into_iter().map(str::to_owned).collect())
+}
+
+/// Returns the sets of the expressions of `spread` that are not empty, the
+/// smaller first and, of one size, in the order of `spread`; `spread` alone
+/// where it holds more than six.
+fn subsets(spread: &[String]) -> Vec<Vec<String>> {
+    if spread.len() > 6 {
+        return vec![spread.to_vec()];
+    }
+    let mut subsets: Vec<Vec<String>> = (1_u32..1 << spread.len())
+        .map(|mask| {
+            spread
+                .iter()
+                .zip(0_u32..)
+                .filter(|(_, at)| mask & (1 << at) != 0)
+                .map(|(expression, _)| expression.clone())
+                .collect()
+        })
+        .collect();
+    subsets.sort_by_key(Vec::len);
+    subsets
+}
+
+/// Returns each expression that `expression` stands for where each `**`
+/// is kept or taken as no part: import-linter's `**` is one part or more,
+/// and a native glob's none or more.
+fn spread(expression: &str) -> Vec<String> {
+    let mut spread: Vec<Vec<&str>> = vec![Vec::new()];
+    for part in expression.split('.') {
+        let mut grown = Vec::new();
+        for parts in spread {
+            let mut kept = parts.clone();
+            kept.push(part);
+            grown.push(kept);
+            if part == "**" {
+                grown.push(parts);
+            }
+        }
+        spread = grown;
+    }
+    spread
+        .into_iter()
+        .filter(|parts| !parts.is_empty())
+        .map(|parts| parts.join("."))
+        .collect()
 }

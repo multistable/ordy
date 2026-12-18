@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The contracts drafted written as one flat file: the session's root packages those that the contracts ask, `include_external_packages` where one names an external package, and `exclude_type_checking_imports` where the larger group of contracts follows the imports up to `loaded`, which import-linter decides once for the whole run; then each contract in the order of its first rule's place, its id made unique among the file's, `name = <id>`, why as the comment above it and what to do with a breach as its `broken_contract_guidance`.
+//! The contracts drafted written as one flat file: the session's root packages those that the contracts ask and those that a unit's files reach (`roots.rs`), `include_external_packages` where one names an external package, and `exclude_type_checking_imports` where the larger group of contracts follows the imports up to `loaded`, which import-linter decides once for the whole run; then each contract in the order of its first rule's place, its id made unique among the file's, `name = <id>`, why as the comment above it and what to do with a breach as its `broken_contract_guidance`.
 
 use std::collections::BTreeSet;
 
@@ -11,15 +11,19 @@ use crate::ini::{Section, Text, written};
 /// The session's section, and the prefix of a contract's.
 const SECTION: &str = "importlinter";
 
-/// Returns the point that the larger group of `contracts` follows the
-/// imports up to, `mentioned` where they are as many, as import-linter's
-/// default is.
+/// Returns the point that more than half of `contracts` that judge
+/// imports follow the imports up to, and `mentioned` where none does, as
+/// import-linter's default is.
 fn point(contracts: &[Contract]) -> Point {
-    let loaded = contracts
+    let points: Vec<Point> = contracts
         .iter()
-        .filter(|contract| contract.point == Point::Loaded)
+        .filter_map(|contract| contract.point)
+        .collect();
+    let loaded = points
+        .iter()
+        .filter(|point| **point == Point::Loaded)
         .count();
-    if loaded * 2 > contracts.len() {
+    if loaded * 2 > points.len() {
         Point::Loaded
     } else {
         Point::Mentioned
@@ -27,12 +31,13 @@ fn point(contracts: &[Contract]) -> Point {
 }
 
 /// Returns `contracts` parted by the point that the file follows: those
-/// that follow it, and those that follow another, with that point.
+/// that follow it or judge no import, and those that follow another, with
+/// that point.
 pub(super) fn parted(contracts: Vec<Contract>) -> (Point, Vec<Contract>, Vec<Contract>) {
     let point = point(&contracts);
     let (kept, left) = contracts
         .into_iter()
-        .partition(|contract| contract.point == point);
+        .partition(|contract| contract.point.is_none_or(|own| own == point));
     (point, kept, left)
 }
 
@@ -84,14 +89,16 @@ fn section(contract: &Contract, id: &str) -> Section {
 }
 
 /// Returns `contracts`, which follow the imports up to `point`, written as
-/// one file, with each contract written.
-pub(super) fn file(point: Point, mut contracts: Vec<Contract>) -> (String, Vec<Flat>) {
+/// one file whose root packages are `roots`, with each contract written.
+pub(super) fn file(
+    (point, roots): (Point, &BTreeSet<String>),
+    mut contracts: Vec<Contract>,
+) -> (String, Vec<Flat>) {
     contracts.sort_by(|one, other| one.place.cmp(&other.place));
-    let roots: BTreeSet<String> = contracts
-        .iter()
-        .flat_map(|contract| contract.roots.iter().cloned())
-        .collect();
-    let mut session = vec![("root_packages".to_owned(), super::frozen::lines(roots))];
+    let mut session = vec![(
+        "root_packages".to_owned(),
+        super::frozen::lines(roots.iter().cloned()),
+    )];
     if contracts.iter().any(|contract| contract.external) {
         session.push((
             "include_external_packages".to_owned(),

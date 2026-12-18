@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The freezing's own readings: what a module expression covers, and the levels that a group of forbids forms.
+//! The freezing's own readings: what a module expression covers, the levels that a group of forbids forms, and what a `protected` contract allows of the root packages that it does not ask.
 
 use std::collections::BTreeSet;
 
@@ -34,4 +34,72 @@ fn an_expression_covers_what_it_names_and_what_is_below() {
         .collect();
 
     assert_eq!(wrong, BTreeSet::new());
+}
+
+/// A `protected` contract allows each root package of the file that it does not ask, with the modules below it, and no other contract changes.
+///
+/// Scenario: in a file whose root packages are `app` and `lib`, a `protected` contract of `app.core` that asks `app` and allows `app.a`; the same written with `as_packages = False`; and a `forbidden` contract that asks `app`.
+///
+/// Expected behavior:
+/// - the first allows `app.a` and `lib`; the second `app.a`, `lib` and `lib.**`;
+/// - the `forbidden` contract keeps its options.
+#[test]
+fn a_protected_contract_allows_each_root_package_that_it_does_not_ask() {
+    use super::frozen::{Contract, Kind, lines};
+    use crate::ini::Text;
+
+    let made = |kind: Kind, alone: bool| {
+        let mut options = vec![
+            ("protected_modules", lines(["app.core".to_owned()])),
+            ("allowed_importers", lines(["app.a".to_owned()])),
+        ];
+        if alone {
+            options.push(("as_packages", Text::One("False".to_owned())));
+        }
+        Contract {
+            id: "guard".to_owned(),
+            kind,
+            options,
+            ignores: Vec::new(),
+            words: (None, None),
+            rules: vec!["guard".to_owned()],
+            units: Vec::new(),
+            place: rules::Place {
+                file: "ordy.toml".to_owned(),
+                line: 1,
+            },
+            point: None,
+            roots: BTreeSet::from(["app".to_owned()]),
+            sources: false,
+            external: false,
+        }
+    };
+    let allowed = |contract: &Contract| -> Vec<String> {
+        contract
+            .options
+            .iter()
+            .filter(|(key, _)| *key == "allowed_importers")
+            .flat_map(|(_, value)| match value {
+                Text::Lines(items) => items.iter().map(|(_, item)| item.clone()).collect(),
+                Text::One(_) => Vec::new(),
+            })
+            .collect()
+    };
+    let mut contracts = [
+        made(Kind::Protected, false),
+        made(Kind::Protected, true),
+        made(Kind::Forbidden, false),
+    ];
+    let roots = BTreeSet::from(["app".to_owned(), "lib".to_owned()]);
+
+    super::roots::allowed(&mut contracts, &roots);
+
+    assert_eq!(
+        contracts.iter().map(allowed).collect::<Vec<_>>(),
+        [
+            vec!["app.a", "lib"],
+            vec!["app.a", "lib", "lib.**"],
+            vec!["app.a"]
+        ]
+    );
 }

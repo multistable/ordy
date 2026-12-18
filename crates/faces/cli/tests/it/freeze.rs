@@ -65,7 +65,7 @@ fn made(file: &str, text: &str) -> Text {
     }
 }
 
-/// Returns `engine`, answering the freezings that the leaf's example and refusing lines ask: the current folder's rules freeze into `flat.ini` as [`frozen`] gives them, with no file to make; `app.py` stands; `app.py/flat.ini` is made beneath a file that does not stand here; `shop` declares nothing, and so does the current folder asked for `none.ini`; `doubled` holds two configurations, `miskeyed`'s holds a key that no version knows, and `jumbled`'s is no TOML.
+/// Returns `engine`, answering the freezings that the leaf's example and refusing lines ask: the current folder's rules freeze into `flat.ini` as [`frozen`] gives them, with no file to make; `app.py` stands; `app.py/flat.ini` is made beneath a file that does not stand here; `shop` declares nothing, and so does the current folder asked for `none.ini`; `moved` declares no rule that a contract says; `doubled` holds two configurations, `miskeyed`'s holds a key that no version knows, and `jumbled`'s is no TOML.
 pub(crate) fn planted(engine: InMemory) -> InMemory {
     let refused = [
         (
@@ -95,6 +95,12 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
             "shop",
             Unfrozen::NoConfiguration {
                 folder: "shop".to_owned(),
+            },
+        ),
+        (
+            "moved",
+            Unfrozen::NothingToFreeze {
+                folder: "moved".to_owned(),
             },
         ),
     ];
@@ -297,6 +303,59 @@ fn a_line_with_no_out_or_a_toml_out_is_refused_before_the_engine_is_asked() {
             ),
         ]
     );
+}
+
+/// A line whose `--out` names a file outside the repository is refused before the engine is asked, and one that names a file inside it from the root of the file system is asked by its path from the top.
+///
+/// Scenario: a folder is frozen into `../flat.ini`, which climbs above its top; into `a/../../flat.ini`, which does too; into `flat.ini` of the folder above it, named from the root of the file system; and into its own `flat.ini`, named so.
+///
+/// Expected behavior:
+/// - the first three are refused `invalid_option_use`, naming `--out` with the why `outside`, exit `2`, and no file is made above the folder;
+/// - the fourth is a result naming `flat.ini`, which the folder holds.
+#[test]
+fn an_out_outside_the_repository_is_refused_and_one_inside_is_read_from_the_top() {
+    let text = "[importlinter]\nroot_packages =\n    shop\n";
+    let folder = room("inside", &[]).unwrap();
+    let asked = folder.display().to_string();
+    let above = folder.parent().unwrap().join(FLAT);
+    let _ = std::fs::remove_file(&above);
+    let engine = InMemory::new().with_freezing(
+        asked.clone(),
+        FLAT,
+        Ok(frozen(FLAT, vec![made(FLAT, text)])),
+    );
+    let tree = tree(Arc::new(engine));
+    let outs = [
+        "../flat.ini".to_owned(),
+        "a/../../flat.ini".to_owned(),
+        above.display().to_string(),
+        folder.join(FLAT).display().to_string(),
+    ];
+
+    let told = outs.each_ref().map(|out| {
+        let answered = answer(
+            &tree,
+            &words(&["rules", "freeze", &asked, "--out", out]),
+            None,
+            AT,
+        );
+        let value = answered.output().value();
+        (
+            answered.exit(),
+            value["error"]["details"].clone(),
+            value["result"]["file"].clone(),
+        )
+    });
+
+    let outside = (
+        2,
+        serde_json::json!({ "option": "--out", "why": "outside" }),
+        serde_json::Value::Null,
+    );
+    let made_here = (0, serde_json::Value::Null, serde_json::json!(FLAT));
+    assert_eq!(told, [outside.clone(), outside.clone(), outside, made_here]);
+    assert!(!above.exists());
+    assert_eq!(std::fs::read_to_string(folder.join(FLAT)).unwrap(), text);
 }
 
 /// After `no_configuration` of the current folder the next action writes its contracts as rules; after one of another folder, it does not.

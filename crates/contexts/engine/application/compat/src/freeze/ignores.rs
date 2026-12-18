@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Exceptions and accepts read as the ignored imports of the contract that their rule is written in: each pair of the modules that their two ends name, `importer -> imported`, once a contract, under a comment that says what it is, `design: <why>` or `debt (owner: <owner>): <why>`, which a migration reads back as an exception or an accept. An accept is widened: the file masks every import that its ends name, where an accept takes on only the breaches that the base holds.
+//! Exceptions and accepts read as the ignored imports of the contract that their rule is written in, under a comment that says what each is, `design: <why>` or `debt (owner: <owner>): <why>`, which a migration reads back as an exception or an accept: each pair of what their two ends name, `importer -> imported`, a package's modules below it named by `<package>.**`, where it matches an import of the head, once a contract; and of an accept, each first import of a route between its ends that no such pair matches. An aside whose ends no import joins is left out, since import-linter refuses the whole file for an ignored import that matches none. An accept is widened: the file masks every import that its ends name, where an accept takes on only the breaches that the base holds.
 
 use std::collections::BTreeMap;
 
 use declarations::{Placed, Taken};
 
 use super::frozen::{Contract, Listing};
-use super::names::Names;
-use super::sets::read;
+use super::imports::Imports;
+use super::names::{Names, names_alone};
+use super::sets::{Modules, read};
 
 /// What the asides freeze to beside the contracts.
 #[derive(Debug, Default)]
@@ -31,30 +32,76 @@ fn comment(placed: &Placed) -> String {
     }
 }
 
-/// Returns the ignored imports that `placed` writes, read on `names`.
+/// Returns the patterns that `modules` writes on a side of an ignored
+/// import: each module or expression, and, where it names a package with
+/// its modules below, those modules too, unless its last part already
+/// names them; each external package.
+fn patterns(modules: &Modules) -> Vec<String> {
+    let mut patterns = Vec::new();
+    for name in &modules.names {
+        patterns.push(name.clone());
+        if !modules.own && !name.ends_with("**") {
+            patterns.push(format!("{name}.**"));
+        }
+    }
+    patterns.extend(modules.external.iter().cloned());
+    patterns
+}
+
+/// Returns the ignored imports that `placed` writes, read on `names` and
+/// `imports`, each by its importer and its imported, and whether one is
+/// into an external package.
 ///
 /// # Errors
 ///
 /// Why it has no flat form: an end that names no module, takes some out,
-/// or names an external package as the importer.
-fn imports(names: &Names, placed: &Placed) -> Result<(Vec<String>, bool), String> {
+/// or names an external package as the importer; or ends that no import of
+/// the head joins.
+fn written(
+    (names, imports): (&Names, &Imports),
+    placed: &Placed,
+) -> Result<(Vec<(String, String)>, bool), String> {
     let from = read(names, &placed.aside.from)?;
     let to = read(names, &placed.aside.to)?;
     if !from.external.is_empty() || !from.taken.is_empty() || !to.taken.is_empty() {
         return Err("Its ends take modules out, or name an external package as the importer, which an ignored import cannot.".to_owned());
     }
-    let mut written = Vec::new();
-    for importer in &from.names {
-        for imported in to.names.iter().chain(&to.external) {
-            written.push(format!("{importer} -> {imported}"));
+    let mut written: Vec<(String, String)> = Vec::new();
+    for importer in patterns(&from) {
+        for imported in patterns(&to) {
+            if imports.matched((&importer, &imported)) {
+                written.push((importer.clone(), imported));
+            }
         }
     }
-    Ok((written, !to.external.is_empty()))
+    if matches!(placed.aside.taken, Taken::Accept { .. }) {
+        let cut: Vec<(String, String)> = imports
+            .cut(&from, &to)
+            .into_iter()
+            .filter(|(importer, imported)| {
+                !written
+                    .iter()
+                    .any(|(one, other)| names_alone(one, importer) && names_alone(other, imported))
+            })
+            .collect();
+        written.extend(cut);
+    }
+    if written.is_empty() {
+        return Err("No import of the head joins its ends, and import-linter refuses the whole file for an ignored import that matches none.".to_owned());
+    }
+    let external = written
+        .iter()
+        .any(|(_, imported)| to.external.contains(imported));
+    Ok((written, external))
 }
 
 /// Adds each of `asides` to the ignored imports of the contract of its rule
-/// among `contracts`, read on `names`.
-pub(super) fn ignored(names: &Names, asides: &[Placed], contracts: &mut [Contract]) -> Ignored {
+/// among `contracts`, read on `names` and the head's `imports`.
+pub(super) fn ignored(
+    (names, imports): (&Names, &Imports),
+    asides: &[Placed],
+    contracts: &mut [Contract],
+) -> Ignored {
     let mut of: BTreeMap<&str, usize> = BTreeMap::new();
     for (at, contract) in contracts.iter().enumerate() {
         for rule in &contract.rules {
@@ -73,11 +120,12 @@ pub(super) fn ignored(names: &Names, asides: &[Placed], contracts: &mut [Contrac
         let Some(contract) = contracts.get_mut(*at) else {
             continue;
         };
-        match imports(names, placed) {
+        match written((names, imports), placed) {
             Ok((written, external)) => {
-                contract.external |= external;
                 let above = comment(placed);
-                for import in written {
+                contract.external |= external;
+                for (importer, imported) in written {
+                    let import = format!("{importer} -> {imported}");
                     if contract.ignores.iter().all(|(_, held)| *held != import) {
                         contract.ignores.push((vec![above.clone()], import));
                     }

@@ -32,6 +32,12 @@ pub enum Unfrozen {
         /// The folder asked of.
         folder: String,
     },
+    /// The declarations hold no rule that a contract says, so that the
+    /// flat file would hold no contract.
+    NothingToFreeze {
+        /// The folder asked of.
+        folder: String,
+    },
     /// A file of the tree stands where the flat file would be made.
     OutputExists {
         /// The file, by its path from the top.

@@ -84,6 +84,8 @@ pub enum Reason {
     OutputExists,
     /// No configuration declares a rule or a unit for the command to read.
     NoConfiguration,
+    /// The declarations hold no rule that a contract of import-linter says.
+    NothingToFreeze,
 }
 
 /// The fix of `invalid_setting`: a value that the setting takes.
@@ -108,13 +110,16 @@ const WRITE_THE_CONTRACTS: &str = "Write the contracts in `setup.cfg`, `.importl
 /// The fix of `no_configuration`: rules declared to read.
 const DECLARE_RULES: &str = "Declare rules in the configuration at the repository's top, as `ordy rules migrate` writes them of import-linter's contracts, or ask of a folder whose configuration declares them.";
 
+/// The fix of `nothing_to_freeze`: a rule that a contract says.
+const A_RULE_WITH_A_FLAT_FORM: &str = "Declare a rule that a contract of import-linter says, such as a forbid between paths or a unit with `layers`, and ask again: a rule that only reports, follows the imports up to `at-import`, grants, or whose members are units, has none.";
+
 /// The fix of `output_exists`: no file where one is made.
 const NO_FILE_THERE: &str =
     "Move or delete the file, and ask again: the command never writes over a file.";
 
 impl Reason {
     /// Every member of the registry, in the order of the sum.
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::UnknownCommand,
         Self::UnknownOption,
         Self::UnknownName,
@@ -149,6 +154,7 @@ impl Reason {
         Self::AlreadyDeclared,
         Self::OutputExists,
         Self::NoConfiguration,
+        Self::NothingToFreeze,
     ];
 
     /// Returns the reason's name, which is how the line spells it.
@@ -189,6 +195,7 @@ impl Reason {
             Self::AlreadyDeclared => "already_declared",
             Self::OutputExists => "output_exists",
             Self::NoConfiguration => "no_configuration",
+            Self::NothingToFreeze => "nothing_to_freeze",
         }
     }
 
@@ -216,7 +223,8 @@ impl Reason {
             | Self::NoDefaultBase
             | Self::NoMergeBase
             | Self::NoContractFile
-            | Self::NoConfiguration => Code::NotFound,
+            | Self::NoConfiguration
+            | Self::NothingToFreeze => Code::NotFound,
             Self::InsideRepository
             | Self::BareRepository
             | Self::InvalidPoint
@@ -297,6 +305,9 @@ impl Reason {
             Self::OutputExists => "A file stands where the command would make one.",
             Self::NoConfiguration => {
                 "No configuration declares a rule or a unit for the command to read."
+            }
+            Self::NothingToFreeze => {
+                "The declarations hold no rule that a contract of import-linter says, so that the file would hold no contract."
             }
             Self::NoDefaultBase => {
                 "No base was named, and the history records no default branch for its remote."
@@ -396,6 +407,7 @@ impl Reason {
             Self::AlreadyDeclared => AN_EMPTY_CONFIGURATION,
             Self::OutputExists => NO_FILE_THERE,
             Self::NoConfiguration => DECLARE_RULES,
+            Self::NothingToFreeze => A_RULE_WITH_A_FLAT_FORM,
         }
     }
 
@@ -471,7 +483,8 @@ impl Reason {
             | Self::OutsideSuite
             | Self::AlreadyDeclared
             | Self::OutputExists
-            | Self::NoConfiguration => self.asked_details(),
+            | Self::NoConfiguration
+            | Self::NothingToFreeze => self.asked_details(),
         }
     }
 }

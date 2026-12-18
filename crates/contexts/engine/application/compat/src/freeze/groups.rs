@@ -188,20 +188,41 @@ fn extend(contract: &mut Contract, key: &str, more: &[(Vec<String>, String)]) {
     }
 }
 
+/// Returns the allowed importers of `contract`, a `protected` contract of
+/// the one module `module`, by their texts: none where it allows that
+/// module alone, as it is written where nothing else may name it.
+fn allowing(contract: &Contract, module: &str) -> BTreeSet<String> {
+    items(contract, "allowed_importers")
+        .into_iter()
+        .flatten()
+        .map(|(_, text)| text.clone())
+        .filter(|text| text != module)
+        .collect()
+}
+
 /// Returns `contracts` with the `protected` contracts of one module each,
 /// whose ids are one id and their modules, `<id>-<module>`, and whose
 /// points, roots, words and `as_packages` are alike, made one contract
 /// under that id that protects each of their modules and allows each of
 /// their importers: as import-linter reads a contract of several modules,
-/// which its allowed importers alone may name.
+/// which its allowed importers alone may name. They are made one only where
+/// each allows every importer that the others do, or its own module, so
+/// that the one contract lets no import through that a rule refuses; else
+/// each stays apart.
 pub(super) fn protected(contracts: Vec<Contract>) -> Vec<Contract> {
     let mut made: Vec<Contract> = Vec::new();
-    for mut contract in contracts {
-        let base = one_protected(&contract)
+    let mut groups: Vec<(String, Vec<(String, Contract)>)> = Vec::new();
+    for contract in contracts {
+        let module = one_protected(&contract)
             .filter(|_| contract.kind == Kind::Protected)
-            .and_then(|module| contract.id.strip_suffix(&format!("-{}", spelled(module))))
             .map(str::to_owned);
-        let Some(base) = base else {
+        let base = module.as_ref().and_then(|module| {
+            contract
+                .id
+                .strip_suffix(&format!("-{}", spelled(module)))
+                .map(str::to_owned)
+        });
+        let (Some(module), Some(base)) = (module, base) else {
             made.push(contract);
             continue;
         };
@@ -212,26 +233,69 @@ pub(super) fn protected(contracts: Vec<Contract>) -> Vec<Contract> {
                 .cloned()
                 .collect()
         };
-        let alike = made.iter_mut().find(|held| {
-            held.kind == Kind::Protected
-                && held.id == base
-                && scope(held) == scope(&contract)
-                && (held.point, &held.roots, &held.words)
-                    == (contract.point, &contract.roots, &contract.words)
+        let alike = groups.iter_mut().find(|(id, members)| {
+            members.first().is_some_and(|(_, held)| {
+                *id == base
+                    && scope(held) == scope(&contract)
+                    && (held.point, &held.roots, &held.words)
+                        == (contract.point, &contract.roots, &contract.words)
+            })
         });
-        if let Some(held) = alike {
-            for key in ["protected_modules", "allowed_importers"] {
-                let more = items(&contract, key).cloned().unwrap_or_default();
-                extend(held, key, &more);
-            }
-            held.rules.append(&mut contract.rules);
-            held.external |= contract.external;
-        } else {
-            contract.id = base;
-            made.push(contract);
+        match alike {
+            Some((_, members)) => members.push((module, contract)),
+            None => groups.push((base, vec![(module, contract)])),
         }
     }
+    for (base, members) in groups {
+        made.extend(joined(base, members));
+    }
     made
+}
+
+/// Returns the `protected` contracts `members`, each of one module, made
+/// one under the id `base` where that lets no import through that one of
+/// them refuses, and else each apart.
+fn joined(base: String, members: Vec<(String, Contract)>) -> Vec<Contract> {
+    let allowed: Vec<BTreeSet<String>> = members
+        .iter()
+        .map(|(module, contract)| allowing(contract, module))
+        .collect();
+    let every: BTreeSet<String> = allowed.iter().flatten().cloned().collect();
+    let exact = members
+        .iter()
+        .zip(&allowed)
+        .all(|((module, _), own)| every.difference(own).all(|importer| importer == module));
+    if let [(_, _)] = members.as_slice() {
+        return members
+            .into_iter()
+            .map(|(_, mut contract)| {
+                contract.id.clone_from(&base);
+                contract
+            })
+            .collect();
+    }
+    if every.is_empty() || !exact {
+        return members.into_iter().map(|(_, contract)| contract).collect();
+    }
+    let mut members = members.into_iter().map(|(_, contract)| contract);
+    let Some(mut held) = members.next() else {
+        return Vec::new();
+    };
+    held.id = base;
+    for (key, value) in &mut held.options {
+        if *key == "allowed_importers" {
+            *value = lines(every.iter().cloned());
+        }
+    }
+    for mut contract in members {
+        let more = items(&contract, "protected_modules")
+            .cloned()
+            .unwrap_or_default();
+        extend(&mut held, "protected_modules", &more);
+        held.rules.append(&mut contract.rules);
+        held.external |= contract.external;
+    }
+    vec![held]
 }
 
 /// Returns the `layers` contracts of `units`, those whose layers,

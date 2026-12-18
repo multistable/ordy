@@ -371,6 +371,13 @@ impl Refusal {
         Self::of(Reason::NoConfiguration, &[folder])
     }
 
+    /// Returns the refusal of a freezing of the folder `folder`, whose
+    /// declarations hold no rule that a contract says.
+    #[must_use]
+    pub fn nothing_to_freeze(folder: &str) -> Self {
+        Self::of(Reason::NothingToFreeze, &[folder])
+    }
+
     /// Returns the refusal of a command that would make the file `file`,
     /// at whose path a file stands.
     #[must_use]
