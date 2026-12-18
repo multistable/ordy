@@ -64,6 +64,8 @@ It exits with 4 when it refuses a change, so it works as a CI step: fetch the fu
 
 To install it, run `uv tool install --prerelease allow ordy` or `pip install --pre ordy`.
 
+Already on import-linter? Start from your contracts with [From import-linter](https://github.com/multistable/ordy/blob/main/docs/from-import-linter.md).
+
 ## Ask before you change something
 
 | Question | Command |
