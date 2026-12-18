@@ -232,7 +232,7 @@ pub(crate) fn expanded<R: Role>(
 pub(crate) fn absent<R: Role>(modules: &Modules<'_, '_, R>, names: &[String]) -> Option<String> {
     names
         .iter()
-        .find(|name| !modules.holds(name) && modules.external(name).is_none())
+        .find(|name| !modules.present(name))
         .map(|name| format!("Module '{name}' does not exist."))
 }
 

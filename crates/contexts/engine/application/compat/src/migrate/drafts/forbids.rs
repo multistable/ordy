@@ -8,7 +8,7 @@ use graph::Role;
 use crate::contract::{Forbidden, Protected};
 use crate::fields::Expression;
 use crate::migrate::Cause;
-use crate::migrate::sets::{Written, except, named, naming, patterned, spelled, written};
+use crate::migrate::sets::{Side, Written, except, named, naming, patterned, spelled, written};
 use crate::modules::Scope;
 use crate::translate::overlap;
 
@@ -104,7 +104,9 @@ fn grouped<R: Role>(
 ) -> Vec<(BTreeSet<String>, BTreeSet<String>)> {
     let targets = named(drafting, targets);
     let mut groups: BTreeMap<BTreeSet<String>, BTreeSet<String>> = BTreeMap::new();
-    for source in named(drafting, sources) {
+    let mut sources = named(drafting, sources);
+    sources.retain(|source| Side::Importing.takes(drafting, source));
+    for source in sources {
         let apart: BTreeSet<String> = targets
             .iter()
             .filter(|target| !overlap(&source, target, scope))
@@ -144,12 +146,12 @@ pub(super) fn forbidden<R: Role>(
     drafted: &mut Drafted,
 ) {
     let scope = form.scope;
-    let sources = naming(drafting, (SOURCES, &form.sources), drafted);
+    let sources = naming(drafting, (SOURCES, Side::Importing, &form.sources), drafted);
     let mut targets = Vec::new();
     for target in &form.targets {
         if target.is_wild() {
             let one = std::slice::from_ref(target);
-            targets.extend(naming(drafting, (TARGETS, one), drafted));
+            targets.extend(naming(drafting, (TARGETS, Side::Imported, one), drafted));
         } else if written(drafting, &target.0, scope).is_some() {
             targets.push(target);
         } else {
@@ -159,16 +161,18 @@ pub(super) fn forbidden<R: Role>(
     let mut rules: Vec<(Written, Written)> = Vec::new();
     if let Some(sides) = sides(&sources, &targets, scope) {
         for (sources, outside, targets, beside) in sides {
-            let mut side = |key: &str, held: Vec<&Expression>, left: Option<String>| {
-                let (mut set, less) = patterned(drafting, held, scope, &|_| true);
-                listed(drafted, key, less);
-                if let Some(left) = left.and_then(|name| written(drafting, &name, scope)) {
-                    set.texts = vec![except(&set.texts, &left.texts)];
-                }
-                set
-            };
-            let from = side(SOURCES, sources, outside);
-            rules.push((from, side(TARGETS, targets, beside)));
+            let mut side =
+                |(key, side): (&str, Side), held: Vec<&Expression>, left: Option<String>| {
+                    let (mut set, less) =
+                        patterned(drafting, held, scope, &|name| side.takes(drafting, name));
+                    listed(drafted, key, less);
+                    if let Some(left) = left.and_then(|name| written(drafting, &name, scope)) {
+                        set.texts = vec![except(&set.texts, &left.texts)];
+                    }
+                    set
+                };
+            let from = side((SOURCES, Side::Importing), sources, outside);
+            rules.push((from, side((TARGETS, Side::Imported), targets, beside)));
         }
     } else {
         let split = [
@@ -211,13 +215,13 @@ pub(super) fn forbidden<R: Role>(
         } else {
             drafted.id.clone()
         };
+        let paths = (from.placing(), to.placing());
         let form = Form::Forbid {
             from: from.texts,
             to: to.texts,
             avoiding: None,
             direct: form.indirect,
         };
-        let paths = (from.paths, to.paths);
         drafted.rules.push(Rule::of(id, form, paths));
     }
 }
@@ -234,14 +238,16 @@ pub(super) fn protected<R: Role>(
     drafted: &mut Drafted,
 ) {
     let scope = form.scope;
-    let importers = naming(drafting, (ALLOWED, &form.allowed), drafted);
-    let (allowed, less) = patterned(drafting, importers, scope, &|_| true);
+    let importers = naming(drafting, (ALLOWED, Side::Importing, &form.allowed), drafted);
+    let (allowed, less) = patterned(drafting, importers, scope, &|name| {
+        Side::Importing.takes(drafting, name)
+    });
     listed(drafted, ALLOWED, less);
     let mut modules = Vec::new();
     for module in &form.modules {
         if module.is_wild() {
             let one = std::slice::from_ref(module);
-            modules.extend(naming(drafting, (PROTECTED, one), drafted));
+            modules.extend(naming(drafting, (PROTECTED, Side::Imported, one), drafted));
         } else {
             modules.push(module);
         }
@@ -257,13 +263,14 @@ pub(super) fn protected<R: Role>(
         let inside = to.texts.iter().filter(|text| !text.starts_with("ext:"));
         let others = allowed.texts.iter().filter(|text| !to.texts.contains(text));
         let out: Vec<String> = inside.chain(others).cloned().collect();
+        let placing = to.placing();
         let form = Form::Forbid {
             from: vec![except(&tops, &out)],
             to: to.texts,
             avoiding: None,
             direct: true,
         };
-        Rule::of(id, form, (roots.clone(), to.paths))
+        Rule::of(id, form, (roots.clone(), placing))
     };
     let covers = |module: &&Expression| covered(&form.allowed, module, scope);
     if !modules.is_empty() && modules.iter().all(covers) {
