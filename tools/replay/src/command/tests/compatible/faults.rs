@@ -36,7 +36,7 @@ fn a_finding_of_the_declarations_or_a_refusal_on_the_migration_s_own_output_is_u
         ),
         ("refusing", folded(&kept, &refusing, &migrated())),
     ];
-    let found = "unexplained: c1 app/no-client: the records' declarations find `exception_matches_nothing` for `//app/extra`, and it breaks no contract.";
+    let found = "unexplained: c1 app/no-client: the records' declarations find `exception_matches_nothing` for `//app/extra`, and the comparison does not account for it.";
     let refused = "unexplained: c1: the record refuses the change, and no finding of its declarations says why.";
 
     for (member, ran) in members {
@@ -53,7 +53,7 @@ fn a_finding_of_the_declarations_or_a_refusal_on_the_migration_s_own_output_is_u
     }
 }
 
-/// A child that is no layer, found where no contract's rule is declared, breaks no contract: it is unexplained as any other finding of the declarations is, its refusal excuses nothing, and the exit is `1`.
+/// A child that is no layer, found of a unit that declares no contract's rule, is not accounted for by the comparison: it is unexplained as any other finding of the declarations is, its refusal excuses nothing, and the exit is `1`.
 ///
 /// Scenario: the members are compat keeping `no-client` and every rule kept, the child found at line 9 of the file whose line 1 declares both rules; and compat breaking `no-client` by one pair and the record broken by that pair, so that the two sides agree, the child found in the file `ordy.toml`, which declares no rule.
 ///
@@ -61,7 +61,7 @@ fn a_finding_of_the_declarations_or_a_refusal_on_the_migration_s_own_output_is_u
 /// - each names, before the outcome, the commit, the unit and the finding, `not_exhaustive`;
 /// - each counts 0 rules broken by a child that is no layer, ends `unexplained`, and exits `1`.
 #[test]
-fn a_child_that_is_no_layer_and_breaks_no_contract_is_unexplained() {
+fn a_child_that_is_no_layer_of_a_unit_with_no_contract_s_rule_is_unexplained() {
     let kept = compat(&[contract("no-client", "kept", &[])]);
     let broken = compat(&[contract("no-client", "broken", &[["app.a", "app.client"]])]);
     let all_kept = [("app/no-client", "kept"), ("app/no-client-of-b", "kept")];
@@ -76,7 +76,7 @@ fn a_child_that_is_no_layer_and_breaks_no_contract_is_unexplained() {
         ("beside the rules", folded(&kept, &beside, &migrated())),
         ("in another file", folded(&broken, &above, &migrated())),
     ];
-    let found = "unexplained: c1 //app: the records' declarations find `not_exhaustive` for `//app/extra`, and it breaks no contract.";
+    let found = "unexplained: c1 //app: the records' declarations find `not_exhaustive` for `//app/extra`, and no rule that its unit declares is of a contract, so the comparison does not account for it.";
 
     for (member, ran) in members {
         let counted = ran

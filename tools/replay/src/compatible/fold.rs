@@ -12,7 +12,7 @@ use crate::records::{Roots, answered, cut};
 use crate::{Answer, Answers, Commit, Unread};
 
 /// The word of a finding of the declarations where a child of an exhaustive unit is no layer and holds none (13.9 of `docs/spec/rules.md`).
-const NOT_EXHAUSTIVE: &str = "not_exhaustive";
+pub(crate) const NOT_EXHAUSTIVE: &str = "not_exhaustive";
 
 /// What one contract's rules mask and accept, and what its ignored imports leave out by compat's answers, over every commit: debt that each side sets aside in its own way, reported and never compared.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -60,7 +60,7 @@ pub struct Counts {
 /// What a record of the migration's own output gives that it must never give, at a commit: a fault of the migration, which no comparison can call equal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fault {
-    /// A finding of the declarations that breaks no contract: its code, its word, and the name that it is about, where it names one.
+    /// A finding of the declarations that the comparison does not account for: its code, its word, and the name that it is about, where it names one.
     Declared {
         /// The commit.
         commit: String,
@@ -330,12 +330,18 @@ fn compared(
     (answers, unmigrated)
 }
 
-/// Returns what `record`, of the rules that a migration wrote for `migrated`'s contracts, gives that such output must never give: each finding of its declarations that breaks no contract, and its refusal of the change, where no finding of its declarations refuses it.
+/// Returns what `record`, of the rules that a migration wrote for `migrated`'s contracts, gives that such output must never give: each finding of its declarations that the comparison does not account for, and its refusal of the change, where no finding of its declarations refuses it.
 ///
-/// A child that is no layer breaks a contract where the unit that the
-/// finding names declares a rule of that contract, which [`folded`] then
-/// reads as broken. Found of any other unit, it is a fault as each other
-/// finding of the declarations is.
+/// A child that is no layer is accounted for where the unit that the
+/// finding names declares a rule of a contract, which [`folded`] then reads
+/// as broken. Where no rule that the unit declares is of a contract, it is a
+/// fault, as each other finding of the declarations is. That is the safe
+/// side, and an alarm over a child that compat may find undeclared too in
+/// two cases that a migration can write (2.4 of `docs/spec/migrate.md`): a
+/// container whose layers would judge otherwise than the contract, whose
+/// rules are forbids declared elsewhere and whose unit holds the exhaustive
+/// set alone; and a container that holds one layer alone, which makes no
+/// rule.
 fn faults(record: &Record, migrated: &Migrated<'_>) -> Vec<Fault> {
     let written: BTreeSet<&str> = migrated
         .values()

@@ -2,7 +2,7 @@
 //! What the comparer prints: a line for each difference and each explained extra, then the outcome; or why it gives none.
 
 use crate::compare::{Comparison, Difference, Explained, Failed, Failure, Outcome, Side};
-use crate::compatible::{Counts, Cycles, Fault, Folded, Masks, Unmigrated};
+use crate::compatible::{Counts, Cycles, Fault, Folded, Masks, NOT_EXHAUSTIVE, Unmigrated};
 use crate::explained::Explanation;
 
 /// Returns `fingerprint` as the report shows it: a JSON list of texts, or `as a whole` for none.
@@ -279,7 +279,12 @@ pub(super) fn folded(fold: &Folded) -> Vec<String> {
             name,
         } => {
             let about = name.as_ref().map_or_default(|name| format!(" for `{name}`"));
-            format!("unexplained: {commit} {code}: the records' declarations find `{says}`{about}, and it breaks no contract.")
+            let why = if says == NOT_EXHAUSTIVE {
+                "no rule that its unit declares is of a contract, so "
+            } else {
+                ""
+            };
+            format!("unexplained: {commit} {code}: the records' declarations find `{says}`{about}, and {why}the comparison does not account for it.")
         }
         Fault::Refuses { commit } => format!(
             "unexplained: {commit}: the record refuses the change, and no finding of its declarations says why."

@@ -168,7 +168,9 @@ fn lines(
 /// `migration`, records, or none where it does not: the words of the
 /// findings of its declarations that refuse it, each once, but for a child
 /// that is no layer of a unit that declares a rule of a migrated contract,
-/// which breaks that contract and refuses no step.
+/// which breaks that contract and refuses no step. One of a unit that
+/// declares no such rule is named, though compat may find it undeclared too;
+/// `faults` of `tools/replay/src/compatible/fold.rs` states the two cases.
 fn refusing(record: &formats::Record, migration: &formats::Migration) -> Option<String> {
     let written: BTreeSet<&str> = migration
         .contracts

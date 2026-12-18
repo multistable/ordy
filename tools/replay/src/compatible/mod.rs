@@ -14,6 +14,7 @@ mod fold;
 mod read;
 mod translation;
 
+pub(crate) use fold::NOT_EXHAUSTIVE;
 pub use fold::{Counts, Cycles, Fault, Folded, Masks, Unmigrated, fold};
 pub use read::{Oracle, read};
 pub use translation::{Migration, Translation, translation};
