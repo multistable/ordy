@@ -147,7 +147,7 @@ fn a_line_that_the_explanations_reader_refuses_is_a_failed_comparer() {
 /// - `--help` prints the usage on standard output and exits `0`.
 #[test]
 fn a_command_line_of_decisions_that_the_comparer_does_not_take_is_a_failed_comparer() {
-    let usage = "usage: replay verdicts <import-linter's verdicts> <records> [--explained <explanations>] [--root <folder>]... | replay decisions <the oracle's decisions> <records> [--explained <explanations>]";
+    let usage = "usage: replay verdicts <import-linter's verdicts> <records> [--explained <explanations>] [--root <folder>]... | replay verdicts --oracle compatible <compat's answers> <records> --translation <migrations> [--explained <explanations>] [--root <folder>]... | replay decisions <the oracle's decisions> <records> [--explained <explanations>]";
     let files = [
         ("oracle.jsonl", oracle(&store())),
         ("records.jsonl", records(&store())),

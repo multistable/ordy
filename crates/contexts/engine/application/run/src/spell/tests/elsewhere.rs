@@ -2,7 +2,7 @@
 //! The folder of a refusal: the one that was asked of, and never a path that the engine knows the folder by.
 
 use super::AT;
-use crate::check::{Judged, Unjudged};
+use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::engine::{Asked, Engine, Unanswered};
 use crate::impact::{Asking, Impacted, Unimpacted};
@@ -49,7 +49,7 @@ impl Engine for Elsewhere {
         Err(Unchecked::from(Self::unknown()).into())
     }
 
-    fn judge(&self, _: &Asked, _: Option<&str>) -> Result<Judged, Unjudged> {
+    fn judge(&self, _: &Asked, _: Option<&str>, _: Named) -> Result<Judged, Unjudged> {
         Err(Unresolved::of(Self::unknown(), Side::Head).into())
     }
 

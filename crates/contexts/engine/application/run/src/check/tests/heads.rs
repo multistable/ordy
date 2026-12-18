@@ -3,8 +3,8 @@
 
 use ports::{MemoryProjects, MemoryRevisions};
 
-use super::{FOLDER, engine, history, judged};
-use crate::check::Unjudged;
+use super::{FOLDER, NAMED, engine, history, judged};
+use crate::check::{Named, Unjudged};
 use crate::engine::{Asked, Engine};
 use crate::question::Unanswered;
 use crate::resolve::{Side, Unresolved};
@@ -31,7 +31,11 @@ fn the_head_is_the_working_tree_over_head_s_commit_or_the_revision_that_at_names
 
     let standing = judged(&engine).unwrap();
     let at = engine
-        .judge(&Asked::at(FOLDER).at_revision("c2"), None)
+        .judge(
+            &Asked::at(FOLDER).at_revision("c2"),
+            None,
+            Named::AtMost(NAMED),
+        )
         .unwrap();
 
     let fingerprints: Vec<[String; 2]> = standing

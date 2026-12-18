@@ -61,6 +61,7 @@ mod spell;
 
 pub use because::Because;
 pub use build::Threads;
+pub use check::Named;
 /// The compatible reading's own words, which a check's report is given in.
 pub use compat;
 pub use compatible::{Checked, Unchecked};

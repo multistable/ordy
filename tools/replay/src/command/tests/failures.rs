@@ -124,7 +124,7 @@ fn an_empty_side_or_sides_that_share_no_commit_compare_nothing_and_are_a_failed_
 
 /// A command line that the comparer does not take is a failed comparer, with its usage.
 ///
-/// Scenario: the members are eight command lines: none; `verdicts` with one file; another command with two files; `--explained` with no file; another word where `--explained` stands; `--root` with no folder; `--explained` given twice; and a word with no option before it.
+/// Scenario: the members are eleven command lines: none; `verdicts` with one file; another command with two files; `--explained` with no file; another word where `--explained` stands; `--root` with no folder; `--explained` given twice; a word with no option before it; compat's answers with no `--translation`; `--translation` beside import-linter's verdicts; and `--translation` given twice.
 ///
 /// Expected behavior:
 /// - each prints on standard error the one line that says so and gives the usage, and exits `2`.
@@ -139,13 +139,16 @@ fn a_command_line_that_the_comparer_does_not_take_is_a_failed_comparer_with_its_
         "verdicts a b --root",
         "verdicts a b --explained c --explained d",
         "verdicts a b c",
+        "verdicts --oracle compatible a b",
+        "verdicts a b --translation t",
+        "verdicts --oracle compatible a b --translation t --translation u",
     ];
 
     for words in lines {
         let ran = ran(words, &sides(KEPT));
         assert_eq!(
             (ran.err, ran.exit),
-            (vec!["error: the command line is not one that the comparer takes; usage: replay verdicts <import-linter's verdicts> <records> [--explained <explanations>] [--root <folder>]... | replay decisions <the oracle's decisions> <records> [--explained <explanations>]".to_owned()], 2),
+            (vec!["error: the command line is not one that the comparer takes; usage: replay verdicts <import-linter's verdicts> <records> [--explained <explanations>] [--root <folder>]... | replay verdicts --oracle compatible <compat's answers> <records> --translation <migrations> [--explained <explanations>] [--root <folder>]... | replay decisions <the oracle's decisions> <records> [--explained <explanations>]".to_owned()], 2),
             "{words}"
         );
     }

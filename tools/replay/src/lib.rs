@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The comparers that hold the engine's answers against recorded ones, the verdicts of import-linter first, and the runner of the specification's cases.
+//! The comparers that hold the engine's answers against recorded ones, and the runner of the specification's cases.
 //!
 //! Each side is read into one form, [`Answers`]: for each commit, each
 //! rule's verdict, the fingerprints of its breaches and the proofs listed
-//! for them, or that the side failed there. [`import_linter`] reads the oracle's verdicts, and
+//! for them, or that the side failed there. [`import_linter`] reads the oracle's verdicts,
+//! [`compatible`] compat's own answers and folds the engine's records of a
+//! migration's rules into the contracts that it wrote them for, and
 //! [`records`] a file of records of `docs/spec/record.md`, the engine's,
 //! each name read as the module it names under the codebase's roots; [`explained`] reads the
 //! explanations that a person gives for what the engine says beyond the
@@ -29,6 +31,7 @@ pub mod answers;
 pub mod cases;
 pub mod command;
 pub mod compare;
+pub mod compatible;
 pub mod decisions;
 pub mod explained;
 pub mod import_linter;
