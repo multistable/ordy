@@ -229,7 +229,8 @@ def test_a_module_that_did_not_run_whole_is_left_out(
 
     Expected behavior:
     - the first three are named, and their files have a line;
-    - the last three are not, and their files have none.
+    - the last three are not, and their files have none;
+    - the recording is whole, though the run was given part of the suite.
     """
     opens = "import pytest\nopen(__file__.replace('.py', '.json')).close()\n"
     skip = "@pytest.mark.skip\ndef test_skip():\n    pass\n"
@@ -245,10 +246,11 @@ def test_a_module_that_did_not_run_whole_is_left_out(
     commit(pytester.path, files | {path.replace(".py", ".json"): "" for path in files})
 
     run = record(pytester, "-k", "not unchosen")
-    _, tests, uses = read(pytester.path)
+    head, tests, uses = read(pytester.path)
 
     assert tests == ["test_passes.py", "test_skips.py", "test_xfails.py"]
     assert sorted(uses) == ["test_passes.json", "test_skips.json", "test_xfails.json"]
+    assert head["whole"] is True
     run.stdout.fnmatch_lines(["Left out*: test_fails.py, test_part.py, test_skipped.py."])
 
 
