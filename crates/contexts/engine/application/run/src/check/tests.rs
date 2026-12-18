@@ -13,7 +13,7 @@ use graph::{Atoms, Base, Graph, Head};
 
 use crate::build::{IgnoredAt, Threads};
 use crate::check::judging::Ruled;
-use crate::check::{Judged, Unjudged};
+use crate::check::{Judged, Named, Unjudged};
 use crate::check::{Moves, ruled_with};
 use crate::engine::{Asked, Building, Engine, Outside};
 
@@ -94,6 +94,10 @@ pub(crate) fn engine_of(
     })
 }
 
+/// How many rules and breaches of each the checks of these tests name, as
+/// `ordy check` names them.
+pub(crate) const NAMED: usize = 20;
+
 /// Returns what `rules` say of `head` compared with each of `bases`, as
 /// [`ruled_with`](crate::check::ruled_with) says it, with no rule that units
 /// make and none held to its unit.
@@ -109,11 +113,16 @@ pub(crate) fn ruled(
         &[][..],
         Vec::new(),
     );
-    ruled_with(&Atoms::of(head), bases, ruling, outside)
+    ruled_with(
+        &Atoms::of(head),
+        bases,
+        ruling,
+        (outside, Named::AtMost(NAMED)),
+    )
 }
 
 /// Returns the check of `shop` that `engine` answers, against the default
 /// branch.
 fn judged(engine: &Checking) -> Result<Judged, Unjudged> {
-    engine.judge(&Asked::at(FOLDER), None)
+    engine.judge(&Asked::at(FOLDER), None, Named::AtMost(NAMED))
 }

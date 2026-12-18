@@ -3,8 +3,8 @@
 
 use ports::{MemoryProjects, MemoryRevisions};
 
-use super::{FOLDER, commit, engine, history, judged};
-use crate::check::Unjudged;
+use super::{FOLDER, NAMED, commit, engine, history, judged};
+use crate::check::{Named, Unjudged};
 use crate::engine::{Asked, Engine};
 use crate::question::Unanswered;
 use crate::resolve::{BaseAsked, Side, Unresolved};
@@ -44,7 +44,9 @@ fn the_base_is_each_merge_base_with_the_head_never_the_revision_itself() {
     let engine = engine(&CYCLE, moved_on(), MemoryProjects::new());
 
     let default = judged(&engine).unwrap();
-    let named = engine.judge(&Asked::at(FOLDER), Some("c3")).unwrap();
+    let named = engine
+        .judge(&Asked::at(FOLDER), Some("c3"), Named::AtMost(NAMED))
+        .unwrap();
 
     let base = |asked: &str, default: bool| BaseAsked {
         asked: asked.to_owned(),
@@ -108,7 +110,9 @@ fn each_refusal_of_a_revision_holds_its_side() {
     let asked = |history: &MemoryRevisions, at: Option<&str>, base: &str| {
         let engine = engine(&PLAIN, history.clone(), MemoryProjects::new());
         let asked = at.map_or_else(|| Asked::at(FOLDER), |at| Asked::at(FOLDER).at_revision(at));
-        engine.judge(&asked, Some(base)).unwrap_err()
+        engine
+            .judge(&asked, Some(base), Named::AtMost(NAMED))
+            .unwrap_err()
     };
     let revision = |unanswered: fn(String, String) -> Unanswered, name: &str, side: Side| {
         Unjudged::from(Unresolved::of(

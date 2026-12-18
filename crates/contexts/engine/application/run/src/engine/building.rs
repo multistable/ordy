@@ -14,11 +14,11 @@ use super::frozen::{again, frozen};
 use super::heads::Heads;
 use super::port::Engine;
 use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Reads, Said, Threads};
-use crate::check::{Judged, Unjudged};
+use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::flat::{Frozen, Unfrozen};
 use crate::impact::{Asking, Impacted, Unimpacted};
-use crate::migrated::{Migrated, Unmigrated};
+use crate::migrated::{Migrated, Text, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{
     self as questions, Chain, Members, Question, Read, Unanswered, Unasked, unanswered,
@@ -49,6 +49,9 @@ pub struct Building<W, P, J, C, R = NoRecordings> {
     recordings: R,
     pub(super) heads: Heads,
     readers: Pool,
+    /// The files whose declarations every check judges, in place of those
+    /// of the trees it reads; none where each tree's own are judged.
+    pub(super) declaring: Option<Vec<Text>>,
 }
 
 /// Reads no recording: what an engine reads recordings through until the
@@ -82,6 +85,7 @@ impl<W, P, J, C> Building<W, P, J, C> {
             recordings: NoRecordings,
             heads: Heads::default(),
             readers: Pool::default(),
+            declaring: None,
         }
     }
 }
@@ -96,6 +100,7 @@ impl<W, P, J, C, R> Building<W, P, J, C, R> {
             recordings,
             heads: self.heads,
             readers: self.readers,
+            declaring: self.declaring,
         }
     }
 
@@ -487,8 +492,8 @@ where
         self.frozen(asked, out)
     }
 
-    fn judge(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged> {
-        self.judged(asked, base)
+    fn judge(&self, asked: &Asked, base: Option<&str>, named: Named) -> Result<Judged, Unjudged> {
+        self.judged(asked, base, named)
     }
 
     fn impact(&self, asked: &Asked, asking: &Asking<'_>) -> Result<Impacted, Unimpacted> {

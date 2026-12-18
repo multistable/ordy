@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use super::asked::Asked;
 use super::port::Engine;
-use crate::check::{Judged, Unjudged};
+use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::flat::{Frozen, Unfrozen};
 use crate::impact::{Asking, Impacted, Unimpacted};
@@ -283,7 +283,7 @@ impl Engine for InMemory {
         })
     }
 
-    fn judge(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged> {
+    fn judge(&self, asked: &Asked, base: Option<&str>, _: Named) -> Result<Judged, Unjudged> {
         self.judged
             .get(&judging(asked.folder(), asked.revision(), base))
             .cloned()

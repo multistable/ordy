@@ -2,7 +2,7 @@
 //! The trait of an engine: one method for each question, answered in the engine's own words.
 
 use super::asked::Asked;
-use crate::check::{Judged, Unjudged};
+use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::flat::{Frozen, Unfrozen};
 use crate::impact::{Asking, Impacted, Unimpacted};
@@ -127,8 +127,9 @@ pub trait Engine: Send + Sync {
     /// [`Unresolved::NoMergeBase`](crate::resolve::Unresolved::NoMergeBase), where the head and the base share no
     /// commit; and [`Unjudged::UnreadChange`], where a file that the change
     /// adds or changes, and that a held rule could judge, is not read whole
-    /// on the head: in this order.
-    fn judge(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged>;
+    /// on the head: in this order. It names as many rules and breaches of
+    /// each as `named` says, and counts the rest.
+    fn judge(&self, asked: &Asked, base: Option<&str>, named: Named) -> Result<Judged, Unjudged>;
 
     /// Returns the tests that the change of the repository that `asked`
     /// names owes, its head and its base, that `asking` names, as

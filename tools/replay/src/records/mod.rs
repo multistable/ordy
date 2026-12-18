@@ -9,3 +9,4 @@ mod tests;
 
 pub use module::{Roots, TOP, is_file, module};
 pub use read::read;
+pub(crate) use read::{answered, cut};

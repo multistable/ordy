@@ -159,11 +159,12 @@ fn a_record_that_counts_more_than_it_names_is_refused_at_its_line() {
 
 /// Each name of a fingerprint is read as the module that it names, as 4.4 of the record page states.
 ///
-/// Scenario: the members are eight names given to the mapping: a file, its stub, a package's `__init__.py` and its stub `__init__.pyi`, a unit's name, a file at the top, a name with no folder, and a module's dotted name; then a record whose finding names a unit and a file is read.
+/// Scenario: the members are ten names given to the mapping: a file, its stub, a package's `__init__.py` and its stub `__init__.pyi`, a unit's name, a file at the top, a name with no folder, a module's dotted name, and two external packages' names; then a record whose finding names a unit and a file is read.
 ///
 /// Expected behavior:
 /// - `billing/client.py`, `billing/client.pyi`, `billing/client/__init__.py`, `billing/client/__init__.pyi` and `billing/client` each name `billing.client`, `ledger.py` names `ledger`, and `httpx` names itself;
 /// - the dotted name `billing.client` names itself;
+/// - `ext:httpx` names `httpx`, and `ext:google.cloud` names `google`, its first part (8.10);
 /// - the record's breach is read as the fingerprint `billing.ledger` and `billing.client`, whose member is named by a unit's name.
 #[test]
 fn each_name_of_a_fingerprint_is_read_as_the_module_that_it_names() {
@@ -176,6 +177,8 @@ fn each_name_of_a_fingerprint_is_read_as_the_module_that_it_names() {
         ("ledger.py", "ledger"),
         ("httpx", "httpx"),
         ("billing.client", "billing.client"),
+        ("ext:httpx", "httpx"),
+        ("ext:google.cloud", "google"),
     ];
     let record = KEPT_WITH_FINDING;
 

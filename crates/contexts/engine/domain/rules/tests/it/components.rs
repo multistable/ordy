@@ -2,6 +2,7 @@
 //! An acyclic rule on graphs whose components hold many files, judged by the engine as the reference model judges it: at the grain of files, and of units with a set to avoid (1.6, 1.32, 2.1, 3.1 and section 5 of `docs/spec/rules.md`); the imports that its exceptions match, found by the components and by the walks as the routes of its proofs take them (16.7, 16.8); and the unit graph of three units, each passed by a unit inside it (6.1).
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 use graph::{FileId, Head, View};
 use model::Selector;
@@ -11,7 +12,7 @@ use model::rules::{Breach, Form, Grain, Proof, Rule, Subject, Universe};
 use ordy_rules::{Imports, OnUnits, steps};
 
 use crate::engine::{Engine, frozen, rule};
-use crate::tangles::{Avoids, acyclic as avoiding, forest, in_units};
+use crate::tangles::{Avoids, acyclic as avoiding, forest};
 
 /// Returns a graph of twelve to thirty files, `p00.py` on, whose edges make
 /// large components: a ring through a third of the files or more, a second
@@ -48,6 +49,29 @@ pub(crate) fn tangled(random: &mut Random) -> Result<Graph, Malformed> {
         .map(|(from, to)| laws::edge(random, from, to, Mix::Mixed))
         .collect();
     Graph::new(files, edges, Vec::new())
+}
+
+/// Returns `graph` with three to ten units, `u0` on, each file in one of
+/// them but one in six, which no unit holds.
+pub(crate) fn in_units(random: &mut Random, graph: &Graph) -> Result<Graph, String> {
+    let mut units: Vec<Unit> = (0..3 + random.below(8))
+        .map(|at| Unit {
+            name: format!("u{at}"),
+            files: Vec::new(),
+        })
+        .collect();
+    let many = units.len();
+    for file in graph.files() {
+        if random.one_in(6) {
+            continue;
+        }
+        if let Some(unit) = units.get_mut(random.below(many)) {
+            unit.files.push(file.clone());
+        }
+    }
+    units.retain(|unit| !unit.files.is_empty());
+    Graph::new(graph.files().to_vec(), graph.edges().to_vec(), units)
+        .map_err(|malformed| format!("{malformed:?}"))
 }
 
 /// Returns an acyclic rule at the grain of files over `graph`: of every
@@ -366,17 +390,11 @@ fn within(
     within.copied().collect()
 }
 
-/// The imports of an acyclic rule of units with no set to avoid that the engine finds steps of a breach, by the components of its view joined at each member's files and then by the walks, are those that the walks alone find, which the same rule avoiding a set of no route asks of them, and those that the routes of its proofs take: an exception matches no import that only a route coming back into one of its pair's own members, or passing another twice, takes.
-///
-/// Scenario: over the seeds 0 to 199, a graph of `tangled` whose files three to ten units hold, but one in six, with `zz.py` beside them, which no edge joins; an acyclic rule of every unit, following what `laws::followed` draws, with no set to avoid and avoiding `zz.py`; each asked which of the imports that it follows are steps of a breach.
-///
-/// Expected behavior:
-/// - the engine finds the same imports with no set to avoid and avoiding `zz.py`, and those are the ones that a chain from one member to another takes, the second reaching the first back;
-/// - the property holds on enough cases able to fail, those with an import whose two files share a component of the joined view that holds two members, no two members holding its two files, which no route of a breach takes.
-#[test]
-fn the_imports_of_a_rule_of_units_found_by_its_components_are_those_that_its_walks_and_its_routes_find()
- {
-    let outcome = check(0..200, |random| {
+/// Returns how the law of
+/// [`the_imports_of_a_rule_of_units_found_by_its_components_are_those_that_its_walks_and_its_routes_find`]
+/// holds over `seeds`.
+fn found_alike(seeds: Range<u64>) -> Outcome {
+    check(seeds, |random| {
         let (drawn, joined, walked) = units_apart(random)?;
         let (Some(joined), Some(walked)) = (rule(&joined), rule(&walked)) else {
             return Err("the engine judges no such rule".to_owned());
@@ -419,7 +437,34 @@ fn the_imports_of_a_rule_of_units_found_by_its_components_are_those_that_its_wal
             met: !within.is_empty(),
             could_fail: within.iter().any(|import| !routes.contains(import)),
         })
-    });
+    })
+}
+
+/// The imports of an acyclic rule of units with no set to avoid that the engine finds steps of a breach, by the components of its view joined at each member's files and then by the walks, are those that the walks alone find, which the same rule avoiding a set of no route asks of them, and those that the routes of its proofs take: an exception matches no import that only a route coming back into one of its pair's own members, or passing another twice, takes.
+///
+/// Scenario: over the seeds 0 to 99, and in the test below over the next 100, a graph of `tangled` whose files three to ten units hold, but one in six, with `zz.py` beside them, which no edge joins; an acyclic rule of every unit, following what `laws::followed` draws, with no set to avoid and avoiding `zz.py`; each asked which of the imports that it follows are steps of a breach.
+///
+/// Expected behavior:
+/// - the engine finds the same imports with no set to avoid and avoiding `zz.py`, and those are the ones that a chain from one member to another takes, the second reaching the first back;
+/// - the property holds on enough cases able to fail, those with an import whose two files share a component of the joined view that holds two members, no two members holding its two files, which no route of a breach takes.
+#[test]
+fn the_imports_of_a_rule_of_units_found_by_its_components_are_those_that_its_walks_and_its_routes_find()
+ {
+    let outcome = found_alike(0..100);
+
+    assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
+}
+
+/// The imports of a rule of units found by its components are those that its walks and its routes find, on the next 100 seeds.
+///
+/// Scenario: as in [`the_imports_of_a_rule_of_units_found_by_its_components_are_those_that_its_walks_and_its_routes_find`], over the seeds 100 to 199.
+///
+/// Expected behavior:
+/// - the property holds there, on enough cases able to fail.
+#[test]
+fn the_imports_of_a_rule_of_units_found_by_its_components_are_those_that_its_walks_and_its_routes_find_from_100()
+ {
+    let outcome = found_alike(100..200);
 
     assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
 }
