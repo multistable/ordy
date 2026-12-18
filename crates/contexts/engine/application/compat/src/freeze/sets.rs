@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use graph::{Outline, Selector};
 
 use super::names::{Names, covers, names_alone};
+use crate::modules::Scope;
 
 /// A set read as a contract writes it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -99,11 +100,26 @@ fn reading(names: &Names, selector: &Selector, globs: Globs) -> Result<Modules, 
             }
             let mut held = reading(names, &kept, globs)?;
             let out = taken_out(names, &taken)?;
-            let within = |module: &String| {
-                held.names.iter().any(|name| covers(name, module)) || held.external.contains(module)
+            let meets = |(module, scope): &(String, Scope)| {
+                let takes_out = |one: &str| match scope {
+                    Scope::Package => covers(module, one),
+                    Scope::Module => names_alone(module, one),
+                };
+                let at_head = |name: &str| {
+                    (name.contains('*') || module.contains('*'))
+                        && names
+                            .under(&[])
+                            .any(|(_, one)| covers(name, one) && takes_out(one))
+                };
+                held.external.contains(module)
+                    || held
+                        .names
+                        .iter()
+                        .any(|name| covers(name, module) || takes_out(name) || at_head(name))
             };
-            let taken: BTreeSet<String> = out.into_iter().filter(|module| within(module)).collect();
-            held.taken.extend(taken);
+            let taken: BTreeSet<(String, Scope)> = out.into_iter().filter(meets).collect();
+            held.taken
+                .extend(taken.into_iter().map(|(module, _)| module));
             Ok(held)
         }
         Outline::Unit(_) | Outline::Member | Outline::Siblings | Outline::Other => Err(format!(
@@ -127,6 +143,24 @@ fn names_file(selector: &Selector, file: &str) -> Option<bool> {
         }
         Outline::Unit(_) | Outline::Member | Outline::Siblings | Outline::Other => None,
     }
+}
+
+/// Returns the modules of the head's files that `selector` names and that
+/// import-linter reads, in their order of names; none where it holds a form
+/// whose files are not read here.
+pub(super) fn named<'n>(names: &'n Names, selector: &Selector) -> BTreeSet<&'n str> {
+    let mut paths = Vec::new();
+    if kept_paths(selector, &mut paths).is_none() {
+        return BTreeSet::new();
+    }
+    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+    names
+        .under(&paths)
+        .filter(|(file, module)| {
+            names_file(selector, file) == Some(true) && names.reads(file, module)
+        })
+        .map(|(_, module)| module)
+        .collect()
 }
 
 /// Adds to `paths` the paths and globs of `selector` that name what it
@@ -257,21 +291,22 @@ fn read_path(names: &Names, path: &str) -> Result<Modules, String> {
 }
 
 /// Returns the modules that `selector`, the second side of an `except`,
-/// takes out: of a path that names no module none, since a contract names
-/// no such file.
+/// takes out, each with how much it stands for: of a path that names no
+/// module none, since a contract names no such file.
 ///
 /// # Errors
 ///
 /// As [`read`], save that a path that names no module is passed over.
-fn taken_out(names: &Names, selector: &Selector) -> Result<BTreeSet<String>, String> {
+fn taken_out(names: &Names, selector: &Selector) -> Result<Vec<(String, Scope)>, String> {
+    let scope = |own| if own { Scope::Module } else { Scope::Package };
     match selector.outline() {
         Outline::Path(path) => Ok(names
             .named(path)
-            .map(|named| named.module)
+            .map(|named| (named.module, scope(named.own)))
             .into_iter()
             .collect()),
         Outline::Union(operands) => {
-            let mut out = BTreeSet::new();
+            let mut out = Vec::new();
             for operand in &operands {
                 out.extend(taken_out(names, operand)?);
             }
@@ -282,6 +317,10 @@ fn taken_out(names: &Names, selector: &Selector) -> Result<BTreeSet<String>, Str
         | Outline::Unit(_)
         | Outline::Member
         | Outline::Siblings
-        | Outline::Other => read(names, selector).map(|modules| modules.all()),
+        | Outline::Other => {
+            let modules = read(names, selector)?;
+            let all = modules.all().into_iter();
+            Ok(all.map(|module| (module, scope(modules.own))).collect())
+        }
     }
 }

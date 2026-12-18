@@ -23,6 +23,13 @@ pub(super) struct Settings {
     pub(super) listed: Vec<(Listing, String)>,
 }
 
+/// Returns what a rule that judges the source files alone, as one that names
+/// no universe or a unit's own does, writes otherwise than it says.
+pub(super) fn sourced() -> (Listing, String) {
+    let why = "It judges the source files alone, and import-linter judges the test files of the root packages too.";
+    (Listing::Widened, why.to_owned())
+}
+
 /// Returns the root packages that hold `modules`: the first part of each,
 /// each once.
 pub(super) fn tops<'m>(modules: impl IntoIterator<Item = &'m String>) -> BTreeSet<String> {
@@ -89,10 +96,7 @@ fn universal(
 ) -> Option<BTreeSet<String>> {
     let selector = match universe {
         Universe::Sources => {
-            listed.push((
-                Listing::Widened,
-                "It judges the source files alone, and import-linter judges the test files of the root packages too.".to_owned(),
-            ));
+            listed.push(sourced());
             return None;
         }
         Universe::WithTests => {

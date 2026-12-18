@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A forbid read for its flat form: `protected` where it names, from every file of the root packages but some, what those others hold; `independence` where it keeps the units of one match from their siblings; an element of a group of levels where it avoids a set; and else `forbidden`, from its members to its second set.
+//! A forbid read for its flat form: `protected` where it names, from every file of the root packages but some, what those others hold; `independence` where it keeps the units of one match from their siblings; an element of a group of levels where it avoids a set; and else `forbidden`, from its members to its second set, the two written apart (`apart.rs`).
+
+mod apart;
 
 use std::collections::BTreeSet;
 
@@ -12,6 +14,8 @@ use super::names::{Names, covers};
 use super::sets::{Modules, read};
 use super::settings::{Settings, tops};
 use crate::ini::Text;
+use crate::modules::Scope;
+use apart::{Apart, apart};
 
 /// What a forbid's flat form is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,39 +101,14 @@ fn listed(modules: &Modules) -> Text {
     lines(modules.names.iter().chain(&modules.external).cloned())
 }
 
-/// Returns why the sides `one` and `other` of a forbid take out of a set
-/// what no contract writes: a module that an `except` takes out of one side
-/// and that overlaps no module of the other, which import-linter would
-/// judge; none where each so taken out overlaps one, as import-linter
-/// skips a pair that overlaps.
-fn unskipped(one: &Modules, other: &Modules) -> Option<String> {
-    let overlaps = |taken: &String| {
-        other
-            .all()
-            .iter()
-            .any(|module| covers(module, taken) || covers(taken, module))
-    };
-    let judged: Vec<&str> = one
-        .taken
-        .iter()
-        .filter(|taken| !overlaps(taken))
-        .map(String::as_str)
-        .collect();
-    (!judged.is_empty()).then(|| {
-        format!(
-            "Its sets leave out `{}`, which a contract's modules hold and judge.",
-            judged.join("`, `")
-        )
-    })
-}
-
 /// Returns the flat form of the forbid `declaration`, whose settings are
 /// `settings`, read on the head of `reading`.
 ///
 /// # Errors
 ///
 /// Why it has none: a grant, a member's unit, a set that a contract does
-/// not write, or a set to avoid outside a group of levels.
+/// not write, sets of which import-linter would judge no pair, or a set to
+/// avoid outside a group of levels.
 pub(super) fn forbid(
     reading: &Reading<'_>,
     declaration: &Declaration,
@@ -161,28 +140,12 @@ pub(super) fn forbid(
     if direct && let Some(read) = protected(reading, declaration, settings)? {
         return Ok(read);
     }
-    let mut sources = read(reading.names, &subject.set)?;
-    let mut targets = read(reading.names, to)?;
-    let alone = sources.own || targets.own;
-    if alone {
-        for side in [&mut sources, &mut targets] {
-            if !side.own {
-                side.names = reading.names.expanded(&side.names);
-            }
-        }
-    }
-    if !sources.external.is_empty() {
-        return Err(
-            "Its members hold an external package, which a contract's source modules cannot."
-                .to_owned(),
-        );
-    }
-    let found: Vec<(Listing, String)> =
-        [unskipped(&sources, &targets), unskipped(&targets, &sources)]
-            .into_iter()
-            .flatten()
-            .map(|why| (Listing::Widened, why))
-            .collect();
+    let Apart {
+        sources,
+        targets,
+        scope,
+        listed: found,
+    } = apart(reading.names, (&subject.set, to), *forbids)?;
     let mut options = vec![
         ("source_modules", listed(&sources)),
         ("forbidden_modules", listed(&targets)),
@@ -190,7 +153,7 @@ pub(super) fn forbid(
     if direct {
         options.push(("allow_indirect_imports", Text::One("True".to_owned())));
     }
-    if alone {
+    if scope == Scope::Module {
         options.push(("as_packages", Text::One("False".to_owned())));
     }
     let mut contract = contract(
@@ -288,7 +251,8 @@ fn siblings(
 /// (<to> union <allowed>)`; none where it is not so. Its allowed importers
 /// are those others; and where it protects several modules, or a pattern
 /// of them, which may then name each other, as a contract's allowed
-/// importers let them, each of them that no other covers too.
+/// importers let them, each of them that no other covers too. None too
+/// where a set leaves a part out, which the contract would hold.
 ///
 /// # Errors
 ///
@@ -313,7 +277,10 @@ fn protected(
             .as_ref()
             .is_none_or(|held| *held == roots.names)
         && roots.external.is_empty();
-    if !whole || !protected.names.is_subset(&out.names) || !out.external.is_empty() {
+    let parted = [&roots, &out, &protected]
+        .iter()
+        .any(|set| !set.taken.is_empty());
+    if !whole || parted || !protected.names.is_subset(&out.names) || !out.external.is_empty() {
         return Ok(None);
     }
     let mut allowed: BTreeSet<String> = out.names.difference(&protected.names).cloned().collect();

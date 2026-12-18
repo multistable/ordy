@@ -42,7 +42,7 @@ fn joined(folder: &str, name: &str) -> String {
 
 /// Returns whether grimp reads `file`, a file's name, as a module's: no
 /// hidden file, one that ends in `.py`, and no other dot.
-fn python(file: &str) -> bool {
+pub(crate) fn python(file: &str) -> bool {
     let extension = file.rsplit_once('.').map(|(_, extension)| extension);
     !file.starts_with('.') && extension == Some("py") && file.matches('.').count() == 1
 }

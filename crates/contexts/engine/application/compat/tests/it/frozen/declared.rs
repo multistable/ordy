@@ -59,7 +59,7 @@ pub(super) fn document(tables: &[(&str, Table)], more: &[(&str, Value)]) -> Tabl
     Table { line: 1, entries }
 }
 
-/// Returns the graph of the source files `files`, each with the module name that it bears, and of `imports`, each an import statement from a file to a file, or to the external package that `ext:` names, frozen.
+/// Returns the graph of the source files `files`, each with the module name that it bears, the folder above it a package whether or not a file is its own, and of `imports`, each an import statement from a file to a file, or to the external package that `ext:` names, frozen.
 #[expect(
     clippy::unwrap_used,
     reason = "a graph that a test draws and that does not build fails the test, as an assertion does"
@@ -69,6 +69,9 @@ pub(super) fn tree(files: &[(&str, &str)], imports: &[(&str, &str)]) -> Snapshot
     for (path, module) in files {
         builder.file(path, Kind::Source);
         builder.module(path, module);
+        if let Some((folder, _)) = module.rsplit_once('.') {
+            builder.package(folder);
+        }
     }
     for (from, to) in imports {
         match to.strip_prefix("ext:") {

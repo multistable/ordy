@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The module names of a head's paths, as a contract writes a module: each file that bears one, each folder above it, and what a selector's path or glob names among them, a glob written as a module expression whose `*` is one part and `**` one part or more.
 
+mod reads;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Graph, Kind, Role};

@@ -8,7 +8,7 @@ use graph::{Point, Selector};
 
 use super::frozen::{Contract, Kind, lines};
 use super::names::Names;
-use super::settings::{Settings, held, tops};
+use super::settings::{Settings, held, sourced, tops};
 use crate::ini::Text;
 use crate::migrate::spelled;
 
@@ -226,11 +226,12 @@ fn layered(
     units: &Units,
     made: &[&Unit],
 ) -> Result<(Contract, Settings), String> {
-    let settings = held(
+    let mut settings = held(
         units.mode,
         units.when_layers.unwrap_or(Point::Loaded),
         units.mechanisms.layers.iter().copied(),
     )?;
+    settings.listed.push(sourced());
     let containers = containers(reading, units)?;
     let layers: Option<Vec<String>> = units
         .layers
@@ -265,11 +266,12 @@ fn levelled(
     units: &Units,
     made: &[&Unit],
 ) -> Result<(Contract, Settings), String> {
-    let settings = held(
+    let mut settings = held(
         units.mode,
         units.when_levels.unwrap_or(Point::Loaded),
         units.mechanisms.levels.iter().copied(),
     )?;
+    settings.listed.push(sourced());
     let alone = "Its levels are of a match that is no one folder's children, `<folder>/*`, which a `layers` contract's container holds.";
     let [matched] = units.matched.as_slice() else {
         return Err(alone.to_owned());

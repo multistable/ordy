@@ -10,6 +10,6 @@ mod resolve;
 mod tests;
 
 pub(crate) use built::built;
-pub(crate) use finder::Table;
+pub(crate) use finder::{Table, python};
 pub use packages::Packages;
 pub(crate) use resolve::Reader;
