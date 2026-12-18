@@ -10,7 +10,7 @@
 //! bounded, `written.rs` writes a file whole in a folder opened by
 //! renaming it into place there, `newest.rs` names the pack that a tree
 //! that no run wrote starts from, and `prune.rs` removes what no run has
-//! kept for a month, and only what the cache writes.
+//! kept for 7 days, and only what the cache writes.
 
 mod folder;
 mod graph;

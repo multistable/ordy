@@ -30,7 +30,7 @@ use super::recording::{from_laid, laid};
 /// none, or whose pack cannot be read, starts from the facts of its
 /// repository's newest pack, by content id alone. A run's write is a whole
 /// pack, renamed over the old; `newest.rs` says which runs name their tree
-/// the newest. Once a day at most, a run prunes what none kept for 30 days.
+/// the newest. Once a day at most, a run prunes what none kept for 7 days.
 /// Beside each pack, a tree's graph is kept under its key, in a file of
 /// its own, read bounded and written whole as a pack is; a graph given
 /// refreshes the time of both files once a day, and prunes and names a

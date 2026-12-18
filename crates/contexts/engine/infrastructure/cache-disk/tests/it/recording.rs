@@ -70,9 +70,9 @@ fn the_caches_on_disk_keep_a_recording_for_the_next_run() {
     assert_keeps_a_recording_for_the_next_run(&caches(&fresh("recording-next"), at(FIRST)));
 }
 
-/// The recording given refreshes its file, and the prune removes one that no run read for a month.
+/// The recording given refreshes its file, and the prune removes one that no run read for 7 days.
 ///
-/// Scenario: in a folder that the first run makes, the trees `read` and `unread` each have one file's facts and a recording kept, and every file is aged to the first run's second; the recording of `read` is asked two days later; then a run 31 days after the first writes the facts of a third tree, which prunes.
+/// Scenario: in a folder that the first run makes, the trees `read` and `unread` each have one file's facts and a recording kept, and every file is aged to the first run's second; the recording of `read` is asked two days later; then a run 8 days after the first writes the facts of a third tree, which prunes.
 ///
 /// Expected behavior:
 /// - the recording of `read` is given two days later, and one recording's file then bears that run's time;
@@ -112,7 +112,7 @@ fn a_recording_is_refreshed_when_given_and_pruned_when_not() {
         })
         .count();
     written(
-        &caches(&root, at(FIRST + 31 * DAY)),
+        &caches(&root, at(FIRST + 8 * DAY)),
         &place("/third"),
         b"third",
     );
@@ -125,7 +125,7 @@ fn a_recording_is_refreshed_when_given_and_pruned_when_not() {
         "one recording stands after the prune"
     );
     assert_eq!(
-        caches(&root, at(FIRST + 31 * DAY)).recording(&read, EXTRACTOR, KEY),
+        caches(&root, at(FIRST + 8 * DAY)).recording(&read, EXTRACTOR, KEY),
         Some(recording())
     );
 }

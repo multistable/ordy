@@ -104,16 +104,16 @@ fn names(root: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The prune removes, once a day at most, the packs that no run wrote for 30 days, and the folders it leaves empty.
+/// The prune removes, once a day at most, the packs that no run wrote for 7 days, and the folders it leaves empty.
 ///
-/// Scenario: in a folder that the first run makes, two repositories' trees are written and every file is aged to the first run's second; a run 31 days later writes a third repository's tree; a run of the next hour ages nothing more and writes once more; and a run 62 days after the first writes the third again.
+/// Scenario: in a folder that the first run makes, two repositories' trees are written and every file is aged to the first run's second; a run 8 days later writes a third repository's tree; a run of the next hour ages nothing more and writes once more; and a run 16 days after the first writes the third again.
 ///
 /// Expected behavior:
-/// - after the run 31 days later, the cache holds the tag, the time of the last prune and the third repository's pack and newest, and nothing of the first two;
+/// - after the run 8 days later, the cache holds the tag, the time of the last prune and the third repository's pack and newest, and nothing of the first two;
 /// - the run of the next hour prunes nothing: the pack that it found aged to the first run's second stays;
-/// - the run 62 days after the first, the next day's, prunes that pack.
+/// - the run 16 days after the first, the next day's, prunes that pack.
 #[test]
-fn the_prune_removes_once_a_day_what_no_run_wrote_for_thirty_days() {
+fn the_prune_removes_once_a_day_what_no_run_wrote_for_seven_days() {
     let root = fresh("prune").join("cache");
     let (one, two, three) = (
         place("/one", "/one"),
@@ -133,7 +133,7 @@ fn the_prune_removes_once_a_day_what_no_run_wrote_for_thirty_days() {
     aged(&root, at(FIRST));
 
     assert_eq!(
-        written(&root, &three, at(FIRST + 31 * DAY)),
+        written(&root, &three, at(FIRST + 8 * DAY)),
         Stored::Written,
         "the third is written"
     );
@@ -162,7 +162,7 @@ fn the_prune_removes_once_a_day_what_no_run_wrote_for_thirty_days() {
     fs::File::options()
         .write(true)
         .open(root.join("last-pruned"))
-        .and_then(|file| file.set_modified(at(FIRST + 62 * DAY)))
+        .and_then(|file| file.set_modified(at(FIRST + 16 * DAY)))
         .expect("the time of the last prune is set");
     let pack = names(&root)
         .into_iter()
@@ -173,7 +173,7 @@ fn the_prune_removes_once_a_day_what_no_run_wrote_for_thirty_days() {
         })
         .expect("a pack");
     assert_eq!(
-        written(&root, &two, at(FIRST + 62 * DAY + 3600)),
+        written(&root, &two, at(FIRST + 16 * DAY + 3600)),
         Stored::Written,
         "a run of the next hour writes"
     );
@@ -183,7 +183,7 @@ fn the_prune_removes_once_a_day_what_no_run_wrote_for_thirty_days() {
     );
 
     assert_eq!(
-        written(&root, &one, at(FIRST + 63 * DAY + 7200)),
+        written(&root, &one, at(FIRST + 17 * DAY + 7200)),
         Stored::Written,
         "the next day's run writes"
     );
@@ -191,6 +191,46 @@ fn the_prune_removes_once_a_day_what_no_run_wrote_for_thirty_days() {
         !root.join(&pack).exists(),
         "the next day's run prunes the old pack"
     );
+}
+
+/// What no run wrote or refreshed is kept 7 days: the prune removes a pack written 8 days before it, and keeps one written 6 days before it.
+///
+/// Scenario: in a folder that the first run makes, the tree `old` is written and every file aged to the first run's second; a run 2 days later writes the tree `recent`, whose files are aged to that run's second; a run 8 days after the first writes the tree `third`, which prunes.
+///
+/// Expected behavior:
+/// - the pack of `old`, 8 days old, is gone;
+/// - the packs of `recent`, 6 days old, and of `third` stand.
+#[test]
+fn the_prune_keeps_for_seven_days_what_no_run_used() {
+    let root = fresh("prune-week").join("cache");
+    let [old, recent, third] = ["/old", "/recent", "/third"].map(|tree| place(tree, tree));
+    assert_eq!(written(&root, &old, at(FIRST)), Stored::Written);
+    aged(&root, at(FIRST));
+    let olds = packs(&root);
+    assert_eq!(
+        written(&root, &recent, at(FIRST + 2 * DAY)),
+        Stored::Written
+    );
+    let recents: Vec<PathBuf> = packs(&root)
+        .into_iter()
+        .filter(|pack| !olds.contains(pack))
+        .collect();
+    let folder = recents.first().and_then(|pack| pack.parent());
+    aged(folder.expect("the folder of `recent`"), at(FIRST + 2 * DAY));
+
+    assert_eq!(written(&root, &third, at(FIRST + 8 * DAY)), Stored::Written);
+
+    let left = packs(&root);
+    assert_eq!(olds.len(), 1, "one pack of `old`: {olds:?}");
+    assert!(
+        !left.contains(&olds[0]),
+        "the pack of `old` is gone: {left:?}"
+    );
+    assert!(
+        left.contains(&recents[0]),
+        "the pack of `recent` stands: {left:?}"
+    );
+    assert_eq!(left.len(), 2, "two packs stand: {left:?}");
 }
 
 /// A run that reads a pack and writes nothing refreshes the pack's time where it is older than a day, and no sooner.
@@ -257,7 +297,7 @@ fn a_run_that_writes_nothing_refreshes_a_pack_older_than_a_day() {
 
 /// A part written after the prune removed its repository's newest names its tree newest, so a tree that no run wrote starts from it.
 ///
-/// Scenario: in a folder that the first run makes, a repository's first tree is written whole and every file aged to the first run's second; a run 31 days later writes a second tree as a part; a third tree, that no run wrote, is opened then.
+/// Scenario: in a folder that the first run makes, a repository's first tree is written whole and every file aged to the first run's second; a run 8 days later writes a second tree as a part; a third tree, that no run wrote, is opened then.
 ///
 /// Expected behavior:
 /// - the part is written, and the prune removes the first tree's pack;
@@ -269,7 +309,7 @@ fn a_part_written_after_the_prune_removed_the_newest_names_its_tree_newest() {
     assert_eq!(written(&root, &first, at(FIRST)), Stored::Written);
     aged(&root, at(FIRST));
 
-    let later = at(FIRST + 31 * DAY);
+    let later = at(FIRST + 8 * DAY);
     assert_eq!(
         wrote(&root, &second, later, made(), Cache::write_part),
         Stored::Written
@@ -318,7 +358,7 @@ fn a_run_that_takes_its_graph_after_the_prune_removed_the_newest_names_its_tree_
 
 /// A run that read every file of its tree and writes nothing names its tree newest after the prune removed its repository's newest.
 ///
-/// Scenario: in a folder that the first run makes, a repository's first tree and then its second are written whole, and every file is aged to the first run's second; a run 31 days later keeps what it read of the first, and writes; a third tree, that no run wrote, is opened then.
+/// Scenario: in a folder that the first run makes, a repository's first tree and then its second are written whole, and every file is aged to the first run's second; a run 8 days later keeps what it read of the first, and writes; a third tree, that no run wrote, is opened then.
 ///
 /// Expected behavior:
 /// - the run writes nothing, and the prune removes the second tree's pack, the newest's;
@@ -332,7 +372,7 @@ fn an_unchanged_write_after_the_prune_removed_the_newest_names_its_tree_newest()
     }
     aged(&root, at(FIRST));
 
-    let later = at(FIRST + 31 * DAY);
+    let later = at(FIRST + 8 * DAY);
     assert_eq!(
         wrote(&root, &first, later, Kept::AsRead, Cache::write),
         Stored::Unchanged

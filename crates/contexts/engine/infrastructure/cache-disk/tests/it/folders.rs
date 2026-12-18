@@ -95,9 +95,9 @@ fn a_pipe_in_the_place_of_the_memory_of_folders_is_read_as_none() {
     });
 }
 
-/// The memory of a tree's folders given refreshes its file where it is older than a day, and the prune removes one that no run read for a month.
+/// The memory of a tree's folders given refreshes its file where it is older than a day, and the prune removes one that no run read for 7 days.
 ///
-/// Scenario: in a folder that the first run makes, the trees `read` and `unread` each have one file's facts and the memory of their folders kept, and every file is aged to the first run's second; the memory of `read` is asked two days later; then a run 31 days after the first writes the facts of a third tree, which prunes.
+/// Scenario: in a folder that the first run makes, the trees `read` and `unread` each have one file's facts and the memory of their folders kept, and every file is aged to the first run's second; the memory of `read` is asked two days later; then a run 8 days after the first writes the facts of a third tree, which prunes.
 ///
 /// Expected behavior:
 /// - the memory of `read` is given two days later, and its file's time is then that run's;
@@ -137,7 +137,7 @@ fn the_memory_of_folders_is_refreshed_when_given_and_pruned_when_not() {
         })
         .collect();
     if let (Some(cache), Ok(path)) = (
-        caches(&root, at(FIRST + 31 * DAY)).at(&place("/third"), EXTRACTOR),
+        caches(&root, at(FIRST + 8 * DAY)).at(&place("/third"), EXTRACTOR),
         TreePath::new("a.py"),
     ) {
         cache.keep(
@@ -164,7 +164,7 @@ fn the_memory_of_folders_is_refreshed_when_given_and_pruned_when_not() {
         "one memory stands after the prune"
     );
     assert_eq!(
-        caches(&root, at(FIRST + 31 * DAY))
+        caches(&root, at(FIRST + 8 * DAY))
             .folders(&read, EXTRACTOR)
             .as_deref(),
         Some(&b"folders"[..])
