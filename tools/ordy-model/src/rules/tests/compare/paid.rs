@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a head pays of its base's breaches, the cause of each new breach, and the external packages of the two paired (7.6 to 7.10 of `docs/spec/rules.md`).
+//! What a head pays of its base's breaches, the cause of each new breach, and the external packages of the two paired (7.6 to 7.10 of `docs/spec/rules.md`); `joined.rs` holds what a new breach whose cause is empty joined (7.9).
 
 use crate::graph::{Certainty, Edge, External, Followed, Graph, Loads, Point};
 use crate::rules::{
-    Compared, Forbids, Form, Identity, Moves, Rule, State, Step, Universe, compared, joined, judge,
-    moved, paired,
+    Compared, Forbids, Form, Identity, Moves, Rule, State, Step, Universe, compared, judge, paired,
 };
 use crate::selector::{Node, Selector};
 use Certainty::{Certain, Possible};
 
-use super::super::given::{graph, of_files, of_units};
+use super::super::given::{graph, of_files};
 
 /// Returns a forbid of the files `from` to the paths `to`.
-fn forbid(from: &[&str], to: Selector) -> Rule {
+pub(super) fn forbid(from: &[&str], to: Selector) -> Rule {
     Rule {
         id: "rule".to_owned(),
         form: Form::Forbid {
@@ -29,12 +28,12 @@ fn forbid(from: &[&str], to: Selector) -> Rule {
 
 /// For each breach of a head, what it reaches, its certainty and its
 /// state; and for each paid breach, what it reaches and its certainty.
-type Told = (Vec<(String, Certainty, State)>, Vec<(String, Certainty)>);
+pub(super) type Told = (Vec<(String, Certainty, State)>, Vec<(String, Certainty)>);
 
 /// Returns, for each breach of `compared`'s head, what it reaches, its
 /// certainty and its state; and for each paid breach, what it reaches and
 /// its certainty.
-fn told(compared: &Compared) -> Told {
+pub(super) fn told(compared: &Compared) -> Told {
     let reached = |identity: &Identity| match identity {
         Identity::Forbid {
             reached: Node::File(name) | Node::External(name) | Node::Missing(name),
@@ -63,7 +62,7 @@ fn told(compared: &Compared) -> Told {
 }
 
 /// Returns the step from `from` to the file `to`.
-fn step(from: &str, to: &str) -> Step {
+pub(super) fn step(from: &str, to: &str) -> Step {
     Step {
         from: from.to_owned(),
         to: Node::File(to.to_owned()),
@@ -265,142 +264,6 @@ fn a_hop_of_a_direct_forbid_is_held_only_by_a_naming_edge_within_the_rule_s_poin
     assert_eq!(
         against.head.first().map(|stated| stated.cause.clone()),
         Some(vec![step("m.py", "r.py")])
-    );
-}
-
-/// A new breach whose member and what it reaches are on the base as on the head joined nothing of the rule's sets, and its cause holds a hop.
-///
-/// Scenario: a forbid of `a` to `c`. Both graphs have the files `a`, `b` and `c` and a certain edge `a` to `b`; the head adds a certain edge `b` to `c`.
-///
-/// Expected behavior:
-/// - the head's one breach, `a` with `c`, is certain and new, its cause `b` to `c`;
-/// - it joined none of the rule's sets: `a` is the same member on the base, whose second set holds `c`.
-#[test]
-fn a_new_breach_of_a_member_and_a_file_that_the_base_holds_joined_nothing() {
-    let files = ["a", "b", "c"];
-    let base = graph(&files, &[("a", "b", Certain)], &[]);
-    let head = graph(&files, &[("a", "b", Certain), ("b", "c", Certain)], &[]);
-    let rule = forbid(&["a"], Selector::paths(&["c"]));
-
-    let against = compared(&rule, &base, &head, &Moves::default()).unwrap();
-
-    let new = against.head.first().unwrap();
-    assert_eq!(told(&against).0, [("c".to_owned(), Certain, State::New)]);
-    assert_eq!(new.cause, [step("b", "c")]);
-    assert!(
-        !joined(
-            &rule,
-            (&base, &head),
-            &new.breach,
-            (
-                &paired(&base, &head),
-                &moved(&base, &head, &Moves::default())
-            )
-        )
-        .unwrap()
-    );
-}
-
-/// A new breach whose proof the base holds whole has an empty cause, and its member joined the rule's sets.
-///
-/// Scenario: a forbid at the grain of units, of the units that hold `a` or `b`, to `c`. Both graphs have a certain edge `a` to `c`; the base's unit `u` holds `b` alone, and the head's holds `a` and `b`.
-///
-/// Expected behavior:
-/// - the head's one breach, `u` with `c`, is certain and new, its chain `a`, `c`;
-/// - its cause is empty, since the base holds `a` to `c` in the rule's universe;
-/// - its member joined the rule's sets: `u` holds other files on the base.
-#[test]
-fn a_new_breach_with_an_empty_cause_is_one_whose_member_joined_the_rule_s_sets() {
-    let files = ["a", "b", "c"];
-    let base = graph(&files, &[("a", "c", Certain)], &[("u", &["b"])]);
-    let head = graph(&files, &[("a", "c", Certain)], &[("u", &["a", "b"])]);
-    let rule = Rule {
-        id: "rule".to_owned(),
-        form: Form::Forbid {
-            subject: of_units(&["a", "b"]),
-            to: Selector::paths(&["c"]),
-            forbids: Forbids::Reaching,
-            avoiding: None,
-            granted: Vec::new(),
-        },
-        followed: Followed::default(),
-        universe: Universe::Sources,
-    };
-
-    let against = compared(&rule, &base, &head, &Moves::default()).unwrap();
-
-    let new = against.head.first().unwrap();
-    assert_eq!(against.head.len(), 1);
-    assert_eq!((new.breach.certainty, new.state), (Certain, State::New));
-    assert_eq!(
-        new.breach.proof,
-        crate::rules::Proof::Chain(vec!["a".to_owned(), "c".to_owned()])
-    );
-    assert_eq!(new.cause, Vec::<Step>::new());
-    assert!(
-        joined(
-            &rule,
-            (&base, &head),
-            &new.breach,
-            (
-                &paired(&base, &head),
-                &moved(&base, &head, &Moves::default())
-            )
-        )
-        .unwrap()
-    );
-}
-
-/// A new breach whose proof the base holds whole, but steps through the base's set to avoid, has an empty cause, and the set to avoid is what changed.
-///
-/// Scenario: a forbid of `a` to `c` avoiding the unit `v`. Both graphs have certain edges `a` to `b` and `b` to `c`; the base's `v` holds `b`, and the head's holds `c` alone.
-///
-/// Expected behavior:
-/// - the base has no breach: its one route steps through `b`, which it avoids;
-/// - the head's one breach, `a` with `c`, is certain and new, its chain `a`, `b`, `c`, and its cause empty;
-/// - it joined the rule's sets: the base's set to avoid holds `b`, a step of its proof.
-#[test]
-fn a_new_breach_whose_step_the_base_avoids_has_an_empty_cause_and_joined_the_rule_s_sets() {
-    let files = ["a", "b", "c"];
-    let edges = [("a", "b", Certain), ("b", "c", Certain)];
-    let base = graph(&files, &edges, &[("v", &["b"])]);
-    let head = graph(&files, &edges, &[("v", &["c"])]);
-    let rule = Rule {
-        id: "rule".to_owned(),
-        form: Form::Forbid {
-            subject: of_files(&["a"]),
-            to: Selector::paths(&["c"]),
-            forbids: Forbids::Reaching,
-            avoiding: Some(Selector::unit("v")),
-            granted: Vec::new(),
-        },
-        followed: Followed::default(),
-        universe: Universe::Sources,
-    };
-
-    let on_base = judge(&rule, &base).unwrap();
-    let against = compared(&rule, &base, &head, &Moves::default()).unwrap();
-
-    let new = against.head.first().unwrap();
-    assert_eq!(on_base.breaches, []);
-    assert_eq!(against.head.len(), 1);
-    assert_eq!((new.breach.certainty, new.state), (Certain, State::New));
-    assert_eq!(
-        new.breach.proof,
-        crate::rules::Proof::Chain(vec!["a".to_owned(), "b".to_owned(), "c".to_owned()])
-    );
-    assert_eq!(new.cause, Vec::<Step>::new());
-    assert!(
-        joined(
-            &rule,
-            (&base, &head),
-            &new.breach,
-            (
-                &paired(&base, &head),
-                &moved(&base, &head, &Moves::default())
-            )
-        )
-        .unwrap()
     );
 }
 

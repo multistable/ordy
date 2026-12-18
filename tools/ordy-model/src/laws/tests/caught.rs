@@ -144,7 +144,7 @@ fn self_never_flipped_is_caught_against_the_model_s_lists() {
 
 /// The model lists every breach, its certainty, its proof and each state as the pages' definitions give them by brute force.
 ///
-/// Scenario: `lists_the_breaches_that_the_pages_define` runs over the seeds 0 to 999 on the model, each case a rule of `strategy::rule` on a graph of two to six files, every size that `strategy::graph` draws, with certain and possible edges, and a head changed from it.
+/// Scenario: `lists_the_breaches_that_the_pages_define` runs over the seeds 0 to 999 on the model, each case a rule of `strategy::rule` on a graph of two to six files, every size that `strategy::graph` draws, or, once in four, on the ring of three units of two files that `brute/ring.rs` draws, whose units each reach the one before only by a route that passes the third, its rule once in two an acyclic rule of units; with certain and possible edges, and a head changed from it. Of the seeds, 99 of the 260 rings need such a route, and none of the other graphs.
 ///
 /// Expected behavior:
 /// - it holds, at least one in ten of the cases that met its premise able to fail, and exits `0`.

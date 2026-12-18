@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The units that a configuration declares, judged by a check: their structural rules on the head and on the base, whose units are carried there by the pairing of their files, and a declared rule whose members are units that nest (section 13 of `docs/spec/rules.md`, 4.2 of `docs/spec/graph.md`); and, in `templated.rs`, the rules that templates give, and two rules of one id of units of other names (section 14 there).
+//! The units that a configuration declares, judged by a check: their structural rules on the head and on the base, whose units are carried there by the pairing of their files, and a declared rule whose members are units that nest (section 13 of `docs/spec/rules.md`, 4.2 of `docs/spec/graph.md`); in `cycles.rs`, an acyclic rule of units whose cycle passes a unit, and one that avoids a set beside an exception; and, in `templated.rs`, the rules that templates give, and two rules of one id of units of other names (section 14 there).
 
 use declarations::{Emptied, Entry, Of, Table, Value};
 use ports::MemoryProjects;
@@ -12,6 +12,7 @@ use crate::check::{Verdict, Wrong};
 mod accepting;
 mod apart;
 mod asides;
+mod cycles;
 mod debt;
 mod ends;
 mod limits;

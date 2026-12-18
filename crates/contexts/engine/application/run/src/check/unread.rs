@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Certainty, FileId, Graph, Head, Position, Selector, Signs};
 use ports::{Tree, TreePath};
-use rules::{Declaration, Form, Mode, Rule, universe_files};
+use rules::{Declaration, Form, Grain, Mode, Rule, universe_files};
 
 use super::answer::Unjudged;
 use crate::build::Said;
@@ -15,7 +15,10 @@ use crate::resolve::edited;
 /// make a breach of it: those that an edge goes to, which a route may pass,
 /// and, of a forbid, its members, at which a route starts, or every file
 /// where the set of its members follows edges, since a file not read whole
-/// could be one for an edge that the graph lacks. A file that no edge goes
+/// could be one for an edge that the graph lacks; and of an acyclic rule at
+/// the grain of units, its members' files, since a route that comes to a
+/// file of a member may go on from any of its files (1.6 of
+/// `docs/spec/rules.md`). At the grain of files, a file that no edge goes
 /// to is in no cycle, so it is none of an acyclic rule; and a rule whose
 /// subject, or a forbid's set to avoid, names the member in hand is judged
 /// on no graph, and weighs no file. Of the files `among`, of which those
@@ -33,7 +36,9 @@ fn weighed(
     let within: BTreeSet<FileId<Head>> = universe_files(head, &rule.universe)
         .filter(|file| among.contains(file))
         .collect();
-    if within.is_subset(entered) || matches!(rule.form, Form::Acyclic { .. }) {
+    let files_alone =
+        matches!(&rule.form, Form::Acyclic { subject, .. } if subject.grain == Grain::Files);
+    if within.is_subset(entered) || files_alone {
         return within.intersection(entered).copied().collect();
     }
     let signs = Signs {
@@ -47,7 +52,12 @@ fn weighed(
             .set
             .set(head, signs, None)
             .map_or_else(|_| BTreeSet::new(), |set| set.files(head).collect()),
-        Form::Acyclic { .. } => BTreeSet::new(),
+        Form::Acyclic { subject, .. } => {
+            let set = subject.set.set(head, signs, None);
+            let files = set.map_or_else(|_| BTreeSet::new(), |set| set.files(head).collect());
+            let in_a_unit = |file: &FileId<Head>| head.units_of(*file).next().is_some();
+            files.into_iter().filter(in_a_unit).collect()
+        }
     };
     within
         .into_iter()

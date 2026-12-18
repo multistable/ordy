@@ -4,8 +4,8 @@
 use crate::graph::Certainty::{Certain, Possible};
 use crate::graph::{EVERY, External, Followed, Graph, Loads};
 use crate::rules::{
-    Breach, Forbids, Form, Holds, Identity, Member, Proof, Rule, Universe, Unmatched, Verdict,
-    declared, holds, judge,
+    Breach, Forbids, Form, Holds, Identity, Member, Proof, Route, Rule, Universe, Unmatched,
+    Verdict, declared, holds, judge,
 };
 use crate::selector::{Node, Selector};
 
@@ -297,8 +297,8 @@ fn an_acyclic_rule_with_a_set_to_avoid_breaches_by_routes_that_take_no_step_in_i
             second: Member::File("b".to_owned()),
         },
         proof: Proof::Cycle {
-            there: files(&["a", "p", "b"]),
-            back: files(&["b", "a"]),
+            there: Route::direct(files(&["a", "p", "b"])),
+            back: Route::direct(files(&["b", "a"])),
         },
         certainty: Certain,
     };

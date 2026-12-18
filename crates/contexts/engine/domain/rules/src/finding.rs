@@ -5,6 +5,8 @@ use std::num::NonZeroU32;
 
 use graph::{Certainty, FileId, Graph, Hop, Node, Role, Witness};
 
+use crate::breach::Member;
+
 use crate::breach::{Breach, Proof};
 use crate::verdict::{Judgment, Verdict};
 
@@ -36,9 +38,13 @@ pub struct Finding<'j, R: Role> {
     /// goes from and its line; a breach of no hop at its member's file.
     pub span: Span<R>,
     /// The chain's hops in the route's order: a forbid's chain, a forbid's
-    /// one edge with `direct = true`, or an acyclic rule's chain there and
-    /// then back.
+    /// one edge with `direct = true`, or each chain of an acyclic rule's
+    /// route there and then of its route back.
     pub chain: Vec<Hop<R>>,
+    /// The names of the members that an acyclic rule's routes pass, those
+    /// of the route there first, each once; none of a route that passes
+    /// none, and none of a forbid's breach.
+    pub passed: Vec<&'j str>,
 }
 
 /// Returns the findings of `judgment` on `graph`, one for each breach, in
@@ -63,11 +69,17 @@ pub fn finding<'j, R: Role>(graph: &Graph<'_, R>, breach: &'j Breach<R>) -> Opti
     let (start, chain) = match &breach.proof {
         Proof::Chain(witness) => (start(witness), witness.hops.clone()),
         Proof::Hop(hop) => (Some(hop.from()), vec![*hop]),
-        Proof::Cycle { there, back } => (
-            start(there),
-            there.hops.iter().chain(&back.hops).copied().collect(),
-        ),
+        Proof::Cycle { there, .. } => (start(&there.chain), breach.proof.hops().copied().collect()),
     };
+    let mut passed: Vec<&str> = Vec::new();
+    if let Proof::Cycle { there, back } = &breach.proof {
+        let members = there.passed.iter().chain(&back.passed);
+        for name in members.map(|(member, _)| Member::name(member)) {
+            if !passed.contains(&name) {
+                passed.push(name);
+            }
+        }
+    }
     let span = chain.first().map_or(
         Span {
             file: start?,
@@ -92,6 +104,7 @@ pub fn finding<'j, R: Role>(graph: &Graph<'_, R>, breach: &'j Breach<R>) -> Opti
         fingerprint: breach.identity.fingerprint(),
         span,
         chain,
+        passed,
     })
 }
 

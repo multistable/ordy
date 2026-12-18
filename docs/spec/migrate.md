@@ -83,7 +83,7 @@ What `ordy rules migrate` reads of a repository's import-linter contracts, the n
 | 5.4, 5.5 | `crates/faces/cli/tests/it/migrate.rs`, for the files written, followed, taken away and put back; `crates/faces/cli/src/migrate/out/tests.rs`, for each step that fails |
 | 1.2, 2.1 to 2.5, 4.3 to 4.5 | `crates/contexts/engine/application/compat/tests/it/migrated/rows.rs` and `containers.rs`, each contract judged in both readings; `folds.rs`, for how the two are compared |
 | 2.6, 5.1 | `crates/contexts/engine/application/compat/tests/it/migrated/placed.rs`, and `grown.rs` for a glob's rule |
-| 2.1 to 2.5, 3.1 to 3.5, 4.3, 4.6 | `crates/contexts/engine/application/compat/tests/it/migrated/forms.rs`, `grown.rs` and `listed.rs`, each contract judged in both readings before a file is added and after; `layered.rs`, for the containers of 2.4 and 3.5 that the two readings judge apart |
+| 2.1 to 2.5, 3.1 to 3.5, 4.3, 4.6 | `crates/contexts/engine/application/compat/tests/it/migrated/forms.rs`, `grown.rs` and `listed.rs`, each contract judged in both readings before a file is added and after; `layered.rs`, for the containers of 2.4 and 3.5 that the two readings judge apart; `rows.rs`, `an_acyclic_siblings_contract_keeps_its_verdict_over_units`, for an `acyclic_siblings` contract broken by a cycle of three packages that each is passed by two of its files, and kept by a route through the package's own file |
 | 4.1, 4.2 | `crates/contexts/engine/application/compat/src/migrate/tests.rs`, for each form of a comment |
 | 6.1 to 6.5 | `crates/formats/src/migration/tests.rs`; `crates/faces/cli/tests/it/migrate.rs`, on its goldens, and `census.rs`, for the result against its schema |
 | 6.6 | `crates/faces/cli/tests/it/migrate.rs` |

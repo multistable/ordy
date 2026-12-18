@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The files that a change adds or changes and that the head does not read whole, which refuse a check, and those that it does not touch, which refuse nothing (4.3 of `docs/spec/check.md`).
+//! The files that a change adds or changes and that the head does not read whole, which refuse a check, and those that it does not touch, which refuse nothing; and a file of a member of an acyclic rule of units, which no edge needs to go to (4.3 of `docs/spec/check.md`).
 
+use declarations::{Entry, Value};
 use ports::{MemoryProjects, MemoryRevisions, Reading, StatedRoot};
 
+use super::declared::{asked, declaring, rule, set, text};
 use super::{FOLDER, commit, engine, history, judged};
 use crate::check::Unjudged;
 use crate::spell::Refused;
@@ -293,4 +295,50 @@ fn over_several_bases_an_unread_file_counts_as_touched_where_any_base_names_it_o
     };
     assert_eq!(stated_first, Err(refused.clone()));
     assert_eq!(stated_second, Err(refused));
+}
+
+/// A file that the change touches and that is not read whole refuses the check where it is a file of a member of a held acyclic rule of units, though no edge goes to it, since a route that comes to the member may go on from it; of an acyclic rule of files, such a file refuses nothing.
+///
+/// Scenario: the units of `shop/*`, open, and the default rules declined; `shop/b/f.py` imports `shop/a/g.py`, on the base and the head; the head adds `shop/a/new.py`, which the grammar refuses after `import shop.b.f`, so that the graph lacks the import by which `a` and `b` reach each other. `ordy.toml` declares an acyclic rule of `unit:a union unit:b`; then one of their three files.
+///
+/// Expected behavior:
+/// - the first is refused as an unread change of `shop/a/new.py`;
+/// - the second runs, since nothing imports the file.
+#[test]
+fn a_file_of_a_member_of_an_acyclic_rule_of_units_refuses_the_check_though_nothing_imports_it() {
+    let base = [
+        ("shop/__init__.py", ""),
+        ("shop/a/__init__.py", ""),
+        ("shop/a/g.py", "x = 1\n"),
+        ("shop/b/__init__.py", ""),
+        ("shop/b/f.py", "import shop.a.g\n"),
+    ];
+    let head = [
+        base.as_slice(),
+        &[("shop/a/new.py", "import shop.b.f\ndef (\n")],
+    ]
+    .concat();
+    let refusing = |members| {
+        let units = rule("units", 1, vec![text("match", 2, "shop/*"), set("open", 3)]);
+        let acyclic = vec![text("id", 5, "apart"), text("members", 6, members)];
+        let mut document = declaring(vec![units, rule("acyclic", 4, acyclic)]);
+        let declined = ["ordy/no-cycle-at-import", "ordy/no-missing-import"];
+        let declined = declined.map(|id| (1, Value::Text(id.to_owned())));
+        document.entries.push(Entry {
+            key: "decline".to_owned(),
+            line: 1,
+            value: Value::List(declined.to_vec()),
+        });
+        match judged(&asked((&base, &head), document)) {
+            Err(Unjudged::UnreadChange { files, .. }) => files,
+            Err(other) => vec![format!("{other:?}")],
+            Ok(_) => Vec::new(),
+        }
+    };
+
+    let units = refusing("unit:a union unit:b");
+    let files = refusing("shop/a/g.py union shop/a/new.py union shop/b/f.py");
+
+    assert_eq!(units, ["shop/a/new.py"]);
+    assert_eq!(files, Vec::<String>::new());
 }
