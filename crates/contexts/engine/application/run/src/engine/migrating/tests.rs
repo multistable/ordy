@@ -7,8 +7,8 @@ use std::num::NonZeroU32;
 use declarations::Table;
 use facts::{ContentId, Extractor, Facts, Header, ParseStatus};
 use ports::{
-    MemoryCaches, MemoryFolders, MemoryParser, MemoryProjects, MemoryTree, NoDocument, Projects,
-    Reading, Revision, TreePath,
+    Lists, MemoryCaches, MemoryFolders, MemoryParser, MemoryProjects, MemoryTree, NoDocument,
+    Projects, Reading, Revision, TreePath,
 };
 
 use crate::build::Threads;
@@ -17,7 +17,7 @@ use crate::compatible::Unchecked;
 use crate::engine::{Asked, Building, Engine, Outside};
 use crate::migrated::{How, Text, Unmigrated};
 
-/// Reads projects' files as the form in memory does, and writes a document as the name of each of its keys on a line of its own, each after the keys that lead to its table.
+/// Reads projects' files as the form in memory does, and writes a document as the name of each of its keys on a line of its own, each after the keys that lead to its table, and before what is asked of its lists, where that is an entry a line.
 pub(super) struct Writing(pub(super) MemoryProjects);
 
 impl Projects for Writing {
@@ -35,10 +35,19 @@ impl Projects for Writing {
         self.0.document(file, at)
     }
 
-    fn written(&self, document: &Table, at: &[&str]) -> Result<Option<String>, String> {
+    fn written(
+        &self,
+        document: &Table,
+        at: &[&str],
+        lists: Lists,
+    ) -> Result<Option<String>, String> {
+        let asked = match lists {
+            Lists::Inline => "",
+            Lists::EntryALine => ", an entry a line",
+        };
         let mut text = String::new();
         for entry in &document.entries {
-            let _ = writeln!(text, "{}{}", at.join("."), entry.key);
+            let _ = writeln!(text, "{}{}{asked}", at.join("."), entry.key);
         }
         Ok(Some(text))
     }

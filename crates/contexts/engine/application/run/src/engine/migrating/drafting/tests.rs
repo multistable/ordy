@@ -71,7 +71,7 @@ fn reading(files: &[(&str, &[&str], &[&str])]) -> Writing {
 ///
 /// Expected behavior:
 /// - its units are `a` and `b`, in that order, and its file is `ordy.toml`;
-/// - the one file to write is that one, made, and holds the units alone.
+/// - the one file to write is that one, made, and holds the units alone, written with an entry a line in its lists.
 #[test]
 fn a_draft_declares_its_units_in_one_configuration_at_the_top() {
     let draft = drafted(tree(&SHOP), reading(&[])).unwrap();
@@ -84,7 +84,7 @@ fn a_draft_declares_its_units_in_one_configuration_at_the_top() {
         [Text {
             file: "ordy.toml".to_owned(),
             how: How::Created,
-            text: "units\n".to_owned(),
+            text: "units, an entry a line\n".to_owned(),
         }]
     );
 }
@@ -119,11 +119,14 @@ fn a_draft_follows_a_configuration_that_declares_nothing() {
         |file: &str, text: &str| (file.to_owned(), vec![(How::Appended, text.to_owned())]);
     assert_eq!(
         written(at_own),
-        followed("ordy.toml", "[impact]\n\nunits\n")
+        followed("ordy.toml", "[impact]\n\nunits, an entry a line\n")
     );
     assert_eq!(
         written(at_project),
-        followed("pyproject.toml", "[tool.ordy.impact]\n\ntool.ordyunits\n")
+        followed(
+            "pyproject.toml",
+            "[tool.ordy.impact]\n\ntool.ordyunits, an entry a line\n"
+        )
     );
 }
 

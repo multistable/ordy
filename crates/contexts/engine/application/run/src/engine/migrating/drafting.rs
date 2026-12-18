@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use graph::{Graph, Head};
-use ports::{Caches, Parser, Projects, WorkingTrees};
+use ports::{Caches, Lists, Parser, Projects, WorkingTrees};
 
 use super::{OWN, followed, stood};
 use crate::check::Unjudged;
@@ -26,7 +26,8 @@ where
     /// Returns the draft of the folder that `asked` names, its working
     /// tree: the units that [`rules::draft`] decides on the graph that a
     /// check builds of it, with the configuration at its top that declares
-    /// them, made, or following what stood there and declared nothing. No
+    /// them, made, or following what stood there and declared nothing, an
+    /// entry a line in each list of two or more, for who edits it. No
     /// graph is built where something is declared, and no configuration
     /// made for a draft of no unit.
     ///
@@ -61,6 +62,7 @@ where
         } else {
             &files[..]
         };
+        let files = (files, Lists::EntryALine);
         let texts = followed((&tree, &entries), projects, folder, stood, files)?;
         Ok(Draft {
             file: texts.first().map(|text| text.file.clone()),

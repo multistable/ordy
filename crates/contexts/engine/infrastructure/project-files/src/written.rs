@@ -2,32 +2,37 @@
 //! A configuration's document written as the text of a TOML file by the `toml` crate's own encoder, so that what a document declares reads back, through the reader of this crate, as the same tables; the keys of each table in the encoder's order, by name.
 
 use declarations::{Table, Value};
+use ports::Lists;
 
 /// Returns `document` written as the text of a TOML file: each key with
 /// its value, each table of an array of tables under its header, and
-/// each text quoted and escaped as TOML asks.
+/// each text quoted and escaped as TOML asks, and each list inline.
 ///
 /// # Errors
 ///
 /// Why it cannot be written: a value of a shape that no key of a
 /// configuration holds, or one that TOML cannot write.
 pub fn written(document: &Table) -> Result<String, String> {
-    written_at(document, &[])
+    written_at(document, &[], Lists::Inline)
 }
 
 /// Returns `document` written as [`written`] writes it, under the keys
-/// `at`, each table under the one before.
+/// `at`, each table under the one before, and its lists as `lists` says.
 ///
 /// # Errors
 ///
 /// Those of [`written`].
-pub(crate) fn written_at(document: &Table, at: &[&str]) -> Result<String, String> {
+pub(crate) fn written_at(document: &Table, at: &[&str], lists: Lists) -> Result<String, String> {
     let nested = at.iter().rev().try_fold(table(document)?, |inner, key| {
         let mut outer = toml::Table::new();
         outer.insert((*key).to_owned(), toml::Value::Table(inner));
         Ok::<_, String>(outer)
     })?;
-    toml::to_string(&nested).map_err(|refused| refused.to_string())
+    let text = match lists {
+        Lists::Inline => toml::to_string(&nested),
+        Lists::EntryALine => toml::to_string_pretty(&nested),
+    };
+    text.map_err(|refused| refused.to_string())
 }
 
 /// Returns `document` as a table of the encoder.

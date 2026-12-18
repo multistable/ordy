@@ -34,6 +34,7 @@ What `ordy init` writes for a repository that declares no rule: the units that i
 3. Where an `ordy.toml`, or a `[tool.ordy]` table in `pyproject.toml`, stands at the top and declares nothing, the draft follows what the file held, which stays as it was, byte for byte, under the same table. With neither, `ordy.toml` is made.
 4. A file that a check would not read is not written. One that git ignores, or that the system lets the program write in no part, is refused `unwritable_output`, with why; one read through a link, `output_exists`. What stands at the top and beneath it is read as a check reads it, with what would be written in its place, and refused as a check refuses it: `two_configurations`, `invalid_configuration` or `unknown_key`. Nothing is written on a refusal, and a file that could not be written whole is as it was before.
 5. A draft of no unit writes nothing. That is a result, and no refusal, once 4.2 and 4.4 refuse nothing.
+6. A person edits the file, so a `reads` or a `publishes` of two entries or more holds each on a line of its own, in the order of their texts, and one of a single entry stands on the line of its key.
 
 ## 5. What it answers
 
@@ -57,6 +58,7 @@ What `ordy init` writes for a repository that declares no rule: the units that i
 | 1.1, 3.1, 3.5 | `crates/contexts/engine/domain/declarations/tests/it/drafted.rs`, on drawn codebases, where the reference model judges both rules of each unit kept, and broken once any one grant is taken out; `crates/contexts/engine/domain/declarations/src/drafted/tests.rs`, for a draft that does not hold, refused |
 | 2.1 to 2.7, 3.2 to 3.4 | `crates/contexts/engine/domain/declarations/tests/it/drafted.rs`, where what is drafted is held equal to the model's reading of this page on drawn codebases; `crates/contexts/engine/domain/rules/src/draft/tests.rs`, for each case by itself |
 | 1.2, 4.1 to 4.5 | `crates/contexts/engine/application/run/src/engine/migrating/drafting/tests.rs`; `crates/faces/cli/tests/it/init.rs`, for the file written; `crates/hosts/ordy/tests/it/lines.rs`, for each line that the leaf states is refused |
+| 4.6 | `crates/contexts/engine/infrastructure/project-files/tests/it/written.rs`, for both forms of a list; `crates/hosts/ordy/tests/it/checked/drafted.rs`, for the whole file that the program writes |
 | 5.1 to 5.4 | `crates/formats/src/draft/tests.rs`; `crates/faces/cli/tests/it/init.rs`, on its goldens, and `census.rs`, for the result against its schema |
 | 5.5 | `crates/faces/cli/tests/it/init.rs` |
 | the whole | `crates/hosts/ordy/tests/it/checked/first_hour.rs`, for the case [`u01-first-hour.md`](cases/u01-first-hour.md), and `crates/hosts/ordy/tests/it/checked/drafted.rs`, where a draft is checked, exits `0` for what stands, and refuses a new import that it does not grant |

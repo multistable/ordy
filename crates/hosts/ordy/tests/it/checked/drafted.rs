@@ -38,6 +38,41 @@ const SHOP: [(&str, &str); 12] = [
     ("ordy.toml", "# ours\n[impact]\n"),
 ];
 
+/// The `ordy.toml` of [`SHOP`] once it is drafted, by 3.2, 3.3, 4.1, 4.3 and 4.6 of `docs/spec/init.md`.
+const DRAFT: &str = r#"# ours
+[impact]
+
+[[units]]
+match = "//shop/billing"
+publishes = [
+    "_rates.py",
+    "ledger.py",
+]
+reads = ["unit:sales"]
+
+[[units]]
+match = "//shop/money"
+publishes = ["//shop/money.py"]
+
+[[units]]
+match = "//shop/sales"
+publishes = ["__init__.py"]
+reads = [
+    "//shop/__init__.py",
+    "unit:billing",
+    "unit:money",
+]
+
+[[units]]
+match = "//shop/stock"
+publishes = ["api"]
+reads = ["unit:billing"]
+
+[[units]]
+match = "//shop/web"
+reads = ["unit:stock"]
+"#;
+
 /// Returns what the draft that `printed` answers says: its file, the names of its units, in their order, and how many entries of `reads` and of `publishes` they hold; or what it printed in place of the names, where it is no result.
 pub(super) fn drafted(printed: &Output) -> (Option<String>, String, [u64; 2]) {
     let line = String::from_utf8_lossy(&printed.stdout);
@@ -82,7 +117,8 @@ fn checked(folder: &Path, home: &Path) -> Result<(Option<i32>, Vec<String>), Str
 /// Scenario: a repository of [`SHOP`], whose `ordy.toml` declares nothing, is given its draft and checked; then a function of the module `money`, which imports nothing today, imports a file of the package `sales` that no file outside it imports, and the change is checked again.
 ///
 /// Expected behavior:
-/// - the draft holds the units `billing`, `money`, `sales`, `stock` and `web`, with six entries of `reads`, the shop's `__init__.py` among them, and five of `publishes`, written in the `ordy.toml` after what it held;
+/// - the draft holds the units `billing`, `money`, `sales`, `stock` and `web`, with six entries of `reads`, the shop's `__init__.py` among them, and five of `publishes`;
+/// - the `ordy.toml` is [`DRAFT`]: what it held, and then each unit, with an entry a line where a list holds two or more;
 /// - the check exits `0`, every rule kept;
 /// - with the new import it exits `4`, and the rules that are not kept are what `money` may read and what `sales` publishes.
 #[test]
@@ -100,7 +136,7 @@ fn a_draft_is_kept_as_the_code_stands_and_refuses_an_import_that_it_does_not_gra
     assert!(made);
     let units = "billing money sales stock web".to_owned();
     assert_eq!(first, (Some("ordy.toml".to_owned()), units, [6, 5]));
-    assert!(written.starts_with("# ours\n[impact]\n\n"), "{written}");
+    assert_eq!(written, DRAFT);
     assert_eq!(standing, (Some(0), Vec::new()), "{written}");
     let broken = ["money/reads", "sales/publishes"].map(str::to_owned);
     assert_eq!(changed, (Some(4), broken.to_vec()), "{written}");

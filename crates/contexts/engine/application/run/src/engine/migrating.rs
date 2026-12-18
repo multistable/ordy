@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use compat::Migration;
 use declarations::Table;
-use ports::{Entry, Projects, ReadThrough, Stands, Tree, TreeError, TreePath};
+use ports::{Entry, Lists, Projects, ReadThrough, Stands, Tree, TreeError, TreePath};
 
 use super::judging::policed;
 use crate::Because;
@@ -271,7 +271,8 @@ fn stood(
 /// Returns each of `files`, its path from the top and its document, with
 /// its whole text: a local file made, and the configuration at the top
 /// made, or following what it held where it stood, as `stood` says, under
-/// its table's keys; in `tree`, whose entries are `entries`.
+/// its table's keys; in `tree`, whose entries are `entries`, with their
+/// lists as `lists` says.
 ///
 /// # Errors
 ///
@@ -284,7 +285,7 @@ fn followed(
     projects: &impl Projects,
     folder: &str,
     stood: Stood,
-    files: &[(&str, &Table)],
+    (files, lists): (&[(&str, &Table)], Lists),
 ) -> Result<Vec<Text>, Unmigrated> {
     let refused = |error| -> Unjudged { resolve::refused(folder, Side::Head)(error).into() };
     let Stood { standing, top } = stood;
@@ -298,7 +299,7 @@ fn followed(
             why,
         };
         let text = projects
-            .written(document, at)
+            .written(document, at, lists)
             .map_err(unwritten)?
             .ok_or_else(|| unwritten("the reader of projects' files writes no TOML".to_owned()))?;
         let (how, text) = match stood {
@@ -349,7 +350,8 @@ pub(super) fn texts(
         .collect();
     let made = files.iter().map(|(file, _)| *file).collect();
     let stood = stood((tree, through), projects, folder, &made)?;
-    followed((tree, entries), projects, folder, stood, &files)
+    let files = (&files[..], Lists::Inline);
+    followed((tree, entries), projects, folder, stood, files)
 }
 
 #[cfg(test)]
