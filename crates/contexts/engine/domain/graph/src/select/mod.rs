@@ -11,6 +11,7 @@ mod read;
 mod refusal;
 mod selector;
 mod set;
+mod shape;
 mod words;
 
 #[cfg(test)]
@@ -22,3 +23,4 @@ pub use positions::{Position, Sign};
 pub use refusal::{Place, Reason, Refusal};
 pub use selector::Selector;
 pub use set::Set;
+pub use shape::Shape;

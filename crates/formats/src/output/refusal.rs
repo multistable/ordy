@@ -364,6 +364,13 @@ impl Refusal {
         Self::of(Reason::AlreadyDeclared, &[file, &line.to_string(), key])
     }
 
+    /// Returns the refusal of a command that reads declarations, of the
+    /// folder `folder`, whose configuration declares no rule and no unit.
+    #[must_use]
+    pub fn no_configuration(folder: &str) -> Self {
+        Self::of(Reason::NoConfiguration, &[folder])
+    }
+
     /// Returns the refusal of a command that would make the file `file`,
     /// at whose path a file stands.
     #[must_use]

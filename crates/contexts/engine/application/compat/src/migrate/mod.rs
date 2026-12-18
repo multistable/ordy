@@ -42,3 +42,4 @@ pub use judged::{Folded, folded};
 pub use migration::{
     Cause, Ignores, Left, Migrated, Migration, State, Written, migrate, migrate_modules,
 };
+pub(crate) use sets::spelled;

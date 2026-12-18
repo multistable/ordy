@@ -191,7 +191,7 @@
       "fix": "Give the option once, with its value after it or after `=`, as the command's description says.",
       "details": {
         "option": "The option, as the command's template writes it.",
-        "why": "Which it is: `twice`; `no_value`; or `reading`, an option that the reading chosen by `--compat`, or by its absence, does not take."
+        "why": "Which it is: `twice`; `no_value`; `reading`, an option that the reading chosen by `--compat`, or by its absence, does not take; or `format`, a file whose name asks for a form that the command does not write."
       }
     },
     {
@@ -406,6 +406,15 @@
       "fix": "Move or delete the file, and ask again: the command never writes over a file.",
       "details": {
         "file": "The file, by its path from the repository's top."
+      }
+    },
+    {
+      "name": "no_configuration",
+      "code": "not_found",
+      "message": "No configuration declares a rule or a unit for the command to read.",
+      "fix": "Declare rules in the configuration at the repository's top, as `ordy rules migrate` writes them of import-linter's contracts, or ask of a folder whose configuration declares them.",
+      "details": {
+        "folder": "The path that was asked about, as it was given."
       }
     }
   ]

@@ -110,7 +110,7 @@ fn the_words_of_a_path_may_be_given_apart_and_a_long_name_is_carried_cut() {
 /// Scenario: `describe` runs on the program's tree with no argument.
 ///
 /// Expected behavior:
-/// - the result is the tree: its eight leaves, `describe`, `profile`, `why`, `reach`, `dependents`, `impact`, `check` and `rules migrate`, each with its description, and the three options that every command takes, `--human`, `--help` and `--version`;
+/// - the result is the tree: its nine leaves, `describe`, `profile`, `why`, `reach`, `dependents`, `impact`, `check`, `rules migrate` and `rules freeze`, each with its description, and the three options that every command takes, `--human`, `--help` and `--version`;
 /// - the arguments are returned as they were given: none;
 /// - the next actions describe each leaf, in the tree's order.
 #[test]
@@ -138,6 +138,7 @@ fn with_no_name_describe_returns_the_tree_and_the_next_actions_describe_each_lea
                         { "path": "impact", "description": "Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks." },
                         { "path": "check", "description": "Check a change: hold the default rules, and the rules that the repository declares, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them." },
                         { "path": "rules migrate", "description": "Write import-linter's contracts as ordy's rules, each as the rules that keep its verdict, in the configuration at the top where it declares nothing and in a local file beside the folders that a rule judges, with each ignored import as an exception or an accept; and say what was not written as it stood, all of it in the file that `--out` names. No file is written over, and nothing is written where a configuration declares something." },
+                        { "path": "rules freeze", "description": "Write the rules that the repository declares as one flat file of import-linter's contracts, in its INI form, at the path that `--out` names: on what `ordy rules migrate` writes, the contracts that it read; on other rules, each that has a flat form, written as the contract that keeps it; and say each rule left out, widened or narrowed, with why. The program's default rules, `decline` and `[impact]` are not frozen. No file is written over." },
                     ],
                     "options": [
                         {
@@ -157,43 +158,26 @@ fn with_no_name_describe_returns_the_tree_and_the_next_actions_describe_each_lea
             }),
         }
     );
-    assert_eq!(
-        next_actions,
-        [
-            NextAction::new(
-                "ordy describe describe",
-                "Describe `describe`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe profile",
-                "Describe `profile`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe why",
-                "Describe `why`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe reach",
-                "Describe `reach`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe dependents",
-                "Describe `dependents`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe impact",
-                "Describe `impact`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe check",
-                "Describe `check`: its template, its parameters and its refusals."
-            ),
-            NextAction::new(
-                "ordy describe rules migrate",
-                "Describe `rules migrate`: its template, its parameters and its refusals."
-            ),
-        ]
-    );
+    let leaves = [
+        "describe",
+        "profile",
+        "why",
+        "reach",
+        "dependents",
+        "impact",
+        "check",
+        "rules migrate",
+        "rules freeze",
+    ];
+    let described: Vec<NextAction> = leaves
+        .iter()
+        .map(|path| {
+            let describe =
+                format!("Describe `{path}`: its template, its parameters and its refusals.");
+            NextAction::new(format!("ordy describe {path}"), describe)
+        })
+        .collect();
+    assert_eq!(next_actions, described);
 }
 
 /// With the path of a leaf, `describe` returns that leaf, and the next action lists the tree.

@@ -4,6 +4,7 @@
 use super::asked::Asked;
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
+use crate::flat::{Frozen, Unfrozen};
 use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
@@ -90,6 +91,21 @@ pub trait Engine: Send + Sync {
     /// one is made; and [`Unmigrated::Unwritten`], where a file's text is
     /// not written, or no check would read the file.
     fn migrate(&self, asked: &Asked, file: Option<&str>) -> Result<Migrated, Unmigrated>;
+
+    /// Returns the flat file of import-linter's contracts that the
+    /// declarations of the repository that `asked` names freeze to, read as
+    /// [`Engine::judge`] reads them, on the graph of its head, to be made at
+    /// `out`, a path from its top as `--config` reads one: with what of
+    /// them it writes otherwise than declared, or not at all, and the file
+    /// with its whole text, which the caller writes.
+    ///
+    /// # Errors
+    ///
+    /// The refusals of [`Engine::judge`] that what stands gives, as
+    /// [`Unfrozen::Unread`]; [`Unfrozen::NoConfiguration`], where no
+    /// configuration declares a rule or a unit; and
+    /// [`Unfrozen::OutputExists`], where a file of the tree stands at `out`.
+    fn freeze(&self, asked: &Asked, out: &str) -> Result<Frozen, Unfrozen>;
 
     /// Returns the check of the change of the repository that `asked`
     /// names, in the native reading: the default rules judged on its head,

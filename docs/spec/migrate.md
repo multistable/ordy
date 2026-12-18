@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
-# The migration
+# The migration and the freezing
 
-What `ordy rules migrate` reads of a repository's import-linter contracts, the native rules that it writes for each, in which files, and what it answers: what each contract became, what each ignored import became, and what was left. The contracts are read as [`compat.md`](compat.md) reads them; what is written is the configuration of [`documents.md`](documents.md), which declares the rules of [`rules.md`](rules.md); the line that carries the answer is that of [`output.md`](output.md). Section 8 names what holds each statement.
+What `ordy rules migrate` reads of a repository's import-linter contracts, the native rules that it writes for each, in which files, and what it answers: what each contract became, what each ignored import became, and what was left. The contracts are read as [`compat.md`](compat.md) reads them; what is written is the configuration of [`documents.md`](documents.md), which declares the rules of [`rules.md`](rules.md); the line that carries the answer is that of [`output.md`](output.md). Then what `ordy rules freeze` writes back: the rules as one file of import-linter's contracts (section 7), and how far the two commands undo each other (section 8). Section 10 names what holds each statement.
 
 ## 1. What it keeps
 
@@ -69,13 +69,45 @@ What `ordy rules migrate` reads of a repository's import-linter contracts, the n
 
 6. After a migration of the current folder, the next actions are `ordy check --base HEAD`, which judges what was written, and, with no `--config`, `ordy check --compat`.
 
-## 7. What is not promised
+## 7. The freezing
+
+1. `ordy rules freeze --out <file>` reads the declarations of the repository whose top is the folder asked of, the current one where none is given, as a check in the native reading reads them: the configuration at the top and each local file beneath it (section 3 of [`check.md`](check.md)); and the graph of its working tree, for the names of its modules. It makes one file of import-linter's contracts, in the INI form, at `<file>`, a path from the top as `--config` reads one (2.1 of [`compat.md`](compat.md)), and writes nothing else.
+2. Each rule that has a flat form is written as the contract that keeps its verdict, and each other is **left out**. A rule written so that the file refuses more than the rule does is **widened**, and one written so that it refuses less is **narrowed**. Each rule left out, widened or narrowed is listed with why (7.6).
+
+| Native | Flat |
+|---|---|
+| a forbid whose sets are paths, globs and `ext:` names, joined, or one less a part of it, with no `avoiding` | `forbidden`; `allow_indirect_imports = True` where it sets `direct = true`; `as_packages = False` where a set names a package's `__init__.py` and not its folder |
+| a forbid with `direct = true` from the root packages' folders less its second set and others, `<roots> except (<to> union <others>)` | `protected`: the second set as its `protected_modules`, and the others as its `allowed_importers`, with the second set too where it names several modules or a pattern of them, which may name each other; the forbids that 2.3 writes of one contract, one for each protected module, as one contract |
+| a forbid from the units of a match to their siblings, avoiding the match | `independence` of the units' modules |
+| forbids that share one set, each from one part of it to others and avoiding the set, whose second sets form levels | `layers` with no container, or `independence` where the levels are one level of peers |
+| a `[[units]]` with `layers` | `layers` whose containers are its units, each layer optional where a unit lacks it, since that unit has no such layer (13.3 of [`rules.md`](rules.md)); `exhaustive` and `exhaustive_ignores` as its `exhaustive` says, with each folder that holds a layer below it, such as `a` of `a/b`; the units of several such tables that say the same, as one contract |
+| a `[[units]]` whose `match` is the children of one folder, `<folder>/*`, with `levels` | `layers` whose container is the folder and whose layers are the levels, under the id `<name>-levels` |
+| an `[[acyclic]]` for each generation, from the first below an ancestor to the `d`th, over the units of one match | `acyclic_siblings`, its `ancestors` and `depth = d`; ancestors of the same depth, as one contract |
+| an `[[exceptions]]` | an import of `ignore_imports` of its rule's contract, under `# design: <why>` |
+| an `[[accept]]` | the same, under `# debt (owner: <owner>): <why>`, widened: the file masks every import that its ends name, where an accept takes on only the breaches that stand (section 16 of [`rules.md`](rules.md)) |
+| a rule of a template | as the rule that it is, under its id with `-` for `/` |
+
+3. A rule is widened where it names no universe, and so judges the source files alone, since import-linter judges the test files of the root packages too; where its universe leaves a path out, or is no set of the root packages' paths, since the file names the root packages whole; where a set leaves out a module that does not overlap the other set, since import-linter skips only a pair of which one module holds the other; and where it holds its certain breaches alone, `possible = "report"`, since import-linter fails on a possible import as on any other. It is narrowed where it follows other mechanisms than import statements, or every mechanism, since import-linter follows import statements alone; and where it sets `tests = true` and names no universe, since import-linter reads no file outside the root packages.
+4. A rule is left out where it only reports its breaches, `mode = "report"`; where it follows the imports up to `at-import`; where its grants let something through; where its members are units, but in the table's `independence`, or hold an external package; where it avoids a set outside the table's groups; and where a set is of another form than the table's. So is a closed unit, by its name, for what it reads and publishes, and a local file that grants either, by its folder. Import-linter decides the point that it follows imports up to once for the whole run: the file follows them up to `loaded`, with `exclude_type_checking_imports = True`, where more than half of its contracts do, and up to `mentioned` otherwise, and each rule of a contract that follows them up to the other point is left out.
+5. The file names each contract by its id, `name = <id>`, an id that two contracts would share written with `-2`, `-3` and on after the second; a rule's `why` is the comment above its contract's section, and its `fix` its `broken_contract_guidance`. Its `root_packages` are the root packages that the contracts' modules are of, and it sets `include_external_packages = True` where a contract names a package outside them. The program's default rules, `decline` and `[impact]` are not frozen.
+6. The result is a `frozen.v0`: `file`, the file made, from the top; `contracts`, how many it holds; and `left_out`, `widened` and `narrowed`, each with its `count`, its `total` and `truncated`, at most twenty shown, each item with its rule's `id`, or the name of a `[[units]]` or the folder of a local file, the `file` that declares it and its `line`, and `why`. The result exits `0`, whatever was listed.
+7. A line with no `--out` is refused `missing_option`, and one whose file's name ends in `.toml` `invalid_option_use`, with the why `format`, since this version writes the INI form alone; each before anything is read. The configuration is refused as a check refuses it: `two_configurations`, `invalid_configuration` or `unknown_key`. Where no configuration declares a rule or a unit, at the top or in a local file, the command is refused `no_configuration`, before the graph is built, and after it in the current folder the next action is `ordy rules migrate`.
+8. The file is never written over: where one of the tree stands at `<file>`, the command is refused `output_exists`, before the graph is built, and so it is where one that the tree's listing leaves out stands there when the file is made. Where the file cannot be made, it is refused `unwritable_output`, and nothing is left in part.
+
+## 8. The round trip
+
+1. A file of contracts read in its **normal form** is read as compat reads it, with each `name`, each `broken_contract_guidance` and each comment dropped, each id spelled as an id of [`documents.md`](documents.md) is, each option as import-linter reads it with its default made explicit, each list that import-linter reads as a set as a set, and `layers` as a list of sets, top first.
+2. A file of contracts migrated and then frozen reads in its normal form as it did, contract by contract, but for what the migration lists of each (6.5), each contract not migrated, which is not frozen, and four differences that it does not list: a root package that is one module's file, which the rules' universe, the root packages' folders, does not name, is not among the frozen file's `root_packages`; an optional layer that every container holds is written as a layer that is not optional, since the unit's layers hold no mark of it; a `layers` contract that becomes a `[[units]]` is frozen under the name of its unit, since a unit keeps no contract's id; and `include_external_packages = True` is written where a contract names an external package, whether or not the file set it.
+
+## 9. What is not promised
 
 - How the rules are spelled, which rule stands in which file, the ids of a contract's several rules, and the names of the units: a later version may write others that keep the same verdicts.
 - The order of the keys in a file, and the words of a reason.
 - A migration into a configuration that declares something, and one of a revision of the history.
+- Which contract a freezing writes a rule in where several would keep its verdict, the order of the contracts and of their options in the file, the comments it writes besides those of 7.2, and the words of a reason.
+- A freezing of a revision of the history, and into the form of a `pyproject.toml`.
 
-## 8. What holds each statement
+## 10. What holds each statement
 
 | Statement | Held by |
 |---|---|
@@ -87,6 +119,10 @@ What `ordy rules migrate` reads of a repository's import-linter contracts, the n
 | 4.1, 4.2 | `crates/contexts/engine/application/compat/src/migrate/tests.rs`, for each form of a comment |
 | 6.1 to 6.5 | `crates/formats/src/migration/tests.rs`; `crates/faces/cli/tests/it/migrate.rs`, on its goldens, and `census.rs`, for the result against its schema |
 | 6.6 | `crates/faces/cli/tests/it/migrate.rs` |
+| 7.1, 7.4, 7.7, 7.8 | `crates/contexts/engine/application/run/src/engine/freezing/tests.rs`, for what is read and refused before the graph is built; `crates/faces/cli/tests/it/freeze.rs`, for the file made, never over one, and the next action; `crates/hosts/ordy/tests/it/lines.rs`, for each line that the leaf states is refused |
+| 7.2 to 7.5 | `crates/contexts/engine/application/compat/tests/it/frozen.rs`, for each row on what a migration writes, and `frozen/declared.rs`, for what is written and listed of declarations written by hand; `crates/contexts/engine/application/compat/src/ini/tests.rs`, for the file read back as it was written |
+| 7.6 | `crates/formats/src/frozen/tests.rs`; `crates/contexts/engine/application/run/src/spell/tests/freeze.rs`; `crates/faces/cli/tests/it/freeze.rs`, on its goldens, and `census.rs`, for the result against its schema |
+| 8.1, 8.2 | `crates/contexts/engine/application/compat/tests/it/frozen.rs`, on `tests/upstream/contracts.cases` and the four files of `tests/corpus/`, each difference by its cause |
 | the whole | `crates/hosts/ordy/tests/it/checked/moved.rs`, for the case [`u03-moved-contracts.md`](cases/u03-moved-contracts.md), its contract checked, migrated and checked natively by the program, for the program's own writing on a tree that grows, and, of 4.5, for an exception and an accept that a later change leaves with nothing to set aside |
 
 3.6 is read from the two readings' own pages, and no test holds it.

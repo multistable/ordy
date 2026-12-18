@@ -214,7 +214,7 @@ type Configured = (
 /// # Errors
 ///
 /// As [`check::configuration`], [`check::locals`] and [`policed`].
-fn configured(
+pub(super) fn configured(
     (tree, through): (&impl Tree, &ports::ReadThrough<'_>),
     projects: &impl Projects,
     folder: &str,

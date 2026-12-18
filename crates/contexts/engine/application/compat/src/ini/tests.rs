@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The INI reader held to Python 3.15's `configparser.ConfigParser()`, on cases whose readings were recorded from it: each section as `dict(parser[section])` gives it, or the file or the section refused.
 
-use super::{Ini, Kept};
+use super::{Ini, Kept, Section, Text, written};
 
 /// What Python gave of one case: the file refused, or each section with
 /// its keys, `None` for a section whose `%` it refused.
@@ -199,5 +199,89 @@ fn the_reading_keeps_each_comment_header_and_value_line_by_its_number() {
             "ignore_imports".to_owned(),
             "\nshop.a -> shop.b".to_owned()
         )]))
+    );
+}
+
+/// A file written is read back as written: each section with its keys, a list's items one a line, each `%` as one `%`, and each comment beside the line below it.
+///
+/// Scenario: the session and a contract written, the contract under a comment of two lines, a list whose item has a comment of two lines above it, and a text with a `%` that holds a line break.
+///
+/// Expected behavior:
+/// - the reading gives each section's keys with their values as written, the list's items carried on over their lines and the text's `%` one `%`;
+/// - it keeps the comments, each line after the first with the white space that carries it on.
+#[test]
+fn a_file_written_reads_back_as_it_was_written() {
+    let comment = |lines: &[&str]| {
+        lines
+            .iter()
+            .map(|line| (*line).to_owned())
+            .collect::<Vec<_>>()
+    };
+    let sections = [
+        Section {
+            name: "importlinter".to_owned(),
+            above: Vec::new(),
+            keys: vec![(
+                "root_packages".to_owned(),
+                Text::Lines(vec![(Vec::new(), "shop".to_owned())]),
+            )],
+        },
+        Section {
+            name: "importlinter:contract:one".to_owned(),
+            above: comment(&["Why it holds,\nover two lines."]),
+            keys: vec![
+                ("name".to_owned(), Text::One("one".to_owned())),
+                (
+                    "ignore_imports".to_owned(),
+                    Text::Lines(vec![(
+                        comment(&["design: one\ntwo"]),
+                        "shop.a -> shop.b".to_owned(),
+                    )]),
+                ),
+                (
+                    "broken_contract_guidance".to_owned(),
+                    Text::One("Cut 100%\nof it.".to_owned()),
+                ),
+            ],
+        },
+    ];
+
+    let text = written(&sections);
+    let ini = Ini::read(&text).expect("the file reads");
+
+    let pairs = |pairs: &[(&str, &str)]| {
+        Ok(Some(
+            pairs
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect(),
+        ))
+    };
+    assert_eq!(
+        ini.section("importlinter"),
+        pairs(&[("root_packages", "\nshop")])
+    );
+    assert_eq!(
+        ini.section("importlinter:contract:one"),
+        pairs(&[
+            ("name", "one"),
+            ("ignore_imports", "\nshop.a -> shop.b"),
+            ("broken_contract_guidance", "Cut 100%\nof it."),
+        ])
+    );
+    let comments: Vec<&Kept> = ini
+        .kept()
+        .iter()
+        .map(|(_, kept)| kept)
+        .filter(|kept| matches!(kept, Kept::Comment(_)))
+        .collect();
+    assert_eq!(
+        comments,
+        [
+            &Kept::Comment("Why it holds,".to_owned()),
+            &Kept::Comment("   over two lines.".to_owned()),
+            &Kept::Comment("design: one".to_owned()),
+            &Kept::Comment("   two".to_owned()),
+        ]
     );
 }

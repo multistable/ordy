@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "frozen.v0",
+  "title": "Frozen",
+  "description": "What `rules freeze` returns: what wrote it, the flat file written, how many contracts it holds, and what of the declarations it left out, widened or narrowed. Version 0.",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "const": 0
+    },
+    "producer": {
+      "type": "string",
+      "pattern": "^ordy [^ ]+$"
+    },
+    "file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "contracts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "left_out": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "left_out": {
+          "type": "array",
+          "items": {
+            "description": "What of the declarations the file does not write, having no flat form for it: the id of its rule, as a check names it, or what its file names a `[[units]]` or a local file by; the file that declares it, by its path from the top; the line there; and why.",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "line",
+              "why"
+            ]
+          }
+        }
+      },
+      "required": [
+        "count",
+        "total",
+        "truncated",
+        "left_out"
+      ]
+    },
+    "widened": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "widened": {
+          "type": "array",
+          "items": {
+            "description": "What of the declarations the file writes so that it refuses more than the declarations do: the id of its rule, as a check names it, or what its file names a `[[units]]` or a local file by; the file that declares it, by its path from the top; the line there; and why.",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "line",
+              "why"
+            ]
+          }
+        }
+      },
+      "required": [
+        "count",
+        "total",
+        "truncated",
+        "widened"
+      ]
+    },
+    "narrowed": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "narrowed": {
+          "type": "array",
+          "items": {
+            "description": "What of the declarations the file writes so that it refuses less than the declarations do: the id of its rule, as a check names it, or what its file names a `[[units]]` or a local file by; the file that declares it, by its path from the top; the line there; and why.",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "line",
+              "why"
+            ]
+          }
+        }
+      },
+      "required": [
+        "count",
+        "total",
+        "truncated",
+        "narrowed"
+      ]
+    }
+  },
+  "required": [
+    "format_version",
+    "producer",
+    "file",
+    "contracts",
+    "left_out",
+    "widened",
+    "narrowed"
+  ]
+}

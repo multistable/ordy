@@ -29,6 +29,9 @@ result:
       -
         path: rules migrate
         description: Write import-linter's contracts as ordy's rules, each as the rules that keep its verdict, in the configuration at the top where it declares nothing and in a local file beside the folders that a rule judges, with each ignored import as an exception or an accept; and say what was not written as it stood, all of it in the file that `--out` names. No file is written over, and nothing is written where a configuration declares something.
+      -
+        path: rules freeze
+        description: Write the rules that the repository declares as one flat file of import-linter's contracts, in its INI form, at the path that `--out` names: on what `ordy rules migrate` writes, the contracts that it read; on other rules, each that has a flat form, written as the contract that keeps it; and say each rule left out, widened or narrowed, with why. The program's default rules, `decline` and `[impact]` are not frozen. No file is written over.
     options:
       -
         name: --human
@@ -64,3 +67,6 @@ next_actions:
   -
     command: ordy describe rules migrate
     description: Describe `rules migrate`: its template, its parameters and its refusals.
+  -
+    command: ordy describe rules freeze
+    description: Describe `rules freeze`: its template, its parameters and its refusals.

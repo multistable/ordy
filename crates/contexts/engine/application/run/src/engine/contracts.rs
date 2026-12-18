@@ -211,7 +211,7 @@ pub(super) fn contracts(
 /// by it from the top: its parts `.` and its empty parts dropped. A path
 /// from the root of the file system is kept as it is, and names no file
 /// of the tree.
-fn from_top(named: &str) -> String {
+pub(super) fn from_top(named: &str) -> String {
     if named.starts_with('/') {
         return named.to_owned();
     }

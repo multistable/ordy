@@ -16,6 +16,7 @@ use super::port::Engine;
 use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Reads, Said, Threads};
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
+use crate::flat::{Frozen, Unfrozen};
 use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
@@ -480,6 +481,10 @@ where
 
     fn migrate(&self, asked: &Asked, file: Option<&str>) -> Result<Migrated, Unmigrated> {
         self.migrated(asked, file)
+    }
+
+    fn freeze(&self, asked: &Asked, out: &str) -> Result<Frozen, Unfrozen> {
+        self.frozen(asked, out)
     }
 
     fn judge(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged> {

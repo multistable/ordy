@@ -50,6 +50,7 @@ mod build;
 mod check;
 mod compatible;
 mod engine;
+mod flat;
 mod impact;
 pub mod impacted;
 pub mod judged;
@@ -65,6 +66,7 @@ pub use build::Threads;
 pub use compat;
 pub use compatible::{Checked, Unchecked};
 pub use engine::{Asked, Building, Engine, InMemory, NoRecordings, Outside, Unanswered};
+pub use flat::{Frozen, Unfrozen};
 pub use migrated::{How, Migrated, Text, Unmigrated};
 pub use profile::{
     Cycle, Dropped, Files, Imports, LeftOut, NotThrough, Package, Passed, Profile, Project, Root,
@@ -75,6 +77,6 @@ pub use question::{
     Witness,
 };
 pub use spell::{
-    Answered, Migrating, Native, Reaching, Refused, Written, check, dependents, impact, migrate,
-    native, profile, reach, why,
+    Answered, Freezing, Migrating, Native, Reaching, Refused, Written, check, dependents, freeze,
+    impact, migrate, native, profile, reach, why,
 };

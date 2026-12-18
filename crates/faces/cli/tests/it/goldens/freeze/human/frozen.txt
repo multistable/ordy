@@ -1,0 +1,47 @@
+format_version: 1
+ok: true
+command: ordy rules freeze
+args:
+  out: flat.ini
+result:
+  format_version: 0
+  producer: ordy 1.2.3
+  file: flat.ini
+  contracts: 2
+  left_out:
+    count: 1
+    total: 1
+    truncated: false
+    left_out:
+      -
+        id: closed
+        file: ordy.toml
+        line: 2
+        why: Its unit grants what it reads, which no contract writes.
+  widened:
+    count: 1
+    total: 1
+    truncated: false
+    widened:
+      -
+        id: apart
+        file: ordy.toml
+        line: 9
+        why: import-linter judges the test files of the root packages too.
+  narrowed:
+    count: 1
+    total: 1
+    truncated: false
+    narrowed:
+      -
+        id: apart
+        file: ordy.toml
+        line: 9
+        why: import-linter follows import statements alone.
+next_actions:
+  -
+    command: ordy describe rules freeze
+    description: Describe `rules freeze`: its template, its parameters and its refusals.
+  -
+    command: ordy describe
+    description: List every leaf of the tree, and the options that every command takes.

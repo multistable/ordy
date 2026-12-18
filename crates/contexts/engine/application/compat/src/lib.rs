@@ -14,18 +14,22 @@
 //! `chains.rs` lists each pair's chains, and `report.rs` holds the answer;
 //! the pieces that depend on none of each other run on `graph`'s `Spread`;
 //! `migrate/` writes the contracts as native declarations over the
-//! repository's own paths.
+//! repository's own paths; `freeze/` writes native declarations back as
+//! one flat contract file, written by `ini/write.rs`; and `normal.rs` reads
+//! a contract file in the normal form that a round trip compares.
 
 mod chains;
 mod check;
 mod contract;
 mod fields;
+mod freeze;
 mod given;
 mod ignores;
 mod ini;
 mod migrate;
 mod modules;
 mod nominate;
+mod normal;
 mod options;
 mod report;
 mod table;
@@ -33,12 +37,14 @@ mod translate;
 
 pub use check::{check, check_modules};
 pub use contract::slug;
+pub use freeze::{Flat, Frozen, Listed, Listing, freeze};
 pub use given::{FILES, Given, options};
 pub use migrate::{
     Cause, Folded, Ignores, Left, Migrated, Migration, State, Written, folded, migrate,
     migrate_modules,
 };
 pub use nominate::Nominated;
+pub use normal::{Normal, Normalized, normalized};
 pub use options::Options;
 pub use report::{Checked, Pair, Report, Verdict};
 pub use table::Packages;

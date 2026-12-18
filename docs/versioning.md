@@ -79,6 +79,8 @@ A stable surface is promised from the first release that is no alpha on, and a b
 | `ordy check` | the command that checks a change in its native reading, as [`spec/check.md`](spec/check.md) states, and a repository's import-linter contracts in the compatible reading, which its switch `--compat` chooses, as import-linter 2.15 judges them | `crates/faces/cli/tests/it/goldens/check/json/*.json` | preview |
 | `migration.v0` | what `ordy rules migrate` returns: the files that it wrote, what each of import-linter's contracts and each ignored import became, and what was left | `crates/formats/schemas/migration.v0.json` | preview |
 | `ordy rules migrate` | the command that writes a repository's import-linter contracts as ordy's rules, as [`spec/migrate.md`](spec/migrate.md) states | `crates/faces/cli/tests/it/goldens/migrate/json/*.json` | preview |
+| `frozen.v0` | what `ordy rules freeze` returns: the file of import-linter's contracts that it made, how many it holds, and each rule that it left out, widened or narrowed, with why | `crates/formats/schemas/frozen.v0.json` | preview |
+| `ordy rules freeze` | the command that writes a repository's rules as one file of import-linter's contracts, as [`spec/migrate.md`](spec/migrate.md) states | `crates/faces/cli/tests/it/goldens/freeze/json/*.json` | preview |
 
 A change names the surfaces it touches by the names in the first column. A command's surface is named `ordy` and the command's path, a format's by its name and its version, and the Python package's by the statement that brings it. Every command that `ordy describe` lists has its row. `tools/xtask/surfaces.toml` holds this table as data.
 
