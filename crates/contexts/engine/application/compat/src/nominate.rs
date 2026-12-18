@@ -35,8 +35,8 @@ pub struct Nominated {
 ///
 /// # Errors
 ///
-/// An expression with no wildcard that names no module of the codebase,
-/// or one with a wildcard that matches none, in import-linter's words.
+/// An expression with no wildcard that names no module of the graph, or
+/// one with a wildcard that matches none, in import-linter's words.
 fn named<R: Role>(
     modules: &Modules<'_, '_, R>,
     expressions: &[Expression],
@@ -50,7 +50,7 @@ fn named<R: Role>(
                 expression.0
             ));
         }
-        if !expression.is_wild() && !modules.holds(&expression.0) {
+        if !expression.is_wild() && !modules.present(&expression.0) {
             return Err(format!("Module '{}' does not exist.", expression.0));
         }
         names.extend(found);
@@ -68,7 +68,8 @@ fn named<R: Role>(
 /// # Errors
 ///
 /// An expression given both as an ancestor and as a descendant skipped, or
-/// one that names nothing, in import-linter's words.
+/// one that names nothing, in import-linter's words; or an ancestor that
+/// is an external package, in grimp's.
 pub(crate) fn packages<R: Role>(
     modules: &Modules<'_, '_, R>,
     form: &Siblings,
@@ -91,6 +92,12 @@ pub(crate) fn packages<R: Role>(
     }
     let ancestors = named(modules, &form.ancestors)?;
     let skipped = named(modules, &form.skipped)?;
+    if ancestors
+        .iter()
+        .any(|name| modules.external(name).is_some())
+    {
+        return Err("Cannot find children of a squashed module.".to_owned());
+    }
     let mut packages = Vec::new();
     for ancestor in &ancestors {
         visit(modules, ancestor, form.depth, &skipped, &mut packages);

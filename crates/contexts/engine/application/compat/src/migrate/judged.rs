@@ -359,7 +359,9 @@ const fn refuses(says: &Says) -> bool {
 /// it, breaks or refuses: the id of each rule broken by a breach that no
 /// accept takes on, judged on no graph, that matches nothing, or beside
 /// which an exception masks nothing or an accept takes on nothing; and the
-/// code of each finding of the declarations that refuses the check.
+/// code of each finding of the declarations that refuses the check, that of
+/// a local file's rule with no end in its unit among them, which the graph
+/// tells (15.5 of `docs/spec/rules.md`).
 fn refused<R: Role>(graph: &Graph<'_, R>, back: &Back, judged: &Judged<R>) -> BTreeSet<String> {
     let mut taken: BTreeMap<usize, Vec<&Accept>> = BTreeMap::new();
     for (at, accept) in judged.accepts.iter().flatten() {
@@ -389,11 +391,16 @@ fn refused<R: Role>(graph: &Graph<'_, R>, back: &Back, judged: &Judged<R>) -> BT
             refused.extend(placed.rule.clone());
         }
     }
-    let found = back
-        .resolved
-        .found
-        .iter()
-        .filter(|found| refuses(&found.says));
+    let Resolved {
+        rules,
+        declared,
+        within,
+        ..
+    } = &back.resolved;
+    let speaking: Vec<_> = rules.iter().chain(declared).cloned().collect();
+    let held = declarations::within(&atoms, within, &speaking);
+    let found = back.resolved.found.iter().chain(&held.found);
+    let found = found.filter(|found| refuses(&found.says));
     refused.extend(found.map(|found| found.code.clone()));
     refused
 }

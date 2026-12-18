@@ -8,6 +8,7 @@ use rules::Forbids;
 
 use super::{Among, Paired, Session, Side, expanded, forbid_of, selector};
 use crate::contract::Protected;
+use crate::fields::Expression;
 use crate::modules::{Modules, Scope};
 
 /// Returns the forbids of `form`, the contract `id`.
@@ -17,7 +18,8 @@ use crate::modules::{Modules, Scope};
 /// Why the contract is not judged, in grimp's words: a protected module
 /// named without a wildcard that the graph does not hold, an external
 /// package among them where none is read or no file imports it; and so an
-/// allowed importer, read as a package.
+/// allowed importer, read as a package, or one that is an external package,
+/// which has no descendants to allow.
 pub(super) fn rules<R: Role>(
     modules: &Modules<'_, '_, R>,
     session: &Session,
@@ -25,19 +27,23 @@ pub(super) fn rules<R: Role>(
     form: &Protected,
 ) -> Result<Vec<Paired>, String> {
     let scope = form.scope;
-    let absent = |name: &str| !modules.holds(name) && modules.external(name).is_none();
-    let unheld = form
-        .allowed
-        .iter()
-        .filter(|expression| scope == Scope::Package && !expression.is_wild())
-        .chain(
-            form.modules
-                .iter()
-                .filter(|expression| !expression.is_wild()),
-        )
-        .find(|expression| absent(&expression.0));
-    if let Some(expression) = unheld {
-        return Err(format!("\"{}\" not present in the graph.", expression.0));
+    let absent = |expression: &Expression| {
+        (!expression.is_wild() && !modules.present(&expression.0))
+            .then(|| format!("\"{}\" not present in the graph.", expression.0))
+    };
+    let squashed = |expression: &Expression| {
+        let mut names = modules.expand(expression).into_iter();
+        names
+            .any(|name| modules.external(&name).is_some())
+            .then(|| "Cannot find descendants of a squashed module.".to_owned())
+    };
+    let packages = form.allowed.iter().filter(|_| scope == Scope::Package);
+    let refused = packages
+        .filter_map(|allowed| absent(allowed).or_else(|| squashed(allowed)))
+        .chain(form.modules.iter().filter_map(absent))
+        .next();
+    if let Some(why) = refused {
+        return Err(why);
     }
     let universe = selector(&session.text)?;
     let mut outside = universe.clone();
@@ -53,12 +59,8 @@ pub(super) fn rules<R: Role>(
         .collect();
     let mut rules = Vec::new();
     for name in protected {
-        let text = match modules.external(&name) {
-            Some(_) if !modules.holds(&name) => format!("ext:{name}"),
-            Some(_) | None => match modules.text(&name, scope) {
-                Some(text) => text,
-                None => continue,
-            },
+        let Some(text) = modules.imported(&name, scope) else {
+            continue;
         };
         let to = selector(&text)?;
         let rule = forbid_of(

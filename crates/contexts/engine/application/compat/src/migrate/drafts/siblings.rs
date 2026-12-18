@@ -7,7 +7,7 @@ use graph::Role;
 
 use crate::contract::Siblings;
 use crate::migrate::Cause;
-use crate::migrate::sets::{named, naming, spelled, union};
+use crate::migrate::sets::{Side, named, naming, spelled, union};
 use crate::modules::Scope;
 
 use super::{Drafted, Drafting, Form, Rule};
@@ -39,10 +39,14 @@ pub(super) fn siblings<R: Role>(
     form: &Siblings,
     drafted: &mut Drafted,
 ) {
-    naming(drafting, (SKIPPED, &form.skipped), drafted);
+    naming(drafting, (SKIPPED, Side::Imported, &form.skipped), drafted);
     let skipped: BTreeSet<String> = named(drafting, &form.skipped).into_iter().collect();
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    for written in naming(drafting, (ANCESTORS, &form.ancestors), drafted) {
+    for written in naming(
+        drafting,
+        (ANCESTORS, Side::Importing, &form.ancestors),
+        drafted,
+    ) {
         if written.is_wild() {
             drafted.leave(Cause::Expanded, (ANCESTORS, &written.0), None);
         }

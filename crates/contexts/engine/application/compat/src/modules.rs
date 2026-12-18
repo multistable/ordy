@@ -130,6 +130,13 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
         self.held.place(name).is_some()
     }
 
+    /// Returns whether grimp's graph holds `name`: a module that the
+    /// codebase holds, or an external package that a file names.
+    #[must_use]
+    pub(crate) fn present(&self, name: &str) -> bool {
+        self.holds(name) || self.external(name).is_some()
+    }
+
     /// Returns the external package `name`, where a file names it.
     #[must_use]
     pub(crate) fn external(&self, name: &str) -> Option<ExternalId<R>> {
@@ -148,20 +155,22 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
         self.files.get(name).copied()
     }
 
-    /// Returns the module names that `expression` names: itself where it
-    /// has no wildcard, whether or not the codebase holds it, as
-    /// import-linter reads it; else each module of the codebase whose name
-    /// matches it, in the order of their names.
+    /// Returns the names that `expression` names: itself where it has no
+    /// wildcard, whether or not grimp's graph holds it, as import-linter
+    /// reads it; else each module of the codebase whose name matches it,
+    /// and then each external package, both in the order of their names.
     #[must_use]
     pub(crate) fn expand(&self, expression: &Expression) -> Vec<String> {
         if !expression.is_wild() {
             return vec![expression.0.clone()];
         }
         let pattern: Vec<&str> = expression.parts().collect();
-        self.held
-            .matching(&pattern)
+        [&self.held, &self.outside]
             .into_iter()
-            .filter_map(|place| self.held.get(place))
+            .flat_map(|names| {
+                let places = names.matching(&pattern).into_iter();
+                places.filter_map(|place| names.get(place))
+            })
             .map(str::to_owned)
             .collect()
     }
@@ -212,6 +221,15 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
         }
         let path = self.graph.path(self.file(name)?)?;
         Some(format!("\"//{path}\""))
+    }
+
+    /// Returns the selector text of `name`, as [`Modules::text`] gives a
+    /// module's, or of the external package so named, which an import may
+    /// reach and which imports nothing.
+    #[must_use]
+    pub(crate) fn imported(&self, name: &str, scope: Scope) -> Option<String> {
+        let package = || self.external(name).map(|_| format!("ext:{name}"));
+        self.text(name, scope).or_else(package)
     }
 
     /// Returns whether `file` is of the module `name`: the module's own

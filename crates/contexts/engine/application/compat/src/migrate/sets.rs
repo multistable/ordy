@@ -20,6 +20,8 @@ pub(super) struct Written {
     pub(super) texts: Vec<String>,
     /// The paths from the top that they name, none of an external package.
     pub(super) paths: Vec<String>,
+    /// Whether they name an external package.
+    pub(super) external: bool,
 }
 
 impl Written {
@@ -27,11 +29,40 @@ impl Written {
     pub(super) fn extend(&mut self, other: &Self) {
         self.texts.extend(other.texts.iter().cloned());
         self.paths.extend(other.paths.iter().cloned());
+        self.external |= other.external;
+    }
+
+    /// Returns the paths that tell which folder holds the whole of it: none
+    /// where it names an external package too, which no folder holds.
+    pub(super) fn placing(&self) -> Vec<String> {
+        if self.external {
+            Vec::new()
+        } else {
+            self.paths.clone()
+        }
     }
 
     /// Returns whether it writes nothing.
     pub(super) fn is_empty(&self) -> bool {
         self.texts.is_empty()
+    }
+}
+
+/// Which side of an import a set of modules stands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Side {
+    /// The importing side: the codebase's modules alone, since an external
+    /// package imports nothing.
+    Importing,
+    /// The imported side: the external packages too.
+    Imported,
+}
+
+impl Side {
+    /// Returns whether `name`, a module or an external package, stands on
+    /// this side.
+    pub(super) fn takes<R: Role>(self, drafting: &Drafting<'_, '_, '_, R>, name: &str) -> bool {
+        self == Self::Imported || drafting.modules.holds(name)
     }
 }
 
@@ -77,11 +108,13 @@ pub(super) fn written<R: Role>(
                 .map(|path| Selector::written_path(path))
                 .collect(),
             paths,
+            external: false,
         });
     }
     outside(drafting, name).then(|| Written {
         texts: vec![format!("ext:{name}")],
         paths: Vec::new(),
+        external: true,
     })
 }
 
@@ -275,7 +308,12 @@ pub(super) fn globbed<R: Role>(
     if !extra.is_empty() {
         texts = vec![format!("({} except {})", union(&texts), union(&extra))];
     }
-    Some((Written { texts, paths }, cause))
+    let written = Written {
+        texts,
+        paths,
+        external: false,
+    };
+    Some((written, cause))
 }
 
 /// Returns `expressions` written in `scope`, each wild one as its glob
@@ -319,18 +357,19 @@ pub(super) fn patterned<'e, R: Role>(
 }
 
 /// Returns those of `expressions`, the values of the key `key` of
-/// `drafted`, that name a module of the codebase, each other one listed: a
-/// path or a glob that names nothing refuses the check (5.1 of
-/// `docs/spec/check.md`), so that it cannot be written ahead.
+/// `drafted`, that name a module of the codebase, or an external package on
+/// the side that is imported, each other one listed: a path or a glob that
+/// names nothing refuses the check (5.1 of `docs/spec/check.md`), so that it
+/// cannot be written ahead.
 pub(super) fn naming<'e, R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
-    (key, expressions): (&str, &'e [Expression]),
+    (key, side, expressions): (&str, Side, &'e [Expression]),
     drafted: &mut Drafted,
 ) -> Vec<&'e Expression> {
     let mut naming = Vec::new();
     for expression in expressions {
         let mut names = drafting.modules.expand(expression).into_iter();
-        if names.any(|name| drafting.modules.holds(&name)) {
+        if names.any(|name| drafting.modules.present(&name) && side.takes(drafting, &name)) {
             naming.push(expression);
         } else {
             drafted.leave(Cause::MatchesNoModule, (key, &expression.0), None);
