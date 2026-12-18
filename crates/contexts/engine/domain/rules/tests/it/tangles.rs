@@ -15,31 +15,8 @@ use model::rules::{Form, Grain, Subject, Universe};
 use ordy_rules::{Changes, Grain as Sort, Identity, Member, Proof, Rule, Split, defaults};
 
 use crate::changes::{differs, whole};
-use crate::components::tangled;
+use crate::components::{in_units, tangled};
 use crate::engine::{frozen, rule};
-
-/// Returns `graph` with three to ten units, `u0` on, each file in one of
-/// them but one in six, which no unit holds.
-pub(crate) fn in_units(random: &mut Random, graph: &Drawn) -> Result<Drawn, String> {
-    let mut units: Vec<Unit> = (0..3 + random.below(8))
-        .map(|at| Unit {
-            name: format!("u{at}"),
-            files: Vec::new(),
-        })
-        .collect();
-    let many = units.len();
-    for file in graph.files() {
-        if random.one_in(6) {
-            continue;
-        }
-        if let Some(unit) = units.get_mut(random.below(many)) {
-            unit.files.push(file.clone());
-        }
-    }
-    units.retain(|unit| !unit.files.is_empty());
-    Drawn::new(graph.files().to_vec(), graph.edges().to_vec(), units)
-        .map_err(|malformed| format!("{malformed:?}"))
-}
 
 /// Returns the units of `drawn`, on `graph`, its frozen form: each of its
 /// units, and, where `inner` is given, inside each that holds two files or
@@ -266,27 +243,53 @@ fn holds_over(seeds: Range<u64>, avoids: Avoids, second: Second) -> Outcome {
 
 /// Each pair of an acyclic rule at the grain of units, counted new, owed or paid by the sets of the members that each member reaches and is reached by, is the one that the whole comparison lists, and each built is the one that it builds, with its proof and its cause.
 ///
-/// Scenario: over the seeds 0 to 149, and in the test below over the next 150, a base of `tangled`, of twelve to thirty files with one or two rings and many more edges, whose files three to ten units hold, but one in six, and once in two a unit inside each, of every other of its files, so that members nest; once in three a second graph of the base, changed from the first; a head changed from the first, its files moved once in two; and, where it is moved and the base has no second graph, once in two a second graph, each as likely: the first with the moved files at their new paths, so that two graphs of the base name one pair of the head's keys by two identities; the first with a file beside at each move's new path, so that two pairs of keys name one identity; a graph changed from the first, with some of the moved files at their new paths, so that its pairs may stand at another certainty; or the first again, so that the two name each pair alike. The rules are an acyclic rule, at the grain of units twice in three, over the units or files that hold a source file or some files, avoiding a few files, their reach or their dependents, once in three at the grain of units and always at the grain of files, and the two default rules.
+/// Scenario: over the seeds 0 to 74, and in the three tests below over the next 225, a base of `tangled`, of twelve to thirty files with one or two rings and many more edges, whose files three to ten units hold, but one in six, and once in two a unit inside each, of every other of its files, so that members nest; once in three a second graph of the base, changed from the first; a head changed from the first, its files moved once in two; and, where it is moved and the base has no second graph, once in two a second graph, each as likely: the first with the moved files at their new paths, so that two graphs of the base name one pair of the head's keys by two identities; the first with a file beside at each move's new path, so that two pairs of keys name one identity; a graph changed from the first, with some of the moved files at their new paths, so that its pairs may stand at another certainty; or the first again, so that the two name each pair alike. The rules are an acyclic rule, at the grain of units twice in three, over the units or files that hold a source file or some files, avoiding a few files, their reach or their dependents, once in three at the grain of units and always at the grain of files, and the two default rules.
 ///
 /// Expected behavior:
 /// - each rule's standing, its owed breaches and the first two of them, its paid ones and the first of them, and the new ones that stand for the others are those of the whole comparison;
 /// - the property holds on enough cases able to fail, those whose drawn rule has two breaches or more of one standing.
 #[test]
 fn what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists() {
-    let outcome = holds_over(0..150, Avoids::OnceInThree, Second::Drawn);
+    let outcome = holds_over(0..75, Avoids::OnceInThree, Second::Drawn);
 
     assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
 }
 
-/// What is counted and built of a tangle of units is what the whole comparison lists, on the next 150 seeds.
+/// What is counted and built of a tangle of units is what the whole comparison lists, on the seeds 75 to 149.
 ///
-/// Scenario: as in [`what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists`], over the seeds 150 to 299.
+/// Scenario: as in [`what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists`], over the seeds 75 to 149.
+///
+/// Expected behavior:
+/// - the property holds there, on enough cases able to fail.
+#[test]
+fn what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists_from_75() {
+    let outcome = holds_over(75..150, Avoids::OnceInThree, Second::Drawn);
+
+    assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
+}
+
+/// What is counted and built of a tangle of units is what the whole comparison lists, on the seeds 150 to 224.
+///
+/// Scenario: as in [`what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists`], over the seeds 150 to 224, and in the test below over the next 75.
 ///
 /// Expected behavior:
 /// - the property holds there, on enough cases able to fail.
 #[test]
 fn what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists_from_150() {
-    let outcome = holds_over(150..300, Avoids::OnceInThree, Second::Drawn);
+    let outcome = holds_over(150..225, Avoids::OnceInThree, Second::Drawn);
+
+    assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
+}
+
+/// What is counted and built of a tangle of units is what the whole comparison lists, on the seeds 225 to 299.
+///
+/// Scenario: as in [`what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists`], over the seeds 225 to 299.
+///
+/// Expected behavior:
+/// - the property holds there, on enough cases able to fail.
+#[test]
+fn what_is_counted_and_built_of_a_tangle_of_units_is_what_the_whole_comparison_lists_from_225() {
+    let outcome = holds_over(225..300, Avoids::OnceInThree, Second::Drawn);
 
     assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
 }
