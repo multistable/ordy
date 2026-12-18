@@ -81,8 +81,9 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
             "blocked",
             Unmigrated::Unwritten {
                 file: "ordy.toml".to_owned(),
-                why: "git ignores it, by line 1 of `.gitignore`, so that no check reads it"
-                    .to_owned(),
+                why:
+                    "git ignores it, by line 1 of `.gitignore`, so that no commit carries the rules"
+                        .to_owned(),
             },
         ),
         (
@@ -204,16 +205,21 @@ fn room(name: &str, files: &[(&str, &str)]) -> std::io::Result<PathBuf> {
     Ok(room)
 }
 
+/// A text that a migration writes: its file, what that held, where it follows it, and its whole text.
+type Written<'a> = (&'a str, Option<&'a str>, &'a str);
+
 /// Returns what the leaf answers of `folder`, whose migration writes each of `texts`.
-fn wrote(folder: &Path, texts: &[(&str, How, &str)]) -> Answered {
+fn wrote(folder: &Path, texts: &[Written<'_>]) -> Answered {
     wrote_whole(folder, texts, None)
 }
 
 /// Returns what the leaf answers of `folder`, whose migration writes each of `texts`, asked to write its whole result in `out`, where one is given, and then leaving sixty things.
-fn wrote_whole(folder: &Path, texts: &[(&str, How, &str)], out: Option<&Path>) -> Answered {
-    let texts = texts.iter().map(|(file, how, text)| Text {
+fn wrote_whole(folder: &Path, texts: &[Written<'_>], out: Option<&Path>) -> Answered {
+    let texts = texts.iter().map(|(file, held, text)| Text {
         file: (*file).to_owned(),
-        how: *how,
+        how: held.map_or(How::Created, |held| How::Appended {
+            held: held.to_owned(),
+        }),
         text: (*text).to_owned(),
     });
     let asked = folder.display().to_string();
@@ -280,8 +286,12 @@ fn a_migration_writes_its_files_whole_and_keeps_the_permissions_of_the_one_it_fo
     let answered = wrote(
         &folder,
         &[
-            ("pyproject.toml", How::Appended, "[project]\n\n[tool]\n"),
-            ("lib/ordy.toml", How::Created, "a = 1\n"),
+            (
+                "pyproject.toml",
+                Some("[project]\n"),
+                "[project]\n\n[tool]\n",
+            ),
+            ("lib/ordy.toml", None, "a = 1\n"),
         ],
     );
 
@@ -316,8 +326,8 @@ fn owned_alone(permissions: &mut std::fs::Permissions) {
 #[test]
 fn a_file_that_cannot_be_written_undoes_what_was_written_before_it() {
     let before = ("ordy.toml", "[impact]\n");
-    let followed = ("ordy.toml", How::Appended, "[impact]\n\na = 1\n");
-    let local = ("lib/ordy.toml", How::Created, "b = 1\n");
+    let followed = ("ordy.toml", Some("[impact]\n"), "[impact]\n\na = 1\n");
+    let local = ("lib/ordy.toml", None, "b = 1\n");
     let stands = room("stands", &[before, ("lib/ordy.toml", "mine = 1\n")]).unwrap();
     let blocked = room("blocked", &[before]).unwrap();
     let made = room("made", &[]).unwrap();
@@ -329,7 +339,7 @@ fn a_file_that_cannot_be_written_undoes_what_was_written_before_it() {
     let answered = [
         wrote(&stands, &[followed, local]),
         wrote(&blocked, &[followed, local]),
-        wrote(&made, &[("ordy.toml", How::Created, "a = 1\n"), local]),
+        wrote(&made, &[("ordy.toml", None, "a = 1\n"), local]),
         wrote(&partial, &[followed, local]),
     ];
 
@@ -380,8 +390,8 @@ fn what_was_followed_is_put_back_where_nobody_may_write_it() {
     let answered = wrote(
         &folder,
         &[
-            ("ordy.toml", How::Appended, "[impact]\n\na = 1\n"),
-            ("lib/ordy.toml", How::Created, "b = 1\n"),
+            ("ordy.toml", Some("[impact]\n"), "[impact]\n\na = 1\n"),
+            ("lib/ordy.toml", None, "b = 1\n"),
         ],
     );
 
@@ -408,7 +418,7 @@ fn what_was_followed_is_put_back_where_nobody_may_write_it() {
 /// - the second is refused `output_exists`, exit `4`, the third and the fourth `unwritable_output`, exit `1`, and neither of the last two leaves a file.
 #[test]
 fn the_whole_result_is_written_where_out_names_a_file() {
-    let local = ("lib/ordy.toml", How::Created, "a = 1\n");
+    let local = ("lib/ordy.toml", None, "a = 1\n");
     let folder = room("whole", &[]).unwrap();
     let blocked = room("whole-blocked", &[]).unwrap();
     std::fs::create_dir_all(blocked.join("lib/ordy.toml")).unwrap();

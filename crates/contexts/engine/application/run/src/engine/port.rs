@@ -89,7 +89,7 @@ pub trait Engine: Send + Sync {
     /// [`Unmigrated::AlreadyDeclared`], where a configuration declares
     /// something; [`Unmigrated::OutputExists`], where a file stands where
     /// one is made; and [`Unmigrated::Unwritten`], where a file's text is
-    /// not written, or no check would read the file.
+    /// not written, or git ignores the file or a link leads to it.
     fn migrate(&self, asked: &Asked, file: Option<&str>) -> Result<Migrated, Unmigrated>;
 
     /// Returns the draft of the repository that `asked` names, its working

@@ -371,7 +371,7 @@
       "name": "unwritable_output",
       "code": "generic",
       "message": "A file that the command writes cannot be written there: of `--out`, an earlier list of tests is taken away, or emptied where it cannot be, and stays only where the system lets it be neither; of `rules migrate` and `init`, no file is left written in part.",
-      "fix": "Let the program write in the folder, or give `--out` one that it may make and write in, and ask again.",
+      "fix": "Mend what `why` names, and ask again: let the program write in the folder, or name another place where the command takes one; take away the rule by which git ignores the file; or delete the `.partial` file that a stopped run left. Where the file changed while the command ran, only ask again.",
       "details": {
         "folder": "The folder that `--out` names, or the folder that `rules migrate` writes in, as it was given, cut as a caller's text is.",
         "why": "What the system said, cut as a caller's text is."

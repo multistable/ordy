@@ -18,7 +18,7 @@ use crate::projects::repository;
 
 mod moving;
 
-/// The reasons that no tree gives, each a fault of the program and none of the files (section 5 of `docs/spec/output.md`): entries that are no tree's, which the working tree of a repository never lists, and a graph that cannot be built. The line that a leaf states for one is proven over the stand-in of `cli`'s census alone.
+/// The reasons that no tree gives, each a fault of the program and none of the files (section 5 of `docs/spec/output.md`): entries that are no tree's, which the working tree of a repository never lists, and a graph that cannot be built, or whose draft a check would not keep, which only a root folder with a `*` or a `"` in its name gives (section 6 of `docs/spec/init.md`). The line that a leaf states for one is proven over the stand-in of `cli`'s census alone.
 const NO_TREE_GIVES: [Reason; 2] = [Reason::NotATree, Reason::UnbuiltGraph];
 
 /// Holds a folder at the mode `000`, at which its owner neither lists nor enters it, and gives it a mode of its owner back when it is dropped, so that the folder can be removed whatever the test came to, but a kill: [`opened_up`] mends what a killed run left.

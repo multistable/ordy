@@ -29,22 +29,27 @@ pub struct Text {
 }
 
 /// How a migration or a draft writes a file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum How {
     /// No file stood there, and it is made.
     Created,
     /// The configuration at the top stood there and declared nothing, and
     /// what is declared follows what it held.
-    Appended,
+    Appended {
+        /// What it held when it was read, with which the whole text opens:
+        /// where it holds anything else once the text is written, the text is
+        /// not put over it.
+        held: String,
+    },
 }
 
 impl How {
     /// Returns the word that the published language gives it.
     #[must_use]
-    pub const fn word(self) -> &'static str {
+    pub const fn word(&self) -> &'static str {
         match self {
             Self::Created => "created",
-            Self::Appended => "appended",
+            Self::Appended { .. } => "appended",
         }
     }
 }
@@ -75,7 +80,7 @@ pub enum Unmigrated {
     /// a key that its table does not hold; or by a graph that is not built.
     Unread(Unjudged),
     /// A file is not written: the reader writes no TOML, a value is none
-    /// that TOML writes, or no check would read the file where it would
+    /// that TOML writes, or git ignores the file or a link leads to where it would
     /// stand, since git ignores it or a link leads to its folder.
     Unwritten {
         /// The file, by its path from the top.

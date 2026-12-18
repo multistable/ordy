@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
 
-use declarations::Table;
+use declarations::{Entry, Table, Value};
 use facts::{ContentId, Extractor, Facts, Header, ParseStatus};
 use ports::{
     Lists, MemoryCaches, MemoryFolders, MemoryParser, MemoryProjects, MemoryTree, NoDocument,
@@ -136,7 +136,7 @@ pub(super) fn keys(names: &[&str]) -> Vec<String> {
 fn hows(texts: &[Text]) -> Vec<(&str, How)> {
     texts
         .iter()
-        .map(|text| (text.file.as_str(), text.how))
+        .map(|text| (text.file.as_str(), text.how.clone()))
         .collect()
 }
 
@@ -156,7 +156,7 @@ fn a_migration_makes_the_top_and_the_local_file() {
             migrated.file.clone(),
             hows(&migrated.texts)
                 .iter()
-                .map(|(file, how)| ((*file).to_owned(), *how))
+                .map(|(file, how)| ((*file).to_owned(), how.clone()))
                 .collect::<Vec<_>>(),
         )
     });
@@ -177,7 +177,7 @@ fn a_migration_makes_the_top_and_the_local_file() {
 /// Scenario: the tree's `ordy.toml` holds `[impact]` alone; and then its `pyproject.toml` holds a `[tool.ordy]` of `impact` alone.
 ///
 /// Expected behavior:
-/// - `ordy.toml` is written after what it held, a blank line between;
+/// - `ordy.toml` is written after what it held, which is handed on, a blank line between;
 /// - the project's file is written after what it held, each key under `tool.ordy`, and no `ordy.toml` is made.
 #[test]
 fn a_configuration_that_declares_nothing_is_followed() {
@@ -203,7 +203,9 @@ fn a_configuration_that_declares_nothing_is_followed() {
         first(at_own),
         Some(Text {
             file: "ordy.toml".to_owned(),
-            how: How::Appended,
+            how: How::Appended {
+                held: own.to_owned(),
+            },
             text: "[impact]\n\nunits\n".to_owned(),
         })
     );
@@ -211,7 +213,9 @@ fn a_configuration_that_declares_nothing_is_followed() {
         first(at_project),
         Some(Text {
             file: "pyproject.toml".to_owned(),
-            how: How::Appended,
+            how: How::Appended {
+                held: project.to_owned(),
+            },
             text: format!("{project}\ntool.ordyunits\n"),
         })
     );
@@ -232,16 +236,35 @@ fn what_follows_a_configuration_stands_after_one_blank_line() {
         (format!("{held}\n\n"), ""),
         (String::new(), ""),
     ];
-    let nothing = || Ok(Some(keys(&["format_version", "decline", "impact"])));
+    let nothing = || {
+        let empty = Value::Table(Table {
+            line: 3,
+            entries: Vec::new(),
+        });
+        let values = [
+            ("format_version", Value::Whole(0)),
+            ("decline", Value::List(Vec::new())),
+            ("impact", empty),
+        ];
+        let entries = (1..).zip(values).map(|(line, (key, value))| Entry {
+            key: key.to_owned(),
+            line,
+            value,
+        });
+        Ok(Some(Table {
+            line: 1,
+            entries: entries.collect(),
+        }))
+    };
 
     for (own, parted) in ends {
-        let read = MemoryProjects::new().with_keys(own.as_bytes(), &[], nothing());
+        let read = MemoryProjects::new().with_document(own.as_bytes(), &[], nothing());
         let migrated = migrated(&[("ordy.toml", &own)], Writing(read));
 
         let text = migrated.map(|migrated| migrated.texts.into_iter().next());
         let expected = Text {
             file: "ordy.toml".to_owned(),
-            how: How::Appended,
+            how: How::Appended { held: own.clone() },
             text: format!("{own}{parted}units\n"),
         };
         assert_eq!(text, Ok(Some(expected)));
@@ -360,7 +383,7 @@ fn what_a_check_would_not_read_is_refused() {
     assert_eq!(refused(local), unit("shop/ordy.toml"));
 }
 
-/// No file is made where no check would read it: where git ignores it, or beneath a link, where it would stand at two paths.
+/// No file is made where git ignores it, so that no commit would carry it, or beneath a link, where a check would read it at two paths.
 ///
 /// Scenario: the shop, whose `.gitignore` ignores `shop/ordy.toml` on its third line; and the shop's package in `lib/shop`, to which a link `shop` at the top leads.
 ///
@@ -368,7 +391,7 @@ fn what_a_check_would_not_read_is_refused() {
 /// - the first is refused as unwritten, naming the file, the rule's line and its file;
 /// - the second is refused as unwritten, naming the link.
 #[test]
-fn a_file_that_no_check_would_read_is_not_made() {
+fn a_file_that_git_ignores_or_a_link_leads_to_is_not_made() {
     let path = |text: &str| TreePath::new(text.as_bytes()).unwrap();
     let ignored = shop(&[]).ignoring(
         path("shop/ordy.toml"),
@@ -398,7 +421,7 @@ fn a_file_that_no_check_would_read_is_not_made() {
         [
             (
                 "shop/ordy.toml",
-                "git ignores it, by line 3 of `.gitignore`, so that no check reads it"
+                "git ignores it, by line 3 of `.gitignore`, so that no commit carries the rules"
             ),
             (
                 "shop/ordy.toml",

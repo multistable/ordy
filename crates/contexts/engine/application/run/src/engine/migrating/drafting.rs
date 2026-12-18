@@ -7,7 +7,7 @@ use std::path::Path;
 use graph::{Graph, Head};
 use ports::{Caches, Lists, Parser, Projects, WorkingTrees};
 
-use super::{OWN, followed, stood};
+use super::{OWN, followed, settled, stood};
 use crate::check::Unjudged;
 use crate::drafted::Draft;
 use crate::engine::asked::Asked;
@@ -33,7 +33,7 @@ where
     ///
     /// # Errors
     ///
-    /// Those of [`stood`]; those of the graph's build, and the
+    /// Those of [`stood`]; those of the graph's build and of [`settled`], and the
     /// graph's own refusal where a check would not keep every rule of the
     /// draft, a fault of the program; and those of [`followed`].
     pub(in crate::engine) fn drafted(&self, asked: &Asked) -> Result<Draft, Unmigrated> {
@@ -52,6 +52,7 @@ where
             .built_through(folder, &tree, (&entries, &listed), asked.roots())
             .map_err(unread)?;
         let graph = Graph::<Head>::of(&snapshot);
+        settled(projects, &stood, (folder, &graph))?;
         let units = rules::draft(&graph);
         let document = declarations::drafted(&units);
         declarations::held(&graph, &document)

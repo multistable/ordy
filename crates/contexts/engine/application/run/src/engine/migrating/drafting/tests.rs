@@ -94,7 +94,7 @@ fn a_draft_declares_its_units_in_one_configuration_at_the_top() {
 /// Scenario: the shop's `ordy.toml` holds `[impact]` alone; and then its `pyproject.toml` holds a `[tool.ordy]` of `impact` alone.
 ///
 /// Expected behavior:
-/// - the units follow what `ordy.toml` held, after a blank line;
+/// - the units follow what `ordy.toml` held, which is handed on, after a blank line;
 /// - they follow what `pyproject.toml` held, under `tool.ordy`, and the draft's file is that one.
 #[test]
 fn a_draft_follows_a_configuration_that_declares_nothing() {
@@ -115,16 +115,22 @@ fn a_draft_follows_a_configuration_that_declares_nothing() {
         let texts: Vec<_> = texts.map(|text| (text.how, text.text)).collect();
         (draft.file.unwrap_or_default(), texts)
     };
-    let followed =
-        |file: &str, text: &str| (file.to_owned(), vec![(How::Appended, text.to_owned())]);
+    let followed = |file: &str, held: &str, text: &str| {
+        let held = held.to_owned();
+        (
+            file.to_owned(),
+            vec![(How::Appended { held }, text.to_owned())],
+        )
+    };
     assert_eq!(
         written(at_own),
-        followed("ordy.toml", "[impact]\n\nunits, an entry a line\n")
+        followed("ordy.toml", own, "[impact]\n\nunits, an entry a line\n")
     );
     assert_eq!(
         written(at_project),
         followed(
             "pyproject.toml",
+            project,
             "[tool.ordy.impact]\n\ntool.ordyunits, an entry a line\n"
         )
     );
@@ -192,7 +198,7 @@ fn a_tree_that_declares_something_is_not_drafted() {
     );
 }
 
-/// A configuration that no check would read is not made, and nothing is written over one that is read through a link.
+/// A configuration that no commit would carry is not made, and nothing is written over one that is read through a link.
 ///
 /// Scenario: the shop's `.gitignore` ignores `ordy.toml` on its third line; and then its `ordy.toml` is a link to `settings.toml`, which holds `[impact]` alone.
 ///
@@ -200,7 +206,7 @@ fn a_tree_that_declares_something_is_not_drafted() {
 /// - the first is refused as unwritten, with the rule's line and its file;
 /// - the second is refused, since a file stands where the draft is written.
 #[test]
-fn a_configuration_that_no_check_would_read_is_not_made() {
+fn a_configuration_that_no_commit_would_carry_is_not_made() {
     let path = |text: &str| TreePath::new(text.as_bytes()).unwrap();
     let ignored =
         tree(&SHOP).ignoring(path("ordy.toml"), ".gitignore", NonZeroU32::new(3).unwrap());
@@ -216,7 +222,8 @@ fn a_configuration_that_no_check_would_read_is_not_made() {
         ignored,
         Err(Unmigrated::Unwritten {
             file: file.clone(),
-            why: "git ignores it, by line 3 of `.gitignore`, so that no check reads it".to_owned(),
+            why: "git ignores it, by line 3 of `.gitignore`, so that no commit carries the rules"
+                .to_owned(),
         })
     );
     assert_eq!(linked, Err(Unmigrated::OutputExists { file }));

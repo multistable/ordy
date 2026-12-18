@@ -11,6 +11,39 @@ use crate::migrated::{How, Text, Unmigrated};
 use crate::resolve::{Side, Unresolved};
 use crate::spell::init::init;
 
+/// The grants of every unit are counted, past the twenty units that an answer names.
+///
+/// Scenario: an engine answers a draft of twenty-three units, each of which reads two others and publishes one file.
+///
+/// Expected behavior:
+/// - the answer counts twenty-three units and names twenty;
+/// - the grants are forty-six of `reads` and twenty-three of `publishes`.
+#[test]
+fn the_grants_of_every_unit_are_counted_past_those_that_are_named() {
+    let units = (0..23).map(|at| Drafted {
+        name: format!("u{at:02}"),
+        path: format!("u{at:02}"),
+        reads: [1, 2]
+            .map(|on| Needed::Unit(format!("u{:02}", (at + on) % 23)))
+            .into(),
+        publishes: [format!("u{at:02}/api.py")].into(),
+    });
+    let draft = Draft {
+        file: Some("ordy.toml".to_owned()),
+        units: units.collect(),
+        texts: Vec::new(),
+    };
+    let engine = InMemory::new().with_draft(".", Ok(draft));
+
+    let drafting = init(&engine, &Asked::here(), AT).unwrap();
+
+    let value = drafting.draft.value();
+    assert_eq!(value["units"]["total"], 23);
+    assert_eq!(value["units"]["units"].as_array().map(Vec::len), Some(20));
+    assert_eq!(value["grants"]["reads"], 46);
+    assert_eq!(value["grants"]["publishes"], 23);
+}
+
 /// A draft is spelled with its units in the order of their names, each with its match and how many grants it holds, and their sums; and its file is handed on.
 ///
 /// Scenario: an engine answers the current folder with a draft of `sales`, under `a`, which reads a unit and a file and publishes one folder, and then of `money`, under `b`, which publishes its own file.

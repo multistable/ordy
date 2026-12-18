@@ -91,8 +91,8 @@ const A_VALUE_OF_THE_SETTING: &str =
 /// The fix of `shallow_history`: how to fetch the history that a check needs.
 const FETCH_THE_HISTORY: &str = "Fetch the whole history: `git fetch --unshallow`, or in GitHub Actions `actions/checkout` with `fetch-depth: 0`. On a pull request's test merge, check against its first parent instead: `--base HEAD^1` needs only `fetch-depth: 2`. Or check the name.";
 
-/// The fix of `unwritable_output`: a folder that the program can write in.
-const WRITABLE_FOLDER: &str = "Let the program write in the folder, or give `--out` one that it may make and write in, and ask again.";
+/// The fix of `unwritable_output`: what each `why` of it asks for, in words that name no option, since not every command that writes takes one.
+const A_FILE_TO_WRITE: &str = "Mend what `why` names, and ask again: let the program write in the folder, or name another place where the command takes one; take away the rule by which git ignores the file; or delete the `.partial` file that a stopped run left. Where the file changed while the command ran, only ask again.";
 
 /// The fix of `outside_suite`: a test of the suite, or a wider suite.
 const A_TEST_OF_THE_SUITE: &str = "Ask about a test of the suite, as the next actions do, or widen the policy's `suite` so that it holds the test.";
@@ -381,7 +381,7 @@ impl Reason {
             Self::UnreadChange => {
                 "Mend each such file so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and check again: `files` names the first of them and `count` counts them all; `ordy profile` names, under `unread`, the first 100 at most of the files of the working tree that are not read whole."
             }
-            Self::UnwritableOutput => WRITABLE_FOLDER,
+            Self::UnwritableOutput => A_FILE_TO_WRITE,
             Self::OutsideSuite => A_TEST_OF_THE_SUITE,
             Self::AlreadyDeclared => AN_EMPTY_CONFIGURATION,
             Self::OutputExists => NO_FILE_THERE,

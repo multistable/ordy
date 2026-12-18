@@ -81,7 +81,12 @@ fn migrated() -> Migrated {
         line: (at == 2).then_some(7),
     });
     let texts = vec![
-        text("pyproject.toml", How::Appended),
+        text(
+            "pyproject.toml",
+            How::Appended {
+                held: String::new(),
+            },
+        ),
         text("app/ordy.toml", How::Created),
     ];
     Migrated {

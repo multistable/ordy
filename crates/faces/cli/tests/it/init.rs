@@ -65,8 +65,9 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
             "blocked",
             Unmigrated::Unwritten {
                 file: file(),
-                why: "git ignores it, by line 1 of `.gitignore`, so that no check reads it"
-                    .to_owned(),
+                why:
+                    "git ignores it, by line 1 of `.gitignore`, so that no commit carries the rules"
+                        .to_owned(),
             },
         ),
         (
@@ -173,6 +174,89 @@ fn every_answer_of_the_leaf_init_is_its_golden() {
         differ.is_empty(),
         "These goldens differ from what the leaf answers: {differ:#?}. Read the change, then run with `GOLDENS=overwrite` to write them again."
     );
+}
+
+/// An edit that a person saves while a draft is made is kept, and the command says to ask again.
+///
+/// Scenario: a draft follows an `ordy.toml` that held `[impact]` when it was read, and the file holds a rule besides by the time that the draft is written.
+///
+/// Expected behavior:
+/// - the draft is refused `unwritable_output`, exit `1`, and says that the file changed while the command ran;
+/// - the fix says to ask again;
+/// - the file holds the edit, and nothing stands beside it.
+#[test]
+fn an_edit_saved_while_a_draft_is_made_is_kept() {
+    let room = room("edited").unwrap();
+    let folder = room.to_str().unwrap().to_owned();
+    let edit = "[impact]\n\n[[forbid]]\nfrom = \"//a\"\nto = \"//b\"\n";
+    std::fs::write(room.join("ordy.toml"), edit).unwrap();
+    let follows = Text {
+        file: "ordy.toml".to_owned(),
+        how: How::Appended {
+            held: "[impact]\n".to_owned(),
+        },
+        text: "[impact]\n\n[[units]]\n".to_owned(),
+    };
+    let engine = InMemory::new().with_draft(folder.clone(), Ok(drafted(vec![follows])));
+
+    let answered = answer(
+        &tree(Arc::new(engine)),
+        &words(&["init", &folder]),
+        None,
+        AT,
+    );
+
+    let value = answered.output().value();
+    let error = &value["error"];
+    let why = error["details"]["why"].as_str().unwrap_or_default();
+    let fix = value["fix"].as_str().unwrap_or_default();
+    assert_eq!(
+        (answered.exit(), &error["reason"]),
+        (1, &"unwritable_output".into())
+    );
+    assert!(
+        why.starts_with("ordy.toml: it changed while the command ran"),
+        "{why}"
+    );
+    assert!(fix.contains("ask again"), "{fix}");
+    let names = std::fs::read_dir(&room).unwrap();
+    assert_eq!(names.count(), 1);
+    assert_eq!(
+        std::fs::read_to_string(room.join("ordy.toml")).unwrap(),
+        edit
+    );
+}
+
+/// The fix of a file that is not written names no option that a leaf lacks, so that each leaf that gives it is told a step that it can take.
+///
+/// Scenario: each leaf of the program's tree that lists `unwritable_output` is read, with the options that its fix names.
+///
+/// Expected behavior:
+/// - there are leaves that list it, `init` among them;
+/// - each option that the fix names is one of the leaf's template.
+#[test]
+fn the_fix_of_a_file_not_written_names_no_option_that_a_leaf_lacks() {
+    let program = crate::profile::program();
+    let fix = formats::Reason::UnwritableOutput.fix();
+    let options: Vec<&str> = fix
+        .split(|character: char| !character.is_alphanumeric() && character != '-')
+        .filter(|word| word.starts_with("--"))
+        .collect();
+
+    let leaves: Vec<_> = program
+        .commands()
+        .iter()
+        .map(ordy_cli::Command::leaf)
+        .filter(|leaf| leaf.errors.contains(&formats::Reason::UnwritableOutput))
+        .collect();
+
+    assert!(leaves.iter().any(|leaf| leaf.path == "init"));
+    for leaf in leaves {
+        let lacks = options
+            .iter()
+            .find(|option| !leaf.template.contains(**option));
+        assert_eq!(lacks, None, "`{}`: {fix}", leaf.path);
+    }
 }
 
 /// A draft writes its configuration, and where a file stands that the engine did not see, writes nothing over it.

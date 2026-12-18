@@ -62,7 +62,7 @@ fn written(migration: &Migration, texts: &[Text]) -> Vec<WrittenFile> {
         .zip(texts)
         .map(|(written, text)| WrittenFile {
             file: text.file.clone(),
-            appended: text.how == How::Appended,
+            appended: matches!(text.how, How::Appended { .. }),
             units: listed(&written.document, "units"),
             rules: listed(&written.document, "forbid") + listed(&written.document, "acyclic"),
             exceptions: listed(&written.document, "exceptions"),

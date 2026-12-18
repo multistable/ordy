@@ -32,9 +32,11 @@ What `ordy init` writes for a repository that declares no rule: the units that i
 1. The whole draft is written in the configuration at the top, one `[[units]]` for each unit, in the order of their paths. No local file is written.
 2. The command writes only where nothing is declared: a configuration at the top, or a local file, that holds a key other than `format_version`, or at the top `decline` or `impact`, is refused `already_declared`, with that key and its line.
 3. Where an `ordy.toml`, or a `[tool.ordy]` table in `pyproject.toml`, stands at the top and declares nothing, the draft follows what the file held, which stays as it was, byte for byte, under the same table. With neither, `ordy.toml` is made.
-4. A file that a check would not read is not written. One that git ignores, or that the system lets the program write in no part, is refused `unwritable_output`, with why; one read through a link, `output_exists`. What stands at the top and beneath it is read as a check reads it, with what would be written in its place, and refused as a check refuses it: `two_configurations`, `invalid_configuration` or `unknown_key`. Nothing is written on a refusal, and a file that could not be written whole is as it was before.
+4. A file that git ignores is not written, whether or not it stands: no commit would carry its rules, though a check of the working tree reads the one that stands at the top. One that git tracks it does not ignore, whatever a `.gitignore` names. The command is then refused `unwritable_output`, with why, as it is where the system lets the program write the file in no part; and for a file that is read through a link, `output_exists`. What stands at the top and beneath it is read as a check reads it, with what would be written in its place and its policy on the same graph, and refused as a check refuses it: `two_configurations`, `invalid_configuration` or `unknown_key`. Nothing is written on a refusal, and a file that could not be written whole is as it was before.
 5. A draft of no unit writes nothing. That is a result, and no refusal, once 4.2 and 4.4 refuse nothing.
 6. A person edits the file, so a `reads` or a `publishes` of two entries or more holds each on a line of its own, in the order of their texts, and one of a single entry stands on the line of its key.
+7. What is written follows what the file held when the command read it. Where the file holds anything else at the last step, as where a person saved an edit meanwhile, the edit is kept, nothing is written, and the command is refused `unwritable_output`, with why: asked again, it follows the edit.
+8. What follows a file is first written whole beside it, in `.ordy.toml.partial` or `.pyproject.toml.partial`, and then moved into its place. The command makes that file only where none stands, so that of two runs at once one alone writes; one that a stopped run left is kept, and the command is refused `unwritable_output`, with its name.
 
 ## 5. What it answers
 
@@ -48,6 +50,7 @@ What `ordy init` writes for a repository that declares no rule: the units that i
 
 - Which units a draft has, and how its grants are spelled: a later version may draft others that hold on the tree as it stands.
 - The order of the keys in a file.
+- An edit saved in the instant between the command's last look at the file (4.7) and its next step, which puts the draft in the file's place: that edit is lost.
 - A draft into a configuration that declares something, and one of a revision of the history.
 - A draft of a tree whose root packages stand under a folder whose name holds a `*` or a `"`, which no selector names alone (section 5 of [`selector.md`](selector.md)).
 
@@ -57,6 +60,8 @@ What `ordy init` writes for a repository that declares no rule: the units that i
 |---|---|
 | 1.1, 3.1, 3.5 | `crates/contexts/engine/domain/declarations/tests/it/drafted.rs`, on drawn codebases, where the reference model judges both rules of each unit kept, and broken once any one grant is taken out; `crates/contexts/engine/domain/declarations/src/drafted/tests.rs`, for a draft that does not hold, refused |
 | 2.1 to 2.7, 3.2 to 3.4 | `crates/contexts/engine/domain/declarations/tests/it/drafted.rs`, where what is drafted is held equal to the model's reading of this page on drawn codebases; `crates/contexts/engine/domain/rules/src/draft/tests.rs`, for each case by itself |
+| 4.4 | `crates/hosts/ordy/tests/it/checked/followed.rs`, for a file that git ignores or tracks, and a policy that a check refuses |
+| 4.7, 4.8 | `crates/faces/cli/src/migrate/out/tests.rs`; `crates/faces/cli/tests/it/init.rs`, for what the command answers |
 | 1.2, 4.1 to 4.5 | `crates/contexts/engine/application/run/src/engine/migrating/drafting/tests.rs`; `crates/faces/cli/tests/it/init.rs`, for the file written; `crates/hosts/ordy/tests/it/lines.rs`, for each line that the leaf states is refused |
 | 4.6 | `crates/contexts/engine/infrastructure/project-files/tests/it/written.rs`, for both forms of a list; `crates/hosts/ordy/tests/it/checked/drafted.rs`, for the whole file that the program writes |
 | 5.1 to 5.4 | `crates/formats/src/draft/tests.rs`; `crates/faces/cli/tests/it/init.rs`, on its goldens, and `census.rs`, for the result against its schema |
