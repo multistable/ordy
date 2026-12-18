@@ -15,11 +15,11 @@ next_actions:
     command: ordy describe why
     description: Describe `why`, the leaf nearest to what was asked.
   -
+    command: ordy describe init
+    description: Describe `init`, the leaf nearest to what was asked.
+  -
     command: ordy describe profile
     description: Describe `profile`, the leaf nearest to what was asked.
-  -
-    command: ordy describe reach
-    description: Describe `reach`, the leaf nearest to what was asked.
   -
     command: ordy describe
     description: List every leaf of the tree, and the options that every command takes.

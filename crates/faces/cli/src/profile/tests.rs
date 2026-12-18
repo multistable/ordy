@@ -252,7 +252,7 @@ try   ordy describe profile
 /// Scenario: `describe`, `describe profile` and `profile nope --help` are answered on the planted tree.
 ///
 /// Expected behavior:
-/// - the tree's leaves are `describe`, `profile`, `why`, `reach`, `dependents`, `impact`, `check` and `rules migrate`, the second with the leaf's description;
+/// - the tree's leaves are `describe`, `profile`, `why`, `reach`, `dependents`, `impact`, `check`, `init` and `rules migrate`, the second with the leaf's description;
 /// - `describe profile` returns the leaf under `leaf`, with the path `profile`;
 /// - `profile nope --help` returns the same leaf under the command `ordy describe`, a result with exit `0`: the folder is not asked of.
 #[test]
@@ -271,6 +271,7 @@ fn on_a_tree_that_holds_the_leaf_describe_lists_profile_and_help_returns_its_des
             { "path": "dependents", "description": "List every file that can load a set of files or external packages, each certain where certain edges reach the set from it and possible otherwise, so that nothing that could load it is missed." },
             { "path": "impact", "description": "Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks." },
             { "path": "check", "description": "Check a change: hold the default rules, and the rules that the repository declares, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them." },
+            { "path": "init", "description": "Write the first configuration of a repository that declares no rule: a unit for each folder and module of the first level of its package tree that holds two or more, each closed, with `reads` and `publishes` as wide as its import statements need today, so that every rule is kept and the next dependency that the code does not have is a new breach. No file is written over, and nothing is written where a configuration declares something." },
             { "path": "rules migrate", "description": "Write import-linter's contracts as ordy's rules, each as the rules that keep its verdict, in the configuration at the top where it declares nothing and in a local file beside the folders that a rule judges, with each ignored import as an exception or an accept; and say what was not written as it stood, all of it in the file that `--out` names. No file is written over, and nothing is written where a configuration declares something." },
         ])
     );

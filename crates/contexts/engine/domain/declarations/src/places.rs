@@ -17,17 +17,8 @@ use crate::units::{Level, PublishedTo, Units};
 pub(crate) fn candidates(paths: &[&str]) -> BTreeMap<String, Vec<usize>> {
     let mut places: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (place, path) in paths.iter().enumerate() {
-        let parts: Vec<&str> = path.split('/').collect();
-        for end in 1..parts.len() {
-            let folder = parts.get(..end).unwrap_or_default().join("/");
-            places.entry(folder).or_default().push(place);
-        }
-        let module = path
-            .strip_suffix(".py")
-            .or_else(|| path.strip_suffix(".pyi"));
-        if let Some(module) = module.filter(|module| module.rsplit('/').next() != Some("__init__"))
-        {
-            places.entry(module.to_owned()).or_default().push(place);
+        for holder in rules::holders(path) {
+            places.entry(holder.to_owned()).or_default().push(place);
         }
     }
     for files in places.values_mut() {

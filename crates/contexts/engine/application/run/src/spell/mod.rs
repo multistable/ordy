@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The spelling: where the engine's own words meet the published language, and the function of each question that a face asks: `profile`, `why`, `reach`, `dependents`, `check`, `impact` and `migrate`.
+//! The spelling: where the engine's own words meet the published language, and the function of each question that a face asks: `profile`, `why`, `reach`, `dependents`, `check`, `impact`, `init` and `migrate`.
 
 mod asides;
 mod compatible;
 mod declared;
 mod impact;
+mod init;
 mod local;
 mod migrate;
 mod native;
@@ -17,6 +18,7 @@ mod tests;
 
 pub use compatible::check;
 pub use impact::{Reaching, Written, impact};
+pub use init::{Drafting, init};
 pub use migrate::{Migrating, migrate};
 pub use native::{Native, native};
 pub use profile::profile;

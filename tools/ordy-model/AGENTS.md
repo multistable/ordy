@@ -3,7 +3,7 @@ A tool, outside the rows: it depends on nothing of the workspace, and a crate or
 
 ## Rules
 
-- **The pages come first:** [`graph.md`](../../docs/spec/graph.md), [`selector.md`](../../docs/spec/selector.md), [`rules.md`](../../docs/spec/rules.md), [`documents.md`](../../docs/spec/documents.md), section 3 of [`questions.md`](../../docs/spec/questions.md) and section 2 of [`impact.md`](../../docs/spec/impact.md) state what the model reads, and each page's last section names the test of each statement, so that the model never answers what no page states.
+- **The pages come first:** [`graph.md`](../../docs/spec/graph.md), [`selector.md`](../../docs/spec/selector.md), [`rules.md`](../../docs/spec/rules.md), [`documents.md`](../../docs/spec/documents.md), sections 2 and 3 of [`init.md`](../../docs/spec/init.md), section 3 of [`questions.md`](../../docs/spec/questions.md) and section 2 of [`impact.md`](../../docs/spec/impact.md) state what the model reads, and each page's last section names the test of each statement, so that the model never answers what no page states.
 - **Every answer is a set or a sorted list,** so that no answer depends on the order in which anything was given. Held by `no_answer_depends_on_order`.
 
 ## Map

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The repositories in the prepared tree whose contract `ordy rules migrate` does not migrate, each refused for a reason of its own.
+//! The repositories in the prepared tree in which `ordy rules migrate` or `ordy init` writes nothing, each refused for a reason of its own.
 
 use std::path::Path;
 
@@ -21,14 +21,15 @@ const MOVING: [(&str, &[(&str, &str)]); 6] = [
     ("miskeyed", &[("ordy.toml", "[impact]\nnope = 1\n")]),
 ];
 
-/// Makes in `room` each repository of [`MOVING`], as the user whose home is `home`; returns whether `git` made every one.
+/// Makes in `room` each repository of [`MOVING`], as the user whose home is `home`, and `linked`, one like them whose `ordy.toml` is a link to a file that declares nothing; returns whether `git` made every one.
 ///
 /// # Errors
 ///
 /// Where a file cannot be written or `git` cannot be started.
 pub(super) fn moving(room: &Path, home: &Path) -> std::io::Result<bool> {
     let mut made = true;
-    for (name, besides) in MOVING {
+    let linked = ("linked", &[("settings/ordy.toml", "")][..]);
+    for (name, besides) in MOVING.into_iter().chain([linked]) {
         let held = [
             (".importlinter", APART),
             ("lib/__init__.py", ""),
@@ -37,5 +38,7 @@ pub(super) fn moving(room: &Path, home: &Path) -> std::io::Result<bool> {
         ];
         made &= repository(&room.join(name), home, &[&held[..], besides].concat())?;
     }
+    let link = room.join("linked").join("ordy.toml");
+    std::os::unix::fs::symlink("settings/ordy.toml", link)?;
     Ok(made)
 }

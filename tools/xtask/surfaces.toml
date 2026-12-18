@@ -160,3 +160,18 @@ files = ["crates/formats/schemas/migration.v0.json"]
 name = "ordy rules migrate"
 tier = "preview"
 files = ["crates/faces/cli/tests/it/goldens/migrate/json/*.json"]
+
+# What `ordy init` returns, at version 0 and in preview: the configuration
+# written, each unit drafted, and how many grants they hold, as
+# `docs/spec/init.md` states it.
+[[surface]]
+name = "draft.v0"
+tier = "preview"
+files = ["crates/formats/schemas/draft.v0.json"]
+
+# The command that gives a repository that declares no rule its first units,
+# in preview: its lines, as the goldens of its JSON output state them.
+[[surface]]
+name = "ordy init"
+tier = "preview"
+files = ["crates/faces/cli/tests/it/goldens/init/json/*.json"]

@@ -84,13 +84,13 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
     assert_eq!(page, committed);
 }
 
-/// The committed table holds the twenty-one surfaces of the tree, four stable
-/// and seventeen in preview, each with its files.
+/// The committed table holds the twenty-three surfaces of the tree, four
+/// stable and nineteen in preview, each with its files.
 ///
 /// Scenario: the committed table of surfaces is read.
 ///
 /// Expected behavior:
-/// - it holds twenty-one rows, in this order: the command `ordy describe`,
+/// - it holds twenty-three rows, in this order: the command `ordy describe`,
 ///   stated by the goldens of the JSON output; the line, and what
 ///   `describe` returns, each stated by its schema; the registry, stated by
 ///   its data and the data's schema; the record, stated by its schema; the
@@ -105,11 +105,13 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
 ///   run, each stated by its schema; what `check` returns, stated by its schema; the
 ///   command `ordy check`, stated by the goldens of its JSON output; and
 ///   what `rules migrate` returns, stated by its schema, and the command
-///   `ordy rules migrate`, stated by the goldens of its JSON output;
-/// - the first four are stable, and the other seventeen are in preview.
+///   `ordy rules migrate`, stated by the goldens of its JSON output; and
+///   what `init` returns, stated by its schema, and the command
+///   `ordy init`, stated by the goldens of its JSON output;
+/// - the first four are stable, and the other nineteen are in preview.
 #[test]
-fn the_committed_table_holds_the_twenty_one_surfaces_of_the_tree_each_with_its_tier_and_its_files()
-{
+fn the_committed_table_holds_the_twenty_three_surfaces_of_the_tree_each_with_its_tier_and_its_files()
+ {
     let rows: Vec<(String, Tier, Vec<String>)> = table()
         .expect("the committed table reads")
         .rows
@@ -228,6 +230,16 @@ fn the_committed_table_holds_the_twenty_one_surfaces_of_the_tree_each_with_its_t
                 "ordy rules migrate",
                 Tier::Preview,
                 "crates/faces/cli/tests/it/goldens/migrate/json/*.json"
+            ),
+            row(
+                "draft.v0",
+                Tier::Preview,
+                "crates/formats/schemas/draft.v0.json"
+            ),
+            row(
+                "ordy init",
+                Tier::Preview,
+                "crates/faces/cli/tests/it/goldens/init/json/*.json"
             ),
         ]
     );

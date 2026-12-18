@@ -20,6 +20,6 @@ mod tests;
 pub use beside::Beside;
 pub use document::NoDocument;
 pub use memory::MemoryProjects;
-pub use port::{Projects, key_written};
+pub use port::{Lists, Projects, key_written};
 pub use reading::{Reading, StatedRoot};
 pub use tool::{Tool, Value};
