@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Graph, Kind, Role};
 
+use reads::{package, read};
+
 /// The file of a package's own module.
 const OWN: &str = "__init__.py";
 
@@ -97,8 +99,11 @@ pub(super) struct Names {
     packages: BTreeMap<String, BTreeSet<String>>,
     /// The modules of the source files.
     sources: BTreeSet<String>,
-    /// The module of each file, by its path.
+    /// The module of each file that import-linter reads, by its path.
     files: BTreeMap<String, String>,
+    /// The modules that import-linter reads: those files', and the folders
+    /// that hold them where they have no file of their own.
+    modules: BTreeSet<String>,
 }
 
 /// Returns `path` without the file that stands for its module: a package's
@@ -110,22 +115,6 @@ fn stem(path: &str) -> &str {
         .unwrap_or(path)
 }
 
-/// Returns the top-level package of `module`, the module of the file
-/// `path`, and the folder that holds that package: none where the module is
-/// of one file at the top, or its parts are not its path's last.
-fn package<'m>(path: &str, module: &'m str) -> Option<(&'m str, String)> {
-    let top = module.split('.').next().unwrap_or(module);
-    if !module.contains('.') && !own(path) {
-        return None;
-    }
-    let parts: Vec<&str> = stem(path).split('/').collect();
-    let cut = (parts.len() + 1).checked_sub(module.split('.').count())?;
-    if parts.get(cut.checked_sub(1)?) != Some(&top) {
-        return None;
-    }
-    Some((top, parts.get(..cut)?.join("/")))
-}
-
 /// Returns whether `path` is a package's own file, `__init__.py` or
 /// `__init__.pyi`.
 fn own(path: &str) -> bool {
@@ -135,20 +124,26 @@ fn own(path: &str) -> bool {
 
 impl Names {
     /// Returns the names of the paths of `graph`, each file read for the
-    /// module that the graph names it by, and each folder above it for the
-    /// module that its parts name there.
+    /// module that import-linter reads it as, or, where it reads none, as
+    /// of a module of one file at the top, for the one that the graph names
+    /// it by; and each folder above it for the module that its parts name
+    /// there.
     pub(super) fn of<R: Role>(graph: &Graph<'_, R>) -> Self {
         let mut by_path = BTreeMap::new();
         let mut packages: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut sources = BTreeSet::new();
         let mut files = BTreeMap::new();
+        let table = read(graph);
         for file in graph.files() {
-            let (Some(path), Some(module)) = (graph.path(file), graph.module(file)) else {
+            let held = table.names.get(&file).map(String::as_str);
+            let (Some(path), Some(module)) =
+                (graph.path(file), held.or_else(|| graph.module(file)))
+            else {
                 continue;
             };
-            files
-                .entry(path.to_owned())
-                .or_insert_with(|| module.to_owned());
+            if held.is_some() {
+                files.insert(path.to_owned(), module.to_owned());
+            }
             if graph.kind(file) == Some(Kind::Source) {
                 sources.insert(module.to_owned());
                 if let Some((top, folder)) = package(path, module) {
@@ -188,6 +183,7 @@ impl Names {
             packages,
             sources,
             files,
+            modules: table.modules.into_keys().collect(),
         }
     }
 
@@ -209,8 +205,19 @@ impl Names {
             .collect()
     }
 
-    /// Returns each file under the folder that holds every path of
-    /// `paths`, by its path, with its module.
+    /// Returns the modules that import-linter reads, as its wildcards match
+    /// them, in their order of names.
+    pub(super) fn modules(&self) -> impl Iterator<Item = &str> {
+        self.modules.iter().map(String::as_str)
+    }
+
+    /// Returns the module of the file at `path`; none where it has none.
+    pub(super) fn module(&self, path: &str) -> Option<&str> {
+        self.by_path.get(path).map(String::as_str)
+    }
+
+    /// Returns each file that import-linter reads under the folder that
+    /// holds every path of `paths`, by its path, with its module.
     pub(super) fn under<'n>(&'n self, paths: &[&str]) -> impl Iterator<Item = (&'n str, &'n str)> {
         let prefix = folder(paths);
         self.files
@@ -229,8 +236,9 @@ impl Names {
         self.sources.iter().map(String::as_str)
     }
 
-    /// Returns the modules of the head's files under the paths and globs
-    /// `paths` that `names` names, by their paths: none where it names none.
+    /// Returns the modules of the files that import-linter reads under the
+    /// paths and globs `paths` that `names` names, by their paths: none
+    /// where it names none.
     /// They are written as a contract names modules: by expressions of the
     /// globs, each `**` kept or taken as no part, where import-linter's
     /// wildcards name those modules and no other, alone or with those below
@@ -296,15 +304,18 @@ impl Names {
         ))
     }
 
-    /// Returns each module of the head's files that a module or expression
-    /// of `written` names, or a package that holds it, in their order of
-    /// names: what they name read without their modules below.
+    /// Returns each module of the files that import-linter reads that a
+    /// module or expression of `written` names, or a package that holds it,
+    /// in their order of names: what they name read without their modules
+    /// below. Where it reads none of them, they are those that the paths
+    /// bear.
     pub(super) fn expanded(&self, written: &BTreeSet<String>) -> BTreeSet<String> {
-        self.files
-            .values()
-            .filter(|module| written.iter().any(|expression| covers(expression, module)))
-            .cloned()
-            .collect()
+        let held = |module: &&String| written.iter().any(|name| covers(name, module));
+        let read: BTreeSet<String> = self.files.values().filter(held).cloned().collect();
+        if read.is_empty() {
+            return self.by_path.values().filter(held).cloned().collect();
+        }
+        read
     }
 
     /// Returns the modules one part below `module` that a path names, in

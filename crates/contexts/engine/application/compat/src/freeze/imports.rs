@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Graph, IMPORT_STATEMENT, Point, Role};
 
-use super::names::{covers, names_alone};
+use super::names::{Names, covers, names_alone};
 use super::sets::Modules;
 
 /// The head's imports, module to module.
@@ -18,19 +18,21 @@ pub(super) struct Imports {
 }
 
 impl Imports {
-    /// Returns the imports of `graph`, the head's, that import-linter
-    /// follows where the file follows them up to `point`.
-    pub(super) fn of<R: Role>(graph: &Graph<'_, R>, point: Point) -> Self {
+    /// Returns the imports of `graph`, the head's, whose modules are those
+    /// of `names`, that import-linter follows where the file follows them
+    /// up to `point`.
+    pub(super) fn of<R: Role>((graph, names): (&Graph<'_, R>, &Names), point: Point) -> Self {
         let statement = graph.mechanism(IMPORT_STATEMENT);
         let mut imports = Self::default();
+        let module = |file| names.module(graph.path(file)?);
         for file in graph.files() {
-            let Some(from) = graph.module(file) else {
+            let Some(from) = module(file) else {
                 continue;
             };
             let into = graph
                 .edges_from(file)
                 .filter(|edge| Some(edge.mechanism) == statement && point.includes(edge.loads))
-                .filter_map(|edge| graph.module(edge.to));
+                .filter_map(|edge| module(edge.to));
             let outward = graph
                 .externals_from(file)
                 .filter(|entering| point.includes(entering.loads))

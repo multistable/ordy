@@ -42,12 +42,22 @@ fn joined(folder: &str, name: &str) -> String {
 
 /// Returns whether grimp reads `file`, a file's name, as a module's: no
 /// hidden file, one that ends in `.py`, and no other dot.
-pub(crate) fn python(file: &str) -> bool {
+fn python(file: &str) -> bool {
     let extension = file.rsplit_once('.').map(|(_, extension)| extension);
     !file.starts_with('.') && extension == Some("py") && file.matches('.').count() == 1
 }
 
 impl<'bytes, R: Role> Paths<'bytes, R> {
+    /// Returns the files of `graph`, each by its path.
+    fn of(graph: &Graph<'bytes, R>) -> Self {
+        Self {
+            files: graph
+                .files()
+                .filter_map(|file| Some((graph.path(file)?, file)))
+                .collect(),
+        }
+    }
+
     /// Returns whether a file stands at `path`.
     fn holds(&self, path: &str) -> bool {
         self.files.contains_key(path)
@@ -193,6 +203,24 @@ impl<'bytes, R: Role> Paths<'bytes, R> {
     }
 }
 
+/// Returns the modules that grimp's finder names in `packages`, root
+/// packages each with a folder of `graph` that it stands in, a file that
+/// stands in two by the first.
+pub(crate) fn walked<'package, R: Role>(
+    graph: &Graph<'_, R>,
+    packages: impl Iterator<Item = (&'package str, &'package str)>,
+) -> Table<R> {
+    let paths = Paths::of(graph);
+    let mut table = Table {
+        modules: BTreeMap::new(),
+        names: BTreeMap::new(),
+    };
+    for (name, folder) in packages {
+        paths.walk(name, folder, &mut table);
+    }
+    table
+}
+
 impl<R: Role> Table<R> {
     /// Returns grimp's modules of the root packages `roots` on the path of
     /// the folders `folders`, in their order, from the files of `graph`.
@@ -207,12 +235,7 @@ impl<R: Role> Table<R> {
         folders: &[String],
         roots: &[String],
     ) -> Result<Self, String> {
-        let paths = Paths {
-            files: graph
-                .files()
-                .filter_map(|file| Some((graph.path(file)?, file)))
-                .collect(),
-        };
+        let paths = Paths::of(graph);
         let specs: Vec<Option<(Spec, bool)>> =
             roots.iter().map(|root| paths.spec(folders, root)).collect();
         for (root, spec) in roots.iter().zip(&specs) {

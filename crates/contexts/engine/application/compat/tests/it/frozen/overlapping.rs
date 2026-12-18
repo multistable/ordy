@@ -123,12 +123,13 @@ fn a_forbid_whose_sets_overlap_is_judged_on_each_pair_that_it_judges() {
     }
 }
 
-/// The contract of a forbid whose sets overlap names the modules that import-linter reads, each alone, since it refuses the whole file for a source module that it does not read.
+/// The contract of a forbid whose sets overlap names the modules that import-linter reads, each alone, since it refuses the whole file for a source module that it does not read; and one to a folder of which it reads no file names that folder's modules, which it passes over, since it refuses the file for a contract with none.
 ///
-/// Scenario: from the rest of `app` to `core`, on an `app` whose folder `data` has no `__init__.py`, so that import-linter reads no file of it.
+/// Scenario: on an `app` whose folder `data` has no `__init__.py`, so that import-linter reads no file of it, from the rest of `app` to `core`, and from the own file of `app` to `data`.
 ///
 /// Expected behavior:
-/// - the contract names `app`, `app.m` and the modules of `legacy` and `web`, with `as_packages = False`, and no module of `data`.
+/// - the first contract names `app`, `app.m` and the modules of `legacy` and `web`, with `as_packages = False`, and no module of `data`;
+/// - the second names `app.data.x` as a forbidden module.
 #[test]
 fn a_set_written_module_by_module_names_those_that_import_linter_reads() {
     let (frozen, _) = judged(&[], ("//app except //app/core", "//app/core"), None);
@@ -137,6 +138,12 @@ fn a_set_written_module_by_module_names_those_that_import_linter_reads() {
         frozen.text.contains("source_modules =\n    app\n    app.legacy\n    app.legacy.x\n    app.legacy.y\n    app.m\n    app.web\n    app.web.b\nforbidden_modules =\n    app.core\n    app.core.a\n    app.core.c\nas_packages = False\n"),
         "{}",
         frozen.text
+    );
+    let (unread, _) = judged(&[], ("//app/__init__.py", "//app/data"), None);
+    assert!(
+        unread.text.contains("source_modules =\n    app\nforbidden_modules =\n    app.data\n    app.data.x\nas_packages = False\n"),
+        "{}",
+        unread.text
     );
 }
 

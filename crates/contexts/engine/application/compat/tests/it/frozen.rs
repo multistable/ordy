@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each contract file of import-linter's own tests and of four projects, migrated to native declarations and frozen back to a flat file, reads in its normal form as it did, but for what the migration lists and the four differences of 8.2 of `docs/spec/migrate.md`; declarations written by hand, frozen (`declared.rs`); the smallest inputs of each shape, each frozen file judged as its rules are (`judged.rs`); its root packages (`rooted.rs`); and what import-linter skips of a forbid's pairs, or reads beyond a unit's files (`overlapping.rs`).
+//! Each contract file of import-linter's own tests and of four projects, migrated to native declarations and frozen back to a flat file, reads in its normal form as it did, but for what the migration lists and the four differences of 8.2 of `docs/spec/migrate.md`; declarations written by hand, frozen (`declared.rs`); the smallest inputs of each shape, each frozen file judged as its rules are (`judged.rs`); its root packages (`rooted.rs`); what import-linter skips of a forbid's pairs, or reads beyond a unit's files (`overlapping.rs`); and the files that it reads and no import statement names (`unnamed.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,6 +15,7 @@ mod declared;
 mod judged;
 mod overlapping;
 mod rooted;
+mod unnamed;
 
 /// The top's configuration, as a migration writes it.
 const ROOT: &str = "ordy.toml";

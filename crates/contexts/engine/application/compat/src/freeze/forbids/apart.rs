@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A forbid's two sets written so that import-linter judges each pair of modules that the forbid judges. It skips a pair that overlaps, two modules of which one holds the other, or, with `as_packages = False`, one module twice. So where a pair that it skips loses one of the forbid's, or what a set leaves out is skipped against one module and judged against another, both sets are written as the modules that they name at the head, each alone; and what a set leaves out that is skipped against none is listed.
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph::Selector;
@@ -45,8 +48,9 @@ fn modules(names: &Names, written: BTreeSet<String>) -> BTreeSet<String> {
     let (wild, mut modules): (BTreeSet<String>, _) =
         written.into_iter().partition(|name| name.contains('*'));
     if !wild.is_empty() {
-        let held = names.under(&[]).map(|(_, module)| module);
-        let matched = held.filter(|module| wild.iter().any(|name| names_alone(name, module)));
+        let matched = names
+            .modules()
+            .filter(|module| wild.iter().any(|name| names_alone(name, module)));
         modules.extend(matched.map(str::to_owned));
     }
     modules

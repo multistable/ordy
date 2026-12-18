@@ -55,6 +55,41 @@ fn a_package_that_a_unit_s_files_reach_is_a_root_package_and_no_other_is() {
     );
 }
 
+/// A package in the folder of another, whose files are imported by its own name, is named by it, as the files that no import statement names are.
+///
+/// Scenario: on the package `outer`, whose folder `vendored` holds the package `pkg`, of `pkg.m` and `0001_initial.py`, the forbid `it` from the folder of `pkg` to `m.py`, with the universe `pkg`.
+///
+/// Expected behavior:
+/// - the contract names `pkg`, `pkg.0001_initial` and `pkg.m`, under the root package `pkg`.
+#[test]
+fn a_package_in_the_folder_of_another_is_named_as_it_is_imported() {
+    let files = [
+        ("outer/__init__.py", "outer"),
+        ("outer/vendored/__init__.py", "outer.vendored"),
+        ("outer/vendored/pkg/0001_initial.py", ""),
+        ("outer/vendored/pkg/__init__.py", "pkg"),
+        ("outer/vendored/pkg/m.py", "pkg.m"),
+    ];
+    let snapshot = tree(&files, &[]);
+    let graph = Graph::<Head>::of(&snapshot);
+    let mut settings = held();
+    settings.retain(|(key, _)| *key != "universe");
+    settings.push(("universe", text("//outer/vendored/pkg")));
+    let sets = ("//outer/vendored/pkg", "//outer/vendored/pkg/m.py");
+
+    let frozen = frozen(
+        &graph,
+        &document(&[forbid_of("it", 1, sets, &settings)], &[]),
+    );
+
+    for written in [
+        "root_packages =\n    pkg\n\n",
+        "source_modules =\n    pkg\n    pkg.0001_initial\n    pkg.m\nforbidden_modules =\n    pkg.m\n",
+    ] {
+        assert!(frozen.text.contains(written), "{}", frozen.text);
+    }
+}
+
 /// Beside a unit whose files reach another package, a `protected` contract allows that package, which its rule does not judge, and a `forbidden` one whose universe imports it is listed widened.
 ///
 /// Scenario: on the packages `app` and `lib`, where `app.a.db` imports `lib.x`, and `lib.x` imports `app.a.web` and `app.core`: the open unit `//app/a`, `web` above `db`; the forbid `guard`, from `//app` less `app/core.py` and `app/a/db.py` to `app/core.py`, direct, of the universe `app`; and the forbid `far`, from `app/a/web.py` to `app/core.py`, of the universe `app`.

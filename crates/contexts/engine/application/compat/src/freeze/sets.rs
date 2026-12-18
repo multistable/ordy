@@ -156,9 +156,7 @@ pub(super) fn named<'n>(names: &'n Names, selector: &Selector) -> BTreeSet<&'n s
     let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
     names
         .under(&paths)
-        .filter(|(file, module)| {
-            names_file(selector, file) == Some(true) && names.reads(file, module)
-        })
+        .filter(|(file, _)| names_file(selector, file) == Some(true))
         .map(|(_, module)| module)
         .collect()
 }

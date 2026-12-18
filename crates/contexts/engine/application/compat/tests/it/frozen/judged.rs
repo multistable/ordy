@@ -2,8 +2,10 @@
 //! The smallest inputs of each shape that a frozen file must keep: each frozen, and judged by compat as import-linter 2.15 judges it, with the verdict of its rules, or of the file that it was migrated from, and nothing else listed than what differs (7.2 to 7.4 of `docs/spec/migrate.md`).
 
 use declarations::{Table, Value, read};
-use graph::{Graph, Head, InTurn};
-use ordy_compat::{Frozen, Given, Verdict, check_modules, freeze, migrate_modules, options};
+use graph::{Graph, Head, InTurn, TOP};
+use ordy_compat::{
+    Frozen, Given, Options, Report, Verdict, check, check_modules, freeze, migrate_modules, options,
+};
 
 use super::declared::{document, forbid_of, listed, table, text, texts, tree};
 
@@ -11,13 +13,26 @@ use super::declared::{document, forbid_of, listed, table, text, texts, tree};
 /// on `graph`, by its id with its verdict, `kept`, `broken` or `not judged`
 /// with why; or, by `file`, why no contract is judged.
 pub(super) fn verdicts(graph: &Graph<'_, Head>, text: &str) -> Vec<(String, String)> {
+    judged(text, |read| check_modules(graph, read, &InTurn))
+}
+
+/// Returns each contract of the file of contracts `text` as [`verdicts`]
+/// does, judged on the modules that compat reads in the files of `graph`,
+/// whose root is the top.
+pub(super) fn read_from_the_top(graph: &Graph<'_, Head>, text: &str) -> Vec<(String, String)> {
+    judged(text, |read| check(graph, &[TOP.to_owned()], read, &InTurn))
+}
+
+/// Returns each contract of the file of contracts `text`, by its id with
+/// its verdict, as `judge` reports them.
+fn judged(text: &str, judge: impl Fn(&Options) -> Result<Report, String>) -> Vec<(String, String)> {
     let file = |why: String| vec![("file".to_owned(), why)];
     let read = match options(&Given::Ini(text.to_owned())) {
         Ok(Some(read)) => read,
         Ok(None) => return file("It holds no contract.".to_owned()),
         Err(why) => return file(why),
     };
-    match check_modules(graph, &read, &InTurn) {
+    match judge(&read) {
         Ok(report) => report
             .contracts
             .iter()
@@ -75,7 +90,7 @@ pub(super) fn held() -> Vec<(&'static str, Value)> {
 }
 
 /// Returns the aside `name` of the rule `rule`, at `line`, from `from` to `to`, with `more` keys.
-fn aside(
+pub(super) fn aside(
     (name, line): (&'static str, u32),
     rule: &str,
     (from, to): (&str, &str),
