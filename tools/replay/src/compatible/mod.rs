@@ -11,5 +11,5 @@
 mod fold;
 mod read;
 
-pub use fold::{Counts, Folded, Migration, Translation, fold, translation};
+pub use fold::{Counts, Folded, Masks, Migration, Translation, fold, translation};
 pub use read::{Oracle, read};

@@ -129,7 +129,7 @@ fn sides(
 fn compared((oracle, engine, counts): Sides, explanations: &[Explanation]) -> Ran {
     match compare(&oracle, &engine, explanations) {
         Ok(comparison) => {
-            let mut out: Vec<String> = counts.iter().map(folded).collect();
+            let mut out: Vec<String> = counts.iter().flat_map(folded).collect();
             out.extend(lines(&comparison));
             Ran::of(&out, &[], comparison.outcome.exit())
         }

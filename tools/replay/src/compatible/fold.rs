@@ -26,8 +26,19 @@ pub enum Migration {
 /// The migrations of each commit, by its name.
 pub type Translation = BTreeMap<String, Migration>;
 
-/// How much the fold read, left out and read otherwise than as it stands, over every commit.
+/// What one contract's rules mask and accept, and what its ignored imports leave out by compat's answers, over every commit: debt that each side sets aside in its own way, reported and never compared.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Masks {
+    /// How many imports the exceptions of the contract's rules mask.
+    pub masked: u64,
+    /// How many breaches of the contract's rules an accept takes on.
+    pub accepted: usize,
+    /// How many imports the contract's ignored imports left out, by compat's answers.
+    pub ignored: u64,
+}
+
+/// How much the fold read, left out and read otherwise than as it stands, over every commit.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     /// How many contracts were folded, counted once at each commit.
     pub contracts: usize,
@@ -41,12 +52,10 @@ pub struct Counts {
     pub accepted: usize,
     /// How many breaches a declaration says are the architecture, read as compat reads an ignored import.
     pub design: usize,
-    /// How many imports the folded rules' exceptions mask.
-    pub masked: u64,
-    /// How many imports the ignored imports of the contracts folded left out, by compat's answers.
-    pub ignored: u64,
     /// How many contracts a child of an exhaustive unit that is no layer breaks.
     pub not_exhaustive: usize,
+    /// Each folded contract's masks, by its id.
+    pub masks: BTreeMap<String, Masks>,
 }
 
 /// Both sides once folded, and the counts of the fold.
@@ -188,7 +197,7 @@ struct Read<'r> {
 /// Each contract of a migration that it migrated, by its id, with the ids of its rules.
 type Migrated<'t> = BTreeMap<&'t String, &'t Vec<String>>;
 
-/// Returns what the fold reads of each contract of `migrated` from `rules`, a record's rules by their id, and adds their masked imports to `counts`.
+/// Returns what the fold reads of each contract of `migrated` from `rules`, a record's rules by their id, and adds their masked imports to the contract's masks in `counts`.
 ///
 /// # Errors
 ///
@@ -208,7 +217,8 @@ fn contracts_of<'t, 'r>(
                     "The record does not name the rule `{id}`, which the migration writes for the contract `{contract}`."
                 ));
             };
-            counts.masked += rule.masked.unwrap_or(0);
+            let masks = counts.masks.entry((*contract).clone()).or_default();
+            masks.masked += rule.masked.unwrap_or(0);
             at.not_judged |= rule.verdict == Verdict::NotJudged;
             at.declared.extend(rule.declared.as_ref().map(spot));
         }
@@ -231,7 +241,11 @@ fn breaches_of<'r, 't>(
         };
         named.insert(finding.code.as_str());
         match finding.state {
-            State::Accepted => counts.accepted += 1,
+            State::Accepted => {
+                counts.accepted += 1;
+                let masks = counts.masks.entry((*contract).clone()).or_default();
+                masks.accepted += 1;
+            }
             State::Design => counts.design += 1,
             State::New | State::Owed => {
                 counts.possible += usize::from(finding.verdict == Verdict::PossiblyBroken);
@@ -329,7 +343,7 @@ fn rule(contract: &str, verdict: Verdict) -> RuleRecord {
     }
 }
 
-/// Returns `oracle`'s answers with each contract that `translation` says was left unmigrated at its commit left out, and adds to `counts` how many, and how many imports the ignored imports of the others left out.
+/// Returns `oracle`'s answers with each contract that `translation` says was left unmigrated at its commit left out, and adds to `counts` how many, and to each other's masks how many imports its ignored imports left out.
 fn compared(oracle: Oracle, translation: &Translation, counts: &mut Counts) -> Answers {
     let Oracle {
         mut answers,
@@ -345,8 +359,9 @@ fn compared(oracle: Oracle, translation: &Translation, counts: &mut Counts) -> A
         rules.retain(|id, _| !matches!(contracts.get(id), Some(None)));
         counts.not_migrated += before - rules.len();
         let left_out = ignored.get(commit).into_iter().flatten();
-        let kept = left_out.filter(|(id, _)| rules.contains_key(*id));
-        counts.ignored += kept.map(|(_, many)| *many).sum::<u64>();
+        for (id, many) in left_out.filter(|(id, _)| rules.contains_key(*id)) {
+            counts.masks.entry(id.clone()).or_default().ignored += many;
+        }
     }
     answers
 }

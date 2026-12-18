@@ -16,7 +16,9 @@ impl<W, P, J, C, R> Building<W, P, J, C, R> {
     /// migration gives them ([`Migrated`](crate::Migrated)), in place of what
     /// the head's tree and each base's declare, with no file written: what a
     /// program asks that judges a migration's rules on a revision of the
-    /// history. A host leaves it unset.
+    /// history. The texts are the whole declaration, since a migration
+    /// refuses a tree that already declares rules (`already_declared`). A
+    /// host leaves it unset.
     #[must_use]
     pub fn declaring(mut self, texts: Vec<Text>) -> Self {
         self.declaring = Some(texts);

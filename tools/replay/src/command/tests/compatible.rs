@@ -193,7 +193,7 @@ fn records_folded_that_answer_as_compat_does_print_the_fold_and_equal_and_exit_0
     assert_eq!(
         ran.out,
         [
-            "folded: 1 rules folded from the migration's; 1 left unmigrated, out of the oracle; 1 rules of the records in none, out of the records; 0 possible breaches read as broken; 0 accepted and 0 design breaches read as ignored; 0 imports masked against 0 that the oracle's ignored imports leave out; 0 rules broken by a child that is no layer.",
+            "folded: 1 rules folded from the migration's; 1 left unmigrated, out of the oracle; 1 rules of the records in none, out of the records; 0 possible breaches read as broken; 0 accepted and 0 design breaches read as ignored; 0 rules broken by a child that is no layer.",
             "equal: 1 commits and 1 rules compared, 1 breaches of the oracle against 1 findings of the records; 0 commits of the oracle and 0 of the records stand in one side alone.",
         ],
         "{:?}",
@@ -262,16 +262,18 @@ fn a_contract_is_as_broken_as_its_worst_rule_and_a_possible_breach_counts_as_bro
     assert_eq!(ran.exit, 0);
 }
 
-/// A breach that an accept takes on is read as compat reads an ignored import, and counted.
+/// A breach that an accept takes on is read as compat reads an ignored import, counted, and reported with the contract's masks beside the imports that compat's ignored imports leave out.
 ///
-/// Scenario: compat keeps `no-client`, its import ignored; the record's rule is broken by that breach, owed and accepted.
+/// Scenario: compat keeps `no-client`, one import left out by its ignored imports; the record's rule is broken by that breach, owed and accepted.
 ///
 /// Expected behavior:
 /// - the fold counts 1 accepted breach read as ignored;
+/// - the next line reports `no-client`'s masks: 0 imports masked, 1 breach accepted, and 1 import left out by compat;
 /// - the comparison is `equal`, 0 findings of the records, and the exit is `0`.
 #[test]
 fn an_accepted_breach_is_read_as_an_ignored_import_and_counted() {
-    let compat = compat(&[contract("no-client", "kept", &[])]);
+    let ignoring = contract("no-client", "kept", &[]).replace(r#""ignored":0"#, r#""ignored":1"#);
+    let compat = compat(&[ignoring]);
     let rules = [("app/no-client", "broken"), ("app/no-client-of-b", "kept")];
     let owed = [(
         "app/no-client",
@@ -287,14 +289,54 @@ fn an_accepted_breach_is_read_as_an_ignored_import_and_counted() {
         "{:?}",
         ran.out
     );
+    assert_eq!(
+        ran.out[1],
+        "masks of no-client: 0 imports masked and 1 breaches accepted by the records; 1 imports left out by the oracle's ignored imports."
+    );
     assert!(
-        ran.out[1].starts_with(
+        ran.out[2].starts_with(
             "equal: 1 commits and 1 rules compared, 0 breaches of the oracle against 0 findings"
         ),
         "{:?}",
         ran.out
     );
     assert_eq!(ran.exit, 0);
+}
+
+/// A forbid of an external package compares: its name, `ext:` and a dotted name, is read as that name's first part, as compat names the package (8.10 of the record page).
+///
+/// Scenario: compat breaks `no-client` by the pair `app.a` and `kubernetes`, with its direct import; the record owes the breach of `app/no-client` whose one hop imports `ext:kubernetes.client`, its fingerprint naming `kubernetes`.
+///
+/// Expected behavior:
+/// - the comparison is `equal`, 1 breach on each side, and the exit is `0`.
+#[test]
+fn a_forbidden_external_package_is_read_as_its_first_part_and_compares() {
+    let compat = compat(&[contract("no-client", "broken", &[["app.a", "kubernetes"]])]);
+    let rules = [("app/no-client", "broken"), ("app/no-client-of-b", "kept")];
+    let owed = [(
+        "app/no-client",
+        "broken",
+        false,
+        ["app/a.py", "ext:kubernetes.client"],
+    )];
+    let written = record(&rules, &owed, &[]);
+    let fingerprint = r#""fingerprint":["app/a.py","ext:kubernetes.client"]"#;
+    assert_eq!(written.matches(fingerprint).count(), 1);
+    let records = written.replace(fingerprint, r#""fingerprint":["app/a.py","kubernetes"]"#);
+
+    let ran = folded(&compat, &records, &migrated());
+
+    assert_eq!(
+        (ran.out.get(1).map(String::as_str), ran.exit),
+        (
+            Some(
+                "equal: 1 commits and 1 rules compared, 1 breaches of the oracle against 1 findings of the records; 0 commits of the oracle and 0 of the records stand in one side alone."
+            ),
+            0
+        ),
+        "{:?}",
+        ran.err
+    );
 }
 
 /// A child of an exhaustive unit that is no layer breaks the contract whose rules the unit declares, and a breach unaccepted beside an accepted one keeps it broken.

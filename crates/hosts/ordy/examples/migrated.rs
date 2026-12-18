@@ -88,12 +88,7 @@ fn lines(
     let asked = run::Asked::at(repository).at_revision(commit);
     let plain = engine();
     let started = now();
-    let checked = run::check(&plain, &asked, None, VERSION).map(|mut checked| {
-        checked.revision = formats::Revision::Fixed {
-            id: commit.to_owned(),
-        };
-        checked
-    });
+    let checked = run::check(&plain, &asked, None, VERSION);
     let compatible_ms = since(started, now);
     let compatible = match &checked {
         Ok(checked) => format!(
