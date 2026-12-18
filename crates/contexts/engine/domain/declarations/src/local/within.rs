@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use graph::{Certainty, Followed, Graph, Role, Selector, Set, Signs};
-use rules::{Declaration, Form, Grain, Place, Rule, Subject, Universe, universe_files};
+use graph::{Atoms, Certainty, Followed, Graph, Role, Selector, Set, Signs};
+use rules::{Declaration, Form, Grain, Place, Rule, Subject, universe_set};
 
 use crate::findings::Emptied;
 use crate::resolve::{Found, Says};
@@ -42,40 +42,33 @@ pub struct Held {
 /// no graph.
 const OUTSIDE: &str = "The rule speaks for one unit, and no end of it, an acyclic rule's members or a forbid's first set or second, holds only files of that unit on the head, so it speaks of pairs with no end there and is not judged.";
 
-/// Returns the rules of `scoped`, of `rules`, held to their units on the
-/// head `graph`: an end of a rule lies inside its unit where, read with
-/// every possible edge at a positive place within the rule's universe, it
-/// holds files of the unit alone, and no external package or missing name,
-/// and one that names `self` or `siblings(self)`, read with no member in
-/// hand, never does; the subject first, then a forbid's second set. That end is narrowed to
-/// the unit, its files, or the units inside it of a subject of units; a rule
-/// of which neither end lies inside is refused, and told (15.5 of
+/// Returns the rules of `scoped`, of `rules`, held to their units on the head
+/// whose atoms are `atoms`, each universe and each glob and kind of the ends
+/// asked through them: an end of a rule lies inside its unit where, read with
+/// every possible edge at a positive place within the rule's universe, it holds
+/// files of the unit alone, and no external package or missing name, and one
+/// that names `self` or `siblings(self)`, read with no member in hand, never
+/// does; the subject first, then a forbid's second set. That end is narrowed to
+/// the unit, its files, or the units inside it of a subject of units; a rule of
+/// which neither end lies inside is refused, and told (15.5 of
 /// `docs/spec/rules.md`).
 #[must_use]
-pub fn within<R: Role>(graph: &Graph<'_, R>, scoped: &[Within], rules: &[Declaration]) -> Held {
+pub fn within<R: Role>(atoms: &Atoms<'_, R>, scoped: &[Within], rules: &[Declaration]) -> Held {
+    let graph = atoms.graph();
     let mut held = Held::default();
     let mut told: Vec<(String, String)> = Vec::new();
     let mut units: BTreeMap<&str, Set<R>> = BTreeMap::new();
-    let mut universes: Vec<(&Universe, Set<R>)> = Vec::new();
     let by_id = rules.iter().map(|rule| (rule.rule.id.as_str(), rule));
     let by_id: BTreeMap<&str, &Declaration> = by_id.collect();
     for each in scoped {
         let Some(declared) = by_id.get(each.rule.as_str()).copied() else {
             continue;
         };
-        let universe = &declared.rule.universe;
-        if !universes.iter().any(|(read, _)| *read == universe) {
-            let files = Set::of_files(universe_files(graph, universe), []);
-            universes.push((universe, files));
-        }
-        let within = universes.iter().find(|(read, _)| *read == universe);
-        let Some((_, within)) = within else {
-            continue;
-        };
+        let within = universe_set(atoms, &declared.rule.universe);
         let unit = units
             .entry(&each.unit)
             .or_insert_with(|| files_of(graph, &each.unit));
-        match narrowed(graph, &declared.rule, (&each.unit, unit), within) {
+        match narrowed(atoms, &declared.rule, (&each.unit, unit), &within) {
             Scope::Inside(rule) => {
                 held.narrowed.insert(each.rule.clone(), *rule);
             }
@@ -154,20 +147,21 @@ enum Scope {
 }
 
 /// Returns `rule`, of the unit named `name` whose files are `unit`, held
-/// to that unit on `graph`, its sets read within `universe`, the files of
-/// its universe; an end that cannot be read with no member in hand lies
-/// inside no unit.
+/// to that unit on the graph of `atoms`, its sets read through them within
+/// `universe`, the files of its universe; an end that cannot be read with
+/// no member in hand lies inside no unit.
 fn narrowed<R: Role>(
-    graph: &Graph<'_, R>,
+    atoms: &Atoms<'_, R>,
     rule: &Rule,
     (name, unit): (&str, &Set<R>),
     universe: &Set<R>,
 ) -> Scope {
+    let graph = atoms.graph();
     let signs = widest(&rule.followed);
     // An end that names `self` or `siblings(self)` cannot be read with no
     // member in hand: it lies inside no unit.
     let inside = |set: &Selector| -> bool {
-        let Ok(read) = set.set_within(graph, signs, None, universe) else {
+        let Ok(read) = atoms.set_within(set, signs, None, universe) else {
             return false;
         };
         let foreign = read.externals().next().is_some() || read.missing().next().is_some();

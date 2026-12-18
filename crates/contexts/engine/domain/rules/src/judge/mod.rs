@@ -38,8 +38,8 @@ mod whole;
 #[cfg(test)]
 mod tests;
 
-pub use asked::universe_files;
 pub(crate) use asked::{Asked, Held};
+pub use asked::{universe_files, universe_set};
 pub(crate) use columns::WORD;
 pub(crate) use counted::{Counted, Tally, tallied};
 pub(crate) use cycles::{Acyclic, cycle};

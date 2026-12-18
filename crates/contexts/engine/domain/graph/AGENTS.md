@@ -44,7 +44,7 @@ Owns:
 - **statement counts**: counts of statements naming an external package or missing import, `Statements`.
 - **twice**: why a codebase is not linked, a path twice with other kinds or facts, `Twice`.
 - **signs**: the graph that a selector reads at each sign, and what a reach follows given no point, `Signs`.
-- **atoms**: a graph with what each glob and kind asked of it names, kept, `Atoms`.
+- **atoms**: a graph keeping what each glob, kind and universe names, `Atoms`.
 - **binding**: the member in hand at each sign, `Binding`; none in hand, `Unbound`.
 - **walk**: the reach, dependents, imports and importers of files and external packages, `src/algo/`; a question's, `Reached`.
 - **signature**: the 12 bytes opening every snapshot.

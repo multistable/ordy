@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What the grants of many units are on a head, where each reads its siblings by a glob alike: each glob matched once, and each unit's grant that glob less the unit (13.12 and 13.13 of `docs/spec/rules.md`).
 
-use graph::{Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
+use graph::{Atoms, Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
 use ordy_declarations::{read, resolve, weighed};
 
 use super::{table, text, texts, top};
@@ -59,7 +59,7 @@ fn the_grants_that_many_units_read_alike_by_a_glob_are_weighed_with_it_matched_o
     let snapshot = Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap();
     let head: Graph<'_, Head> = Graph::of(&snapshot);
 
-    let found = weighed(&head, &made.grants, &made.rules);
+    let found = weighed(&Atoms::of(&head), &made.grants, &made.rules);
 
     assert_eq!((made.units.len(), made.grants.len()), (UNITS, 3 * UNITS));
     assert_eq!(found, []);

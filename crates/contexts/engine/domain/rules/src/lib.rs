@@ -25,11 +25,13 @@
 //! Each rule has a [`Judgment`]: its [`Verdict`], and each [`Breach`]
 //! with its [`Identity`], text alone, its [`Proof`] and its certainty; or
 //! [`Unbound`](graph::Unbound), where its subject names the member in hand. [`judge`]
-//! judges one rule so, and [`universe_files`] gives the files that it judges.
+//! judges one rule so, and [`universe_files`] gives the files that it judges,
+//! [`universe_set`] the same through the graph's [`Atoms`](graph::Atoms).
 //!
 //! [`holds`] gives a rule's sign, a [`Holds`]; [`on_units`] what the unit
 //! graph shows of it, [`OnUnits`]; [`declared`] what of its declaration
-//! matches nothing on a head, each an [`Unmatched`] of a [`Declared`];
+//! matches nothing on a head, asked through the head's atoms, each an
+//! [`Unmatched`] of a [`Declared`];
 //! [`findings`] each breach of a judgment as one [`Finding`], with its
 //! [`Span`]; a [`Declaration`] is a rule with what its author says beside
 //! it, its [`Mode`] and its [`Place`] among them, and [`defaults`] the two
@@ -112,7 +114,7 @@ pub use defaults::{AT_AN_IGNORED_PATH, NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT, de
 pub use finding::{Finding, Span, finding, findings};
 pub use judge::{
     Imports, OnUnits, Stepping, judge, judge_all, judge_all_without, on_units, steps,
-    universe_files,
+    universe_files, universe_set,
 };
 pub use rule::{Forbids, Form, Grain, Grant, Misplaced, Named, Rule, Subject, Universe};
 pub use sign::{Holds, holds};

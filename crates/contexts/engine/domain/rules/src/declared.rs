@@ -4,10 +4,10 @@
 use std::collections::BTreeSet;
 
 use graph::{
-    Certainty, FileId, Followed, Graph, Point, Position, Role, Selector, Sign, Signs, Unbound,
+    Atoms, Certainty, FileId, Followed, Point, Position, Role, Selector, Sign, Signs, Unbound,
 };
 
-use crate::judge::universe_files;
+use crate::judge::universe_set;
 use crate::rule::{Form, Rule, Universe};
 
 /// What matches nothing in a rule's declaration: a finding of the
@@ -36,14 +36,17 @@ pub type Declared = BTreeSet<Unmatched>;
 /// subject's set holds, at the places of its own sign, paths, units and
 /// kinds alone, no external package and no missing names, and none of them
 /// names a file of its universe (1.24). It reads the head's files, their kinds and its units,
-/// and no edge (1.25); a base is never read (7.5).
+/// and no edge (1.25); a base is never read (7.5). Each glob, kind and
+/// universe is asked through `head`, the head's atoms, so that the rules
+/// that share one find it once, and whether a pattern names a file is asked
+/// without listing its files.
 ///
 /// # Errors
 ///
 /// Returns [`Unbound`] where the rule's subject or a forbid's set to avoid
 /// holds `self` or `siblings(self)`, a rule that is an error, of which no
 /// finding is stated (1.29, 1.33).
-pub fn declared<R: Role>(rule: &Rule, head: &Graph<'_, R>) -> Result<Declared, Unbound> {
+pub fn declared<R: Role>(rule: &Rule, head: &Atoms<'_, R>) -> Result<Declared, Unbound> {
     let subject = &rule.form.subject().set;
     let avoiding = rule.form.avoiding();
     if subject.names_a_member() || avoiding.is_some_and(Selector::names_a_member) {
@@ -70,7 +73,7 @@ pub fn declared<R: Role>(rule: &Rule, head: &Graph<'_, R>) -> Result<Declared, U
             | Position::Siblings
             | Position::Walk => None,
         })
-        .filter(|(position, _)| named(head, *position).next().is_none())
+        .filter(|(position, _)| !head.names_a_file(*position))
         .map(|(_, unmatched)| unmatched)
         .collect();
     let own: Vec<Position<'_>> = subject
@@ -89,9 +92,10 @@ pub fn declared<R: Role>(rule: &Rule, head: &Graph<'_, R>) -> Result<Declared, U
     // so that the rules that a template gives each of many units do not
     // each read every file.
     let nothing = !own.is_empty() && own.iter().all(patterns) && {
-        let judged: BTreeSet<FileId<R>> = universe_files(head, &rule.universe).collect();
-        own.into_iter()
-            .all(|position| named(head, position).all(|file| !judged.contains(&file)))
+        let judged = universe_set(head, &rule.universe);
+        own.into_iter().all(|position| {
+            named(head, position).all(|file| !judged.holds_file(head.graph(), file))
+        })
     };
     if nothing {
         found.insert(Unmatched::Rule);
@@ -99,10 +103,10 @@ pub fn declared<R: Role>(rule: &Rule, head: &Graph<'_, R>) -> Result<Declared, U
     Ok(found)
 }
 
-/// Returns the files of `graph` that `position`, a path, a unit or a kind,
-/// names, as a selector asked outside a rule names them; none for any
-/// other position.
-fn named<R: Role>(graph: &Graph<'_, R>, position: Position<'_>) -> impl Iterator<Item = FileId<R>> {
+/// Returns the files of the graph of `atoms` that `position`, a path, a
+/// unit or a kind, names, as a selector asked outside a rule names them,
+/// asked through `atoms`; none for any other position.
+fn named<R: Role>(atoms: &Atoms<'_, R>, position: Position<'_>) -> impl Iterator<Item = FileId<R>> {
     let every = Followed::up_to(Point::Mentioned);
     let signs = Signs {
         positive: Certainty::Possible,
@@ -111,7 +115,7 @@ fn named<R: Role>(graph: &Graph<'_, R>, position: Position<'_>) -> impl Iterator
     };
     let files: Vec<FileId<R>> = position
         .selector()
-        .and_then(|selector| selector.set(graph, signs, None).ok())
-        .map_or_else(Vec::new, |set| set.files(graph).collect());
+        .and_then(|selector| atoms.set(&selector, signs, None).ok())
+        .map_or_else(Vec::new, |set| set.files(atoms.graph()).collect());
     files.into_iter()
 }

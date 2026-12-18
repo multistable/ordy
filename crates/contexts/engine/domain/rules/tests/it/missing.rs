@@ -4,8 +4,8 @@
 use std::num::NonZeroU32;
 
 use graph::{
-    Alignment, Base, Builder, Fails, Followed, Graph, Head, Hop, Kind, Loads, Point, Selector,
-    Snapshot,
+    Alignment, Atoms, Base, Builder, Fails, Followed, Graph, Head, Hop, Kind, Loads, Point,
+    Selector, Snapshot,
 };
 use ordy_rules::{
     Forbids, Form, Grain, Misplaced, Named, OnUnits, Proof, Rule, State, Subject, Universe,
@@ -245,7 +245,7 @@ fn missing_names_are_no_pattern_and_are_judged_on_the_graph_alone() -> Result<()
         subject.grain = Grain::Units;
     }
 
-    assert!(declared(&rule, &Graph::<'_, Head>::of(&none))?.is_empty());
+    assert!(declared(&rule, &Atoms::of(&Graph::<'_, Head>::of(&none)))?.is_empty());
     assert_eq!(
         [on_units(&graph, &rule)?, on_units(&graph, &of_units)?],
         [OnUnits::FilesAlone, OnUnits::FilesAlone]
