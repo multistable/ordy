@@ -96,7 +96,7 @@ const A_VALUE_OF_THE_SETTING: &str =
 const FETCH_THE_HISTORY: &str = "Fetch the whole history: `git fetch --unshallow`, or in GitHub Actions `actions/checkout` with `fetch-depth: 0`. On a pull request's test merge, check against its first parent instead: `--base HEAD^1` needs only `fetch-depth: 2`. Or check the name.";
 
 /// The fix of `unwritable_output`: what each `why` of it asks for, in words that name no option, since not every command that writes takes one.
-const A_FILE_TO_WRITE: &str = "Mend what `why` names, and ask again: let the program write in the folder, or name another place where the command takes one; take away the rule by which git ignores the file; or delete the `.partial` file that a stopped run left. Where the file changed while the command ran, only ask again.";
+const A_FILE_TO_WRITE: &str = "Mend what `why` names, and ask again: let the program write in the folder, or name another place where the command takes one; take away the rule by which git ignores the file; or delete the `.partial` file that a stopped run left. Where the file changed while the command ran, only ask again; where `why` says that another file was kept, first take what the command wrote out of it, or move the file away.";
 
 /// The fix of `outside_suite`: a test of the suite, or a wider suite.
 const A_TEST_OF_THE_SUITE: &str = "Ask about a test of the suite, as the next actions do, or widen the policy's `suite` so that it holds the test.";

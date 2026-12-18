@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use ::run::{How, Text};
 
-use super::{Before, Done, Unwritten, filled, replaced, undone, write};
+use super::{Before, Done, Unwritten, filled, refused, replaced, undone, write};
 
 /// Returns a fresh folder `name` of this process's, under the system's folder for what is temporary.
 ///
@@ -97,10 +97,10 @@ type Standing<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str);
 
 /// Nothing is written over a file that holds anything else than what was read of it, and a text left beside it by a stopped run is named.
 ///
-/// Scenario: an `ordy.toml` whose text was made on `[impact]` holds a comment too once it is written; then it holds the whole text already, as another run at once leaves it; then it is gone; then it holds what was read, and `.ordy.toml.partial` stands beside it, as a run that was stopped leaves it; each with a local file to make after it.
+/// Scenario: an `ordy.toml` whose text was made on `[impact]` holds a comment too once it is written; then it holds another text of the same length; then the whole text already, as another run at once leaves it; then it is gone; then it holds what was read, and `.ordy.toml.partial` stands beside it, as a run that was stopped leaves it; each with a local file to make after it.
 ///
 /// Expected behavior:
-/// - each is refused at `ordy.toml`: the first two since it changed while the command ran, the third in the system's words, and the last naming `.ordy.toml.partial`;
+/// - each is refused at `ordy.toml`: the first three since it changed while the command ran, the fourth in the system's words, and the last naming `.ordy.toml.partial`;
 /// - each folder holds what it held, and no local file is made.
 #[test]
 fn nothing_is_written_over_what_was_not_read() {
@@ -110,10 +110,15 @@ fn nothing_is_written_over_what_was_not_read() {
         text: "a = 1\n".to_owned(),
     };
     let texts = [followed(), local];
-    let cases: [Standing<'_>; 4] = [
+    let cases: [Standing<'_>; 5] = [
         (
             "edited",
             &[("ordy.toml", "# mine\n[impact]\n")],
+            "it changed while the command ran",
+        ),
+        (
+            "respelled",
+            &[("ordy.toml", "# mine 1\n")],
             "it changed while the command ran",
         ),
         (
@@ -137,11 +142,12 @@ fn nothing_is_written_over_what_was_not_read() {
 
         let refused = write(&folder, &texts, None);
 
-        let Err(Unwritten::Refused(file, why)) = refused else {
+        let Err(Unwritten::Refused { file, why, left }) = refused else {
             panic!("{name}: {refused:?}");
         };
         assert_eq!(file, "ordy.toml", "{name}");
         assert!(why.starts_with(with), "{name}: {why}");
+        assert!(left.is_empty(), "{name}: {left:?}");
         let names: BTreeSet<String> = stands.iter().map(|(file, _)| (*file).to_owned()).collect();
         assert_eq!(held(&folder).unwrap(), names, "{name}");
         for (file, text) in stands {
@@ -155,40 +161,103 @@ fn nothing_is_written_over_what_was_not_read() {
     }
 }
 
-/// What was saved over a file that was followed is kept where the rest is undone, and told.
+/// What a person saved over a file that was written is kept where the rest is undone, whether the file was followed or made, and told.
 ///
-/// Scenario: an `ordy.toml` that held `[impact]` was written with a declaration after it, and then saved again by a person, before a later step fails.
+/// Scenario: an `ordy.toml` that held `[impact]` was written with a declaration after it, and three local files were made; then a person saves the first again, another text in the second, and another text of the same length in the third, before a later step fails.
 ///
 /// Expected behavior:
-/// - the file holds what the person saved, and is told as one that could not be put back, since it changed.
+/// - each of the three holds what the person saved, and is told, since it changed, the last written first;
+/// - the fourth, which nobody edited, is taken away, and is not told.
 #[test]
-fn what_is_saved_over_a_file_that_was_followed_is_not_undone() {
+fn what_is_saved_over_a_file_that_was_written_is_not_undone() {
     let folder = room("saved").unwrap();
-    let path = folder.join("ordy.toml");
-    fs::write(&path, "[impact]\n\n[[units]]\n# mine\n").unwrap();
-    let allowed = fs::metadata(&path).unwrap().permissions();
-
-    let told = undone(&[Done {
-        path: path.clone(),
-        file: "ordy.toml".to_owned(),
+    let allowed = fs::metadata(&folder).unwrap().permissions();
+    let written = "a = 1\n";
+    let saved = [
+        ("ordy.toml", "[impact]\n\n[[units]]\n# mine\n"),
+        ("one.toml", "a = 1\n# mine\n"),
+        ("two.toml", "b = 2\n"),
+    ];
+    for (name, text) in saved.iter().chain(&[("three.toml", written)]) {
+        fs::write(folder.join(name), text).unwrap();
+    }
+    let made = |name: &str| Done {
+        path: folder.join(name),
+        file: name.to_owned(),
+        written,
+        before: None,
+    };
+    let followed = Done {
+        written: "[impact]\n\n[[units]]\n",
         before: Some(Before {
             held: "[impact]\n",
-            written: "[impact]\n\n[[units]]\n",
             allowed,
         }),
-    }]);
+        ..made("ordy.toml")
+    };
 
-    assert_eq!(told.len(), 1, "{told:?}");
-    let first = told.first().map_or("", String::as_str);
-    assert!(
-        first.contains("it changed while the command ran"),
-        "{first}"
+    let told = undone(&[
+        followed,
+        made("one.toml"),
+        made("two.toml"),
+        made("three.toml"),
+    ]);
+
+    let changed = |name: &str| ("changed meanwhile, so kept".to_owned(), name.to_owned());
+    assert_eq!(told, ["two.toml", "one.toml", "ordy.toml"].map(changed));
+    let names = saved.map(|(name, _)| name.to_owned());
+    assert_eq!(held(&folder).unwrap(), BTreeSet::from(names));
+    for (name, text) in saved {
+        assert_eq!(
+            fs::read_to_string(folder.join(name)).unwrap(),
+            text,
+            "{name}"
+        );
+    }
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+/// Each cause is told whole, before any file that stays, however long the path at which a step was refused, or the paths of what stays.
+///
+/// Scenario: a step is refused at a short path, then at one of 73 characters, then at one of 300, where an `ordy.toml` and a local file of 200 characters stay, since they changed; and at each where nothing stays.
+///
+/// Expected behavior:
+/// - where what stays fits, one file or two, the line is the path, what refused the step, why the files stay, told once, and then their names;
+/// - where the paths are too long for that, the first gives way, and then the names, and both causes are whole;
+/// - with nothing that stays, the line is the path and what refused the step, which is whole;
+/// - no line holds more than 128 characters and the mark of a cut.
+#[test]
+fn each_cause_is_told_whole_however_long_the_paths() {
+    let denied = "Permission denied (os error 13)";
+    let kept = "changed meanwhile, so kept";
+    let why = |length: usize, left: &[String]| {
+        let left = left.iter().map(|file| (kept.to_owned(), file.clone()));
+        let file = "f".repeat(length);
+        let refusal = refused(&file, &Error::other(denied), left.collect()).refusal(".");
+        refusal.details()["why"].as_str().unwrap().to_owned()
+    };
+    let top = "ordy.toml".to_owned();
+    let long = [top.clone(), "g".repeat(200)];
+
+    assert_eq!(
+        why(50, std::slice::from_ref(&top)),
+        format!("{}: {denied}; {kept}: `{top}`", "f".repeat(50))
     );
     assert_eq!(
-        fs::read_to_string(&path).unwrap(),
-        "[impact]\n\n[[units]]\n# mine\n"
+        why(20, &[top.clone(), "a/ordy.toml".to_owned()]),
+        format!(
+            "{}: {denied}; {kept}: `{top}`, `a/ordy.toml`",
+            "f".repeat(20)
+        )
     );
-    fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(why(73, &[]), format!("{}: {denied}", "f".repeat(73)));
+    for told in [why(73, &long), why(300, &long)] {
+        assert!(told.contains(&format!(": {denied}; {kept}")), "{told}");
+        assert!(told.chars().count() <= 129, "{told}");
+    }
+    let alone = why(300, &[]);
+    assert!(alone.ends_with(&format!("…: {denied}")), "{alone}");
+    assert!(alone.chars().count() <= 129, "{alone}");
 }
 
 /// What cannot be put back is told, and the rest is put back.
@@ -207,6 +276,7 @@ fn what_cannot_be_put_back_is_told() {
     let done = |name: &str, before| Done {
         path: folder.join(name),
         file: name.to_owned(),
+        written: "",
         before,
     };
 
@@ -217,22 +287,17 @@ fn what_cannot_be_put_back_is_told() {
             "stood",
             Some(Before {
                 held: "a = 1\n",
-                written: "a = 1\nb = 1\n",
                 allowed,
             }),
         ),
     ]);
 
-    let opens = |at: usize, with: &str| told.get(at).is_some_and(|told| told.starts_with(with));
-    assert_eq!(told.len(), 2, "{told:?}");
-    assert!(
-        opens(0, "`stood`, written before it, could not be put back"),
-        "{told:?}"
-    );
-    assert!(
-        opens(1, "`gone`, made before it, could not be taken away"),
-        "{told:?}"
-    );
+    let [(put, stood), (taken, gone)] = told.as_slice() else {
+        panic!("{told:?}");
+    };
+    assert_eq!((stood.as_str(), gone.as_str()), ("stood", "gone"));
+    assert!(put.starts_with("not put back, "), "{put}");
+    assert!(taken.starts_with("not taken away, "), "{taken}");
     assert_eq!(held(&folder).unwrap(), BTreeSet::from(["stood".to_owned()]));
     fs::remove_dir_all(&folder).unwrap();
 }
