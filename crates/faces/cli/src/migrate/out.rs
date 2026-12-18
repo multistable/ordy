@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The files that `rules migrate` writes: the whole result where `--out` asks for it, and each file of the migration, made where nothing stands, or the configuration at the top written with what it held before what the migration declares; never a file over another, nor one left in part, and where one step fails, everything put back, or said.
+//! The files that `rules migrate` and `init` write: the whole result where `--out` asks for it, and each file of the migration or the draft, made where nothing stands, or the configuration at the top written with what it held before what is declared; never a file over another, nor one left in part, and where one step fails, everything put back, or said.
 
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{Error, ErrorKind, Write as _};
@@ -9,7 +9,7 @@ use ::run::{How, Text};
 
 /// Why the files of a migration are not written: the file at which a step failed, as the caller knows it, and what stopped it.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Unwritten {
+pub(crate) enum Unwritten {
     /// A file stands where one is made: at `--out`, or one that the tree's listing leaves out.
     Stands(String),
     /// The system refused a step, with what it said; or what was written before the step could not be put back, with each file that was not and why.
@@ -31,7 +31,7 @@ struct Done {
 /// # Errors
 ///
 /// [`Unwritten`], with the file at which a step failed, and each file that could not be put back.
-pub(super) fn write(
+pub(crate) fn write(
     top: &Path,
     texts: &[Text],
     whole: Option<(&str, &str)>,

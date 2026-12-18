@@ -4,6 +4,7 @@
 use super::asked::Asked;
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
+use crate::drafted::Draft;
 use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
@@ -90,6 +91,22 @@ pub trait Engine: Send + Sync {
     /// one is made; and [`Unmigrated::Unwritten`], where a file's text is
     /// not written, or no check would read the file.
     fn migrate(&self, asked: &Asked, file: Option<&str>) -> Result<Migrated, Unmigrated>;
+
+    /// Returns the draft of the repository that `asked` names, its working
+    /// tree, which declares nothing: the units that its package tree holds,
+    /// each closed, with what it reads and publishes as the code stands, so
+    /// that a check of it keeps every rule; and the configuration at the
+    /// top that declares them, with its whole text, which the caller
+    /// writes. A draft of no unit writes none.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Engine::migrate`] that what stands, and what is written,
+    /// give: [`Unmigrated::Unread`], [`Unmigrated::AlreadyDeclared`],
+    /// [`Unmigrated::OutputExists`] and [`Unmigrated::Unwritten`]; a draft
+    /// that a check would not keep is [`Unmigrated::Unread`] as a graph that
+    /// is not built is, since either is a fault of the program.
+    fn draft(&self, asked: &Asked) -> Result<Draft, Unmigrated>;
 
     /// Returns the check of the change of the repository that `asked`
     /// names, in the native reading: the default rules judged on its head,

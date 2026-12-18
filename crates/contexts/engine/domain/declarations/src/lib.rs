@@ -12,9 +12,11 @@
 //! at its line, with its [`Reason`]. [`Declarations::judged`] is the rule
 //! set of a check. [`read_local`] reads a local file, an `ordy.toml` beneath
 //! the top, which [`resolve`] gives to the unit whose folder holds it, and
-//! [`within`] holds each rule that speaks for one unit to it on a head. The
-//! statements are those of `docs/spec/documents.md` and of sections 12 to 15
-//! of `docs/spec/rules.md`.
+//! [`within`] holds each rule that speaks for one unit to it on a head.
+//! [`drafted`] writes a draft as the document that declares it, and [`held`]
+//! holds that a check of a graph keeps every rule of one. The statements are
+//! those of `docs/spec/documents.md`, of sections 12 to 15 of
+//! `docs/spec/rules.md` and of section 3 of `docs/spec/init.md`.
 //!
 //! # Examples
 //!
@@ -64,6 +66,7 @@
 mod aside;
 mod closure;
 mod document;
+mod drafted;
 mod fault;
 mod findings;
 mod grants;
@@ -81,6 +84,7 @@ mod why;
 
 pub use aside::{Aside, Limited, Placed, Taken};
 pub use document::{Entry, Table, Value};
+pub use drafted::{drafted, held};
 pub use fault::{Fault, QUOTED, Reason, Templated, quoted, unwritten};
 pub use grants::weighed;
 pub use keys::Keyed;

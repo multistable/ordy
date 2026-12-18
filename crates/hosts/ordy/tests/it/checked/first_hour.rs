@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The first minute of the case `docs/spec/cases/u01-first-hour.md`: its second layer run by the program over the history that it states, each line's exit held, and the line's new and owed breaches held to the first layer's judgment of the head.
+//! The first minute of the case `docs/spec/cases/u01-first-hour.md`: its second layer run by the program over the history that it states, each line's exit held, and the line's new and owed breaches held to the first layer's judgment of the head; and the configuration that its last line drafts, checked.
 
 use toml::de::DeTable;
 
-use super::{fingerprints, recorded};
+use super::{asked, fingerprints, recorded};
 use crate::profile::fresh;
 use crate::stated::{answered, at, block, made, tables, text};
+
+use super::drafted::drafted;
 
 /// The case, as the tree holds it.
 const CASE: &str = include_str!("../../../../../../docs/spec/cases/u01-first-hour.md");
@@ -43,10 +45,12 @@ fn judged(layer: &DeTable<'_>) -> Result<(Pairs, Pairs), String> {
 ///
 /// Expected behavior:
 /// - the second layer waits for no section of a page;
-/// - each line exits as the case states, `4`;
+/// - each line exits as the case states, `4` of the checks and `0` of the draft;
 /// - the line of `ordy check` is a result whose new breaches of `ordy/no-cycle-at-import` are the pairs that the first layer judges new on the head, and whose owed breaches are those it judges owed, and the rendering of `--human` names each file of each new pair;
 /// - the new breach's cause is the one import that `wallet.py` adds, of `vouchers.py`;
-/// - `ordy/no-missing-import` is kept, with nothing new or owed, and no missing import left undecided.
+/// - `ordy/no-missing-import` is kept, with nothing new or owed, and no missing import left undecided;
+/// - the draft holds the seven units that the case names, whose `reads` hold nine entries and whose `publishes` hold seven, in `ordy.toml`;
+/// - a check after it holds fourteen rules more, each kept, and finds the breaches that the first one found.
 #[test]
 fn each_line_of_the_first_minute_exits_as_the_case_states_and_its_breaches_are_the_first_layer_s() {
     let (first, second) = (block(CASE, "toml layer-1"), block(CASE, "toml layer-2"));
@@ -59,6 +63,7 @@ fn each_line_of_the_first_minute_exits_as_the_case_states_and_its_breaches_are_t
     let (new, owed) = judged(first.get_ref()).unwrap();
 
     let (wrong, answered) = answered((&folder, &home), layer).unwrap();
+    let after = asked(&folder, &home, &["check"]).unwrap();
 
     assert!(made.iter().all(|made| *made), "{made:?}");
     let waits = at(layer, "waits_for").unwrap().as_array();
@@ -69,7 +74,20 @@ fn each_line_of_the_first_minute_exits_as_the_case_states_and_its_breaches_are_t
         printed
     };
     let record = recorded(printed(&["check"])).unwrap();
-    assert_eq!(fingerprints(&record), (new.clone(), owed));
+    assert_eq!(fingerprints(&record), (new.clone(), owed.clone()));
+    let units = "cart invoice ledger report totals vouchers wallet";
+    let file = Some("ordy.toml".to_owned());
+    assert_eq!(
+        drafted(printed(&["init"])),
+        (file, units.to_owned(), [9, 7])
+    );
+    let after = recorded(&after).unwrap();
+    assert_eq!(fingerprints(&after), (new.clone(), owed));
+    let kept = after.rules.items().iter().filter(|rule| {
+        let drafted = !rule.id.starts_with("ordy/");
+        drafted && rule.verdict == formats::Verdict::Kept
+    });
+    assert_eq!((kept.count(), after.rules.items().len()), (14, 16));
     let missing = record
         .rules
         .items()

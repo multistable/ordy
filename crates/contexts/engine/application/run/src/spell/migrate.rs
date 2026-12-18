@@ -166,8 +166,8 @@ fn spelled(migrated: &Migrated, version: &str, extent: Extent) -> formats::Migra
     }
 }
 
-/// Returns the refusal of a migration of the folder `folder`, as it was asked.
-fn refused(folder: &str, unmigrated: Unmigrated) -> Refused {
+/// Returns the refusal of a migration, or of a draft, of the folder `folder`, as it was asked.
+pub(super) fn refused(folder: &str, unmigrated: Unmigrated) -> Refused {
     let refusal = match unmigrated {
         Unmigrated::Unchecked(unchecked) => return Refused::unchecked(folder, unchecked),
         Unmigrated::AlreadyDeclared { file, line, key } => {

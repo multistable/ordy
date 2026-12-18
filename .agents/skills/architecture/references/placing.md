@@ -64,7 +64,7 @@ These are behaviours of the design, each placed by the questions above: the firs
 | A snapshot file is mapped into memory and read. | `graph` owns the layout, and reads it from any bytes, holding no file | the cache's adapter maps the file and hands over the bytes |
 | Whether an edit that a coding harness reports breaks a rule, answered in that harness's own form. | `rules`, for the answer | the face `cli` translates the harness's event, and the answer into its reply; `run` answers |
 | A rule that an adopter wrote in Python crashes in its worker. | `rules` says what a rule that crashes means for the answer | an adapter starts the interpreter, behind a trait of `ports`; `run` hands the result on; the Python face wraps `run`'s answer in a read-only handle; the host of the extension module composes |
-| A first rule file is drafted, and every rule in it holds today. | `rules` decides which declarations to propose, and that each holds | `run` builds the graph, asks, and spells the document; an adapter writes the file, and never over one that exists |
+| A first rule file is drafted, and every rule in it holds today. | `rules` decides which units to propose, each with what it reads and publishes; `declarations` spells them as a document, and holds that a check keeps every rule of it | `run` builds the graph, asks, and puts the document after what stood; an adapter writes its text, and the face `cli` the file, never over one that exists |
 
 ## The test to enter
 

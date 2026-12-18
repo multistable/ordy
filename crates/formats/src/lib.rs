@@ -35,6 +35,9 @@
 //! was seen to use; it carries its own [`RECORDING_VERSION`], the schema of
 //! one of its lines is [`RECORDING_SCHEMA`], and section 6 of
 //! `docs/spec/impact.md` states it.
+//! `init` returns a [`Draft`], the configuration that it wrote and each
+//! [`DraftedUnit`] that it declares; it carries its own [`DRAFT_VERSION`],
+//! its schema is [`DRAFT_SCHEMA`], and `docs/spec/init.md` states it.
 //! `docs/spec/output.md` states what a reader may rely on, and [`breaks`]
 //! names each change to a schema that an older reader could not read.
 //!
@@ -58,6 +61,7 @@
 mod compatible;
 mod decision;
 mod depth;
+mod draft;
 mod impact;
 mod migration;
 mod output;
@@ -76,6 +80,7 @@ pub use decision::{
     Unnarrowed, UnnarrowedBy, decision_schema,
 };
 pub use depth::DEPTH;
+pub use draft::{DRAFT_SCHEMA, DRAFT_VERSION, Draft, DraftedUnit, draft_schema};
 pub use impact::{
     Ground, GroundBy, IMPACT_SCHEMA, IMPACT_VERSION, Impact, Link, Pull, Reachable, ReachableBy,
     RecordingRead, Suite, impact_schema,

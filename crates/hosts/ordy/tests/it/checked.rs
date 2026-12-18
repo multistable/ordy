@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The check of a change in its native reading, asked of clones that `git` made: a fresh clone, checked against its remote's default branch, uncommitted work that the check reads, work whose new cycle is possible alone, a file that the work moves, and a clone whose remote records no default branch; in `declared.rs`, the rules that a configuration declares; in `ends.rs`, clones whose files `git` writes with CRLF; in `first_hour.rs`, the first minute of a case, over the history that it states; and, in `moved.rs`, the case of a contract moved into a rule.
+//! The check of a change in its native reading, asked of clones that `git` made: a fresh clone, checked against its remote's default branch, uncommitted work that the check reads, work whose new cycle is possible alone, a file that the work moves, and a clone whose remote records no default branch; in `declared.rs`, the rules that a configuration declares; in `drafted.rs`, those that a draft writes; in `ends.rs`, clones whose files `git` writes with CRLF; in `first_hour.rs`, the first minute of a case, over the history that it states; and, in `moved.rs`, the case of a contract moved into a rule.
 
 use std::path::Path;
 use std::process::Output;
@@ -10,6 +10,7 @@ use crate::lines::{committed, git};
 use crate::profile::{fresh, placed, ran};
 
 mod declared;
+mod drafted;
 mod ends;
 mod first_hour;
 mod moved;

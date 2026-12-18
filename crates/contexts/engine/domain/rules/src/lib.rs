@@ -38,6 +38,11 @@
 //! that the program declares itself; and [`undecided`] the missing imports that a
 //! rule into missing names leaves [`Undecided`], with why.
 //!
+//! [`draft`] decides what a codebase that declares nothing would declare
+//! first: its units, each [`Drafted`], closed, with what it [`Needed`] as the
+//! code stands; [`holders`] gives the paths that may be units of the file
+//! at one.
+//!
 //! [`compare`] compares a rule set's judgments of a base and a head, the
 //! two graphs given with their [`Alignment`](graph::Alignment): for each
 //! rule, its [`Compared`], each breach of the head [`Stated`] new or owed,
@@ -97,6 +102,7 @@ mod compare;
 mod declaration;
 mod declared;
 mod defaults;
+mod draft;
 mod finding;
 mod judge;
 mod rows;
@@ -111,6 +117,7 @@ pub use compare::{Compared, State, Stated, compare};
 pub use declaration::{Declaration, Mode, Place};
 pub use declared::{Declared, Unmatched, declared};
 pub use defaults::{AT_AN_IGNORED_PATH, NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT, defaults};
+pub use draft::{Drafted, Needed, draft, holders};
 pub use finding::{Finding, Span, finding, findings};
 pub use judge::{
     Imports, OnUnits, Stepping, judge, judge_all, judge_all_without, on_units, steps,

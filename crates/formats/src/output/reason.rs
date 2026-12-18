@@ -250,7 +250,9 @@ impl Reason {
             Self::NotATree => {
                 "The entries that were listed of the folder that was asked about are no tree's."
             }
-            Self::UnbuiltGraph => "The graph of the files that were read could not be built.",
+            Self::UnbuiltGraph => {
+                "The graph of the files that were read could not be built, or, of `init`, a check would not keep what was drafted of it."
+            }
             Self::InvalidOptionUse => "An option is given twice, or with no value.",
             Self::MissingOption => "A part that the command asks for is not given.",
             Self::InvalidPoint => "The value of `--when` is no point.",
@@ -275,7 +277,7 @@ impl Reason {
                 "A file that the change added or changed was not read whole, so the graph may lack its imports."
             }
             Self::UnwritableOutput => {
-                "A file that the command writes cannot be written there: of `--out`, an earlier list of tests is taken away, or emptied where it cannot be, and stays only where the system lets it be neither; of `rules migrate`, no file is left written in part."
+                "A file that the command writes cannot be written there: of `--out`, an earlier list of tests is taken away, or emptied where it cannot be, and stays only where the system lets it be neither; of `rules migrate` and `init`, no file is left written in part."
             }
             Self::OutsideSuite => {
                 "The test asked about is one that the policy's `suite` leaves out, so the command never judges whether a change owes it."
@@ -435,7 +437,10 @@ impl Reason {
             ],
             Self::UnbuiltGraph => &[
                 ("folder", "The path that was asked about, as it was given."),
-                ("why", "What made no graph, as the program says it."),
+                (
+                    "why",
+                    "What made no graph, or what of a draft a check would not keep, as the program says it.",
+                ),
             ],
             Self::InvalidOptionUse
             | Self::MissingOption

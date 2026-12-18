@@ -7,6 +7,7 @@ use super::asked::Asked;
 use super::port::Engine;
 use crate::check::{Judged, Unjudged};
 use crate::compatible::{Checked, Unchecked};
+use crate::drafted::Draft;
 use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
@@ -37,6 +38,7 @@ pub struct InMemory {
     members: BTreeMap<(String, Of, Question), Result<Members, Unasked>>,
     checks: BTreeMap<(String, Option<String>), Result<Checked, Unchecked>>,
     migrations: BTreeMap<(String, Option<String>), Result<Migrated, Unmigrated>>,
+    drafts: BTreeMap<String, Result<Draft, Unmigrated>>,
     judged: BTreeMap<Judging, Result<Judged, Unjudged>>,
     impacted: BTreeMap<(Judging, Option<String>), Result<Impacted, Unimpacted>>,
 }
@@ -66,6 +68,7 @@ impl InMemory {
             members: BTreeMap::new(),
             checks: BTreeMap::new(),
             migrations: BTreeMap::new(),
+            drafts: BTreeMap::new(),
             judged: BTreeMap::new(),
             impacted: BTreeMap::new(),
         }
@@ -193,6 +196,17 @@ impl InMemory {
         self
     }
 
+    /// Returns the engine, answering `draft` of `folder` with `answer`; any other folder is refused as `profile` refuses it.
+    #[must_use]
+    pub fn with_draft(
+        mut self,
+        folder: impl Into<String>,
+        answer: Result<Draft, Unmigrated>,
+    ) -> Self {
+        self.drafts.insert(folder.into(), answer);
+        self
+    }
+
     /// Returns what was given for `question` of `of` from the folder that `asked` names, and no such folder where nothing was.
     fn members(&self, asked: &Asked, of: Of, question: &Question) -> Result<Members, Unasked> {
         self.members
@@ -258,6 +272,12 @@ impl Engine for InMemory {
             .get(&key)
             .cloned()
             .unwrap_or_else(|| Err(Unchecked::Unanswered(self.unanswered(asked)).into()))
+    }
+
+    fn draft(&self, asked: &Asked) -> Result<Draft, Unmigrated> {
+        self.drafts.get(asked.folder()).cloned().unwrap_or_else(|| {
+            Err(Unjudged::from(Unresolved::of(self.unanswered(asked), Side::Head)).into())
+        })
     }
 
     fn judge(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged> {

@@ -49,6 +49,7 @@ mod because;
 mod build;
 mod check;
 mod compatible;
+mod drafted;
 mod engine;
 mod impact;
 pub mod impacted;
@@ -64,6 +65,7 @@ pub use build::Threads;
 /// The compatible reading's own words, which a check's report is given in.
 pub use compat;
 pub use compatible::{Checked, Unchecked};
+pub use drafted::{Draft, Drafted, Needed};
 pub use engine::{Asked, Building, Engine, InMemory, NoRecordings, Outside, Unanswered};
 pub use migrated::{How, Migrated, Text, Unmigrated};
 pub use profile::{
@@ -75,6 +77,6 @@ pub use question::{
     Witness,
 };
 pub use spell::{
-    Answered, Migrating, Native, Reaching, Refused, Written, check, dependents, impact, migrate,
-    native, profile, reach, why,
+    Answered, Drafting, Migrating, Native, Reaching, Refused, Written, check, dependents, impact,
+    init, migrate, native, profile, reach, why,
 };
