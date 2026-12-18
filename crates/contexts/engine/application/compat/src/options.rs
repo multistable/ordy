@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use graph::Point;
 use ports::{Tool, Value};
 
 use crate::ini::{Ini, Unread, strip};
@@ -193,6 +194,19 @@ impl Options {
     #[must_use]
     pub(crate) fn says(&self, key: &str) -> bool {
         matches!(self.session.get(key), Some(Raw::One(value)) if value == "True" || value == "true")
+    }
+
+    /// Returns the point up to which the session follows imports: every
+    /// import that a statement names, or, where
+    /// `exclude_type_checking_imports` leaves them out, none that only a type
+    /// checker reads.
+    #[must_use]
+    pub(crate) fn point(&self) -> Point {
+        if self.says("exclude_type_checking_imports") {
+            Point::Loaded
+        } else {
+            Point::Mentioned
+        }
     }
 
     /// Returns the custom contract types that the session names, by the

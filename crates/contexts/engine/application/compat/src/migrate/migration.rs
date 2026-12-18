@@ -189,7 +189,7 @@ pub fn migrate<R: Role>(
     };
     let snapshot = built(graph, &reader)?;
     let compat = Graph::<Head>::of(&snapshot);
-    let modules = Modules::of(&compat, &read.roots);
+    let modules = Modules::of(&compat, &read.roots, read.options.point());
     let places = super::places::Places::of_tree(graph, &table, &read.roots);
     super::drafts::migrated(graph, &modules, &places, &read)
 }
@@ -202,7 +202,7 @@ pub fn migrate<R: Role>(
 /// As [`migrate`].
 pub fn migrate_modules<R: Role>(graph: &Graph<'_, R>, given: &Given) -> Result<Migration, String> {
     let read = super::read::read(given)?;
-    let modules = Modules::of(graph, &read.roots);
+    let modules = Modules::of(graph, &read.roots, read.options.point());
     let places = super::places::Places::of_modules(graph, &read.roots);
     super::drafts::migrated(graph, &modules, &places, &read)
 }

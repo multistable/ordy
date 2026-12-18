@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Where a migration declares a forbid that names an external package, which lies in no unit: a rule of a local file speaks only of pairs with an end in its unit (15.5 of `docs/spec/rules.md`), so one with no such end is found `outside`, judged on no graph, and refuses the check.
 
-use graph::{Loads, Snapshot};
+use graph::{Graph, Loads, Snapshot};
 use ordy_compat::Cause;
 
-use super::{File, Import, judged, tree, written};
+use super::{File, Import, differing, judged, tree, written};
 
 /// Returns a tree of two root packages, `app` and `tests`, where `app.client` imports the external package `fastapi`, `tests.web` imports `httpx`, and no other module imports anything.
 fn two_roots() -> Snapshot {
@@ -96,6 +96,47 @@ fn a_forbid_of_an_external_package_from_two_roots_is_declared_at_the_top() {
         assert_eq!(rules, [1], "{forbidden:?}");
         assert!(written(&migration, at).contains("forbid"), "{forbidden:?}");
     }
+}
+
+/// An external package that only a type-checking import names is one of the session's modules where it follows such imports, and none of them where it leaves them out, in a migration as in a check.
+///
+/// Scenario: `app.client` imports `fastapi` under `if TYPE_CHECKING:` alone, and `httpx` when it is called; a contract keeps `app.client` independent of `fastapi`, and then one of `httpx`; each is judged and migrated with the type-checking imports followed, and then left out.
+///
+/// Expected behavior:
+/// - followed, both contracts are broken, and each is migrated to one rule that is broken too;
+/// - left out, the first is not judged and has no rule, and the second is as it was;
+/// - a graph whose files are grimp's modules already is answered and migrated alike.
+#[test]
+fn an_external_package_that_only_a_type_checking_import_names_is_held_where_it_is_followed() {
+    let files: [File; 3] = [
+        ("app/__init__.py", Some("app")),
+        ("app/client.py", Some("app.client")),
+        ("tests/__init__.py", Some("tests")),
+    ];
+    let imports: [Import; 2] = [
+        ("app/client.py", "fastapi", Loads::ForTypes),
+        ("app/client.py", "httpx", Loads::Later),
+    ];
+    let snapshot = tree(&files, &imports);
+    let included = "include_external_packages = True\n";
+    let excluded = format!("{included}exclude_type_checking_imports = True\n");
+    let mut answers = Vec::new();
+
+    for session in [included, excluded.as_str()] {
+        for package in ["fastapi", "httpx"] {
+            let modules: &[&str] = &["app.client", package];
+            let given = file("independence", &[("modules", modules)]).replace(included, session);
+            let (compat, native, migration) = judged(&snapshot, &["."], &given);
+            let rules: usize = migration.contracts.iter().map(|it| it.rules.len()).sum();
+            let (apart, _) = differing(&Graph::of(&snapshot), &given, package);
+            assert!(apart.is_empty(), "{apart:?}");
+            answers.push((compat, native, rules));
+        }
+    }
+
+    let broken = (vec![Some(true)], vec![Some(true)], 1);
+    let unjudged = (vec![None], vec![None], 0);
+    assert_eq!(answers, [broken.clone(), broken.clone(), unjudged, broken]);
 }
 
 /// A forbid keeps its verdict wherever its ends stand, so that no rule that a migration writes is declared where it has no end.

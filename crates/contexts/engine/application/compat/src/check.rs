@@ -58,10 +58,10 @@ pub fn check_modules<R: Role>(
     spread: &impl Spread,
 ) -> Result<Report, String> {
     let roots = options.roots();
-    let modules = Modules::of(graph, &roots);
+    let point = options.point();
+    let modules = Modules::of(graph, &roots, point);
     let external = options.says("include_external_packages");
-    let excluded = options.says("exclude_type_checking_imports");
-    let session = Session::of(&modules, roots, (external, excluded))?;
+    let session = Session::of(&modules, roots, (external, point))?;
     let custom = options.custom();
     let contracts: Vec<Contract> = options
         .contracts
