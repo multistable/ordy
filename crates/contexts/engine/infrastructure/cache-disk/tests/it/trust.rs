@@ -21,8 +21,8 @@ use crate::{at, files, fresh};
 /// The second at which the first run begins, in 2004.
 const FIRST: u64 = 1_100_000_000;
 
-/// A month and a day, in seconds: past the prune's 30 days.
-const MONTH: u64 = 31 * 24 * 60 * 60;
+/// A week and a day, in seconds: past the prune's 7 days.
+const WEEK: u64 = 8 * 24 * 60 * 60;
 
 /// Returns the place of the repository and tree `tree`.
 fn place(tree: &str) -> Place {
@@ -343,7 +343,7 @@ fn a_pipe_or_a_device_where_a_file_of_the_cache_should_be_is_read_as_nothing() {
 
 /// The prune leaves a folder that the cache did not make, and writes no tag into it.
 ///
-/// Scenario: a fresh folder of the user's, which holds a note of theirs and, under `facts`, a folder of a major with a repository's folder holding a pack and a file of their own, is named as the cache's folder; every file is aged to the first run's second, and a run a month later writes a tree there.
+/// Scenario: a fresh folder of the user's, which holds a note of theirs and, under `facts`, a folder of a major with a repository's folder holding a pack and a file of their own, is named as the cache's folder; every file is aged to the first run's second, and a run a week and a day later writes a tree there.
 ///
 /// Expected behavior:
 /// - the run writes;
@@ -368,7 +368,7 @@ fn the_prune_leaves_a_folder_that_the_cache_did_not_make() {
         assert!(aged.is_ok(), "{} is aged: {aged:?}", file.display());
     }
 
-    let stored = written(&root, &place("/users"), at(FIRST + MONTH));
+    let stored = written(&root, &place("/users"), at(FIRST + WEEK));
 
     assert_eq!(stored, Stored::Written, "the run writes");
     assert!(
@@ -383,11 +383,11 @@ fn the_prune_leaves_a_folder_that_the_cache_did_not_make() {
 
 /// The prune of the cache's own folder removes only what the cache writes, and follows no link.
 ///
-/// Scenario: a run makes the cache's folder and writes a tree; a user's folder outside it holds a pack aged to the first run's second, a link under `facts` named as a major's folder leads to it, a file of the user's named as no file of the cache stands in the repository's folder, and every file is aged to the first run's second; a run a month later writes another tree.
+/// Scenario: a run makes the cache's folder and writes a tree; a user's folder outside it holds a pack aged to the first run's second, a link under `facts` named as a major's folder leads to it, a file of the user's named as no file of the cache stands in the repository's folder, and every file is aged to the first run's second; a run a week and a day later writes another tree.
 ///
 /// Expected behavior:
 /// - the folder that the run made holds the tag;
-/// - the run a month later writes;
+/// - the run a week and a day later writes;
 /// - the pack of the first tree, old, is removed;
 /// - the pack behind the link stays, and so does the link;
 /// - the file of the user's in the repository's folder stays.
@@ -420,10 +420,14 @@ fn the_prune_removes_only_what_the_cache_writes_and_follows_no_link() {
             .and_then(|opened| opened.set_modified(at(FIRST)));
     }
 
-    let stored = written(&root, &later, at(FIRST + MONTH));
+    let stored = written(&root, &later, at(FIRST + WEEK));
 
     assert!(tagged, "the folder that the run made holds the tag");
-    assert_eq!(stored, Stored::Written, "the run a month later writes");
+    assert_eq!(
+        stored,
+        Stored::Written,
+        "the run a week and a day later writes"
+    );
     assert!(!old.exists(), "the old pack is removed");
     assert!(
         kept_behind.exists() && fs::symlink_metadata(&link).is_ok(),
