@@ -7,6 +7,7 @@ use super::asked::Asked;
 use super::port::Engine;
 use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
+use crate::drafted::Draft;
 use crate::flat::{Frozen, Unfrozen};
 use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::migrated::{Migrated, Unmigrated};
@@ -39,6 +40,7 @@ pub struct InMemory {
     checks: BTreeMap<(String, Option<String>), Result<Checked, Unchecked>>,
     migrations: BTreeMap<(String, Option<String>), Result<Migrated, Unmigrated>>,
     freezings: BTreeMap<(String, String), Result<Frozen, Unfrozen>>,
+    drafts: BTreeMap<String, Result<Draft, Unmigrated>>,
     judged: BTreeMap<Judging, Result<Judged, Unjudged>>,
     impacted: BTreeMap<(Judging, Option<String>), Result<Impacted, Unimpacted>>,
 }
@@ -69,6 +71,7 @@ impl InMemory {
             checks: BTreeMap::new(),
             migrations: BTreeMap::new(),
             freezings: BTreeMap::new(),
+            drafts: BTreeMap::new(),
             judged: BTreeMap::new(),
             impacted: BTreeMap::new(),
         }
@@ -209,6 +212,17 @@ impl InMemory {
         self
     }
 
+    /// Returns the engine, answering `draft` of `folder` with `answer`; any other folder is refused as `profile` refuses it.
+    #[must_use]
+    pub fn with_draft(
+        mut self,
+        folder: impl Into<String>,
+        answer: Result<Draft, Unmigrated>,
+    ) -> Self {
+        self.drafts.insert(folder.into(), answer);
+        self
+    }
+
     /// Returns what was given for `question` of `of` from the folder that `asked` names, and no such folder where nothing was.
     fn members(&self, asked: &Asked, of: Of, question: &Question) -> Result<Members, Unasked> {
         self.members
@@ -279,6 +293,12 @@ impl Engine for InMemory {
     fn freeze(&self, asked: &Asked, out: &str) -> Result<Frozen, Unfrozen> {
         let key = (asked.folder().to_owned(), out.to_owned());
         self.freezings.get(&key).cloned().unwrap_or_else(|| {
+            Err(Unjudged::from(Unresolved::of(self.unanswered(asked), Side::Head)).into())
+        })
+    }
+
+    fn draft(&self, asked: &Asked) -> Result<Draft, Unmigrated> {
+        self.drafts.get(asked.folder()).cloned().unwrap_or_else(|| {
             Err(Unjudged::from(Unresolved::of(self.unanswered(asked), Side::Head)).into())
         })
     }

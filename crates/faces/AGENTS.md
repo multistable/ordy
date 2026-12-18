@@ -35,7 +35,7 @@ Owns:
 - **rendering**: the output laid out for a reader who is no program, as a person at a terminal (`--human`), made from the output alone.
 - **golden**: the committed text of one answer, in one form.
 
-Reads from below: output, line, refusal, reason, setting, code, exit class, next action, description and leaf, the chain, the set and the impact, from `formats`; engine, asked, refused, found, reaching, question, unasked, witness and members, from `run`.
+Reads from below: output, line, refusal, reason, setting, code, exit class, next action, description and leaf, the chain, the set, the impact and the draft, from `formats`; engine, asked, refused, found, reaching, question, unasked, witness and members, from `run`.
 
 Translates at: `cli/src/line/`, which reads the command line, where a caller's words become a call; `cli/src/human/`, where an output becomes a rendering.
 

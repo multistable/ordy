@@ -5,7 +5,7 @@ use declarations::{Entry, Table, Value};
 use model::declarations as drawn;
 use model::laws::{Mix, Model, Random, document, graph};
 use ordy_project_files::{ProjectFiles, written};
-use ports::Projects;
+use ports::{Lists, Projects};
 
 /// Returns `table` with no line, each table's keys in the order of their
 /// names, so that two documents that hold the same tables compare equal.
@@ -67,13 +67,13 @@ fn of_model_value(given: &drawn::Value) -> Value {
     }
 }
 
-/// Returns `document` written and read back by the reader.
+/// Returns `document` written with its lists as `lists` says, and read back by the reader.
 #[expect(
     clippy::unwrap_used,
     reason = "a document that does not write, or whose text does not read, fails the test, as an assertion does"
 )]
-fn again(document: &Table) -> Table {
-    let text = written(document).unwrap();
+fn again(document: &Table, lists: Lists) -> Table {
+    let text = ProjectFiles.written(document, &[], lists).unwrap().unwrap();
     ProjectFiles
         .document(text.as_bytes(), &[])
         .unwrap()
@@ -107,10 +107,10 @@ fn list(values: Vec<Value>) -> Value {
 
 /// A document of every shape that a configuration holds reads back as written.
 ///
-/// Scenario: a document of a `[[forbid]]` whose sets are a text and an array and whose `why` holds quotes, a backslash, a line break, a tab and a character outside ASCII; an `[[acyclic]]`; a `[[units]]` whose layers are a text, an array of peers and a table of open peers, with tables of `when`, `mechanisms`, `why` and `fix` and an `exhaustive` table; an `[[exceptions]]` and an `[[accept]]`; written and read back.
+/// Scenario: a document of a `[[forbid]]` whose sets are a text and an array and whose `why` holds quotes, a backslash, a line break, a tab and a character outside ASCII; an `[[acyclic]]`; a `[[units]]` whose layers are a text, an array of peers and a table of open peers, with tables of `when`, `mechanisms`, `why` and `fix` and an `exhaustive` table; an `[[exceptions]]` and an `[[accept]]`; written with its lists in each of the two forms, and read back.
 ///
 /// Expected behavior:
-/// - it reads back as the same tables, each key with the same value.
+/// - each reads back as the same tables, each key with the same value.
 #[test]
 fn a_document_of_every_shape_reads_back_as_written() {
     let forbid = keyed(vec![
@@ -184,14 +184,14 @@ fn a_document_of_every_shape_reads_back_as_written() {
         .collect(),
     };
 
-    let read = again(&document);
+    let read = [Lists::Inline, Lists::EntryALine].map(|lists| plain(&again(&document, lists)));
 
-    assert_eq!(plain(&read), plain(&document));
+    assert_eq!(read, [plain(&document), plain(&document)]);
 }
 
 /// Each configuration that the reference model draws reads back as written.
 ///
-/// Scenario: over the seeds 0 to 499, a document of `strategy::document`, of rules of both forms and of every key, drawn on a graph of `strategy::graph`, written and read back.
+/// Scenario: over the seeds 0 to 499, a document of `strategy::document`, of rules of both forms and of every key, drawn on a graph of `strategy::graph`, written with its lists in each of the two forms, and read back.
 ///
 /// Expected behavior:
 /// - each reads back as the same tables, each key with the same value.
@@ -202,10 +202,61 @@ fn each_drawn_configuration_reads_back_as_written() {
         let graph = graph(&mut random, Mix::Mixed);
         let drawn = of_model(&document(&mut random, &Model, &graph));
 
-        let read = again(&drawn);
+        for lists in [Lists::Inline, Lists::EntryALine] {
+            let read = again(&drawn, lists);
 
-        assert_eq!(plain(&read), plain(&drawn), "seed {seed}");
+            assert_eq!(plain(&read), plain(&drawn), "seed {seed}: {lists:?}");
+        }
     }
+}
+
+/// A list of two entries or more is written an entry a line where that is asked, and a list of one, or of none, on the line of its key.
+///
+/// Scenario: a document of one `[[units]]`, whose `match` is a text, whose `publishes` holds one entry, whose `reads` holds three, and whose `layers` holds none, written in each of the two forms, at the top and under `tool` and `ordy`.
+///
+/// Expected behavior:
+/// - with an entry a line, each entry of `reads` stands on a line of its own, in the list's order, and the two other lists stay on their lines;
+/// - inline, each of the three is on its line;
+/// - under `tool.ordy` the header alone is another.
+#[test]
+fn a_list_of_two_entries_or_more_is_written_an_entry_a_line_where_asked() {
+    let unit = keyed(vec![
+        ("layers", list(Vec::new())),
+        ("match", text("//shop/sales")),
+        ("publishes", list(vec![text("api")])),
+        (
+            "reads",
+            list(vec![
+                text("//shop/__init__.py"),
+                text("unit:billing"),
+                text("unit:\"a b\""),
+            ]),
+        ),
+    ]);
+    let document = Table {
+        line: 0,
+        entries: vec![Entry {
+            key: "units".to_owned(),
+            line: 0,
+            value: list(vec![unit]),
+        }],
+    };
+    let text = |at: &[&str], lists| ProjectFiles.written(&document, at, lists);
+
+    let each = text(&[], Lists::EntryALine);
+    let inline = text(&[], Lists::Inline);
+    let under = text(&["tool", "ordy"], Lists::EntryALine);
+
+    let held = "layers = []\nmatch = \"//shop/sales\"\npublishes = [\"api\"]\n";
+    let spread =
+        "reads = [\n    \"//shop/__init__.py\",\n    \"unit:billing\",\n    'unit:\"a b\"',\n]\n";
+    let on_one = "reads = [\"//shop/__init__.py\", \"unit:billing\", 'unit:\"a b\"']\n";
+    assert_eq!(each, Ok(Some(format!("[[units]]\n{held}{spread}"))));
+    assert_eq!(inline, Ok(Some(format!("[[units]]\n{held}{on_one}"))));
+    assert_eq!(
+        under,
+        Ok(Some(format!("[[tool.ordy.units]]\n{held}{spread}")))
+    );
 }
 
 /// A value of a shape that no key of a configuration holds is not written.
@@ -259,8 +310,8 @@ fn a_document_written_under_keys_reads_back_at_them() {
     };
     let projects = ProjectFiles;
 
-    let nested = projects.written(&document, &["tool", "ordy"]);
-    let top = projects.written(&document, &[]);
+    let nested = projects.written(&document, &["tool", "ordy"], Lists::Inline);
+    let top = projects.written(&document, &[], Lists::Inline);
 
     let nested = nested.ok().flatten().unwrap_or_default();
     let read = projects.document(nested.as_bytes(), &["tool", "ordy"]);
@@ -300,7 +351,7 @@ fn a_document_under_keys_follows_the_table_that_stands_there() {
         ],
     };
 
-    let written = ProjectFiles.written(&document, &["tool", "ordy"]);
+    let written = ProjectFiles.written(&document, &["tool", "ordy"], Lists::Inline);
 
     let whole = format!("{held}{}", written.ok().flatten().unwrap_or_default());
     let read = ProjectFiles.document(whole.as_bytes(), &["tool", "ordy"]);

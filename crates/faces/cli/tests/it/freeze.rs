@@ -358,14 +358,14 @@ fn an_out_outside_the_repository_is_refused_and_one_inside_is_read_from_the_top(
     assert_eq!(std::fs::read_to_string(folder.join(FLAT)).unwrap(), text);
 }
 
-/// After `no_configuration` of the current folder the next action writes its contracts as rules; after one of another folder, it does not.
+/// After `no_configuration` of the current folder the next actions draft its first rules and write its contracts as rules; after one of another folder, none does.
 ///
 /// Scenario: a stand-in refuses the freezing of the current folder into `none.ini`, and of `shop` into `flat.ini`, each as declaring nothing.
 ///
 /// Expected behavior:
-/// - the first offers `ordy rules migrate`, the second does not; each then the leaf's description and the list of every leaf.
+/// - the first offers `ordy init` and `ordy rules migrate`, the second neither; each then the leaf's description and the list of every leaf.
 #[test]
-fn the_next_action_after_no_configuration_is_of_the_current_folder_alone() {
+fn the_next_actions_after_no_configuration_are_of_the_current_folder_alone() {
     let tree = crate::profile::program();
     let offered = |line: &[&str]| -> Vec<String> {
         let answered = answer(&tree, &words(line), None, AT);
@@ -377,6 +377,9 @@ fn the_next_action_after_no_configuration_is_of_the_current_folder_alone() {
     let elsewhere = offered(&["rules", "freeze", "shop", "--out", FLAT]);
 
     let after = ["ordy describe rules freeze", "ordy describe"];
-    assert_eq!(here, [&["ordy rules migrate"][..], &after].concat());
+    assert_eq!(
+        here,
+        [&["ordy init", "ordy rules migrate"][..], &after].concat()
+    );
     assert_eq!(elsewhere, after);
 }

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a migration writes at the top of a tree and beneath it: each file's whole text, made, or following a configuration at the top that declares nothing; refused where a configuration declares something, where a file stands at a path at which one is made, and where a check would not read what is written (`docs/spec/migrate.md`).
+//! What a migration or a draft writes at the top of a tree and beneath it: each file's whole text, made, or following a configuration at the top that declares nothing; refused where a configuration declares something, where a file stands at a path at which one is made, where a check would refuse what is written, and where git ignores it or a link leads to it (`docs/spec/migrate.md` and section 4 of `docs/spec/init.md`).
+
+mod drafting;
 
 use std::collections::BTreeSet;
 
 use compat::Migration;
 use declarations::Table;
-use ports::{Entry, Projects, ReadThrough, Stands, Tree, TreeError, TreePath};
+use graph::{Graph, Head};
+use ports::{Entry, Lists, Projects, ReadThrough, Stands, Tree, TreeError, TreePath};
 
-use super::judging::policed;
+use super::judging::{matched, policed};
 use crate::Because;
 use crate::check::{self, Unjudged};
 use crate::migrated::{How, Text, Unmigrated};
@@ -135,9 +138,18 @@ fn top(
     Ok(Some(Top { file, text, at }))
 }
 
+/// What stands at the top of a tree, where neither it nor any local file
+/// declares anything.
+struct Stood {
+    /// What the top holds.
+    standing: check::Standing,
+    /// The configuration there, where one stands.
+    top: Option<Top>,
+}
+
 /// Holds that no local file of `tree`, which `through` reads through its
-/// links, declares anything, and that none stands where `migration` makes
-/// one.
+/// links, declares anything, and that none stands at a path of `made`,
+/// where one is made.
 ///
 /// # Errors
 ///
@@ -149,14 +161,9 @@ fn top(
 fn locals(
     (tree, through): (&impl Tree, &ReadThrough<'_>),
     projects: &impl Projects,
-    migration: &Migration,
+    made: &BTreeSet<&str>,
     refused: &impl Fn(TreeError) -> Unjudged,
 ) -> Result<(), Unmigrated> {
-    let made: BTreeSet<&str> = migration
-        .files
-        .iter()
-        .map(|written| written.file.as_str())
-        .collect();
     for standing in crate::build::standing(through) {
         let Some(path) = standing.path.text() else {
             continue;
@@ -177,11 +184,11 @@ fn locals(
     Ok(())
 }
 
-/// Returns why no check would read the file `file` that the migration makes
-/// in `tree`, whose entries are `entries`: a rule by which git ignores it,
-/// so that the tree's listing leaves it out, or a link that leads to its
-/// folder, beneath which it would stand at two paths; none where one would
-/// read it.
+/// Returns why the file `file` is not written in `tree`, whose entries are
+/// `entries`, whether or not it stands: a rule by which git ignores it, where
+/// the tree does not list it, as it lists a file that git tracks whatever a
+/// rule says; or a link that leads to its folder, beneath which a check would
+/// read it at two paths; none where nothing speaks against it.
 ///
 /// # Errors
 ///
@@ -194,10 +201,11 @@ fn unseen(
     let Ok(path) = TreePath::new(file.as_bytes()) else {
         return Ok(None);
     };
-    if let Some(rule) = tree.ignored(&path).map_err(refused)? {
+    let listed = entries.iter().any(|entry| entry.path == path);
+    if !listed && let Some(rule) = tree.ignored(&path).map_err(refused)? {
         let (file, line) = (rule.file, rule.line);
         return Ok(Some(format!(
-            "git ignores it, by line {line} of `{file}`, so that no check reads it"
+            "git ignores it, by line {line} of `{file}`, so that no commit carries the rules"
         )));
     }
     let linked = entries.iter().find_map(|entry| {
@@ -210,7 +218,7 @@ fn unseen(
     }))
 }
 
-/// Holds that a check reads `texts`, the migration's, over `standing`, what
+/// Holds that a check reads `texts`, those to write, over `standing`, what
 /// the top holds.
 ///
 /// # Errors
@@ -229,8 +237,7 @@ fn read(
         Some(text.text.clone().into_bytes())
     };
     let standing = (planned(OWN).or(own), planned(PROJECT).or(project));
-    let configuration = check::held(projects, standing, folder)?;
-    policed(folder, configuration.as_ref())?;
+    check::held(projects, standing, folder)?;
     for text in texts {
         if text.file == OWN || text.file == PROJECT {
             continue;
@@ -241,49 +248,83 @@ fn read(
     Ok(())
 }
 
-/// Returns each file that `migration` writes in `tree`, which `through`
-/// reads through its links and whose entries are `entries`, with its whole
-/// text: a local file made, and the configuration at the top made, or
-/// following what it held where it stood and declared nothing, under its
-/// table's keys.
+/// Returns what stands at the top of `tree`, which `through` reads through
+/// its links, where it declares nothing, no local file does, and none
+/// stands at a path of `made`.
 ///
 /// # Errors
 ///
 /// Those of [`check::standing`], [`top`] and [`locals`], in this order,
-/// `folder` naming the folder asked of; [`Unmigrated::Unwritten`], where
-/// `projects` writes no TOML, a value is none that TOML writes, or no check
-/// would read a file that is made, as [`unseen`] says; and those of
-/// [`read`].
-pub(super) fn texts(
-    (tree, (entries, through)): Listed<'_, impl Tree>,
+/// `folder` naming the folder asked of.
+fn stood(
+    (tree, through): (&impl Tree, &ReadThrough<'_>),
     projects: &impl Projects,
     folder: &str,
-    migration: &Migration,
-) -> Result<Vec<Text>, Unmigrated> {
+    made: &BTreeSet<&str>,
+) -> Result<Stood, Unmigrated> {
     let refused = |error| -> Unjudged { resolve::refused(folder, Side::Head)(error).into() };
     let standing = check::standing((tree, through), &refused)?;
     let top = top(tree, projects, &standing, folder)?;
-    locals((tree, through), projects, migration, &refused)?;
+    locals((tree, through), projects, made, &refused)?;
+    Ok(Stood { standing, top })
+}
+
+/// Holds that a check takes the policy of the configuration that stands at
+/// the top, as `stood` says, on `head`, the graph of the tree: it holds
+/// every file of the tree, with its kind, whichever of them were read.
+///
+/// # Errors
+///
+/// Those of [`check::held`], of [`policed`] and of [`matched`], `folder`
+/// naming the folder asked of.
+fn settled(
+    projects: &impl Projects,
+    stood: &Stood,
+    (folder, head): (&str, &Graph<'_, Head>),
+) -> Result<(), Unjudged> {
+    let read = check::held(projects, stood.standing.clone(), folder)?;
+    policed(folder, read.as_ref())?.map_or(Ok(()), |policy| matched(&policy, head))
+}
+
+/// Returns each of `files`, its path from the top and its document, with
+/// its whole text: a local file made, and the configuration at the top
+/// made, or following what it held where it stood, as `stood` says, under
+/// its table's keys; in `tree`, whose entries are `entries`, with their
+/// lists as `lists` says.
+///
+/// # Errors
+///
+/// [`Unmigrated::Unwritten`], where `projects` writes no TOML, a value is
+/// none that TOML writes, or a file is one that [`unseen`] speaks
+/// against; and those of [`read`], `folder` naming the folder asked
+/// of.
+fn followed(
+    (tree, entries): (&impl Tree, &[Entry]),
+    projects: &impl Projects,
+    folder: &str,
+    stood: Stood,
+    (files, lists): (&[(&str, &Table)], Lists),
+) -> Result<Vec<Text>, Unmigrated> {
+    let refused = |error| -> Unjudged { resolve::refused(folder, Side::Head)(error).into() };
+    let Stood { standing, top } = stood;
     let mut texts = Vec::new();
-    for written in &migration.files {
-        let at_top = written.file == OWN;
+    for (named, document) in files {
+        let at_top = *named == OWN;
         let stood = top.as_ref().filter(|_| at_top);
-        let (file, at) = stood.map_or((written.file.as_str(), &[][..]), |top| (top.file, top.at));
+        let (file, at) = stood.map_or((*named, &[][..]), |top| (top.file, top.at));
         let unwritten = |why: String| Unmigrated::Unwritten {
             file: file.to_owned(),
             why,
         };
+        if let Some(why) = unseen((tree, entries), file, &refused)? {
+            return Err(unwritten(why));
+        }
         let text = projects
-            .written(&written.document, at)
+            .written(document, at, lists)
             .map_err(unwritten)?
             .ok_or_else(|| unwritten("the reader of projects' files writes no TOML".to_owned()))?;
         let (how, text) = match stood {
-            None => {
-                if let Some(why) = unseen((tree, entries), file, &refused)? {
-                    return Err(unwritten(why));
-                }
-                (How::Created, text)
-            }
+            None => (How::Created, text),
             Some(Top { text: held, .. }) => {
                 let parted = if held.is_empty() || held.ends_with("\n\n") {
                     ""
@@ -292,7 +333,8 @@ pub(super) fn texts(
                 } else {
                     "\n\n"
                 };
-                (How::Appended, format!("{held}{parted}{text}"))
+                let text = format!("{held}{parted}{text}");
+                (How::Appended { held: held.clone() }, text)
             }
         };
         texts.push(Text {
@@ -303,6 +345,32 @@ pub(super) fn texts(
     }
     read(projects, folder, standing, &texts)?;
     Ok(texts)
+}
+
+/// Returns each file that `migration` writes in `tree`, which `through`
+/// reads through its links and whose entries are `entries`, with its whole
+/// text, as [`followed`] says; `head` is the tree's graph, and the name of
+/// its folder.
+///
+/// # Errors
+///
+/// Those of [`stood`], of [`settled`] and of [`followed`], in this order.
+pub(super) fn texts(
+    (tree, (entries, through)): Listed<'_, impl Tree>,
+    projects: &impl Projects,
+    (folder, head): (&str, &Graph<'_, Head>),
+    migration: &Migration,
+) -> Result<Vec<Text>, Unmigrated> {
+    let files: Vec<(&str, &Table)> = migration
+        .files
+        .iter()
+        .map(|written| (written.file.as_str(), &written.document))
+        .collect();
+    let made = files.iter().map(|(file, _)| *file).collect();
+    let stood = stood((tree, through), projects, folder, &made)?;
+    settled(projects, &stood, (folder, head))?;
+    let files = (&files[..], Lists::Inline);
+    followed((tree, entries), projects, folder, stood, files)
 }
 
 #[cfg(test)]

@@ -35,6 +35,9 @@
 //! was seen to use; it carries its own [`RECORDING_VERSION`], the schema of
 //! one of its lines is [`RECORDING_SCHEMA`], and section 6 of
 //! `docs/spec/impact.md` states it.
+//! `init` returns a [`Draft`], the configuration that it wrote and each
+//! [`DraftedUnit`] that it declares; it carries its own [`DRAFT_VERSION`],
+//! its schema is [`DRAFT_SCHEMA`], and `docs/spec/init.md` states it.
 //! `rules freeze` returns a [`Frozen`], the file of import-linter's
 //! contracts that it made and each rule left out, widened or narrowed, a
 //! [`ListedRule`]; it carries its own [`FROZEN_VERSION`], its schema is
@@ -62,6 +65,7 @@
 mod compatible;
 mod decision;
 mod depth;
+mod draft;
 mod frozen;
 mod impact;
 mod migration;
@@ -81,6 +85,7 @@ pub use decision::{
     Unnarrowed, UnnarrowedBy, decision_schema,
 };
 pub use depth::DEPTH;
+pub use draft::{DRAFT_SCHEMA, DRAFT_VERSION, Draft, DraftedUnit, draft_schema};
 pub use frozen::{FROZEN_SCHEMA, FROZEN_VERSION, Frozen, ListedRule, frozen_schema};
 pub use impact::{
     Ground, GroundBy, IMPACT_SCHEMA, IMPACT_VERSION, Impact, Link, Pull, Reachable, ReachableBy,

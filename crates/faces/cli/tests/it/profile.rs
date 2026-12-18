@@ -111,7 +111,7 @@ fn here() -> Profile {
     .with_imports(imports)
 }
 
-/// Returns the program's tree over a stand-in that holds the current folder, read as its files stand, with the profile that [`here`] gives, and `/work/shop`, with nothing in it. The leaf's examples name the current folder alone, and its refusing lines none of the two, so that each runs as written over the real engine on the tree that the host's tests prepare; `/work/shop` is named by the next action after `inside_repository` alone, which the census runs over this stand-in, and the real engine refuses it on that tree, which holds no such folder. It answers each folder that a refusal of `profile` names: `/tmp` is in no repository, `shop/billing` lies inside the repository whose top is `/work/shop`, `shop.git` has no working tree, `locked` cannot be read, and `odd` gives no graph; and the refusals of a revision, as [`at_revisions`] says. It answers the questions that [`crate::questions::planted`] holds, the checks that [`crate::check::planted`] holds, the changes that [`crate::impact::planted`] holds, the migrations that [`crate::migrate::planted`] holds and the freezings that [`crate::freeze::planted`] holds.
+/// Returns the program's tree over a stand-in that holds the current folder, read as its files stand, with the profile that [`here`] gives, and `/work/shop`, with nothing in it. The leaf's examples name the current folder alone, and its refusing lines none of the two, so that each runs as written over the real engine on the tree that the host's tests prepare; `/work/shop` is named by the next action after `inside_repository` alone, which the census runs over this stand-in, and the real engine refuses it on that tree, which holds no such folder. It answers each folder that a refusal of `profile` names: `/tmp` is in no repository, `shop/billing` lies inside the repository whose top is `/work/shop`, `shop.git` has no working tree, `locked` cannot be read, and `odd` gives no graph; and the refusals of a revision, as [`at_revisions`] says. It answers the questions that [`crate::questions::planted`] holds, the checks that [`crate::check::planted`] holds, the changes that [`crate::impact::planted`] holds, the migrations that [`crate::migrate::planted`] holds, the drafts that [`crate::init::planted`] holds and the freezings that [`crate::freeze::planted`] holds.
 pub(crate) fn program() -> Tree {
     let folder = |folder: &str| folder.to_owned();
     let engine = InMemory::new()
@@ -164,7 +164,9 @@ pub(crate) fn program() -> Tree {
         );
     let engine = crate::questions::planted(at_revisions(engine));
     let engine = crate::migrate::planted(crate::impact::planted(crate::check::planted(engine)));
-    tree(Arc::new(crate::freeze::planted(engine)))
+    tree(Arc::new(crate::freeze::planted(crate::init::planted(
+        engine,
+    ))))
 }
 
 /// Returns `engine`, answering too the refusals of a revision that the leaf's lines name: the current folder's history holds no revision `nope`, `cut`'s history is cut, `thin` lacks the objects beneath its revision, and `hand`'s revision records a path that no checkout can hold.
@@ -225,7 +227,7 @@ fn golden(case: &str, form: Form) -> PathBuf {
 ///
 /// Expected behavior:
 /// - no check finds anything: the leaf's declarations are in the page's form, its two examples are answered with results that meet its schemas, each refusal that it lists is provoked by the command line that it states, it lists each reason that a command line to it can meet, each next action runs as it is written, and no line nests deeper than the format goes;
-/// - the tree's paths are `describe`, `profile`, `why`, `reach`, `dependents`, `impact`, `check`, `rules migrate` and `rules freeze`.
+/// - the tree's paths are `describe`, `profile`, `why`, `reach`, `dependents`, `impact`, `check`, `init`, `rules migrate` and `rules freeze`.
 #[test]
 fn the_leaf_profile_planted_on_the_program_s_tree_passes_every_check_of_the_census() {
     let tree = program();
@@ -256,6 +258,7 @@ fn the_leaf_profile_planted_on_the_program_s_tree_passes_every_check_of_the_cens
             "dependents",
             "impact",
             "check",
+            "init",
             "rules migrate",
             "rules freeze"
         ]

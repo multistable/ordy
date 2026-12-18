@@ -8,6 +8,7 @@ use ports::{
 };
 
 use crate::build::Threads;
+use crate::check::Unjudged;
 use crate::engine::{Asked, Building, Engine, Outside};
 use crate::flat::{Frozen, Unfrozen};
 use crate::migrated::How;
@@ -74,6 +75,16 @@ fn blank() -> Facts {
 
 /// Returns what the engine answers of the freezing of a shop, whose top also holds `files`, each path with its bytes, and whose `ordy.toml`, where it holds one, reads as `document`, into the file at `out`.
 fn frozen(files: &[(&str, &str)], document: Table, out: &str) -> Result<Frozen, Unfrozen> {
+    let projects = MemoryProjects::new().with_document(OWN.as_bytes(), &[], Ok(Some(document)));
+    read_by(projects, files, out)
+}
+
+/// Returns what the engine answers of the freezing of the shop of [`frozen`], whose projects' files `projects` reads.
+fn read_by(
+    projects: MemoryProjects,
+    files: &[(&str, &str)],
+    out: &str,
+) -> Result<Frozen, Unfrozen> {
     let mut tree = MemoryTree::new(Revision::Working);
     let shop = ["shop/__init__.py", "shop/a.py", "shop/b.py"].map(|path| (path, ""));
     for (path, bytes) in shop.iter().chain(files) {
@@ -84,7 +95,7 @@ fn frozen(files: &[(&str, &str)], document: Table, out: &str) -> Result<Frozen, 
     let engine = Building::new(Outside {
         trees: MemoryFolders::new().with("shop", tree),
         parser: MemoryParser::new(blank()),
-        projects: MemoryProjects::new().with_document(OWN.as_bytes(), &[], Ok(Some(document))),
+        projects,
         threads: Threads::ONE,
         caches: MemoryCaches::new(),
     });
@@ -107,7 +118,7 @@ fn a_folder_s_rules_freeze_into_one_flat_file_that_the_caller_makes() {
     let made: Vec<(&str, How)> = frozen
         .texts
         .iter()
-        .map(|text| (text.file.as_str(), text.how))
+        .map(|text| (text.file.as_str(), text.how.clone()))
         .collect();
     assert_eq!(made, [("flat.ini", How::Created)]);
     let text = &frozen.texts[0].text;
@@ -155,6 +166,42 @@ fn a_folder_that_declares_nothing_or_whose_file_stands_is_refused() {
     ];
 
     assert_eq!(answered, [nothing.clone(), nothing, stands.clone(), stands]);
+}
+
+/// A configuration whose policy names no test is refused as a check refuses it, though no rule of it is frozen.
+///
+/// Scenario: a shop that holds no test, whose `ordy.toml` holds the rule `apart` and an `[impact]` whose `suite` is `//checks`.
+///
+/// Expected behavior:
+/// - the freezing is refused `InvalidConfiguration`, naming `ordy.toml`.
+#[test]
+fn a_policy_that_names_no_test_is_refused_as_a_check_refuses_it() {
+    let suite = ports::Value::Text("//checks".to_owned());
+    let policy = std::iter::once(("suite".to_owned(), suite)).collect();
+    let mut document = apart();
+    document.entries.push(Entry {
+        key: "impact".to_owned(),
+        line: 5,
+        value: Value::Table(Table {
+            line: 5,
+            entries: Vec::new(),
+        }),
+    });
+    let projects = MemoryProjects::new()
+        .with_document(OWN.as_bytes(), &[], Ok(Some(document)))
+        .with_keys(
+            OWN.as_bytes(),
+            &["impact"],
+            Ok(Some(vec!["suite".to_owned()])),
+        )
+        .with_table(OWN.as_bytes(), &["impact"], policy);
+
+    let answered = read_by(projects, &[("ordy.toml", OWN)], "flat.ini");
+
+    let Err(Unfrozen::Unread(Unjudged::InvalidConfiguration { file, .. })) = answered else {
+        panic!("{answered:?}");
+    };
+    assert_eq!(file, "ordy.toml");
 }
 
 /// A folder whose declarations hold no rule that a contract says is refused, and no file is made: one that declares an open unit alone, and one whose one rule is left out.

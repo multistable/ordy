@@ -17,6 +17,7 @@ Owns:
 - **judgment**: a rule's verdict and its breaches on one graph, `Judgment`.
 - **compared**: one rule's breaches of a head against its base's, `Compared`, each `Stated` with its `State`.
 - **declaration**: a rule with its mode, its why, its fix and its place, `Declaration`; a default rule's is declared by no file.
+- **draft**: the first units that a codebase which declares nothing would declare, each closed and kept as the code stands, `draft`, each `Drafted` with what it reads of the rest, `Needed`.
 - **unmatched**: what of a declaration names nothing on a head, `Unmatched`, gathered as `Declared`.
 - **on units**: what the unit graph shows of a rule, `OnUnits`.
 - **forbidden**: what a forbid's breach reaches or names beside its member, a file by its path, an external package by its dotted name or a missing name, `Forbidden`.

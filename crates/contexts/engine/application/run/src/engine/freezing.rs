@@ -10,7 +10,7 @@ use ports::{Caches, Parser, Projects, Tree, TreePath, WorkingTrees};
 use super::asked::Asked;
 use super::building::{Building, through};
 use super::contracts::from_top;
-use super::judging::configured;
+use super::judging::{configured, matched};
 use crate::check::Unjudged;
 use crate::flat::{Frozen, Unfrozen};
 use crate::migrated::{How, Text};
@@ -64,7 +64,7 @@ where
         let entries = self.entries_of(folder, &tree).map_err(unread)?;
         let listed = through(folder, &entries).map_err(unread)?;
         let projects = &self.outside().projects;
-        let (_, declarations, _, _) = configured((&tree, &listed), projects, folder)?;
+        let (_, declarations, policy, _) = configured((&tree, &listed), projects, folder)?;
         if !declares(&declarations) {
             return Err(Unfrozen::NoConfiguration {
                 folder: folder.to_owned(),
@@ -77,7 +77,11 @@ where
         let (snapshot, _, _) = self
             .built_through(folder, &tree, (&entries, &listed), asked.roots())
             .map_err(unread)?;
-        let frozen = compat::freeze(&Graph::<Head>::of(&snapshot), &declarations);
+        let head = Graph::<Head>::of(&snapshot);
+        if let Some(policy) = &policy {
+            matched(policy, &head)?;
+        }
+        let frozen = compat::freeze(&head, &declarations);
         if frozen.contracts.is_empty() {
             return Err(Unfrozen::NothingToFreeze {
                 folder: folder.to_owned(),

@@ -62,7 +62,7 @@ fn written(migration: &Migration, texts: &[Text]) -> Vec<WrittenFile> {
         .zip(texts)
         .map(|(written, text)| WrittenFile {
             file: text.file.clone(),
-            appended: text.how == How::Appended,
+            appended: matches!(text.how, How::Appended { .. }),
             units: listed(&written.document, "units"),
             rules: listed(&written.document, "forbid") + listed(&written.document, "acyclic"),
             exceptions: listed(&written.document, "exceptions"),
@@ -166,8 +166,8 @@ fn spelled(migrated: &Migrated, version: &str, extent: Extent) -> formats::Migra
     }
 }
 
-/// Returns the refusal of a migration of the folder `folder`, as it was asked.
-fn refused(folder: &str, unmigrated: Unmigrated) -> Refused {
+/// Returns the refusal of a migration, or of a draft, of the folder `folder`, as it was asked.
+pub(super) fn refused(folder: &str, unmigrated: Unmigrated) -> Refused {
     let refusal = match unmigrated {
         Unmigrated::Unchecked(unchecked) => return Refused::unchecked(folder, unchecked),
         Unmigrated::AlreadyDeclared { file, line, key } => {

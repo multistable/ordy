@@ -104,14 +104,8 @@ where
             snapshots.push(snapshot);
         }
         let head = Graph::of(&snapshot);
-        if let Some((policy, file)) = &policy
-            && let Some(why) = impact::unmatched_declarations(policy, &head)
-        {
-            return Err(Unjudged::InvalidConfiguration {
-                file: file.clone(),
-                line: None,
-                why: Because::of(why),
-            });
+        if let Some(policy) = &policy {
+            matched(policy, &head)?;
         }
         let file = configuration.as_ref().map(|it| it.file.as_str());
         let plain: Vec<Graph<'_, Base>> = snapshots.iter().map(Graph::of).collect();
@@ -237,6 +231,26 @@ pub(super) fn configured(
     };
     declarations.locals = locals;
     Ok((configuration, declarations, policy, beneath))
+}
+
+/// Holds that `policy`, with the file that holds it, names tests of `head`
+/// wherever it names some.
+///
+/// # Errors
+///
+/// [`Unjudged::InvalidConfiguration`], with the first key that names none, as
+/// [`impact::unmatched_declarations`] gives it.
+pub(super) fn matched(
+    (policy, file): &(::impact::Policy, String),
+    head: &Graph<'_, Head>,
+) -> Result<(), Unjudged> {
+    impact::unmatched_declarations(policy, head).map_or(Ok(()), |why| {
+        Err(Unjudged::InvalidConfiguration {
+            file: file.clone(),
+            line: None,
+            why: Because::of(why),
+        })
+    })
 }
 
 /// Returns the policy that the configuration `read` of the folder at

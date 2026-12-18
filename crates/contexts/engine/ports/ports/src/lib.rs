@@ -57,7 +57,8 @@ pub use cache::{
 };
 pub use parser::{MemoryParser, Parser, declared_encoding};
 pub use project::{
-    Beside, MemoryProjects, NoDocument, Projects, Reading, StatedRoot, Tool, Value, key_written,
+    Beside, Lists, MemoryProjects, NoDocument, Projects, Reading, StatedRoot, Tool, Value,
+    key_written,
 };
 pub use recording::{MemoryRecordings, Recordings, RecordingsError};
 
