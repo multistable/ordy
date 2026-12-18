@@ -20,7 +20,7 @@ const HOSTS: &str = "crates/hosts/";
 /// The texts that these tests read, each by its path from the repository's
 /// top: the root's manifest, the manifest of each member, and the Python
 /// package's two files that state the program's version.
-const HELD: [(&str, &str); 28] = [
+const HELD: [(&str, &str); 29] = [
     ("Cargo.toml", include_str!("../../../../../../Cargo.toml")),
     (
         "crates/contexts/engine/application/compat/Cargo.toml",
@@ -111,6 +111,10 @@ const HELD: [(&str, &str); 28] = [
         include_str!("../../../../../../crates/utils/encoded/Cargo.toml"),
     ),
     (
+        "crates/utils/handles/Cargo.toml",
+        include_str!("../../../../../../crates/utils/handles/Cargo.toml"),
+    ),
+    (
         "crates/utils/spelling/Cargo.toml",
         include_str!("../../../../../../crates/utils/spelling/Cargo.toml"),
     ),
@@ -127,8 +131,8 @@ const HELD: [(&str, &str); 28] = [
         include_str!("../../../../../../python/src/ordy/version.py"),
     ),
     (
-        "tools/model/Cargo.toml",
-        include_str!("../../../../../model/Cargo.toml"),
+        "tools/ordy-model/Cargo.toml",
+        include_str!("../../../../../ordy-model/Cargo.toml"),
     ),
     (
         "tools/replay/Cargo.toml",
@@ -219,7 +223,7 @@ fn the_hosts_alone_take_the_workspace_s_version_and_every_other_crate_states_one
         tools,
         [
             "tools/xtask/Cargo.toml",
-            "tools/model/Cargo.toml",
+            "tools/ordy-model/Cargo.toml",
             "tools/replay/Cargo.toml"
         ]
     );

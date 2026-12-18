@@ -1,0 +1,1025 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# What CPython itself loads for one import statement of one file of a small
+# tree, on one order of the tree's roots: recorded from real runs, never typed.
+# Recorded by CPython 3.15.2, isolated (`-I -S -B`), with:
+#     cargo run -p ordy-model --example record -- <python>
+# `tree` opens a tree. `roots` names its roots, each a folder from the top (`.`
+# is the top): every order of those before the bar is recorded, and those after
+# it stand last on every order. `project` names a folder and the roots that it
+# gives, in its own order, which Python does not read. Then the tree's files:
+# `<path>: <what it holds>` for a file of one statement, where `path <place>`
+# is an assignment to `__path__`, `binds <name>` an assignment to a name and
+# `defines <name>` a function, each written in Python as `src/recorded/tree.rs`
+# says, and two of them with `; ` between for a file that holds the first and
+# under it the second; `empty:` and the paths of the empty files; and
+# `ask <path>: <statement>` for a file whose one statement is asked.
+# Under each `ask`, one line for each answer: the orders that give it, the
+# roots of each joined by `>`, or `*` for every order of the tree; `=`; in
+# brackets the name by which that path gives the file, as which it ran, or `-`
+# where the path gives it by no name and it ran as a script; the file that
+# Python then holds for each prefix of the name that the statement asks for, in
+# the name's order, `-` for a package with no file, and last the module that a
+# `from` statement imports, where Python holds one; and after `!` the error
+# that the statement raised, as Python names it: `ModuleNotFoundError` and its
+# `name`, `ImportError` with its `name` and its `name_from`, or `ImportError`
+# and its message.
+# To check one answer by hand: make the tree's files, start the interpreter as
+# `python -I -S -B` in an empty folder, put the roots first on `sys.path` in
+# their order, import the module named in the brackets, and read `sys.modules`.
+tree first-EEE
+roots a b c | d
+a/p/__init__.py: path plain
+b/p/__init__.py: path plain
+c/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p/onlyb.py b/p/x.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b = [u1] a/p/__init__.py
+  b>a>c b>c>a = [u1] b/p/__init__.py
+  c>a>b c>b>a = [u1] c/p/__init__.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u2] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u2] c/p/__init__.py c/p/x.py
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a = [u3] b/p/__init__.py a/p/onlya.py
+  c>a>b c>b>a = [u3] c/p/__init__.py a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b = [u4] a/p/__init__.py b/p/onlyb.py
+  b>a>c b>c>a = [u4] b/p/__init__.py b/p/onlyb.py
+  c>a>b c>b>a = [u4] c/p/__init__.py b/p/onlyb.py
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b = [u5] a/p/__init__.py c/p/onlyc.py
+  b>a>c b>c>a = [u5] b/p/__init__.py c/p/onlyc.py
+  c>a>b c>b>a = [u5] c/p/__init__.py c/p/onlyc.py
+ask d/u6.py: import p.zz
+  a>b>c a>c>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+  c>a>b c>b>a = [u6] c/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u7] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u7] c/p/__init__.py c/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a = [p.r] b/p/__init__.py b/p/x.py
+ask c/p/r.py: from . import x
+  a>b>c a>c>b b>a>c b>c>a = [-] ! ImportError "attempted relative import with no known parent package"
+  c>a>b c>b>a = [p.r] c/p/__init__.py c/p/x.py
+tree first-EER
+roots a b c | d
+a/p/__init__.py: path plain
+b/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p/onlyb.py b/p/x.py c/p/__init__.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b = [u1] a/p/__init__.py
+  b>a>c b>c>a = [u1] b/p/__init__.py
+  c>a>b c>b>a = [u1] c/p/__init__.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u2] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u2] c/p/__init__.py c/p/x.py
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a = [u3] b/p/__init__.py a/p/onlya.py
+  c>a>b c>b>a = [u3] c/p/__init__.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b = [u4] a/p/__init__.py b/p/onlyb.py
+  b>a>c b>c>a = [u4] b/p/__init__.py b/p/onlyb.py
+  c>a>b c>b>a = [u4] c/p/__init__.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b = [u5] a/p/__init__.py c/p/onlyc.py
+  b>a>c b>c>a = [u5] b/p/__init__.py c/p/onlyc.py
+  c>a>b c>b>a = [u5] c/p/__init__.py c/p/onlyc.py
+ask d/u6.py: import p.zz
+  a>b>c a>c>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+  c>a>b c>b>a = [u6] c/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u7] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u7] c/p/__init__.py c/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a = [p.r] b/p/__init__.py b/p/x.py
+ask c/p/r.py: from . import x
+  a>b>c a>c>b b>a>c b>c>a = [-] ! ImportError "attempted relative import with no known parent package"
+  c>a>b c>b>a = [p.r] c/p/__init__.py c/p/x.py
+tree first-EEM
+roots a b c | d
+a/p/__init__.py: path plain
+b/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p/onlyb.py b/p/x.py c/p.py
+ask d/u1.py: import p
+  a>b>c a>c>b = [u1] a/p/__init__.py
+  b>a>c b>c>a = [u1] b/p/__init__.py
+  c>a>b c>b>a = [u1] c/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u2] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u2] c/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a = [u3] b/p/__init__.py a/p/onlya.py
+  c>a>b c>b>a = [u3] c/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b = [u4] a/p/__init__.py b/p/onlyb.py
+  b>a>c b>c>a = [u4] b/p/__init__.py b/p/onlyb.py
+  c>a>b c>b>a = [u4] c/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a = [u5] b/p/__init__.py ! ModuleNotFoundError p.onlyc
+  c>a>b c>b>a = [u5] c/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+  c>a>b c>b>a = [u6] c/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u7] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u7] c/p.py ! ImportError p x
+ask a/p/r.py: from . import x
+  a>b>c a>c>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a = [p.r] b/p/__init__.py b/p/x.py
+tree first-EEF
+roots a b c | d
+a/p/__init__.py: path plain
+b/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p/onlyb.py b/p/x.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/p/__init__.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u2] b/p/__init__.py b/p/x.py
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/p/__init__.py a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p/__init__.py b/p/onlyb.py
+  b>a>c b>c>a c>b>a = [u4] b/p/__init__.py b/p/onlyb.py
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p/__init__.py c/p/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/p/__init__.py c/p/onlyc.py
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u7] b/p/__init__.py b/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a c>b>a = [p.r] b/p/__init__.py b/p/x.py
+ask c/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-EE0
+roots a b c | d
+a/p/__init__.py: path plain
+b/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p/onlyb.py b/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/p/__init__.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u2] b/p/__init__.py b/p/x.py
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/p/__init__.py a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p/__init__.py b/p/onlyb.py
+  b>a>c b>c>a c>b>a = [u4] b/p/__init__.py b/p/onlyb.py
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/p/__init__.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u7] b/p/__init__.py b/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a c>b>a = [p.r] b/p/__init__.py b/p/x.py
+tree first-ERR
+roots a b c | d
+a/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p/__init__.py b/p/onlyb.py b/p/x.py c/p/__init__.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b = [u1] a/p/__init__.py
+  b>a>c b>c>a = [u1] b/p/__init__.py
+  c>a>b c>b>a = [u1] c/p/__init__.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u2] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u2] c/p/__init__.py c/p/x.py
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a = [u3] b/p/__init__.py ! ModuleNotFoundError p.onlya
+  c>a>b c>b>a = [u3] c/p/__init__.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b = [u4] a/p/__init__.py b/p/onlyb.py
+  b>a>c b>c>a = [u4] b/p/__init__.py b/p/onlyb.py
+  c>a>b c>b>a = [u4] c/p/__init__.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b = [u5] a/p/__init__.py c/p/onlyc.py
+  b>a>c b>c>a = [u5] b/p/__init__.py ! ModuleNotFoundError p.onlyc
+  c>a>b c>b>a = [u5] c/p/__init__.py c/p/onlyc.py
+ask d/u6.py: import p.zz
+  a>b>c a>c>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+  c>a>b c>b>a = [u6] c/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u7] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u7] c/p/__init__.py c/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a = [p.r] b/p/__init__.py b/p/x.py
+ask c/p/r.py: from . import x
+  a>b>c a>c>b b>a>c b>c>a = [-] ! ImportError "attempted relative import with no known parent package"
+  c>a>b c>b>a = [p.r] c/p/__init__.py c/p/x.py
+tree first-ERM
+roots a b c | d
+a/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p/__init__.py b/p/onlyb.py b/p/x.py c/p.py
+ask d/u1.py: import p
+  a>b>c a>c>b = [u1] a/p/__init__.py
+  b>a>c b>c>a = [u1] b/p/__init__.py
+  c>a>b c>b>a = [u1] c/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u2] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u2] c/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a = [u3] b/p/__init__.py ! ModuleNotFoundError p.onlya
+  c>a>b c>b>a = [u3] c/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b = [u4] a/p/__init__.py b/p/onlyb.py
+  b>a>c b>c>a = [u4] b/p/__init__.py b/p/onlyb.py
+  c>a>b c>b>a = [u4] c/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a = [u5] b/p/__init__.py ! ModuleNotFoundError p.onlyc
+  c>a>b c>b>a = [u5] c/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+  c>a>b c>b>a = [u6] c/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u7] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u7] c/p.py ! ImportError p x
+ask a/p/r.py: from . import x
+  a>b>c a>c>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a = [p.r] b/p/__init__.py b/p/x.py
+tree first-ERF
+roots a b c | d
+a/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p/__init__.py b/p/onlyb.py b/p/x.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/p/__init__.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u2] b/p/__init__.py b/p/x.py
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/p/__init__.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p/__init__.py b/p/onlyb.py
+  b>a>c b>c>a c>b>a = [u4] b/p/__init__.py b/p/onlyb.py
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p/__init__.py c/p/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/p/__init__.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u7] b/p/__init__.py b/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a c>b>a = [p.r] b/p/__init__.py b/p/x.py
+ask c/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-ER0
+roots a b c | d
+a/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p/__init__.py b/p/onlyb.py b/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/p/__init__.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u2] b/p/__init__.py b/p/x.py
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/p/__init__.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p/__init__.py b/p/onlyb.py
+  b>a>c b>c>a c>b>a = [u4] b/p/__init__.py b/p/onlyb.py
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/p/__init__.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u7] b/p/__init__.py b/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a c>b>a = [p.r] b/p/__init__.py b/p/x.py
+tree first-EMM
+roots a b c | d
+a/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p.py c/p.py
+ask d/u1.py: import p
+  a>b>c a>c>b = [u1] a/p/__init__.py
+  b>a>c b>c>a = [u1] b/p.py
+  c>a>b c>b>a = [u1] c/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u2] b/p.py ! ModuleNotFoundError p.x
+  c>a>b c>b>a = [u2] c/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a = [u3] b/p.py ! ModuleNotFoundError p.onlya
+  c>a>b c>b>a = [u3] c/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a = [u4] b/p.py ! ModuleNotFoundError p.onlyb
+  c>a>b c>b>a = [u4] c/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a = [u5] b/p.py ! ModuleNotFoundError p.onlyc
+  c>a>b c>b>a = [u5] c/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a = [u6] b/p.py ! ModuleNotFoundError p.zz
+  c>a>b c>b>a = [u6] c/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u7] b/p.py ! ImportError p x
+  c>a>b c>b>a = [u7] c/p.py ! ImportError p x
+ask a/p/r.py: from . import x
+  a>b>c a>c>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-EMF
+roots a b c | d
+a/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u2] b/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p/__init__.py c/p/onlyc.py
+  b>a>c b>c>a c>b>a = [u5] b/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u7] b/p.py ! ImportError p x
+ask a/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask c/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-EM0
+roots a b c | d
+a/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u2] b/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u7] b/p.py ! ImportError p x
+ask a/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-EFF
+roots a b c | d
+a/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p/onlyb.py b/p/x.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  * = [u1] a/p/__init__.py
+ask d/u2.py: import p.x
+  * = [u2] a/p/__init__.py a/p/x.py
+ask d/u3.py: import p.onlya
+  * = [u3] a/p/__init__.py a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  * = [u4] a/p/__init__.py b/p/onlyb.py
+ask d/u5.py: import p.onlyc
+  * = [u5] a/p/__init__.py c/p/onlyc.py
+ask d/u6.py: import p.zz
+  * = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  * = [u7] a/p/__init__.py a/p/x.py
+ask a/p/r.py: from . import x
+  * = [p.r] a/p/__init__.py a/p/x.py
+ask b/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+ask c/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-EF0
+roots a b c | d
+a/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py b/p/onlyb.py b/p/x.py
+ask d/u1.py: import p
+  * = [u1] a/p/__init__.py
+ask d/u2.py: import p.x
+  * = [u2] a/p/__init__.py a/p/x.py
+ask d/u3.py: import p.onlya
+  * = [u3] a/p/__init__.py a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  * = [u4] a/p/__init__.py b/p/onlyb.py
+ask d/u5.py: import p.onlyc
+  * = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  * = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  * = [u7] a/p/__init__.py a/p/x.py
+ask a/p/r.py: from . import x
+  * = [p.r] a/p/__init__.py a/p/x.py
+ask b/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-E00
+roots a b c | d
+a/p/__init__.py: path plain
+empty: a/p/onlya.py a/p/x.py
+ask d/u1.py: import p
+  * = [u1] a/p/__init__.py
+ask d/u2.py: import p.x
+  * = [u2] a/p/__init__.py a/p/x.py
+ask d/u3.py: import p.onlya
+  * = [u3] a/p/__init__.py a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  * = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  * = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  * = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  * = [u7] a/p/__init__.py a/p/x.py
+ask a/p/r.py: from . import x
+  * = [p.r] a/p/__init__.py a/p/x.py
+tree first-RRR
+roots a b c | d
+empty: a/p/__init__.py a/p/onlya.py a/p/x.py b/p/__init__.py b/p/onlyb.py b/p/x.py c/p/__init__.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b = [u1] a/p/__init__.py
+  b>a>c b>c>a = [u1] b/p/__init__.py
+  c>a>b c>b>a = [u1] c/p/__init__.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u2] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u2] c/p/__init__.py c/p/x.py
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a = [u3] b/p/__init__.py ! ModuleNotFoundError p.onlya
+  c>a>b c>b>a = [u3] c/p/__init__.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a = [u4] b/p/__init__.py b/p/onlyb.py
+  c>a>b c>b>a = [u4] c/p/__init__.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a = [u5] b/p/__init__.py ! ModuleNotFoundError p.onlyc
+  c>a>b c>b>a = [u5] c/p/__init__.py c/p/onlyc.py
+ask d/u6.py: import p.zz
+  a>b>c a>c>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+  c>a>b c>b>a = [u6] c/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u7] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u7] c/p/__init__.py c/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a = [p.r] b/p/__init__.py b/p/x.py
+ask c/p/r.py: from . import x
+  a>b>c a>c>b b>a>c b>c>a = [-] ! ImportError "attempted relative import with no known parent package"
+  c>a>b c>b>a = [p.r] c/p/__init__.py c/p/x.py
+tree first-RRM
+roots a b c | d
+empty: a/p/__init__.py a/p/onlya.py a/p/x.py b/p/__init__.py b/p/onlyb.py b/p/x.py c/p.py
+ask d/u1.py: import p
+  a>b>c a>c>b = [u1] a/p/__init__.py
+  b>a>c b>c>a = [u1] b/p/__init__.py
+  c>a>b c>b>a = [u1] c/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u2] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u2] c/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a = [u3] b/p/__init__.py ! ModuleNotFoundError p.onlya
+  c>a>b c>b>a = [u3] c/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a = [u4] b/p/__init__.py b/p/onlyb.py
+  c>a>b c>b>a = [u4] c/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a = [u5] b/p/__init__.py ! ModuleNotFoundError p.onlyc
+  c>a>b c>b>a = [u5] c/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+  c>a>b c>b>a = [u6] c/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u7] b/p/__init__.py b/p/x.py
+  c>a>b c>b>a = [u7] c/p.py ! ImportError p x
+ask a/p/r.py: from . import x
+  a>b>c a>c>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a = [p.r] b/p/__init__.py b/p/x.py
+tree first-RRF
+roots a b c | d
+empty: a/p/__init__.py a/p/onlya.py a/p/x.py b/p/__init__.py b/p/onlyb.py b/p/x.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/p/__init__.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u2] b/p/__init__.py b/p/x.py
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/p/__init__.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/p/__init__.py b/p/onlyb.py
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/p/__init__.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u7] b/p/__init__.py b/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a c>b>a = [p.r] b/p/__init__.py b/p/x.py
+ask c/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-RR0
+roots a b c | d
+empty: a/p/__init__.py a/p/onlya.py a/p/x.py b/p/__init__.py b/p/onlyb.py b/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/p/__init__.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u2] b/p/__init__.py b/p/x.py
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/p/__init__.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/p/__init__.py b/p/onlyb.py
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/p/__init__.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u7] b/p/__init__.py b/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a c>b>a = [p.r] b/p/__init__.py b/p/x.py
+tree first-RMM
+roots a b c | d
+empty: a/p/__init__.py a/p/onlya.py a/p/x.py b/p.py c/p.py
+ask d/u1.py: import p
+  a>b>c a>c>b = [u1] a/p/__init__.py
+  b>a>c b>c>a = [u1] b/p.py
+  c>a>b c>b>a = [u1] c/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u2] b/p.py ! ModuleNotFoundError p.x
+  c>a>b c>b>a = [u2] c/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a = [u3] b/p.py ! ModuleNotFoundError p.onlya
+  c>a>b c>b>a = [u3] c/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a = [u4] b/p.py ! ModuleNotFoundError p.onlyb
+  c>a>b c>b>a = [u4] c/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a = [u5] b/p.py ! ModuleNotFoundError p.onlyc
+  c>a>b c>b>a = [u5] c/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a = [u6] b/p.py ! ModuleNotFoundError p.zz
+  c>a>b c>b>a = [u6] c/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a = [u7] b/p.py ! ImportError p x
+  c>a>b c>b>a = [u7] c/p.py ! ImportError p x
+ask a/p/r.py: from . import x
+  a>b>c a>c>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-RMF
+roots a b c | d
+empty: a/p/__init__.py a/p/onlya.py a/p/x.py b/p.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u2] b/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u7] b/p.py ! ImportError p x
+ask a/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask c/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-RM0
+roots a b c | d
+empty: a/p/__init__.py a/p/onlya.py a/p/x.py b/p.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p/__init__.py
+  b>a>c b>c>a c>b>a = [u1] b/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u2] b/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p/__init__.py a/p/onlya.py
+  b>a>c b>c>a c>b>a = [u3] b/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [u7] b/p.py ! ImportError p x
+ask a/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [p.r] a/p/__init__.py a/p/x.py
+  b>a>c b>c>a c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-RFF
+roots a b c | d
+empty: a/p/__init__.py a/p/onlya.py a/p/x.py b/p/onlyb.py b/p/x.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  * = [u1] a/p/__init__.py
+ask d/u2.py: import p.x
+  * = [u2] a/p/__init__.py a/p/x.py
+ask d/u3.py: import p.onlya
+  * = [u3] a/p/__init__.py a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  * = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  * = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  * = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  * = [u7] a/p/__init__.py a/p/x.py
+ask a/p/r.py: from . import x
+  * = [p.r] a/p/__init__.py a/p/x.py
+ask b/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+ask c/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-RF0
+roots a b c | d
+empty: a/p/__init__.py a/p/onlya.py a/p/x.py b/p/onlyb.py b/p/x.py
+ask d/u1.py: import p
+  * = [u1] a/p/__init__.py
+ask d/u2.py: import p.x
+  * = [u2] a/p/__init__.py a/p/x.py
+ask d/u3.py: import p.onlya
+  * = [u3] a/p/__init__.py a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  * = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  * = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  * = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  * = [u7] a/p/__init__.py a/p/x.py
+ask a/p/r.py: from . import x
+  * = [p.r] a/p/__init__.py a/p/x.py
+ask b/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-R00
+roots a b c | d
+empty: a/p/__init__.py a/p/onlya.py a/p/x.py
+ask d/u1.py: import p
+  * = [u1] a/p/__init__.py
+ask d/u2.py: import p.x
+  * = [u2] a/p/__init__.py a/p/x.py
+ask d/u3.py: import p.onlya
+  * = [u3] a/p/__init__.py a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  * = [u4] a/p/__init__.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  * = [u5] a/p/__init__.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  * = [u6] a/p/__init__.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  * = [u7] a/p/__init__.py a/p/x.py
+ask a/p/r.py: from . import x
+  * = [p.r] a/p/__init__.py a/p/x.py
+tree first-MMM
+roots a b c | d
+empty: a/p.py b/p.py c/p.py
+ask d/u1.py: import p
+  a>b>c a>c>b = [u1] a/p.py
+  b>a>c b>c>a = [u1] b/p.py
+  c>a>b c>b>a = [u1] c/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b = [u2] a/p.py ! ModuleNotFoundError p.x
+  b>a>c b>c>a = [u2] b/p.py ! ModuleNotFoundError p.x
+  c>a>b c>b>a = [u2] c/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b = [u3] a/p.py ! ModuleNotFoundError p.onlya
+  b>a>c b>c>a = [u3] b/p.py ! ModuleNotFoundError p.onlya
+  c>a>b c>b>a = [u3] c/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b = [u4] a/p.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a = [u4] b/p.py ! ModuleNotFoundError p.onlyb
+  c>a>b c>b>a = [u4] c/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b = [u5] a/p.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a = [u5] b/p.py ! ModuleNotFoundError p.onlyc
+  c>a>b c>b>a = [u5] c/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b = [u6] a/p.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a = [u6] b/p.py ! ModuleNotFoundError p.zz
+  c>a>b c>b>a = [u6] c/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b = [u7] a/p.py ! ImportError p x
+  b>a>c b>c>a = [u7] b/p.py ! ImportError p x
+  c>a>b c>b>a = [u7] c/p.py ! ImportError p x
+tree first-MMF
+roots a b c | d
+empty: a/p.py b/p.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p.py
+  b>a>c b>c>a c>b>a = [u1] b/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p.py ! ModuleNotFoundError p.x
+  b>a>c b>c>a c>b>a = [u2] b/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p.py ! ModuleNotFoundError p.onlya
+  b>a>c b>c>a c>b>a = [u3] b/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p.py ! ImportError p x
+  b>a>c b>c>a c>b>a = [u7] b/p.py ! ImportError p x
+ask c/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-MM0
+roots a b c | d
+empty: a/p.py b/p.py
+ask d/u1.py: import p
+  a>b>c a>c>b c>a>b = [u1] a/p.py
+  b>a>c b>c>a c>b>a = [u1] b/p.py
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] a/p.py ! ModuleNotFoundError p.x
+  b>a>c b>c>a c>b>a = [u2] b/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  a>b>c a>c>b c>a>b = [u3] a/p.py ! ModuleNotFoundError p.onlya
+  b>a>c b>c>a c>b>a = [u3] b/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  a>b>c a>c>b c>a>b = [u4] a/p.py ! ModuleNotFoundError p.onlyb
+  b>a>c b>c>a c>b>a = [u4] b/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  a>b>c a>c>b c>a>b = [u5] a/p.py ! ModuleNotFoundError p.onlyc
+  b>a>c b>c>a c>b>a = [u5] b/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  a>b>c a>c>b c>a>b = [u6] a/p.py ! ModuleNotFoundError p.zz
+  b>a>c b>c>a c>b>a = [u6] b/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] a/p.py ! ImportError p x
+  b>a>c b>c>a c>b>a = [u7] b/p.py ! ImportError p x
+tree first-MFF
+roots a b c | d
+empty: a/p.py b/p/onlyb.py b/p/x.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  * = [u1] a/p.py
+ask d/u2.py: import p.x
+  * = [u2] a/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  * = [u3] a/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  * = [u4] a/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  * = [u5] a/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  * = [u6] a/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  * = [u7] a/p.py ! ImportError p x
+ask b/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+ask c/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-MF0
+roots a b c | d
+empty: a/p.py b/p/onlyb.py b/p/x.py
+ask d/u1.py: import p
+  * = [u1] a/p.py
+ask d/u2.py: import p.x
+  * = [u2] a/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  * = [u3] a/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  * = [u4] a/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  * = [u5] a/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  * = [u6] a/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  * = [u7] a/p.py ! ImportError p x
+ask b/p/r.py: from . import x
+  * = [-] ! ImportError "attempted relative import with no known parent package"
+tree first-M00
+roots a b c | d
+empty: a/p.py
+ask d/u1.py: import p
+  * = [u1] a/p.py
+ask d/u2.py: import p.x
+  * = [u2] a/p.py ! ModuleNotFoundError p.x
+ask d/u3.py: import p.onlya
+  * = [u3] a/p.py ! ModuleNotFoundError p.onlya
+ask d/u4.py: import p.onlyb
+  * = [u4] a/p.py ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  * = [u5] a/p.py ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  * = [u6] a/p.py ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  * = [u7] a/p.py ! ImportError p x
+tree first-FFF
+roots a b c | d
+empty: a/p/onlya.py a/p/x.py b/p/onlyb.py b/p/x.py c/p/onlyc.py c/p/x.py
+ask d/u1.py: import p
+  * = [u1] -
+ask d/u2.py: import p.x
+  a>b>c a>c>b = [u2] - a/p/x.py
+  b>a>c b>c>a = [u2] - b/p/x.py
+  c>a>b c>b>a = [u2] - c/p/x.py
+ask d/u3.py: import p.onlya
+  * = [u3] - a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  * = [u4] - b/p/onlyb.py
+ask d/u5.py: import p.onlyc
+  * = [u5] - c/p/onlyc.py
+ask d/u6.py: import p.zz
+  * = [u6] - ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b = [u7] - a/p/x.py
+  b>a>c b>c>a = [u7] - b/p/x.py
+  c>a>b c>b>a = [u7] - c/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b = [p.r] - a/p/x.py
+  b>a>c b>c>a c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a = [p.r] - b/p/x.py
+ask c/p/r.py: from . import x
+  a>b>c a>c>b b>a>c b>c>a = [-] ! ImportError "attempted relative import with no known parent package"
+  c>a>b c>b>a = [p.r] - c/p/x.py
+tree first-FF0
+roots a b c | d
+empty: a/p/onlya.py a/p/x.py b/p/onlyb.py b/p/x.py
+ask d/u1.py: import p
+  * = [u1] -
+ask d/u2.py: import p.x
+  a>b>c a>c>b c>a>b = [u2] - a/p/x.py
+  b>a>c b>c>a c>b>a = [u2] - b/p/x.py
+ask d/u3.py: import p.onlya
+  * = [u3] - a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  * = [u4] - b/p/onlyb.py
+ask d/u5.py: import p.onlyc
+  * = [u5] - ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  * = [u6] - ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  a>b>c a>c>b c>a>b = [u7] - a/p/x.py
+  b>a>c b>c>a c>b>a = [u7] - b/p/x.py
+ask a/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [p.r] - a/p/x.py
+  b>a>c b>c>a c>b>a = [-] ! ImportError "attempted relative import with no known parent package"
+ask b/p/r.py: from . import x
+  a>b>c a>c>b c>a>b = [-] ! ImportError "attempted relative import with no known parent package"
+  b>a>c b>c>a c>b>a = [p.r] - b/p/x.py
+tree first-F00
+roots a b c | d
+empty: a/p/onlya.py a/p/x.py
+ask d/u1.py: import p
+  * = [u1] -
+ask d/u2.py: import p.x
+  * = [u2] - a/p/x.py
+ask d/u3.py: import p.onlya
+  * = [u3] - a/p/onlya.py
+ask d/u4.py: import p.onlyb
+  * = [u4] - ! ModuleNotFoundError p.onlyb
+ask d/u5.py: import p.onlyc
+  * = [u5] - ! ModuleNotFoundError p.onlyc
+ask d/u6.py: import p.zz
+  * = [u6] - ! ModuleNotFoundError p.zz
+ask d/u7.py: from p import x
+  * = [u7] - a/p/x.py
+ask a/p/r.py: from . import x
+  * = [p.r] - a/p/x.py
+end 34 trees, 1806 answers

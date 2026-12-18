@@ -12,7 +12,9 @@ use std::time::SystemTime;
 
 use facts::{ContentId, Extractor};
 use impact::{Ran, Recorded, Recording};
-use ports::{Cache, Caches, GraphKey, Kept, Place, SETTLED, Stamp, Stored, TreePath, nanoseconds};
+use ports::{
+    Cache, Caches, Extent, GraphKey, Kept, Place, SETTLED, Stamp, Stored, TreePath, nanoseconds,
+};
 
 pub(super) use super::lie::Lie;
 
@@ -129,7 +131,11 @@ impl Planted {
         } else {
             BTreeMap::new()
         };
-        let facts = seed.facts.clone();
+        let mut facts = seed.facts.clone();
+        if self.lie == Lie::StartsTreesFromEveryTree {
+            let every = store.places.iter().filter(|(place, _)| ours(place));
+            facts.extend(every.flat_map(|(_, (held, _))| held.facts.clone()));
+        }
         (Held { facts, paths }, *written)
     }
 }
@@ -160,7 +166,10 @@ impl Caches for Planted {
         }
         let store = self.store.lock().ok()?;
         let (kept, graph) = store.graphs.get(&self.graph_at(place))?;
-        (kept == key || self.lie == Lie::IgnoresTheGraphKey).then(|| graph.clone())
+        let extent_aside = (kept.extractor, kept.context) == (key.extractor, key.context);
+        let lies = self.lie == Lie::IgnoresTheGraphKey
+            || (self.lie == Lie::IgnoresTheExtent && extent_aside);
+        (kept == key || lies).then(|| graph.clone())
     }
 
     fn keep_graph(&self, place: &Place, key: &GraphKey, graph: &[u8]) -> Stored {
@@ -389,7 +398,36 @@ impl Cache for PlantedCache {
         }
     }
 
+    fn keep_stamped(&self, path: &TreePath, stamp: Stamp) {
+        if self.caches.lie == Lie::ForgetsStampedKeeps {
+            return;
+        }
+        if let Some((Some(kept), content)) = self.read.paths.get(path)
+            && ((*kept == stamp && self.trusted(&stamp))
+                || self.caches.lie == Lie::KeepsAgainByAnyStamp)
+        {
+            self.keep(path, Some(stamp), *content, Kept::AsRead);
+        }
+    }
+
     fn write(self) -> Stored {
+        self.written(Extent::Whole)
+    }
+
+    fn write_part(self) -> Stored {
+        if self.caches.lie == Lie::StartsTreesFromAPart {
+            return self.written(Extent::Whole);
+        }
+        self.written(Extent::Part)
+    }
+}
+
+impl PlantedCache {
+    /// Writes what this run kept, as the lie says, from a run that read the
+    /// files of `extent`: its place is made the newest of its repository
+    /// where it read them all, or where no place of its repository was
+    /// made so.
+    fn written(self, extent: Extent) -> Stored {
         let lie = self.caches.lie;
         let Ok(mut kept) = self.kept.into_inner() else {
             return Stored::NotWritten("a thread stopped".to_owned());
@@ -430,8 +468,15 @@ impl Cache for PlantedCache {
         let Ok(mut store) = self.caches.store.lock() else {
             return Stored::NotWritten("a run stopped".to_owned());
         };
-        store.written.retain(|written| *written != self.key);
-        store.written.push(self.key.clone());
+        let unseeded = !store
+            .written
+            .iter()
+            .any(|written| written.0 == self.key.0 && written.2 == self.key.2);
+        let seeds = unseeded && lie != Lie::NeverStartsTreesFromAPart;
+        if extent == Extent::Whole || seeds {
+            store.written.retain(|written| *written != self.key);
+            store.written.push(self.key.clone());
+        }
         store.places.insert(self.key, (kept, self.caches.begun));
         Stored::Written
     }

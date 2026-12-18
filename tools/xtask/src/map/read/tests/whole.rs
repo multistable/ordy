@@ -73,11 +73,11 @@ fn each_fault_of_the_lists_and_the_rows_read_whole_is_one_finding_at_its_section
 
 /// A second row that holds the contexts is a finding at the list of rows, beside those of the crate's section that stood in it.
 ///
-/// Scenario: the tree's map is read once, the row `utils` planted as one that holds the contexts, which leaves the sections of `utils.encoded` and `utils.spelling` at no crate's place.
+/// Scenario: the tree's map is read once, the row `utils` planted as one that holds the contexts, which leaves the sections of `utils.encoded`, `utils.handles` and `utils.spelling` at no crate's place.
 ///
 /// Expected behavior:
 /// - the text that the scenario replaces stands in the tree's map;
-/// - the reading gives a finding for the two rows, at the line of `rows`; one for each list, of `declarations` and of `graph`, that names `utils.spelling`, at its section; and one for each of the two crates' sections.
+/// - the reading gives a finding for the two rows, at the line of `rows`; one for each list, of `declarations` and of `graph`, that names `utils.spelling`, at its section; and one for each of the three crates' sections.
 #[test]
 fn a_second_row_that_holds_the_contexts_is_a_finding_at_the_list_of_rows() {
     let place = "`may_also_depend_on` names `utils.spelling`, which is no crate's place.";
@@ -100,6 +100,10 @@ fn a_second_row_that_holds_the_contexts_is_a_finding_at_the_list_of_rows() {
             format!(
                 "{}: `[crate.utils.encoded]` is at no crate's place.",
                 line_of("[crate.\"utils.encoded\"]")
+            ),
+            format!(
+                "{}: `[crate.utils.handles]` is at no crate's place.",
+                line_of("[crate.\"utils.handles\"]")
             ),
             format!(
                 "{}: `[crate.utils.spelling]` is at no crate's place.",
@@ -235,8 +239,8 @@ const SECTION_FAULTS: [(&str, &str, (&str, &str)); 17] = [
         ),
     ),
     (
-        "may_depend_on = [\"formats\", \"tools.model\"]",
-        "may_depend_on = [\"formats.output\", \"tools.model\"]",
+        "may_depend_on = [\"formats\", \"tools.ordy-model\"]",
+        "may_depend_on = [\"formats.output\", \"tools.ordy-model\"]",
         (
             "[tool.replay]",
             "`may_depend_on` names `formats.output`, which is no crate's place.",
@@ -283,15 +287,15 @@ const SECTION_FAULTS: [(&str, &str, (&str, &str)); 17] = [
         ),
     ),
     (
-        "may_depend_on = [\"formats\", \"tools.model\"]",
-        "may_depend_on = [\"mechanisms.sum\", \"tools.model\"]",
+        "may_depend_on = [\"formats\", \"tools.ordy-model\"]",
+        "may_depend_on = [\"mechanisms.sum\", \"tools.ordy-model\"]",
         (
             "[tool.replay]",
             "`may_depend_on` names `mechanisms.sum`, and the map has no `[crate.\"mechanisms.sum\"]`, so nothing says what that crate holds.",
         ),
     ),
     (
-        "may_depend_on = [\"formats\", \"tools.model\"]",
+        "may_depend_on = [\"formats\", \"tools.ordy-model\"]",
         "may_depend_on = [\"formats\", \"tools.nothing\"]",
         (
             "[tool.replay]",
@@ -299,7 +303,7 @@ const SECTION_FAULTS: [(&str, &str, (&str, &str)); 17] = [
         ),
     ),
     (
-        "may_depend_on = [\"formats\", \"tools.model\"]",
+        "may_depend_on = [\"formats\", \"tools.ordy-model\"]",
         "may_depend_on = [\"formats\", \"tools.xtask\"]",
         (
             "[tool.replay]",
@@ -308,10 +312,10 @@ const SECTION_FAULTS: [(&str, &str, (&str, &str)); 17] = [
     ),
     (
         "may_also_depend_on = [\"engine.domain.facts\", \"utils.spelling\"]",
-        "may_also_depend_on = [\"engine.domain.facts\", \"tools.model\"]",
+        "may_also_depend_on = [\"engine.domain.facts\", \"tools.ordy-model\"]",
         (
             "[crate.\"engine.domain.graph\"]",
-            "`may_also_depend_on` names `tools.model`, which is no crate's place.",
+            "`may_also_depend_on` names `tools.ordy-model`, which is no crate's place.",
         ),
     ),
 ];

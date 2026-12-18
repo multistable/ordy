@@ -25,16 +25,23 @@
 //! Each rule has a [`Judgment`]: its [`Verdict`], and each [`Breach`]
 //! with its [`Identity`], text alone, its [`Proof`] and its certainty; or
 //! [`Unbound`](graph::Unbound), where its subject names the member in hand. [`judge`]
-//! judges one rule so, and [`universe_files`] gives the files that it judges.
+//! judges one rule so, and [`universe_files`] gives the files that it judges,
+//! [`universe_set`] the same through the graph's [`Atoms`](graph::Atoms).
 //!
 //! [`holds`] gives a rule's sign, a [`Holds`]; [`on_units`] what the unit
 //! graph shows of it, [`OnUnits`]; [`declared`] what of its declaration
-//! matches nothing on a head, each an [`Unmatched`] of a [`Declared`];
+//! matches nothing on a head, asked through the head's atoms, each an
+//! [`Unmatched`] of a [`Declared`];
 //! [`findings`] each breach of a judgment as one [`Finding`], with its
 //! [`Span`]; a [`Declaration`] is a rule with what its author says beside
 //! it, its [`Mode`] and its [`Place`] among them, and [`defaults`] the two
 //! that the program declares itself; and [`undecided`] the missing imports that a
 //! rule into missing names leaves [`Undecided`], with why.
+//!
+//! [`draft`] decides what a codebase that declares nothing would declare
+//! first: its units, each [`Drafted`], closed, with what it [`Needed`] as the
+//! code stands; [`holders`] gives the paths that may be units of the file
+//! at one.
 //!
 //! [`compare`] compares a rule set's judgments of a base and a head, the
 //! two graphs given with their [`Alignment`](graph::Alignment): for each
@@ -95,21 +102,27 @@ mod compare;
 mod declaration;
 mod declared;
 mod defaults;
+mod draft;
 mod finding;
 mod judge;
+mod rows;
 mod rule;
 mod sign;
 mod undecided;
 mod verdict;
 
-pub use breach::{Breach, Forbidden, Identity, Member, Proof};
-pub use change::{Built, Changes, Handle, Split, Standing};
+pub use breach::{Breach, Forbidden, Identity, Member, Proof, Route};
+pub use change::{Accept, Aside, Built, Changes, Handle, Split, Standing};
 pub use compare::{Compared, State, Stated, compare};
 pub use declaration::{Declaration, Mode, Place};
 pub use declared::{Declared, Unmatched, declared};
 pub use defaults::{AT_AN_IGNORED_PATH, NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT, defaults};
+pub use draft::{Drafted, Needed, draft, holders};
 pub use finding::{Finding, Span, finding, findings};
-pub use judge::{OnUnits, judge, judge_all, judge_all_without, on_units, universe_files};
+pub use judge::{
+    Imports, OnUnits, Stepping, judge, judge_all, judge_all_without, on_units, steps,
+    universe_files, universe_set,
+};
 pub use rule::{Forbids, Form, Grain, Grant, Misplaced, Named, Rule, Subject, Universe};
 pub use sign::{Holds, holds};
 pub use undecided::{Undecided, undecided};

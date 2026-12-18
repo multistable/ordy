@@ -296,3 +296,31 @@ fn the_selectors_made_with_no_text_are_those_that_their_texts_write() {
         assert_eq!(selector.to_string(), text);
     }
 }
+
+/// A selector made from one that another selector holds is the one that its text writes, whether it shares that one or takes it.
+///
+/// Scenario: the union of `//a`, `//b` and `//c` is made, and kept; of it, the selectors less `//b` and less `//c` are made, and that one with `//d` beside it; and the same union, no longer held elsewhere, with `//d` beside it.
+///
+/// Expected behavior:
+/// - the two selectors less one path are those that `(//a union //b union //c) except //b` and `… except //c` write, and display as those texts;
+/// - the union with `//d` beside it, made from the held union and from one held nowhere else, is the one that `//a union //b union //c union //d` writes, each.
+#[test]
+fn a_selector_made_from_a_held_one_is_the_one_that_its_text_writes() {
+    let read = |text: &str| Selector::read(text, "");
+    let union = Selector::at("a")
+        .or(Selector::at("b"))
+        .or(Selector::at("c"));
+
+    let less_b = union.clone().except(Selector::at("b"));
+    let less_c = union.clone().except(Selector::at("c"));
+    let beside = union.clone().or(Selector::at("d"));
+    let alone = union.or(Selector::at("d"));
+
+    let whole = "//a union //b union //c";
+    assert_eq!(Ok(less_b.clone()), read(&format!("({whole}) except //b")));
+    assert_eq!(less_c.to_string(), format!("({whole}) except //c"));
+    assert_eq!(Ok(less_c), read(&format!("({whole}) except //c")));
+    let four = read(&format!("{whole} union //d"));
+    assert_eq!((Ok(beside), Ok(alone)), (four.clone(), four));
+    assert_eq!(less_b.to_string(), format!("({whole}) except //b"));
+}

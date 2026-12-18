@@ -8,7 +8,7 @@ Judges a pull request and lands it on `main`, squashed at the head that was judg
 - **The reasons and their order are the table of `mod.rs`, and the message is the one `message.rs` states,** so that each has one home. Held by the same tests and `tests/message.rs`.
 - **A record line is read in the form of `REVIEW.md`,** which `tests/review.rs` reads there, so that the standard keeps one home.
 - **The held paths are `held::paths`,** held to `GOVERNANCE.md` and `.github/CODEOWNERS` by `tests/held.rs`: each settings file wherever its program reads it, by the search that `held.rs` cites.
-- **A held change lands only on a `first` and then a `second`, of its commits, and a last line of its head,** so that two whole reads stand for a person's approval. Held by `../../tests/verify/land/held.rs`.
+- **A held change lands only on a `first` or a `second`, of its commits, and a last line of its head,** so that one whole read and a read of each round after it stand for a person's approval. Held by `../../tests/verify/land/held.rs`.
 - **Only what the bot or the code owner opened lands, and the code owner's latest request for changes stops it,** so that a person can stop it. Held by `../../tests/verify/land/owners.rs`.
 - **`land` starts no workflow, waits for nothing, opens no pull request, approves nothing, updates no branch, and takes no option that weakens a reason:** the caller waits for CI and runs it again. Held by `tests/parse.rs`, for the options.
 

@@ -36,13 +36,13 @@ name = "registry.v1"
 tier = "stable"
 files = ["crates/formats/registry.v1.json", "crates/formats/schemas/registry.v1.json"]
 
-# What a run leaves for a program to read, at version 0 and in preview:
+# What a run leaves for a program to read, at version 1 and in preview:
 # `ordy check` returns it in its native reading, and the comparers of
 # `tools/replay` read it.
 [[surface]]
-name = "record.v0"
+name = "record.v1"
 tier = "preview"
-files = ["crates/formats/schemas/record.v0.json"]
+files = ["crates/formats/schemas/record.v1.json"]
 
 # The names that the Python package gives a caller. The modules beside this
 # file are not the surface's own: a surface in preview holds its files, and
@@ -145,3 +145,49 @@ files = ["crates/formats/schemas/compatible.v0.json"]
 name = "ordy check"
 tier = "preview"
 files = ["crates/faces/cli/tests/it/goldens/check/json/*.json"]
+
+# What `ordy rules migrate` returns, at version 0 and in preview: the files
+# written, what each contract and each ignored import became, and what was
+# left, as section 6 of `docs/spec/migrate.md` states it.
+[[surface]]
+name = "migration.v0"
+tier = "preview"
+files = ["crates/formats/schemas/migration.v0.json"]
+
+# The command that writes a repository's import-linter contracts as ordy's
+# rules, in preview: its lines, as the goldens of its JSON output state them.
+[[surface]]
+name = "ordy rules migrate"
+tier = "preview"
+files = ["crates/faces/cli/tests/it/goldens/migrate/json/*.json"]
+
+# What `ordy rules freeze` returns, at version 0 and in preview: the file of
+# import-linter's contracts made, how many it holds, and each rule left out,
+# widened or narrowed, as section 7 of `docs/spec/migrate.md` states it.
+[[surface]]
+name = "frozen.v0"
+tier = "preview"
+files = ["crates/formats/schemas/frozen.v0.json"]
+
+# The command that writes a repository's rules as one file of import-linter's
+# contracts, in preview: its lines, as the goldens of its JSON output state
+# them.
+[[surface]]
+name = "ordy rules freeze"
+tier = "preview"
+files = ["crates/faces/cli/tests/it/goldens/freeze/json/*.json"]
+
+# What `ordy init` returns, at version 0 and in preview: the configuration
+# written, each unit drafted, and how many grants they hold, as
+# `docs/spec/init.md` states it.
+[[surface]]
+name = "draft.v0"
+tier = "preview"
+files = ["crates/formats/schemas/draft.v0.json"]
+
+# The command that gives a repository that declares no rule its first units,
+# in preview: its lines, as the goldens of its JSON output state them.
+[[surface]]
+name = "ordy init"
+tier = "preview"
+files = ["crates/faces/cli/tests/it/goldens/init/json/*.json"]

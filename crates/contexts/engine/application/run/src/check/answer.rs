@@ -77,6 +77,38 @@ pub struct Judgement {
     pub undecided: Option<Undecided>,
     /// Why it was refused, where it was.
     pub refused: Option<String>,
+    /// Its owed breaches that an accept takes on, where an accept names it
+    /// (16.6 of `docs/spec/rules.md`).
+    pub accepted: Option<Split>,
+    /// How many imports its exceptions mask on the head that are breaches
+    /// of it or steps of one, each once, where an exception names it (16.2
+    /// and 16.7 of `docs/spec/rules.md`).
+    pub masked: Option<usize>,
+}
+
+/// An accept that takes on a breach: where it stands, why, and who owes
+/// what it takes on (16.5 of `docs/spec/rules.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Accepting {
+    /// Its file and the line of its table.
+    pub place: Place,
+    /// Why, in its author's words.
+    pub why: String,
+    /// Who owes what it takes on.
+    pub owner: String,
+}
+
+/// Why an exception or an accept sets nothing aside (16.7 of
+/// `docs/spec/rules.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unset {
+    /// It names no rule that its file may set aside: the id that it names.
+    NamesNoRule(String),
+    /// An exception that masks no import on the head that is a breach of
+    /// its rule, or a step of one.
+    MasksNothing,
+    /// An accept that takes on no breach of its rule on the head.
+    TakesNothing,
 }
 
 /// A rule's verdict on the head (5.3 of `docs/spec/rules.md`).
@@ -124,6 +156,9 @@ pub struct Finding {
     /// missing part would stand at a path that the repository's own ignore
     /// rules ignore: that path, and the rule that ignores it.
     pub ignored: Option<IgnoredPath>,
+    /// Of an owed breach that an accept takes on, the first accept of its
+    /// rule that does (16.6 of `docs/spec/rules.md`).
+    pub accepted: Option<Accepting>,
 }
 
 /// Where the file of a missing import's missing part would stand, at a
@@ -150,6 +185,10 @@ pub struct Misdeclared {
     pub place: Place,
     /// What is wrong.
     pub what: Wrong,
+    /// The rules that it relates beside its own place, each by its id and
+    /// where it is declared: of a grant overridden, the rule that overrides
+    /// it.
+    pub related: Vec<(String, Place)>,
 }
 
 /// What a finding of the declarations says is wrong (1.26 and 13.9 of
@@ -194,6 +233,26 @@ pub enum Wrong {
     /// member in any unit: its every instance matches nothing (1.24, 14.6
     /// of `docs/spec/rules.md`).
     Unmembered(String),
+    /// A local file in a folder that is no unit: the folder, from the top
+    /// with `//` (15.1 of `docs/spec/rules.md`).
+    NotAUnit(String),
+    /// A text of a local file's `publishes`, in its canonical form, that
+    /// names no file of its unit; or, with none, a rule that speaks for one
+    /// unit, of which neither end lies inside it: and the unit's name (15.4,
+    /// 15.5 of `docs/spec/rules.md`).
+    Outside(Option<String>, String),
+    /// A `[tool.ordy]` of a `pyproject.toml` beneath the top, which is not
+    /// read: the file, from the top with `//` (15.1 of
+    /// `docs/spec/rules.md`).
+    BeneathTheTop(String),
+    /// An exception that sets nothing aside, and why (16.7 of
+    /// `docs/spec/rules.md`).
+    ExceptionMatchesNothing(Unset),
+    /// An accept that sets nothing aside, and why.
+    AcceptMatchesNothing(Unset),
+    /// The first exception of a unit's rule past its template's limit, and
+    /// the limit (16.3 of `docs/spec/rules.md`).
+    OverLimit(declarations::Limited),
 }
 
 impl Wrong {
@@ -207,7 +266,13 @@ impl Wrong {
             | Self::NotExhaustive { .. }
             | Self::SameName(_)
             | Self::UnitsNest(..)
-            | Self::Unmembered(_) => true,
+            | Self::Unmembered(_)
+            | Self::NotAUnit(_)
+            | Self::Outside(..)
+            | Self::BeneathTheTop(_)
+            | Self::ExceptionMatchesNothing(_)
+            | Self::AcceptMatchesNothing(_)
+            | Self::OverLimit(_) => true,
             Self::Unused { .. } | Self::Overridden(..) => false,
         }
     }
@@ -237,6 +302,8 @@ pub struct Judged {
     pub base: BaseAsked,
     /// The configuration read, where one was.
     pub configuration: Option<Configured>,
+    /// The local files read, in the order of their paths.
+    pub local_files: Vec<LocalFile>,
     /// Whether the check refuses the change (5.1 of `docs/spec/check.md`).
     pub refuses: bool,
     /// How many rules and breaches there are, named below or not.
@@ -259,6 +326,22 @@ pub struct Judged {
     /// Whether the top holds import-linter's contracts, as `--compat` finds
     /// them, and they read.
     pub contracts: bool,
+}
+
+/// A local file that a check read: its path, the units whose folder holds
+/// it, the ids of the rules that it declares there, and how
+/// many grants it states (15.1 of `docs/spec/rules.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalFile {
+    /// Its path from the top.
+    pub file: String,
+    /// The units whose folder holds it, by their names, in their order:
+    /// none where its folder is no unit's.
+    pub units: Vec<String>,
+    /// The ids of its rules, in their order.
+    pub rules: Vec<String>,
+    /// How many grants it states.
+    pub grants: usize,
 }
 
 /// Why a check gives no answer.

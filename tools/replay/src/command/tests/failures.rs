@@ -5,7 +5,7 @@ use super::given::{KEPT, ORACLE, broken, ran, sides};
 
 /// A file that cannot be read, or is not of its format, is a failed comparer: one line on standard error, and exit `2`.
 ///
-/// Scenario: the members are three runs: the records' path names no file; the explanations' file holds a line that is not JSON; the records' file holds a record of version 1.
+/// Scenario: the members are three runs: the records' path names no file; the explanations' file holds a line that is not JSON; the records' file holds a record of version 2.
 ///
 /// Expected behavior:
 /// - each prints nothing on standard output, and on standard error the one line beside it, which names the file and, for a file read, the line;
@@ -30,9 +30,9 @@ fn a_file_that_cannot_be_read_or_is_not_of_its_format_is_a_failed_comparer() {
         (
             ran(
                 "verdicts oracle.jsonl records.jsonl",
-                &sides(&good.replace("\"format_version\":0", "\"format_version\":1")),
+                &sides(&good.replace("\"format_version\":1", "\"format_version\":2")),
             ),
-            "error: `records.jsonl`, line 2: The record states `format_version` 1, and this reader reads version 0. Read the record with a reader of its own version.",
+            "error: `records.jsonl`, line 2: The record states `format_version` 2, and this reader reads version 1. Read the record with a reader of its own version.",
         ),
     ];
 
@@ -124,7 +124,7 @@ fn an_empty_side_or_sides_that_share_no_commit_compare_nothing_and_are_a_failed_
 
 /// A command line that the comparer does not take is a failed comparer, with its usage.
 ///
-/// Scenario: the members are eight command lines: none; `verdicts` with one file; another command with two files; `--explained` with no file; another word where `--explained` stands; `--root` with no folder; `--explained` given twice; and a word with no option before it.
+/// Scenario: the members are eleven command lines: none; `verdicts` with one file; another command with two files; `--explained` with no file; another word where `--explained` stands; `--root` with no folder; `--explained` given twice; a word with no option before it; compat's answers with no `--translation`; `--translation` beside import-linter's verdicts; and `--translation` given twice.
 ///
 /// Expected behavior:
 /// - each prints on standard error the one line that says so and gives the usage, and exits `2`.
@@ -139,13 +139,16 @@ fn a_command_line_that_the_comparer_does_not_take_is_a_failed_comparer_with_its_
         "verdicts a b --root",
         "verdicts a b --explained c --explained d",
         "verdicts a b c",
+        "verdicts --oracle compatible a b",
+        "verdicts a b --translation t",
+        "verdicts --oracle compatible a b --translation t --translation u",
     ];
 
     for words in lines {
         let ran = ran(words, &sides(KEPT));
         assert_eq!(
             (ran.err, ran.exit),
-            (vec!["error: the command line is not one that the comparer takes; usage: replay verdicts <import-linter's verdicts> <records> [--explained <explanations>] [--root <folder>]... | replay decisions <the oracle's decisions> <records> [--explained <explanations>]".to_owned()], 2),
+            (vec!["error: the command line is not one that the comparer takes; usage: replay verdicts <import-linter's verdicts> <records> [--explained <explanations>] [--root <folder>]... | replay verdicts --oracle compatible <compat's answers> <records> --translation <migrations> [--explained <explanations>] [--root <folder>]... | replay decisions <the oracle's decisions> <records> [--explained <explanations>]".to_owned()], 2),
             "{words}"
         );
     }

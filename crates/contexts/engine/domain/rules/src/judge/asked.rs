@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The sets that a rule set asks of one graph, each asked once: a universe once for each rule that names it, and a selector once for each text, universe and reading where it reads the graph, or once for each text and universe where it reads none (5.1 of `docs/spec/rules.md`).
+//! The sets that a rule set asks of one graph, each asked once: a universe once for each rule that names it, and a selector, kept as it is made and never as a text written for it, once for each universe and reading where it reads the graph, or once for each universe where it reads none (5.1 of `docs/spec/rules.md`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use graph::{
-    Binding, Certainty, FileId, Followed, Graph, Kind, Point, Position, Role, Selector, Set, Signs,
-    Unbound, UnitId, View,
+    Atoms, Binding, Certainty, FileId, Followed, Graph, Kind, Point, Position, Role, Selector, Set,
+    Signs, Unbound, UnitId, View,
 };
 
 use super::Reading;
@@ -35,10 +35,10 @@ enum Key {
     Named(String),
 }
 
-/// What a set is asked under: its selector's canonical form, its
-/// universe, and, where it reads the graph, the reading and what its walks
-/// follow where they are given nothing.
-type SetKey = (String, usize, Option<(Reading, Point, Vec<String>)>);
+/// What a set is asked under: its selector, compared as it is made and never
+/// as a text written for the key, its universe, and, where it reads the
+/// graph, the reading and what its walks follow where they are given nothing.
+type SetKey = (Selector, usize, Option<(Reading, Point, Vec<String>)>);
 
 /// What a rule's members are asked under: the number of its subject's set
 /// and its grain. The rules of one subject share its members.
@@ -51,16 +51,29 @@ pub(crate) type Members<R> = (Subjected, Rc<[Held<R>]>);
 pub(crate) struct Asked<'bytes, R: Role> {
     /// The graph.
     graph: Graph<'bytes, R>,
+    /// The graph with what each glob and kind asked of it names,
+    /// kept: a pattern that the sets of many rules share, as a glob that
+    /// each of many units reads alike, is found once.
+    atoms: Atoms<'bytes, R>,
     /// Each universe asked, with its files; none for every file.
     universes: Vec<(Key, Option<Set<R>>)>,
     /// Where each set asked stands in `sets`.
-    keys: BTreeMap<SetKey, usize>,
+    keys: HashMap<SetKey, usize>,
     /// The sets asked, each of files and external packages.
     sets: Vec<Set<R>>,
     /// The members asked, by the number of their set and their grain: the
     /// rules that share a subject share its members.
     members: BTreeMap<Subjected, Rc<[Held<R>]>>,
+    /// The dependents asked of a set on a view with no cut, each by what it
+    /// is asked under: the forbids with a cut that share a second set and
+    /// a view share its walk back.
+    leading: BTreeMap<Leading, Set<R>>,
 }
+
+/// What a walk back from a set is asked under: the number of the set,
+/// which carries its universe, the certainty that the view reads, and the
+/// point and the labels that it follows.
+type Leading = (usize, Certainty, Point, Vec<String>);
 
 /// Returns the files of `graph` that `universe` holds, in the order of
 /// their paths (1.10, 1.11, 1.18).
@@ -86,16 +99,67 @@ pub fn universe_files<'g, R: Role>(
     }
 }
 
+/// Returns the files of the graph of `atoms` that `universe` holds, as a
+/// set of files: those that [`universe_files`] gives, each universe asked
+/// through `atoms`, which finds it once for all who ask it, the files of
+/// both kinds as those of `kind:source union kind:test` (1.10, 1.11, 1.18).
+/// [`universe_files`] stays the reading of those who are lent no atoms of
+/// the head: the judging, which keeps its own for each graph, the
+/// undecided missing imports and the unread files. This is that reading
+/// asked through atoms, and no second one.
+pub fn universe_set<R: Role>(atoms: &Atoms<'_, R>, universe: &Universe) -> Set<R> {
+    match universe {
+        Universe::Sources => atoms.universe(&Selector::of_kind(Kind::Source)),
+        Universe::WithTests => {
+            // The files of every kind, each kind by a match with no
+            // wildcard, so that a kind added fails to compile here until
+            // its files are named too.
+            let of = |kind| match kind {
+                Kind::Source | Kind::Test => Selector::of_kind(kind),
+            };
+            atoms.universe(&of(Kind::Source).or(of(Kind::Test)))
+        }
+        Universe::Named(named) => atoms.universe(named.selector()),
+    }
+}
+
 impl<'bytes, R: Role> Asked<'bytes, R> {
     /// Returns what is asked of `graph`, nothing yet.
-    pub(crate) const fn new(graph: &Graph<'bytes, R>) -> Self {
+    pub(crate) fn new(graph: &Graph<'bytes, R>) -> Self {
         Self {
             graph: *graph,
+            atoms: Atoms::of(graph),
             universes: Vec::new(),
-            keys: BTreeMap::new(),
+            keys: HashMap::new(),
             sets: Vec::new(),
             members: BTreeMap::new(),
+            leading: BTreeMap::new(),
         }
+    }
+
+    /// Returns the dependents of the set numbered `set` on the view of the
+    /// universe numbered `universe` read at `certainty`, following what
+    /// `followed` follows, with no cut and nothing avoided: the files that
+    /// reach a node of it, each set walked back from once for every rule
+    /// that asks it (3.21 of `docs/spec/selector.md`). A rule with a cut
+    /// reaches its second set from no file outside them.
+    pub(crate) fn leading(
+        &mut self,
+        set: usize,
+        (universe, certainty, followed): (usize, Certainty, &Followed),
+    ) -> Option<Set<R>> {
+        let labels = followed.labels().map(str::to_owned).collect();
+        let key = (set, certainty, followed.point(), labels);
+        if let Some(held) = self.leading.get(&key) {
+            return Some(held.clone());
+        }
+        let to = self.get(set)?.clone();
+        let none = Set::of_files([], []);
+        let found = self
+            .view(universe, certainty, followed)
+            .dependents(&to, &none);
+        self.leading.insert(key, found.clone());
+        Some(found)
     }
 
     /// Returns the graph.
@@ -178,7 +242,7 @@ impl<'bytes, R: Role> Asked<'bytes, R> {
             let labels = followed.labels().map(str::to_owned).collect();
             (reading, followed.point(), labels)
         });
-        let key = (selector.to_string(), universe, read);
+        let key = (selector.clone(), universe, read);
         if let Some(at) = self.keys.get(&key) {
             return Ok(*at);
         }
@@ -205,16 +269,15 @@ impl<'bytes, R: Role> Asked<'bytes, R> {
         signs: Signs<'_>,
         binding: Option<Binding<'_, R>>,
     ) -> Result<Set<R>, Unbound> {
-        let graph = &self.graph;
         let set = match self
             .universes
             .get(universe)
             .and_then(|(_, files)| files.as_ref())
         {
-            Some(files) => selector.set_within(graph, signs, binding, files)?,
-            None => selector.set(graph, signs, binding)?,
+            Some(files) => self.atoms.set_within(selector, signs, binding, files)?,
+            None => self.atoms.set(selector, signs, binding)?,
         };
-        Ok(set.into_files(graph))
+        Ok(set.into_files(&self.graph))
     }
 
     /// Returns the members of `subject` within the universe numbered
@@ -240,9 +303,9 @@ impl<'bytes, R: Role> Asked<'bytes, R> {
         }
         let named = match subject.grain {
             Grain::Units if subject.set.names_units() => {
-                let set = subject
-                    .set
-                    .set(&self.graph, reading.signs(followed), None)?;
+                let set = self
+                    .atoms
+                    .set(&subject.set, reading.signs(followed), None)?;
                 Some(set.units(&self.graph).collect())
             }
             Grain::Units | Grain::Files => None,

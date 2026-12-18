@@ -2,7 +2,7 @@
 [package]
 name = "ordy-cache-disk"
 description = "The cache on disk: what is kept by its key, and the frozen graph's file."
-version = "0.0.5"
+version = "0.0.8"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -29,10 +29,9 @@ sha2 = { version = "0.11.1", default-features = false }
 # On Unix, the user that the process runs as, whose own the cache's folder
 # must be; each folder of the cache opened once and each file opened,
 # written and renamed relative to it; and a file opened without waiting, so
-# that a pipe that stands where a pack should is not waited on: `rustix`,
-# which the git library brings already, in safe Rust.
+# that a pipe that stands where a pack should is not waited on: `handles`.
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.6", default-features = false, features = ["std", "fs", "process"] }
+handles.workspace = true
 
 # What every cache must do.
 [dev-dependencies]

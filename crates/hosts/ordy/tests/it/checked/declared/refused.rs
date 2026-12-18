@@ -49,12 +49,12 @@ fn said(printed: &Output) -> Result<Said, String> {
 
 /// A configuration that holds a key that its table does not is refused `unknown_key`, with the key by its path, its line, and the known key nearest to it; the first in the file's order, of the rules or of `impact`, before any other fault.
 ///
-/// Scenario: an `ordy.toml` holds, one at a time: `decine` at the top; `modes` in a forbid, at its line 5; `members` in a forbid; `layer` in a `[[units]]`, at its line 4; each of `exceptions`, `accept`, `bound` and `doors` at the top, as an array of tables or as a table of them; `celing` in `[impact]`, on line 2, before a forbid's `modes`; the same forbid before that `[impact]`; and a forbid's `modes`, on line 6, after `format_version = 1` on line 1.
+/// Scenario: an `ordy.toml` holds, one at a time: `decine` at the top; `modes` in a forbid, at its line 5; `members` in a forbid; `layer` in a `[[units]]`, at its line 4; each of `exception`, `acept`, `bound` and `doors` at the top, as an array of tables or as a table of them; `celing` in `[impact]`, on line 2, before a forbid's `modes`; the same forbid before that `[impact]`; and a forbid's `modes`, on line 6, after `format_version = 1` on line 1.
 ///
 /// Expected behavior:
 /// - each exits `6`, refused `unknown_key` for `ordy.toml` at the key's line;
 /// - a key of the top is named alone, and a forbid's after `forbid[1].`, the nearest by the same path: `decline`, `forbid[1].mode` and `forbid[1].tests`, the first of the forbid's keys at its distance;
-/// - a `[[units]]`'s key is named after `units[1].`, nearest `units[1].layers`; the four tables of a later version are each the key itself, nearest `decline`, `acyclic`, `forbid` and `units`;
+/// - a `[[units]]`'s key is named after `units[1].`, nearest `units[1].layers`; `exception` and `acept` are each the key itself, nearest `exceptions` and `accept`, and the two tables of a later version, nearest `forbid` and `units`;
 /// - the key of `impact` is `impact.celing`, nearest `impact.ceiling`, where it comes first, and the forbid's where that comes first;
 /// - the unknown key of line 6 refuses the file before the version of line 1.
 #[test]
@@ -66,8 +66,8 @@ fn a_key_that_its_table_does_not_hold_is_refused_at_its_line_with_the_nearest() 
         forbid("modes = \"hold\""),
         forbid("members = \"shop\""),
         "\n[[units]]\nmatch = \"shop/*\"\nlayer = [\"a\"]\n".to_owned(),
-        "[[exceptions]]\nrule = \"one\"\n".to_owned(),
-        "[[accept]]\nrule = \"one\"\n".to_owned(),
+        "[[exception]]\nrule = \"one\"\n".to_owned(),
+        "[[acept]]\nrule = \"one\"\n".to_owned(),
         "[[bound]]\nid = \"one\"\n".to_owned(),
         "[[doors]]\nat = \"shop/a.py\"\n".to_owned(),
         format!("{policy}\n{}", forbid("modes = \"hold\"")),
@@ -95,8 +95,8 @@ fn a_key_that_its_table_does_not_hold_is_refused_at_its_line_with_the_nearest() 
             unknown("5", "forbid[1].modes", "forbid[1].mode"),
             unknown("5", "forbid[1].members", "forbid[1].tests"),
             unknown("4", "units[1].layer", "units[1].layers"),
-            unknown("1", "exceptions", "decline"),
-            unknown("1", "accept", "acyclic"),
+            unknown("1", "exception", "exceptions"),
+            unknown("1", "acept", "accept"),
             unknown("1", "bound", "forbid"),
             unknown("1", "doors", "units"),
             unknown("2", "impact.celing", "impact.ceiling"),
@@ -110,7 +110,7 @@ fn a_key_that_its_table_does_not_hold_is_refused_at_its_line_with_the_nearest() 
 type Fault = (&'static str, &'static str, &'static str);
 
 /// Whole texts of `ordy.toml`.
-const WHOLE: [Fault; 12] = [
+const WHOLE: [Fault; 13] = [
     ("[[forbid]\n", "1", ""),
     (
         "decline = \"ordy/no-cycle-at-import\"\n",
@@ -124,6 +124,11 @@ const WHOLE: [Fault; 12] = [
         "states no `to`",
     ),
     ("[[acyclic]]\nid = \"one\"\n", "1", "states no `members`"),
+    (
+        "[[exceptions]]\nrule = \"one\"\nfrom = \"shop/a.py\"\nto = \"shop/b.py\"\nmark = \"debt\"\nwhy = \"w\"\n",
+        "5",
+        "Write in its place an `[[accept]]` with `rule`, `from`, `to`, `why` and `owner`",
+    ),
     (
         "[[forbid]]\nid = \"shop/one\"\nfrom = \"shop/a.py\"\nto = \"shop/b.py\"\n\n",
         "2",

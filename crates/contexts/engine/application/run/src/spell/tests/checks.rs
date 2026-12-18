@@ -3,7 +3,7 @@
 
 use rules::Mode;
 
-use crate::check::{Finding, Judged, Totals};
+use crate::check::{Finding, Judged, Named, Totals};
 use crate::engine::{Asked, InMemory};
 use crate::profile::{Files, Profile, Unread};
 use crate::question::{Hop, HopWord, Sure};
@@ -21,6 +21,7 @@ fn judged(finding: Finding) -> Judged {
             shallow: false,
         },
         configuration: None,
+        local_files: Vec::new(),
         refuses: true,
         totals: Totals {
             new: 1,
@@ -75,9 +76,11 @@ fn a_hop_and_a_span_are_spelled_with_a_line_where_the_edge_keeps_one() {
                 fix: Some("Move it.".to_owned()),
                 fingerprint: [test.to_owned(), "shop/a.py".to_owned()],
                 ignored: None,
+                accepted: None,
             })),
         );
-        let native = crate::native(&engine, &Asked::here(), None, super::AT).unwrap();
+        let most = Named::AtMost(20);
+        let native = crate::native(&engine, &Asked::here(), None, (most, super::AT)).unwrap();
         let [finding] = native.record.findings.items() else {
             panic!("one finding: {:?}", native.record.findings);
         };

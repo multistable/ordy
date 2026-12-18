@@ -9,6 +9,9 @@ pub(super) const KEYWORDS: [&str; 35] = [
     "with", "yield",
 ];
 
+/// What a name of an external package opens with (2.26 of `docs/spec/graph.md`).
+const EXTERNAL: &str = "ext:";
+
 /// The root that is the codebase's top.
 pub const TOP: &str = ".";
 
@@ -110,7 +113,9 @@ fn under<'p>(root: &str, path: &'p str) -> Option<&'p str> {
 /// dropped, its parts joined by dots, an `__init__.py` naming its folder.
 /// A stub is read as its source would be. A unit's name that holds a `/`
 /// is read as a folder's path, in the same way. A name with no `/` and no
-/// ending is a dotted name, and is read as itself, whatever the roots.
+/// ending is a dotted name, and is read as itself, whatever the roots. An
+/// external package's name, `ext:` and a dotted name, is read as that
+/// name's first part, as import-linter names an external package (8.10).
 /// Whether the lookup gives the file by that name is not read: the
 /// comparer holds paths, and no codebase.
 ///
@@ -122,6 +127,13 @@ fn under<'p>(root: &str, path: &'p str) -> Option<&'p str> {
 /// no root holds; an `__init__.py` that stands in each root that holds it;
 /// and a dotted name with an empty part.
 pub fn module(name: &str, roots: &Roots) -> Result<String, &'static str> {
+    if let Some(package) = name.strip_prefix(EXTERNAL) {
+        return match package.split('.').next() {
+            Some("") | None => Err(HOLLOW),
+            Some(first) if writable(first) => Ok(first.to_owned()),
+            Some(_) => Err(UNWRITABLE),
+        };
+    }
     let (stem, file) = stem(name);
     if !file && !name.contains('/') {
         return match stem.split('.').find(|part| !writable(part)) {

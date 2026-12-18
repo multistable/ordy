@@ -13,6 +13,10 @@
 //! write through a name bound in a way that this does not read, as
 //! `getattr(sys, "modules")`, `importlib`'s own functions, or a hook that a
 //! file outside the codebase installs.
+//!
+//! The names are read from the statements alone, since no expression holds
+//! a statement; and a module that binds no name to `sys` nor to one of the
+//! three reaches none of them, so its writes are not looked for.
 
 use std::collections::BTreeSet;
 
@@ -38,6 +42,9 @@ pub(crate) fn installs(statements: &[Stmt]) -> bool {
     let mut names = Names::default();
     for statement in statements {
         names.visit_stmt(statement);
+    }
+    if names.sys.is_empty() && names.imported.is_empty() {
+        return false;
     }
     let mut hooks = Hooks {
         names: &names,
@@ -120,6 +127,10 @@ impl<'a> Visitor<'a> for Names {
             | Stmt::IpyEscapeCommand(_) => walk_stmt(self, statement),
         }
     }
+
+    // A name is bound to `sys` or to a hook by a statement alone, and no
+    // expression holds a statement.
+    fn visit_expr(&mut self, _: &'a Expr) {}
 }
 
 impl Names {
@@ -191,6 +202,10 @@ impl<'a> Visitor<'a> for Hooks<'_> {
         }
         walk_stmt(self, statement);
     }
+
+    // A name is bound to a hook by an assignment alone, a statement, and no
+    // expression holds a statement.
+    fn visit_expr(&mut self, _: &'a Expr) {}
 }
 
 /// Whether a module writes to one of [`HOOKS`].

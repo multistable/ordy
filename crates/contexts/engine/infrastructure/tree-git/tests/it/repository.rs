@@ -17,7 +17,7 @@ use crate::room::{Locked, opened, past_the_limit, room, spelled, wide};
 
 /// Returns how the working tree at `folder` is refused.
 fn refusal(folder: &Path) -> Result<(), TreeError> {
-    Repositories.working_tree(folder).map(|_| ())
+    Repositories::default().working_tree(folder).map(|_| ())
 }
 
 /// The working tree at a folder is given, and what is no folder that can be read is refused, each in its own way.
@@ -37,7 +37,7 @@ fn the_working_tree_at_a_folder_is_given_and_what_is_no_readable_folder_is_refus
     let folder = checkout(room(), "folders-held", &Prepared::head());
     let other = Folder::fresh(room(), "folders-locked");
     let _locked = Locked::at(other.path(), 0o000).expect("the folder's mode is set");
-    let trees = Repositories;
+    let trees = Repositories::default();
 
     assert!(std::fs::read_dir(other.path()).is_err());
     assert_stands_at(&trees, folder.path(), &Prepared::head());
@@ -84,7 +84,7 @@ fn a_path_that_the_system_refuses_as_too_long_is_a_folder_that_cannot_be_read() 
         .map(|said| said.as_ref().map_err(std::io::Error::kind).copied());
     let refused = Err(std::io::ErrorKind::InvalidFilename);
     assert_eq!(kinds, [refused, Err(bytes), refused]);
-    assert_refuses_past_the_limit(&Repositories, folder.path(), &too_long);
+    assert_refuses_past_the_limit(&Repositories::default(), folder.path(), &too_long);
     let why = told[2]
         .as_ref()
         .map_or_else(ToString::to_string, |()| String::new());
@@ -116,7 +116,7 @@ fn a_repository_past_the_limit_through_a_wide_name_is_read_by_a_short_way_and_re
     assert!(named.is_dir(), "{}", named.display());
     let too_long = told.expect_err("the system reads no path that long");
     assert_eq!(too_long.kind(), std::io::ErrorKind::InvalidFilename);
-    assert_stands_at(&Repositories, &short, &Prepared::head());
+    assert_stands_at(&Repositories::default(), &short, &Prepared::head());
     let what = format!("The folder `{}`", whole.display());
     let why = too_long.to_string();
     assert_eq!(by_its_whole_path, Err(TreeError::Unreadable { what, why }));

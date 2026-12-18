@@ -189,14 +189,17 @@ fn rest(text: &mut String, record: &Record) {
     );
 }
 
-/// Writes one rule's counts to `text`, with the missing imports that it leaves undecided.
+/// Writes one rule's counts to `text`: the owed that its accepts take on among them, and the imports that its exceptions mask, where it has any; with the missing imports that it leaves undecided.
 fn counts(text: &mut String, rule: &RuleRecord) {
     let split = |split: &formats::Split| split.certain.saturating_add(split.possible);
+    let accepted = rule.accepted.as_ref().map_or_else(String::new, |accepted| {
+        format!(" ({} accepted)", split(accepted))
+    });
     let _ = match (&rule.counts, &rule.refused) {
         (_, Some(why)) => writeln!(text, "  {}: not judged: {}", plain(&rule.id), plain(why)),
         (Some(counts), None) => writeln!(
             text,
-            "  {}: {} new, {} owed, {} paid",
+            "  {}: {} new, {} owed{accepted}, {} paid",
             plain(&rule.id),
             split(&counts.new),
             split(&counts.owed),
@@ -204,6 +207,13 @@ fn counts(text: &mut String, rule: &RuleRecord) {
         ),
         (None, None) => writeln!(text, "  {}", plain(&rule.id)),
     };
+    if let (Some(masked), None) = (rule.masked, &rule.refused) {
+        let _ = writeln!(
+            text,
+            "    {} masked by its exceptions",
+            counted(masked, "import", "imports"),
+        );
+    }
     if let Some(undecided) = &rule.undecided {
         let _ = writeln!(
             text,
@@ -217,17 +227,26 @@ fn counts(text: &mut String, rule: &RuleRecord) {
     }
 }
 
-/// Writes onto `text` a finding of the declarations: where the rule is declared and what was found, and then what to do.
+/// Writes onto `text` a finding of the declarations: where the rule is declared and what was found, then each place that it relates, and then what to do.
 fn misdeclared(text: &mut String, found: &DeclarationFinding) {
     let _ = writeln!(
         text,
-        "{} at {}:{}\n  {}\n  fix: {}",
+        "{} at {}:{}\n  {}",
         plain(&found.says),
         plain(&found.declared.file),
         found.declared.line,
         plain(&found.message),
-        plain(&found.fix),
     );
+    for related in &found.related {
+        let _ = writeln!(
+            text,
+            "  related: {} at {}:{}",
+            plain(&related.code),
+            plain(&related.declared.file),
+            related.declared.line,
+        );
+    }
+    let _ = writeln!(text, "  fix: {}", plain(&found.fix));
 }
 
 /// Returns why the check of `record` refuses the change, in the exit's words, where the record says that it refuses it, and `None` where it refuses nothing (5.1 of `docs/spec/check.md`). The record decides: the words name the first cause that the rules and the declarations that it names show, a held rule's new certain breach or its not being judged, a new possible breach of a rule that holds them too, or a declaration that names what is not in the codebase, and else say that a rule that it does not name refuses.

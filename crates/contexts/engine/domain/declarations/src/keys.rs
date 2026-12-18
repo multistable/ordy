@@ -42,7 +42,19 @@ pub enum Keyed {
     TemplateForbid,
     /// One `[[templates.<name>.acyclic]]`.
     TemplateAcyclic,
+    /// The top of a local file: an `ordy.toml` in a folder beneath the
+    /// codebase's top.
+    Local,
+    /// One `[[exceptions]]`: the imports that it masks of one rule.
+    Exception,
+    /// One `[[accept]]`: the breaches of one rule that it takes on.
+    Accept,
 }
+
+/// The keys of the configuration's top that a local file may not hold,
+/// since they stand in the root alone (section 8 of
+/// `docs/spec/documents.md`).
+pub(crate) const ROOT_ALONE: &[&str] = &["decline", "units", "templates", "impact"];
 
 /// The keys of a unit's `why` and `fix`, one for each of its structural
 /// rules and one for what is not exhaustive.
@@ -146,6 +158,8 @@ impl Keyed {
                 "units",
                 "templates",
                 "impact",
+                "exceptions",
+                "accept",
             ],
             Self::Forbid => FORBID,
             Self::Acyclic => ACYCLIC,
@@ -176,6 +190,17 @@ impl Keyed {
             Self::Publishes => &["path", "to"],
             Self::Template => TEMPLATE,
             Self::Exceptions => &["reads", "publishes", "layers"],
+            Self::Local => &[
+                "format_version",
+                "reads",
+                "publishes",
+                "forbid",
+                "acyclic",
+                "exceptions",
+                "accept",
+            ],
+            Self::Exception => &["rule", "from", "to", "mark", "why"],
+            Self::Accept => &["rule", "from", "to", "why", "owner"],
         }
     }
 
@@ -202,7 +227,10 @@ impl Keyed {
             | Self::Template
             | Self::Exceptions
             | Self::TemplateForbid
-            | Self::TemplateAcyclic => self.keys(),
+            | Self::TemplateAcyclic
+            | Self::Local
+            | Self::Exception
+            | Self::Accept => self.keys(),
         }
     }
 
@@ -215,13 +243,16 @@ impl Keyed {
             | Self::Why
             | Self::Fix
             | Self::Template
-            | Self::Exceptions => &[],
+            | Self::Exceptions
+            | Self::Local => &[],
             Self::Forbid | Self::TemplateForbid => &["id", "from", "to"],
             Self::Acyclic | Self::TemplateAcyclic => &["id", "members"],
             Self::Units => &["match"],
             Self::Exhaustive => &["except"],
             Self::Layers | Self::Levels => &["open"],
             Self::Publishes => &["path", "to"],
+            Self::Exception => &["rule", "from", "to", "why"],
+            Self::Accept => &["rule", "from", "to", "why", "owner"],
         }
     }
 
@@ -244,6 +275,9 @@ impl Keyed {
             Self::Exceptions => "a template's `exceptions`",
             Self::TemplateForbid => "a template's `[[forbid]]`",
             Self::TemplateAcyclic => "a template's `[[acyclic]]`",
+            Self::Local => "a local file's top",
+            Self::Exception => "`[[exceptions]]`",
+            Self::Accept => "`[[accept]]`",
         }
     }
 
@@ -255,18 +289,22 @@ impl Keyed {
     /// `units[2].when.layers`, the place being the `[[units]]`'s. In the
     /// template named `template`, each is written after `templates.`, the
     /// name and a dot, with no `units[…].`, as `templates.context.layers`
-    /// and `templates.context.forbid[1].from`.
+    /// and `templates.context.forbid[1].from`. In a local file, whose top
+    /// is at the place 0, a table of its top's keys is written after its
+    /// key alone, as `publishes.path`.
     #[must_use]
     pub fn path(self, template: Option<&str>, place: usize, key: &str) -> String {
-        let unit = if template.is_some() {
+        let unit = if template.is_some() || place == 0 {
             String::new()
         } else {
             format!("units[{place}].")
         };
         let inner = match self {
-            Self::Top | Self::Template => key.to_owned(),
+            Self::Top | Self::Template | Self::Local => key.to_owned(),
             Self::Forbid | Self::TemplateForbid => format!("forbid[{place}].{key}"),
             Self::Acyclic | Self::TemplateAcyclic => format!("acyclic[{place}].{key}"),
+            Self::Exception => format!("exceptions[{place}].{key}"),
+            Self::Accept => format!("accept[{place}].{key}"),
             Self::Units => format!("units[{place}].{key}"),
             Self::When => format!("{unit}when.{key}"),
             Self::Mechanisms => format!("{unit}mechanisms.{key}"),

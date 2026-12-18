@@ -356,6 +356,35 @@ impl Refusal {
         Self::of(Reason::OutsideSuite, &[option, selector, suite])
     }
 
+    /// Returns the refusal of a command that writes declarations only where
+    /// none are: the file `file` declares something, first at its line
+    /// `line`, under the key `key`.
+    #[must_use]
+    pub fn already_declared(file: &str, line: u32, key: &str) -> Self {
+        Self::of(Reason::AlreadyDeclared, &[file, &line.to_string(), key])
+    }
+
+    /// Returns the refusal of a command that reads declarations, of the
+    /// folder `folder`, whose configuration declares no rule and no unit.
+    #[must_use]
+    pub fn no_configuration(folder: &str) -> Self {
+        Self::of(Reason::NoConfiguration, &[folder])
+    }
+
+    /// Returns the refusal of a freezing of the folder `folder`, whose
+    /// declarations hold no rule that a contract says.
+    #[must_use]
+    pub fn nothing_to_freeze(folder: &str) -> Self {
+        Self::of(Reason::NothingToFreeze, &[folder])
+    }
+
+    /// Returns the refusal of a command that would make the file `file`,
+    /// at whose path a file stands.
+    #[must_use]
+    pub fn output_exists(file: &str) -> Self {
+        Self::of(Reason::OutputExists, &[file])
+    }
+
     /// Returns the refusal of a graph that could not be built from the files of `folder`, for the reason `why`.
     #[must_use]
     pub fn unbuilt_graph(folder: &str, why: &str) -> Self {

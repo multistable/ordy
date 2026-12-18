@@ -2,7 +2,7 @@
 //! The reader of a project's file, as the engine asks for one.
 
 use declarations::Table;
-use ports::{Beside, NoDocument, Projects, Reading};
+use ports::{Beside, Lists, NoDocument, Projects, Reading};
 
 use crate::document::document;
 use crate::layout::stated;
@@ -37,6 +37,15 @@ impl Projects for ProjectFiles {
 
     fn paths(&self, file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, String> {
         paths_at(file, at)
+    }
+
+    fn written(
+        &self,
+        document: &Table,
+        at: &[&str],
+        lists: Lists,
+    ) -> Result<Option<String>, String> {
+        crate::written::written_at(document, at, lists).map(Some)
     }
 
     fn reader(&self) -> u32 {

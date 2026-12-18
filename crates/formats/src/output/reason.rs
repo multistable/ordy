@@ -74,25 +74,52 @@ pub enum Reason {
     UnknownKey,
     /// A file that the change added or changed is not read whole.
     UnreadChange,
-    /// The files that an option asked for cannot be written where it says.
+    /// The files that a command writes cannot be written where it writes them.
     UnwritableOutput,
     /// The test asked about is one that the policy's suite leaves out, so the command never judges whether a change owes it.
     OutsideSuite,
+    /// A configuration or a local file already declares something where the command writes declarations.
+    AlreadyDeclared,
+    /// A file stands where the command would make one.
+    OutputExists,
+    /// No configuration declares a rule or a unit for the command to read.
+    NoConfiguration,
+    /// The declarations hold no rule that a contract of import-linter says.
+    NothingToFreeze,
 }
+
+/// The fix of `invalid_setting`: a value that the setting takes.
+const A_VALUE_OF_THE_SETTING: &str =
+    "Set the setting to one of the values that `expected` gives, or unset it.";
 
 /// The fix of `shallow_history`: how to fetch the history that a check needs.
 const FETCH_THE_HISTORY: &str = "Fetch the whole history: `git fetch --unshallow`, or in GitHub Actions `actions/checkout` with `fetch-depth: 0`. On a pull request's test merge, check against its first parent instead: `--base HEAD^1` needs only `fetch-depth: 2`. Or check the name.";
 
-/// The fix of `unwritable_output`: a folder that `--out` can write in.
-const WRITABLE_FOLDER: &str =
-    "Give `--out` a folder that the program may make and write in, and ask again.";
+/// The fix of `unwritable_output`: what each `why` of it asks for, in words that name no option, since not every command that writes takes one.
+const A_FILE_TO_WRITE: &str = "Mend what `why` names, and ask again: let the program write in the folder, or name another place where the command takes one; take away the rule by which git ignores the file; or delete the `.partial` file that a stopped run left. Where the file changed while the command ran, only ask again; where `why` says that another file was kept, first take what the command wrote out of it, or move the file away.";
 
 /// The fix of `outside_suite`: a test of the suite, or a wider suite.
 const A_TEST_OF_THE_SUITE: &str = "Ask about a test of the suite, as the next actions do, or widen the policy's `suite` so that it holds the test.";
 
+/// The fix of `already_declared`: an empty set of declarations to write into.
+const AN_EMPTY_CONFIGURATION: &str = "Take the declarations away, with the line that `line` names first, or write the rules by hand beside them: the command writes only into a configuration that declares nothing.";
+
+/// The fix of `no_contract_file`: a file of contracts where a check looks.
+const WRITE_THE_CONTRACTS: &str = "Write the contracts in `setup.cfg`, `.importlinter` or `pyproject.toml` at the repository's top, as import-linter reads them, or name their file with `--config`.";
+
+/// The fix of `no_configuration`: rules declared to read.
+const DECLARE_RULES: &str = "Declare rules in the configuration at the repository's top, as `ordy rules migrate` writes them of import-linter's contracts, or ask of a folder whose configuration declares them.";
+
+/// The fix of `nothing_to_freeze`: a rule that a contract says.
+const A_RULE_WITH_A_FLAT_FORM: &str = "Declare a rule that a contract of import-linter says, such as a forbid between paths or a unit with `layers`, and ask again: a rule that only reports, follows the imports up to `at-import`, grants, or whose members are units, has none.";
+
+/// The fix of `output_exists`: no file where one is made.
+const NO_FILE_THERE: &str =
+    "Move or delete the file, and ask again: the command never writes over a file.";
+
 impl Reason {
     /// Every member of the registry, in the order of the sum.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 35] = [
         Self::UnknownCommand,
         Self::UnknownOption,
         Self::UnknownName,
@@ -124,6 +151,10 @@ impl Reason {
         Self::UnreadChange,
         Self::UnwritableOutput,
         Self::OutsideSuite,
+        Self::AlreadyDeclared,
+        Self::OutputExists,
+        Self::NoConfiguration,
+        Self::NothingToFreeze,
     ];
 
     /// Returns the reason's name, which is how the line spells it.
@@ -161,6 +192,10 @@ impl Reason {
             Self::UnreadChange => "unread_change",
             Self::UnwritableOutput => "unwritable_output",
             Self::OutsideSuite => "outside_suite",
+            Self::AlreadyDeclared => "already_declared",
+            Self::OutputExists => "output_exists",
+            Self::NoConfiguration => "no_configuration",
+            Self::NothingToFreeze => "nothing_to_freeze",
         }
     }
 
@@ -187,7 +222,9 @@ impl Reason {
             | Self::ShallowHistory
             | Self::NoDefaultBase
             | Self::NoMergeBase
-            | Self::NoContractFile => Code::NotFound,
+            | Self::NoContractFile
+            | Self::NoConfiguration
+            | Self::NothingToFreeze => Code::NotFound,
             Self::InsideRepository
             | Self::BareRepository
             | Self::InvalidPoint
@@ -205,6 +242,7 @@ impl Reason {
             | Self::UnbuiltGraph
             | Self::MissingObjects
             | Self::UnwritableOutput => Code::Generic,
+            Self::AlreadyDeclared | Self::OutputExists => Code::Refused,
         }
     }
 
@@ -231,7 +269,9 @@ impl Reason {
             Self::NotATree => {
                 "The entries that were listed of the folder that was asked about are no tree's."
             }
-            Self::UnbuiltGraph => "The graph of the files that were read could not be built.",
+            Self::UnbuiltGraph => {
+                "The graph of the files that were read could not be built, or, of `init`, a check would not keep what was drafted of it."
+            }
             Self::InvalidOptionUse => "An option is given twice, or with no value.",
             Self::MissingOption => "A part that the command asks for is not given.",
             Self::InvalidPoint => "The value of `--when` is no point.",
@@ -256,10 +296,20 @@ impl Reason {
                 "A file that the change added or changed was not read whole, so the graph may lack its imports."
             }
             Self::UnwritableOutput => {
-                "The files that `--out` asks for cannot be written in its folder: an earlier list of tests there is taken away, or emptied where it cannot be, and stays only where the system lets it be neither."
+                "A file that the command writes cannot be written there: of `--out`, an earlier list of tests is taken away, or emptied where it cannot be, and stays only where the system lets it be neither; of `rules migrate` and `init`, no file is left written in part."
             }
             Self::OutsideSuite => {
                 "The test asked about is one that the policy's `suite` leaves out, so the command never judges whether a change owes it."
+            }
+            Self::AlreadyDeclared => {
+                "A configuration or a local file already declares something, and the command writes only where nothing is declared."
+            }
+            Self::OutputExists => "A file stands where the command would make one.",
+            Self::NoConfiguration => {
+                "No configuration declares a rule or a unit for the command to read."
+            }
+            Self::NothingToFreeze => {
+                "The declarations hold no rule that a contract of import-linter says, so that the file would hold no contract."
             }
             Self::NoDefaultBase => {
                 "No base was named, and the history records no default branch for its remote."
@@ -291,9 +341,7 @@ impl Reason {
             Self::UnknownName => {
                 "Ask about a path of the tree: the next actions describe the nearest leaf and list every leaf."
             }
-            Self::InvalidSetting => {
-                "Set the setting to one of the values that `expected` gives, or unset it."
-            }
+            Self::InvalidSetting => A_VALUE_OF_THE_SETTING,
             Self::InvalidWord => {
                 "Give each word of the command line as text, in UTF-8: the word at `place` is not."
             }
@@ -339,9 +387,7 @@ impl Reason {
                 "Fetch every object of the repository, with `git fetch --refetch --no-filter` in a clone made with a filter, and ask again."
             }
             Self::InvalidPath => "Name another revision, one whose every path git can check out.",
-            Self::NoContractFile => {
-                "Write the contracts in `setup.cfg`, `.importlinter` or `pyproject.toml` at the repository's top, as import-linter reads them, or name their file with `--config`."
-            }
+            Self::NoContractFile => WRITE_THE_CONTRACTS,
             Self::InvalidContractFile | Self::InvalidConfiguration => {
                 "Mend the file as `why` says, and check again."
             }
@@ -358,8 +404,12 @@ impl Reason {
             Self::UnreadChange => {
                 "Mend each such file so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and check again: `files` names the first of them and `count` counts them all; `ordy profile` names, under `unread`, the first 100 at most of the files of the working tree that are not read whole."
             }
-            Self::UnwritableOutput => WRITABLE_FOLDER,
+            Self::UnwritableOutput => A_FILE_TO_WRITE,
             Self::OutsideSuite => A_TEST_OF_THE_SUITE,
+            Self::AlreadyDeclared => AN_EMPTY_CONFIGURATION,
+            Self::OutputExists => NO_FILE_THERE,
+            Self::NoConfiguration => DECLARE_RULES,
+            Self::NothingToFreeze => A_RULE_WITH_A_FLAT_FORM,
         }
     }
 
@@ -412,7 +462,10 @@ impl Reason {
             ],
             Self::UnbuiltGraph => &[
                 ("folder", "The path that was asked about, as it was given."),
-                ("why", "What made no graph, as the program says it."),
+                (
+                    "why",
+                    "What made no graph, or what of a draft a check would not keep, as the program says it.",
+                ),
             ],
             Self::InvalidOptionUse
             | Self::MissingOption
@@ -432,7 +485,11 @@ impl Reason {
             | Self::UnknownKey
             | Self::UnreadChange
             | Self::UnwritableOutput
-            | Self::OutsideSuite => self.asked_details(),
+            | Self::OutsideSuite
+            | Self::AlreadyDeclared
+            | Self::OutputExists
+            | Self::NoConfiguration
+            | Self::NothingToFreeze => self.asked_details(),
         }
     }
 }

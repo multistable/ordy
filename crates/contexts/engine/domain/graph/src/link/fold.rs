@@ -10,7 +10,7 @@ use super::pytest::BASEDIR;
 use super::read::{IMPORT_STATEMENT, PARENT_PACKAGE};
 use super::statement::{Asked, Statement};
 use super::walk::Way;
-use crate::build::Builder;
+use crate::build::Takes;
 use crate::edge::{Certainty, Loads};
 use crate::graph::Fails;
 use crate::name::first_part;
@@ -335,7 +335,7 @@ impl Folded {
     /// and its place.
     pub(super) fn put(
         &self,
-        builder: &mut Builder,
+        builder: &mut impl Takes,
         (edges, pending): (&mut Edges, &mut Vec<Pending>),
         from: (&str, usize),
         statement: &Statement<'_>,
@@ -395,7 +395,7 @@ pub(super) fn keep(edges: &mut Edges, key: (usize, Loads, &'static str), given: 
 /// `path` gives by their places. So the builder is given each edge of a file
 /// once, and each of the file's edge rows as one group.
 pub(super) fn put_edges<'paths>(
-    builder: &mut Builder,
+    builder: &mut impl Takes,
     from: &str,
     edges: Edges,
     path: &dyn Fn(usize) -> Option<&'paths str>,

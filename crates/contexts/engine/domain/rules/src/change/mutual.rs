@@ -7,16 +7,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Alignment, Base, Certainty, Head, Hop, Unbound, Witness};
+use graph::{Alignment, Base, Certainty, Cut, Head, Hop, Unbound};
 
-use super::groups::Walked;
+use super::aside::Accept;
+use super::groups::{Cutting, Walked};
 use super::paid::{Paid, first_paid, one_to_one, paid, paid_by_name};
-use super::rows::Rows;
 use super::sides::{Pairs, Side, paired};
 use super::whole::{Handle, Split, Standing, Which};
-use crate::breach::{Breach, Identity, Member, Proof};
+use crate::breach::{Breach, Identity, Member, Proof, Route};
 use crate::compare::{Causes, State};
 use crate::judge::{Held, Reading};
+use crate::rows::Rows;
 use crate::rule::{Form, Grain, Rule};
 use crate::verdict::Verdict;
 
@@ -63,6 +64,12 @@ pub(super) struct Mutual<'a> {
     base: Pairs,
     /// What each graph of the base pays.
     paid: Vec<Paid>,
+    /// The pairs of the head that an accept takes on (16.6 of
+    /// `docs/spec/rules.md`).
+    accepted: Pairs,
+    /// The place among the rule's accepts of the first that takes on each
+    /// pair that an accept takes on, the first by its key first.
+    accepted_by: BTreeMap<(usize, usize), usize>,
 }
 
 impl<'a> Mutual<'a> {
@@ -76,20 +83,26 @@ impl<'a> Mutual<'a> {
     /// member in hand.
     pub(super) fn of(
         rule: &Rule,
-        head: &mut Walked<'a, Head>,
-        bases: &mut [Walked<'_, Base>],
+        (head, bases): (&mut Walked<'a, Head>, &mut [Walked<'_, Base>]),
         aligned: &[Alignment<'_, '_>],
+        cuts: (Cutting<'_, Head>, &[Cutting<'_, Base>]),
     ) -> Result<Self, Unbound> {
         let named = |held: &Held<Head>| held.member.name().to_owned();
-        let mut strict = Side::asked(&mut head.asked, rule, Reading::Strict, named)?;
-        let mut lenient = Side::asked(&mut head.asked, rule, Reading::Lenient, named)?;
+        let none = Cut::of([]);
+        let cut = (rule, cuts.0.map_or(&none, |(_, cut)| cut));
+        let mut strict = Side::asked(&mut head.asked, cut, Reading::Strict, named)?;
+        let mut lenient = Side::asked(&mut head.asked, cut, Reading::Lenient, named)?;
+        let nothing = Cut::of([]);
         let mut on_bases: Vec<(Side<'_, Base>, Side<'_, Base>)> = bases
             .iter_mut()
             .zip(aligned)
-            .map(|(base, aligned)| {
+            .enumerate()
+            .map(|(at, (base, aligned))| {
                 let keyed = |held: &Held<Base>| key(aligned, held);
-                let strict = Side::asked(&mut base.asked, rule, Reading::Strict, keyed)?;
-                let lenient = Side::asked(&mut base.asked, rule, Reading::Lenient, keyed)?;
+                let there = cuts.1.get(at).copied().flatten();
+                let cut = (rule, there.map_or(&nothing, |(_, cut)| cut));
+                let strict = Side::asked(&mut base.asked, cut, Reading::Strict, keyed)?;
+                let lenient = Side::asked(&mut base.asked, cut, Reading::Lenient, keyed)?;
                 Ok((strict, lenient))
             })
             .collect::<Result<_, Unbound>>()?;
@@ -117,6 +130,7 @@ impl<'a> Mutual<'a> {
             .zip(&on_bases)
             .map(|(pairs, sides)| paid(pairs, &on_head, sides, keys.len()))
             .collect();
+        let width = keys.len();
         let mut judged = Self {
             standing: Standing {
                 verdict: if !on_head.certain.is_empty() {
@@ -129,6 +143,7 @@ impl<'a> Mutual<'a> {
                 new: Split::default(),
                 owed: Split::default(),
                 paid: Split::default(),
+                accepted: Split::default(),
             },
             keys,
             strict,
@@ -136,6 +151,11 @@ impl<'a> Mutual<'a> {
             head: on_head,
             base,
             paid,
+            accepted: Pairs {
+                any: Rows::new(width),
+                certain: Rows::new(width),
+            },
+            accepted_by: BTreeMap::new(),
         };
         judged.count();
         Ok(judged)
@@ -144,12 +164,21 @@ impl<'a> Mutual<'a> {
     /// Counts the pairs of each standing.
     fn count(&mut self) {
         let mut standing = self.standing;
-        for state in [State::New, State::Owed] {
+        for state in [State::New, State::Owed, State::Accepted] {
             let (certain, possible) = self.stood(state);
-            *standing.of(state) = Split {
+            let split = Split {
                 certain: certain.pairs(),
                 possible: possible.pairs(),
             };
+            match state {
+                State::New => standing.new = split,
+                State::Owed => standing.owed = split,
+                State::Accepted => {
+                    standing.owed.add(Certainty::Certain, split.certain);
+                    standing.owed.add(Certainty::Possible, split.possible);
+                    standing.accepted = split;
+                }
+            }
         }
         standing.paid = self.paid_split();
         self.standing = standing;
@@ -188,18 +217,68 @@ impl<'a> Mutual<'a> {
     /// holds it as certain, and a possible one where some graph holds it at
     /// all (7.2, 7.13).
     fn stood(&self, state: State) -> (Rows, Rows) {
-        let (head, base) = (&self.head, &self.base);
+        let (head, base, accepted) = (&self.head, &self.base, &self.accepted);
+        let certain = head.certain.with(&accepted.any, |one, other| one & !other);
         let possible = head.any.with(&head.certain, |any, certain| any & !certain);
+        let possible = possible.with(&accepted.any, |one, other| one & !other);
         match state {
             State::New => (
-                head.certain.with(&base.certain, |one, other| one & !other),
+                certain.with(&base.certain, |one, other| one & !other),
                 possible.with(&base.any, |one, other| one & !other),
             ),
             State::Owed => (
-                head.certain.with(&base.certain, |one, other| one & other),
+                certain.with(&base.certain, |one, other| one & other),
                 possible.with(&base.any, |one, other| one & other),
             ),
+            State::Accepted => (
+                accepted.certain.with(&accepted.certain, |one, _| one),
+                accepted
+                    .any
+                    .with(&accepted.certain, |any, certain| any & !certain),
+            ),
         }
+    }
+
+    /// Takes on the pairs of the head that each of `accepts` names, listing
+    /// those pairs alone, each moved from the new or the owed breaches to
+    /// the owed and accepted ones; returns how many each takes on (16.5,
+    /// 16.6 of `docs/spec/rules.md`).
+    pub(super) fn accept(&mut self, accepts: &[Accept]) -> Vec<usize> {
+        let place = |name: &String| self.keys.binary_search(name).ok();
+        let mut taken = vec![0; accepts.len()];
+        for (by, (count, accept)) in taken.iter_mut().zip(accepts).enumerate() {
+            let members: Vec<usize> = accept.members.iter().filter_map(place).collect();
+            let seconds: Vec<usize> = accept.seconds.iter().filter_map(place).collect();
+            let pairs = members.iter().flat_map(|one| {
+                let others = seconds.iter().filter(move |other| *other != one);
+                others.map(move |other| ((*one).min(*other), (*one).max(*other)))
+            });
+            let pairs: BTreeSet<(usize, usize)> = pairs.collect();
+            for (one, other) in pairs {
+                if !self.head.any.holds(one, other) {
+                    continue;
+                }
+                let certain = self.head.certain.holds(one, other);
+                let owed = if certain {
+                    self.base.certain.holds(one, other)
+                } else {
+                    self.base.any.holds(one, other)
+                };
+                if accept.standing && !owed {
+                    continue;
+                }
+                *count += 1;
+                self.accepted_by.entry((one, other)).or_insert(by);
+                for (at, then) in [(one, other), (other, one)] {
+                    self.accepted.any.set(at, then);
+                    if certain {
+                        self.accepted.certain.set(at, then);
+                    }
+                }
+            }
+        }
+        self.count();
+        taken
     }
 
     /// Returns each pair of the head of `state`, in the order of their
@@ -280,9 +359,30 @@ impl<'a> Mutual<'a> {
         leads
     }
 
-    /// Returns the first `many` owed breaches, of the rule at `at`.
+    /// Returns the place, among the accepts of its rule, of the first that
+    /// takes on `handle`'s breach, where it is accepted.
+    pub(super) fn accept_of(&self, handle: Handle) -> Option<usize> {
+        match (handle.state, handle.breach) {
+            (State::Accepted, Which::Members(first, second)) => {
+                self.accepted_by.get(&(first, second)).copied()
+            }
+            _ => None,
+        }
+    }
+
+    /// Returns the first `many` owed breaches, of the rule at `at`, those
+    /// that an accept takes on among them, in the order of their keys.
     pub(super) fn owed(&self, at: usize, many: usize) -> Vec<Handle> {
-        self.handles(at, State::Owed).take(many).collect()
+        let owed = self.handles(at, State::Owed).take(many);
+        let mut owed: Vec<Handle> = owed
+            .chain(self.handles(at, State::Accepted).take(many))
+            .collect();
+        owed.sort_by_key(|handle| match handle.breach {
+            Which::Members(first, second) => (first, second),
+            Which::Pair(..) | Which::At(_) => (0, 0),
+        });
+        owed.truncate(many);
+        owed
     }
 
     /// Returns the first `many` breaches of the base that the head pays, of
@@ -305,9 +405,10 @@ impl<'a> Mutual<'a> {
     }
 
     /// Returns the breach of each of `handles`, of the rule `id`, proved on
-    /// the head's reading of its certainty: the chain there and the chain
+    /// the head's reading of its certainty: the route there and the route
     /// back, by one search from each member for every member that it is
-    /// asked with (3.1 and 3.2 of `docs/spec/rules.md`).
+    /// asked with, a route that passes members searched for alone (3.1 and
+    /// 3.2 of `docs/spec/rules.md`).
     fn proved(&self, id: &str, handles: &[Handle]) -> Vec<Option<Breach<Head>>> {
         let mut wanted: BTreeMap<(Certainty, usize), BTreeSet<usize>> = BTreeMap::new();
         for handle in handles {
@@ -317,7 +418,7 @@ impl<'a> Mutual<'a> {
                 wanted.entry((certainty, second)).or_default().insert(first);
             }
         }
-        let chains: BTreeMap<(Certainty, usize), BTreeMap<usize, Witness<Head>>> = wanted
+        let chains: BTreeMap<(Certainty, usize), BTreeMap<usize, Route<Head>>> = wanted
             .into_iter()
             .map(|((certainty, from), to)| {
                 ((certainty, from), self.side(certainty).chains(from, &to))

@@ -150,6 +150,22 @@ pub enum Outcome {
 }
 
 impl Outcome {
+    /// Returns the outcome made unexplained, keeping what it explained, for a difference that is told beside it: equal or an explained superset becomes unexplained, with no difference of its own.
+    #[must_use]
+    pub fn unexplained(self) -> Self {
+        match self {
+            Self::Equal => Self::Unexplained {
+                differences: Vec::new(),
+                explained: Vec::new(),
+            },
+            Self::ExplainedSuperset { explained } => Self::Unexplained {
+                differences: Vec::new(),
+                explained,
+            },
+            unexplained @ Self::Unexplained { .. } => unexplained,
+        }
+    }
+
     /// Returns the outcome's name, as the report spells it.
     #[must_use]
     pub const fn name(&self) -> &'static str {

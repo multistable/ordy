@@ -3,14 +3,19 @@
 
 use std::collections::BTreeMap;
 
-use graph::{Certainty, Components, FileId, Graph, Point, Role, Unbound, View};
+use graph::{Certainty, Components, Cut, FileId, Graph, Point, Role, Unbound, View};
 
 use crate::judge::{Asked, Reading};
 use crate::rule::Rule;
 
 /// What a view of a graph follows: its universe's number, its point, its
-/// labels, and the reading whose positive places it is read at.
-type Followed = (usize, Point, Vec<String>, Reading);
+/// labels, the reading whose positive places it is read at, and the place
+/// of the rule whose cut it leaves out, where it leaves one out.
+type Followed = (usize, Point, Vec<String>, Reading, Option<usize>);
+
+/// The cut of the rule at a place of its rule set, where it has one on a
+/// graph: the edges that its view leaves out (16.2 of `docs/spec/rules.md`).
+pub(super) type Cutting<'c, R> = Option<(usize, &'c Cut<R>)>;
 
 /// A graph with the sets and the components asked of it, each once.
 pub(super) struct Walked<'a, R: Role> {
@@ -22,7 +27,7 @@ pub(super) struct Walked<'a, R: Role> {
 
 impl<'a, R: Role> Walked<'a, R> {
     /// Returns `graph`, nothing asked of it yet.
-    pub(super) const fn new(graph: &Graph<'a, R>) -> Self {
+    pub(super) fn new(graph: &Graph<'a, R>) -> Self {
         Self {
             asked: Asked::new(graph),
             views: Vec::new(),
@@ -30,17 +35,28 @@ impl<'a, R: Role> Walked<'a, R> {
     }
 
     /// Returns the place of the view on which `rule` is judged on
-    /// `reading`, its components found where they are not yet.
-    fn view(&mut self, rule: &Rule, reading: Reading) -> usize {
+    /// `reading`, without the edges of its cut where `cut` gives one, its
+    /// components found where they are not yet.
+    fn view(&mut self, rule: &Rule, reading: Reading, cut: Cutting<'_, R>) -> usize {
         let universe = self.asked.universe(&rule.universe);
         let labels = rule.followed.labels().map(str::to_owned).collect();
-        let key = (universe, rule.followed.point(), labels, reading);
+        let key = (
+            universe,
+            rule.followed.point(),
+            labels,
+            reading,
+            cut.map(|(at, _)| at),
+        );
         if let Some(at) = self.views.iter().position(|(held, _, _)| *held == key) {
             return at;
         }
         let view = self
             .asked
             .view(universe, reading.positive(), &rule.followed);
+        let view = match cut {
+            Some((_, cut)) => view.without(cut),
+            None => view,
+        };
         let components = view.components();
         self.views.push((key, view, components));
         self.views.len() - 1
@@ -48,13 +64,18 @@ impl<'a, R: Role> Walked<'a, R> {
 
     /// Returns the members of `rule` that share a component on `reading`,
     /// and the place of the view whose component it is.
-    fn groups(&mut self, rule: &Rule, reading: Reading) -> Result<(Groups<R>, usize), Unbound> {
+    fn groups(
+        &mut self,
+        rule: &Rule,
+        reading: Reading,
+        cut: Cutting<'_, R>,
+    ) -> Result<(Groups<R>, usize), Unbound> {
         let universe = self.asked.universe(&rule.universe);
         let subject = rule.form.subject();
         let (_, members) = self
             .asked
             .members(subject, universe, reading, &rule.followed)?;
-        let at = self.view(rule, reading);
+        let at = self.view(rule, reading, cut);
         let files = members
             .iter()
             .filter_map(|held| held.files.first().copied());
@@ -155,14 +176,19 @@ pub(super) fn holds(held: Option<Certainty>, certainty: Certainty) -> bool {
 }
 
 impl<R: Role> Judged<R> {
-    /// Returns the groups of `rule` on `walked`: the lenient reading's only
-    /// where the strict reading finds one.
-    pub(super) fn of(rule: &Rule, walked: &mut Walked<'_, R>) -> Result<Self, Unbound> {
-        let strict = walked.groups(rule, Reading::Strict)?;
+    /// Returns the groups of `rule` on `walked`, without the edges of its
+    /// cut where `cut` gives one: the lenient reading's only where the
+    /// strict reading finds one.
+    pub(super) fn of(
+        rule: &Rule,
+        walked: &mut Walked<'_, R>,
+        cut: Cutting<'_, R>,
+    ) -> Result<Self, Unbound> {
+        let strict = walked.groups(rule, Reading::Strict, cut)?;
         let lenient = if strict.0.files.is_empty() {
             (Groups::none(), strict.1)
         } else {
-            walked.groups(rule, Reading::Lenient)?
+            walked.groups(rule, Reading::Lenient, cut)?
         };
         Ok(Self { strict, lenient })
     }

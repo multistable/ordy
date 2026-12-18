@@ -35,6 +35,13 @@
 //! was seen to use; it carries its own [`RECORDING_VERSION`], the schema of
 //! one of its lines is [`RECORDING_SCHEMA`], and section 6 of
 //! `docs/spec/impact.md` states it.
+//! `init` returns a [`Draft`], the configuration that it wrote and each
+//! [`DraftedUnit`] that it declares; it carries its own [`DRAFT_VERSION`],
+//! its schema is [`DRAFT_SCHEMA`], and `docs/spec/init.md` states it.
+//! `rules freeze` returns a [`Frozen`], the file of import-linter's
+//! contracts that it made and each rule left out, widened or narrowed, a
+//! [`ListedRule`]; it carries its own [`FROZEN_VERSION`], its schema is
+//! [`FROZEN_SCHEMA`], and section 7 of `docs/spec/migrate.md` states it.
 //! `docs/spec/output.md` states what a reader may rely on, and [`breaks`]
 //! names each change to a schema that an older reader could not read.
 //!
@@ -58,7 +65,10 @@
 mod compatible;
 mod decision;
 mod depth;
+mod draft;
+mod frozen;
 mod impact;
+mod migration;
 mod output;
 mod profile;
 mod question;
@@ -75,15 +85,21 @@ pub use decision::{
     Unnarrowed, UnnarrowedBy, decision_schema,
 };
 pub use depth::DEPTH;
+pub use draft::{DRAFT_SCHEMA, DRAFT_VERSION, Draft, DraftedUnit, draft_schema};
+pub use frozen::{FROZEN_SCHEMA, FROZEN_VERSION, Frozen, ListedRule, frozen_schema};
 pub use impact::{
     Ground, GroundBy, IMPACT_SCHEMA, IMPACT_VERSION, Impact, Link, Pull, Reachable, ReachableBy,
     RecordingRead, Suite, impact_schema,
+};
+pub use migration::{
+    Became, IgnoredImports, MIGRATION_SCHEMA, MIGRATION_VERSION, MigratedContract, Migration,
+    NotWritten, NotWrittenCause, WrittenFile, migration_schema,
 };
 pub use output::{
     Code, DESCRIPTION_SCHEMA, Description, ECHO, Effect, ExitClass, FORMAT_VERSION, Generated,
     LINE, Leaf, NextAction, OUTPUT_SCHEMA, Outcome, Output, Owed, PROGRAM, QUOTE, Quoting,
     REGISTRY, REGISTRY_SCHEMA, ReadError, Reason, Refusal, Tree, TreeEntry, TreeOption, breaks,
-    description_schema, echo, generated, output_schema, owed, plain, published, registry,
+    cut, description_schema, echo, generated, output_schema, owed, plain, published, registry,
     registry_schema,
 };
 pub use profile::{
@@ -97,10 +113,12 @@ pub use question::{
     chain_schema, set_schema,
 };
 pub use record::{
-    Base, BaseFrom, Configuration, Counts, DeclarationFinding, Edge, Finding, Hop, HopWord,
-    IgnoredPath, Lines, MATCHES_NOTHING, Mode, NOT_EXHAUSTIVE, OVERRIDDEN, Paid, Place,
-    RECORD_SCHEMA, RECORD_VERSION, Record, RecordError, RuleRecord, SAME_NAME, SHOWN, Shown, Span,
-    Split, State, UNITS_NEST, UNUSED, Undecided, Verdict, record_schema,
+    ACCEPT_MATCHES_NOTHING, Accept, BENEATH_THE_TOP, Base, BaseFrom, Configuration, Counts,
+    DeclarationFinding, EXCEPTION_MATCHES_NOTHING, Edge, Finding, Hop, HopWord, IgnoredPath, Lines,
+    LocalFile, MATCHES_NOTHING, Mode, NOT_A_UNIT, NOT_EXHAUSTIVE, OUTSIDE, OVER_LIMIT, OVERRIDDEN,
+    Paid, Place, RECORD_SCHEMA, RECORD_VERSION, Record, RecordError, Related, RuleRecord,
+    SAME_NAME, SHOWN, Shown, Span, Split, State, UNITS_NEST, UNUSED, Undecided, Verdict,
+    record_schema,
 };
 pub use recording::{
     Actor, RECORDING_SCHEMA, RECORDING_VERSION, Ran, Recording, RecordingError, Use, Used,

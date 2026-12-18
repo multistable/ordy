@@ -59,6 +59,30 @@ pub struct Configuration {
     pub declined: Vec<String>,
 }
 
+/// A local file that a run read, an item of the record's `declarations.files`: an `ordy.toml` in a folder beneath the top, the units whose folder holds it, the rules that it declares there and how many grants it states.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalFile {
+    /// The file, by its path from the repository's top.
+    pub file: String,
+    /// The units whose folder holds it, by their names, in their order: none where its folder is no unit's, and two where two units stand at its folder.
+    pub units: Vec<String>,
+    /// The ids of the rules that it declares, in their order.
+    pub rules: Vec<String>,
+    /// How many grants it states: each text of its `reads` and its `publishes`, and each entry of `publishes` with a `to`.
+    pub grants: u64,
+}
+
+/// A place that a finding of the declarations relates, beside its own: a rule, where it is declared, and why it matters, as the rule that overrides a grant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Related {
+    /// The id of the rule.
+    pub code: String,
+    /// Where the rule is declared.
+    pub declared: Place,
+    /// What it has to do with the finding, as one line.
+    pub message: String,
+}
+
 /// Where a rule is declared: the configuration's file and a line of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
@@ -86,6 +110,8 @@ pub struct DeclarationFinding {
     pub fix: String,
     /// Whether the finding refuses the change.
     pub refuses: bool,
+    /// The places that it relates beside its own, in their order: of an `overridden`, the rule that overrides the grant.
+    pub related: Vec<Related>,
 }
 
 /// The word of a finding of the declarations where a pattern of a rule, or the rule, matches nothing on the head.
@@ -109,6 +135,30 @@ pub const UNUSED: &str = "unused";
 /// The finding of the declarations of a grant whose every pair another rule
 /// forbids: a grant that a constraint overrides.
 pub const OVERRIDDEN: &str = "overridden";
+
+/// The finding of the declarations of a local file whose folder is no unit.
+pub const NOT_A_UNIT: &str = "not_a_unit";
+
+/// The finding of the declarations of a local file's text, or a rule that
+/// speaks for one unit, that speaks of pairs with no end in its unit.
+pub const OUTSIDE: &str = "outside";
+
+/// The finding of the declarations of a `[tool.ordy]` of a `pyproject.toml`
+/// beneath the top, which is not read.
+pub const BENEATH_THE_TOP: &str = "beneath_the_top";
+
+/// The finding of the declarations of an exception that masks no import of
+/// its rule on the head, or names no rule that its file may except.
+pub const EXCEPTION_MATCHES_NOTHING: &str = "exception_matches_nothing";
+
+/// The finding of the declarations of the first exception of a unit's rule
+/// past the limit that its template sets.
+pub const OVER_LIMIT: &str = "over_limit";
+
+/// The finding of the declarations of an accept that takes on no breach of
+/// its rule on the head, or names no rule that its file may accept a
+/// breach of.
+pub const ACCEPT_MATCHES_NOTHING: &str = "accept_matches_nothing";
 
 /// How many breaches of one standing a rule has: certain and possible.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

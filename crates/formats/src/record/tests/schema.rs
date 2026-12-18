@@ -15,24 +15,24 @@ pub(super) fn validator() -> jsonschema::Validator {
     jsonschema::validator_for(&schema).unwrap()
 }
 
-/// The committed schema of a record is what the code states, and carries version 0 in its name and its format.
+/// The committed schema of a record is what the code states, and carries version 1 in its name and its format.
 ///
 /// Scenario: the record's file is looked for among the files that the crate generates, by its path, and compared with the committed text.
 ///
 /// Expected behavior:
-/// - the record's version is `0`;
-/// - the crate generates `schemas/record.v0.json`, whose schema is the one the code states, and whose text is byte for byte the committed one;
-/// - the schema names the dialect of 2020-12, states `record.v0` as its `$id`, and holds `format_version` to the constant `0`.
+/// - the record's version is `1`;
+/// - the crate generates `schemas/record.v1.json`, whose schema is the one the code states, and whose text is byte for byte the committed one;
+/// - the schema names the dialect of 2020-12, states `record.v1` as its `$id`, and holds `format_version` to the constant `1`.
 #[test]
-fn the_committed_schema_of_a_record_is_what_the_code_states_and_carries_version_0() {
+fn the_committed_schema_of_a_record_is_what_the_code_states_and_carries_version_1() {
     let files = generated();
 
     let file = files
         .iter()
-        .find(|file| file.path == "schemas/record.v0.json")
+        .find(|file| file.path == "schemas/record.v1.json")
         .unwrap();
     let schema: Value = serde_json::from_str(RECORD_SCHEMA).unwrap();
-    assert_eq!(RECORD_VERSION, 0);
+    assert_eq!(RECORD_VERSION, 1);
     assert_eq!(file.schema, Some(record_schema()));
     assert_eq!(file.text, RECORD_SCHEMA);
     assert_eq!(
@@ -43,8 +43,8 @@ fn the_committed_schema_of_a_record_is_what_the_code_states_and_carries_version_
         ),
         (
             &json!("https://json-schema.org/draft/2020-12/schema"),
-            &json!("record.v0"),
-            &json!({ "const": 0 })
+            &json!("record.v1"),
+            &json!({ "const": 1 })
         )
     );
 }
@@ -111,6 +111,8 @@ const TABLES: [(&str, &[&str], &[&str]); 8] = [
             "paid",
             "undecided",
             "refused",
+            "accepted",
+            "masked",
         ],
         &["id", "mode", "verdict"],
     ),
@@ -118,7 +120,7 @@ const TABLES: [(&str, &[&str], &[&str]); 8] = [
     (
         "/$defs/Declaration",
         &[
-            "code", "says", "name", "file", "line", "message", "fix", "refuses",
+            "code", "says", "name", "file", "line", "message", "fix", "refuses", "related",
         ],
         &["code", "says", "file", "line", "message", "fix", "refuses"],
     ),
@@ -143,6 +145,7 @@ const TABLES: [(&str, &[&str], &[&str]); 8] = [
             "fix",
             "fingerprint",
             "ignored_path",
+            "accept",
         ],
         &[
             "code",
@@ -170,9 +173,9 @@ const TABLES: [(&str, &[&str], &[&str]); 8] = [
 /// Expected behavior:
 /// - a record's fields are those of section 2, all required but `working`, `base`, `configuration`, `declarations`, `owed`, `paid` and `profile`;
 /// - a rule's record holds the fields of section 3, `id`, `mode` and `verdict` required;
-/// - where a rule is declared, and a finding of the declarations, hold the fields of 2.4, all required but the finding's `name`;
+/// - where a rule is declared, and a finding of the declarations, hold the fields of 2.4, all required but the finding's `name` and `related`;
 /// - a base holds `asked`, `from`, `commits` and `shallow`, all required;
-/// - a finding's fields are those of section 4, all required but `declared`, `cause`, `why`, `fix` and `ignored_path`;
+/// - a finding's fields are those of section 4, all required but `declared`, `cause`, `why`, `fix`, `ignored_path` and `accept`;
 /// - a span holds `file` and `line`, and a hop `file`, `line`, `imports`, `edge`, `when` and `mechanism`, all required;
 /// - the line of a span and of a hop is a whole number from 1;
 /// - each bounded part, `rules`, `findings`, `owed` and `paid`, and a rule's `installers`, requires its `count`, its `total`, its `truncated` and its items, and bounds neither `count` nor the items by a number.
@@ -283,14 +286,14 @@ fn no_object_of_a_record_is_closed_in_the_schema() {
 
 /// A record that the reader refuses for a version of another value, a missing field or a value outside its set fails the schema too.
 ///
-/// Scenario: the example record is given to the validator with `format_version` `1`, with no `producer`, with a rule's mode `loud`, and with a finding's verdict `kept`.
+/// Scenario: the example record is given to the validator with `format_version` `0`, with no `producer`, with a rule's mode `loud`, and with a finding's verdict `kept`.
 ///
 /// Expected behavior:
 /// - none of the four meets the committed schema.
 #[test]
 fn a_record_that_the_reader_refuses_for_its_version_a_field_or_a_value_fails_the_schema() {
     let refused = [
-        planted(|value| value["format_version"] = json!(1)),
+        planted(|value| value["format_version"] = json!(0)),
         planted(|value| {
             value.as_object_mut().unwrap().remove("producer");
         }),
@@ -307,25 +310,25 @@ fn a_record_that_the_reader_refuses_for_its_version_a_field_or_a_value_fails_the
     }
 }
 
-/// A record that writes its version `0.0` meets the committed schema, and the reader refuses it: the schema states the version by its value, and the plain spelling is the reader's rule alone.
+/// A record that writes its version `1.0` meets the committed schema, and the reader refuses it: the schema states the version by its value, and the plain spelling is the reader's rule alone.
 ///
-/// Scenario: the example record, which writes its version `0`, is given to the validator; then the same record with its version written into the line as `0.0`, `-0` and `0e0`, each given to the validator and to the reader.
+/// Scenario: the example record, which writes its version `1`, is given to the validator; then the same record with its version written into the line as `1.0`, `10e-1` and `1e0`, each given to the validator and to the reader.
 ///
 /// Expected behavior:
 /// - the example meets the schema;
 /// - each of the three other spellings meets the schema too;
-/// - the reader refuses each of the three as an unknown version, holding the number as the parser reads it: `0.0`, `-0.0` and `0.0`.
+/// - the reader refuses each of the three as an unknown version, holding the number as the parser reads it, `1.0`.
 #[test]
-fn a_record_that_writes_its_version_0_0_meets_the_schema_and_the_reader_refuses_it() {
+fn a_record_that_writes_its_version_1_0_meets_the_schema_and_the_reader_refuses_it() {
     let validator = validator();
     let spelt = |spelling: &str| {
         EXAMPLE.replacen(
-            "\"format_version\":0",
+            "\"format_version\":1",
             &format!("\"format_version\":{spelling}"),
             1,
         )
     };
-    let spellings = [("0.0", "0.0"), ("-0", "-0.0"), ("0e0", "0.0")];
+    let spellings = [("1.0", "1.0"), ("10e-1", "1.0"), ("1e0", "1.0")];
 
     let meets = |line: &str| validator.is_valid(&serde_json::from_str(line).unwrap());
 

@@ -19,7 +19,7 @@ use run::{
 const PAGE: &str = include_str!("../../../../../docs/spec/check.md");
 
 /// The version of the program in these tests: a stand-in, since the host gives the real one.
-const AT: &str = "1.2.3";
+pub(crate) const AT: &str = "1.2.3";
 
 /// Returns a contract `id` of the type `kind`, with the verdict `verdict` and nothing else.
 fn contract(id: &str, kind: &str, verdict: Verdict) -> Contract {
@@ -126,6 +126,8 @@ fn rule(id: &str, verdict: Judging, new: usize, undecided: Option<Undecided>) ->
         paid: Split::default(),
         undecided,
         refused: None,
+        accepted: None,
+        masked: None,
     }
 }
 
@@ -155,6 +157,7 @@ fn example() -> Judged {
         fix: Some(cycle.2.to_owned()),
         fingerprint: [vouchers.to_owned(), wallet.to_owned()],
         ignored: None,
+        accepted: None,
     };
     let files = Files {
         source: 3,
@@ -181,6 +184,7 @@ fn example() -> Judged {
             shallow: false,
         },
         configuration: None,
+        local_files: Vec::new(),
         refuses: true,
         totals: Totals {
             rules: 2,
@@ -221,7 +225,7 @@ const fn rules_defaults() -> [(&'static str, &'static str, &'static str); 2] {
 pub(crate) type Asked = (&'static str, (Option<&'static str>, Option<&'static str>));
 
 /// Returns the page's example as the current folder's change against `HEAD~1`, whose base owes the example's cycle, with contracts at the top.
-fn owing() -> Judged {
+pub(crate) fn owing() -> Judged {
     let mut kept = example();
     if let Some(cycle) = kept.rules.first_mut() {
         cycle.new = Split::default();
@@ -367,7 +371,7 @@ fn of_the_page(answer: Result<Judged, Unjudged>) -> Tree {
 }
 
 /// Returns `line` as the words of a command line.
-fn words(line: &[&str]) -> Vec<String> {
+pub(crate) fn words(line: &[&str]) -> Vec<String> {
     line.iter().map(|word| (*word).to_owned()).collect()
 }
 

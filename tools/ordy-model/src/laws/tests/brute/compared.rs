@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Section 7 of the rules page read a second time by brute force, from its definitions alone: each breach of the head with its state and cause, what of the base is paid, and the external packages of the two paired.
+
+use std::collections::BTreeSet;
+
+use crate::graph::{Certainty, Graph};
+use crate::laws::Implementation;
+use crate::rules::{
+    Breach, Compared, Forbids, Form, Identity, Moves, Proof, Rule, Side, State, Stated, Step,
+};
+use crate::selector::Node;
+
+use super::super::hops::{edges, leaving, named, named_outside, written};
+use super::{Found, judged, universe};
+
+/// The names of the external packages that the base names, then those that
+/// the head names.
+type Names = (BTreeSet<String>, BTreeSet<String>);
+
+/// Returns the names of the external packages that `graph` names.
+fn packages(graph: &Graph) -> BTreeSet<String> {
+    graph
+        .externals()
+        .iter()
+        .map(|edge| edge.package.clone())
+        .collect()
+}
+
+/// Returns whether `long` is `short` followed by more whole dotted parts.
+fn extends(short: &str, long: &str) -> bool {
+    long.strip_prefix(short)
+        .is_some_and(|rest| rest.starts_with('.'))
+}
+
+/// Returns whether the base's package `old` and the head's `new` are paired
+/// as 7.10 defines: the same name, or a name that extends the other's where
+/// the graph of each names no package of the other's name.
+fn paired(names: &Names, old: &str, new: &str) -> bool {
+    old == new
+        || ((extends(old, new) || extends(new, old))
+            && !names.1.contains(old)
+            && !names.0.contains(new))
+}
+
+/// Returns whether `base`, a breach's identity on the base, and `head`, one
+/// on the head, name one breach (7.4): the same identity, or a forbid's of
+/// one rule and member whose external packages are paired.
+fn same(names: &Names, base: &Identity, head: &Identity) -> bool {
+    match (base, head) {
+        (
+            Identity::Forbid {
+                rule: one,
+                member: of_one,
+                reached: Node::External(old),
+            },
+            Identity::Forbid {
+                rule: other,
+                member: of_other,
+                reached: Node::External(new),
+            },
+        ) => one == other && of_one == of_other && paired(names, old, new),
+        _ => base == head,
+    }
+}
+
+/// Returns the hops of `route`, the last one to the node that `last` makes
+/// of its last name.
+fn hops(route: &[String], last: fn(String) -> Node) -> Vec<Step> {
+    let mut steps = Vec::new();
+    for at in 1..route.len() {
+        let (Some(from), Some(to)) = (route.get(at - 1), route.get(at)) else {
+            continue;
+        };
+        let to = if at + 1 == route.len() {
+            last(to.clone())
+        } else {
+            Node::File(to.clone())
+        };
+        steps.push(Step {
+            from: from.clone(),
+            to,
+        });
+    }
+    steps
+}
+
+/// Returns the cause of `breach`, a new breach of `rule` on the head, as
+/// 7.8 defines it: each hop of its proof whose edge the base does not hold,
+/// as the rule follows edges or as its files name them, on the graph of the
+/// rule's universe there and at the breach's certainty, a hop into a package
+/// by a package paired with it.
+fn cause(rule: &Rule, base: &Graph, names: &Names, breach: &Breach) -> Vec<Step> {
+    let universe = universe(rule, base);
+    let naming = matches!(
+        rule.form,
+        Form::Forbid {
+            forbids: Forbids::Naming,
+            ..
+        }
+    );
+    let (point, certainty) = (rule.followed.up_to, breach.certainty);
+    let held = if naming {
+        named(base, certainty, &universe, point)
+    } else {
+        edges(base, certainty, &rule.followed, &universe)
+    };
+    let out = if naming {
+        named_outside(base, &universe, point)
+    } else {
+        leaving(base, &rule.followed, &universe)
+    };
+    let steps = match (&breach.proof, &breach.identity) {
+        (Proof::Chain(route), Identity::Forbid { reached, .. }) => match reached {
+            Node::External(_) => hops(route, Node::External),
+            Node::Missing(_) => hops(route, Node::Missing),
+            Node::File(_) => hops(route, Node::File),
+        },
+        (Proof::Cycle { there, back }, _) => there
+            .chains()
+            .chain(back.chains())
+            .flat_map(|chain| hops(chain, Node::File))
+            .collect(),
+        _ => Vec::new(),
+    };
+    steps
+        .into_iter()
+        .filter(|step| match &step.to {
+            Node::File(to) => !held.contains(&(step.from.clone(), to.clone())),
+            Node::External(new) => !out
+                .iter()
+                .any(|(file, old)| *file == step.from && paired(names, old, new)),
+            Node::Missing(name) => {
+                let held = written(base, &universe, (point, certainty));
+                !held.contains(&(step.from.clone(), name.clone()))
+            }
+        })
+        .collect()
+}
+
+/// Holds an implementation's comparison of `head` with `base` under `rule`
+/// to section 7's definitions, from the two graphs' readings, each the
+/// strict reading's breaches and then the lenient one's: each breach of the
+/// head's judgment, new where the base's breaches on its reading have none
+/// of its identity or an upper side's count has risen (7.2, 7.3), its cause
+/// where it is new; and each breach of the base's judgment that the head's
+/// breaches on its reading have none of (7.6).
+pub(super) fn holds(
+    rule: &Rule,
+    (base, head): (&Graph, &Graph),
+    (on_base, on_head): (&(Found, Found), &(Found, Found)),
+    implementation: &dyn Implementation,
+) -> Result<(), String> {
+    let names = (packages(base), packages(head));
+    let reading = |(strict, lenient): &(Found, Found), certainty| match certainty {
+        Certainty::Certain => lenient.clone(),
+        Certainty::Possible => strict.clone(),
+    };
+    let mut stated = Vec::new();
+    for breach in judged(on_head).breaches {
+        let before = reading(on_base, breach.certainty)
+            .into_iter()
+            .find(|(identity, _)| same(&names, identity, &breach.identity));
+        let state = match (before, &breach.proof, &breach.identity) {
+            (None, _, _) => State::New,
+            (
+                Some((_, Proof::Over { count: then, .. })),
+                Proof::Over { count: now, .. },
+                Identity::Bound {
+                    side: Side::Upper, ..
+                },
+            ) if *now > then => State::New,
+            (Some(_), _, _) => State::Owed,
+        };
+        let cause = match state {
+            State::New => cause(rule, base, &names, &breach),
+            State::Owed => Vec::new(),
+        };
+        stated.push(Stated {
+            breach,
+            state,
+            cause,
+        });
+    }
+    let paid = judged(on_base)
+        .breaches
+        .into_iter()
+        .filter(|breach| {
+            !reading(on_head, breach.certainty)
+                .keys()
+                .any(|identity| same(&names, &breach.identity, identity))
+        })
+        .collect();
+    let defined = Compared { head: stated, paid };
+    let listed: Vec<(Breach, State)> = defined
+        .head
+        .iter()
+        .map(|stated| (stated.breach.clone(), stated.state))
+        .collect();
+    let refused = |_| "the implementation refused a well-made rule".to_owned();
+    let answered = implementation.compare(rule, base, head).map_err(refused)?;
+    if answered != listed {
+        return Err(format!(
+            "rules section 7: {rule:?}, {base:?} to {head:?}: {answered:?} where the pages define {listed:?}"
+        ));
+    }
+    let answered = implementation
+        .compared(rule, base, head, &Moves::default())
+        .map_err(refused)?;
+    if answered != defined {
+        return Err(format!(
+            "rules 7.6 to 7.10: {rule:?}, {base:?} to {head:?}: {answered:?} where the pages define {defined:?}"
+        ));
+    }
+    Ok(())
+}

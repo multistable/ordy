@@ -188,3 +188,32 @@ fn a_record_whose_parts_against_its_base_do_not_hold_together_is_refused() {
         assert_eq!(read, Err(refused.clone()), "{refused}");
     }
 }
+
+/// An accepted finding stands in `owed` alone, and in no record with no base: one among `findings` is refused.
+///
+/// Scenario: the example record is read with its new finding made `accepted`, with an accept, in a record with no base, and then beside its base.
+///
+/// Expected behavior:
+/// - each is refused for 6.5, naming the finding's code.
+#[test]
+fn an_accepted_finding_outside_owed_is_refused() {
+    let accepted = |value: &mut Value| {
+        let found = &mut value["findings"]["findings"][0];
+        found["state"] = json!("accepted");
+        found["accept"] =
+            json!({"file": "ordy.toml", "line": 4, "why": "It moves.", "owner": "billing"});
+    };
+    let unbased = |value: &mut Value| {
+        value.as_object_mut().unwrap().remove("base");
+        accepted(value);
+    };
+
+    let faults = read(vec![
+        (planted(unbased), unheld("6.5", LEDGER)),
+        (planted(accepted), unheld("6.5", LEDGER)),
+    ]);
+
+    for (read, refused) in faults {
+        assert_eq!(read, Err(refused.clone()), "{refused}");
+    }
+}

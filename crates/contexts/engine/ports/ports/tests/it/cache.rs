@@ -3,11 +3,14 @@
 //! what it keeps of a repository's fixed revisions.
 
 use facts::ContentId;
-use ordy_ports::{Cache, Caches, GraphKey, Kept, MemoryCaches, Place, Stamp, Stored, TreePath};
+use ordy_ports::{
+    Cache, Caches, Extent, GraphKey, Kept, MemoryCaches, Place, Stamp, Stored, TreePath,
+};
 use ports_suite::cache::{
     EXTRACTOR, assert_keeps_a_graph_for_the_next_run, assert_keeps_a_recording_for_the_next_run,
-    assert_keeps_each_place_apart, assert_keeps_folders_for_the_next_run,
-    assert_keeps_for_the_next_run, assert_keeps_from_threads,
+    assert_keeps_again_by_stamp_what_it_trusts, assert_keeps_each_place_apart,
+    assert_keeps_folders_for_the_next_run, assert_keeps_for_the_next_run,
+    assert_keeps_from_threads, assert_starts_a_tree_from_a_part_only_where_no_whole_is_kept,
     assert_trusts_a_stamp_only_once_settled,
 };
 
@@ -40,6 +43,19 @@ fn the_caches_in_memory_keep_each_place_apart() {
     assert_keeps_each_place_apart(&MemoryCaches::new());
 }
 
+/// The caches in memory start a tree that no run wrote from a part only where no tree of its repository was written whole.
+///
+/// Scenario: caches in memory that hold nothing are held to the suite's starting a tree from a part only where no whole is kept: a first tree of a repository written as a part, and a tree that no run wrote opened; a second written whole, a third that keeps a file of its own written as a part, and a fourth, that no run wrote, opened.
+///
+/// Expected behavior:
+/// - the tree opened after the first reads its facts;
+/// - the fourth reads the second tree's facts by their content ids, and none that the third kept;
+/// - the third still reads what it kept.
+#[test]
+fn the_caches_in_memory_start_a_tree_from_a_part_only_where_no_whole_is_kept() {
+    assert_starts_a_tree_from_a_part_only_where_no_whole_is_kept(&MemoryCaches::new());
+}
+
 /// The caches in memory keep what several threads keep at once.
 ///
 /// Scenario: caches in memory that hold nothing are held to the suite's keeping from four threads at once.
@@ -64,6 +80,19 @@ fn the_caches_in_memory_keep_what_several_threads_keep_at_once() {
 fn the_caches_in_memory_trust_a_stamp_only_once_settled() {
     let caches = MemoryCaches::new();
     assert_trusts_a_stamp_only_once_settled(|begun| caches.begun_at(begun));
+}
+
+/// The caches in memory keep a file's facts again by its stamp where they trust it, and by no other.
+///
+/// Scenario: caches in memory that hold nothing, given for runs that began at the times the suite states, are held to the suite's keeping again by a stamp what they trust.
+///
+/// Expected behavior:
+/// - the first run writes the three files, and the later run what it kept;
+/// - the run after it gives the facts kept again by a trusted stamp, and none of a file whose stamp the later run did not trust, nor of one kept again by a stamp that was not kept for it.
+#[test]
+fn the_caches_in_memory_keep_again_by_a_stamp_what_they_trust() {
+    let caches = MemoryCaches::new();
+    assert_keeps_again_by_stamp_what_it_trusts(|begun| caches.begun_at(begun));
 }
 
 /// The caches in memory keep a tree's graph for the next run of its place, under its key alone.
@@ -125,6 +154,7 @@ fn the_caches_in_memory_keep_the_eight_fixed_revisions_read_most_recently() {
     let key = |context: &[u8]| GraphKey {
         extractor: EXTRACTOR,
         context: ContentId::of(context),
+        extent: Extent::Whole,
     };
     let mut written = Vec::new();
     for number in 0..8 {

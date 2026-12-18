@@ -12,7 +12,7 @@ A crate of the engine's `domain`, holding what its line names; it depends on `fa
 - **An id and its graph carry their role, `Base` or `Head`, as a type parameter, and the snapshot's bytes say none,** so an id of the base is never given to the head's graph, as `Role`'s doc says. Held by the compiler, in that doc's example that does not build, and `an_id_of_a_larger_graph_of_the_same_role_names_nothing_in_a_smaller_one`.
 - **A snapshot is one run of bytes, laid out, refused by its major and seal, opened, and read in place through `zerocopy`'s checked casts, as `src/snapshot/mod.rs`'s doc says.** Held by `src/snapshot/tests/`' `golden.rs`, by hand, and `hostile.rs`, its planted cases and marks, `opening_allocates_nothing_but_its_bits_as_its_files_name_no_type_that_owns_memory`, `unsafe_code` and UNSAFE-001.
 - **The builder and the frozen graph take what a dotted name gives as given, and so a file's kind and its module name:** neither looks a name up in roots nor reads a path: `link` and `kind` do. A name gives each file that it is said to, by their paths, or a package with no file, and its parent gives something; several files may bear one name, and a file's module name is one of the names that give it. Held by `src/graph/tests/names.rs` and `src/build/tests/wellmade.rs`.
-- **An external package is a node that is no file: edges go into it, none leaves it, and no view follows one; a missing import is kept by its file, its name and its hop word.** A package's name gives nothing, of one part or under a first part that gives something; its import root is its first part. A missing import's name from the top stands under a first part that gives something. Held by `src/graph/tests/names.rs`, `src/build/tests/wellmade.rs` and `tests/it/outside.rs`.
+- **An external package is a node that is no file: edges go into it, none leaves it, and no view follows one; a missing import is kept by its file, its name and its hop word,** each named as graph 2.26 and 2.27 say. Held by `src/graph/tests/names.rs`, `src/build/tests/wellmade.rs` and `tests/it/outside.rs`.
 - **A view follows its graph's edges up to its point, of the mechanisms named or every one, and lists its components, a file alone among them, in `src/view/components.rs`' order or sinks first, its closure, a witness and members as graph 3.3, 3.11 to 3.18 say;** what a page counts of them is that page's. Held by `tests/it/components.rs` and `chains.rs`, `src/view/tests.rs` and `src/algo/tests/chain.rs`.
 - **A codebase is read from what is given, from no file, clock or setting,** as the docs of `src/link/mod.rs`, `src/roots.rs` and `src/kind.rs` say. Held by `tests/it/`'s `link.rs`, `link/`, `several.rs`, `roots.rs`, `kinds.rs` and `recorded.rs`, and the tests of `src/link/`, `src/roots/`, `src/kind/`.
 - **Every change to what `link`, `roots`, `kind` and a freeze give raises `LINKER`,** so a cache keyed by it keeps no other linking's graph. Held by `tests/it/link/pinned.rs`, as its doc says.
@@ -26,7 +26,7 @@ Owns:
 - **snapshot**: a frozen graph as one run of bytes, `Snapshot`.
 - **frozen graph**: a snapshot's bytes read in place, `Graph`.
 - **role**: which of two compared graphs a graph and its ids are of, `Role`: `Base` or `Head`.
-- **linking**: reading a codebase, `Codebase`, of `Written` files into a graph by `link`, numbered `LINKER`, reading `LINKER_READS`; **relinking** some files alone into their **rows**, `Relinking`, `Rows`; a **path change**, `PathChange`, its base's **name layer**, `NameLayer`, the files it **may move**, `may_move`, whole or **beside**, `moves`, the **names moved**, `names_moved`, `Within`, its **head** written from the base, `head_overlay`.
+- **linking**: reading a codebase, `Codebase`, of `Written` files into a graph by `link`, numbered `LINKER`, reading `LINKER_READS`; in pieces on a **spread**, `Spread`, `link_spread`; **read alike**, `read_alike`; **relinking** some files alone into their **rows**, `Relinking`, `Rows`; a **path change**, `PathChange`, its base's **name layer**, `NameLayer`, the files it **may move**, `may_move`, whole or **beside**, `moves`, the **names moved**, `names_moved`, `Within`, its **head** written from the base, `head_overlay`.
 - **names asked**: what each file's lookups asked, how, `AskedBy`, as bytes, `Asks`.
 - **id**: a file's, mechanism's, unit's or external package's place in its graph's order, `FileId`, `MechanismId`, `UnitId`, `ExternalId`.
 - **edge into an external package**: a file's statement naming one, with its hop word, `External`.
@@ -44,6 +44,7 @@ Owns:
 - **statement counts**: counts of statements naming an external package or missing import, `Statements`.
 - **twice**: why a codebase is not linked, a path twice with other kinds or facts, `Twice`.
 - **signs**: the graph that a selector reads at each sign, and what a reach follows given no point, `Signs`.
+- **atoms**: a graph keeping what each glob, kind and universe names, `Atoms`.
 - **binding**: the member in hand at each sign, `Binding`; none in hand, `Unbound`.
 - **walk**: the reach, dependents, imports and importers of files and external packages, `src/algo/`; a question's, `Reached`.
 - **signature**: the 12 bytes opening every snapshot.
@@ -72,4 +73,4 @@ cargo test --doc -p ordy-graph  # doc examples
 
 - [`docs/spec/graph.md`](../../../../../docs/spec/graph.md), sections 1, 2 and 4: what a graph holds
 - [`src/snapshot/tests/sample.rs`](src/snapshot/tests/sample.rs), one small graph
-- [`tools/model/AGENTS.md`](../../../../../tools/model/AGENTS.md), the reference model
+- [`tools/ordy-model/AGENTS.md`](../../../../../tools/ordy-model/AGENTS.md), the reference model

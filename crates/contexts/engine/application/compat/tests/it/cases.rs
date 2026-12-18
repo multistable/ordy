@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
+use graph::{Builder, Certainty, Graph, Head, InTurn, Kind, Loads, Snapshot};
 use ordy_compat::{Given, Verdict, check_modules, options};
 
 /// One recorded case.
@@ -254,7 +254,7 @@ pub(crate) fn differs(case: &Case, graphs: &BTreeMap<String, Listed>) -> Option<
     let snapshot = built(modules);
     let graph: Graph<'_, Head> = Graph::of(&snapshot);
     let read = options(&Given::Ini(ini(case, modules))).unwrap().unwrap();
-    let report = match check_modules(&graph, &read) {
+    let report = match check_modules(&graph, &read, &InTurn) {
         Ok(report) => report,
         Err(why) => {
             return (case.verdict != "invalid").then(|| format!("{}: refused: {why}", case.name));

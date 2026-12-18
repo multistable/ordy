@@ -82,7 +82,7 @@ fn checked() -> Record {
 
 /// A check's record with every part is written in one line that the reader reads back as the same record, and that meets the committed schema.
 ///
-/// Scenario: the record of a check with every part, its owed part naming 20 of its 21 breaches, is written and read back; its line is given to the validator of `record.v0.json`.
+/// Scenario: the record of a check with every part, its owed part naming 20 of its 21 breaches, is written and read back; its line is given to the validator of `record.v1.json`.
 ///
 /// Expected behavior:
 /// - the record read is the record written;
@@ -182,7 +182,7 @@ fn a_part_of_a_check_that_does_not_hold_its_form_is_refused_by_its_path() {
 
 /// A finding's ignored path is written and read back, meets the committed schema, and is refused where its line is no line.
 ///
-/// Scenario: the example's finding is given the ignored path `billing/version.py`, ignored by line 2 of `billing/.gitignore`; its record is written and read back, its line given to the validator of `record.v0.json`, and read again with the path's line written `0`.
+/// Scenario: the example's finding is given the ignored path `billing/version.py`, ignored by line 2 of `billing/.gitignore`; its record is written and read back, its line given to the validator of `record.v1.json`, and read again with the path's line written `0`.
 ///
 /// Expected behavior:
 /// - the record read is the record written, and the line holds the path, the file and the line under `ignored_path`;

@@ -13,7 +13,7 @@ mod kept;
 mod memory;
 mod port;
 
-pub use graph::GraphKey;
+pub use graph::{Extent, GraphKey};
 pub use kept::{Kept, Stored};
 pub use memory::{MemoryCache, MemoryCaches};
 pub use port::{Cache, Caches, REVISIONS_KEPT};

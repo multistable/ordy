@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rules that a configuration declares, judged by the program over a repository that `git` made: the page's example configuration, one rule in each of the two files, what each mode refuses, and a rule of a set of units; in `nothing.rs`, what matches nothing; in `keys.rs`, what each key of a rule changes, and what a naming rule and a loading rule count; in `refused.rs`, each configuration that is refused; in `layers.rs`, the first layer of the case of a layered monorepo, written as a root file; in `findings.rs`, every kind of finding of units, read back, and a package moved inside a unit; in `ids.rs`, two units that would make one rule id; in `shared.rs`, every record of drawn forbids whose subject and second set share a file, read back and rendered; in `spelled.rs`, what each key's finding says to write, and a finding at its entry's line; in `templates.rs`, a template's rules and findings read back, and a key stated beside its template's; and, in `cases.rs`, the second layers of the cases that a root file declares.
+//! The rules that a configuration declares, judged by the program over a repository that `git` made: the page's example configuration, one rule in each of the two files, what each mode refuses, and a rule of a set of units; in `nothing.rs`, what matches nothing; in `keys.rs`, what each key of a rule changes, and what a naming rule and a loading rule count; in `refused.rs`, each configuration that is refused; in `layers.rs`, the first layer of the case of a layered monorepo, written as a root file; in `findings.rs`, every kind of finding of units, read back, and a package moved inside a unit; in `ids.rs`, two units that would make one rule id; in `named.rs`, how many rules a check names; in `shared.rs`, every record of drawn forbids whose subject and second set share a file, read back and rendered; in `spelled.rs`, what each key's finding says to write, and a finding at its entry's line; in `templates.rs`, a template's rules and findings read back, and a key stated beside its template's; and, in `cases.rs`, the second layers of the cases that a root file declares.
 
 use std::io::Result;
 use std::path::PathBuf;
@@ -11,11 +11,15 @@ use super::{asked, recorded};
 use crate::lines::committed;
 use crate::profile::{fresh, placed};
 
+mod accepted;
+mod asides;
 mod cases;
 mod findings;
 mod ids;
 mod keys;
 mod layers;
+mod local;
+mod named;
 mod nothing;
 mod refused;
 mod shared;
@@ -327,7 +331,7 @@ fn the_record_names_its_rules_by_id_and_its_findings_of_the_declarations_by_plac
         .as_array()
         .cloned()
         .unwrap_or_default();
-    let found = result["declarations"]
+    let found = result["declarations"]["findings"]
         .as_array()
         .cloned()
         .unwrap_or_default();

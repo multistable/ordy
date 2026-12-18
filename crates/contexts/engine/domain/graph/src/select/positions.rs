@@ -181,7 +181,7 @@ fn replace(node: &Node, at: usize, by: &Node, seen: &mut usize, done: &mut bool)
                 .iter()
                 .map(|one| replace(one, at, by, seen, done))
                 .collect();
-            Node::Operation(*operator, Box::new(first), rest)
+            Node::Operation(*operator, std::sync::Arc::new(first), rest)
         }
         Node::Call(call, set) => {
             if !matches!(call, Call::Units | Call::Files) {
@@ -254,7 +254,9 @@ fn spread(operator: Operator, node: Node) -> Vec<Node> {
     };
     match node {
         Node::Operation(inner, first, rest) if grouped && inner == operator => {
-            std::iter::once(*first).chain(rest).collect()
+            std::iter::once(std::sync::Arc::unwrap_or_clone(first))
+                .chain(rest)
+                .collect()
         }
         Node::Operation(..)
         | Node::Path(_)

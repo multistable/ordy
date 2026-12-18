@@ -7,7 +7,7 @@ use crate::{
 };
 
 /// The example record of section 1 of `docs/spec/record.md`, written out.
-pub(super) const EXAMPLE: &str = r#"{"format_version":0,"producer":"ordy 0.1.0","commit":"c2","refuses":true,"base":{"asked":"origin/main","from":"default","commits":["c1"],"shallow":false},"rules":{"count":2,"total":2,"truncated":false,"rules":[{"id":"billing/ledger-stays-pure","mode":"hold","verdict":"broken","new":{"certain":1,"possible":0},"owed":{"certain":0,"possible":0},"paid":{"certain":1,"possible":0}},{"id":"billing/no-cycles","mode":"report","verdict":"kept","new":{"certain":0,"possible":0},"owed":{"certain":0,"possible":0},"paid":{"certain":0,"possible":0}}]},"findings":{"count":1,"total":1,"truncated":false,"findings":[{"code":"billing/ledger-stays-pure","mode":"hold","verdict":"broken","state":"new","message":"billing/ledger can now load billing/client.","span":{"file":"billing/ledger/post.py","line":3},"chain":[{"file":"billing/ledger/post.py","line":3,"imports":"billing/client.py","edge":"certain","when":"at import","mechanism":"import statement"}],"cause":[0],"why":"A ledger states its rules in its own words.","fix":"Call the client from the application through a port.","fingerprint":["billing/ledger","billing/client.py"]}]},"owed":{"count":0,"total":0,"truncated":false,"findings":[]},"paid":{"count":1,"total":1,"truncated":false,"paid":[{"code":"billing/ledger-stays-pure","fingerprint":["billing/ledger","billing/http.py"]}]}}"#;
+pub(super) const EXAMPLE: &str = r#"{"format_version":1,"producer":"ordy 0.1.0","commit":"c2","refuses":true,"base":{"asked":"origin/main","from":"default","commits":["c1"],"shallow":false},"rules":{"count":2,"total":2,"truncated":false,"rules":[{"id":"billing/ledger-stays-pure","mode":"hold","verdict":"broken","new":{"certain":1,"possible":0},"owed":{"certain":0,"possible":0},"paid":{"certain":1,"possible":0}},{"id":"billing/no-cycles","mode":"report","verdict":"kept","new":{"certain":0,"possible":0},"owed":{"certain":0,"possible":0},"paid":{"certain":0,"possible":0}}]},"findings":{"count":1,"total":1,"truncated":false,"findings":[{"code":"billing/ledger-stays-pure","mode":"hold","verdict":"broken","state":"new","message":"billing/ledger can now load billing/client.","span":{"file":"billing/ledger/post.py","line":3},"chain":[{"file":"billing/ledger/post.py","line":3,"imports":"billing/client.py","edge":"certain","when":"at import","mechanism":"import statement"}],"cause":[0],"why":"A ledger states its rules in its own words.","fix":"Call the client from the application through a port.","fingerprint":["billing/ledger","billing/client.py"]}]},"owed":{"count":0,"total":0,"truncated":false,"findings":[]},"paid":{"count":1,"total":1,"truncated":false,"paid":[{"code":"billing/ledger-stays-pure","fingerprint":["billing/ledger","billing/http.py"]}]}}"#;
 
 /// Returns the record that [`EXAMPLE`] states, field by field as the page gives each.
 pub(super) fn example() -> Record {
@@ -23,14 +23,11 @@ pub(super) fn example() -> Record {
             shallow: false,
         }),
         configuration: None,
+        local_files: Vec::new(),
         rules: Shown::of(vec![
-            RuleRecord {
-                id: "billing/ledger-stays-pure".to_owned(),
-                mode: Mode::Hold,
-                holds_possible: false,
-                declared: None,
-                verdict: Verdict::Broken,
-                counts: Some(Counts {
+            rule(
+                ("billing/ledger-stays-pure", Mode::Hold, Verdict::Broken),
+                Counts {
                     new: Split {
                         certain: 1,
                         possible: 0,
@@ -40,20 +37,12 @@ pub(super) fn example() -> Record {
                         certain: 1,
                         possible: 0,
                     },
-                }),
-                undecided: None,
-                refused: None,
-            },
-            RuleRecord {
-                id: "billing/no-cycles".to_owned(),
-                mode: Mode::Report,
-                holds_possible: false,
-                declared: None,
-                verdict: Verdict::Kept,
-                counts: Some(Counts::default()),
-                undecided: None,
-                refused: None,
-            },
+                },
+            ),
+            rule(
+                ("billing/no-cycles", Mode::Report, Verdict::Kept),
+                Counts::default(),
+            ),
         ]),
         findings: Shown::of(vec![Finding {
             code: "billing/ledger-stays-pure".to_owned(),
@@ -79,6 +68,7 @@ pub(super) fn example() -> Record {
             fingerprint: vec!["billing/ledger".to_owned(), "billing/client.py".to_owned()],
             cause: Some(vec![0]),
             ignored_path: None,
+            accept: None,
         }]),
         owed: Some(Shown::of(Vec::new())),
         paid: Some(Shown::of(vec![Paid {
@@ -87,6 +77,22 @@ pub(super) fn example() -> Record {
         }])),
         profile: None,
         declarations: Vec::new(),
+    }
+}
+
+/// Returns the rule's record of `id` in `mode` with `verdict`, that no file declares, of `counts`.
+fn rule((id, mode, verdict): (&str, Mode, Verdict), counts: Counts) -> RuleRecord {
+    RuleRecord {
+        id: id.to_owned(),
+        mode,
+        holds_possible: false,
+        declared: None,
+        verdict,
+        counts: Some(counts),
+        undecided: None,
+        refused: None,
+        accepted: None,
+        masked: None,
     }
 }
 

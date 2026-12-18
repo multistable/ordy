@@ -154,7 +154,7 @@ says = "What every adapter of a port must do."
 # on each other, and neither depends on `declarations`.
 
 [crate."engine.domain.declarations"]
-says = "What a root file declares: its keys, closed, and their reading into rules, with no file access."
+says = "What rule files declare: their keys, closed, and their reading into rules, with no file access."
 # Plumbing with no policy, by which the refusal of a key names the key of its
 # table nearest to the one written.
 may_also_depend_on = ["engine.domain.rules", "engine.domain.graph", "utils.spelling"]
@@ -188,6 +188,9 @@ says = "The values that a string may take, as closed formal machinery."
 [crate."utils.encoded"]
 says = "Numbers and runs of bytes written one after another, and read back with no read past their end."
 
+[crate."utils.handles"]
+says = "A folder held by its handle, and each file opened, made, renamed or removed relative to it, through no link and without waiting."
+
 [crate."utils.spelling"]
 says = "How far one text is spelled from another."
 
@@ -197,7 +200,7 @@ says = "How far one text is spelled from another."
 # alone"` as `tools.<name>`. Nothing depends on a tool, save one that states
 # `depended_on = "in tests alone"`: in tests, and never a bench or an example.
 
-[tool.model]
+[tool.ordy-model]
 says = "The reference model: the plainest reading of the specification, which every fast path is tested against."
 may_depend_on = []
 depended_on = "in tests alone"
@@ -206,7 +209,7 @@ depended_on = "in tests alone"
 says = "The comparers that hold the engine's answers against recorded ones, the verdicts of import-linter first, and the runner of the specification's cases."
 # The runner of the specification's cases judges each case's first layer on
 # the reference model, in the tool's tests alone.
-may_depend_on = ["formats", "tools.model"]
+may_depend_on = ["formats", "tools.ordy-model"]
 
 [tool.xtask]
 says = "Judges a change to the repository, writes the generated files, checks the pinned tools, and answers the hooks, the workflows and a maintainer."

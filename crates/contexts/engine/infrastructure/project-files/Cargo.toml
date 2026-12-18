@@ -2,7 +2,7 @@
 [package]
 name = "ordy-project-files"
 description = "A project's own facts, read from its packaging files: its roots and its external packages."
-version = "0.0.5"
+version = "0.0.8"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -15,17 +15,18 @@ workspace = true
 
 # The trait that this crate implements, the document that a configuration's
 # file holds, the domain's name of the tree's top, and the reader of TOML, at
-# the line that the repository's own tool reads TOML with.
+# the line that the repository's own tool reads TOML with, whose encoder
+# writes a document back.
 [dependencies]
 declarations.workspace = true
 graph.workspace = true
 ports.workspace = true
-toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }
+toml = { version = "1.2.1", default-features = false, features = ["std", "parse", "serde", "display"] }
 
 # What every reader of a project's file must do, the reference model,
 # which the reading is held equal to, and the seal that the pin beside
 # `READER` digests the readings with.
 [dev-dependencies]
 facts.workspace = true
-model = { path = "../../../../../tools/model", version = "0.0.5" }
+model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.8" }
 ports-suite.workspace = true

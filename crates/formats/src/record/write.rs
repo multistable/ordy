@@ -5,8 +5,8 @@ use serde_json::{Map, Value, json};
 
 use crate::profile::used_value;
 use crate::{
-    Base, Configuration, Counts, DeclarationFinding, Finding, IgnoredPath, Lines, Mode, Paid,
-    Place, RECORD_VERSION, Record, RuleRecord, Shown, Split, Undecided,
+    Base, Configuration, Counts, DeclarationFinding, Finding, IgnoredPath, Lines, LocalFile, Mode,
+    Paid, Place, RECORD_VERSION, Record, RuleRecord, Shown, Split, Undecided,
 };
 
 /// Returns `shown`, a bounded part of a record, as a JSON value: `count`, `total`, `truncated`, and its items under `key`, each written by `item`.
@@ -65,6 +65,17 @@ fn declaration(found: &DeclarationFinding) -> Value {
     if let (Some(name), Some(fields)) = (&found.name, fields.as_object_mut()) {
         fields.insert("name".to_owned(), json!(name));
     }
+    if let (false, Some(fields)) = (found.related.is_empty(), fields.as_object_mut()) {
+        let related = found.related.iter().map(|related| {
+            json!({
+                "code": related.code,
+                "file": related.declared.file,
+                "line": related.declared.line,
+                "message": related.message,
+            })
+        });
+        fields.insert("related".to_owned(), Value::Array(related.collect()));
+    }
     fields
 }
 
@@ -88,6 +99,13 @@ fn rule(rule: &RuleRecord) -> Value {
     }
     if let Some(refused) = &rule.refused {
         fields.insert("refused".to_owned(), json!(refused));
+    }
+    if let Some(accepted) = rule.accepted {
+        let accepted = json!({ "certain": accepted.certain, "possible": accepted.possible });
+        fields.insert("accepted".to_owned(), accepted);
+    }
+    if let Some(masked) = rule.masked {
+        fields.insert("masked".to_owned(), json!(masked));
     }
     Value::Object(fields)
 }
@@ -128,6 +146,16 @@ pub(crate) fn finding(finding: &Finding) -> Value {
         let ignored = json!({ "path": path, "file": file, "line": line });
         fields.insert("ignored_path".to_owned(), ignored);
     }
+    if let Some(accept) = &finding.accept {
+        let crate::Accept {
+            file,
+            line,
+            why,
+            owner,
+        } = accept;
+        let accept = json!({ "file": file, "line": line, "why": why, "owner": owner });
+        fields.insert("accept".to_owned(), accept);
+    }
     Value::Object(fields)
 }
 
@@ -151,6 +179,20 @@ fn configuration(configuration: &Configuration) -> Value {
     if !configuration.declined.is_empty() {
         fields.insert("declined".to_owned(), json!(configuration.declined));
     }
+    Value::Object(fields)
+}
+
+/// Returns `local`, a local file, as a JSON value: its `file`, its `units` where its folder is one's, its `rules` where it declares one, and its `grants`.
+fn local_file(local: &LocalFile) -> Value {
+    let mut fields = Map::new();
+    fields.insert("file".to_owned(), json!(local.file));
+    if !local.units.is_empty() {
+        fields.insert("units".to_owned(), json!(local.units));
+    }
+    if !local.rules.is_empty() {
+        fields.insert("rules".to_owned(), json!(local.rules));
+    }
+    fields.insert("grants".to_owned(), json!(local.grants));
     Value::Object(fields)
 }
 
@@ -198,11 +240,18 @@ impl Record {
         if let Some(read) = &self.configuration {
             fields.insert("configuration".to_owned(), configuration(read));
         }
-        if !self.declarations.is_empty() {
-            fields.insert(
-                "declarations".to_owned(),
-                Value::Array(self.declarations.iter().map(declaration).collect()),
-            );
+
+        if !self.declarations.is_empty() || !self.local_files.is_empty() {
+            let mut declared = Map::new();
+            if !self.declarations.is_empty() {
+                let findings = self.declarations.iter().map(declaration).collect();
+                declared.insert("findings".to_owned(), Value::Array(findings));
+            }
+            if !self.local_files.is_empty() {
+                let files = self.local_files.iter().map(local_file).collect();
+                declared.insert("files".to_owned(), Value::Array(files));
+            }
+            fields.insert("declarations".to_owned(), Value::Object(declared));
         }
         fields.insert("rules".to_owned(), shown(&self.rules, "rules", rule));
         let found = shown(&self.findings, "findings", finding);

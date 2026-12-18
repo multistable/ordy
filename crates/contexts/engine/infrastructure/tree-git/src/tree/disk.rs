@@ -25,7 +25,10 @@
 //! which the tree lists is one that it reads, and a folder that cannot be
 //! listed is a refusal. What stands at a name is looked at in each request
 //! that reads, and so is each folder above it: a folder that became a link
-//! since the last request is passed no longer.
+//! since the last request is passed no longer. A file that the last
+//! listing looked at is read with no request, as `GitTree` says. A
+//! listing takes a folder's read, and the look at a name, from its look
+//! ahead where that made them, as `ahead.rs` says.
 //!
 //! What folders listed at an earlier run of the tree's place may be taken
 //! in place of reading them, as `memory.rs` says: a folder whose own stamp
@@ -47,12 +50,15 @@ use super::failure;
 use super::fold::Fold;
 use super::nested;
 
+mod ahead;
 mod listing;
 mod memory;
 
 #[cfg(test)]
 mod tests;
 
+use ahead::Ahead;
+pub(super) use ahead::{AT_ONCE, Again, Sight, Sighting};
 use listing::listed;
 
 /// The name by which git opens the file of a folder's own exclude rules,
@@ -178,6 +184,9 @@ pub(super) struct Disk {
     /// when that run began, and each folder's stamp then, so that a folder
     /// read again is told from one read again unchanged.
     kept: Option<(i128, BTreeMap<Vec<u8>, Stamp>)>,
+    /// What the look ahead of the listing in hand read and looked at, as
+    /// `ahead.rs` says: nothing outside a listing.
+    ahead: Ahead,
 }
 
 impl Disk {
@@ -227,6 +236,7 @@ impl Disk {
             listed: BTreeMap::new(),
             passed: BTreeSet::new(),
             kept: None,
+            ahead: Ahead::default(),
         }
     }
 
@@ -258,12 +268,19 @@ impl Disk {
     /// what stands at a name, and at each folder above it, is taken from a
     /// folder taken from an earlier run, with no stamp, where its folder is
     /// one: the listing's own look.
-    pub(super) fn tracked(&mut self, path: &TreePath) -> Result<Option<Found>, TreeError> {
-        self.found(
+    pub(super) fn tracked(
+        &mut self,
+        path: &TreePath,
+        ahead: Option<Sighting>,
+    ) -> Result<Option<Found>, TreeError> {
+        self.ahead.file = ahead;
+        let found = self.found(
             path.as_bytes(),
             Spelled::AsTheRepositoryFolds,
             Look::Listing,
-        )
+        );
+        self.ahead.file = None;
+        found
     }
 
     /// Returns `path` as it stands on disk, each part looked for in its
@@ -309,21 +326,17 @@ impl Disk {
                         stamp: None,
                     }));
                 }
-                let Some(metadata) = looked(&place, &on_disk)? else {
+                let Some(sight) = self.last_looked_at(&place, &on_disk, path)? else {
                     return Ok(None);
                 };
-                let what = if metadata.is_file() {
-                    self.a_file(&on_disk)
-                } else if metadata.is_symlink() {
-                    What::Link
-                } else if !metadata.is_dir() {
-                    What::Other
-                } else if self.nested(&on_disk, &place)? {
-                    What::Nested
-                } else {
-                    What::Folder
+                let what = match sight {
+                    Sight::File(_) => self.a_file(&on_disk),
+                    Sight::Link => What::Link,
+                    Sight::Other => What::Other,
+                    Sight::Folder if self.nested(&on_disk, &place)? => What::Nested,
+                    Sight::Folder => What::Folder,
                 };
-                let stamp = (what == What::File).then(|| Stamp::of(&metadata));
+                let stamp = sight.stamp().filter(|_| what == What::File);
                 let path = on_disk;
                 return Ok(Some(Found {
                     path,
@@ -387,7 +400,10 @@ impl Disk {
         match self.listed.entry(folder.to_vec()) {
             Entry::Occupied(kept) => Ok(kept.into_mut()),
             Entry::Vacant(room) => {
-                let listed = listed(&self.top, self.own.as_deref(), folder, place)?;
+                let listed = match self.ahead.take_read(folder) {
+                    Some(read) => read?,
+                    None => listed(&self.top, self.own.as_deref(), folder, place)?,
+                };
                 Ok(room.insert(listed))
             }
         }
@@ -408,7 +424,7 @@ impl Disk {
             .flatten();
         let plain = match recalled {
             Some(what) => what == What::Folder,
-            None => looked(place, folder)?.is_some_and(|metadata| metadata.is_dir()),
+            None => self.looked_at(place, folder, Again::InTheWalk)? == Some(Sight::Folder),
         };
         let passed = plain && !self.nested(folder, place)?;
         if passed {

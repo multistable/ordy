@@ -12,12 +12,12 @@ use crate::verdict::{Found, Judgment, judgment};
 /// more than the unit graph saves: 128 MiB of bits. Below it, a closure on
 /// files judges every rule in a few milliseconds, and the unit graph costs
 /// more to make than it can settle (6.1 of `docs/spec/rules.md`).
-const UNIT_GRAPH_PAYS: usize = 1 << 24;
+pub(super) const UNIT_GRAPH_PAYS: usize = 1 << 24;
 
 /// Returns the judgment of each rule of `rules` on `graph`, in their order,
 /// or [`Unbound`] for a rule whose subject names `self` or `siblings(self)`.
 ///
-/// Each set is asked once for each text, universe and reading, and the
+/// Each set is asked once for each selector, universe and reading, and the
 /// rules that follow one view share one closure of it, on the second sets
 /// and the members that they ask, but for the acyclic rules at the grain of
 /// files, which share that view's components instead and take no column.
@@ -48,7 +48,7 @@ pub fn judge_all<R: Role>(
 pub fn judge_all_without<R: Role>(
     graph: &Graph<'_, R>,
     rules: &[Rule],
-    cuts: &[Cut<R>],
+    cuts: &[&Cut<R>],
 ) -> Vec<Result<Judgment<R>, Unbound>> {
     judged(graph, rules, cuts, UNIT_GRAPH_PAYS)
 }
@@ -72,46 +72,48 @@ pub fn judge<R: Role>(graph: &Graph<'_, R>, rule: &Rule) -> Result<Judgment<R>, 
 pub(super) fn judged<R: Role>(
     graph: &Graph<'_, R>,
     rules: &[Rule],
-    cuts: &[Cut<R>],
+    cuts: &[&Cut<R>],
     pays: usize,
 ) -> Vec<Result<Judgment<R>, Unbound>> {
     let mut asked = asked::Asked::new(graph);
     let every = vec![true; rules.len()];
     let strict = plan::found(&mut asked, rules, Reading::Strict, (&every, cuts), pays);
+    if one_graph(graph) {
+        // The lenient reading of one graph finds what the strict one found:
+        // each breach is certain, and is moved into its judgment, never
+        // copied for the other reading.
+        return strict
+            .into_iter()
+            .map(|strict| Ok(judgment(Found::new(), strict?)))
+            .collect();
+    }
     let broken: Vec<bool> = strict
         .iter()
         .map(|found| found.as_ref().is_ok_and(|found| !found.is_empty()))
         .collect();
-    // The two readings are of one graph where no edge between files and no
-    // missing import is possible (2.68 of `docs/spec/graph.md`).
-    let one_graph = !graph.files().any(|file| {
-        let possible = |certainty: Certainty| certainty == Certainty::Possible;
-        graph.edges_from(file).any(|edge| possible(edge.certainty))
-            || graph
-                .writing_from(file)
-                .any(|import| possible(import.certainty))
-    });
-    let mut lenient = if one_graph {
-        strict
-            .iter()
-            .map(|found| {
-                found
-                    .as_ref()
-                    .map_or_else(|_| Ok(Found::new()), |found| Ok(found.clone()))
-            })
-            .collect()
-    } else {
-        plan::found(
-            &mut asked,
-            rules,
-            Reading::Lenient,
-            (&broken, cuts),
-            usize::MAX,
-        )
-    };
+    let mut lenient = plan::found(
+        &mut asked,
+        rules,
+        Reading::Lenient,
+        (&broken, cuts),
+        usize::MAX,
+    );
     strict
         .into_iter()
         .zip(lenient.drain(..))
         .map(|(strict, lenient)| Ok(judgment(strict?, lenient.unwrap_or_default())))
         .collect()
+}
+
+/// Returns whether the two readings of `graph` are of one graph: where no
+/// edge between files and no missing import is possible (2.68 of
+/// `docs/spec/graph.md`).
+pub(super) fn one_graph<R: Role>(graph: &Graph<'_, R>) -> bool {
+    !graph.files().any(|file| {
+        let possible = |certainty: Certainty| certainty == Certainty::Possible;
+        graph.edges_from(file).any(|edge| possible(edge.certainty))
+            || graph
+                .writing_from(file)
+                .any(|import| possible(import.certainty))
+    })
 }

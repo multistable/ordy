@@ -5,6 +5,7 @@ use std::error::Error;
 use std::fmt;
 
 use super::among;
+use super::atoms::{self, Atom, Atoms};
 use super::path;
 use super::selector::{Call, Node, Operator, Routes, Selector};
 use super::set::Set;
@@ -106,13 +107,7 @@ impl Selector {
         signs: Signs<'_>,
         binding: Option<Binding<'_, R>>,
     ) -> Result<Set<R>, Unbound> {
-        let asked = Asked {
-            graph: *graph,
-            signs,
-            binding,
-            within: None,
-        };
-        asked.set(self.node())
+        self.asked(graph, signs, binding, None)
     }
 
     /// Returns the set that the selector names on the graph of the files of
@@ -136,12 +131,44 @@ impl Selector {
         binding: Option<Binding<'_, R>>,
         universe: &Set<R>,
     ) -> Result<Set<R>, Unbound> {
+        self.asked_within(graph, signs, binding, (universe, None))
+    }
+
+    /// Returns what [`Selector::set`] returns, each glob and kind found
+    /// through `atoms` where it is given.
+    pub(super) fn asked<'bytes, R: Role>(
+        &self,
+        graph: &Graph<'bytes, R>,
+        signs: Signs<'_>,
+        binding: Option<Binding<'_, R>>,
+        atoms: Option<&Atoms<'bytes, R>>,
+    ) -> Result<Set<R>, Unbound> {
+        let asked = Asked {
+            graph: *graph,
+            signs,
+            binding,
+            within: None,
+            atoms,
+        };
+        asked.set(self.node())
+    }
+
+    /// Returns what [`Selector::set_within`] returns of `universe`, each
+    /// glob and kind found through `atoms` where it is given.
+    pub(super) fn asked_within<'bytes, R: Role>(
+        &self,
+        graph: &Graph<'bytes, R>,
+        signs: Signs<'_>,
+        binding: Option<Binding<'_, R>>,
+        (universe, atoms): (&Set<R>, Option<&Atoms<'bytes, R>>),
+    ) -> Result<Set<R>, Unbound> {
         let files = universe.clone().into_nodes(graph).0;
         let asked = Asked {
             graph: *graph,
             signs,
             binding,
             within: Some(&files),
+            atoms,
         };
         let set = asked.set(self.node())?;
         let names = set.clone().into_missing();
@@ -162,6 +189,9 @@ struct Asked<'a, 'bytes, R: Role> {
     /// The files of the universe that the selector is asked within, where
     /// it is asked within one.
     within: Option<&'a Row<FileId<R>>>,
+    /// What each glob and kind of the graph names, kept, where they
+    /// are kept.
+    atoms: Option<&'a Atoms<'bytes, R>>,
 }
 
 impl<'bytes, R: Role> Asked<'_, 'bytes, R> {
@@ -210,14 +240,10 @@ impl<'bytes, R: Role> Asked<'_, 'bytes, R> {
     /// within no universe, or an edge from the universe's files enters it.
     fn named(self, node: &Node) -> Result<Set<R>, Unbound> {
         Ok(match node {
-            Node::Path(path) => Set::of_files(among::named(&self.graph, path), []),
+            Node::Path(path) => Set::of_nodes((self.atom(Atom::Path(path.clone())), Row::none())),
             // A name without a star stands for itself alone (1.12, 1.13).
             Node::Unit(name) if !name.contains('*') => Set::of_units(self.graph.unit(name)),
-            Node::Unit(name) => Set::of_units(self.graph.units().filter(|unit| {
-                self.graph
-                    .unit_name(*unit)
-                    .is_some_and(|unit| path::is_named(name, unit))
-            })),
+            Node::Unit(name) => Set::of_units(among::units(&self.graph, name)),
             Node::External(name) => Set::of_files(
                 [],
                 self.graph.externals().filter(|package| {
@@ -241,12 +267,7 @@ impl<'bytes, R: Role> Asked<'_, 'bytes, R> {
                         .is_none_or(|name| path::holds_package(name, written))
                 }))
             }
-            Node::Kind(kind) => Set::of_files(
-                self.graph
-                    .files()
-                    .filter(|file| self.graph.kind(*file) == Some(*kind)),
-                [],
-            ),
+            Node::Kind(kind) => Set::of_nodes((self.atom(Atom::Kind(*kind)), Row::none())),
             Node::Member => Set::of_files(self.binding.ok_or(Unbound)?.member.iter().copied(), []),
             Node::Siblings => {
                 Set::of_files(self.binding.ok_or(Unbound)?.siblings.iter().copied(), [])
@@ -254,6 +275,15 @@ impl<'bytes, R: Role> Asked<'_, 'bytes, R> {
             Node::Operation(operator, first, rest) => self.operation(*operator, first, rest)?,
             Node::Call(call, part) => self.call(call, part)?,
         })
+    }
+
+    /// Returns the files that `atom` names on the graph, through the atoms
+    /// kept where they are.
+    fn atom(self, atom: Atom) -> Row<FileId<R>> {
+        match self.atoms {
+            Some(atoms) => atoms.files(atom),
+            None => atoms::named(&self.graph, &atom),
+        }
     }
 
     /// Returns whether `package` is of the graph that the selector is asked

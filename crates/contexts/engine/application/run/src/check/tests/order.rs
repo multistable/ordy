@@ -10,9 +10,9 @@ use ports::{
     TreePath, WorkingTrees,
 };
 
-use super::{FOLDER, commit, engine, history, judged};
+use super::{FOLDER, NAMED, commit, engine, history, judged};
 use crate::build::Threads;
-use crate::check::Unjudged;
+use crate::check::{Named, Unjudged};
 use crate::engine::{Asked, Building, Engine, Outside, Unanswered};
 use crate::resolve::{Side, Unresolved};
 
@@ -75,7 +75,7 @@ fn the_listing_refuses_before_the_history() {
         threads: Threads::ONE,
     });
 
-    let refused = engine.judge(&Asked::at(FOLDER), None);
+    let refused = engine.judge(&Asked::at(FOLDER), None, Named::AtMost(NAMED));
 
     assert_eq!(
         refused,

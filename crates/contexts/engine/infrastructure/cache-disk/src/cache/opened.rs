@@ -34,7 +34,7 @@ pub(super) enum Found {
 pub(super) struct Opened {
     /// The folder's handle.
     #[cfg(unix)]
-    pub(super) handle: File,
+    pub(super) handle: handles::Folder,
     /// The folder's path.
     pub(super) path: PathBuf,
 }
@@ -44,16 +44,10 @@ impl Opened {
     /// followed, as a user may name a folder through a link of theirs.
     pub(super) fn root(root: &Path) -> Found {
         #[cfg(unix)]
-        let opened = {
-            use rustix::fs::{CWD, Mode, OFlags};
-            let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
-            rustix::fs::openat(CWD, root, flags, Mode::empty())
-                .map(|handle| Self {
-                    handle: File::from(handle),
-                    path: root.to_path_buf(),
-                })
-                .map_err(std::io::Error::from)
-        };
+        let opened = handles::Folder::at(root).map(|handle| Self {
+            handle,
+            path: root.to_path_buf(),
+        });
         #[cfg(not(unix))]
         let opened = std::fs::metadata(root).map(|_| Self {
             path: root.to_path_buf(),
@@ -64,14 +58,10 @@ impl Opened {
     /// Returns what stands at `name` in this folder, through no link.
     pub(super) fn below(&self, name: &str) -> Found {
         #[cfg(unix)]
-        let opened = {
-            use rustix::fs::OFlags;
-            let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW;
-            self.opened(name, flags).map(|handle| Self {
-                handle,
-                path: self.path.join(name),
-            })
-        };
+        let opened = self.handle.below(name).map(|handle| Self {
+            handle,
+            path: self.path.join(name),
+        });
         #[cfg(not(unix))]
         let opened = std::fs::symlink_metadata(self.path.join(name)).and_then(|metadata| {
             if metadata.file_type().is_symlink() {
@@ -90,7 +80,7 @@ impl Opened {
     /// holds more, or cannot be read.
     pub(super) fn bounded(&self, name: &str, most: u64) -> Option<Vec<u8>> {
         #[cfg(unix)]
-        let file = self.file(name, rustix::fs::OFlags::RDONLY)?;
+        let file = self.file(name, handles::Access::Read)?;
         #[cfg(not(unix))]
         let file = regular(
             std::fs::OpenOptions::new().read(true),
@@ -105,11 +95,24 @@ impl Opened {
         Some(bytes)
     }
 
+    /// Returns whether this folder holds the regular file `name`, opened
+    /// as [`Opened::bounded`] opens it and not read.
+    pub(super) fn holds(&self, name: &str) -> bool {
+        #[cfg(unix)]
+        return self.file(name, handles::Access::Read).is_some();
+        #[cfg(not(unix))]
+        return regular(
+            std::fs::OpenOptions::new().read(true),
+            &self.path.join(name),
+        )
+        .is_some();
+    }
+
     /// Returns the regular file `name` in this folder opened to write: none
     /// where it is no regular file or cannot be opened.
     pub(super) fn writable(&self, name: &str) -> Option<File> {
         #[cfg(unix)]
-        return self.file(name, rustix::fs::OFlags::WRONLY);
+        return self.file(name, handles::Access::Write);
         #[cfg(not(unix))]
         return regular(
             std::fs::OpenOptions::new().write(true),
@@ -117,27 +120,14 @@ impl Opened {
         );
     }
 
-    /// Returns the regular file `name` in this folder, opened with `flags`
+    /// Returns the regular file `name` in this folder, opened for `access`
     /// relative to its handle, without waiting for a pipe's other end and
     /// through no link: none where it is no regular file or cannot be
     /// opened.
     #[cfg(unix)]
-    fn file(&self, name: &str, flags: rustix::fs::OFlags) -> Option<File> {
-        use rustix::fs::OFlags;
-        let file = self
-            .opened(name, flags | OFlags::NONBLOCK | OFlags::NOFOLLOW)
-            .ok()?;
+    fn file(&self, name: &str, access: handles::Access) -> Option<File> {
+        let file = self.handle.file(name, access).ok()?;
         file.metadata().ok()?.is_file().then_some(file)
-    }
-
-    /// Returns `name` in this folder opened with `flags` relative to its
-    /// handle, closed when this process runs another program.
-    #[cfg(unix)]
-    pub(super) fn opened(&self, name: &str, flags: rustix::fs::OFlags) -> std::io::Result<File> {
-        use rustix::fs::{Mode, OFlags};
-        rustix::fs::openat(&self.handle, name, flags | OFlags::CLOEXEC, Mode::empty())
-            .map(File::from)
-            .map_err(std::io::Error::from)
     }
 }
 
@@ -168,7 +158,7 @@ fn own(opened: &Opened) -> bool {
     use std::os::unix::fs::MetadataExt as _;
     opened.handle.metadata().is_ok_and(|metadata| {
         metadata.is_dir()
-            && metadata.uid() == rustix::process::geteuid().as_raw()
+            && metadata.uid() == handles::effective_user()
             && metadata.mode() & 0o022 == 0
     })
 }

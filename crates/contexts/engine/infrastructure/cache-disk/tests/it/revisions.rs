@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 
 use facts::ContentId;
 use ordy_cache_disk::DiskCaches;
-use ports::{Cache, Caches, GraphKey, Kept, Place, REVISIONS_KEPT, Stamp, Stored, TreePath};
+use ports::{
+    Cache, Caches, Extent, GraphKey, Kept, Place, REVISIONS_KEPT, Stamp, Stored, TreePath,
+};
 use ports_suite::cache::EXTRACTOR;
 
 use crate::{at, files, fresh};
@@ -37,6 +39,7 @@ fn key(context: &[u8]) -> GraphKey {
     GraphKey {
         extractor: EXTRACTOR,
         context: ContentId::of(context),
+        extent: Extent::Whole,
     }
 }
 
@@ -193,15 +196,15 @@ fn the_fixed_revisions_keep_one_pack_beside_the_newest() {
     assert_eq!(again.by_content(&of_a), Some(&b"facts of a"[..]));
 }
 
-/// The prune removes what no run of a fixed revision read for thirty days: its graphs, their folder once empty, and their pack.
+/// The prune removes what no run of a fixed revision read for seven days: its graphs, their folder once empty, and their pack.
 ///
-/// Scenario: in a fresh folder, a run keeps the pack of a fixed revision's facts and its graph, and every file is set to the time of that run; a run 31 days later keeps the facts of a working tree, which prunes.
+/// Scenario: in a fresh folder, a run keeps the pack of a fixed revision's facts and its graph, and every file is set to the time of that run; a run 8 days later keeps the facts of a working tree, which prunes.
 ///
 /// Expected behavior:
 /// - before the prune, the pack and the graph stand;
 /// - after it, neither stands, and nor does the folder of the graphs.
 #[test]
-fn the_prune_removes_what_no_fixed_revision_s_run_read_for_thirty_days() {
+fn the_prune_removes_what_no_fixed_revision_s_run_read_for_seven_days() {
     let root = fresh("revisions-pruned").join("cache");
     let repository = PathBuf::from(REPOSITORY);
     let a = TreePath::new("a.py").unwrap();
@@ -224,7 +227,7 @@ fn the_prune_removes_what_no_fixed_revision_s_run_read_for_thirty_days() {
         repository: repository.clone(),
         tree: repository.join("tree"),
     };
-    let working = caches(&root, 31 * DAY).at(&place, EXTRACTOR).unwrap();
+    let working = caches(&root, 8 * DAY).at(&place, EXTRACTOR).unwrap();
     working.keep(&a, None, ContentId::of(b"a"), Kept::Made(b"f".to_vec()));
     let _ = working.write();
 

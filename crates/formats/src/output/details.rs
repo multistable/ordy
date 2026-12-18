@@ -128,7 +128,7 @@ const OF_A_KEY: &[(&str, &str)] = &[
 const OF_AN_OUTPUT: &[(&str, &str)] = &[
     (
         "folder",
-        "The folder that `--out` names, as it was given, cut as a caller's text is.",
+        "The folder that `--out` names, or the folder that `rules migrate` writes in, as it was given, cut as a caller's text is.",
     ),
     ("why", "What the system said, cut as a caller's text is."),
 ];
@@ -147,6 +147,23 @@ const OF_A_CHANGE: &[(&str, &str)] = &[
     ),
 ];
 
+/// The keys of the details of `already_declared`.
+const OF_A_DECLARATION: &[(&str, &str)] = &[
+    (
+        "file",
+        "The file that declares something, by its path from the repository's top.",
+    ),
+    (
+        "line",
+        "The line of its first key that declares something, in digits, from 1.",
+    ),
+    ("key", "That key, as the file writes it."),
+];
+
+/// The keys of the details of `output_exists`.
+const OF_A_FILE_THERE: &[(&str, &str)] =
+    &[("file", "The file, by its path from the repository's top.")];
+
 impl Reason {
     /// Returns the keys of the details of a refusal for this reason whose values are each a text that the caller, the tree or the system gave, which a line cuts and gives way (8.3 and 8.7 of `docs/spec/output.md`): every key but those whose value is the program's own words, a number, or a list (8.8).
     pub(crate) const fn texts(self) -> &'static [&'static str] {
@@ -159,7 +176,9 @@ impl Reason {
             | Self::NoRepository
             | Self::BareRepository
             | Self::TwoConfigurations
-            | Self::UnreadChange => &["folder"],
+            | Self::UnreadChange
+            | Self::NoConfiguration
+            | Self::NothingToFreeze => &["folder"],
             Self::InsideRepository => &["folder", "top"],
             Self::UnreadableFolder | Self::UnbuiltGraph | Self::UnwritableOutput => {
                 &["folder", "why"]
@@ -174,8 +193,8 @@ impl Reason {
             Self::NoDefaultBase => &["folder", "remote"],
             Self::NoContractFile => &["folder", "file"],
             Self::InvalidContractFile => &["file", "why"],
-            Self::InvalidConfiguration => &["file"],
-            Self::UnknownKey => &["file", "key"],
+            Self::InvalidConfiguration | Self::OutputExists => &["file"],
+            Self::UnknownKey | Self::AlreadyDeclared => &["file", "key"],
             Self::OutsideSuite => &["selector", "suite"],
             Self::InvalidWord
             | Self::InvalidOptionUse
@@ -191,7 +210,7 @@ impl Reason {
                 ("option", "The option, as the command's template writes it."),
                 (
                     "why",
-                    "Which it is: `twice`; `no_value`; or `reading`, an option that the reading chosen by `--compat`, or by its absence, does not take.",
+                    "Which it is: `twice`; `no_value`; `reading`, an option that the reading chosen by `--compat`, or by its absence, does not take; `format`, a file whose name asks for a form that the command does not write; or `outside`, a file outside the repository, which a path that climbs above its top or one from the root of the file system outside it names.",
                 ),
             ],
             Self::MissingOption => &[(
@@ -220,7 +239,7 @@ impl Reason {
             Self::InvalidPath => OF_A_PATH,
             Self::NoContractFile => OF_NO_CONTRACT_FILE,
             Self::InvalidContractFile => OF_A_CONTRACT_FILE,
-            Self::TwoConfigurations => &[FOLDER],
+            Self::TwoConfigurations | Self::NoConfiguration | Self::NothingToFreeze => &[FOLDER],
             Self::InvalidConfiguration => OF_A_CONFIGURATION,
             Self::UnknownKey => OF_A_KEY,
             Self::UnreadChange => OF_A_CHANGE,
@@ -233,6 +252,8 @@ impl Reason {
                     "The canonical form of the policy's `suite`, which chooses the tests that the command chooses among.",
                 ),
             ],
+            Self::AlreadyDeclared => OF_A_DECLARATION,
+            Self::OutputExists => OF_A_FILE_THERE,
             Self::UnknownCommand
             | Self::UnknownOption
             | Self::UnknownName

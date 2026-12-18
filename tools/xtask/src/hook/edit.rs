@@ -2,13 +2,14 @@
 //! The files that judge a change, and the one decision on them: a session
 //! that can show no prompt does not write one ([`decide`]).
 //!
-//! The list is the one that `GOVERNANCE.md` gives for what waits for two
-//! whole reads: the workflows, this tool, the hooks' shim and table, the map,
-//! the dependencies' policy, the lint, build and dependency settings, and
-//! the rules that a model is asked of a change, with their labelled cases.
-//! The workspace's lints are a table of the root `Cargo.toml`, so the whole
-//! file is held. A path is judged as it leads from the root, once followed;
-//! a file that a shell command writes is not held here.
+//! The list is the one that `GOVERNANCE.md` gives for what waits for one
+//! whole read and a read of its head: the workflows, this tool, the hooks'
+//! shim and table, the map, the dependencies' policy, the lint, build and
+//! dependency settings, and the rules that a model is asked of a change,
+//! with their labelled cases. The workspace's lints are a table of the root
+//! `Cargo.toml`, so the whole file is held. A path is judged as it leads
+//! from the root, once followed; a file that a shell command writes is not
+//! held here.
 
 use crate::hook::event::Session;
 

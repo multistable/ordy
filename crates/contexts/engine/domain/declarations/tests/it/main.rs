@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a configuration declares: the reading held equal to the model's on drawn configurations, the words of each refusal, and their quotes cut as far as the writer asks.
+//! What a configuration declares: the reading held equal to the model's on drawn configurations, the words of each refusal, their quotes cut as far as the writer asks, the draft of a codebase that declares nothing, the exceptions and accepts read with their ends, and what a check asks of a head through atoms lent to all that ask, as through atoms of each one's own.
 
+mod asides;
+mod drafted;
 mod held;
+mod lent;
 mod refused;
 mod templates;
 mod units;

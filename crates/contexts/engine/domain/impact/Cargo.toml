@@ -2,7 +2,7 @@
 [package]
 name = "ordy-impact"
 description = "Which tests a change owes: a selection, why each test is in it, and the policy that may only widen it."
-version = "0.0.5"
+version = "0.0.8"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -20,4 +20,4 @@ graph.workspace = true
 
 # The reference model, which the selection is held equal to on random changes.
 [dev-dependencies]
-model = { path = "../../../../../tools/model", version = "0.0.5" }
+model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.8" }

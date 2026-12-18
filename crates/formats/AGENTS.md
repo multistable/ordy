@@ -5,7 +5,7 @@ The row `formats`, which is this one crate. It depends on nothing of the workspa
 
 - **The page comes before the code:** [`docs/spec/output.md`](../../docs/spec/output.md) states the output, [`docs/spec/record.md`](../../docs/spec/record.md) the record, [`docs/spec/profile.md`](../../docs/spec/profile.md) the profile, [`docs/spec/questions.md`](../../docs/spec/questions.md) the questions' answers, [`docs/spec/impact.md`](../../docs/spec/impact.md) the impact, and [`docs/spec/check.md`](../../docs/spec/check.md) and [`docs/spec/compat.md`](../../docs/spec/compat.md) the check's, and a statement enters a page in the change that makes the code and a test hold it, so that the pages and the crate never differ. Each page's last section names each statement's test.
 - **Every line carries `format_version`, which is the one constant `FORMAT_VERSION` and the number in each committed file's name,** so that a reader knows what it reads. Adding a field never raises it; a change that an older reader would misread does. Held by `src/output/tests/schema.rs`.
-- **Every record carries `format_version` 0, the one constant `RECORD_VERSION` and the number in its schema's name; `Record::read` refuses a record deeper than `DEPTH`, then another version, then a value outside the page's sets, then a record that does not hold together,** so that a comparer never reads a record it would misread. Held by `src/record/tests/`.
+- **Every record carries `format_version` 1, the one constant `RECORD_VERSION` and the number in its schema's name; `Record::read` refuses a record deeper than `DEPTH`, then another version, then a value outside the page's sets, then a record that does not hold together,** so that a comparer never reads a record it would misread. Held by `src/record/tests/`.
 - **A reader ignores a field that it does not know, and refuses a `format_version` that it does not know before it reads any other field,** so that a later writer can add and an older reader never misreads. `Output::read` is that reader. Held by `src/output/tests/read.rs`.
 - **`Output::read` and `Record::read` read a `format_version` by one rule, its plain spelling alone, which `src/version.rs` states once,** so that no rounded number passes for a version. The schemas admit both. Held by `src/output/tests/read.rs`, `src/record/tests/read.rs` and `src/record/tests/schema.rs`.
 - **No line nests objects and lists deeper than `DEPTH`, 64 levels, which `src/depth.rs` states once,** so that a reader can bound what it reads: `Output::read` refuses a deeper line with `ReadError::TooDeep`, and `Record::read` a deeper record with `RecordError::TooDeep`, each first of all and whatever its version. Held by `src/output/tests/read.rs` and `src/record/tests/read.rs`, and for every line the program prints by the census of `faces/cli`.
@@ -38,7 +38,7 @@ Owns:
 - **refusal**: what an output carries when the command is not answered with what was asked: its `error`, with the code, the reason, the message and the details, and its `fix`.
 - **code**: the closed class of a refusal, which sets its exit class.
 - **reason**: the refusal's own name, a member of the one registry.
-- **setting**: a variable that the program reads, with the values that it takes; a value that is not understood is refused with the reason `invalid_setting`.
+- **setting**: a variable that the program reads, with the values that it takes; a value not understood is refused `invalid_setting`.
 - **exit class**: one of the seven numbers that the process exits with.
 - **next action**: a command that may follow, written so that it runs as it is.
 - **description**: what `describe` returns: the tree or a leaf, under one key that names it.
@@ -46,18 +46,18 @@ Owns:
 - **effect**: what a leaf does to what it works on: read, write or destructive.
 - **record**: what a run leaves for a program to read: the rules it was asked to judge, each with its mode and verdict, its findings, and whether it refuses the change.
 - **fingerprint**: with a finding's code, the identity of its breach.
-- **hop**: one edge of a chain, in a record or an answer of `why` alike: the file, its line where the edge keeps one, the file or the package it loads, whether the edge is certain, its hop word and its mechanism.
+- **hop**: one edge of a chain, in a record or an answer of `why`: the file, its line where the edge keeps one, the file or the package it loads, whether the edge is certain, its hop word and its mechanism.
 - **proof**: the witness that an answer of `why` carries, `Proof`.
 - **selection**: what `reach` and `dependents` return, `Selection`.
 - **member**: one file or package of the answer of `reach` or `dependents`, with its certainty: `certain` where a chain of certain edges joins it.
 - **impact**: `Impact`, what `impact` returns.
-- **echo**: a caller's text as an output carries it, `echo`: whole up to `ECHO`, 128 characters, else cut there with `…`.
+- **echo**: a caller's text as an output carries it, `echo`: whole up to `ECHO`, else cut there with `…`.
 - **listed**: the files of a part of a profile, `Listed`: how many in all, and the first `LISTED`, 100.
-- **bounded**: the items other than files of a part of a profile, `Bounded`: how many in all, and the first `LISTED`, in the order that whoever made it gave.
+- **bounded**: the items other than files of a part of a profile, `Bounded`: how many in all, and the first `LISTED`, in its maker's order.
 
 Reads from below: nothing.
 
-Reads from the specification: rule, breach, chain, verdict, state, mode, finding, base, cause, paid and a missing import left undecided, each as [`docs/spec/rules.md`](../../docs/spec/rules.md) and [`docs/spec/record.md`](../../docs/spec/record.md) define it, and decision, narrowed, everything, recording, a test's record, ground and ceiling as that page's section 9 does; profile, revision, cycle, size, not admitted, cap, capped and of the standard library, each as [`docs/spec/profile.md`](../../docs/spec/profile.md) defines it; left out, nested tree, environment, a link read through or left out at a path, a path through a link, cut at the bound, project, stated root, judged, invalid, passed over, dropped, missing import, witness, point and hop word (`HopWord`), each as [`docs/spec/graph.md`](../../docs/spec/graph.md) defines it; actor, and the uses opened, loaded, listed and checked, as section 6 of [`docs/spec/impact.md`](../../docs/spec/impact.md) defines them.
+Reads from the specification: rule, breach, chain, verdict, state, mode, finding, base, cause, paid and a missing import left undecided, each as [`docs/spec/rules.md`](../../docs/spec/rules.md) and [`docs/spec/record.md`](../../docs/spec/record.md) define it, and decision, narrowed, everything, recording, a test's record, ground and ceiling as that page's section 9 does; profile, revision, cycle, size, not admitted, cap, capped and of the standard library, each as [`docs/spec/profile.md`](../../docs/spec/profile.md) defines it; left out, nested tree, environment, a link read through or left out at a path, a path through a link, cut at the bound, project, stated root, judged, invalid, passed over, dropped, missing import, witness, point and hop word (`HopWord`), each as [`docs/spec/graph.md`](../../docs/spec/graph.md) defines it; actor, and the uses opened, loaded, listed and checked, as section 6 of [`docs/spec/impact.md`](../../docs/spec/impact.md) defines them; and draft, as [`init.md`](../../docs/spec/init.md) does.
 
 Never says: a word of the engine's own that no page states, such as door or debt, since this crate spells answers and knows no graph; envelope, for the output.
 

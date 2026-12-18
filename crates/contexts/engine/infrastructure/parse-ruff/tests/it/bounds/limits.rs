@@ -12,7 +12,7 @@
 use std::num::NonZeroU32;
 
 use facts::{Cap, Facts, Guard, Imported, ParseStatus};
-use ordy_parse_ruff::{DEPTH, extract};
+use ordy_parse_ruff::DEPTH;
 
 use crate::given::{guard, import, imports, module, read};
 
@@ -128,7 +128,7 @@ type Way = (&'static str, usize, fn(usize) -> String);
 /// its bracket, and an f-string or a t-string with its field, count five,
 /// so 819 fit; `async` counts two, so 2,048 fit; and a `yield` counts
 /// three, in a function whose one indentation counts two, so 1,364 fit.
-const WAYS: [Way; 20] = [
+pub(super) const WAYS: [Way; 20] = [
     ("parentheses", 1_024, |levels| {
         format!("{}0{}\n", "(".repeat(levels), ")".repeat(levels))
     }),
@@ -440,35 +440,4 @@ fn the_indentation_of_a_file_s_own_first_line_counts_two() {
         assert_eq!(found(&at_bound), (vec![], modules(&["after"])), "{most}");
         assert_eq!(found(&past), (capped(1), modules(past_read)), "{most}");
     }
-}
-
-/// A reading at the bound spends its depth on a stack of its own, and none of it on the caller's.
-///
-/// Scenario: each way of nesting with the most levels that the bound admits, the twenty expressions, the `yield`s and 2,048 blocks, is read from a thread whose own stack is 256 KiB, in the build that the tests run, which is not optimised and spends the most stack: the extractor parses and reads each on a stack that it sizes for the bound.
-///
-/// Expected behavior:
-/// - the thread ends, having read each file with no cap.
-#[test]
-fn a_reading_at_the_bound_spends_its_depth_on_a_stack_of_its_own() {
-    let files: Vec<String> = WAYS
-        .iter()
-        .map(|(_, levels, statement)| statement(*levels))
-        .chain([
-            format!("def f():\n    x = {}a\n", "yield ".repeat(1_364)),
-            blocks(2_048),
-        ])
-        .collect();
-
-    let reading = std::thread::Builder::new()
-        .stack_size(256 << 10)
-        .spawn(move || {
-            files
-                .iter()
-                .map(|file| extract(file.as_bytes()).header.caps.len())
-                .sum::<usize>()
-        })
-        .unwrap()
-        .join();
-
-    assert_eq!(reading.ok(), Some(0));
 }

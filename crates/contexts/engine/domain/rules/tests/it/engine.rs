@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use graph::{
-    Alignment, Base, Certainty, Cut, Followed, Graph, Head, Hop, Loads, Node, Point, Role,
-    Selector, Signs, Witness,
+    Alignment, Atoms, Base, Certainty, Cut, Followed, Graph, Head, Hop, Loads, Node, Point, Role,
+    Selector, Signs,
 };
 use model::graph::{Certainty as Sure, Files, IMPORT_STATEMENT};
 use model::laws::{Implementation, Model};
@@ -16,8 +16,10 @@ use model::{Selector as Drawn, Unbound};
 use ordy_rules as engine;
 
 pub(crate) use self::frozen::frozen;
+use self::route::{passing, route};
 
 mod frozen;
+mod route;
 
 /// The engine: each answer of the rules page from `ordy_rules` on a graph
 /// that `graph` froze. A selector that no text writes, as a reach
@@ -164,18 +166,6 @@ fn judged(rule: &Rule) -> engine::Rule {
         .unwrap_or_else(|| panic!("a law asks only the rules that the engine judges: {rule:?}"))
 }
 
-/// Returns the paths of the nodes of `chain`, in the route's order.
-fn route<R: Role>(graph: &Graph<'_, R>, chain: &Witness<R>) -> Vec<String> {
-    let path = |node| match node {
-        Node::File(file) => graph.path(file).unwrap_or_default().to_owned(),
-        Node::External(package) => graph.external_name(package).unwrap_or_default().to_owned(),
-    };
-    std::iter::once(chain.start)
-        .chain(chain.hops.iter().filter_map(Hop::to))
-        .map(path)
-        .collect()
-}
-
 /// Returns the names of the nodes of `one`, the one hop that proves a
 /// breach of `rule` found as `certainty`, into a file or an external
 /// package, and after them its hop word and certainty where the model
@@ -275,8 +265,8 @@ fn breach<R: Role>(
                 Proof::Chain(hop(graph, model, rule, one, sure(breach.certainty)))
             }
             engine::Proof::Cycle { there, back } => Proof::Cycle {
-                there: route(graph, there),
-                back: route(graph, back),
+                there: passing(graph, there),
+                back: passing(graph, back),
             },
         },
         certainty: sure(breach.certainty),
@@ -378,12 +368,17 @@ impl Implementation for Engine {
         let packages = cut.packages.iter().filter_map(|(from, package)| {
             Some((graph.file(from)?, Node::External(graph.external(package)?)))
         });
-        let cuts = [Cut::of(files.chain(packages))];
-        let judged = engine::judge_all_without(&graph, std::slice::from_ref(&judged(rule)), &cuts)
-            .into_iter()
-            .next()
-            .unwrap_or(Err(graph::Unbound))
-            .map_err(unbound)?;
+        let missing = cut
+            .missing
+            .iter()
+            .filter_map(|(from, name)| Some((graph.file(from)?, name.clone())));
+        let cut = Cut::of(files.chain(packages)).with_missing(missing);
+        let judged =
+            engine::judge_all_without(&graph, std::slice::from_ref(&judged(rule)), &[&cut])
+                .into_iter()
+                .next()
+                .unwrap_or(Err(graph::Unbound))
+                .map_err(unbound)?;
         Ok(judgment(&graph, model, rule, &judged))
     }
 
@@ -450,7 +445,9 @@ impl Implementation for Engine {
                     breach: breach(&on_head, head, rule, stated.breach),
                     state: match stated.state {
                         engine::State::New => State::New,
-                        engine::State::Owed => State::Owed,
+                        // An accepted breach is owed, and the comparison
+                        // that the model's laws hold takes no accept.
+                        engine::State::Owed | engine::State::Accepted => State::Owed,
                     },
                     cause: stated.cause.iter().map(|hop| step(&on_head, hop)).collect(),
                 })
@@ -471,7 +468,7 @@ impl Implementation for Engine {
     ) -> Result<Declared, Unbound> {
         let snapshot = frozen(head);
         let graph: Graph<'_, Head> = Graph::of(&snapshot);
-        let found = engine::declared(&judged(rule), &graph).map_err(unbound)?;
+        let found = engine::declared(&judged(rule), &Atoms::of(&graph)).map_err(unbound)?;
         Ok(found
             .into_iter()
             .map(|unmatched| match unmatched {

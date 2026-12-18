@@ -2,9 +2,12 @@
 //! The trait of an engine: one method for each question, answered in the engine's own words.
 
 use super::asked::Asked;
-use crate::check::{Judged, Unjudged};
+use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
+use crate::drafted::Draft;
+use crate::flat::{Frozen, Unfrozen};
 use crate::impact::{Asking, Impacted, Unimpacted};
+use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{Chain, Members, Question, Unanswered, Unasked};
 
@@ -74,6 +77,55 @@ pub trait Engine: Send + Sync {
     /// package that the graph lacks.
     fn check(&self, asked: &Asked, file: Option<&str>) -> Result<Checked, Unchecked>;
 
+    /// Returns what a migration of import-linter's contracts writes in the
+    /// repository that `asked` names, read from the file that `file` names
+    /// at its top, or from the first that holds them, as [`Engine::check`]
+    /// reads them: each file with its whole text, which the caller writes.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Engine::check`], as [`Unmigrated::Unchecked`];
+    /// [`Unmigrated::Unread`], where a check would not read the
+    /// configuration, as it stands or as it would be written;
+    /// [`Unmigrated::AlreadyDeclared`], where a configuration declares
+    /// something; [`Unmigrated::OutputExists`], where a file stands where
+    /// one is made; and [`Unmigrated::Unwritten`], where a file's text is
+    /// not written, or git ignores the file or a link leads to it.
+    fn migrate(&self, asked: &Asked, file: Option<&str>) -> Result<Migrated, Unmigrated>;
+
+    /// Returns the flat file of import-linter's contracts that the
+    /// declarations of the repository that `asked` names freeze to, read as
+    /// [`Engine::judge`] reads them, on the graph of its head, to be made at
+    /// `out`, a path from its top as `--config` reads one: with what of
+    /// them it writes otherwise than declared, or not at all, and the file
+    /// with its whole text, which the caller writes.
+    ///
+    /// # Errors
+    ///
+    /// The refusals of [`Engine::judge`] that what stands gives, as
+    /// [`Unfrozen::Unread`]; [`Unfrozen::NoConfiguration`], where no
+    /// configuration declares a rule or a unit;
+    /// [`Unfrozen::OutputExists`], where a file of the tree stands at `out`;
+    /// and [`Unfrozen::NothingToFreeze`], where the declarations hold no
+    /// rule that a contract says.
+    fn freeze(&self, asked: &Asked, out: &str) -> Result<Frozen, Unfrozen>;
+
+    /// Returns the draft of the repository that `asked` names, its working
+    /// tree, which declares nothing: the units that its package tree holds,
+    /// each closed, with what it reads and publishes as the code stands, so
+    /// that a check of it keeps every rule; and the configuration at the
+    /// top that declares them, with its whole text, which the caller
+    /// writes. A draft of no unit writes none.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Engine::migrate`] that what stands, and what is written,
+    /// give: [`Unmigrated::Unread`], [`Unmigrated::AlreadyDeclared`],
+    /// [`Unmigrated::OutputExists`] and [`Unmigrated::Unwritten`]; a draft
+    /// that a check would not keep is [`Unmigrated::Unread`] as a graph that
+    /// is not built is, since either is a fault of the program.
+    fn draft(&self, asked: &Asked) -> Result<Draft, Unmigrated>;
+
     /// Returns the check of the change of the repository that `asked`
     /// names, in the native reading: the default rules judged on its head,
     /// the working tree, or the revision that `asked` names, and on each
@@ -92,8 +144,9 @@ pub trait Engine: Send + Sync {
     /// [`Unresolved::NoMergeBase`](crate::resolve::Unresolved::NoMergeBase), where the head and the base share no
     /// commit; and [`Unjudged::UnreadChange`], where a file that the change
     /// adds or changes, and that a held rule could judge, is not read whole
-    /// on the head: in this order.
-    fn judge(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged>;
+    /// on the head: in this order. It names as many rules and breaches of
+    /// each as `named` says, and counts the rest.
+    fn judge(&self, asked: &Asked, base: Option<&str>, named: Named) -> Result<Judged, Unjudged>;
 
     /// Returns the tests that the change of the repository that `asked`
     /// names owes, its head and its base, that `asking` names, as

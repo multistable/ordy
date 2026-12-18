@@ -9,7 +9,7 @@
 //! package of it: the rule is kept on the files, whatever the sets that it
 //! asks of them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{FileId, Followed, Graph, IMPORT_STATEMENT, Role, Set, Unbound, View};
 
@@ -204,6 +204,30 @@ impl Quotient {
         seen
     }
 
+    /// Returns the nodes that a route from `from` reaches, `from` among
+    /// them, where a route that comes to a node of a member, each of whose
+    /// nodes `holding` gives with the nodes of each member that holds it,
+    /// may go on from any node of that member, as a route of files does
+    /// from any file of a member (1.6): every such route of the view's files
+    /// is one of the unit graph, whatever the set to avoid.
+    fn joined(
+        &self,
+        from: &BTreeSet<usize>,
+        holding: &BTreeMap<usize, Vec<&BTreeSet<usize>>>,
+    ) -> BTreeSet<usize> {
+        let mut seen = from.clone();
+        let mut next: Vec<usize> = from.iter().copied().collect();
+        while let Some(node) = next.pop() {
+            let joined = holding.get(&node).into_iter().flatten().copied().flatten();
+            for to in self.steps.get(node).into_iter().flatten().chain(joined) {
+                if seen.insert(*to) {
+                    next.push(*to);
+                }
+            }
+        }
+        seen
+    }
+
     /// Returns whether the unit graph shows `ask`'s rule kept: no member
     /// reaches a node of its second set, or no two members reach each
     /// other's nodes.
@@ -255,12 +279,17 @@ impl Quotient {
                 self.reached(&own(held), hops).is_disjoint(&to)
             }),
             Target::Members => {
-                let reached: Vec<BTreeSet<usize>> = ask
-                    .members
-                    .iter()
-                    .map(|held| self.reached(&own(held), hops))
-                    .collect();
                 let nodes: Vec<BTreeSet<usize>> = ask.members.iter().map(own).collect();
+                let mut holding: BTreeMap<usize, Vec<&BTreeSet<usize>>> = BTreeMap::new();
+                for member in nodes.iter().filter(|member| member.len() > 1) {
+                    for node in member {
+                        holding.entry(*node).or_default().push(member);
+                    }
+                }
+                let reached: Vec<BTreeSet<usize>> = nodes
+                    .iter()
+                    .map(|from| self.joined(from, &holding))
+                    .collect();
                 reached.iter().enumerate().all(|(at, there)| {
                     nodes
                         .iter()

@@ -31,7 +31,7 @@ mod text;
 #[cfg(test)]
 mod tests;
 
-pub use bound::{ECHO, LINE, QUOTE, echo};
+pub use bound::{ECHO, LINE, QUOTE, cut, echo};
 pub use breaks::breaks;
 pub use code::{Code, ExitClass};
 pub use describe::{Description, Effect, Leaf, Tree, TreeEntry, TreeOption};

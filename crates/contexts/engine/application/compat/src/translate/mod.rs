@@ -6,6 +6,10 @@ mod layers;
 mod protected;
 mod translated;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) use translated::{
-    Paired, Session, Side, Translated, absent, expanded, forbid, translated, union, within,
+    Among, Paired, Session, Side, Translated, absent, expanded, forbid, forbid_of, overlap,
+    selector, translated, union, within,
 };

@@ -45,8 +45,8 @@ fn judged(contract: &Contract) -> Judged {
     }
 }
 
-/// Returns `checked` in the published language, as the program at `version` writes it.
-fn spelled(checked: &Checked, version: &str) -> Compatible {
+/// Returns `checked` in the published language, as the program at `version` writes it, of the revision `revision` where one was asked, or of the working tree.
+fn spelled(checked: &Checked, version: &str, revision: Option<&str>) -> Compatible {
     let Report {
         files,
         dependencies,
@@ -55,7 +55,9 @@ fn spelled(checked: &Checked, version: &str) -> Compatible {
     } = &checked.report;
     Compatible {
         producer: format!("{PROGRAM} {version}"),
-        revision: Revision::Working,
+        revision: revision.map_or(Revision::Working, |id| Revision::Fixed {
+            id: id.to_owned(),
+        }),
         file: checked.file.clone(),
         files: *files,
         dependencies: *dependencies,
@@ -64,7 +66,7 @@ fn spelled(checked: &Checked, version: &str) -> Compatible {
     }
 }
 
-/// Returns what `engine` answers of the check of the folder that `asked` names, with the file that `file` names or the first that holds import-linter's contracts, spelled in the published language as the program at `version` writes it.
+/// Returns what `engine` answers of the check of the folder that `asked` names, with the file that `file` names or the first that holds import-linter's contracts, spelled in the published language as the program at `version` writes it, of the revision that `asked` names, or of the working tree where it names none.
 ///
 /// # Errors
 ///
@@ -80,6 +82,6 @@ pub fn check(
 ) -> Result<Compatible, Box<Refused>> {
     engine
         .check(asked, file)
-        .map(|checked| spelled(&checked, version))
+        .map(|checked| spelled(&checked, version, asked.revision()))
         .map_err(|unchecked| Box::new(Refused::unchecked(asked.folder(), unchecked)))
 }

@@ -158,6 +158,9 @@ impl Given {
 /// Reads the rules that the template `template`, in the file at `file`,
 /// gives each unit, each text read from the units of the matches whose
 /// paths are `homes`, in the order of their lines; and finds two of one id.
+/// Of the top of a local file, `template` is that top, its rules are its
+/// `[[forbid]]` and `[[acyclic]]`, with a rule's keys, and its home is its
+/// folder: a local file's rule is a template's for its one unit.
 pub(crate) fn given(
     faults: &mut Faults,
     template: At<'_>,
@@ -165,10 +168,15 @@ pub(crate) fn given(
     homes: &[String],
 ) -> Vec<Given> {
     let mut tables: Vec<At<'_>> = Vec::new();
-    for (keyed, name) in [
-        (Keyed::TemplateForbid, "forbid"),
-        (Keyed::TemplateAcyclic, "acyclic"),
-    ] {
+    let forms = if template.keyed == Keyed::Local {
+        [(Keyed::Forbid, "forbid"), (Keyed::Acyclic, "acyclic")]
+    } else {
+        [
+            (Keyed::TemplateForbid, "forbid"),
+            (Keyed::TemplateAcyclic, "acyclic"),
+        ]
+    };
+    for (keyed, name) in forms {
         let held = template
             .key(name)
             .map_or_else(Vec::new, |key| faults.tables(&key));
@@ -193,14 +201,15 @@ fn one(faults: &mut Faults, at: At<'_>, file: &str, homes: &[String]) -> Option<
     held(faults, at);
     let key = |key| at.key(key);
     let id = key("id").and_then(|key| faults.id(&key));
-    let direct = key("direct").filter(|_| at.keyed == Keyed::TemplateForbid);
+    let forbid = matches!(at.keyed, Keyed::TemplateForbid | Keyed::Forbid);
+    let direct = key("direct").filter(|_| forbid);
     let forbids = match direct.and_then(|key| faults.boolean(&key)) {
         Some(true) => Forbids::Naming,
         Some(false) | None => Forbids::Reaching,
     };
     let mut texts = |name| key(name).map(|key| relative(faults, &key, homes));
     let sets = match at.keyed {
-        Keyed::TemplateAcyclic => {
+        Keyed::TemplateAcyclic | Keyed::Acyclic => {
             let members = texts("members");
             let avoiding = texts("avoiding");
             Some(Sets::Acyclic {
@@ -208,7 +217,7 @@ fn one(faults: &mut Faults, at: At<'_>, file: &str, homes: &[String]) -> Option<
                 avoiding: avoiding.unwrap_or(Some(Vec::new()))?,
             })
         }
-        Keyed::TemplateForbid => {
+        Keyed::TemplateForbid | Keyed::Forbid => {
             let (from, to, avoiding) = (texts("from"), texts("to"), texts("avoiding"));
             Some(Sets::Forbid {
                 from: from??,
@@ -218,8 +227,6 @@ fn one(faults: &mut Faults, at: At<'_>, file: &str, homes: &[String]) -> Option<
             })
         }
         Keyed::Top
-        | Keyed::Forbid
-        | Keyed::Acyclic
         | Keyed::Units
         | Keyed::When
         | Keyed::Mechanisms
@@ -230,14 +237,20 @@ fn one(faults: &mut Faults, at: At<'_>, file: &str, homes: &[String]) -> Option<
         | Keyed::Levels
         | Keyed::Publishes
         | Keyed::Template
-        | Keyed::Exceptions => None,
+        | Keyed::Exceptions
+        | Keyed::Local
+        | Keyed::Exception
+        | Keyed::Accept => None,
     };
     let followed = followed(faults, at, forbids);
     let judges = judges(faults, at, homes);
     let mode = mode(faults, at);
     let why = key("why").and_then(|key| faults.words(&key));
     let fix = key("fix").and_then(|key| faults.words(&key));
-    let limit = key("exceptions").and_then(|key| faults.limit(&key));
+    let templated = matches!(at.keyed, Keyed::TemplateForbid | Keyed::TemplateAcyclic);
+    let limit = key("exceptions")
+        .filter(|_| templated)
+        .and_then(|key| faults.limit(&key));
     Some(Given {
         id: id?.to_owned(),
         sets: sets?,

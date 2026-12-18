@@ -4,7 +4,7 @@
 use graph::{Certainty, Followed, Signs};
 
 /// One of a rule's two readings of a graph (5.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Reading {
     /// The possible graph at every positive place, the certain graph at
     /// every negative one.

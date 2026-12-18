@@ -10,13 +10,15 @@ use crate::breach::{Breach, Forbidden, Identity, Member};
 use crate::rule::Rule;
 use crate::verdict::Judgment;
 
-/// The state of a breach of the head (7.2).
+/// The state of a breach of the head (7.2, 16.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     /// The base has no breach of its identity on its reading.
     New,
     /// The base has a breach of its identity on its reading.
     Owed,
+    /// An accept takes it on: owed, whatever the base holds, and never new.
+    Accepted,
 }
 
 /// A breach of the head, with its state, and its cause where it is new.
@@ -123,7 +125,7 @@ pub fn compare<'j>(
 pub(crate) type Certainties<'j> = BTreeMap<&'j Identity, Certainty>;
 
 /// Returns each breach of `judgment` by its identity, with its certainty.
-pub(crate) fn certainties<R: Role>(judgment: &Judgment<R>) -> Certainties<'_> {
+fn certainties<R: Role>(judgment: &Judgment<R>) -> Certainties<'_> {
     judgment
         .breaches
         .iter()
@@ -220,9 +222,13 @@ pub(crate) struct Across<'a> {
 }
 
 impl Across<'_> {
-    /// Returns whether the base, whose breaches are `on_base`, owes
-    /// `breach`, a breach of the head (7.2 to 7.4, 7.12).
-    pub(crate) fn owes(self, on_base: &Certainties<'_>, breach: &Breach<Head>) -> bool {
+    /// Returns whether the base, whose breaches are `on_base`, owes the
+    /// breach of the head of `identity` and `certainty` (7.2 to 7.4, 7.12).
+    pub(crate) fn owes(
+        self,
+        on_base: &Certainties<'_>,
+        (identity, certainty): (&Identity, Certainty),
+    ) -> bool {
         let (old, new) = (self.aligned.base(), self.aligned.head());
         let bases = |name: &str| -> Vec<String> {
             new.external(name).map_or_else(Vec::new, |package| {
@@ -237,16 +243,20 @@ impl Across<'_> {
             old.path(file).map(str::to_owned)
         };
         let as_base = if self.aligned.holds_moves() {
-            named(&breach.identity, to_base)
+            named(identity, to_base)
         } else {
-            Some(breach.identity.clone())
+            Some(identity.clone())
         };
-        as_base.is_some_and(|identity| held(on_base, &through(&identity, bases), breach.certainty))
+        as_base.is_some_and(|identity| held(on_base, &through(&identity, bases), certainty))
     }
 
-    /// Returns whether the head, whose breaches are `on_head`, pays
-    /// `breach`, a breach of the base (7.6, 7.12).
-    pub(crate) fn pays(self, on_head: &Certainties<'_>, breach: &Breach<Base>) -> bool {
+    /// Returns whether the head, whose breaches are `on_head`, pays the
+    /// breach of the base of `identity` and `certainty` (7.6, 7.12).
+    pub(crate) fn pays(
+        self,
+        on_head: &Certainties<'_>,
+        (identity, certainty): (&Identity, Certainty),
+    ) -> bool {
         let (old, new) = (self.aligned.base(), self.aligned.head());
         let heads = |name: &str| -> Vec<String> {
             old.external(name).map_or_else(Vec::new, |package| {
@@ -261,11 +271,11 @@ impl Across<'_> {
             new.path(file).map(str::to_owned)
         };
         let as_head = if self.aligned.holds_moves() {
-            named(&breach.identity, to_head)
+            named(identity, to_head)
         } else {
-            Some(breach.identity.clone())
+            Some(identity.clone())
         };
-        !as_head.is_some_and(|identity| held(on_head, &through(&identity, heads), breach.certainty))
+        !as_head.is_some_and(|identity| held(on_head, &through(&identity, heads), certainty))
     }
 }
 
@@ -282,7 +292,7 @@ fn compared<'j>(
         .breaches
         .iter()
         .map(|breach| {
-            let owed = across.owes(&on_base, breach);
+            let owed = across.owes(&on_base, (&breach.identity, breach.certainty));
             let (state, cause) = if owed {
                 (State::Owed, Vec::new())
             } else {
@@ -298,7 +308,7 @@ fn compared<'j>(
     let paid = base
         .breaches
         .iter()
-        .filter(|breach| across.pays(&on_head, breach))
+        .filter(|breach| across.pays(&on_head, (&breach.identity, breach.certainty)))
         .collect();
     Compared {
         head: head_stated,

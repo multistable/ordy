@@ -284,6 +284,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossbeam-deque"
+version = "0.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
+dependencies = [
+ "crossbeam-epoch",
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-epoch"
+version = "0.9.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
 name = "crossbeam-utils"
 version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1568,13 +1587,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a86d3146ed3995b5913c414f6664344b9617457320782e64f0bb44afd49d74"
 
 [[package]]
-name = "model"
-version = "0.0.5"
-dependencies = [
- "unicode-ident",
-]
-
-[[package]]
 name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1681,7 +1693,7 @@ dependencies = [
 
 [[package]]
 name = "ordy"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.7"
 dependencies = [
  "ordy-cache-disk",
  "ordy-cli",
@@ -1696,20 +1708,20 @@ dependencies = [
 
 [[package]]
 name = "ordy-cache-disk"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "ordy-encoded",
  "ordy-facts",
+ "ordy-handles",
  "ordy-impact",
  "ordy-ports",
  "ordy-ports-suite",
- "rustix",
  "sha2",
 ]
 
 [[package]]
 name = "ordy-cli"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "jsonschema",
  "ordy-formats",
@@ -1721,8 +1733,9 @@ dependencies = [
 
 [[package]]
 name = "ordy-compat"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
+ "ordy-declarations",
  "ordy-facts",
  "ordy-graph",
  "ordy-ports",
@@ -1731,21 +1744,21 @@ dependencies = [
 
 [[package]]
 name = "ordy-declarations"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
- "model",
  "ordy-graph",
+ "ordy-model",
  "ordy-rules",
  "ordy-spelling",
 ]
 
 [[package]]
 name = "ordy-encoded"
-version = "0.0.5"
+version = "0.0.8"
 
 [[package]]
 name = "ordy-facts"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "fastrand",
  "postcard",
@@ -1756,14 +1769,14 @@ dependencies = [
 
 [[package]]
 name = "ordy-fold"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "fastrand",
 ]
 
 [[package]]
 name = "ordy-formats"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "jsonschema",
  "serde_json",
@@ -1771,26 +1784,40 @@ dependencies = [
 
 [[package]]
 name = "ordy-graph"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "fastrand",
- "model",
  "ordy-facts",
+ "ordy-model",
  "ordy-spelling",
  "zerocopy",
 ]
 
 [[package]]
-name = "ordy-impact"
-version = "0.0.5"
+name = "ordy-handles"
+version = "0.0.8"
 dependencies = [
- "model",
+ "rustix",
+]
+
+[[package]]
+name = "ordy-impact"
+version = "0.0.8"
+dependencies = [
  "ordy-graph",
+ "ordy-model",
+]
+
+[[package]]
+name = "ordy-model"
+version = "0.0.8"
+dependencies = [
+ "unicode-ident",
 ]
 
 [[package]]
 name = "ordy-parse-ruff"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "fastrand",
  "ordy-facts",
@@ -1802,13 +1829,13 @@ dependencies = [
 
 [[package]]
 name = "ordy-ports"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "fastrand",
- "model",
  "ordy-declarations",
  "ordy-facts",
  "ordy-impact",
+ "ordy-model",
  "ordy-ports-suite",
  "ordy-written",
  "peak_alloc",
@@ -1816,7 +1843,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-ports-suite"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "ordy-facts",
  "ordy-impact",
@@ -1826,12 +1853,12 @@ dependencies = [
 
 [[package]]
 name = "ordy-project-files"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
- "model",
  "ordy-declarations",
  "ordy-facts",
  "ordy-graph",
+ "ordy-model",
  "ordy-ports",
  "ordy-ports-suite",
  "toml",
@@ -1839,7 +1866,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-pymodule"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.7"
 dependencies = [
  "pyo3",
  "pyo3-build-config",
@@ -1847,7 +1874,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-recordings-files"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "ordy-formats",
  "ordy-impact",
@@ -1857,15 +1884,15 @@ dependencies = [
 
 [[package]]
 name = "ordy-rules"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
- "model",
  "ordy-graph",
+ "ordy-model",
 ]
 
 [[package]]
 name = "ordy-run"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "ordy-compat",
  "ordy-declarations",
@@ -1880,27 +1907,30 @@ dependencies = [
  "ordy-rules",
  "ordy-spelling",
  "peak_alloc",
+ "rayon",
 ]
 
 [[package]]
 name = "ordy-spelling"
-version = "0.0.5"
+version = "0.0.8"
 
 [[package]]
 name = "ordy-tree-git"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
  "gix",
  "ordy-encoded",
  "ordy-facts",
+ "ordy-handles",
  "ordy-ports",
  "ordy-ports-suite",
  "ordy-written",
+ "rayon",
 ]
 
 [[package]]
 name = "ordy-written"
-version = "0.0.5"
+version = "0.0.8"
 
 [[package]]
 name = "outref"
@@ -2196,6 +2226,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
+name = "rayon"
+version = "1.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d"
+dependencies = [
+ "either",
+ "rayon-core",
+]
+
+[[package]]
+name = "rayon-core"
+version = "1.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
+dependencies = [
+ "crossbeam-deque",
+ "crossbeam-utils",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2281,10 +2331,10 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "replay"
-version = "0.0.5"
+version = "0.0.8"
 dependencies = [
- "model",
  "ordy-formats",
+ "ordy-model",
  "pulldown-cmark",
  "serde",
  "serde_json",

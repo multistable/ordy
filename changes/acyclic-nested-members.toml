@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy check", "record.v0"]
-text = "An acyclic rule whose members nest on a base, as a unit and one inside it do where the head's `[[units]]` place the base's files so, now finds there every pair of members that reach each other, as the rules page says: a pair whose route reached the other member at a file of the inner unit alone was dropped, since that file was taken as the inner unit's only. So against such a base a breach of the head may now be owed where it was new, more of the base's breaches may be paid, and a check that exited 4 for it may exit 0."

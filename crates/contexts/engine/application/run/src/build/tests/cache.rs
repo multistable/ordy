@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A codebase read with its tree's cache: the same codebase as with none, cold, warm, after an edit and whatever a cache gives, and a warm one read without a file's bytes; and the same answer whatever graph a cache gives.
+//! A codebase read with its tree's cache: the same codebase as with none, cold, warm, after an edit and whatever a cache gives, and a warm one read without a file's bytes; the same answer whatever graph a cache gives; and the last graph taken again after an edit that linking reads alike, and linked anew after any other.
 
 use facts::{ContentId, Extractor, Facts};
 use ports::{
     Cache, Caches, GraphKey, Kept, MemoryCaches, MemoryFolders, MemoryParser, MemoryProjects,
-    MemoryTree, Place, Projects, Stamp, Stored, Tree, TreePath,
+    MemoryTree, Parser, Place, Projects, Stamp, Stored, Tree, TreePath,
 };
 
 use super::threads::{Refusing, drawn_tree, threads};
-use super::{NO_CACHE, blank};
+use super::{NO_CACHE, blank, importing};
 use crate::build::{Threads, context, read};
-use crate::engine::{Asked, Building, Engine, Outside};
+use crate::engine::{Asked, Building, Engine, Outside, seen_heads};
 use crate::profile::Profile;
 use crate::question::{Members, Question, Unasked};
 
@@ -183,7 +183,13 @@ impl Cache for Lying {
 
     fn keep(&self, _: &TreePath, _: Option<Stamp>, _: ContentId, _: Kept) {}
 
+    fn keep_stamped(&self, _: &TreePath, _: Stamp) {}
+
     fn write(self) -> Stored {
+        Stored::NotWritten("it is never written".to_owned())
+    }
+
+    fn write_part(self) -> Stored {
         Stored::NotWritten("it is never written".to_owned())
     }
 }
@@ -326,5 +332,111 @@ fn the_answer_is_the_same_whatever_graph_a_cache_gives() {
             none,
             "{lie}"
         );
+    }
+}
+
+/// Returns `tree` with each of `paths` given its bytes and `more` after them, and `parser` reading those bytes into what `facts` makes of the facts that it read in the file's bytes before.
+fn edited(
+    (tree, parser): (&MemoryTree, &MemoryParser),
+    paths: &[TreePath],
+    more: &str,
+    facts: &dyn Fn(Facts) -> Facts,
+) -> (MemoryTree, MemoryParser) {
+    let (mut tree, mut parser) = (tree.clone(), parser.clone());
+    for path in paths {
+        let mut bytes = tree.bytes(path).unwrap();
+        let before = parser.facts(&bytes);
+        bytes.extend_from_slice(more.as_bytes());
+        parser = parser.with(&bytes, facts(before));
+        tree = tree.with_file(path.clone(), bytes).unwrap();
+    }
+    (tree, parser)
+}
+
+/// After an edit that linking reads alike, the last graph is taken again, and after any other change the graph is linked anew; each answer is the one given with caches that hold nothing.
+///
+/// Scenario: trees of 64 files drawn from the seeds 0 to 3, standing at one place, are answered, the profile and the reach of their first file, with caches in memory; then each is changed in one way and answered again with those caches: three of its files given a comment more, which the parser reads into the facts that it read before, all but the header; the same three given a comment more that the parser reads with an import more; a file `added.py` more; a link `alias2.py` more, to the first of the three, which adds no bytes that linking reads; and the project's file given a comment more, which the reader of projects' files reads as it read the file before.
+///
+/// Expected behavior:
+/// - each answer after a change is the one given with caches that hold nothing, and is a profile and a reach;
+/// - after the comment read alike, no graph is linked;
+/// - after each other change, a graph is linked.
+#[test]
+fn the_last_graph_is_taken_again_after_an_edit_that_linking_reads_alike_and_linked_anew_after_any_other()
+ {
+    for seed in 0..4 {
+        let (tree, parser, projects) = drawn_tree(seed, 64);
+        let tree = tree.standing_at(here());
+        let entries = tree.entries().unwrap();
+        let code: Vec<TreePath> = entries
+            .iter()
+            .filter(|entry| {
+                entry.path.as_bytes().ends_with(b".py") && tree.bytes(&entry.path).is_ok()
+            })
+            .map(|entry| entry.path.clone())
+            .collect();
+        let first = code.first().unwrap().to_string();
+        let touched = code.get(1..4).unwrap();
+        let project = TreePath::new("pkg1/pyproject.toml").unwrap();
+        let same = |facts: Facts| facts;
+        let more = |mut facts: Facts| {
+            facts.imports.extend(importing("pkg0.more").imports);
+            facts
+        };
+        let alike = edited((&tree, &parser), touched, "# a comment\n", &same);
+        let imports = edited((&tree, &parser), touched, "# a comment\n", &more);
+        let added = (
+            tree.clone()
+                .with_file(TreePath::new("added.py").unwrap(), "x = 1\n")
+                .unwrap(),
+            parser.clone(),
+        );
+        let stated = (
+            tree.clone()
+                .with_file(project.clone(), "[project]\n# a comment\n")
+                .unwrap(),
+            parser.clone(),
+        );
+        let linked_more = (
+            tree.clone()
+                .with_link(TreePath::new("alias2.py").unwrap(), touched[0].to_string())
+                .unwrap(),
+            parser.clone(),
+        );
+        let reading = projects.reading(".", b"[project]\n", &[], &[]);
+        let projects_after = projects.clone().with(b"[project]\n# a comment\n", reading);
+        let changes = [
+            ("alike", alike, false),
+            ("an import more", imports, true),
+            ("a file more", added, true),
+            ("a link more", linked_more, true),
+            ("the project's file", stated, true),
+        ];
+
+        for (change, (after, parsing), links) in changes {
+            let caches = MemoryCaches::new();
+            let _ = answered(&tree, &parser, &projects_after, caches.clone(), &first);
+            let _ = seen_heads();
+            let warm = answered(&after, &parsing, &projects_after, caches, &first);
+            let [_, linked] = seen_heads();
+            let none = answered(
+                &after,
+                &parsing,
+                &projects_after,
+                MemoryCaches::new(),
+                &first,
+            );
+
+            assert_eq!(warm, none, "seed {seed}, {change}: the answer");
+            assert!(
+                warm.0.is_ok() && warm.1.is_ok(),
+                "seed {seed}, {change}: a profile and a reach"
+            );
+            assert_eq!(
+                !linked.is_empty(),
+                links,
+                "seed {seed}, {change}: linked anew"
+            );
+        }
     }
 }

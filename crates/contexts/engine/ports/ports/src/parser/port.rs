@@ -33,9 +33,8 @@ pub trait Parser {
     /// kept.
     fn extractor(&self) -> Extractor;
     /// Returns the bytes of stack that reading one file takes on the thread
-    /// that calls [`facts`](Self::facts), where the parser reads on that
-    /// thread, such as when the system gives it no thread of its own: a
-    /// caller that reads files on threads of its own gives each at least
-    /// this many, so that the parser's bound of depth holds there too.
+    /// that calls [`facts`](Self::facts), which the parser reads on: a
+    /// caller gives each thread that it reads files on at least this many,
+    /// so that the parser's bound of depth holds there.
     fn stack(&self) -> usize;
 }

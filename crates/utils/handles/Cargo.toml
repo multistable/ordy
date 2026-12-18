@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+[package]
+name = "ordy-handles"
+description = "A folder held by its handle, and each file opened, made, renamed or removed relative to it, through no link and without waiting."
+version = "0.0.8"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+# A release alone publishes this crate, and no release exists.
+publish = false
+
+[lints]
+workspace = true
+
+# On Unix, the system's calls relative to a folder's handle, the user that
+# the process runs as, and the release of the system's kernel, by which a
+# Mac tells whether it holds that no part of a path is a link: `rustix`,
+# which the git library brings already, in safe Rust. It enters the
+# workspace here and nowhere else (MAP-006).
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["std", "fs", "process", "system"] }

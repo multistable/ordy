@@ -4,11 +4,13 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use facts::{ContentId, Facts, ParseStatus};
+use facts::{ContentId, Extractor, Facts, Header, ParseStatus};
 use ports::{Cache, NotATree, Parser, Projects, ReadThrough, Reading, Tree, TreeError, TreePath};
 
-use super::facts::{Hashed, Read, ahead};
+use super::facts::{Hashed, Read, ahead, kept_unread};
 use super::listed::{Listed, Said, Wanted, beside};
+use super::readers::{NoReader, Readers};
+#[cfg(test)]
 use super::threads::Threads;
 use crate::profile::LeftOut;
 
@@ -38,6 +40,8 @@ pub(crate) enum NotRead {
     Tree(TreeError),
     /// The entries that the tree lists are no tree's (1.74 of `docs/spec/graph.md`).
     NotATree(NotATree),
+    /// The system gave no thread to read the files on.
+    NoReader(NoReader),
 }
 
 impl From<TreeError> for NotRead {
@@ -112,6 +116,34 @@ impl AsRead {
     }
 }
 
+/// Returns the facts of a file that the build does not read, under `extractor`: a file admitted whole that imports, defines and says nothing, as linking reads a file that it is given no facts of.
+fn nothing(extractor: Extractor) -> Facts {
+    Facts {
+        header: Header {
+            extractor,
+            content: ContentId::of(&[]),
+            parse: ParseStatus::Valid,
+            caps: Vec::new(),
+        },
+        enclosures: Vec::new(),
+        definitions: Vec::new(),
+        imports: Vec::new(),
+        lazy_modules: Vec::new(),
+        all: Vec::new(),
+        strings: Vec::new(),
+        chains: Vec::new(),
+        fixtures: Vec::new(),
+        requests: Vec::new(),
+        pytest_plugins: Vec::new(),
+        pragmas: Vec::new(),
+        folded: Vec::new(),
+        catching: Vec::new(),
+        installs: false,
+        main_guards: Vec::new(),
+        calls: Vec::new(),
+    }
+}
+
 /// Returns the codebase that `tree` holds, read through its links and listed, and read as [`read_listed`] reads it: the one reading of a tree, as the build's tests ask for it.
 ///
 /// # Errors
@@ -119,7 +151,8 @@ impl AsRead {
 /// [`NotRead::Tree`], the tree's own refusal, when its entries, or the
 /// bytes of one of the codebase's files or of a project's file, cannot be
 /// read; [`NotRead::NotATree`], when the entries that it lists are no
-/// tree's (1.74).
+/// tree's (1.74); [`NotRead::NoReader`], where the system gives no thread
+/// to read on.
 #[cfg(test)]
 pub(crate) fn read(
     tree: &(impl Tree + Sync),
@@ -130,18 +163,19 @@ pub(crate) fn read(
 ) -> Result<AsRead, NotRead> {
     let entries = tree.entries()?;
     let through = ports::read_through(&entries)?;
+    let readers = Readers::new(threads, parser.stack());
     read_listed(
         &super::listed::listed(&through),
         &through,
         tree,
         parser,
         projects,
-        threads,
+        &readers,
         (cache, Read::new()),
     )
 }
 
-/// Returns the codebase that `listed` lists of `through`, the tree `tree` read through its links, each of its files read by `parser` on `threads` threads, or taken from `cache` where one is given and holds it, and each project's file by `projects`, where `before` is `cache` and `hashed`; a file that `hashed` holds was read before, for the key of a kept graph, and is not read again where what it gave is enough.
+/// Returns the codebase that `listed` lists of `through`, the tree `tree` read through its links, each of its files read by `parser` on `readers`, or taken from `cache` where one is given and holds it, and each project's file by `projects`, where `before` is `cache` and `hashed`; a file that `hashed` holds was read before, for the key of a kept graph, and is not read again where what it gave is enough.
 ///
 /// The tree's entries are read through their links by
 /// [`read_through`](ports::read_through), from the entries alone (1.33 of
@@ -165,14 +199,18 @@ pub(crate) fn read(
 /// its facts are made; a file that `hashed` holds without its bytes, as a
 /// key's hashing keeps a file whose bytes a kept record holds, is read a
 /// second time where the cache holds no facts for its content id. They are read
-/// ahead, on `threads` threads at once, and kept by path: the codebase,
+/// ahead, on `readers`, and kept by path: the codebase,
 /// and the refusal where one file's bytes cannot be read, are the same
-/// however many threads read them, and the refusal is the one for the
+/// however many readers read them, and the refusal is the one for the
 /// first such file in the order of the paths, as one thread meets it.
 /// Each file's facts are kept in `cache`, those that it gave or those
 /// read, so that what is kept is what this codebase holds; and what the
 /// cache gives is taken only where it is the parser's, so that the
-/// codebase is the same whatever the cache holds.
+/// codebase is the same whatever the cache holds. A file that `listed`
+/// leaves unread is not read: it stands, with facts that say nothing, and
+/// no content id; and the facts that the cache trusts for its stamp are
+/// kept again, on `readers`, so that the next run that reads it reads no
+/// file whose bytes did not change.
 ///
 /// A folder in which the tree lists a file `pyproject.toml`, and whose
 /// path is text, is a project (1.15, 1.75), and its file is read for what
@@ -186,18 +224,26 @@ pub(crate) fn read(
 /// # Errors
 ///
 /// [`NotRead::Tree`], the tree's own refusal, when the bytes of one of
-/// the codebase's files or of a project's file cannot be read.
+/// the codebase's files or of a project's file cannot be read;
+/// [`NotRead::NoReader`], where the system gave no thread to read them on.
 pub(crate) fn read_listed(
     listed: &Listed<'_>,
     through: &ReadThrough<'_>,
     tree: &(impl Tree + Sync),
     parser: &(impl Parser + Sync),
     projects: &impl Projects,
-    threads: Threads,
+    readers: &Readers,
     before: (Option<&impl Cache>, Read<'_>),
 ) -> Result<AsRead, NotRead> {
     let (cache, mut hashed) = before;
-    let mut ahead = ahead(tree, parser, &listed.files, threads, cache, &mut hashed);
+    let mut ahead = ahead(tree, parser, &listed.files, readers, cache, &mut hashed)
+        .map_err(NotRead::NoReader)?;
+    if let Some(cache) = cache {
+        let unread = listed.unread();
+        readers
+            .each(&unread, &|path| kept_unread(tree, cache, path))
+            .map_err(NotRead::NoReader)?;
+    }
     // The place in `files` of the first file read that holds the bytes of each listed file: a second path of those bytes takes its facts from there.
     let mut first: BTreeMap<&TreePath, usize> = BTreeMap::new();
     let mut files: Vec<(String, Facts)> = Vec::new();
@@ -215,6 +261,10 @@ pub(crate) fn read_listed(
                 contents.insert((*of).clone(), facts.header.content);
                 first.entry(*of).or_insert(files.len());
                 files.push((path.clone(), facts));
+                bytes_of.push((path.clone(), (*of).clone()));
+            }
+            Wanted::Unread { path, of } => {
+                files.push((path.clone(), nothing(parser.extractor())));
                 bytes_of.push((path.clone(), (*of).clone()));
             }
             Wanted::Project { folder, file, path } => {

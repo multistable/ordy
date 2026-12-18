@@ -9,21 +9,26 @@
 //! `groups.rs` finds, so that a cycle of many files costs its files and not
 //! its pairs; `mutual.rs` those of every other acyclic rule, at the grain
 //! of units or with a set to avoid, by the members that each member reaches
-//! and is reached by on each reading, which `sides.rs` reads from one
-//! closure of the view, split at the set to avoid, held as the squares of
-//! bits of `rows.rs`, and what its base pays in `paid.rs`, so that a tangle
+//! and is reached by on each reading, each member taken whole, which
+//! `sides.rs` reads as `judge`'s `Acyclic` does, from the components of the
+//! view joined at each member's files and split at the set to avoid, or
+//! from one closure of it, held as the squares of bits of the crate's
+//! `rows.rs`, and what its base pays in `paid.rs`, so that a tangle
 //! of many members costs its members and not its pairs, but where two
 //! graphs of the base name one member file apart, where the paid breaches
 //! of every graph of the base are counted a pair at a time; `listed.rs`
-//! counts those of a forbid, each listed as the judgment finds it.
+//! counts those of a forbid by their identities and certainties, as the
+//! judgment of a check finds them, each chain found only where it is
+//! asked for.
 
+mod aside;
 mod groups;
 mod listed;
 mod mutual;
 mod paid;
-mod rows;
 mod sides;
 mod tangled;
 mod whole;
 
+pub use aside::{Accept, Aside};
 pub use whole::{Built, Changes, Handle, Split, Standing};

@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use facts::ContentId;
 use ordy_cache_disk::DiskCaches;
-use ports::{Cache, Caches, GraphKey, Kept, Place, Stored, TreePath};
+use ports::{Cache, Caches, Extent, GraphKey, Kept, Place, Stored, TreePath};
 use ports_suite::cache::{
     EXTRACTOR, assert_keeps_a_graph_for_the_next_run, assert_reads_a_damaged_graph_as_nothing,
     assert_refuses_nothing_when_a_graph_is_not_written,
@@ -41,6 +41,7 @@ fn key() -> GraphKey {
     GraphKey {
         extractor: EXTRACTOR,
         context: ContentId::of(b"a context"),
+        extent: Extent::Whole,
     }
 }
 
@@ -108,7 +109,7 @@ fn the_caches_on_disk_keep_a_graph_for_the_next_run() {
 
 /// The caches on disk read a graph's file as none where its head is damaged, and write over it.
 ///
-/// Scenario: in a fresh folder each time, caches are held to the suite's reading of a damaged graph as nothing, with each graph's file damaged in one way: its major made another, its bytes else as written; a byte of its context changed; cut inside its head; and replaced by a text that is no graph's file. A byte of the graph's own bytes is the run's to find, by the seal that it writes in them.
+/// Scenario: in a fresh folder each time, caches are held to the suite's reading of a damaged graph as nothing, with each graph's file damaged in one way: its major made another, its bytes else as written; a byte of its context changed; its extent made the other; cut inside its head; and replaced by a text that is no graph's file. A byte of the graph's own bytes is the run's to find, by the seal that it writes in them.
 ///
 /// Expected behavior:
 /// - a run keeps a graph and writes it;
@@ -116,13 +117,17 @@ fn the_caches_on_disk_keep_a_graph_for_the_next_run() {
 /// - a graph kept again is given to the run after it.
 #[test]
 fn the_caches_on_disk_read_a_graph_s_file_whose_head_is_damaged_as_none() {
-    let damages: [(&str, Damage); 4] = [
+    let damages: [(&str, Damage); 5] = [
         ("major", |mut bytes| {
             bytes.get_mut(0).into_iter().for_each(|byte| *byte ^= 1);
             bytes
         }),
         ("changed", |mut bytes| {
             bytes.get_mut(10).into_iter().for_each(|byte| *byte ^= 1);
+            bytes
+        }),
+        ("extent", |mut bytes| {
+            bytes.get_mut(36).into_iter().for_each(|byte| *byte ^= 1);
             bytes
         }),
         ("cut", |mut bytes| {
@@ -206,7 +211,7 @@ fn a_pipe_in_a_graph_s_place_or_a_folder_the_group_may_write_gives_no_graph() {
 
 /// A graph given refreshes its file and its pack where they are older than a day, so that the prune keeps a tree answered from its graph and removes one that no run read.
 ///
-/// Scenario: in a folder that the first run makes, the trees `read` and `unread` each have their facts and their graph kept, and every file is aged to the first run's second; the graph of `read` is asked an hour later, and again two days later; then a run 31 days after the first writes the facts of a third tree, which prunes.
+/// Scenario: in a folder that the first run makes, the trees `read` and `unread` each have their facts and their graph kept, and every file is aged to the first run's second; the graph of `read` is asked an hour later, and again two days later; then a run 8 days after the first writes the facts of a third tree, which prunes.
 ///
 /// Expected behavior:
 /// - the graph of `read` is given an hour later and two days later;
@@ -232,7 +237,7 @@ fn a_graph_given_refreshes_its_files_and_the_prune_keeps_a_tree_answered_from_it
     let days = asked(FIRST + 2 * DAY);
     let after_days = (mine(&before.0), mine(&before.1));
     if let (Some(cache), Ok(path)) = (
-        caches(&root, at(FIRST + 31 * DAY)).at(&place("/third"), EXTRACTOR),
+        caches(&root, at(FIRST + 8 * DAY)).at(&place("/third"), EXTRACTOR),
         TreePath::new("a.py"),
     ) {
         cache.keep(
@@ -263,7 +268,7 @@ fn a_graph_given_refreshes_its_files_and_the_prune_keeps_a_tree_answered_from_it
     let graphs = ending(&root, "graph");
     assert_eq!(graphs.len(), 1);
     assert_eq!(
-        caches(&root, at(FIRST + 31 * DAY))
+        caches(&root, at(FIRST + 8 * DAY))
             .graph(&read, &key())
             .as_deref(),
         Some(&b"a graph"[..])
@@ -271,9 +276,9 @@ fn a_graph_given_refreshes_its_files_and_the_prune_keeps_a_tree_answered_from_it
     assert_eq!(ending(&root, "pack").len(), 2);
 }
 
-/// A graph given prunes the cache's folder as a write does, once a day at most, so that a run that only takes its graph still removes what no run kept for a month.
+/// A graph given prunes the cache's folder as a write does, once a day at most, so that a run that only takes its graph still removes what no run kept for 7 days.
 ///
-/// Scenario: in a folder that the first run makes, the trees `read` and `unread` each have their facts and their graph kept, and every file is aged to the first run's second. 31 days later the graph of `read` is asked, and no facts are written. Then the tree `late` has its facts and its graph kept, its files aged to the first run's second, and the folder's time of its last prune set to that run's; the graph of `read` is asked an hour after that run, and again three days after the first ask.
+/// Scenario: in a folder that the first run makes, the trees `read` and `unread` each have their facts and their graph kept, and every file is aged to the first run's second. 8 days later the graph of `read` is asked, and no facts are written. Then the tree `late` has its facts and its graph kept, its files aged to the first run's second, and the folder's time of its last prune set to that run's; the graph of `read` is asked an hour after that run, and again three days after the first ask.
 ///
 /// Expected behavior:
 /// - each ask gives the graph of `read`;
@@ -289,7 +294,7 @@ fn a_graph_given_prunes_as_a_write_does_once_a_day_at_most() {
     aged(&root, at(FIRST));
     let asked = |seconds| caches(&root, at(seconds)).graph(&read, &key());
     let counted = || (ending(&root, "graph").len(), ending(&root, "pack").len());
-    let pruned_at = FIRST + 31 * DAY;
+    let pruned_at = FIRST + 8 * DAY;
 
     let first = asked(pruned_at);
     let after_first = counted();

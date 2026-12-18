@@ -4,8 +4,8 @@
 use serde_json::{Map, Value};
 
 use crate::{
-    Base, Configuration, Counts, DeclarationFinding, Edge, HopWord, Lines, Mode, Paid, Place,
-    Shown, State, Undecided, Verdict,
+    Base, Configuration, Counts, DeclarationFinding, Edge, HopWord, Lines, LocalFile, Mode, Paid,
+    Place, Shown, Split, State, Undecided, Verdict,
 };
 
 /// The version of the record's format, which every record carries as `format_version`.
@@ -13,7 +13,7 @@ use crate::{
 /// It is also the number in the name of the record's committed schema.
 /// Adding a field never raises it; a change that an older reader would
 /// misread does.
-pub const RECORD_VERSION: u32 = 0;
+pub const RECORD_VERSION: u32 = 1;
 
 /// What a run judged and what it found.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,7 +30,9 @@ pub struct Record {
     pub base: Option<Base>,
     /// The configuration that the run read, where it read one.
     pub configuration: Option<Configuration>,
-    /// Each finding of the declarations, in the order of their codes and then their messages.
+    /// The local files that the run read, in the order of their paths: the record's `declarations.files`.
+    pub local_files: Vec<LocalFile>,
+    /// Each finding of the declarations, in the order of their codes and then their messages: the record's `declarations.findings`.
     pub declarations: Vec<DeclarationFinding>,
     /// The rules that the run was asked to judge, those that it names in the order of their ids.
     pub rules: Shown<RuleRecord>,
@@ -63,6 +65,10 @@ pub struct RuleRecord {
     pub undecided: Option<Undecided>,
     /// Why the run refused the rule, judging it on no graph, as the program says it, where it did.
     pub refused: Option<String>,
+    /// Of the rule's owed breaches, those that an accept takes on, where an accept names the rule and the run compared its head with a base.
+    pub accepted: Option<Split>,
+    /// How many imports that the rule's exceptions mask on the head are breaches of it or steps of one, each once, where an exception names the rule.
+    pub masked: Option<u64>,
 }
 
 /// One breach that a run found, as one diagnostic.
@@ -94,6 +100,21 @@ pub struct Finding {
     pub cause: Option<Vec<u64>>,
     /// For a possible breach of a missing name whose missing part's file would stand at a path that the repository's own ignore rules ignore: that path, and the rule that ignores it.
     pub ignored_path: Option<IgnoredPath>,
+    /// For an accepted breach, the accept that takes it on.
+    pub accept: Option<Accept>,
+}
+
+/// An accept that takes on a breach: where it stands, why, and who owes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Accept {
+    /// The file that holds it, by its path from the repository's top.
+    pub file: String,
+    /// The line of its table, from 1.
+    pub line: u64,
+    /// Why, in its author's words.
+    pub why: String,
+    /// Who owes what it takes on.
+    pub owner: String,
 }
 
 /// Where the file of a missing import's missing part would stand, at a path that the repository's own ignore rules ignore, and the rule that ignores it.

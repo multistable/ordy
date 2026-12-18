@@ -12,7 +12,7 @@ use std::num::NonZeroU32;
 use facts::{ParseStatus, Unparsed};
 
 use super::{fits, parse, too_long};
-use crate::extract;
+use crate::tests::extracted;
 
 /// The public sample: a module in the grammar of Python 3.15.
 const SAMPLE: &[u8] = include_bytes!("../../benches/sample/grammar.py");
@@ -20,7 +20,7 @@ const SAMPLE: &[u8] = include_bytes!("../../benches/sample/grammar.py");
 /// Returns the line of each place that the grammar refuses in `file`, and
 /// nothing for a valid file.
 fn lines(file: &[u8]) -> Vec<u32> {
-    match extract(file).header.parse {
+    match extracted(file).header.parse {
         ParseStatus::Invalid(places) => places.iter().map(|place| place.line.get()).collect(),
         ParseStatus::Valid | ParseStatus::NotUtf8 { .. } | ParseStatus::Encoded { .. } => {
             Vec::new()
@@ -36,7 +36,7 @@ fn lines(file: &[u8]) -> Vec<u32> {
 /// - the parse status is that the file is valid.
 #[test]
 fn a_module_in_the_grammar_of_python_3_15_is_valid_under_it() {
-    let facts = extract(SAMPLE);
+    let facts = extracted(SAMPLE);
 
     assert_eq!(facts.header.parse, ParseStatus::Valid);
 }
@@ -49,7 +49,7 @@ fn a_module_in_the_grammar_of_python_3_15_is_valid_under_it() {
 /// - the parse status is refused at one place, on line 2, in the parser's own words for syntax that a version removed.
 #[test]
 fn a_place_that_an_earlier_grammar_alone_admits_is_refused_in_the_parser_s_words() {
-    let facts = extract(b"x = 1\nf((a)=1)\n");
+    let facts = extracted(b"x = 1\nf((a)=1)\n");
 
     assert_eq!(
         facts.header.parse,
@@ -104,7 +104,7 @@ fn every_place_that_the_grammar_refuses_is_given_in_the_order_of_the_lines() {
 /// - the facts hold no definition, though the first line assigns a name.
 #[test]
 fn bytes_that_are_not_utf_8_are_not_read_and_the_first_such_byte_is_named() {
-    let facts = extract(b"x = 1\n\xff\n");
+    let facts = extracted(b"x = 1\n\xff\n");
 
     assert_eq!(facts.header.parse, ParseStatus::NotUtf8 { offset: 6 });
     assert_eq!(facts.definitions, []);
@@ -118,7 +118,7 @@ fn bytes_that_are_not_utf_8_are_not_read_and_the_first_such_byte_is_named() {
 /// - the parse status is that the file is valid, which is what the parser can see and no more.
 #[test]
 fn the_parser_admits_a_lazy_import_inside_a_function() {
-    let facts = extract(b"def load():\n    lazy import json\n");
+    let facts = extracted(b"def load():\n    lazy import json\n");
 
     assert_eq!(facts.header.parse, ParseStatus::Valid);
 }

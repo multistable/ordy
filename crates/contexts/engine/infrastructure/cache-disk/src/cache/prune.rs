@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The prune: once a day at most, what no run has written or refreshed for
-//! 30 days is removed, and so is a file that a write left behind, and a
+//! 7 days is removed, and so is a file that a write left behind, and a
 //! folder that is left empty. A folder of another codec's major or
 //! extractor goes once its newest pack is that old. What cannot be
 //! removed stays, and the next prune tries again.
@@ -23,7 +23,7 @@ use super::opened::{Found, Opened};
 pub(super) const DAY: Duration = Duration::from_hours(24);
 
 /// How long a pack is kept that no run wrote or refreshed.
-const KEPT: Duration = Duration::from_hours(30 * 24);
+const KEPT: Duration = Duration::from_hours(7 * 24);
 
 /// Returns when the file at `place` was last changed, where it can be read.
 fn changed(place: &Path) -> Option<SystemTime> {
@@ -97,7 +97,7 @@ fn written_here(name: &str) -> bool {
 }
 
 /// Prunes the files of `folder`, as `ours` names those that the cache
-/// writes there, that are older than 30 days, and the folder itself
+/// writes there, that are older than 7 days, and the folder itself
 /// where it is left empty.
 fn stale_pruned(folder: &Path, begun: SystemTime, ours: impl Fn(&str) -> bool) {
     for (name, place) in names(folder) {
@@ -166,7 +166,7 @@ pub(super) fn pruned(root: &Path, begun: SystemTime) {
 
 /// Prunes the folder `folder` of one repository: each pack, graph, memory
 /// of folders and recording of a run, and each file left behind, that is
-/// older than 30 days, and so each graph of a fixed revision in its folder of them,
+/// older than 7 days, and so each graph of a fixed revision in its folder of them,
 /// which goes where it is left empty; the name of its newest where that
 /// pack is gone, and the folder itself where it is left empty.
 fn repository_pruned(folder: &Path, begun: SystemTime) {

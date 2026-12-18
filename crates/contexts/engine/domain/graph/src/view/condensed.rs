@@ -10,6 +10,7 @@
 //! more.
 
 use super::edges::View;
+use super::joined::Joins;
 use crate::graph::Onward;
 use crate::id::{FileId, Role};
 use crate::snapshot::{Target, place};
@@ -111,8 +112,9 @@ impl<R: Role> Condensed<R> {
     }
 }
 
-/// A node of the walk: a file, by its index, or a target set, by its
-/// index after every file's.
+/// A node of the walk: a file, by its index, a target set, by its index
+/// after every file's, or a set joined, by its place after every target
+/// set's.
 type Step = u32;
 
 /// What the walk keeps of a node on its way: the node, and where its
@@ -138,6 +140,10 @@ struct Walk<'v, 'bytes, R: Role> {
     rows: Onward<'bytes, R>,
     /// How many files the graph holds.
     count: u32,
+    /// How many target sets the graph holds.
+    sets: u32,
+    /// The sets joined, where the view's are.
+    joins: Option<&'v Joins>,
     /// For each node, the place at which the walk first met it; `u32::MAX`
     /// for one not met.
     met: Vec<u32>,
@@ -160,16 +166,19 @@ struct Walk<'v, 'bytes, R: Role> {
 }
 
 impl<'v, 'bytes, R: Role> Walk<'v, 'bytes, R> {
-    /// Returns the walk of `view`, no node met.
-    fn new(view: &'v View<'bytes, R>) -> Self {
+    /// Returns the walk of `view` with `joins`, no node met.
+    fn new(view: &'v View<'bytes, R>, joins: Option<&'v Joins>) -> Self {
         let graph = view.graph();
         let count = u32::try_from(graph.files().len()).unwrap_or(u32::MAX);
         let sets = u32::try_from(graph.target_set_count()).unwrap_or(u32::MAX);
-        let nodes = place(count.saturating_add(sets));
+        let joined = u32::try_from(joins.map_or(0, Joins::len)).unwrap_or(u32::MAX);
+        let nodes = place(count.saturating_add(sets).saturating_add(joined));
         Self {
             view,
             rows: graph.onward(),
             count,
+            sets,
+            joins,
             met: vec![u32::MAX; nodes],
             low: vec![0; nodes],
             open: vec![false; nodes],
@@ -184,11 +193,16 @@ impl<'v, 'bytes, R: Role> Walk<'v, 'bytes, R> {
 
     /// Reads the steps of `node` onto the steps read: of a file that the
     /// view holds, the file of each followed edge row into one file that it
-    /// holds and the target set of each other followed row; of a target set,
-    /// each of its files that the view holds.
+    /// holds and the target set of each other followed row, and each set
+    /// joined that holds it; of a target set, each of its files that the
+    /// view holds; of a set joined, each of its files.
     fn read(&mut self, node: Step) {
         let (view, rows, count) = (self.view, self.rows, self.count);
         if let Some(set) = node.checked_sub(count) {
+            if let (Some(joined), Some(joins)) = (set.checked_sub(self.sets), self.joins) {
+                self.steps.extend_from_slice(joins.files(place(joined)));
+                return;
+            }
             let files = rows.files(place(set)).filter(|file| view.holds(*file));
             self.steps.extend(files.map(FileId::index));
             return;
@@ -196,6 +210,12 @@ impl<'v, 'bytes, R: Role> Walk<'v, 'bytes, R> {
         let file = FileId::new(node);
         if !view.holds(file) {
             return;
+        }
+        if let Some(joins) = self.joins {
+            let first = count.saturating_add(self.sets);
+            let held = joins.holding(node).iter();
+            self.steps
+                .extend(held.map(|set| first.saturating_add(*set)));
         }
         let cut = view.cuts_from(file);
         for (manner, target) in rows.rows(file) {
@@ -328,7 +348,13 @@ impl<R: Role> View<'_, R> {
     /// the graph, and not with its edges.
     #[must_use]
     pub fn condensed(&self) -> Condensed<R> {
-        let mut walk = Walk::new(self);
+        self.condensed_with(None)
+    }
+
+    /// Returns the components of the view with `joins`, where it is given,
+    /// numbered sinks first, as [`View::condensed`] says.
+    pub(super) fn condensed_with(&self, joins: Option<&Joins>) -> Condensed<R> {
+        let mut walk = Walk::new(self, joins);
         for root in 0..walk.count {
             walk.from(root);
         }

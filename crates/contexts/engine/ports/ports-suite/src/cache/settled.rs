@@ -11,7 +11,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ports::{Cache, Caches, SETTLED, Stored};
 
-use super::kept::{EXTRACTOR, File, file, gives, keep_as_read, keep_made, opened, place};
+use super::kept::{
+    EXTRACTOR, File, file, gives, gives_nothing, keep_as_read, keep_made, opened, place,
+};
 
 /// The start of the run that keeps the stamps, in nanoseconds since the
 /// Unix epoch: a second of the year 2008.
@@ -114,5 +116,67 @@ pub fn assert_trusts_a_stamp_only_once_settled<C: Caches>(begun_at: impl Fn(Syst
             .iter()
             .all(|file| gives(&after, file)),
         "the run after it trusts every stamp, now settled"
+    );
+}
+
+/// Asserts that the caches that `begun_at` gives, each for a run that
+/// began at the time it is given and all sharing one store, keep again by
+/// its stamp a file's facts that they trust, and nothing else. A run keeps
+/// three files: one changed long before it began, one whose bytes were
+/// changed within `SETTLED` of its start, and a third changed long before;
+/// a later run keeps the first and the second again by their stamps, the
+/// third by a stamp that was not kept for it, and a fourth file as made. It
+/// checks that:
+///
+/// - the first run writes the three files;
+/// - the later run writes what it kept;
+/// - the run after it gives the first file's facts by its stamp;
+/// - it gives no facts of the second, whose stamp the later run did not
+///   trust, by its stamp or by its content id;
+/// - nor of the third, kept again by a stamp that was not kept for it.
+///
+/// # Panics
+///
+/// Where the cache fails one of these.
+pub fn assert_keeps_again_by_stamp_what_it_trusts<C: Caches>(begun_at: impl Fn(SystemTime) -> C) {
+    let (trusted, unsettled, other) = (
+        file(1),
+        changed_at(file(2), KEPT - SETTLED + 1, KEPT - SETTLED),
+        file(3),
+    );
+    let (made, elsewhere) = (file(4), file(5));
+    let here = place("/stamped", "/stamped");
+    let first = opened(&begun_at(time(KEPT)), &here, EXTRACTOR);
+    for file in [&trusted, &unsettled, &other] {
+        keep_made(&first, file);
+    }
+    assert_eq!(
+        first.write(),
+        Stored::Written,
+        "the first run writes the three files"
+    );
+    let later = opened(&begun_at(time(KEPT + 60 * SETTLED)), &here, EXTRACTOR);
+    later.keep_stamped(&trusted.path, trusted.stamp);
+    later.keep_stamped(&unsettled.path, unsettled.stamp);
+    later.keep_stamped(&other.path, elsewhere.stamp);
+    keep_made(&later, &made);
+    assert_eq!(
+        later.write(),
+        Stored::Written,
+        "the later run writes what it kept"
+    );
+    let after = opened(&begun_at(time(KEPT + 120 * SETTLED)), &here, EXTRACTOR);
+    assert!(
+        gives(&after, &trusted),
+        "the run after it gives the facts kept again by a trusted stamp"
+    );
+    assert!(
+        gives_nothing(&after, &unsettled),
+        "a file whose stamp the run did not trust is not kept again"
+    );
+    assert!(
+        after.by_stamp(&other.path, &elsewhere.stamp).is_none()
+            && after.by_content(&other.content).is_none(),
+        "a file kept again by a stamp that was not kept for it is not kept"
     );
 }

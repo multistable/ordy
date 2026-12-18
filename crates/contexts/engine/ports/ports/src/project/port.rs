@@ -8,6 +8,17 @@ use super::document::NoDocument;
 use super::reading::Reading;
 use super::tool::{Tool, Value};
 
+/// How the lists of a document are written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lists {
+    /// Each list on the line of its key.
+    Inline,
+    /// A list of two entries or more with each entry on a line of its own,
+    /// for a file that a person edits, and a shorter one on the line of its
+    /// key.
+    EntryALine,
+}
+
 /// Reads a project's `pyproject.toml` into what it states of its roots.
 ///
 /// A reading never fails: an invalid file is
@@ -87,6 +98,25 @@ pub trait Projects {
     /// Why the file is invalid, as [`Projects::tool`] says.
     fn paths(&self, file: &[u8], at: &[&str]) -> Result<Option<Vec<String>>, String> {
         Ok(self.table(file, at)?.as_ref().map(named_paths))
+    }
+
+    /// Returns `document` written as the text of a TOML file, under the
+    /// keys `at`, each table under the one before, the file's own top where
+    /// `at` is empty, and its lists as `lists` says, so that
+    /// [`Projects::document`] reads the same tables back at `at`, whatever
+    /// `lists` is; none where this reader writes no TOML.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot be written, as a text: a value that TOML cannot write.
+    fn written(
+        &self,
+        document: &Table,
+        at: &[&str],
+        lists: Lists,
+    ) -> Result<Option<String>, String> {
+        let _ = (document, at, lists);
+        Ok(None)
     }
 
     /// Returns the number of what this reader gives, which moves with every

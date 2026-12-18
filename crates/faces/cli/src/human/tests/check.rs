@@ -176,7 +176,7 @@ fn a_declared_rule_is_rendered_with_its_place_and_the_exit_s_word_says_why() {
                 json!({ "count": 0, "total": 0, "truncated": false, "findings": none });
         }
         result["rules"]["rules"][1]["declared"] = json!({ "file": "ordy.toml", "line": 9 });
-        result["declarations"] = json!([{
+        result["declarations"] = json!({ "findings": [{
             "code": "ordy/no-missing-import",
             "says": "matches_nothing",
             "file": "ordy.toml",
@@ -184,7 +184,7 @@ fn a_declared_rule_is_rendered_with_its_place_and_the_exit_s_word_says_why() {
             "message": "The path `gone` names no file.",
             "fix": "Take it out.",
             "refuses": true,
-        }]);
+        }] });
         rendered_check(result)
     };
 
@@ -334,4 +334,28 @@ and 7139 more new breaches, counted and not named: 7139 of ordy/no-cycle-at-impo
     );
     assert!(more.contains(&rest), "{more}");
     assert!(!rendered(1, 0, 0).contains("counted and not named"));
+}
+
+/// A rule's accepted breaches are rendered among its owed, and the imports that its exceptions mask.
+///
+/// Scenario: the page's example result, its cycle rule owing three breaches, two of them accepted, none named, and its exceptions masking five imports, is rendered.
+///
+/// Expected behavior:
+/// - the rule's line says `3 owed (2 accepted)`, and the line below it `5 imports masked by its exceptions`.
+#[test]
+fn a_rule_s_accepted_breaches_and_masked_imports_are_rendered_by_its_counts() {
+    let mut result = example();
+    let rule = &mut result["rules"]["rules"][0];
+    rule["owed"] = json!({ "certain": 3, "possible": 0 });
+    rule["accepted"] = json!({ "certain": 2, "possible": 0 });
+    rule["masked"] = json!(5);
+    result["owed"]["total"] = json!(3);
+    result["owed"]["truncated"] = json!(true);
+
+    let rendered = rendered_check(result);
+
+    let lines = "  ordy/no-cycle-at-import: 1 new, 3 owed (2 accepted), 0 paid
+    5 imports masked by its exceptions
+";
+    assert!(rendered.contains(lines), "{rendered}");
 }

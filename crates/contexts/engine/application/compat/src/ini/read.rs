@@ -15,6 +15,29 @@ pub(crate) struct Ini {
     /// Each other section, in the order first written, with its keys in
     /// theirs.
     sections: Vec<(String, Vec<(String, String)>)>,
+    /// Each line that opens a section, opens a key, carries a value on or
+    /// is a comment, by its number from 1, in the order of the file: kept
+    /// beside the reading, which they change nothing of.
+    kept: Vec<(usize, Kept)>,
+}
+
+/// A line of the file as the reading met it, kept beside what it reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Kept {
+    /// A comment, its text after its `#` or `;`, its white space at either
+    /// end taken off where it holds no more than one space before its
+    /// words, and else kept before them.
+    Comment(String),
+    /// The opening of the section of this name.
+    Header(String),
+    /// A line of the value of this key: the line that opens it, with the
+    /// text after its sign, or a line that carries it on, stripped.
+    Value {
+        /// The key, in lower case.
+        key: String,
+        /// The text.
+        text: String,
+    },
 }
 
 /// Why a file, or a section asked of it, has no reading: in Python's
@@ -88,6 +111,12 @@ impl Ini {
         Ok(reading.read)
     }
 
+    /// Returns the lines that the reading kept, each by its number, in the
+    /// order of the file.
+    pub(crate) fn kept(&self) -> &[(usize, Kept)] {
+        &self.kept
+    }
+
     /// Returns the names of the sections, `DEFAULT` left out, in the order
     /// first written, as `ConfigParser.sections()` gives them.
     pub(crate) fn sections(&self) -> impl Iterator<Item = &str> {
@@ -126,6 +155,11 @@ impl Reading {
     fn line(&mut self, number: usize, line: &str) -> Result<(), Unread> {
         let trimmed = strip(line);
         let comment = trimmed.starts_with('#') || trimmed.starts_with(';');
+        if comment {
+            self.read
+                .kept
+                .push((number, Kept::Comment(remark(trimmed))));
+        }
         let clean = if comment { "" } else { trimmed };
         if clean.is_empty() {
             if !comment && let Some((_, lines)) = &mut self.key {
@@ -136,9 +170,12 @@ impl Reading {
         let indent = line.chars().take_while(|c| space(*c)).count();
         if !matches!(self.section, Place::Before)
             && indent > self.indent
-            && let Some((_, lines)) = &mut self.key
+            && let Some((key, lines)) = &mut self.key
         {
             lines.push(clean.to_owned());
+            let text = clean.to_owned();
+            let key = key.clone();
+            self.read.kept.push((number, Kept::Value { key, text }));
             return Ok(());
         }
         self.indent = indent;
@@ -173,13 +210,22 @@ impl Reading {
                 "line {number} gives the key `{key}` a second time in its section"
             )));
         }
-        self.key = Some((key, vec![strip(value).to_owned()]));
+        let text = strip(value).to_owned();
+        self.read.kept.push((
+            number,
+            Kept::Value {
+                key: key.clone(),
+                text: text.clone(),
+            },
+        ));
+        self.key = Some((key, vec![text]));
         Ok(())
     }
 
     /// Opens the section `name`, at the line numbered `number`.
     fn header(&mut self, number: usize, name: &str) -> Result<(), Unread> {
         self.close()?;
+        self.read.kept.push((number, Kept::Header(name.to_owned())));
         if name == DEFAULT {
             self.section = Place::Defaults;
             return Ok(());
@@ -213,6 +259,20 @@ impl Reading {
         };
         keys.push((key, value));
         Ok(())
+    }
+}
+
+/// Returns the text of the comment `trimmed`, after its `#` or `;`: with
+/// no white space at its end, and none before its words where it holds no
+/// more than one space there, so that a line that carries a comment on,
+/// as `#   …`, keeps the white space that tells it.
+fn remark(trimmed: &str) -> String {
+    let text = trimmed.get(1..).unwrap_or_default().trim_end_matches(space);
+    let words = text.trim_start_matches(space);
+    if text.len() - words.len() <= 1 {
+        words.to_owned()
+    } else {
+        text.to_owned()
     }
 }
 

@@ -23,7 +23,7 @@ fn help_prints_the_usage_on_standard_output_and_exits_0() {
         assert_eq!(
             (ran.out, ran.err.len(), ran.exit),
             (
-                vec!["usage: replay verdicts <import-linter's verdicts> <records> [--explained <explanations>] [--root <folder>]... | replay decisions <the oracle's decisions> <records> [--explained <explanations>]".to_owned()],
+                vec!["usage: replay verdicts <import-linter's verdicts> <records> [--explained <explanations>] [--root <folder>]... | replay verdicts --oracle compatible <compat's answers> <records> --translation <migrations> [--explained <explanations>] [--root <folder>]... | replay decisions <the oracle's decisions> <records> [--explained <explanations>]".to_owned()],
                 0,
                 0
             ),
@@ -133,7 +133,7 @@ fn an_oracle_s_own_refusal_of_a_rule_is_not_judged_and_no_failure() {
         r#"{"kind": "contract", "commit": "c1", "id": "gone", "type": "forbidden", "verdict": "invalid", "message": "Module 'app.gone' does not exist.", "breaches": []}"#,
         "\n",
     );
-    let record = r#"{"format_version":0,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"no-client","mode":"hold","verdict":"kept"},{"id":"gone","mode":"hold","verdict":"not_judged"}],"findings":[]}"#;
+    let record = r#"{"format_version":1,"producer":"ordy 0.1.0","commit":"c1","rules":[{"id":"no-client","mode":"hold","verdict":"kept"},{"id":"gone","mode":"hold","verdict":"not_judged"}],"findings":[]}"#;
     let files = |oracle: String| {
         [
             ("oracle.jsonl", oracle),

@@ -4,7 +4,7 @@
 import re
 from typing import Final
 
-VERSION: Final = "0.1.0a4"
+VERSION: Final = "0.1.0a7"
 """The version of the package: the workspace's, as Python's index spells it."""
 
 NUMBER: Final = "(0|[1-9][0-9]*)"

@@ -49,12 +49,28 @@ pub(super) enum Lie {
     UnchangedOverUnsettledStamps,
     /// It gives the facts kept with a stamp for whichever path is asked.
     IgnoresThePath,
+    /// It keeps nothing again by a stamp.
+    ForgetsStampedKeeps,
+    /// It starts a tree that no run wrote from a tree whose last run read
+    /// a part of its files.
+    StartsTreesFromAPart,
+    /// It never starts a tree that no run wrote from a tree whose last run
+    /// read a part of its files, even where no tree was written whole.
+    NeverStartsTreesFromAPart,
+    /// It starts a tree that no run wrote from the facts of every tree of
+    /// its repository.
+    StartsTreesFromEveryTree,
+    /// It keeps a path's facts again by any stamp asked, trusted or not.
+    KeepsAgainByAnyStamp,
     /// It says that it kept a graph, and keeps none.
     ForgetsGraphs,
     /// It gives a place's graph whatever key is asked.
     IgnoresTheGraphKey,
     /// It keeps one graph for each repository, whichever tree is asked.
     KeepsGraphsByRepository,
+    /// It gives a graph kept under a key of one extent for the key of the
+    /// other.
+    IgnoresTheExtent,
     /// It says that it kept a memory of folders, and keeps none.
     ForgetsFolders,
     /// It keeps one memory of folders for each repository, whichever tree

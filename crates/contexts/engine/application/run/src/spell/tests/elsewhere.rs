@@ -2,10 +2,13 @@
 //! The folder of a refusal: the one that was asked of, and never a path that the engine knows the folder by.
 
 use super::AT;
-use crate::check::{Judged, Unjudged};
+use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
+use crate::drafted::Draft;
 use crate::engine::{Asked, Engine, Unanswered};
+use crate::flat::{Frozen, Unfrozen};
 use crate::impact::{Asking, Impacted, Unimpacted};
+use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{Chain, Members, Question, Unasked};
 use crate::resolve::{Side, Unresolved};
@@ -44,7 +47,19 @@ impl Engine for Elsewhere {
         Err(Self::unknown().into())
     }
 
-    fn judge(&self, _: &Asked, _: Option<&str>) -> Result<Judged, Unjudged> {
+    fn migrate(&self, _: &Asked, _: Option<&str>) -> Result<Migrated, Unmigrated> {
+        Err(Unchecked::from(Self::unknown()).into())
+    }
+
+    fn freeze(&self, _: &Asked, _: &str) -> Result<Frozen, Unfrozen> {
+        Err(Unjudged::from(Unresolved::of(Self::unknown(), Side::Head)).into())
+    }
+
+    fn draft(&self, _: &Asked) -> Result<Draft, Unmigrated> {
+        Err(Unjudged::from(Unresolved::of(Self::unknown(), Side::Head)).into())
+    }
+
+    fn judge(&self, _: &Asked, _: Option<&str>, _: Named) -> Result<Judged, Unjudged> {
         Err(Unresolved::of(Self::unknown(), Side::Head).into())
     }
 

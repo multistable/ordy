@@ -2,7 +2,7 @@
 [package]
 name = "ordy-tree-git"
 description = "A repository's trees: the tree of files at a revision, read from git's objects with no checkout, the working tree, and what changed between two of them."
-version = "0.0.5"
+version = "0.0.8"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -25,13 +25,21 @@ workspace = true
 #
 # The facts' seal, which seals the memory of a tree's folders as the
 # facts' codec seals the facts; and the writer and cursor of numbers and
-# runs of bytes, through which that memory is written and read.
+# runs of bytes, through which that memory is written and read. And
+# `rayon`, the pool of threads that a listing reads its folders ahead on.
 [dependencies]
 encoded.workspace = true
 facts.workspace = true
 gix = { version = "0.91.0", default-features = false, features = ["sha1", "index", "excludes", "revision", "pack-cache-lru-dynamic"] }
 ports.workspace = true
+rayon = { version = "1.12.0", default-features = false }
 written.workspace = true
+
+# On Unix, the top folder held by its handle, beneath which a file that a
+# listing looked at is opened where the system holds that no part of its
+# path is a link, and without waiting for a pipe's other end.
+[target.'cfg(unix)'.dependencies]
+handles.workspace = true
 
 # The suite of the tree, which every adapter passes. The tests make each
 # repository with the `git` program and ask it, the oracle, what it lists;

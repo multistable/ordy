@@ -2,8 +2,10 @@
 //! The extractor as the engine asks for a parser: `Ruff`, under the trait
 //! of `ports`, gives what `extract` gives.
 
-use ordy_parse_ruff::{EXTRACTOR, Ruff, extract};
+use ordy_parse_ruff::{EXTRACTOR, Ruff};
 use ports::Parser;
+
+use crate::given::{extracted, on_the_parser_s_stack};
 
 /// Returns the files that the test reads: a module that the grammar
 /// admits; one that it refuses on its second line; one that declares an
@@ -34,11 +36,12 @@ fn ruff_gives_each_file_what_extract_gives() {
     let files = files();
     let seasoned = Ruff;
 
-    let read: Vec<_> = files.iter().map(|bytes| seasoned.facts(bytes)).collect();
+    let read: Vec<_> =
+        on_the_parser_s_stack(|| files.iter().map(|bytes| seasoned.facts(bytes)).collect());
 
     for (bytes, facts) in files.iter().zip(&read) {
         assert_eq!(facts.header.extractor, EXTRACTOR);
-        assert_eq!(facts, &extract(bytes));
-        assert_eq!(facts, &Ruff.facts(bytes));
+        assert_eq!(facts, &extracted(bytes));
+        assert_eq!(facts, &on_the_parser_s_stack(|| Ruff.facts(bytes)));
     }
 }

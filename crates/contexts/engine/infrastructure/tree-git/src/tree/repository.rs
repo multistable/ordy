@@ -3,6 +3,7 @@
 //! gives.
 
 use std::io::ErrorKind;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 use gix::bstr::BString;
@@ -209,7 +210,8 @@ impl Repository {
     }
 
     /// Returns the repository's working tree: the files as they stand on
-    /// disk. Each call gives a tree that looks at the disk afresh.
+    /// disk. Each call gives a tree that looks at the disk afresh, and that
+    /// lists on as many threads as the machine runs at once.
     ///
     /// # Errors
     ///
@@ -221,6 +223,12 @@ impl Repository {
     /// such a way ends at cannot be read, as a folder cannot, or holds
     /// more than a file of rules may.
     pub fn working_tree(&self) -> Result<GitTree, TreeError> {
+        self.listed_on(machine())
+    }
+
+    /// Returns the repository's working tree as [`Repository::working_tree`]
+    /// does, listed on `threads` threads.
+    fn listed_on(&self, threads: NonZeroUsize) -> Result<GitTree, TreeError> {
         match &self.top {
             Some(top) => GitTree::working(
                 &self.inner,
@@ -228,6 +236,7 @@ impl Repository {
                 self.fold,
                 self.stated.as_deref(),
                 self.links,
+                threads,
             ),
             None => Err(TreeError::NoWorkingTree {
                 folder: self.named.clone(),
@@ -341,9 +350,38 @@ fn stated(value: Option<BString>) -> Option<PathBuf> {
 /// A folder that is no repository's top is refused in the way that says
 /// what to give: a folder inside a repository with its top, a repository
 /// that has no working tree as such, and a folder inside no repository as
-/// that.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Repositories;
+/// that. Each working tree lists on as many threads as the repositories
+/// were given, and by default on as many as the machine runs at once.
+#[derive(Clone, Copy, Debug)]
+pub struct Repositories {
+    /// How many threads each working tree lists on.
+    threads: NonZeroUsize,
+}
+
+impl Default for Repositories {
+    /// Returns the repositories whose working trees each list on as many
+    /// threads as the machine runs at once.
+    fn default() -> Self {
+        Self { threads: machine() }
+    }
+}
+
+impl Repositories {
+    /// Returns the repositories whose working trees each list on `threads`
+    /// threads, one where `threads` is 0.
+    #[must_use]
+    pub fn on(threads: usize) -> Self {
+        Self {
+            threads: NonZeroUsize::new(threads).unwrap_or(NonZeroUsize::MIN),
+        }
+    }
+}
+
+/// Returns how many threads the machine runs at once, one where the
+/// system does not say.
+fn machine() -> NonZeroUsize {
+    std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN)
+}
 
 impl WorkingTrees for Repositories {
     type Tree = GitTree;
@@ -356,7 +394,7 @@ impl WorkingTrees for Repositories {
     }
 
     fn working_tree(&self, folder: &Path) -> Result<GitTree, TreeError> {
-        Repository::open(folder)?.working_tree()
+        Repository::open(folder)?.listed_on(self.threads)
     }
 
     /// Gives, for a folder inside a repository, the working tree at the
@@ -366,7 +404,7 @@ impl WorkingTrees for Repositories {
     /// resolve, or a path from it that is no text, keeps the refusal.
     fn holding(&self, folder: &Path) -> Result<(GitTree, String), TreeError> {
         let refused = match Repository::open(folder) {
-            Ok(repository) => return Ok((repository.working_tree()?, String::new())),
+            Ok(repository) => return Ok((repository.listed_on(self.threads)?, String::new())),
             Err(refused @ TreeError::InsideRepository { resolved: true, .. }) => refused,
             Err(refused) => return Err(refused),
         };
@@ -384,7 +422,10 @@ impl WorkingTrees for Repositories {
             |rest| rest.iter().map(std::ffi::OsStr::to_str).collect(),
         );
         match names {
-            Some(names) => Ok((Repository::open(found)?.working_tree()?, names.join("/"))),
+            Some(names) => {
+                let tree = Repository::open(found)?.listed_on(self.threads)?;
+                Ok((tree, names.join("/")))
+            }
             None => Err(refused),
         }
     }

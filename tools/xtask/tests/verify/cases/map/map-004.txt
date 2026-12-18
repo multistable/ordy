@@ -4,7 +4,7 @@
 # under, which is the tree's less the licence that only the tree's own crates bring.
 # Its hubs follow, each as `cargo xtask gen` left it, and each crate's source cut to its first doc line.
 === cargo metadata --format-version 1 --no-deps
-{"packages":[{"name":"ordy-facts","manifest_path":"/r/crates/contexts/engine/domain/facts/Cargo.toml","dependencies":[{"name":"ordy-fold","kind":null,"rename":"fold","path":"/r/crates/mechanisms/fold","target":null},{"name":"model","kind":"dev","rename":"model","path":"/r/tools/model","target":null}],"targets":[{"name":"ordy_facts","kind":["lib"]}]},{"name":"ordy-fold","manifest_path":"/r/crates/mechanisms/fold/Cargo.toml","dependencies":[],"targets":[{"name":"ordy_fold","kind":["lib"]}]},{"name":"model","manifest_path":"/r/tools/model/Cargo.toml","dependencies":[],"targets":[{"name":"model","kind":["lib"]}]},{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[{"name":"quick-xml","kind":null,"rename":null,"target":null},{"name":"serde_json","kind":null,"rename":null,"target":null},{"name":"toml","kind":null,"rename":null,"target":null}],"targets":[{"name":"xtask","kind":["lib"]},{"name":"xtask","kind":["bin"]},{"name":"verify","kind":["test"]}],"metadata":{"pins":{"cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","cargo-deny":"0.21.0","ast-grep":"0.51.3"}}}],"workspace_root":"/r","target_directory":"/r/target","version":1}
+{"packages":[{"name":"ordy-facts","manifest_path":"/r/crates/contexts/engine/domain/facts/Cargo.toml","dependencies":[{"name":"ordy-fold","kind":null,"rename":"fold","path":"/r/crates/mechanisms/fold","target":null},{"name":"ordy-model","kind":"dev","rename":"model","path":"/r/tools/ordy-model","target":null}],"targets":[{"name":"ordy_facts","kind":["lib"]}]},{"name":"ordy-fold","manifest_path":"/r/crates/mechanisms/fold/Cargo.toml","dependencies":[],"targets":[{"name":"ordy_fold","kind":["lib"]}]},{"name":"ordy-model","manifest_path":"/r/tools/ordy-model/Cargo.toml","dependencies":[],"targets":[{"name":"ordy_model","kind":["lib"]}]},{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[{"name":"quick-xml","kind":null,"rename":null,"target":null},{"name":"serde_json","kind":null,"rename":null,"target":null},{"name":"toml","kind":null,"rename":null,"target":null}],"targets":[{"name":"xtask","kind":["lib"]},{"name":"xtask","kind":["bin"]},{"name":"verify","kind":["test"]}],"metadata":{"pins":{"cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","cargo-deny":"0.21.0","ast-grep":"0.51.3"}}}],"workspace_root":"/r","target_directory":"/r/target","version":1}
 === verify --fast
 [MAP-004] crates/contexts/engine/domain/facts/Cargo.toml:16: `facts` depends on `fold`, a crate of the workspace, and `facts` depends on no crate of the workspace, in its tests either. — fix: Remove the dependency, and write what `facts` needs from `fold` inside `facts`.
 [MAP-004] crates/contexts/engine/domain/facts/Cargo.toml:19: `facts` depends in its tests on `model`, a crate of the workspace, and `facts` depends on no crate of the workspace, in its tests either. — fix: Remove the dependency, and write what `facts` needs from `model` inside `facts`.
@@ -21,7 +21,7 @@ resolver = "3"
 members = [
     "crates/contexts/engine/domain/facts",
     "crates/mechanisms/fold",
-    "tools/model",
+    "tools/ordy-model",
     "tools/xtask",
 ]
 
@@ -178,7 +178,7 @@ workspace = true
 fold = { path = "../../../../mechanisms/fold", package = "ordy-fold" }
 
 [dev-dependencies]
-model = { path = "../../../../../tools/model", package = "model" }
+model = { path = "../../../../../tools/ordy-model", package = "ordy-model" }
 === crates/mechanisms/fold/Cargo.toml
 # SPDX-License-Identifier: MIT OR Apache-2.0
 [package]
@@ -193,10 +193,10 @@ publish = false
 
 [lints]
 workspace = true
-=== tools/model/Cargo.toml
+=== tools/ordy-model/Cargo.toml
 # SPDX-License-Identifier: MIT OR Apache-2.0
 [package]
-name = "model"
+name = "ordy-model"
 description = "A stand-in."
 version.workspace = true
 edition.workspace = true
@@ -284,10 +284,10 @@ A stand-in.
 ## Map
 
 <!-- begin generated map -->
-- [`model/`](model/AGENTS.md): a stand-in for `model`.
+- [`ordy-model/`](ordy-model/AGENTS.md): a stand-in for `model`.
 - [`xtask/`](xtask/AGENTS.md): judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
 <!-- end generated map -->
-=== tools/model/AGENTS.md
+=== tools/ordy-model/AGENTS.md
 A stand-in for `model`.
 === tools/xtask/AGENTS.md
 Judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
@@ -307,7 +307,7 @@ Owns: no word.
 === crates/mechanisms/fold/src/lib.rs
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A stand-in for `fold`.
-=== tools/model/src/lib.rs
+=== tools/ordy-model/src/lib.rs
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A stand-in for `model`.
 === tools/xtask/src/lib.rs

@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "draft.v0",
+  "title": "Draft",
+  "description": "What `init` returns: what wrote it, the configuration written, where the draft has a unit, how many grants its units hold, its units, and that each of their rules was kept when it was judged. Version 0.",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "const": 0
+    },
+    "producer": {
+      "type": "string",
+      "pattern": "^ordy [^ ]+$"
+    },
+    "file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "grants": {
+      "description": "How many entries the `reads`, and the `publishes`, of every unit hold together.",
+      "type": "object",
+      "properties": {
+        "reads": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "publishes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "reads",
+        "publishes"
+      ]
+    },
+    "units": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "description": "A unit that the draft declares: its name, its `match`, and how many entries its `reads` and its `publishes` hold.",
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "match": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reads": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "publishes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "name",
+              "match",
+              "reads",
+              "publishes"
+            ]
+          }
+        }
+      },
+      "required": [
+        "count",
+        "total",
+        "truncated",
+        "units"
+      ]
+    },
+    "held": {
+      "description": "That a check of the tree kept every drafted rule before anything was written; a draft that does not hold is refused.",
+      "const": true
+    }
+  },
+  "required": [
+    "format_version",
+    "producer",
+    "grants",
+    "units",
+    "held"
+  ]
+}

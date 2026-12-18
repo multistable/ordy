@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a check names of the rules and the breaches that it counts, where the author acts on each new breach, and whether the check refuses the change (4.6 and 5.1 of `docs/spec/check.md`, 4.2 of `docs/spec/record.md`).
+//! What a check names of the rules and the breaches that it counts, where the author acts on each new breach, and whether the check refuses the change (4.6 and 5.1 of `docs/spec/check.md`, 4.2 of `docs/spec/record.md`); in `every.rs`, every one, where every one is asked.
 
 use std::num::NonZeroU32;
 
@@ -9,9 +9,13 @@ use graph::{
 use ports::MemoryProjects;
 use rules::{Declaration, Forbids, Form, Grain, Mode, Rule, Subject, Universe};
 
-use super::{engine, history, judged};
-use crate::check::judging::{NAMED, Ruled, ruled};
-use crate::check::{Finding, Judged, Verdict};
+use super::{FOLDER, NAMED, engine, history};
+use crate::check::judging::Ruled;
+use crate::check::ruled;
+use crate::check::{Finding, Judged, Named, Verdict};
+use crate::engine::{Asked, Engine};
+
+mod every;
 
 /// A file by its path and its bytes.
 type File = (String, String);
@@ -24,8 +28,13 @@ fn lent(files: &[File]) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// Returns the check of the working tree `head` against the base `base`, each a package `shop` of the files given.
+/// Returns the check of the working tree `head` against the base `base`, each a package `shop` of the files given, naming as `ordy check` does.
 fn checked(base: &[File], head: &[File]) -> Judged {
+    naming(base, head, Named::AtMost(NAMED))
+}
+
+/// Returns the check of the working tree `head` against the base `base`, each a package `shop` of the files given, naming as many rules and breaches as `named` says.
+fn naming(base: &[File], head: &[File], named: Named) -> Judged {
     let plain = |files: &[File]| -> Vec<File> {
         let package = ("shop/__init__.py".to_owned(), String::new());
         std::iter::once(package)
@@ -38,7 +47,7 @@ fn checked(base: &[File], head: &[File]) -> Judged {
         history(&lent(&base), &lent(&head)),
         MemoryProjects::new(),
     );
-    judged(&engine).unwrap()
+    engine.judge(&Asked::at(FOLDER), None, named).unwrap()
 }
 
 /// Returns the file `shop/<name>.py`, which imports each of `imports`, a module of `shop`, on a line of its own.

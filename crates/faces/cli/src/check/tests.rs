@@ -57,6 +57,8 @@ fn rule(verdict: Option<Judging>, new: (usize, usize), owed: (usize, usize)) -> 
         paid: Split::default(),
         undecided: None,
         refused: verdict.is_none().then(|| "It cannot be judged.".to_owned()),
+        accepted: None,
+        masked: None,
     }
 }
 
@@ -72,6 +74,7 @@ fn judged(commit: &str, judgement: Judgement) -> Judged {
             shallow: false,
         },
         configuration: None,
+        local_files: Vec::new(),
         refuses: judgement.refused.is_some() || judgement.new.certain > 0,
         totals: Totals {
             rules: 1,

@@ -3,21 +3,23 @@
 
 use std::path::Path;
 
-use graph::{BuildError, Builder, Direction, Graph, Head, Snapshot};
+use graph::{Builder, Direction, Graph, Snapshot};
 use ports::{
     Cache, Caches, Changes, Entry, NotATree, Parser, Projects, ReadThrough, Recordings,
     RecordingsError, Revisions, Stamp, Tree, TreeError, WorkingTrees, read_through,
 };
 
 use super::asked::Asked;
-use super::contracts::contracts;
-use super::frozen::frozen;
+use super::frozen::{again, frozen, opened};
 use super::heads::Heads;
 use super::port::Engine;
-use crate::build::{self, Here, Linked, NotRead, Said, Threads};
-use crate::check::{Judged, Unjudged};
+use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Reads, Said, Threads};
+use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
+use crate::drafted::Draft;
+use crate::flat::{Frozen, Unfrozen};
 use crate::impact::{Asking, Impacted, Unimpacted};
+use crate::migrated::{Migrated, Text, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{
     self as questions, Chain, Members, Question, Read, Unanswered, Unasked, unanswered,
@@ -47,6 +49,10 @@ pub struct Building<W, P, J, C, R = NoRecordings> {
     outside: Outside<W, P, J, C>,
     recordings: R,
     pub(super) heads: Heads,
+    readers: Pool,
+    /// The files whose declarations every check judges, in place of those
+    /// of the trees it reads; none where each tree's own are judged.
+    pub(super) declaring: Option<Vec<Text>>,
 }
 
 /// Reads no recording: what an engine reads recordings through until the
@@ -79,6 +85,8 @@ impl<W, P, J, C> Building<W, P, J, C> {
             outside,
             recordings: NoRecordings,
             heads: Heads::default(),
+            readers: Pool::default(),
+            declaring: None,
         }
     }
 }
@@ -92,6 +100,8 @@ impl<W, P, J, C, R> Building<W, P, J, C, R> {
             outside: self.outside,
             recordings,
             heads: self.heads,
+            readers: self.readers,
+            declaring: self.declaring,
         }
     }
 
@@ -106,10 +116,16 @@ impl<W, P, J, C, R> Building<W, P, J, C, R> {
     }
 }
 
-/// Returns why the question of the graph under `folder` has no answer, when its tree was not read into a codebase as `refused` says: the tree's own refusal, or entries that are no tree's, named with the path that shows it as the tree writes a path.
+/// Returns why the question of the graph under `folder` has no answer, when its tree was not read into a codebase as `refused` says: the tree's own refusal; entries that are no tree's, named with the path that shows it as the tree writes a path; or no thread given to read the files on, unreadable in the system's words.
 pub(super) fn not_read(folder: &str, refused: NotRead) -> Unanswered {
     let (path, twice) = match refused {
         NotRead::Tree(refused) => return unanswered(folder, refused),
+        NotRead::NoReader(refused) => {
+            return Unanswered::Unreadable {
+                folder: folder.to_owned(),
+                why: refused.to_string(),
+            };
+        }
         NotRead::NotATree(NotATree::Twice(path)) => (path, true),
         NotRead::NotATree(NotATree::Beneath(path)) => (path, false),
     };
@@ -140,15 +156,37 @@ pub(super) fn unbuilt(folder: &str, why: &impl ToString) -> Unanswered {
     }
 }
 
-/// Returns the graph that `builder` holds, frozen and opened to be asked:
-/// the one place where a graph is opened, so that a graph kept between
-/// questions changes this alone.
+/// Returns the graph `taken`, taken from where the last run of the tree's place kept it, with what the codebase listed as `listed` says beside its facts, as `taken` keeps it, and what linking found, its roots found anew under the roots `given`.
 ///
 /// # Errors
 ///
-/// The [`BuildError`] of a content that makes no graph.
-pub(super) fn opened(builder: Builder) -> Result<Snapshot, BuildError> {
-    builder.freeze()
+/// [`Unanswered::Unbuilt`], when the codebase has no roots for a fault of the engine's own, as [`frozen`] says.
+fn taken_as_built(
+    folder: &str,
+    listed: &build::Listed<'_>,
+    taken: build::Taken,
+    given: &[String],
+) -> Result<(Snapshot, Said, Linked), Unanswered> {
+    let said = listed.said(
+        taken.projects,
+        taken.unread,
+        (taken.installers, taken.unresolved),
+        taken.contents,
+    );
+    let files: Vec<&str> = said
+        .bytes_of
+        .iter()
+        .map(|(path, _)| path.as_str())
+        .collect();
+    let found = build::roots_found(&files, &said.projects, given)
+        .map_err(|unfound| unbuilt(folder, &unfound))?;
+    let linked = Linked {
+        found,
+        statements: taken.statements,
+        ignored: taken.ignored,
+        layer: taken.layer,
+    };
+    Ok((taken.snapshot, said, linked))
 }
 
 impl<W, P, J, C, R> Building<W, P, J, C, R>
@@ -159,6 +197,13 @@ where
     J: Projects,
     C: Caches,
 {
+    /// Returns the engine's readers, which its builds read files on at once: as many as its threads, each with the stack that its parser states, the same at every build, and asked of the system the first time that a step has files to read.
+    pub(super) fn readers(&self) -> &Readers {
+        let outside = &self.outside;
+        self.readers
+            .readers(outside.threads, outside.parser.stack())
+    }
+
     /// Returns the cache of the facts of `tree`, standing at `place`: that of the fixed revisions of its repository, where a history holds its files, else that of its place.
     fn cache_of(&self, tree: &impl Tree, place: &ports::Place) -> Option<C::Cache> {
         let (caches, extractor) = (&self.outside.caches, self.outside.parser.extractor());
@@ -258,11 +303,33 @@ where
         given: &[String],
         from_base: Option<(&build::Base<'_>, &Changes)>,
     ) -> Result<(Snapshot, Said, Linked), Unanswered> {
-        let outside = &self.outside;
+        let listed = (entries, through);
+        self.built_reading(folder, tree, listed, (given, Reads::Every), from_base)
+    }
+
+    /// Returns the graph of [`Building::built_or_written`], the facts of
+    /// the files that `reads` holds read alone, every other file standing
+    /// with facts that say nothing; kept and taken under a key that names
+    /// `reads`, so that a graph of a part is never taken for the whole, nor
+    /// the whole for a part.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Building::built`], save those of its listing.
+    pub(super) fn built_reading<T: Tree + Sync>(
+        &self,
+        folder: &str,
+        tree: &T,
+        (entries, through): (&[Entry], &ReadThrough<'_>),
+        (given, reads): (&[String], Reads<'_>),
+        from_base: Option<(&build::Base<'_>, &Changes)>,
+    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
+        let (outside, readers) = (&self.outside, self.readers());
         let refused = |refused: NotRead| not_read(folder, refused);
         let (place, files) = (tree.place(), tree.files_id());
-        let listed = build::listed(through);
-        let context = build::context(outside.parser.extractor(), outside.projects.reader(), given);
+        let listed = build::listed(through).reading(reads);
+        let (extractor, reader) = (outside.parser.extractor(), outside.projects.reader());
+        let context = build::context_reading(extractor, reader, given, reads);
         let here = place.as_ref().map(|place| Here {
             place,
             files: files.as_deref(),
@@ -270,46 +337,27 @@ where
             tree,
             entries,
             listed: &listed,
-            threads: outside.threads,
+            readers,
         });
         let taken = here
             .as_ref()
             .map(|here| build::taken(&outside.caches, here));
-        // A graph not taken leaves what was read for its key, so that no file is read twice.
-        let hashed = match taken {
-            Some(Err(hashed)) => hashed,
-            None => build::Read::new(),
+        // A graph not taken leaves what was read for its key, so that no file is read twice, and the record kept where its key differs.
+        let missed = match taken {
+            Some(Err(missed)) => missed,
+            None => build::Missed::new(),
             Some(Ok(taken)) => {
                 if from_base.is_some() {
                     self.had("taken");
                 }
-                let said = listed.said(
-                    taken.projects,
-                    taken.unread,
-                    (taken.installers, taken.unresolved),
-                    taken.contents,
-                );
-                let files: Vec<&str> = said
-                    .bytes_of
-                    .iter()
-                    .map(|(path, _)| path.as_str())
-                    .collect();
-                let found = build::roots_found(&files, &said.projects, given)
-                    .map_err(|unfound| unbuilt(folder, &unfound))?;
-                let linked = Linked {
-                    found,
-                    statements: taken.statements,
-                    ignored: taken.ignored,
-                    layer: taken.layer,
-                };
-                return Ok((taken.snapshot, said, linked));
+                return taken_as_built(folder, &listed, taken, given);
             }
         };
         let cache = place.as_ref().and_then(|place| self.cache_of(tree, place));
         let (parser, projects) = (&outside.parser, &outside.projects);
         if let Some(from_base) = from_base {
             let head = (tree, &listed, through);
-            let written = self.written_from(head, from_base, cache.as_ref(), given);
+            let written = self.written_from(head, from_base, (cache.as_ref(), readers), given);
             if let Some(head) = written {
                 // What the write did changes no answer; a head written so is never kept.
                 let _ = cache.map(Cache::write);
@@ -322,15 +370,25 @@ where
             tree,
             parser,
             projects,
-            outside.threads,
-            (cache.as_ref(), hashed),
+            readers,
+            (cache.as_ref(), missed.read),
         )
         .map_err(refused)?;
+        // The last graph is taken again where linking reads the codebase alike, as the facts that the cache kept for the last content ids say: asked before the cache is written, which drops them.
+        let alike = missed.last.and_then(|last| {
+            let (here, cache) = (here.as_ref()?, cache.as_ref()?);
+            build::alike(*last, here, &read, (cache, parser.extractor()))
+        });
         // What the write did, written, unchanged or not written and why, is the run's record's, which no command writes yet: the answer is the same whatever it did. It is written before linking, so that the cache's bytes are let go before linking's peak.
-        let _ = cache.map(Cache::write);
-        let (snapshot, said, linked) = frozen(folder, &read, given, &|path| tree.ignored(path))?;
-        #[cfg(test)]
-        super::heads::saw_linked(snapshot.as_bytes());
+        let _ = cache.map(|cache| reads.written(cache));
+        let (snapshot, said, linked) = if let Some(alike) = alike {
+            again(folder, &read, given, alike)?
+        } else {
+            let linked = frozen(folder, &read, given, &|path| tree.ignored(path), readers)?;
+            #[cfg(test)]
+            super::heads::saw_linked(linked.0.as_bytes());
+            linked
+        };
         if let Some(here) = &here {
             // What the write did changes no answer, as for the cache of the facts.
             let built = (
@@ -413,33 +471,23 @@ where
     }
 
     fn check(&self, asked: &Asked, file: Option<&str>) -> Result<Checked, Unchecked> {
-        let folder = asked.folder();
-        let tree = self
-            .outside
-            .trees
-            .working_tree(Path::new(folder))
-            .map_err(|refused| unanswered(folder, refused))?;
-        // The file is read before the graph is built, as import-linter reads it, so that a check with no contracts builds nothing.
-        let (file, options) = contracts(&tree, &self.outside.projects, folder, file)?;
-        let (snapshot, _, linked) = self.built(folder, &tree, asked.roots())?;
-        // The roots, in their order, stand for Python's path, on which grimp finds the root packages.
-        let folders: Vec<String> = linked
-            .found
-            .roots()
-            .into_iter()
-            .map(|root| root.folder)
-            .collect();
-        let graph = Graph::<Head>::of(&snapshot);
-        let report =
-            compat::check(&graph, &folders, &options).map_err(|why| Unchecked::Unread {
-                file: file.clone(),
-                why,
-            })?;
-        Ok(Checked { file, report })
+        self.compatible(asked, file)
     }
 
-    fn judge(&self, asked: &Asked, base: Option<&str>) -> Result<Judged, Unjudged> {
-        self.judged(asked, base)
+    fn migrate(&self, asked: &Asked, file: Option<&str>) -> Result<Migrated, Unmigrated> {
+        self.migrated(asked, file)
+    }
+
+    fn freeze(&self, asked: &Asked, out: &str) -> Result<Frozen, Unfrozen> {
+        self.frozen(asked, out)
+    }
+
+    fn draft(&self, asked: &Asked) -> Result<Draft, Unmigrated> {
+        self.drafted(asked)
+    }
+
+    fn judge(&self, asked: &Asked, base: Option<&str>, named: Named) -> Result<Judged, Unjudged> {
+        self.judged(asked, base, named)
     }
 
     fn impact(&self, asked: &Asked, asking: &Asking<'_>) -> Result<Impacted, Unimpacted> {

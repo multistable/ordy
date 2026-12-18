@@ -16,10 +16,10 @@ in-force = true
 [held]
 # A change reaches `main` through a pull request, squashed: a rule
 # `pull_request` holds `main` and allows a squash alone. It asks no
-# person's approval, since a change to a held path lands on two whole reads
-# by agents, which `cargo xtask land` holds; and it asks that each thread of
-# a review be resolved. The comparison reads neither the approvals that the
-# rule asks nor the threads.
+# person's approval, since a change to a held path lands on one whole read
+# by an agent and a read of each round after it, which `cargo xtask land`
+# holds; and it asks that each thread of a review be resolved. The
+# comparison reads neither the approvals that the rule asks nor the threads.
 merge = ["squash"]
 # No code owners' review is asked. `.github/CODEOWNERS` names who owns each
 # held path.

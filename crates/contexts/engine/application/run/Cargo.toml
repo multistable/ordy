@@ -2,7 +2,7 @@
 [package]
 name = "ordy-run"
 description = "A run: it builds the graph asked, applies the domain's decisions, and spells the answers in the published language."
-version = "0.0.5"
+version = "0.0.8"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -24,7 +24,9 @@ workspace = true
 # which tests a change owes; the spelling, by which a
 # name that names nothing offers the names nearest to it; and the writer and
 # cursor of numbers and runs of bytes, through which its kept record is
-# written and read.
+# written and read. And `rayon`, the pool of threads that an engine's
+# readers are: made once with its number of threads and the stack that the
+# parser states, and read on by every step that reads files at once.
 [dependencies]
 compat.workspace = true
 declarations.workspace = true
@@ -34,6 +36,7 @@ formats.workspace = true
 graph.workspace = true
 impact.workspace = true
 ports.workspace = true
+rayon = { version = "1.12.0", default-features = false }
 rules.workspace = true
 spelling.workspace = true
 

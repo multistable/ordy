@@ -1,10 +1,10 @@
 # The configuration
 
-What a codebase declares of itself in its configuration: the file that holds it, the tables and the keys that it may hold, what each key holds, and what is refused of it. The rules that it declares are those of section 12 of [`rules.md`](rules.md); its table `impact`, the repository's policy of selection, is that of section 7 of [`impact.md`](impact.md), read beside them; and [`check.md`](check.md) says where `check` looks for it and how it refuses. Section 7 names what holds each statement.
+What a codebase declares of itself in its configuration: the file that holds it, the tables and the keys that it may hold, what each key holds, and what is refused of it. The rules that it declares are those of section 12 of [`rules.md`](rules.md); its table `impact`, the repository's policy of selection, is that of section 7 of [`impact.md`](impact.md), read beside them; [`check.md`](check.md) says where `check` looks for it and how it refuses; and [`migrate.md`](migrate.md) how import-linter's contracts are written as one. Section 7 names what holds each statement.
 
 ## 1. Where it stands
 
-1. A codebase has one **configuration**, or none: the file `ordy.toml` at the repository's top, or the table `[tool.ordy]` of the `pyproject.toml` there (3.2 of [`check.md`](check.md)). What this page says of the configuration's top is said of the whole of `ordy.toml`, and of that table: `[[forbid]]` in the one is `[[tool.ordy.forbid]]` in the other.
+1. A codebase has one **configuration**, or none: the file `ordy.toml` at the repository's top, or the table `[tool.ordy]` of the `pyproject.toml` there (3.2 of [`check.md`](check.md)). What this page says of the configuration's top is said of the whole of `ordy.toml`, and of that table: `[[forbid]]` in the one is `[[tool.ordy.forbid]]` in the other. Beside it, the **root**, a codebase may have **local files**, each an `ordy.toml` in a folder beneath the top, which add to the unit whose folder holds them (section 8).
 2. The file is written in TOML, and read by a reader of TOML: what that reader refuses is refused in its words.
 3. An empty configuration declares nothing, and a check with it answers what a check with none does.
 
@@ -40,6 +40,7 @@ mode = "report"
 3. A key that a table may leave out, and leaves out, says what the column "Left out" of section 3 says.
 4. Each `[[units]]` declares the units that its match names, their layers and levels, and the rules that they make, with no id of their own: each rule's id is its unit's name and its kind, as `sales/layers/domain` (section 13 of [`rules.md`](rules.md)).
 5. Each `[templates.<name>]` declares a template: keys that each unit of a `[[units]]` that applies it is given, and rules that each such unit is given, each with the id `<unit>/<id>` (section 14 of [`rules.md`](rules.md)).
+6. Each `[[exceptions]]` and each `[[accept]]` sets aside, beside it, what of one rule its two ends name: an exception the imports that it masks of that rule, an accept the breaches of it that it takes on (section 9, and section 16 of [`rules.md`](rules.md)).
 
 ## 3. The keys
 
@@ -54,6 +55,8 @@ The configuration's top:
 | `units` | an array of tables, one for each match of units (section 13 of [`rules.md`](rules.md)) | none is declared |
 | `templates` | a table of templates, each a table under its name, one part of lower-case letters, digits and `-` (section 14 of [`rules.md`](rules.md)) | none is declared |
 | `impact` | a table: the repository's policy of selection, whose keys are those of 7.3 of [`impact.md`](impact.md) | the policy that states nothing |
+| `exceptions` | an array of tables, one for each exception (section 9) | none is declared |
+| `accept` | an array of tables, one for each accept (section 9) | none is declared |
 
 A `[[forbid]]` and an `[[acyclic]]`:
 
@@ -100,7 +103,7 @@ A `[templates.<name>]` holds the keys of a `[[units]]` but `match`, `name`, `tem
 | `forbid` | an array of tables, each a forbid that the template gives each unit: the keys of a `[[forbid]]`, its sets read from the unit's folder, and `exceptions`, a whole number, 0 or more (14.4 of [`rules.md`](rules.md)) | it gives none |
 | `acyclic` | an array of tables, each an acyclic rule that the template gives each unit, as `forbid` | it gives none |
 
-1. The keys of each table are a closed set, those of `impact` among them, and no key is passed over in silence. A key that its table does not hold is refused, by its **path**: at the top, the key; in a rule's table, the table's name, its place among the tables of that name in the order of the file, from 1, in brackets, a dot, and the key, as `forbid[2].form`; in `impact`, as 7.8 of [`impact.md`](impact.md) writes it, as `impact.owes[2].test`. A table's sub-table is named by its key after the table's, as `units[1].when.layer`; a template's key after `templates.`, its name and a dot, as `templates.context.layers` and `templates.context.forbid[1].from`. The tables that a later version reads, `exceptions`, `accept`, `bound` and `doors`, are such keys at the top.
+1. The keys of each table are a closed set, those of `impact` among them, and no key is passed over in silence. A key that its table does not hold is refused, by its **path**: at the top, the key; in a rule's table, the table's name, its place among the tables of that name in the order of the file, from 1, in brackets, a dot, and the key, as `forbid[2].form`; in `impact`, as 7.8 of [`impact.md`](impact.md) writes it, as `impact.owes[2].test`. A table's sub-table is named by its key after the table's, as `units[1].when.layer`; a template's key after `templates.`, its name and a dot, as `templates.context.layers` and `templates.context.forbid[1].from`. The tables that a later version reads, `bound` and `doors`, are such keys at the top.
 2. An **id** is one part: lower-case letters of ASCII, digits and `-`, opening with a letter or a digit, such as `domain-loads-no-client`. It is never a path, so that it stays the same when files move. No two rules of a configuration have one id, and no two rules of one template. `reads`, `publishes`, `layers` and `levels` are kept for a later version, and a default rule's id holds a `/`, so that no declared rule has one.
 3. Each key holds a value of one shape. A value of another is refused, and never read as one of the right shape: `"true"` is no boolean.
 
@@ -121,31 +124,91 @@ A configuration with a fault is refused before any graph is asked, and no rule o
 | a file that is no TOML | `invalid_configuration` |
 | an `impact` that is no table, or a policy that 7.8 of [`impact.md`](impact.md) refuses | `invalid_configuration` |
 | a value of another shape than its key's (3.3) | `invalid_configuration` |
-| a `[[forbid]]` or an `[[acyclic]]` without a key that it must hold | `invalid_configuration` |
+| a `[[forbid]]`, an `[[acyclic]]`, an `[[exceptions]]` or an `[[accept]]` without a key that it must hold | `invalid_configuration` |
 | an `id` that is no id, one kept for a later version, or one that an earlier rule has (3.2) | `invalid_configuration` |
 | a text that writes no selector | `invalid_configuration` |
 | an empty array in a set or in `mechanisms`, and an empty text in a set, a `why` or a `fix` | `invalid_configuration` |
 | a `universe` that follows edges, or that names no file (4.4) | `invalid_configuration` |
 | a rule with both `tests` and `universe` | `invalid_configuration` |
 | a word that `decline`, `when`, `mechanisms`, `mode` or `possible` does not take | `invalid_configuration` |
+| an exception that holds `mark`, which marks itself (9.3) | `invalid_configuration` |
+| an end of an exception or an accept, `from` or `to`, named by a set that follows edges or names `self` or `siblings(self)`, and a `from` that names an external package or missing names (9.2) | `invalid_configuration` |
 | a rule with `mode = "report"` and `possible = "hold"`, which would refuse a possible breach and let a certain one through | `invalid_configuration` |
 | a `format_version` other than `0` | `invalid_configuration` |
 | a `match` that is no path or glob, a `name` with more `*` than its match, a layer, or a path of `exhaustive.except`, that is no path inside its unit, and a text of `reads`, `publishes`, a `path` or a `to` of `publishes`, or `exhaustive.except` that writes no selector from the shallowest unit that a path of the match may name, each part with a `*` standing for one part and `**` for none | `invalid_configuration` |
-| two rules of one id that units of other names make, a name holding a `/`, a layer being a path or a template giving the rule, found on the head's paths (13.9 of [`rules.md`](rules.md)) | `invalid_configuration` |
+| two rules of one id that units of other names make, a name holding a `/`, a layer being a path or a template giving the rule, and a local file's rule of the id of a rule that its unit's template gives, found on the head's paths (13.9 and 15.3 of [`rules.md`](rules.md)) | `invalid_configuration` |
 | a layer, or a level's name, written twice in its key | `invalid_configuration` |
 | a template's name that is not one part of lower-case letters, digits and `-`, a `template` that names no template, and a template that no `[[units]]` applies | `invalid_configuration` |
 | `layers` that a `[[units]]` and its template both state; a key of a `[[units]]` that loosens its template's value, stated or left at its default: `mode` or `possible` of `report` beside `hold`, a key of `when` at a point before the template's, `mechanisms` that lack a label of the template's, `open = true` beside a closed template, and an `exhaustive` that excepts a child that the template's does not; and a `possible = "hold"` that one states under the other's `mode = "report"` (14.2 of [`rules.md`](rules.md)) | `invalid_configuration` |
 | a limit of `exceptions` below 0 | `invalid_configuration` |
 | a text of a template's rule that writes no selector from the shallowest unit that a path of a match that applies the template may name, as a text of `reads` | `invalid_configuration` |
 | an entry of `publishes` that is a table without `path` or `to`, and a text of a `to` that names no unit and no folder: a path or a glob whose last part names a module's file, by `.py` or `.pyi`, or a set that is no path and does not name units | `invalid_configuration` |
+| a key of a local file that stands in the root alone: `decline`, `units`, `templates` or `impact` (section 8) | `invalid_configuration` |
 
 1. Each refusal names the file, the line of the fault, and what to write. An unknown key's names the key by its path, its line, and the key of its table spelled **nearest** to it, by its path: of the table's keys that differ from it by the fewest changes of one character, the first in the order of section 3, or of 7.3 of [`impact.md`](impact.md) in `impact`. There is always one. A text of the file that the refusal quotes is cut after its first 48 characters, with `…` in place of the rest, so that what to write stands whole.
 2. Every key is closed before any value is read. Where a configuration has several faults, the refusal is of its first unknown key, of the top, of a rule or of `impact`, in the order in which the file writes the keys; where it has none, of the fault of the top or of a rule on the first line that holds one, an `impact` that is no table among them; and then of the policy's, as 7.8 of [`impact.md`](impact.md) orders them.
 
+## 8. Local files
+
+1. A **local file** is an `ordy.toml` in a folder beneath the repository's top, among the head's files as the tree reads them through their links (1.33 of [`graph.md`](graph.md)) and outside every environment (1.80 there): a file that the codebase's reading leaves out is no local file, and neither is a `pyproject.toml` there told (8.5), so that a package installed in a virtual environment, with its own `ordy.toml`, declares nothing. It is read as the root is (section 1), and declares of the unit whose folder it stands in, beside the root (section 15 of [`rules.md`](rules.md)). A local file is read on the head alone, as every declaration is.
+2. Its top holds the keys of the table below, and no other: its texts are read from its folder, so that `.` is the folder, `..` the folder that holds it, and a path that opens with `//` is read from the top.
+
+| Key | Holds | Left out |
+|---|---|---|
+| `format_version` | as the root's (section 3) | it is `0` |
+| `reads` | as a `[[units]]`'s: a set, or an array of them, read from the file's folder: more of what its unit may name outside it | it adds nothing |
+| `publishes` | as a `[[units]]`'s: sets and tables of `path` and `to`, read from the file's folder: more of what of its unit outsiders may name | it adds nothing |
+| `forbid` | an array of tables, each with the keys of a `[[forbid]]` (section 3), its sets and its `universe` read from the file's folder: a rule of its unit | none is declared |
+| `acyclic` | an array of tables, each with the keys of an `[[acyclic]]`, as `forbid` | none is declared |
+| `exceptions` | an array of tables, each with the keys of section 9, its ends read from the file's folder | none is declared |
+| `accept` | an array of tables, each with the keys of section 9, as `exceptions` | none is declared |
+
+3. `decline`, `units`, `templates` and `impact` stand in the root alone: a local file that holds one is refused `invalid_configuration`, at its line. Any other key that the table does not hold is refused `unknown_key`, by its path as 3.1 writes one at the top, as `reads`, `publishes.path` or `forbid[1].form`, with the nearest key of its table.
+4. A local file is refused for each fault of section 5 that its keys can hold, at its file and its line, as the root is, and 5.2 orders its faults. The root's faults refuse the check before any local file's, and the local files' are read in the order of their paths.
+5. A `[tool.ordy]` of a `pyproject.toml` beneath the top, outside every environment, is not read and is told: a configuration beneath the top is written in an `ordy.toml` alone (15.1 of [`rules.md`](rules.md)).
+
+## 9. Exceptions and accepts
+
+1. An `[[exceptions]]` and an `[[accept]]` each stand beside the rule that they set aside, in the root or in a local file (16.1 of [`rules.md`](rules.md)), and hold the keys of the table below, each of which they must hold.
+
+| Key | Of | Holds |
+|---|---|---|
+| `rule` | both | a text: the id of the rule that it sets aside, in the root the rule's whole id, and in a local file its id after the name of the file's unit and `/`, as `names-no-http` or `layers/domain` |
+| `from` | both | a set (section 4), read from the file's folder: the first end, the files that an import or a breach starts from |
+| `to` | both | a set, read from the file's folder: the second end, the files, external packages and missing names that an import or a breach ends at |
+| `why` | both | a text: why |
+| `owner` | `[[accept]]` | a text: who owes the breaches that it takes on |
+
+2. Each end is named by a set that follows no edge: paths, units and kinds and the operators that follow none, as a universe is (1.19 of [`rules.md`](rules.md)), and in `to` external packages, by `ext:`, and missing names, by `missing:`, too. A set that follows edges, or names `self` or `siblings(self)`, and a `from` that names an external package or missing names, are refused `invalid_configuration`, at the key's line, since an import starts at a file and its ends are read on every graph alike.
+3. An exception is design: it masks the imports, and the missing imports, from its `from` to its `to` that its rule follows, which the rule then does not judge, whether the base declares it or the change adds it, and it must match a breach of its rule, or a step of one, on the head (16.2 and 16.7 of [`rules.md`](rules.md)). Debt is an accept's: an exception that holds `mark` is refused `invalid_configuration` at the key's line, and one that holds `mark = "debt"` is told to stand as an `[[accept]]` with `rule`, `from`, `to`, `why` and `owner`. An accept that the base declares too, of the same rule with the same two ends in the same file, is **standing**, and takes on only the breaches that the base owes, so that a change adds no debt under it (16.6 there).
+
+A local file's exception and accept, beside the rule that it declares:
+
+```toml
+[[forbid]]
+id = "names-no-http"
+from = "."
+to = ["ext:httpx", "ext:requests"]
+direct = true
+
+[[exceptions]]
+rule = "names-no-http"
+from = "client.py"
+to = "ext:httpx"
+why = "The client is the one module that speaks HTTP."
+
+[[accept]]
+rule = "names-no-http"
+from = "legacy/fetch.py"
+to = "ext:requests"
+why = "The old fetch moves behind the client next."
+owner = "billing"
+```
+
 ## 6. What is not promised
 
 - The words of a refusal's `why`.
-- The tables and the keys that a later version reads: files beneath the top, exceptions, accepted breaches, bounds and doors. A key that this version refuses may be one of them.
+- The tables and the keys that a later version reads: bounds and doors; and, in a local file, `[[units]]`, `open` and the other keys of a `[[units]]`. A key that this version refuses may be one of them.
 - What a later version says of a `format_version` that this one refuses.
 - Which version of TOML the reader reads, past what TOML 1.0 states.
 
@@ -156,8 +219,11 @@ A configuration with a fault is refused before any graph is asked, and no rule o
 | 1.1, 1.3 | `crates/contexts/engine/application/run/src/check/tests/configured.rs`, for an `ordy.toml`, a `[tool.ordy]`, and each empty; `crates/hosts/ordy/tests/it/checked/declared.rs`, for one rule in each of the two files, read by the program |
 | 1.2 | `crates/contexts/engine/infrastructure/project-files/src/tests/table.rs`, for each shape of a value, the line of each, and a file that is no TOML |
 | the example configuration of section 1 | `crates/hosts/ordy/tests/it/checked/declared.rs`, which reads it from this page and checks a repository with it |
-| section 2, section 3's tables, 3.2, section 4 | `crates/contexts/engine/domain/declarations/tests/it/held.rs`, where the reading is held equal to the reference model's on drawn configurations; `tools/model/src/declarations/tests.rs`, for each key on configurations written by hand; `crates/hosts/ordy/tests/it/checked/declared/keys.rs`, for what each key changes of the program's answer; `crates/hosts/ordy/tests/it/checked/declared.rs`, for a set that holds `unit:` (4.3); `crates/hosts/ordy/tests/it/checked/declared/cases.rs`, for the root files of the cases U13 and U14, whose sets are arrays of paths |
-| 3.1, 3.3, section 5's table, 5.1 | `crates/contexts/engine/domain/declarations/tests/it/refused.rs`, for the words of each, and each label that `mechanisms` takes; `tools/model/src/declarations/tests.rs`, for each fault at its line; `crates/hosts/ordy/tests/it/checked/declared/refused.rs`, for each row refused by the program; `crates/contexts/engine/application/run/src/check/tests/configured.rs`, for an unknown key at the top and under `[tool.ordy]` with its line and the nearest; `crates/contexts/engine/application/run/src/impact/tests/policed.rs`, for the paths of `impact` |
-| section 3's `[[units]]` table, 4.3, section 5's row of units | `crates/contexts/engine/domain/declarations/tests/it/held/units.rs`, where the reading of drawn `[[units]]`, and the refusal of each that the model refuses, at its line, are held equal to the reference model's, `tools/model/src/declarations/units.rs`; `crates/contexts/engine/domain/declarations/tests/it/units.rs`, for a `[[units]]` read and resolved, and each fault of its row refused at its line; `crates/hosts/ordy/tests/it/checked/declared/refused.rs`, for a key of `[[units]]` refused by its path; the second layer of the case `docs/spec/cases/u12-a-small-library.md`, a `[[tool.ordy.units]]` checked by the program in `crates/hosts/ordy/tests/it/checked/declared/cases.rs` |
-| section 3's template table, section 5's rows of templates and of a layer twice | `crates/contexts/engine/domain/declarations/tests/it/held/units.rs`, where drawn templates and the `[[units]]` that apply them are read, or refused at the line of a fault that the model finds there, as the reference model reads them, `tools/model/src/declarations/templates.rs`; `crates/contexts/engine/domain/declarations/tests/it/templates.rs`, `each_fault_of_a_template_is_refused_with_what_to_write`, for the words of each row and the path of a template's key; `crates/hosts/ordy/tests/it/checked/declared/templates.rs`, for a template written in TOML and a key stated beside its template's, by the program |
+| section 2, section 3's tables, 3.2, section 4 | `crates/contexts/engine/domain/declarations/tests/it/held.rs`, where the reading is held equal to the reference model's on drawn configurations; `tools/ordy-model/src/declarations/tests.rs`, for each key on configurations written by hand; `crates/hosts/ordy/tests/it/checked/declared/keys.rs`, for what each key changes of the program's answer; `crates/hosts/ordy/tests/it/checked/declared.rs`, for a set that holds `unit:` (4.3); `crates/hosts/ordy/tests/it/checked/declared/cases.rs`, for the root files of the cases U13 and U14, whose sets are arrays of paths |
+| 3.1, 3.3, section 5's table, 5.1 | `crates/contexts/engine/domain/declarations/tests/it/refused.rs`, for the words of each, and each label that `mechanisms` takes; `tools/ordy-model/src/declarations/tests.rs`, for each fault at its line; `crates/hosts/ordy/tests/it/checked/declared/refused.rs`, for each row refused by the program; `crates/contexts/engine/application/run/src/check/tests/configured.rs`, for an unknown key at the top and under `[tool.ordy]` with its line and the nearest; `crates/contexts/engine/application/run/src/impact/tests/policed.rs`, for the paths of `impact` |
+| section 3's `[[units]]` table, 4.3, section 5's row of units | `crates/contexts/engine/domain/declarations/tests/it/held/units.rs`, where the reading of drawn `[[units]]`, and the refusal of each that the model refuses, at its line, are held equal to the reference model's, `tools/ordy-model/src/declarations/units.rs`; `crates/contexts/engine/domain/declarations/tests/it/units.rs`, for a `[[units]]` read and resolved, and each fault of its row refused at its line; `crates/hosts/ordy/tests/it/checked/declared/refused.rs`, for a key of `[[units]]` refused by its path; the second layer of the case `docs/spec/cases/u12-a-small-library.md`, a `[[tool.ordy.units]]` checked by the program in `crates/hosts/ordy/tests/it/checked/declared/cases.rs` |
+| section 3's template table, section 5's rows of templates and of a layer twice | `crates/contexts/engine/domain/declarations/tests/it/held/units.rs`, where drawn templates and the `[[units]]` that apply them are read, or refused at the line of a fault that the model finds there, as the reference model reads them, `tools/ordy-model/src/declarations/templates.rs`; `crates/contexts/engine/domain/declarations/tests/it/templates.rs`, `each_fault_of_a_template_is_refused_with_what_to_write`, for the words of each row and the path of a template's key; `crates/hosts/ordy/tests/it/checked/declared/templates.rs`, for a template written in TOML and a key stated beside its template's, by the program |
+| 1.1's local files, section 8, section 5's row of a key that stands in the root alone | `crates/contexts/engine/domain/declarations/tests/it/held/local.rs`, where drawn local files are read, or refused at the line of a fault that the model finds there, as the reference model reads them, `tools/ordy-model/src/declarations/local.rs`; `crates/contexts/engine/application/run/src/check/tests/units/local.rs`, `a_local_file_s_fault_refuses_the_check_at_its_line`, for an unknown key, a key that stands in the root alone and a local rule of its template's id, each at the local file's line, and `each_key_of_the_root_alone_is_refused_in_a_local_file`, for the four, and `a_text_outside_its_unit_a_file_in_no_unit_and_a_table_beneath_the_top_are_told`, for a `[tool.ordy]` beneath the top; `crates/hosts/ordy/tests/it/checked/declared/cases.rs`, for the local file of the case `docs/spec/cases/u02-layered-monorepo.md`, read by the program; `crates/hosts/ordy/tests/it/checked/declared/local.rs`, `the_root_s_faults_refuse_before_a_local_file_s`, for 8.4's order, and `no_file_in_an_environment_is_a_local_file`, for an `ordy.toml` and a `[tool.ordy]` in an environment, unread, and read once the folder is none |
 | 5.2 | `crates/contexts/engine/domain/declarations/tests/it/held.rs`, where each broken configuration is refused for its first unknown key, else for a fault that the model finds on its first faulty line, as the model's `refusing` finds it; `crates/contexts/engine/domain/declarations/tests/it/refused.rs`, for an unknown key refused before faults of earlier lines; `crates/hosts/ordy/tests/it/checked/declared/refused.rs`, for an unknown key of a rule and one of `impact`, each where it comes first, by the program |
+| section 3's `exceptions` and `accept`, 8.2's, 9.1, 9.2, and section 5's rows of an end and of `mark` and 9.3's refusal of `mark` | `crates/contexts/engine/domain/declarations/tests/it/held/local.rs`, where drawn exceptions and accepts of the root and of local files are read, or refused at the line of a fault, as the reference model reads them, `tools/ordy-model/src/declarations/aside.rs`; `crates/contexts/engine/domain/declarations/tests/it/asides.rs`, `an_exception_and_an_accept_are_read_with_their_ends_from_their_file_s_folder` and `each_fault_of_an_exception_or_an_accept_is_refused_with_what_to_write`; `crates/contexts/engine/domain/declarations/tests/it/refused.rs`, for `exceptions` and `accept` as keys of the top, each the nearest of a key spelled near it |
+| 9.3 | `crates/contexts/engine/domain/declarations/tests/it/asides.rs`, `each_fault_of_an_exception_or_an_accept_is_refused_with_what_to_write`, for an exception marked `debt`, told the `[[accept]]` to write, and one marked `design`; `crates/contexts/engine/application/run/src/check/tests/units/standing.rs`, for a standing accept and a new one; `crates/contexts/engine/application/run/src/check/tests/units/debt.rs`, for debt grown under a standing accept and taken on by a new one; `crates/contexts/engine/application/run/src/check/tests/units/matching.rs`, for an exception that matches nothing and one into a missing name |

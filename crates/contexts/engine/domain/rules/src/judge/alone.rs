@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A forbid with a set to avoid, and a rule judged with a cut, each judged on its own view: a forbid that avoids by one walk back from its second set and a search from each member that it hits, and any other rule as a group of one on the view without its cut (1.32 to 1.36 of `docs/spec/rules.md`).
-
-use std::collections::BTreeSet;
+//! A forbid with a set to avoid, and a rule judged with a cut, each judged on its own view: a forbid on reaching, with a set to avoid or a cut, by one walk back from its second set and a search from each member that it hits, on the view without its cut, and any other rule as a group of one on that view (1.32 to 1.36 of `docs/spec/rules.md`).
 
 use graph::{Cut, Followed, Node, Role, Set, Unbound, View};
 
 use super::Reading;
 use super::asked::{Asked, Held};
-use super::chained::own;
 use super::plan::{Ask, Target};
-use super::{chained, naming, reaching};
+use super::{cycles, naming, reaching};
 use crate::breach::{Forbidden, Identity, Proof};
 use crate::rule::{Forbids, Form, Rule};
 use crate::verdict::Found;
@@ -50,7 +47,7 @@ pub(super) fn found<R: Role>(
                 .get(at)
                 .cloned()
                 .unwrap_or_else(|| Set::of_files([], []));
-            Ok(avoiding_found(asked, rule, &view, &ask, &avoided))
+            Ok(avoiding_found(asked, rule, &view, &ask, (&avoided, None)))
         }
         Form::Acyclic {
             avoiding: Some(avoiding),
@@ -63,7 +60,17 @@ pub(super) fn found<R: Role>(
                 .unwrap_or_else(|| Set::of_files([], []));
             Ok(cycles_avoiding(rule, &view, &ask, &avoided))
         }
-        Form::Forbid { .. } | Form::Acyclic { .. } => {
+        Form::Forbid { .. } => {
+            let none = Set::of_files([], []);
+            let leading = match &ask.target {
+                Target::Static(set) => {
+                    asked.leading(*set, (ask.universe, reading.positive(), &followed))
+                }
+                Target::PerMember(_) | Target::Members => None,
+            };
+            Ok(avoiding_found(asked, rule, &view, &ask, (&none, leading)))
+        }
+        Form::Acyclic { .. } => {
             let one = reaching::found(asked, rules, &view, vec![ask], pays);
             Ok(one
                 .into_iter()
@@ -73,19 +80,25 @@ pub(super) fn found<R: Role>(
     }
 }
 
-/// Returns the breaches of `rule`, a forbid on reaching with a set to
-/// avoid, on `view`: each member of `ask` that reaches a node of its second
-/// set by a route that takes no step in `avoided`, proved by the chain
-/// there avoiding it (1.32). Of a second set that serves every member, one
-/// walk back from it, avoiding the set, gives the files that lead there:
-/// only the members that hold one are searched, each among those files
-/// alone, since every file of a chain there is one.
+/// Returns the breaches of `rule`, a forbid on reaching, on `view`, its
+/// view without its cut: each member of `ask` that reaches a node of its
+/// second set by a route that takes no step in `avoided`, an empty set
+/// where the rule avoids none, proved by the chain there avoiding it
+/// (1.32). Of a second set that serves every member, one walk back from it,
+/// avoiding the set, gives the files that lead there: only the members
+/// that hold one are searched, each among those files alone, since every
+/// file of a chain there is one. A rule with a cut shares no closure of its
+/// view, so this walk and these searches, which cost what leads to the
+/// second set, stand in for a closure of the whole view (16.8); `leading`,
+/// where given, is the walk back on the view with no cut, which the rules
+/// of that set and view share, and stands for the walk on `view`, since no
+/// file that it lacks reaches the set by a route of `view` either.
 fn avoiding_found<R: Role>(
     asked: &Asked<'_, R>,
     rule: &Rule,
     view: &View<'_, R>,
     ask: &Ask<R>,
-    avoided: &Set<R>,
+    (avoided, leading): (&Set<R>, Option<Set<R>>),
 ) -> Found<R> {
     let graph = view.graph();
     let (statics, each) = match &ask.target {
@@ -93,7 +106,7 @@ fn avoiding_found<R: Role>(
         Target::PerMember(sets) => (None, Some(sets.as_slice())),
         Target::Members => (None, None),
     };
-    let hit = statics.map(|to| view.dependents(to, avoided));
+    let hit = leading.or_else(|| statics.map(|to| view.dependents(to, avoided)));
     let leading = hit.as_ref().map(|hit| view.clone().within(hit));
     let searched = leading.as_ref().unwrap_or(view);
     let mut found = Found::new();
@@ -118,66 +131,18 @@ fn avoiding_found<R: Role>(
     found
 }
 
-/// Returns the breaches of `rule`, an acyclic rule with a set to avoid, on
-/// `view`: each pair of members of `ask` that reach each other by routes
-/// there and back that take no step in `avoided`, the one first in the
-/// order of the members first, proved by the chain there and the chain
-/// back, each the shortest and of the shortest the first (1.6, 1.32). One
-/// search from each member finds the members that it reaches; a pair that
-/// reach each other is then searched for its two chains.
+/// Returns the breaches of `rule`, an acyclic rule with a set to avoid or
+/// a cut, on `view`: each pair of members of `ask` that reach each other
+/// by routes there and back that take no step in `avoided`, each member
+/// taken whole, the one first in the order of the members first, proved by
+/// its two routes, as [`cycles::joined`] finds them (1.6, 1.32).
 fn cycles_avoiding<R: Role>(
     rule: &Rule,
     view: &View<'_, R>,
     ask: &Ask<R>,
     avoided: &Set<R>,
 ) -> Found<R> {
-    let every = Set::of_files(
-        ask.members
-            .iter()
-            .flat_map(|held| held.files.iter().copied()),
-        [],
-    );
-    let reached: Vec<BTreeSet<usize>> = ask
-        .members
-        .iter()
-        .map(|held| {
-            let ends = view.chains(&own(held), &every, avoided);
-            ends.iter()
-                .filter_map(|chain| match chain.end() {
-                    Node::File(file) => Some(file),
-                    Node::External(_) => None,
-                })
-                .flat_map(|file| {
-                    let holders = ask.members.iter().enumerate();
-                    holders
-                        .filter(move |(_, other)| other.files.contains(&file))
-                        .map(|(at, _)| at)
-                })
-                .collect()
-        })
-        .collect();
-    let chain = |from: &Held<R>, to: &Held<R>| {
-        chained::chains_to(view, from, [(0, to)], avoided).remove(&0)
-    };
-    let mut found = Found::new();
-    for (at, held) in ask.members.iter().enumerate() {
-        for (other, back_held) in ask.members.iter().enumerate().skip(at + 1) {
-            let both = reached.get(at).is_some_and(|set| set.contains(&other))
-                && reached.get(other).is_some_and(|set| set.contains(&at));
-            if !both {
-                continue;
-            }
-            if let (Some(there), Some(back)) = (chain(held, back_held), chain(back_held, held)) {
-                let identity = Identity::Acyclic {
-                    rule: rule.id.clone(),
-                    first: held.member.clone(),
-                    second: back_held.member.clone(),
-                };
-                found.insert(identity, Proof::Cycle { there, back });
-            }
-        }
-    }
-    found
+    cycles::joined(&rule.id, &ask.members, view, avoided)
 }
 
 /// Returns the breach's identity of `held`, a member of `rule`, at
@@ -204,3 +169,6 @@ fn reached<R: Role>(view: &View<'_, R>, to: &Set<R>, end: Node<R>) -> Option<For
         Node::File(_) | Node::External(_) => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

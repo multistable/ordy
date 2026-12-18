@@ -1,0 +1,37 @@
+format_version: 1
+ok: true
+command: ordy init
+args: none
+result:
+  format_version: 0
+  producer: ordy 1.2.3
+  file: ordy.toml
+  grants:
+    reads: 2
+    publishes: 2
+  units:
+    count: 2
+    total: 2
+    truncated: false
+    units:
+      -
+        name: money
+        match: //shop/money
+        reads: 0
+        publishes: 1
+      -
+        name: sales
+        match: //shop/sales
+        reads: 2
+        publishes: 1
+  held: true
+next_actions:
+  -
+    command: ordy check --base HEAD
+    description: Judge the rules written, on what the working tree changes since `HEAD`.
+  -
+    command: ordy describe init
+    description: Describe `init`: its template, its parameters and its refusals.
+  -
+    command: ordy describe
+    description: List every leaf of the tree, and the options that every command takes.

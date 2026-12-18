@@ -27,7 +27,7 @@ struct Named {
 }
 
 /// A name that is not read as one module, with why.
-type Unnamed<'r> = (&'r str, &'static str);
+pub(crate) type Unnamed<'r> = (&'r str, &'static str);
 
 /// Returns `finding` with each name of its fingerprint and of its hops read as its module under `roots`, or the first of those names that names none, with why.
 fn named<'r>(finding: &'r Finding, roots: &Roots) -> Result<Named, Unnamed<'r>> {
@@ -76,7 +76,7 @@ fn proof(names: &[String], member: Member, hops: &[[String; 2]]) -> Option<Proof
 ///
 /// The first name of the record, of a finding's fingerprint or of a hop's
 /// two files, that is not read as one module, with why.
-fn answered<'r>(record: &'r Record, roots: &Roots) -> Result<Commit, Unnamed<'r>> {
+pub(crate) fn answered<'r>(record: &'r Record, roots: &Roots) -> Result<Commit, Unnamed<'r>> {
     let findings = record.findings.items().iter();
     let read = findings.map(|finding| named(finding, roots));
     let read = read.collect::<Result<Vec<Named>, Unnamed<'r>>>()?;
@@ -113,7 +113,7 @@ fn answered<'r>(record: &'r Record, roots: &Roots) -> Result<Commit, Unnamed<'r>
 }
 
 /// Returns why `record` cannot be compared, where it names fewer breaches or rules than it counts (8.23 of `docs/spec/record.md`); none where it names them all.
-fn cut(record: &Record) -> Option<&'static str> {
+pub(crate) fn cut(record: &Record) -> Option<&'static str> {
     if record.findings.truncated() {
         Some("The record counts breaches that it does not name, so it cannot be compared.")
     } else if record.rules.truncated() {
@@ -137,7 +137,7 @@ fn cut(record: &Record) -> Option<&'static str> {
 ///
 /// # Errors
 ///
-/// An [`Unread`] at the first line that is not a record of version 0,
+/// An [`Unread`] at the first line that is not a record of version 1,
 /// that names fewer breaches or rules than it counts, that holds a name
 /// which is not read as one module, or that is a second record of a
 /// commit.
