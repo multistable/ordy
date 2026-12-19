@@ -11,7 +11,7 @@ otherwise every test runs, and the run says why.
 
 import hashlib
 import os
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol, TypedDict, cast
 
@@ -76,29 +76,36 @@ def pytest_configure(config: pytest.Config) -> None:
         # the controller decided, even where the file changes as the run goes.
         handed = cast("Handed | None", given.get(KEY))
         if handed is not None:
-            narrowing = Narrowing(handed["top"], frozenset(handed["out"]))
+            narrowing = Narrowing(handed["top"], frozenset(handed["out"]), handed["within"])
             config.pluginmanager.register(narrowing, "ordy-narrowing")
         return
     decided = decide(config.invocation_params.dir, named)
-    narrowing = decided.narrowing() if isinstance(decided, Decided) else None
-    selection = Selection(named, decided, config.rootpath, narrowing)
+    within = _within(config)
+    narrowing = decided.narrowing(within) if isinstance(decided, Decided) else None
+    selection = Selection(named, decided, narrowing)
     config.pluginmanager.register(selection, "ordy-selection")
     if narrowing is not None:
         config.pluginmanager.register(narrowing, "ordy-narrowing")
 
 
 class Handed(TypedDict):
-    """What the controller hands each worker: the top, and the files left out, from it."""
+    """What the controller hands each worker: the top, the files left out from it, the arguments."""
 
     top: str
     out: list[str]
+    within: list[str] | None
 
 
 class Told(TypedDict):
-    """What a process collected under the decision: the files it left out, the tests deselected."""
+    """What a process collected under the decision.
+
+    The files that it left out beneath the run's arguments, the tests
+    deselected, and the test files collected, each by its path from the top.
+    """
 
     left: int
     deselected: int
+    collected: list[str]
 
 
 class Node(Protocol):
@@ -110,12 +117,18 @@ class Node(Protocol):
 class Narrowing:
     """What a narrowed decision leaves out: each test file that it chose among and does not owe."""
 
-    def __init__(self, top: str, out: frozenset[str]) -> None:
-        """Leaves out each file of `out`, each by its path from `top`."""
+    def __init__(self, top: str, out: frozenset[str], within: list[str] | None) -> None:
+        """Leaves out each file of `out`, each by its path from `top`.
+
+        `within` holds the paths that the run was given, or nothing where it
+        was given none: a file left out counts only beneath one of them.
+        """
         self.top = top
         self.out = out
+        self.within = within
         self.left: set[str] = set()
         self.deselected = 0
+        self.collected: set[str] = set()
 
     # The last to answer, so that a conftest that keeps or leaves out a file wins.
     @pytest.hookimpl(trylast=True)
@@ -124,19 +137,33 @@ class Narrowing:
         path = beneath(self.top, str(collection_path))
         if path is None or path not in self.out:
             return None
-        self.left.add(path)
+        # Pytest asks of each entry of the folders on its way to an argument,
+        # and a file beside that way is none of the run's.
+        if self.within is None or any(_under(str(collection_path), one) for one in self.within):
+            self.left.add(path)
         return True
+
+    def pytest_collection_finish(self, session: pytest.Session) -> None:
+        """Keeps the test files that this process collected, each by its path from the top."""
+        for item in session.items:
+            found = beneath(self.top, str(item.path))
+            if found is not None:
+                self.collected.add(found)
 
     def pytest_deselected(self, items: Sequence[pytest.Item]) -> None:
         """Counts the tests that an option, as `-k` or `-m`, or a plugin deselected."""
         self.deselected += len(items)
 
     def told(self) -> Told:
-        """Returns how many files this process left out, and how many tests it deselected."""
-        return {"left": len(self.left), "deselected": self.deselected}
+        """Returns what this process left out, deselected and collected."""
+        return {
+            "left": len(self.left),
+            "deselected": self.deselected,
+            "collected": sorted(self.collected),
+        }
 
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
-        """Tells the controller of pytest-xdist what this worker left out and deselected."""
+        """Tells the controller of pytest-xdist, in a worker, what `told` returns."""
         output: dict[str, object] | None = getattr(session.config, "workeroutput", None)
         if output is not None:
             output[KEY] = self.told()
@@ -151,62 +178,46 @@ class Decided:
         self.owed = owed
         self.suite = suite
 
-    def narrowing(self) -> Narrowing:
-        """Returns what the decision leaves out of a run."""
-        return Narrowing(self.top, self.suite - self.owed)
+    def narrowing(self, within: list[str] | None) -> Narrowing:
+        """Returns what the decision leaves out of a run given the paths `within`, or none."""
+        return Narrowing(self.top, self.suite - self.owed, within)
 
 
 class Selection:
     """The run's selection, in the controller or the one process: what it leaves out, and why."""
 
-    def __init__(
-        self, named: str, decided: "Decided | str", root: Path, narrowing: Narrowing | None
-    ) -> None:
+    def __init__(self, named: str, decided: "Decided | str", narrowing: Narrowing | None) -> None:
         """Leaves out what `decided` does not owe, or nothing, where `decided` says why.
 
-        The ids of the tests that the run collects are paths from `root`.
         `narrowing` is what this process leaves out, where it narrows.
         """
         self.named = named
         self.decided = decided
-        self.root = root
         self.narrowing = narrowing
-        self.collected: set[str] = set()
         self.told: list[Told | None] = []
         self.said: list[str] = []
 
     @pytest.hookimpl(optionalhook=True)
     def pytest_configure_node(self, node: Node) -> None:
         """Hands a worker of pytest-xdist what the run leaves out."""
-        if isinstance(self.decided, Decided):
-            narrowing = self.decided.narrowing()
-            handed: Handed = {"top": narrowing.top, "out": sorted(narrowing.out)}
+        narrowing = self.narrowing
+        if narrowing is not None:
+            handed: Handed = {
+                "top": narrowing.top,
+                "out": sorted(narrowing.out),
+                "within": narrowing.within,
+            }
             node.workerinput[KEY] = handed
-
-    def pytest_collection_finish(self, session: pytest.Session) -> None:
-        """Keeps the test files that the one process collected."""
-        self._keep(item.nodeid for item in session.items)
-
-    @pytest.hookimpl(optionalhook=True)
-    def pytest_xdist_node_collection_finished(self, ids: list[str]) -> None:
-        """Keeps the test files that a worker of pytest-xdist collected."""
-        self._keep(ids)
 
     @pytest.hookimpl(optionalhook=True)
     def pytest_testnodedown(self, node: Node) -> None:
-        """Keeps what a worker of pytest-xdist told of what it left out and deselected."""
+        """Keeps what a worker of pytest-xdist told, or nothing where it told nothing."""
         output: dict[str, object] = getattr(node, "workeroutput", {})
         self.told.append(cast("Told | None", output.get(KEY)))
 
-    def _keep(self, ids: Iterable[str]) -> None:
-        if not isinstance(self.decided, Decided):
-            return
-        for nodeid in ids:
-            # A test's id starts with its file's path from the folder the run is rooted in.
-            path = os.path.normpath(self.root / nodeid.partition("::")[0])
-            found = beneath(self.decided.top, path)
-            if found is not None:
-                self.collected.add(found)
+    def _all(self) -> list[Told | None]:
+        """Returns what each process told: this one's, where it narrows, then each worker's."""
+        return ([self.narrowing.told()] if self.narrowing is not None else []) + self.told
 
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
         """Says what the run left out; a run that its decision alone left with no test exits 0."""
@@ -214,13 +225,14 @@ class Selection:
             self.said.append(f"Every test runs, since {self.decided}")
             return
         owed, suite = self.decided.owed, self.decided.suite
-        ran, left = len(self.collected & owed), len(suite - owed - self.collected)
+        # Each test file by the path of the item, which pytest knows wherever
+        # the run is rooted: never by the test's id.
+        collected = {path for one in self._all() if one is not None for path in one["collected"]}
+        ran, left = len(collected & owed), len(suite - owed - collected)
         self.said.append(f"Test files collected that the decision `{self.named}` owes: {ran}.")
         self.said.append(f"Test files that it chose among and does not owe, not collected: {left}.")
-        self.said.append(
-            f"Test files collected that it says nothing of: {len(self.collected - suite)}."
-        )
-        outside = sorted(owed - self.collected)
+        self.said.append(f"Test files collected that it says nothing of: {len(collected - suite)}.")
+        outside = sorted(owed - collected)
         if outside:
             self.said.append(
                 f"Test files that it owes and this run does not collect: {_named(outside)}."
@@ -233,12 +245,13 @@ class Selection:
             )
 
     def _emptied(self) -> bool:
-        """Returns whether a file was left out, and no test deselected, in every process told of.
+        """Returns whether a process left out a file of the run, and none deselected a test.
 
-        A worker that told nothing, as one that crashed, may have deselected.
+        A file of the run lies beneath a path that the run was given, or
+        anywhere in a run given none. A worker that told nothing, as one that
+        crashed, may have deselected.
         """
-        told = [self.narrowing.told()] if self.narrowing is not None else []
-        told += self.told
+        told = self._all()
         held = [one for one in told if one is not None]
         if len(held) < len(told):
             return False
@@ -253,9 +266,9 @@ class Selection:
 
 def decide(here: Path, named: str) -> "Decided | str":
     """Returns the decision at `named` from `here`, of the checkout as it stands, or why not."""
-    # The decision's own files are known however the option writes the path,
-    # through `..` too: lexically, as `ordy impact` knows its recording.
-    file = Path(os.path.normpath(here / named))
+    # The decision's own files are the files read: where the path leads, each
+    # link followed, however the option writes it.
+    file = Path(os.path.realpath(here / named))
     decision = _read(file, named)
     if isinstance(decision, str):
         return decision
@@ -331,6 +344,19 @@ def _moved(head: checkout.Head, decision: "Decision", own: set[str | None]) -> "
     differ = {path for path in head.moved(decision.base) if path not in own | changed}
     differ |= {path for path in changed if _digest(head.top, path) != digests.get(path)}
     return sorted(differ)
+
+
+def _within(config: pytest.Config) -> list[str] | None:
+    """Returns the whole path of each argument given to the run, or none where none was given."""
+    if config.args_source != pytest.Config.ArgsSource.ARGS:
+        return None
+    here = config.invocation_params.dir
+    return [os.path.normpath(here / arg.partition("::")[0]) for arg in config.args]
+
+
+def _under(path: str, folder: str) -> bool:
+    """Says whether `path` is `folder`, or lies beneath it, each a whole path."""
+    return Path(path).is_relative_to(folder)
 
 
 def _digest(top: str, path: str) -> bytes | None:

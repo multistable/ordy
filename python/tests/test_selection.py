@@ -515,6 +515,167 @@ def test_a_narrowed_run_that_an_option_leaves_with_no_test_exits_5(
     run.stdout.fnmatch_lines(["Test files that it chose among and does not owe, not collected: 2."])
 
 
+@pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
+@pytest.mark.parametrize(
+    ("given", "status"),
+    [("tests/pkg", 5), ("shop", 5), ("tests", 0)],
+    ids=["a folder beside files left out", "a folder of no test", "a folder of files left out"],
+)
+def test_a_file_left_out_counts_only_beneath_a_path_that_the_run_is_given(
+    pytester: pytest.Pytester, commit: Commit, given: str, status: int, words: list[str]
+) -> None:
+    """A run given a folder exits 0 only where the decision left out a file beneath it.
+
+    Scenario: the decision chose among the three modules of `tests`, and owes
+    none; `tests/pkg` is a package that holds no test module, and so is
+    `shop`. The run is given `tests/pkg`, on whose way pytest walks past the
+    three modules, `shop`, or `tests`, in one process and over two workers
+    of pytest-xdist.
+
+    Expected behavior:
+    - no test runs;
+    - given `tests/pkg` or `shop`, the run exits with `5`, as pytest does, and
+      does not say that the decision owes no test of it;
+    - given `tests`, it exits with `0`, and says so.
+    """
+    suite = {f"tests/{name}": text for name, text in SUITE.items()}
+    made = commit(pytester.path, {**suite, "tests/pkg/__init__.py": "", "shop/__init__.py": ""})
+    write(pytester.path, commit=made, suite=sorted(suite), tests=[])
+
+    run, passed = select(pytester, given, *words)
+
+    said = "owes no test of this run" in run.stdout.str()
+    assert (run.ret, passed, said) == (status, [], status == 0)
+
+
+@pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
+@pytest.mark.parametrize(
+    "rooted", [["-c", "member/pyproject.toml"], ["--rootdir=tests"]], ids=["-c", "--rootdir"]
+)
+def test_a_test_file_outside_the_folder_the_run_is_rooted_in_is_counted_by_its_path(
+    pytester: pytest.Pytester, commit: Commit, rooted: list[str], words: list[str]
+) -> None:
+    """A test file collected outside the folder that the run is rooted in is counted by its path.
+
+    Scenario: the decision chose among `tests/test_tax.py`, `tests/test_misc.py`
+    and `member/tests/test_mtax.py`, and owes the first and the last; the
+    member holds a configuration of pytest of its own. pytest starts at the
+    top, rooted in `member` by `-c member/pyproject.toml`, or in `tests` by
+    `--rootdir=tests`, so that one owed file lies outside that folder; the
+    run is in one process and over two workers of pytest-xdist.
+
+    Expected behavior:
+    - the two owed files' tests pass;
+    - the run counts two files owed, one not collected and none that the
+      decision says nothing of, and names no owed file as not collected.
+    """
+    suite = {
+        path: f"def test_{Path(path).stem}():\n    pass\n"
+        for path in ["tests/test_tax.py", "tests/test_misc.py", "member/tests/test_mtax.py"]
+    }
+    made = commit(pytester.path, {**suite, "member/pyproject.toml": "[tool.pytest.ini_options]\n"})
+    owed = [
+        {"path": path, "by": "reached", "says": "It may reach the change."}
+        for path in ["member/tests/test_mtax.py", "tests/test_tax.py"]
+    ]
+    write(pytester.path, commit=made, suite=sorted(suite), tests=owed)
+
+    run, _ = select(pytester, *rooted, *words)
+
+    run.assert_outcomes(passed=2)
+    run.stdout.fnmatch_lines(
+        [
+            "Test files collected that the decision `out/decision.json` owes: 2.",
+            "Test files that it chose among and does not owe, not collected: 1.",
+            "Test files collected that it says nothing of: 0.",
+        ]
+    )
+    run.stdout.no_fnmatch_line("*owes and this run does not collect*")
+
+
+def test_a_worker_that_tells_nothing_keeps_pytest_s_exit(
+    pytester: pytest.Pytester, commit: Commit
+) -> None:
+    """A run of no test exits 5, as pytest does, where a worker of pytest-xdist told nothing.
+
+    Scenario: the decision chose among the three modules, and owes none; the
+    run is over two workers of pytest-xdist, and a conftest takes out what
+    the first worker would tell, as that worker ends.
+
+    Expected behavior:
+    - no test runs, and the run exits with `5`;
+    - it does not say that the decision owes no test of the run.
+    """
+    drop = (
+        "import pytest\n@pytest.hookimpl(trylast=True)\ndef pytest_sessionfinish(session):\n"
+        "    config = session.config\n"
+        "    if getattr(config, 'workerinput', {}).get('workerid') == 'gw0':\n"
+        "        config.workeroutput.pop('ordy_selection')\n"
+    )
+    made = commit(pytester.path, {**SUITE, "conftest.py": drop})
+    write(pytester.path, commit=made, tests=[])
+
+    run, passed = select(pytester, "-n", "2")
+
+    assert (run.ret, passed) == (5, [])
+    run.stdout.no_fnmatch_line("*owes no test of this run*")
+
+
+def test_a_run_of_no_test_from_which_the_decision_left_nothing_out_keeps_pytest_s_exit(
+    pytester: pytest.Pytester, commit: Commit
+) -> None:
+    """A narrowed run that ends with no test exits 5, as pytest does, where nothing was left out.
+
+    Scenario: the repository holds no test file, and its decision of the
+    commit chose among none and owes none; the run is in one process.
+
+    Expected behavior:
+    - no test runs, and the run exits with `5`;
+    - it counts no file left out, and does not say that the decision owes no
+      test of the run.
+    """
+    made = commit(pytester.path, {"shop.py": ""})
+    write(pytester.path, commit=made, suite=[], tests=[])
+
+    run, passed = select(pytester)
+
+    assert (run.ret, passed) == (5, [])
+    run.stdout.fnmatch_lines(["Test files that it chose among and does not owe, not collected: 0."])
+    run.stdout.no_fnmatch_line("*owes no test of this run*")
+
+
+def test_a_decision_named_through_a_link_narrows_as_its_own_path_does(
+    pytester: pytest.Pytester, commit: Commit, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """A decision named through a link narrows the run as the same decision named by its path.
+
+    Scenario: the decision of the commit owes `test_a.py`, and stands with
+    its `tests.txt` in `.ordy/`, which git does not ignore. It is named
+    through a link in a folder outside the repository, to the file; through
+    one in `links/`, which git ignores, to the file; and through one there to
+    `.ordy/`.
+
+    Expected behavior:
+    - each run passes one test, and says that it left two files out.
+    """
+    made = commit(pytester.path, {**SUITE, ".gitignore": "links/\n"})
+    write(pytester.path, ".ordy", commit=made)
+    (pytester.path / ".ordy" / "tests.txt").write_text("test_a.py\n", encoding="utf-8")
+    outside = tmp_path_factory.mktemp("outside") / "decision.json"
+    outside.symlink_to(pytester.path / ".ordy" / "decision.json")
+    (pytester.path / "links").mkdir()
+    (pytester.path / "links" / "decision.json").symlink_to(Path("..", ".ordy", "decision.json"))
+    (pytester.path / "links" / "ordy").symlink_to(Path("..", ".ordy"), target_is_directory=True)
+
+    for named in [str(outside), "links/decision.json", "links/ordy/decision.json"]:
+        run = pytester.runpytest_inprocess(f"--ordy-decision={named}")
+
+        run.assert_outcomes(passed=1)
+        run.stdout.fnmatch_lines(
+            ["Test files that it chose among and does not owe, not collected: 2."]
+        )
+
+
 @pytest.mark.parametrize(
     ("place", "configuration"),
     [("tests", "pyproject.toml"), ("member", "member/pyproject.toml")],
