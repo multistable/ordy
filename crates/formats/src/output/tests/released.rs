@@ -1,16 +1,45 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! An output judged against the schemas that a release published: its line against the schema of an output, its result against the schema of the format that its leaf names, chosen by the version that the result states, and a format that the release does not publish judged against nothing.
+//! An output judged against the schemas that a release published: its line against the schema of an output, its result against the schema of the format that its leaf names, chosen by the version that the result states, a format that the release does not publish judged against nothing, and each schema read by the rule of what may grow that a change to a schema is held to.
 
+use std::path::Path;
+
+use jsonschema::ValidationError;
+use jsonschema::error::ValidationErrorKind;
 use serde_json::{Value, json};
 
-use crate::{OUTPUT_SCHEMA, Released, released};
+use crate::{
+    COMPATIBLE_SCHEMA, OUTPUT_SCHEMA, Released, SET_SCHEMA, breaks, opened, outside, released,
+    schemas,
+};
 
-/// Returns whether `instance` meets `schema`, and the validator's first reason where it does not.
+/// Returns whether `instance` meets `schema`, and why not, as the example `released` of the command line's crate says it: the first value outside a closed set, itself or beneath an alternative, in the words of [`outside`], else the validator's first reason.
 fn meets(schema: &Value, instance: &Value) -> Result<(), String> {
     let validator = jsonschema::validator_for(schema).map_err(|error| error.to_string())?;
     validator
         .validate(instance)
-        .map_err(|error| error.masked().to_string())
+        .map_err(|error| closed(&error).unwrap_or_else(|| error.masked().to_string()))
+}
+
+/// Returns the words of the first value outside a closed set that `error` tells, itself or beneath an alternative, as the example finds it.
+fn closed(error: &ValidationError<'_>) -> Option<String> {
+    let kind = error.kind();
+    if let ValidationErrorKind::Enum { .. } = kind {
+        return Some(outside(
+            &error.instance_path().to_string(),
+            error.instance(),
+        ));
+    }
+    if let ValidationErrorKind::OneOfNotValid { context } | ValidationErrorKind::AnyOf { context } =
+        kind
+    {
+        return context.iter().flatten().find_map(closed);
+    }
+    None
+}
+
+/// Returns the schemas that the crate commits, as a release of today would publish them.
+fn committed() -> Vec<(String, Value)> {
+    schemas(&Path::new(env!("CARGO_MANIFEST_DIR")).join("schemas")).unwrap()
 }
 
 /// Returns a release's schemas: the committed schema of an output, and a stand-in format, `thing.v0`, whose results require `kept`.
@@ -137,4 +166,116 @@ fn a_line_that_leaves_the_schema_of_an_output_is_told_and_a_refusal_is_a_line_al
 
     assert_eq!(judged.len(), 1);
     assert!(matches!(&judged[0], Released::Leaves { format, .. } if format == "output.v1"));
+}
+
+/// A value added to a set that may grow meets the release's schema, as a change to a schema that adds it breaks no reader.
+///
+/// Scenario: against the schemas that the crate commits, a line of `ordy check` whose contract's `verdict` is `waived`, and a line of `ordy dependents` whose member's `certainty` is `likely`, are judged, each result against the format that its leaf names.
+///
+/// Expected behavior:
+/// - each line meets `output.v1`;
+/// - the first result meets `compatible.v0`, and the second `set.v0`.
+#[test]
+fn a_value_added_to_a_set_that_may_grow_meets_the_release() {
+    let check = json!({
+        "format_version": 1, "ok": true, "command": "ordy check", "args": {},
+        "result": {
+            "format_version": 0, "producer": "ordy 1.2.3", "revision": { "working": {} },
+            "file": ".importlinter", "files": 7, "dependencies": 9,
+            "kept": 1, "broken": 0, "not_judged": 0,
+            "contracts": [{
+                "id": "alone", "name": "The alone contract", "type": "independence",
+                "verdict": "waived", "ignored": 0,
+                "warnings": [], "pairs": [], "cycles": [], "undeclared": []
+            }],
+            "twice": []
+        },
+        "next_actions": []
+    });
+    let dependents = json!({
+        "format_version": 1, "ok": true, "command": "ordy dependents", "args": {},
+        "result": {
+            "format_version": 0, "producer": "ordy 1.2.3", "revision": { "working": {} },
+            "selector": "dependents(//app.py)", "when": "mentioned",
+            "files": {
+                "count": 1, "total": 1, "certain": 0, "truncated": false,
+                "members": [{ "path": "app.py", "certainty": "likely" }]
+            },
+            "packages": { "count": 0, "total": 0, "certain": 0, "truncated": false, "members": [] }
+        },
+        "next_actions": []
+    });
+    let compatible: Value = serde_json::from_str(COMPATIBLE_SCHEMA).unwrap();
+    let set: Value = serde_json::from_str(SET_SCHEMA).unwrap();
+
+    let waived = released(&check, Some(&compatible), &committed(), &meets);
+    let likely = released(&dependents, Some(&set), &committed(), &meets);
+
+    let met = |format: &str| Released::Meets {
+        format: format.to_owned(),
+    };
+    assert_eq!(waived, [met("output.v1"), met("compatible.v0")]);
+    assert_eq!(likely, [met("output.v1"), met("set.v0")]);
+}
+
+/// A value added to a set that 3.4 of the page declares closed leaves the release's schema, in the words that a change to a schema adding it breaks with.
+///
+/// Scenario: against the schemas that the crate commits, a refusal's line whose code is `planted` is judged; and the committed schema of an output, with `planted` added to the codes of a refusal, is judged as a change.
+///
+/// Expected behavior:
+/// - the line leaves `output.v1`: `` `/error/code` admits `"planted"`, outside the closed set that the committed schema lists ``;
+/// - the change breaks with the same words, at the schema's place: `` `#/$defs/Error/properties/code` admits `"planted"`, outside the closed set that the committed schema lists ``.
+#[test]
+fn a_value_added_to_a_closed_set_leaves_the_release_in_the_words_of_a_break() {
+    let refusal = json!({
+        "format_version": 1, "ok": false, "command": "ordy thing", "args": {},
+        "error": {
+            "code": "planted", "reason": "thing", "message": "No.",
+            "retryable": false, "details": {}
+        },
+        "fix": "Do it otherwise.",
+        "next_actions": []
+    });
+    let committed_output: Value = serde_json::from_str(OUTPUT_SCHEMA).unwrap();
+    let mut grown = committed_output.clone();
+    grown["$defs"]["Error"]["properties"]["code"]["enum"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("planted"));
+
+    let judged = released(&refusal, None, &committed(), &meets);
+    let broken = breaks(&committed_output, &grown);
+
+    assert_eq!(
+        judged,
+        [Released::Leaves {
+            format: "output.v1".to_owned(),
+            why: "`/error/code` admits `\"planted\"`, outside the closed set that the committed schema lists".to_owned(),
+        }]
+    );
+    assert_eq!(
+        broken,
+        [
+            "`#/$defs/Error/properties/code` admits `\"planted\"`, outside the closed set that the committed schema lists"
+        ]
+    );
+}
+
+/// A schema is read by the rule of what may grow: an `enum` that 3.4 of the page does not declare closed is left out, the place judged by the type of its values, and a closed one stands.
+///
+/// Scenario: the committed schemas of an output and of a check's result are read as a release's are; a contract's `verdict`, which states no `type`, lists three texts.
+///
+/// Expected behavior:
+/// - the codes of a refusal keep their `enum`;
+/// - a contract's `verdict` holds no `enum`, and is a text.
+#[test]
+fn a_schema_is_read_with_each_open_enum_left_out_and_each_closed_one_kept() {
+    let output = opened(&serde_json::from_str(OUTPUT_SCHEMA).unwrap());
+    let compatible = opened(&serde_json::from_str(COMPATIBLE_SCHEMA).unwrap());
+
+    let code = &output["$defs"]["Error"]["properties"]["code"];
+    let verdict = &compatible["$defs"]["Contract"]["properties"]["verdict"];
+
+    assert!(code.get("enum").is_some(), "{code}");
+    assert_eq!(verdict, &json!({ "type": "string" }));
 }

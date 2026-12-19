@@ -99,8 +99,8 @@ pub use output::{
     Before, Code, DESCRIPTION_SCHEMA, Description, ECHO, Effect, ExitClass, FORMAT_VERSION,
     Generated, LINE, Leaf, NextAction, OUTPUT_SCHEMA, Outcome, Output, Owed, PROGRAM, QUOTE,
     Quoting, REGISTRY, REGISTRY_SCHEMA, ReadError, Reason, Refusal, Released, Tree, TreeEntry,
-    TreeOption, breaks, cut, description_schema, echo, generated, output_schema, owed, plain,
-    published, registry, registry_schema, released,
+    TreeOption, breaks, cut, description_schema, echo, generated, opened, output_schema, outside,
+    owed, plain, published, registry, registry_schema, released, schemas,
 };
 pub use profile::{
     Bounded, Cycles, DroppedRoot, External, Files, Imports, LISTED, LeftLink, LeftOut, Listed,

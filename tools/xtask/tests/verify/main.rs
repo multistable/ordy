@@ -119,9 +119,15 @@
 //!   answered for real pull requests of this repository, recorded under
 //!   `cases/land/`, and answers made from them by hand, one changed at a
 //!   time, in `land/`;
-//! - `OUT-003`: what the real generators and `gen` printed for a source of
-//!   the schema of an output that drops a property, recorded under
-//!   `cases/gen/` and replayed in `gen.rs`; and what git and the generator
+//! - `OUT-003`: what git, the real generators and `gen` answered and
+//!   printed in git for a source of the schema of an output that drops a
+//!   property, the generator given `--base`, the copy of the base's folder,
+//!   recorded in `cases/gen/break.txt` and replayed in `gen.rs`; what `gen`
+//!   gives the generator before the first release and where the clone knows
+//!   no base, and what the stage `released` reads, starts and finds as it
+//!   judges the goldens of the command line's tests against the schemas of
+//!   the newest release, on the fake machine with answers made by hand, in
+//!   `gen/based.rs` and `gen/released.rs`; and what git and the generator
 //!   answered the stage `schemas` in real runs of `verify`, of a break
 //!   written into the source and the committed schema alike, and of the
 //!   schema moved to another file with that break and without it, in

@@ -39,28 +39,6 @@ enum Mode {
     Check,
 }
 
-/// Returns each schema that the folder at `folder` holds, by its file's
-/// name, in the order of the names: each file of it that ends in `.json`.
-fn schemas(folder: &str) -> Result<Vec<(String, serde_json::Value)>, Box<dyn std::error::Error>> {
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(folder)? {
-        let path = entry?.path();
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-        if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
-            continue;
-        }
-        let text = std::fs::read_to_string(&path)?;
-        let schema = serde_json::from_str(&text).map_err(|error| {
-            format!("the file `{folder}/{name}` is not JSON ({error}), so a change to it cannot be judged")
-        })?;
-        found.push((name.to_owned(), schema));
-    }
-    found.sort_by(|(one, _), (other, _)| one.cmp(other));
-    Ok(found)
-}
-
 /// Judges the formats that the schemas of the folder `changed` publish
 /// against those of the folder `committed`, each format of `retired` one
 /// whose removal the change declares, puts a `break <changed>/<name>:
@@ -70,7 +48,11 @@ fn against(
     retired: &[String],
     lines: &mut Vec<String>,
 ) -> Result<ExitCode, Box<dyn std::error::Error>> {
-    let breaks = ordy_formats::published(&schemas(committed)?, &schemas(changed)?, retired);
+    let breaks = ordy_formats::published(
+        &ordy_formats::schemas(Path::new(committed))?,
+        &ordy_formats::schemas(Path::new(changed))?,
+        retired,
+    );
     lines.extend(
         breaks
             .iter()
@@ -177,7 +159,7 @@ fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> 
         }
     };
     let base = match &before {
-        Some((folder, _)) => schemas(folder)?,
+        Some((folder, _)) => ordy_formats::schemas(Path::new(folder))?,
         None => Vec::new(),
     };
     // The crate's own folder, named by a step of its own: the files below

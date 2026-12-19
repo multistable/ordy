@@ -16,6 +16,13 @@
 //! them, which a change to its own schemas cannot tell, since a writer that
 //! leaves its schema leaves it in no file that a change judges.
 //!
+//! Each schema of the release is read as [`crate::opened`] reads it, by the
+//! rule of what may grow that [`crate::breaks`] holds a change to: an
+//! `enum` that 3.4 of `docs/spec/output.md` does not declare closed may
+//! grow, so a value added to it is no break, and a value added to a set
+//! that it declares closed is, in the words of [`crate::outside`].
+//! [`schemas`] reads a folder of schemas, a release's or the committed one.
+//!
 //! A line is judged against the release's schema of an output of the version
 //! that it states, and the result of a command that answered against the
 //! release's schema of the format that the command's leaf names for it: its
@@ -26,9 +33,41 @@
 //! judged against nothing: a new version is not the older reader's, so it is
 //! no break.
 
+use std::path::Path;
+
 use serde_json::Value;
 
+use crate::output::breaks::opened;
 use crate::{FORMAT_VERSION, breaks};
+
+/// Returns each schema of the folder at `folder`, by its file's name, in
+/// the order of the names: each file of it whose name ends in `.json`.
+///
+/// # Errors
+///
+/// Returns the error of a folder or a file that cannot be read, and one of
+/// the kind `InvalidData` that names a file that is not JSON.
+pub fn schemas(folder: &Path) -> std::io::Result<Vec<(String, Value)>> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
+            continue;
+        }
+        let schema = serde_json::from_str(&std::fs::read_to_string(&path)?).map_err(|error| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("the file `{}` is not JSON ({error})", path.display()),
+            )
+        })?;
+        found.push((name.to_owned(), schema));
+    }
+    found.sort_by(|(one, _), (other, _)| one.cmp(other));
+    Ok(found)
+}
 
 /// Returns the format that the schema of the file `name` states.
 pub(crate) fn format_of<'a>(name: &'a str, schema: &'a Value) -> &'a str {
@@ -110,7 +149,7 @@ pub enum Released {
     Leaves {
         /// The format, as its schema's `$id` names it.
         format: String,
-        /// Why not, as the validator says it.
+        /// Why not, as `meets` says it.
         why: String,
     },
     /// The release publishes no schema of its format, and it is judged
@@ -125,8 +164,10 @@ pub enum Released {
 /// the release given with the name of its file: first the line, against the
 /// schema of an output of the version that it states, then, where the
 /// command answered and its leaf gives its result the schema `declared`,
-/// the result. `meets` says whether an instance meets a schema, and why not;
-/// the reason given for a result names it first, as it lies in the line.
+/// the result. Each schema is read as [`crate::opened`] reads it, so that
+/// a value added to a set that may grow is judged by its type alone.
+/// `meets` says whether an instance meets a schema, and why not; the reason
+/// given for a result names it first, as it lies in the line.
 #[must_use]
 pub fn released(
     line: &Value,
@@ -134,6 +175,11 @@ pub fn released(
     release: &[(String, Value)],
     meets: &dyn Fn(&Value, &Value) -> Result<(), String>,
 ) -> Vec<Released> {
+    let opened: Vec<(String, Value)> = release
+        .iter()
+        .map(|(name, schema)| (name.clone(), opened(schema)))
+        .collect();
+    let release = opened.as_slice();
     let version = line
         .get("format_version")
         .and_then(Value::as_u64)

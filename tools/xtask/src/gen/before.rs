@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::base;
-use crate::changed::{Change, Changed, git};
+use crate::changed::{Change, Changed, HEAD, NO_DEFAULT_BASE, git};
 use crate::changelog::form;
 use crate::changelog::release::{entry, history};
 use crate::context::Context;
@@ -212,6 +212,9 @@ pub enum Against {
 /// the commit that the change is measured from holds it, as the stage
 /// `schemas` judges a change, where the change is known, its base holds a
 /// release and that commit holds a file in the folder; else nothing, and why.
+/// `gen` measures the change against the default base alone, so a base
+/// named [`HEAD`] is no base that it found: neither default names a commit,
+/// and the branch's own last commit is never judged against.
 ///
 /// # Errors
 ///
@@ -223,6 +226,11 @@ pub fn against(
     system: &dyn System,
 ) -> Result<Against, ToolFailure> {
     let (base, from, paths) = match context.against() {
+        Change::Known { base, .. } if base == HEAD => {
+            return Ok(Against::Nothing(format!(
+                "It judged no schema, since no base is known: {NO_DEFAULT_BASE}"
+            )));
+        }
         Change::Known { base, from, paths } => (base, from, paths),
         Change::Unknown(why) => {
             return Ok(Against::Nothing(format!(

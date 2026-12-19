@@ -19,6 +19,13 @@ const READING: &str = "the changed set";
 /// The bases tried in order when `--base` is not given.
 const DEFAULT_BASES: [&str; 2] = ["origin/main", "main"];
 
+/// The base where neither default base names a commit, or the repository
+/// has none: the change is then measured from the commit checked out.
+pub const HEAD: &str = "HEAD";
+
+/// Why no base is known where the default base is [`HEAD`], as a sentence.
+pub const NO_DEFAULT_BASE: &str = "neither `origin/main` nor `main` names a commit in this clone.";
+
 /// Names the base the command line asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Base {
@@ -121,7 +128,7 @@ pub fn read(system: &dyn System, root: &Path, base: &Base) -> Result<Change, Too
         )?;
         let paths = untracked(&all.stdout);
         return Ok(Change::Known {
-            base: "HEAD".to_owned(),
+            base: HEAD.to_owned(),
             from: "no commit".to_owned(),
             paths,
         });
@@ -210,7 +217,7 @@ fn named(
 /// The first default base that names a commit, with its commit; `HEAD` when
 /// neither exists; none in a repository with no commit.
 fn default_base(system: &dyn System, root: &Path) -> Result<Option<(String, String)>, ToolFailure> {
-    for name in DEFAULT_BASES.iter().chain(&["HEAD"]) {
+    for name in DEFAULT_BASES.iter().chain(&[HEAD]) {
         if let Some(sha) = commit(system, root, name)? {
             return Ok(Some(((*name).to_owned(), sha)));
         }

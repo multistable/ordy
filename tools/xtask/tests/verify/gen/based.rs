@@ -2,7 +2,8 @@
 //! `gen` against the base, on the fake machine: the generator that judges a
 //! folder is given the folder as the commit that the change is measured from
 //! holds it, with the formats that the change retires, and says so; before
-//! the first release it is given none, and says why.
+//! the first release, or where the clone knows no base, it is given none,
+//! and says why.
 
 use super::schemas::{released, with_the_base_s_folder};
 use crate::fake::{Fake, exits, run};
@@ -86,6 +87,33 @@ fn before_the_first_release_gen_judges_no_schema_and_says_why() {
         ran.err.first().map(String::as_str),
         Some(
             "note: `ordy-formats` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s). It compared no schema with the one before the change: the base `main` holds nothing at `releases`, and before the first release no reader of a format exists."
+        )
+    );
+}
+
+/// Where neither `origin/main` nor `main` names a commit, `gen` judges no schema, never against the branch's own last commit, and its note names no base.
+///
+/// Scenario: `gen --check` runs in git on the change above, in a clone where neither `origin/main` nor `main` names a commit, so that the change is measured from `HEAD`, whose folder would be the change's own.
+///
+/// Expected behavior:
+/// - it exits clean;
+/// - it reads nothing of the base's tree, and starts the generator of `ordy-formats` with `--check` alone;
+/// - the generator's note says that it judged no schema, since no base is known, and why.
+#[test]
+fn where_the_clone_knows_no_base_gen_judges_no_schema_and_says_so() {
+    let fake = with_the_base_s_folder(changed())
+        .answering("quiet main", exits(1, ""))
+        .answering("quiet HEAD", exits(0, "fedcba9876543210fedc\n"));
+
+    let ran = run("gen --check", &fake);
+
+    assert_eq!(ran.exit, xtask::finding::Exit::Clean);
+    assert!(!fake.ran("git ls-tree") && !fake.ran("git show"));
+    assert_eq!(fake.lines("-p ordy-formats"), [CHECK]);
+    assert_eq!(
+        ran.err.first().map(String::as_str),
+        Some(
+            "note: `ordy-formats` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s). It judged no schema, since no base is known: neither `origin/main` nor `main` names a commit in this clone."
         )
     );
 }

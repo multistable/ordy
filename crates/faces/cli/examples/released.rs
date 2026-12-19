@@ -1,83 +1,79 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Judges every golden JSON output of the command line's tests against the
-//! schemas that a release published, the folder given as its one argument,
-//! as the stage `released` of `cargo xtask verify` asks it: so a writer that
-//! leaves the schema that a release published fails, whatever the schema
-//! committed today says.
+//! Judges golden JSON outputs of the command line's tests against the
+//! schemas that a release published, as the stage `released` of `cargo
+//! xtask verify` asks it: the folder of the release's schemas, then each
+//! golden, are its arguments. So a writer that leaves the schema that a
+//! release published fails, whatever the schema committed today says.
 //!
 //! Each golden is one output, judged by [`formats::released`]: its line
 //! against the release's schema of an output, and the result of a command
 //! that answered against the release's schema of the format that the
-//! command's leaf names for it. The leaves are the program's own, read from
-//! its tree with an engine that answers nothing, since only their schemas
-//! are read. It prints one line for each part that leaves its schema,
-//! `leaves <path>: <format>: <why>`, and one for each part judged against
-//! nothing, `unjudged <path>: <format>`, each path from the folder it runs
-//! in, and exits 1 when it printed `leaves`. A command line that it does not
-//! take, a file that it cannot read, or a golden or a schema that is not
-//! JSON, is one line on standard error and exit 2.
+//! command's leaf names for it, each schema read by the rule of what may
+//! grow, so that a value added to a set that may grow is no break. The
+//! leaves are the program's own, read from its tree with an engine that
+//! answers nothing, since only their schemas are read. It prints one line
+//! for each part that leaves its schema, `leaves <path>: <format>: <why>`,
+//! and one for each part judged against nothing, `unjudged <path>:
+//! <format>`, each path as it was given, and exits 1 when it printed
+//! `leaves`. A command line that it does not take, a file that it cannot
+//! read, or a golden or a schema that is not JSON, is one line on standard
+//! error that names the file, and exit 2.
 
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use formats::Released;
+use jsonschema::ValidationError;
+use jsonschema::error::ValidationErrorKind;
 use run::InMemory;
 use serde_json::Value;
 
-/// Returns what a file holds as JSON, or why it does not.
-fn json(path: &Path) -> Result<Value, Box<dyn std::error::Error>> {
-    let text = std::fs::read_to_string(path)?;
+/// Returns what the golden at `path` holds as JSON, or why it does not, naming it.
+fn json(path: &Path) -> Result<Value, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("the golden `{}` cannot be read ({error})", path.display()))?;
     serde_json::from_str(&text)
-        .map_err(|error| format!("the file `{}` is not JSON ({error})", path.display()).into())
+        .map_err(|error| format!("the golden `{}` is not JSON ({error})", path.display()))
 }
 
-/// Returns each schema of the folder at `folder`, by its file's name, in the
-/// order of the names: each file of it that ends in `.json`.
-fn schemas(folder: &Path) -> Result<Vec<(String, Value)>, Box<dyn std::error::Error>> {
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(folder)? {
-        let path = entry?.path();
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-        if path.extension().and_then(|extension| extension.to_str()) == Some("json") {
-            found.push((name.to_owned(), json(&path)?));
-        }
-    }
-    found.sort_by(|(one, _), (other, _)| one.cmp(other));
-    Ok(found)
-}
-
-/// Puts in `found` each file under `folder`, at any depth, that ends in
-/// `.json`.
-fn goldens(folder: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(folder)? {
-        let entry = entry?;
-        let path = entry.path();
-        if entry.file_type()?.is_dir() {
-            goldens(&path, found)?;
-        } else if path.extension().and_then(|extension| extension.to_str()) == Some("json") {
-            found.push(path);
-        }
-    }
-    Ok(())
-}
-
-/// Returns whether `instance` meets `schema`, and the validator's first
-/// reason, with no value of the instance in it, where it does not.
+/// Returns whether `instance` meets `schema`, and why not where it does
+/// not: a value outside a closed set in the words of [`formats::outside`],
+/// else the validator's first reason, with no value of the instance in it.
 fn meets(schema: &Value, instance: &Value) -> Result<(), String> {
     let validator = jsonschema::validator_for(schema)
         .map_err(|error| format!("the release's schema does not read ({error})"))?;
     validator.validate(instance).map_err(|error| {
         let at = error.instance_path().to_string();
-        if at.is_empty() {
-            error.masked().to_string()
-        } else {
-            format!("{} at `{at}`", error.masked())
-        }
+        outside(&error).unwrap_or_else(|| {
+            if at.is_empty() {
+                error.masked().to_string()
+            } else {
+                format!("{} at `{at}`", error.masked())
+            }
+        })
     })
+}
+
+/// Returns the words of the first value outside a closed set that `error`
+/// tells, itself or beneath an alternative that it judged; none where it
+/// tells none. The schemas are read as [`formats::opened`] reads them, so an
+/// `enum` that still stands lists a closed set.
+fn outside(error: &ValidationError<'_>) -> Option<String> {
+    let kind = error.kind();
+    if let ValidationErrorKind::Enum { .. } = kind {
+        return Some(formats::outside(
+            &error.instance_path().to_string(),
+            error.instance(),
+        ));
+    }
+    if let ValidationErrorKind::OneOfNotValid { context } | ValidationErrorKind::AnyOf { context } =
+        kind
+    {
+        return context.iter().flatten().find_map(outside);
+    }
+    None
 }
 
 #[expect(
@@ -104,30 +100,26 @@ fn main() -> ExitCode {
     code
 }
 
-/// Judges every golden against the release whose schemas the command line
-/// names, puts each line to print in `lines`, and returns the exit.
+/// Judges each golden that the command line names against the release
+/// whose schemas it names first, puts each line to print in `lines`, and
+/// returns the exit.
 fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    let [folder] = args.as_slice() else {
-        return Err("give one argument, the folder of the schemas that a release published".into());
+    let Some((folder, goldens)) = args.split_first() else {
+        return Err("give the folder of the schemas that a release published, then each golden output to judge".into());
     };
-    let release = schemas(Path::new(folder))?;
-    let crate_folder = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join(".")
-        .canonicalize()?;
-    let here = std::env::current_dir()?.canonicalize()?;
-    let mut found = Vec::new();
-    goldens(&crate_folder.join("tests/it/goldens"), &mut found)?;
-    found.sort();
+    let release = formats::schemas(Path::new(folder)).map_err(|error| {
+        format!(
+            "the release's schemas in `{}` cannot be read ({error})",
+            Path::new(folder).display()
+        )
+    })?;
     let tree = ordy_cli::tree(Arc::new(InMemory::new()));
     let mut left = false;
-    for path in found {
-        let line = json(&path)?;
-        let shown = path
-            .strip_prefix(&here)
-            .unwrap_or(&path)
-            .display()
-            .to_string();
+    for golden in goldens {
+        let path = Path::new(golden);
+        let line = json(path)?;
+        let shown = path.display();
         let declared = line
             .get("command")
             .and_then(Value::as_str)

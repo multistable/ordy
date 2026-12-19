@@ -2,7 +2,11 @@
 //! The stage `released` of `verify`: every golden JSON output of the command
 //! line's tests is judged against the schemas that the newest release
 //! published, so that a writer that leaves a schema which a release
-//! published is `OUT-003`, whatever the committed schemas say. The stage
+//! published is `OUT-003`, whatever the committed schemas say. The goldens
+//! are each file of the command line's crate whose name ends in `.json`, as
+//! git lists them, tracked or new: so a folder of goldens that moves within
+//! the crate is judged where it went, and the note says how many were
+//! judged. A crate that holds none is `OUT-003`, never a pass. The stage
 //! `schemas` judges a change to a committed schema against the one before
 //! it; a writer that leaves its schema leaves it in no committed file, and
 //! only its output shows it, which the goldens hold.
@@ -13,11 +17,12 @@
 //! one judged against until then. The stage reads the folder of schemas as
 //! that tag holds it, from git, writes each file under the target
 //! directory, and runs the example `released` of the command line's crate
-//! with the copy. The example judges each golden's line against the
+//! with the copy and the goldens. The example judges each golden's line against the
 //! release's schema of an output, and the result of a command that answered
 //! against the release's schema of the format that the command's leaf names
-//! for it (`released` of the crate of the formats); each part that leaves its schema is
-//! `OUT-003` at the golden. A format that the release does not publish, as
+//! for it (`released` of the crate of the formats), each schema read by the
+//! rule of what may grow that the stage `schemas` holds a change to; each
+//! part that leaves its schema is `OUT-003` at the golden. A format that the release does not publish, as
 //! one whose version has moved since, is judged against nothing, never
 //! refused, since a new version is not the older reader's
 //! (`docs/versioning.md`), and the stage's note names each such format.
@@ -30,6 +35,7 @@
 //! it; an example that does not build judges nothing, and is a failed tool
 //! beside the compiler's findings.
 
+use std::path::Path;
 use std::sync::OnceLock;
 
 use crate::changed::git;
@@ -50,6 +56,12 @@ pub const WATCHED: [&str; 2] = ["crates/faces/cli/", "crates/formats/"];
 
 /// The folder of the schemas that a release published, as its tag holds it.
 const SCHEMAS: &str = "crates/formats/schemas/";
+
+/// The folder whose JSON files are the goldens of the command line's tests.
+const GOLDENS: &str = "crates/faces/cli/";
+
+/// What is listed from git to find the goldens, as a failure of git names it.
+const LISTED: &str = "the golden outputs of the command line's tests";
 
 /// What is listed from git to find the newest release, as a failure of git
 /// names it.
@@ -131,8 +143,33 @@ pub fn run(context: &Context, system: &dyn System) -> (Outcome, Option<String>) 
         }
         Err(failed) => return (Outcome::failed(failed), None),
     };
+    let goldens = match goldens(context, system) {
+        Ok(goldens) => goldens,
+        Err(failed) => return (Outcome::failed(failed), None),
+    };
+    if goldens.is_empty() {
+        let folder = GOLDENS.trim_end_matches('/');
+        let none = at_file(
+            LINT,
+            folder,
+            &format!(
+                "No golden output of the command line's tests was judged against the schemas of `{tag}`: `{folder}` holds no JSON file"
+            ),
+            &format!(
+                "Keep each golden output of the command line's tests as a `.json` file under `{folder}`, where the stage reads them"
+            ),
+        );
+        return (
+            Outcome::found(vec![none]),
+            Some(format!(
+                "It judged no golden against the schemas of `{tag}`."
+            )),
+        );
+    }
     let copy = copy.to_string_lossy();
-    let invocation = JUDGE.invocation(context, &[copy.as_ref()]);
+    let mut words = vec![copy.as_ref()];
+    words.extend(goldens.iter().map(String::as_str));
+    let invocation = JUDGE.invocation(context, &words);
     let output = match JUDGE.tool().launch(system, &invocation) {
         Ok(output) => output,
         Err(failed) => return (failed, None),
@@ -153,7 +190,44 @@ pub fn run(context: &Context, system: &dyn System) -> (Outcome, Option<String>) 
         )));
     }
     outcome.settle();
-    (outcome, Some(said(&tag, &unjudged)))
+    (outcome, Some(said(&tag, goldens.len(), &unjudged)))
+}
+
+/// Returns each golden of the command line's tests, by its path from the
+/// root, in their order: each file under [`GOLDENS`] whose name ends in
+/// `.json`, that git tracks or that is new and not ignored.
+///
+/// # Errors
+///
+/// Returns a failure of git when it cannot list the files.
+fn goldens(context: &Context, system: &dyn System) -> Result<Vec<String>, ToolFailure> {
+    let listed = git(
+        system,
+        &context.root,
+        &[
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            GOLDENS,
+        ],
+        LISTED,
+    )?;
+    let mut goldens: Vec<String> = listed
+        .stdout
+        .split('\0')
+        .filter(|path| {
+            Path::new(path)
+                .extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .map(str::to_owned)
+        .collect();
+    goldens.sort();
+    goldens.dedup();
+    Ok(goldens)
 }
 
 /// Returns what the example's report in `stdout` holds, judged against
@@ -188,10 +262,17 @@ fn read<'a>(stdout: &'a str, tag: &str) -> (Vec<Finding>, Vec<&'a str>) {
     (findings, unjudged)
 }
 
-/// Returns the sentence that the note adds: the tag judged against, and
-/// each format of `unjudged`, which the release does not publish.
-fn said(tag: &str, unjudged: &[&str]) -> String {
-    let judged = format!("It judged the golden outputs against the schemas of `{tag}`.");
+/// Returns the sentence that the note adds: how many goldens were judged,
+/// the tag judged against, and each format of `unjudged`, which the release
+/// does not publish.
+fn said(tag: &str, judged: usize, unjudged: &[&str]) -> String {
+    let goldens = if judged == 1 {
+        "the one golden output".to_owned()
+    } else {
+        format!("the {judged} golden outputs")
+    };
+    let judged =
+        format!("It judged {goldens} of the command line's tests against the schemas of `{tag}`.");
     if unjudged.is_empty() {
         return judged;
     }
