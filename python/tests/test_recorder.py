@@ -495,6 +495,38 @@ def test_a_plugin_of_the_repository_loaded_before_the_recorder_makes_the_run_a_s
     )
 
 
+def test_a_plugin_that_git_does_not_track_loaded_before_the_recorder_makes_the_run_a_starter(
+    pytester: pytest.Pytester, commit: Commit
+) -> None:
+    """A module of the repository that git does not track and pytest loads first makes a starter.
+
+    Scenario: the plugin that reads a data file as it is loaded is written in
+    the repository and not committed, and `-p` in `addopts` loads it before
+    the recorder starts. The suite runs in a process of its own.
+
+    Expected behavior:
+    - the run and the module that reads the file itself opened the data file,
+      and the run listed the whole tree, so that every change owes every test;
+    - the run names the plugin's modules at its end.
+    """
+    plugin = {path: text for path, text in SUITE.items() if path.startswith("support/")}
+    rest = {path: text for path, text in SUITE.items() if path not in plugin}
+    commit(pytester.path, rest | {"pytest.ini": "[pytest]\naddopts = -p support.early\n"})
+    for path, text in plugin.items():
+        (pytester.path / path).parent.mkdir(exist_ok=True)
+        (pytester.path / path).write_text(text, encoding="utf-8")
+
+    run = pytester.runpytest_subprocess(*OPTIONS)
+    _, _, uses = read(pytester.path)
+
+    run.assert_outcomes(passed=2)
+    assert uses["shop/early.txt"] == {"opened": ["run", "test_c.py"]}
+    assert uses["**"] == {"listed": ["run"]}
+    run.stdout.fnmatch_lines(
+        ["*so every change owes every test: support/__init__.py, support/early.py.*"]
+    )
+
+
 @pytest.mark.parametrize(
     "files",
     [

@@ -154,10 +154,42 @@ def test_a_tracked_module_loaded_before_the_recorder_started_makes_the_run_a_sta
     ]
 
 
-def test_a_module_that_git_does_not_track_loaded_before_makes_no_starter(
+def test_a_module_that_git_does_not_track_loaded_before_makes_the_run_a_starter(
     tmp_path: Path, written: Callable[[Uses], list[dict[str, object]]]
 ) -> None:
-    """A module loaded before the recorder started that git does not track leaves the run as it was.
+    """The run is written as a starter where a module that git does not track was loaded before.
+
+    Scenario: `plugin.py`, written in the repository and not committed, was
+    loaded before the recorder started; the test opened `a.txt`.
+
+    Expected behavior:
+    - the run listed the whole tree, and opened each file of Python that git
+      tracks and `a.txt`, beside the test;
+    - the module has its line, loaded by the run.
+    """
+    (tmp_path / "plugin.py").write_text("", encoding="utf-8")
+    uses = Uses(str(tmp_path))
+    uses.before = {"plugin.py"}
+    uses.made["loaded"]["plugin.py"] = {RUN}
+    uses.made["opened"]["a.txt"] = {A}
+
+    head, *rest = written(uses)
+
+    assert head["actors"] == [{"run": True}, {"test": "test_a.py"}]
+    assert rest == [
+        {"path": "**", "listed": [0]},
+        {"path": "a.txt", "opened": [0, 1]},
+        {"path": "plugin.py", "loaded": [0]},
+        {"path": "shop.py", "opened": [0]},
+        {"path": "test_a.py", "opened": [0]},
+        {"path": "test_b.py", "opened": [0]},
+    ]
+
+
+def test_a_module_that_git_ignores_loaded_before_makes_no_starter(
+    tmp_path: Path, written: Callable[[Uses], list[dict[str, object]]]
+) -> None:
+    """A module loaded before the recorder started that git ignores leaves the run as it was.
 
     Scenario: a module of the ignored folder `out`, as one of a virtual
     environment inside the repository is, was loaded before the recorder
