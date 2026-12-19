@@ -2,16 +2,21 @@
 """What the tests of every file share.
 
 The workspace's version, read from its one home; a repository of their own;
-and a fresh interpreter, on the path of the one that runs them.
+a fresh interpreter, on the path of the one that runs them; and a Python of a
+given version, in an environment where the wheel is installed.
 """
 
+import json
 import os
 import subprocess
 import sys
 import tomllib
 from collections.abc import Callable
+from importlib import metadata
 from pathlib import Path
 from typing import Final
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 import pytest
 
@@ -104,3 +109,80 @@ def fresh(code: str, folder: Path) -> str:
 def fresh_fixture() -> Callable[[str, Path], str]:
     """Returns the function that runs code in a fresh interpreter."""
     return fresh
+
+
+def environment(version: str, folder: Path, environ: dict[str, str]) -> Path:
+    """Makes an environment of Python `version` in `folder`, where the wheel is installed.
+
+    Returns its Python. uv, run with `environ`, the variables that the session
+    began with, finds the version among the machine's Pythons, and
+    installs the wheel that this suite runs on, by the path that its
+    installation states; a `.pth` file names the folder of this run's pytest,
+    so that a test may run the suite's own tools there. Where uv finds no such
+    Python, the test fails with the command that installs one: a test that
+    runs on a version that is missing proves nothing.
+    """
+    uv = environ.get("UV", "uv")
+    # uv finds and installs, on this suite's own lock; the wheel is this run's.
+    found = subprocess.run(  # noqa: S603
+        [uv, "python", "find", "--no-project", version],
+        capture_output=True,
+        check=False,
+        cwd=folder,
+        encoding="utf-8",
+        env=environ,
+    )
+    if found.returncode != 0:
+        pytest.fail(
+            f"No Python {version} is here, and a test runs one: `uv python install {version}`."
+        )
+    made = folder / "environment"
+    # The same.
+    subprocess.run(  # noqa: S603
+        [uv, "venv", "--quiet", "--no-project", "--python", found.stdout.strip(), made],
+        check=True,
+        cwd=folder,
+        env=environ,
+    )
+    python = made / "bin" / "python"
+    installed = metadata.distribution("ordy-api")
+    # The address of the wheel that the installation came from (PEP 610).
+    address: str = json.loads(installed.read_text("direct_url.json") or "")["url"]
+    wheel = url2pathname(urlsplit(address).path)
+    # The same.
+    subprocess.run(  # noqa: S603
+        [uv, "pip", "install", "--quiet", "--python", python, "--no-deps", "--no-index", wheel],
+        check=True,
+        cwd=folder,
+        env=environ,
+    )
+    # The same.
+    asked = subprocess.run(  # noqa: S603
+        [python, "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+        capture_output=True,
+        check=True,
+        encoding="utf-8",
+    )
+    tools = Path(pytest.__file__).parents[1]
+    (Path(asked.stdout.strip()) / "suite-tools.pth").write_text(f"{tools}\n", encoding="utf-8")
+    return python
+
+
+@pytest.fixture(scope="session")
+def python(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Path]:
+    """Returns the function that gives the Python of a version, where the wheel is installed.
+
+    Each version's environment is made once a session, as its first test asks,
+    with the variables that the session began with: `pytester` moves `HOME`,
+    where uv keeps the Pythons that it installed.
+    """
+    made: dict[str, Path] = {}
+    environ = dict(os.environ)
+
+    def of(version: str) -> Path:
+        if version not in made:
+            folder = tmp_path_factory.mktemp(f"python-{version}")
+            made[version] = environment(version, folder, environ)
+        return made[version]
+
+    return of

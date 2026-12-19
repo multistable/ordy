@@ -4,6 +4,11 @@
 Importing the package loads none of its modules: each name below loads its
 module at its first use, since a plugin of pytest and an interpreter's
 start-up may import a module of the package where nothing of it is used.
+
+`PYTEST_DONT_REWRITE` asks pytest to leave this module as it is: pytest
+rewrites the package of each plugin that a distribution names, and warns of
+one imported before it started, as Python 3.15 and later import the package
+at each start, by `ordy-recorder.start`.
 """
 
 # A name that type checkers read as true, and Python as false: the names

@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# ordy's recorder hears a child interpreter from its start, from Python 3.15, while a
+# recording sets the variable; the import line of `ordy-recorder.pth` stands aside for it.
+ordy._child:start

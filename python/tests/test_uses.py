@@ -4,11 +4,13 @@
 import gc
 import importlib.util
 import inspect
+import json
 import multiprocessing
 import os
 import sqlite3
 import subprocess
 import sys
+import time
 import warnings
 import weakref
 from collections.abc import Callable, Generator
@@ -17,6 +19,7 @@ from contextlib import contextmanager
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from types import FunctionType, ModuleType
+from typing import Final
 
 import pytest
 
@@ -347,15 +350,17 @@ def test_what_a_module_uses_as_it_is_loaded_is_its_own(tmp_path: Path) -> None:
 def test_who_starts_a_program_is_kept(tmp_path: Path, start: Callable[[], object]) -> None:
     """The test that starts a program, or forks, is kept as one whose uses are not all heard.
 
-    Scenario: under a test, a program is started by each way that Python has.
+    Scenario: under a test, a program is started by each way that Python has;
+    no child writes what it used.
 
     Expected behavior:
-    - the test is the one that started a program.
+    - once the children are read, the test is the one that started a program.
     """
     with heard(tmp_path) as uses, warnings.catch_warnings():
         # A fork of a process that runs several threads is warned of.
         warnings.simplefilter("ignore", DeprecationWarning)
         start()
+    uses.fold()
 
     assert uses.starters == {TEST}
 
@@ -385,9 +390,216 @@ def test_who_starts_a_process_of_multiprocessing_is_kept(tmp_path: Path, method:
         first = in_a_process(method)
         with heard(tmp_path) as uses:
             second = in_a_process(method)
+    uses.fold()
 
     assert os.getpid() not in {first, second}
     assert uses.starters == {TEST}
+
+
+def started(tmp_path: Path, words: list[str]) -> tuple[Uses, int]:
+    """Starts a program by `words` under a test, as `subprocess` does, and waits for its end.
+
+    Returns the uses, with the folder of children under `tmp_path`, and the
+    program's process id.
+    """
+    children = tmp_path / "children"
+    children.mkdir()
+    uses = Uses(str(tmp_path.resolve()), str(children))
+    uses.test = TEST[1]
+    uses.start()
+    try:
+        # The words are a test's own.
+        with subprocess.Popen(words) as process:  # noqa: S603
+            process.wait()
+    finally:
+        uses.stop()
+    return uses, process.pid
+
+
+WORDS: Final = [sys.executable, "-c", "pass"]
+"""The words that start the child of each case below."""
+
+
+@pytest.mark.parametrize(
+    ("head", "end", "heard"),
+    [
+        ({"argv": WORDS, "executable": "", "before": []}, {"whole": True}, True),
+        (
+            {"argv": ["python", *WORDS[1:]], "executable": sys.executable, "before": []},
+            {"whole": True},
+            True,
+        ),
+        (
+            {"argv": ["python", *WORDS[1:]], "executable": "/bin/sh", "before": []},
+            {"whole": True},
+            False,
+        ),
+        (
+            {"argv": ["python", "-c", "x"], "executable": sys.executable, "before": []},
+            {"whole": True},
+            False,
+        ),
+        (
+            {"argv": WORDS, "executable": "", "before": []},
+            {"use": "opened", "path": "b.txt", "files": []},
+            False,
+        ),
+        (
+            {"argv": WORDS, "executable": "", "before": [], "started": ["a.py"]},
+            {"whole": True},
+            True,
+        ),
+    ],
+    ids=[
+        "the words given",
+        "Python's own launcher",
+        "another file, under another name",
+        "other words",
+        "a file not whole",
+        "a child that started another",
+    ],
+)
+def test_a_child_is_heard_where_it_ran_python_first_as_asked_and_wrote_whole(
+    tmp_path: Path, head: dict[str, object], end: dict[str, object], *, heard: bool
+) -> None:
+    """What a child wrote is credited to its starter where Python ran first, as asked, and whole.
+
+    Scenario: under a test, a program is started by its words; then the file
+    that the child of that id writes is written in its place: with the same
+    words; with another first word, where the file that Python runs as is
+    the program's; with another first word and another file; with other
+    words; without its last line; and saying that the child started a
+    process that it did not hear, from `a.py`.
+
+    Expected behavior:
+    - where it is heard, the test and the child's file opened `a.txt`, and
+      the file is read once;
+    - where it is not, the test is a starter, and `a.txt` has no use;
+    - a child that started what it did not hear leaves its file a starter
+      beside the test.
+    """
+    uses, pid = started(tmp_path, WORDS)
+    lines = [head, {"use": "opened", "path": "a.txt", "files": ["a.py"]}, end]
+    file = tmp_path / "children" / f"{pid}.jsonl"
+    file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+    uses.fold()
+
+    assert not file.exists()
+    if heard:
+        assert uses.made["opened"]["a.txt"] == {TEST, ("file", "a.py")}
+        assert uses.starters == ({TEST, ("file", "a.py")} if "started" in head else set())
+    else:
+        assert "a.txt" not in uses.made["opened"]
+        assert uses.starters == {TEST}
+
+
+@pytest.mark.parametrize(
+    ("first", "search", "heard"),
+    [
+        ("#!{python}", "found", True),
+        ("#!/bin/sh", "found", False),
+        ("#!/usr/bin/env python3", "found", True),
+        ("#!/usr/bin/env -S python3", "found", False),
+        ("#!/usr/bin/env python3", "empty", False),
+    ],
+    ids=[
+        "the Python that ran",
+        "a shell",
+        "env, and a name that finds the Python",
+        "env, given an option",
+        "env, and a name that finds nothing",
+    ],
+)
+def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
+    tmp_path: Path, first: str, search: str, *, heard: bool
+) -> None:
+    """A script that a child ran is heard where its first line names the Python that ran.
+
+    Scenario: under a test, a script is started by its own name; then its
+    first line is written anew, and the child's file says that Python ran it
+    with those words, from the folder that holds it, with a path that looks
+    for programs in a folder where `python3` is that Python, or in an empty
+    one: its first line names that Python by its path; a shell; `env` and
+    `python3`; `env` given an option first; and `env` and `python3`, where
+    the path finds nothing.
+
+    Expected behavior:
+    - where it is heard, the test and the child's file opened `a.txt`;
+    - where it is not, the test is a starter, and `a.txt` has no use.
+    """
+    script = tmp_path / "run"
+    script.write_text(f"#!{sys.executable}\n", encoding="utf-8")
+    script.chmod(0o755)
+    (tmp_path / "found").mkdir()
+    (tmp_path / "found" / "python3").symlink_to(sys.executable)
+    (tmp_path / "empty").mkdir()
+    uses, pid = started(tmp_path, [str(script)])
+    script.write_text(first.format(python=sys.executable) + "\n", encoding="utf-8")
+    head = {
+        "argv": [sys.executable, str(script)],
+        "executable": sys.executable,
+        "directory": str(tmp_path),
+        "search": str(tmp_path / search),
+        "before": [],
+    }
+    lines = [head, {"use": "opened", "path": "a.txt", "files": ["a.py"]}, {"whole": True}]
+    file = tmp_path / "children" / f"{pid}.jsonl"
+    file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+    uses.fold()
+
+    if heard:
+        assert (uses.made["opened"]["a.txt"], uses.starters) == ({TEST, ("file", "a.py")}, set())
+    else:
+        assert ("a.txt" in uses.made["opened"], uses.starters) == (False, {TEST})
+
+
+def test_a_module_that_a_child_loaded_before_it_heard_is_one_loaded_before(tmp_path: Path) -> None:
+    """A module of the repository that a heard child loaded before it heard is loaded before.
+
+    Scenario: under a test, a program is started by its words; then the file
+    that its child writes says, whole and with the same words, that it loaded
+    `b.py` before it heard.
+
+    Expected behavior:
+    - `b.py` is among the modules loaded before the uses were heard.
+    """
+    uses, pid = started(tmp_path, WORDS)
+    lines = [{"argv": WORDS, "executable": "", "before": ["b.py"]}, {"whole": True}]
+    file = tmp_path / "children" / f"{pid}.jsonl"
+    file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+    uses.fold()
+
+    assert uses.before == {"b.py"}
+
+
+def test_a_process_is_asked_whether_it_lives_and_never_reaped(tmp_path: Path) -> None:
+    """A process that was started lives, to the recorder, until whoever started it reaps it.
+
+    Scenario: under a test, a program is started, and waited for until it
+    ends without being reaped; the uses are asked whether a process lives,
+    before and after the program is reaped.
+
+    Expected behavior:
+    - it lives while it stands unreaped, and the asking reaps nothing: its
+      status stays to be read;
+    - once reaped, it is forgotten.
+    """
+    with heard(tmp_path) as uses:
+        # The shell on the path is the one that the test runs.
+        process = subprocess.Popen(["sh", "-c", "exit 3"], stdout=subprocess.PIPE)  # noqa: S607
+    # It has ended once its output closes, and is left unreaped.
+    assert process.stdout is not None
+    with process.stdout:
+        process.stdout.read()
+    time.sleep(0.1)
+
+    lived = uses.lives()
+    status = process.wait()
+
+    assert (lived, status, uses.lives(), uses.processes) == (True, 3, False, set())
 
 
 def test_a_path_outside_the_folder_or_inside_git_is_no_use(tmp_path: Path) -> None:
