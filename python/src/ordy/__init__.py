@@ -8,7 +8,8 @@ start-up may import a module of the package where nothing of it is used.
 
 # A name that type checkers read as true, and Python as false: the names
 # below are declared to them, and loaded by `__getattr__` at runtime, with no
-# import of `typing`.
+# import of `typing`. They never see `__getattr__`, which would answer for
+# any name, so that they report a name that the package does not have.
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from ordy.graph import Graph
@@ -19,34 +20,35 @@ if TYPE_CHECKING:
 __all__ = ["Graph", "Refused", "__version__"]
 
 
-def __getattr__(name: str) -> object:
-    """Returns the package's name `name`, loading its module at its first use.
+if not TYPE_CHECKING:
 
-    `__version__` is the package's version, under the name that tools look for.
+    def __getattr__(name: str) -> object:
+        """Returns the package's name `name`, loading its module at its first use.
 
-    Raises:
-        AttributeError: the package has no such name.
+        `__version__` is the package's version, under the name that tools look for.
 
-    """
-    if name == "Graph":
-        # The graph's module is loaded at its first use, and not as the package is.
-        from ordy.graph import Graph  # noqa: PLC0415
+        Raises:
+            AttributeError: the package has no such name.
 
-        return Graph
-    if name == "Refused":
-        # The refusal's module is loaded at its first use, and not as the package is.
-        from ordy.refused import Refused  # noqa: PLC0415
+        """
+        if name == "Graph":
+            # The graph's module is loaded at its first use, and not as the package is.
+            from ordy.graph import Graph  # noqa: PLC0415
 
-        return Refused
-    if name == "__version__":
-        # The version's module is loaded at its first use, and not as the package is.
-        from ordy.version import VERSION  # noqa: PLC0415
+            return Graph
+        if name == "Refused":
+            # The refusal's module is loaded at its first use, and not as the package is.
+            from ordy.refused import Refused  # noqa: PLC0415
 
-        return VERSION
-    message = f"module 'ordy' has no attribute {name!r}"
-    raise AttributeError(message)
+            return Refused
+        if name == "__version__":
+            # The version's module is loaded at its first use, and not as the package is.
+            from ordy.version import VERSION  # noqa: PLC0415
 
+            return VERSION
+        message = f"module 'ordy' has no attribute {name!r}"
+        raise AttributeError(message)
 
-def __dir__() -> list[str]:
-    """Returns the package's names, those not yet loaded among them."""
-    return sorted({*globals(), *__all__})
+    def __dir__() -> list[str]:
+        """Returns the package's names, those not yet loaded among them."""
+        return sorted({*globals(), *__all__})

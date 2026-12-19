@@ -191,3 +191,47 @@ def test_importing_the_package_or_any_module_of_it_but_the_loader_loads_no_exten
     printed = fresh(f"import sys, {module}; print('ordy._native' in sys.modules)", tmp_path)
 
     assert printed == "False\n"
+
+
+@pytest.mark.parametrize("name", ordy.__all__)
+def test_taking_a_name_of_the_package_loads_no_extension_module(
+    name: str, fresh: Callable[[str, Path], str], tmp_path: Path
+) -> None:
+    """Taking a name of the package loads its module, and no extension module.
+
+    Scenario: a fresh interpreter takes `name` from the package, as a caller
+    imports it: `Graph`, `Refused` or `__version__`, each of which the
+    package loads at its first use.
+
+    Expected behavior:
+    - `ordy._native` is not among the modules that the interpreter holds.
+    """
+    printed = fresh(
+        f"import sys; from ordy import {name}; print('ordy._native' in sys.modules)", tmp_path
+    )
+
+    assert printed == "False\n"
+
+
+def test_a_name_that_the_package_does_not_have_is_refused_by_python_and_by_pyright() -> None:
+    """A name that the package does not have is refused by Python, and by pyright.
+
+    Scenario: the misspelt `ordy.Grpah` is read, and `Nope` is imported from
+    the package. Pyright, strict over this file in the member's stage, reports
+    both, so that each suppression below is needed: were it to stop, as where
+    it reads the package's `__getattr__`, the suppression would be
+    unnecessary, which the stage refuses.
+
+    Expected behavior:
+    - reading `ordy.Grpah` raises `AttributeError`, which names it;
+    - importing `Nope` raises `ImportError`, which names it.
+    """
+    unknown = re.escape("module 'ordy' has no attribute 'Grpah'")
+    with pytest.raises(AttributeError, match=f"^{unknown}$"):
+        # Pyright reports the misspelt name, and the test reads it all the same.
+        ordy.Grpah  # noqa: B018  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+
+    unimported = re.escape("cannot import name 'Nope' from 'ordy'")
+    with pytest.raises(ImportError, match=f"^{unimported}"):
+        # Pyright reports the unknown name, and the test imports it all the same.
+        from ordy import Nope  # noqa: F401, PLC0415  # pyright: ignore[reportAttributeAccessIssue, reportUnknownVariableType, reportUnusedImport]
