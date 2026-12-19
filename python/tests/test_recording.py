@@ -14,6 +14,9 @@ from ordy.version import VERSION
 Commit = Callable[[Path, dict[str, str]], str]
 """The fixture that commits files in a new repository."""
 
+Submodule = Callable[[Path, str, dict[str, str]], None]
+"""The fixture that commits a submodule in a repository."""
+
 A: Actor = ("test", "test_a.py")
 """A test that the recording speaks for."""
 
@@ -34,7 +37,10 @@ def written(tmp_path: Path, commit: Commit) -> Callable[[Uses], list[dict[str, o
     names = ("shop.py", "test_a.py", "test_b.py", "a.txt", "b.txt")
     commit(tmp_path, dict.fromkeys(names, "") | {".gitignore": "out\n"})
     read = checkout.read(str(tmp_path))
-    return lambda uses: [json.loads(line) for line in recording.lines(read, uses, {A[1]})]
+    return lambda uses: [
+        json.loads(line)
+        for line in recording.lines(read, uses, {A[1]}, recording.loaded_before(read, uses))
+    ]
 
 
 def test_uses_are_written_by_their_path_with_the_places_of_their_actors(
@@ -207,3 +213,49 @@ def test_a_module_that_git_ignores_loaded_before_makes_no_starter(
 
     assert head["actors"] == [{"test": "test_a.py"}]
     assert rest == [{"path": "a.txt", "opened": [0]}]
+
+
+@pytest.mark.parametrize(
+    ("used", "expected"),
+    [
+        ("sub/x.py", [{"path": "sub", "loaded": [0]}, {"path": "sub/x.py", "loaded": [0]}]),
+        ("ul/a.py", [{"path": "near/a.py", "loaded": [0]}, {"path": "ul/a.py", "loaded": [0]}]),
+        ("out/e.py", [{"path": "out/e.py", "loaded": [0]}]),
+    ],
+    ids=["submodule", "link-in", "link-out"],
+)
+def test_a_file_in_a_submodule_or_through_a_link_that_git_does_not_track_is_recorded(
+    tmp_path: Path,
+    commit: Commit,
+    submodule: Submodule,
+    used: str,
+    expected: list[dict[str, object]],
+) -> None:
+    """A file in a submodule, or through a link that git does not track, is recorded.
+
+    Scenario: a repository tracks `near/a.py` and holds the submodule `sub`,
+    of `x.py`; it does not track `ul`, a link to `near`, nor `out`, a link
+    to a folder outside it. The test loaded `used`: the submodule's file, or
+    a file through `ul` or through `out`. Git refuses to be asked whether it
+    ignores any of these paths.
+
+    Expected behavior:
+    - the recording is written, and credits the test with the path, and with
+      the entry that git tracks and the file of the repository that the path
+      leads to, where it has them (4.7 of the recorder's page).
+    """
+    top = tmp_path / "top"
+    (tmp_path / "far").mkdir()
+    (top / "near").mkdir(parents=True)
+    commit(top, {"near/a.py": "", "test_a.py": ""})
+    submodule(top, "sub", {"x.py": ""})
+    (top / "ul").symlink_to("near", target_is_directory=True)
+    (top / "out").symlink_to(tmp_path / "far", target_is_directory=True)
+    read = checkout.read(str(top))
+    uses = Uses(str(top))
+    uses.made["loaded"][used] = {A}
+
+    head, *rest = (json.loads(line) for line in recording.lines(read, uses, {A[1]}, set()))
+
+    assert head["actors"] == [{"test": "test_a.py"}]
+    assert rest == expected

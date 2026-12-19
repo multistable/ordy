@@ -26,11 +26,33 @@ class Checkout:
     """Each file that git tracks, by its path from the top."""
 
     def ignored(self, paths: Iterable[str]) -> frozenset[str]:
-        """Returns those of `paths` that git is told to ignore, which no commit holds."""
-        asked = "\0".join(sorted(paths))
+        """Returns those of `paths` that git is told to ignore, which no commit holds.
+
+        Git refuses to be asked of a path beyond a link, or inside a repository
+        within this one, since it takes each for one entry: such a path is
+        answered by the entry that it stands under. Git is asked nothing where
+        there is nothing to ask.
+        """
+        under = {path: self._entry(path) for path in paths}
+        if not under:
+            return frozenset()
+        asked = "\0".join(sorted(set(under.values())))
         # Git exits with 1 where it ignores none of them.
         said = _git(self.top, "check-ignore", "-z", "--stdin", given=asked, accepted=(0, 1))
-        return frozenset(said.split("\0")) - {""}
+        told = frozenset(said.split("\0"))
+        return frozenset(path for path, entry in under.items() if entry in told)
+
+    def _entry(self, path: str) -> str:
+        """Returns the entry that git takes `path` for.
+
+        It is the first folder on the way from the top to `path` that git
+        tracks as one entry, a link or a repository inside this one, or that
+        is a link; or else `path` itself.
+        """
+        for folder in reversed(PurePosixPath(path).parents[:-1]):
+            if str(folder) in self.files or Path(self.top, folder).is_symlink():
+                return str(folder)
+        return path
 
     def held(self, path: str) -> frozenset[str]:
         """Returns the paths whose change may change what `path` gives.

@@ -26,7 +26,7 @@ def workspace_version() -> str:
         return str(tomllib.load(manifest)["workspace"]["package"]["version"])
 
 
-def git(folder: Path, *words: str) -> str:
+def git(folder: Path, *words: str | Path) -> str:
     """Returns what git prints for `words`, run in `folder` with no setting of the machine's."""
     # Each word is a test's own.
     run = subprocess.run(  # noqa: S603
@@ -63,6 +63,26 @@ def commit(folder: Path, files: dict[str, str]) -> str:
 def commit_fixture() -> Callable[[Path, dict[str, str]], str]:
     """Returns the function that commits files in a new repository."""
     return commit
+
+
+def submodule(folder: Path, name: str, files: dict[str, str]) -> None:
+    """Commits `files` in a repository of their own, and commits it as the submodule `name`.
+
+    The repository of `files` stands beside `folder`, and the submodule in
+    it, registered in the repository at `folder` and committed there.
+    """
+    source = folder.parent / f"{name}-source"
+    source.mkdir()
+    commit(source, files)
+    # Git clones a repository of the machine's own only where it is let to.
+    git(folder, "-c", "protocol.file.allow=always", "submodule", "add", "--quiet", source, name)
+    git(folder, "commit", "--quiet", "--message", "two")
+
+
+@pytest.fixture(name="submodule")
+def submodule_fixture() -> Callable[[Path, str, dict[str, str]], None]:
+    """Returns the function that commits a submodule in a repository."""
+    return submodule
 
 
 def fresh(code: str, folder: Path) -> str:
