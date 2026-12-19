@@ -88,8 +88,10 @@ pub fn outside(at: &str, value: &Value) -> String {
 }
 
 /// Returns `schema` as a reader of it reads what a later writer prints
-/// under the same version: each `enum` at a place that [`CLOSED`] does not
-/// list is left out, so that a value there is judged by its type alone,
+/// under the same version: each `enum` at a place that 3.4 of
+/// `docs/spec/output.md` does not declare closed, as the closed sets that
+/// [`breaks`] holds list them, is left out, so that a value there is judged
+/// by its type alone,
 /// since such a set may grow; where the place states no `type`, it is given
 /// the types that the values of its `enum` have, since a value of another
 /// type is a field given another type. The places are named and walked as
