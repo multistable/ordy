@@ -9,12 +9,11 @@ Nothing that the package gives changes the graph.
 
 import json
 import os
-import shutil
 import subprocess
-import sysconfig
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 from typing import Final, Self
 
@@ -23,24 +22,36 @@ from ordy.refused import Refused, fields
 from ordy.version import VERSION, spelled
 
 PROGRAM: Final = "ordy"
-"""The name of the program that writes the graph, as its distribution installs it."""
+"""The name of the program that writes the graph, and of the distribution that installs it."""
+
+SCRIPT: Final = f"{PROGRAM}.exe" if os.name == "nt" else PROGRAM
+"""The name of the program's file, as its distribution installs it on this system."""
 
 
 def program() -> str:
-    """Returns the program `ordy` that the package runs.
+    """Returns the program `ordy` that the package runs, by its whole path.
 
-    It is the one that this environment's distribution `ordy` installed,
-    in the folder of the environment's scripts, and never another on
-    `PATH`; it is held to the package's version by what it answers.
+    It is the file that the distribution `ordy` installed, as the
+    distribution's own record names it, found from the folder that holds
+    the distribution, wherever it was installed: never one that a search
+    finds, in the current folder or on `PATH`. It is held to the package's
+    version by what it answers.
 
     Raises:
-        Refused: `no_program`, where that folder holds none.
+        Refused: `no_program`, where no distribution `ordy` is installed, or
+            its record names no such file that the user may run.
 
     """
-    found = shutil.which(PROGRAM, path=sysconfig.get_path("scripts"))
-    if found is None:
-        raise Refused.no_program()
-    return found
+    try:
+        installed = metadata.distribution(PROGRAM)
+    except metadata.PackageNotFoundError:
+        raise Refused.no_program() from None
+    for listed in installed.files or ():
+        if listed.name == SCRIPT:
+            found = Path(str(installed.locate_file(listed))).resolve()
+            if found.is_file() and os.access(found, os.X_OK):
+                return str(found)
+    raise Refused.no_program()
 
 
 def answered(printed: str, status: int, said: str) -> Mapping[str, object]:
@@ -111,7 +122,7 @@ class Graph:
             said = ran.stderr.strip().rpartition("\n")[2]
             line = answered(ran.stdout, ran.returncode, said)
             if line.get("ok") is not True:
-                raise Refused.of(line)
+                raise Refused.of(line, status=ran.returncode, said=said)
             result = fields(line.get("result"))
             if result is None:
                 raise Refused.no_answer(ran.returncode, said)
@@ -123,6 +134,8 @@ class Graph:
             except ValueError as error:
                 why, message = error.args
                 raise Refused.invalid_snapshot(str(why), str(message)) from error
+            except OSError:
+                raise Refused.no_answer(ran.returncode, said) from None
         return cls(frozen, revision(result))
 
     def __copy__(self) -> Self:

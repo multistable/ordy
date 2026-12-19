@@ -60,7 +60,7 @@ class Refused(Exception):  # noqa: N818
         return cls(
             NO_PROGRAM,
             "not_found",
-            "No program `ordy` stands in the folder of this environment's scripts.",
+            "No distribution `ordy` installed in this environment names its program `ordy`.",
             {},
             f"Install the distribution `ordy` at version {VERSION} beside this package.",
         )
@@ -78,7 +78,10 @@ class Refused(Exception):  # noqa: N818
 
     @classmethod
     def no_answer(cls, status: int, said: str) -> "Refused":
-        """Returns the refusal where the program, which exited with `status`, printed no answer.
+        """Returns the refusal where the program, which exited with `status`, gave no answer.
+
+        It printed no line that reads as its answer, or a refusal of another
+        form than its own, or it answered and wrote no file that can be read.
 
         `said` is the last line that it wrote to its error stream, which may
         be empty.
@@ -103,20 +106,21 @@ class Refused(Exception):  # noqa: N818
         )
 
     @classmethod
-    def of(cls, line: Mapping[str, object]) -> "Refused":
+    def of(cls, line: Mapping[str, object], *, status: int, said: str) -> "Refused":
         """Returns the refusal that a line of the program states, as it states it.
 
         A line that is no refusal of the program's form is the refusal
-        `no_answer`, since the package cannot read it.
+        `no_answer`, since the package cannot read it, with `status`, how the
+        program exited, and `said`, the last line of its error stream.
         """
-        said = fields(line.get("error"))
+        error = fields(line.get("error"))
         fix = line.get("fix")
-        if said is None or not isinstance(fix, str):
-            return cls.no_answer(0, "")
+        if error is None or not isinstance(fix, str):
+            return cls.no_answer(status, said)
         return cls(
-            str(said.get("reason", "")),
-            str(said.get("code", "")),
-            str(said.get("message", "")),
-            fields(said.get("details")) or {},
+            str(error.get("reason", "")),
+            str(error.get("code", "")),
+            str(error.get("message", "")),
+            fields(error.get("details")) or {},
             fix,
         )

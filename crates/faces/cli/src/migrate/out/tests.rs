@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use ::run::{How, Text};
 
-use super::{Before, Done, GONE, Unwritten, filled, replaced, told, undone, write};
+use super::{Before, Done, GONE, Unwritten, filled, made, replaced, told, undone, write};
 
 /// Returns a fresh folder `name` of this process's, under the system's folder for what is temporary.
 ///
@@ -54,6 +54,95 @@ fn a_file_half_written_is_taken_away() {
         Err("no space left".to_owned())
     );
     assert_eq!(held(&folder).unwrap(), BTreeSet::new());
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+/// A file is made whole where nothing stood, and nothing that made it is left beside it.
+///
+/// Scenario: `graph` is made with three bytes in an empty folder.
+///
+/// Expected behavior:
+/// - the file holds the three bytes, and the folder holds `graph` alone.
+#[test]
+fn a_file_is_made_whole_and_nothing_is_left_beside_it() {
+    let folder = room("made").unwrap();
+
+    let made = made(&folder.join("graph"), &[1, 2, 3]);
+
+    assert!(made.is_ok(), "{made:?}");
+    assert_eq!(fs::read(folder.join("graph")).unwrap(), [1, 2, 3]);
+    assert_eq!(held(&folder).unwrap(), BTreeSet::from(["graph".to_owned()]));
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+/// What puts something at a path, for a test of what stands there.
+type Stand = fn(&Path);
+
+/// Nothing is made where anything stands: a file, a folder or a link that leads nowhere.
+///
+/// Scenario: in turn, `graph` is a file that holds `kept`, a folder, and, where the system makes links, a link to a path where nothing stands; three bytes are made at `graph`.
+///
+/// Expected behavior:
+/// - each is refused as standing, `AlreadyExists`;
+/// - the folder holds `graph` alone, and the file still holds `kept`.
+#[test]
+fn nothing_is_made_where_anything_stands() {
+    let folder = room("stands").unwrap();
+    let path = folder.join("graph");
+    let mut standing: Vec<(&str, Stand)> = vec![
+        ("a file", |path| fs::write(path, "kept").unwrap()),
+        ("a folder", |path| fs::create_dir(path).unwrap()),
+    ];
+    #[cfg(unix)]
+    standing.push(("a link", |path| {
+        std::os::unix::fs::symlink(path.with_file_name("nowhere"), path).unwrap();
+    }));
+    for (what, stand) in standing {
+        stand(&path);
+
+        let refused = made(&path, &[1, 2, 3]);
+
+        let kind = refused.map_err(|error| error.kind());
+        assert_eq!(kind, Err(std::io::ErrorKind::AlreadyExists), "{what}");
+        assert_eq!(
+            held(&folder).unwrap(),
+            BTreeSet::from(["graph".to_owned()]),
+            "{what}"
+        );
+        if what == "a file" {
+            assert_eq!(fs::read_to_string(&path).unwrap(), "kept");
+        }
+        let _ = fs::remove_file(&path).or_else(|_| fs::remove_dir(&path));
+    }
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+/// A text that a stopped run left beside the path is kept, and no file is made.
+///
+/// Scenario: `.graph.partial` stands beside `graph`, as a run stopped while it wrote leaves it, and `graph` is made.
+///
+/// Expected behavior:
+/// - the step is refused, and says that `.graph.partial` stands beside it;
+/// - the folder holds `.graph.partial` alone, as it was.
+#[test]
+fn a_text_that_a_stopped_run_left_is_kept_and_nothing_is_made() {
+    let folder = room("stopped").unwrap();
+    fs::write(folder.join(".graph.partial"), "half").unwrap();
+
+    let refused = made(&folder.join("graph"), &[1, 2, 3]);
+
+    assert_eq!(
+        refused.map_err(|error| error.to_string()),
+        Err("`.graph.partial` stands beside it".to_owned())
+    );
+    assert_eq!(
+        held(&folder).unwrap(),
+        BTreeSet::from([".graph.partial".to_owned()])
+    );
+    assert_eq!(
+        fs::read_to_string(folder.join(".graph.partial")).unwrap(),
+        "half"
+    );
     fs::remove_dir_all(&folder).unwrap();
 }
 

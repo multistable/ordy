@@ -82,3 +82,52 @@ fn a_file_that_cannot_be_made_is_refused_and_nothing_is_left() {
     assert_eq!(fs::read_dir(&room).unwrap().count(), 0);
     fs::remove_dir_all(&room).unwrap();
 }
+
+/// A folder that stands at the path is refused as a file is: `output_exists`, and left as it was.
+///
+/// Scenario: `graph` is a folder, and three bytes are written to it.
+///
+/// Expected behavior:
+/// - the write is refused `output_exists`, and the room holds the folder `graph` alone, empty.
+#[test]
+fn a_folder_that_stands_is_refused_as_a_file_is() {
+    let room = room("folder").unwrap();
+    let file = room.join("graph");
+    fs::create_dir(&file).unwrap();
+
+    let refused = write(&file.to_string_lossy(), &[1, 2, 3]).unwrap_err();
+
+    assert_eq!(refused.known(), Some(Reason::OutputExists));
+    assert_eq!(fs::read_dir(&room).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(&file).unwrap().count(), 0);
+    fs::remove_dir_all(&room).unwrap();
+}
+
+/// What a stopped run left beside the path is kept, and the write is refused `unwritable_output` with its name.
+///
+/// Scenario: `.graph.partial` stands beside `graph`, as a run stopped while it wrote leaves it, and three bytes are written to `graph`.
+///
+/// Expected behavior:
+/// - the write is refused `unwritable_output`, its why naming `.graph.partial`;
+/// - nothing stands at `graph`, and `.graph.partial` holds what it held.
+#[test]
+fn what_a_stopped_run_left_is_kept_and_named() {
+    let room = room("stopped").unwrap();
+    let file = room.join("graph");
+    fs::write(room.join(".graph.partial"), "half").unwrap();
+
+    let refused = write(&file.to_string_lossy(), &[1, 2, 3]).unwrap_err();
+
+    assert_eq!(refused.known(), Some(Reason::UnwritableOutput));
+    let why = refused.details().get("why").and_then(|why| why.as_str());
+    assert!(
+        why.is_some_and(|why| why.contains("`.graph.partial` stands beside it")),
+        "{why:?}"
+    );
+    assert!(!file.exists());
+    assert_eq!(
+        fs::read_to_string(room.join(".graph.partial")).unwrap(),
+        "half"
+    );
+    fs::remove_dir_all(&room).unwrap();
+}

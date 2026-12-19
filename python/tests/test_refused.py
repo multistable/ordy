@@ -26,7 +26,7 @@ def test_a_refusal_is_read_from_the_program_s_line_as_it_states_it() -> None:
         "fix": "Name a path where nothing stands.",
     }
 
-    refused = Refused.of(line)
+    refused = Refused.of(line, status=4, said="")
 
     assert (refused.reason, refused.code) == ("output_exists", "refused")
     assert refused.message == "A file stands where the command would make one."
@@ -38,16 +38,19 @@ def test_a_refusal_is_read_from_the_program_s_line_as_it_states_it() -> None:
 
 
 def test_a_line_that_is_no_refusal_of_the_program_s_form_is_no_answer() -> None:
-    """A line that is no refusal of the program's form is read as no answer.
+    """A line that is no refusal of the program's form is read as no answer, with how it exited.
 
-    Scenario: a line that says `ok` is false and holds no `error`.
+    Scenario: a line that says `ok` is false and holds no `error`, from a
+    program that exited `1` and said `stopped` last.
 
     Expected behavior:
-    - the refusal's reason is `no_answer`, and its code `generic`.
+    - the refusal's reason is `no_answer`, its code `generic`, and its
+      details the status `1` and `stopped`.
     """
-    refused = Refused.of({"ok": False})
+    refused = Refused.of({"ok": False}, status=1, said="stopped")
 
     assert (refused.reason, refused.code) == ("no_answer", "generic")
+    assert refused.details == {"status": 1, "said": "stopped"}
 
 
 def test_the_package_s_own_refusals_name_what_to_install() -> None:
