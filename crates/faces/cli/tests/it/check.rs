@@ -190,6 +190,7 @@ fn example() -> Judged {
             rules: 2,
             new: 1,
             owed: 0,
+            unaccepted: Split::default(),
             paid: 0,
         },
         declarations: Vec::new(),
@@ -238,6 +239,7 @@ pub(crate) fn owing() -> Judged {
     kept.owed.push(owed);
     kept.refuses = false;
     (kept.totals.new, kept.totals.owed) = (0, 1);
+    kept.totals.unaccepted.certain = 1;
     kept.contracts = true;
     "HEAD~1".clone_into(&mut kept.base.asked);
     kept.base.default = false;

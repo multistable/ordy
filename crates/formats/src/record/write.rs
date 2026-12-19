@@ -259,6 +259,9 @@ impl Record {
         if let Some(owed) = &self.owed {
             fields.insert("owed".to_owned(), shown(owed, "findings", finding));
         }
+        if let Some(unaccepted) = self.unaccepted {
+            fields.insert("unaccepted".to_owned(), split(unaccepted));
+        }
         if let Some(cleared) = &self.paid {
             fields.insert("paid".to_owned(), shown(cleared, "paid", paid));
         }

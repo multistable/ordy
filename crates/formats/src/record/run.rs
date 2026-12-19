@@ -40,6 +40,8 @@ pub struct Record {
     pub findings: Shown<Finding>,
     /// The owed breaches, named in the same order, where the run compared its head with a base.
     pub owed: Option<Shown<Finding>>,
+    /// Of the owed breaches of every rule judged, named or not, those that no accept takes on, where the run compared its head with a base and counted them.
+    pub unaccepted: Option<Split>,
     /// The base's breaches that the head pays, named in the same order, where the run compared its head with a base.
     pub paid: Option<Shown<Paid>>,
     /// The head's profile in a few lines, where the run is a check.
