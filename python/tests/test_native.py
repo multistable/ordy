@@ -3,16 +3,31 @@
 
 import ast
 import importlib
+import pkgutil
 import re
 import sys
 import sysconfig
+from collections.abc import Callable
 from importlib import resources
+from pathlib import Path
+from typing import Final
 
 import pytest
 
 import ordy
+from ordy import native
 from ordy.native import agree, built
 from ordy.version import spelled
+
+IMPORTED: Final = (
+    "ordy",
+    *sorted(
+        f"ordy.{found.name}"
+        for found in pkgutil.iter_modules(ordy.__path__)
+        if not found.name.startswith("_") and found.name != "native"
+    ),
+)
+"""The package, and each module that its folder holds but the extension module and its loader."""
 
 
 def declared(stub: str) -> set[str]:
@@ -115,11 +130,12 @@ def test_the_stub_declares_exactly_the_names_that_the_extension_module_has() -> 
 def test_the_package_refuses_to_load_beside_an_extension_module_of_another_version(
     monkeypatch: pytest.MonkeyPatch, workspace_version: str
 ) -> None:
-    """The package refuses to load beside an extension module built from another version.
+    """The package refuses to load an extension module built from another version.
 
     Scenario: the extension module that the package loaded is made to state
-    `9.9.9`, and the package is loaded again; its own version is the one that
-    the workspace's manifest states, as Python's index spells it.
+    `9.9.9`, and its loader, `ordy.native`, is loaded again; the package's
+    own version is the one that the workspace's manifest states, as Python's
+    index spells it.
 
     Expected behavior:
     - loading it raises `ImportError`, whose message names `9.9.9` and the
@@ -133,7 +149,7 @@ def test_the_package_refuses_to_load_beside_an_extension_module_of_another_versi
     )
 
     with pytest.raises(ImportError, match=f"^{re.escape(message)}$"):
-        importlib.reload(ordy)
+        importlib.reload(native)
 
 
 def test_loading_the_extension_module_leaves_the_gil_as_the_interpreter_was_built() -> None:
@@ -157,3 +173,65 @@ def test_loading_the_extension_module_leaves_the_gil_as_the_interpreter_was_buil
     without = sysconfig.get_config_var("Py_GIL_DISABLED") == 1
 
     assert enabled is not without
+
+
+@pytest.mark.parametrize("module", IMPORTED)
+def test_importing_the_package_or_any_module_of_it_but_the_loader_loads_no_extension_module(
+    module: str, fresh: Callable[[str, Path], str], tmp_path: Path
+) -> None:
+    """Importing the package, or any module of it but the loader, loads no extension module.
+
+    Scenario: a fresh interpreter imports `module`: the package, or one of
+    the modules that its folder holds, `ordy.graph` and `ordy.recorder`
+    among them, but the extension module and `ordy.native`, which loads it.
+
+    Expected behavior:
+    - `ordy._native` is not among the modules that the interpreter holds.
+    """
+    printed = fresh(f"import sys, {module}; print('ordy._native' in sys.modules)", tmp_path)
+
+    assert printed == "False\n"
+
+
+@pytest.mark.parametrize("name", ordy.__all__)
+def test_taking_a_name_of_the_package_loads_no_extension_module(
+    name: str, fresh: Callable[[str, Path], str], tmp_path: Path
+) -> None:
+    """Taking a name of the package loads its module, and no extension module.
+
+    Scenario: a fresh interpreter takes `name` from the package, as a caller
+    imports it: `Graph`, `Refused` or `__version__`, each of which the
+    package loads at its first use.
+
+    Expected behavior:
+    - `ordy._native` is not among the modules that the interpreter holds.
+    """
+    printed = fresh(
+        f"import sys; from ordy import {name}; print('ordy._native' in sys.modules)", tmp_path
+    )
+
+    assert printed == "False\n"
+
+
+def test_a_name_that_the_package_does_not_have_is_refused_by_python_and_by_pyright() -> None:
+    """A name that the package does not have is refused by Python, and by pyright.
+
+    Scenario: the misspelt `ordy.Grpah` is read, and `Nope` is imported from
+    the package. Pyright, strict over this file in the member's stage, reports
+    both, so that each suppression below is needed: were it to stop, as where
+    it reads the package's `__getattr__`, the suppression would be
+    unnecessary, which the stage refuses.
+
+    Expected behavior:
+    - reading `ordy.Grpah` raises `AttributeError`, which names it;
+    - importing `Nope` raises `ImportError`, which names it.
+    """
+    unknown = re.escape("module 'ordy' has no attribute 'Grpah'")
+    with pytest.raises(AttributeError, match=f"^{unknown}$"):
+        # Pyright reports the misspelt name, and the test reads it all the same.
+        ordy.Grpah  # noqa: B018  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+
+    unimported = re.escape("cannot import name 'Nope' from 'ordy'")
+    with pytest.raises(ImportError, match=f"^{unimported}"):
+        # Pyright reports the unknown name, and the test imports it all the same.
+        from ordy import Nope  # noqa: F401, PLC0415  # pyright: ignore[reportAttributeAccessIssue, reportUnknownVariableType, reportUnusedImport]

@@ -20,6 +20,7 @@ import json
 import os
 import sys
 import sysconfig
+from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
@@ -422,3 +423,72 @@ def test_an_answer_that_wrote_no_file_is_no_answer(
 
     assert raised.value.reason == "no_answer"
     assert raised.value.details == {"status": 0, "said": "panicked"}
+
+
+def test_the_extension_module_is_loaded_at_the_first_graph_opened(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    workspace_version: str,
+    fresh: Callable[[str, Path], str],
+) -> None:
+    """The extension module is loaded at the first graph opened, and not before.
+
+    Scenario: the stand-in answers a profile from a program of the
+    workspace's version, and writes the shop's snapshot; a fresh interpreter
+    takes `Graph` from the package, then opens the graph of `shop`.
+
+    Expected behavior:
+    - `ordy._native` is not loaded once `Graph` is taken, and is once the
+      graph is opened;
+    - the graph's files are `app.py` and `lib.py`.
+    """
+    stand_in(tmp_path / "bin", profiled(workspace_version, {"working": {}}), SHOP)
+    recorded(monkeypatch, tmp_path / "site", tmp_path / "bin" / SCRIPT)
+    code = (
+        "import json, sys\n"
+        "from ordy import Graph\n"
+        "taken = 'ordy._native' in sys.modules\n"
+        "files = Graph.open('shop').files()\n"
+        "print(json.dumps([taken, 'ordy._native' in sys.modules, files]))\n"
+    )
+
+    printed = json.loads(fresh(code, tmp_path))
+
+    assert printed == [False, True, ["app.py", "lib.py"]]
+
+
+def test_the_first_graph_opened_refuses_an_extension_module_of_another_version(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    workspace_version: str,
+    fresh: Callable[[str, Path], str],
+) -> None:
+    """The first graph opened holds the extension module to the package's version as it loads it.
+
+    Scenario: the stand-in answers a profile from a program of the
+    workspace's version, and writes the shop's snapshot; a fresh interpreter
+    takes `Graph` from the package, then states the package's version as
+    `9.9.9`, so that the extension module, built from the workspace's, is of
+    another version, and opens the graph of `shop`.
+
+    Expected behavior:
+    - opening raises `ImportError`, whose message names the workspace's
+      version and `9.9.9`, and says what to do.
+    """
+    stand_in(tmp_path / "bin", profiled(workspace_version, {"working": {}}), SHOP)
+    recorded(monkeypatch, tmp_path / "site", tmp_path / "bin" / SCRIPT)
+    code = (
+        "from ordy import Graph, version\n"
+        "version.VERSION = '9.9.9'\n"
+        "try:\n"
+        "    Graph.open('shop')\n"
+        "except ImportError as error:\n"
+        "    print(error)\n"
+    )
+
+    printed = fresh(code, tmp_path)
+
+    assert printed == (
+        f"The extension module was built from version `{workspace_version}`, and the package "
+        "is version `9.9.9`. Install the two from one build.\n"
+    )
