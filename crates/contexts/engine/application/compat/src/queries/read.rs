@@ -4,9 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use graph::{Certainty, Followed, Graph, Head, IMPORT_STATEMENT, Node, Point, Role, Snapshot};
+use graph::{
+    Certainty, Followed, Graph, Head, IMPORT_STATEMENT, Loads, Node, Point, Role, Snapshot,
+};
 
-use crate::table::{Reader, Table, built};
+use crate::table::{Reader, Table, built, selves};
 
 /// Whether grimp's graph holds a squashed module for each external
 /// package that an import reaches, as `include_external_packages` asks.
@@ -142,7 +144,8 @@ impl ModuleGraph {
             TypeChecking::Kept => Point::Mentioned,
             TypeChecking::Excluded => Point::Loaded,
         };
-        Ok(Self::read(built(graph, &reader)?, point))
+        let selves = selves(graph, &reader);
+        Ok(Self::reading(built(graph, &reader)?, point, &selves))
     }
 
     /// Returns the graph that `snapshot` holds, whose files are grimp's
@@ -150,6 +153,17 @@ impl ModuleGraph {
     /// imports followed up to `point`.
     #[must_use]
     pub fn read(snapshot: Snapshot, point: Point) -> Self {
+        Self::reading(snapshot, point, &[])
+    }
+
+    /// Returns the graph that `snapshot` holds, as [`ModuleGraph::read`]
+    /// reads it, with the imports of a module by itself of `selves`, by
+    /// its module, where it loads and its line, that load at `point`.
+    fn reading(
+        snapshot: Snapshot,
+        point: Point,
+        selves: &[(String, Loads, Option<NonZeroU32>)],
+    ) -> Self {
         let followed = Followed::naming(point, &[IMPORT_STATEMENT]);
         let mut read = Read::default();
         {
@@ -165,7 +179,7 @@ impl ModuleGraph {
                     continue;
                 };
                 for edge in view.edges_from(file) {
-                    if let Some(to) = graph.module(edge.to).filter(|to| *to != from) {
+                    if let Some(to) = graph.module(edge.to) {
                         read.import(from, to, graph.line(edge));
                     }
                 }
@@ -175,6 +189,11 @@ impl ModuleGraph {
                         read.import(from, to, graph.external_line(out));
                     }
                 }
+            }
+        }
+        for (module, loads, line) in selves {
+            if point.includes(*loads) && read.nodes.contains_key(module) {
+                read.import(module, module, *line);
             }
         }
         Self {

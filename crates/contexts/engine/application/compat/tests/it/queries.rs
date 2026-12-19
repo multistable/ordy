@@ -344,3 +344,70 @@ fn the_imports_nominated_are_those_against_grimp_s_order_of_the_packages() {
         Err(Unqueried::Absent("shop.nothing".to_owned()))
     );
 }
+
+/// One module at both ends of a direct import is answered as modules, its import of itself among the imports, and refused as packages; the chain queries refuse it either way.
+///
+/// Scenario: `shop.util` imports itself and `shop.cart`; `shop.pay` imports nothing.
+///
+/// Expected behavior:
+/// - as modules, `shop.util` imports itself directly, and `shop.pay` does not; `shop.util` is among the modules that it imports and that import it;
+/// - as packages, `shop.util` with itself is refused as sharing a module;
+/// - a chain from `shop.util` to itself is refused as modules too.
+#[test]
+fn one_module_at_both_ends_is_answered_as_modules_and_refused_as_packages() {
+    let graph = drawn(
+        &SHOP,
+        &[
+            import("shop.util", "shop.util"),
+            import("shop.util", "shop.cart"),
+        ],
+    );
+    let exists = |module, scope| graph.direct_import_exists((module, module), scope);
+
+    assert_eq!(
+        (
+            exists("shop.util", Scope::Module),
+            exists("shop.pay", Scope::Module)
+        ),
+        (Ok(true), Ok(false))
+    );
+    assert_eq!(
+        graph.imported_by("shop.util", Scope::Module),
+        Ok(vec!["shop.cart", "shop.util"])
+    );
+    assert_eq!(
+        graph.importing("shop.util", Scope::Module),
+        Ok(vec!["shop.util"])
+    );
+    assert_eq!(graph.count_imports(), 2);
+    assert_eq!(exists("shop.util", Scope::Package), Err(Unqueried::Shared));
+    assert_eq!(
+        graph.chain_exists(("shop.util", "shop.util"), Scope::Module),
+        Err(Unqueried::Shared)
+    );
+}
+
+/// A package named for the nomination holds its own modules and not those of a package whose name its name opens, as `r.a` does `r.ab`'s.
+///
+/// Scenario: `r.a.one` and `r.a.three` import `r.ab.two`, which imports `r.a.one`; asked among the children of `r`, and among `r.a` with `r.ab` named.
+///
+/// Expected behavior:
+/// - each way, the one import from `r.ab` back to `r.a` is nominated: `r.ab.two` importing `r.a.one`.
+#[test]
+fn a_package_named_holds_its_own_modules_and_not_those_of_a_name_that_it_opens() {
+    let graph = drawn(
+        &["r", "r.a", "r.a.one", "r.a.three", "r.ab", "r.ab.two"],
+        &[
+            import("r.a.one", "r.ab.two"),
+            import("r.a.three", "r.ab.two"),
+            import("r.ab.two", "r.a.one"),
+        ],
+    );
+    let breaking = vec![("r.ab.two".to_owned(), "r.a.one".to_owned())];
+
+    assert_eq!(graph.cycle_breakers("r", &[]), Ok(breaking.clone()));
+    assert_eq!(
+        graph.cycle_breakers("r.a", &["r.ab".to_owned()]),
+        Ok(breaking)
+    );
+}

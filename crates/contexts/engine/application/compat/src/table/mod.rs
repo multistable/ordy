@@ -9,7 +9,7 @@ mod resolve;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use built::built;
+pub(crate) use built::{built, selves};
 pub(crate) use finder::{Table, walked};
 pub use packages::Packages;
 pub(crate) use resolve::Reader;

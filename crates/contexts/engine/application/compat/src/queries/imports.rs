@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The imports of the module graph: those of a module or a package, upstream and downstream of one, and each import's line (7.6 to 7.8 and 7.16 of `docs/spec/compat.md`).
+//! The imports of the module graph: those of a module or a package, a module's import of itself among them, upstream and downstream of one, and each import's line (7.6 to 7.8, 7.16 and 7.17 of `docs/spec/compat.md`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
@@ -9,17 +9,26 @@ use crate::modules::Scope;
 
 impl ModuleGraph {
     /// Returns whether a module of the importing end imports one of the
-    /// imported end directly.
+    /// imported end directly: one module at both ends, as modules, where it
+    /// imports itself.
     ///
     /// # Errors
     ///
-    /// As [`ModuleGraph::shortest_chain`].
+    /// [`Unqueried::Absent`] where the graph does not hold a module, and,
+    /// as packages alone, [`Unqueried::Shared`] where the two ends share
+    /// one, as grimp refuses them.
     pub fn direct_import_exists(
         &self,
         (from, to): (&str, &str),
         scope: Scope,
     ) -> Result<bool, Unqueried> {
-        let (starts, finishes) = self.ends((from, to), scope)?;
+        let (starts, finishes) = match scope {
+            Scope::Package => self.ends((from, to), scope)?,
+            Scope::Module => (
+                self.with_descendants(from, scope)?,
+                self.with_descendants(to, scope)?,
+            ),
+        };
         Ok(starts.iter().any(|module| {
             self.imports
                 .get(*module)
@@ -28,8 +37,9 @@ impl ModuleGraph {
     }
 
     /// Returns the modules that a module imports, or that import it, from
-    /// `map`: of the module alone, or of the module and every module below
-    /// it, but those, where `scope` is [`Scope::Package`].
+    /// `map`: of the module alone, itself among them where it imports
+    /// itself, or of the module and every module below it, but those, where
+    /// `scope` is [`Scope::Package`].
     fn direct<'s>(
         &'s self,
         map: &'s BTreeMap<String, BTreeSet<String>>,
@@ -42,7 +52,7 @@ impl ModuleGraph {
             .filter_map(|module| map.get(*module))
             .flatten()
             .map(String::as_str)
-            .filter(|module| !own.contains(module))
+            .filter(|module| scope == Scope::Module || !own.contains(module))
             .collect();
         Ok(found.into_iter().collect())
     }
