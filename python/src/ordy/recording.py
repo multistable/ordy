@@ -18,15 +18,19 @@ EVERY: Final = "**"
 """The whole tree, as a recording writes it for an actor that listed every path at once."""
 
 
-def lines(checkout: Checkout, uses: Uses, tests: AbstractSet[str]) -> Iterator[str]:
+def lines(
+    checkout: Checkout, uses: Uses, tests: AbstractSet[str], early: AbstractSet[str]
+) -> Iterator[str]:
     """Returns the recording's lines: what was recorded and who acted, then each path and its uses.
 
     `tests` are the test modules that the recording speaks for. A use that
     another test made is left out with it, since `ordy impact` owes a test
-    that a recording does not name on every change.
+    that a recording does not name on every change. `early` are the modules
+    of the repository loaded before the recorder started, as
+    `loaded_before` gives them.
     """
     made = _spoken(checkout, uses, tests)
-    _start(checkout, uses, tests, made)
+    _start(checkout, uses, tests, made, early)
     actors = sorted(
         {("test", test) for test in tests}
         | {a for by in made.values() for u in by.values() for a in u}
@@ -84,7 +88,9 @@ def loaded_before(checkout: Checkout, uses: Uses) -> frozenset[str]:
     return frozenset(uses.before) - checkout.ignored(untracked)
 
 
-def _start(checkout: Checkout, uses: Uses, tests: AbstractSet[str], made: Made) -> None:
+def _start(
+    checkout: Checkout, uses: Uses, tests: AbstractSet[str], made: Made, early: AbstractSet[str]
+) -> None:
     """Credits each actor that started a program with every file that some line explains.
 
     What a program uses is not heard, so whoever started one may depend on
@@ -94,7 +100,7 @@ def _start(checkout: Checkout, uses: Uses, tests: AbstractSet[str], made: Made) 
     recorder started: the run is then taken for one that started a program.
     """
     starters = {actor for actor in uses.starters if actor[0] != "test" or actor[1] in tests}
-    if loaded_before(checkout, uses):
+    if early:
         starters.add(RUN)
     if not starters:
         return
