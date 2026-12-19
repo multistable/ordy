@@ -18,9 +18,15 @@ def test_a_python_of_a_version_that_is_not_here_fails_the_test_that_asks_for_it(
     Scenario: a test asks for Python 3.99, which no machine holds.
 
     Expected behavior:
-    - the test fails, and names the command that installs the version: a
-      test that runs on a version that is missing never passes, nor is it
-      skipped.
+    - the test fails, and does not skip, and names the command that
+      installs the version: a test that runs on a version that is missing
+      never passes, nor is it skipped.
     """
-    with pytest.raises(pytest.fail.Exception, match=r"`uv python install 3\.99`"):
+    # A skip is caught too, so that a helper that skipped would fail here.
+    with pytest.raises((pytest.fail.Exception, pytest.skip.Exception)) as ended:
         python("3.99")
+
+    assert (ended.type, str(ended.value)) == (
+        pytest.fail.Exception,
+        "No Python 3.99 is here, and a test runs one: `uv python install 3.99`.",
+    )
