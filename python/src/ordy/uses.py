@@ -128,14 +128,6 @@ Heard = tuple[list[tuple[Use, str, set[Actor]]], set[Actor] | None, set[str]]
 """What a child wrote of itself: each use, with the files that made it; the files that started a
 process it did not hear, where it started one; and the files loaded before it heard."""
 
-KEEPING: Final = threading.local()
-"""Whether a thread keeps the books of a use now, for any `Uses` of the process.
-
-What the books themselves ask of Python, as `os.path.realpath` asks `os.lstat`,
-is nobody's use, and reaches the functions that another `Uses` wrapped too,
-where two hear one process: a recorded run inside a child that hears itself.
-"""
-
 
 class Child:
     """A process that this one started: who started it, and what it was asked to run."""
@@ -299,23 +291,14 @@ class Uses:
     # a use that nobody made: it is kept, and the run then gives no recording.
     @contextmanager
     def _kept(self) -> Generator[None]:
-        keeping = getattr(KEEPING, "now", False)
-        KEEPING.now = True
         try:
             yield
         # Whatever it is, the suite's own code must not meet it.
         except Exception as error:  # noqa: BLE001
             self.fault = self.fault or repr(error)
-        finally:
-            KEEPING.now = keeping
-
-    @property
-    def _hears_now(self) -> bool:
-        """Says whether a use made now is the suite's: heard, and not made by keeping the books."""
-        return self._hearing and not getattr(KEEPING, "now", False)
 
     def _hook(self, event: str, args: tuple[object, ...]) -> None:
-        hear = self._events.get(event) if self._hears_now else None
+        hear = self._events.get(event) if self._hearing else None
         if hear is not None:
             with self._kept():
                 hear(args, _caller())
@@ -389,7 +372,7 @@ class Uses:
 
         def wrap(original: Function) -> Function:
             def learned(*args: object, **kwargs: object) -> object:
-                if not self._hears_now:
+                if not self._hearing:
                     return original(*args, **kwargs)
                 births = self._births
                 actors: set[Actor] = set()
@@ -525,7 +508,7 @@ class Uses:
             try:
                 return original(path, *args, **kwargs)
             finally:
-                if self._hears_now and kwargs.get("dir_fd") is None:
+                if self._hearing and kwargs.get("dir_fd") is None:
                     with self._kept():
                         # A time or a size moves with what the file holds.
                         self._look(path, _caller(), held=True)
@@ -534,7 +517,7 @@ class Uses:
 
     def _accessed(self, original: Function) -> Function:
         def accessed(path: object, *args: object, **kwargs: object) -> object:
-            if self._hears_now and kwargs.get("dir_fd") is None:
+            if self._hearing and kwargs.get("dir_fd") is None:
                 with self._kept():
                     self._look(path, _caller(), held=False)
             return original(path, *args, **kwargs)
@@ -546,7 +529,7 @@ class Uses:
             module = original(name, *args, **kwargs)
             # The four after the name: `globals`, `locals`, `fromlist` and `level`.
             level = args[3] if len(args) > 3 else kwargs.get("level", 0)  # noqa: PLR2004
-            if self._hears_now and level == 0:
+            if self._hearing and level == 0:
                 with self._kept():
                     self._name(name, _caller())
             return module
@@ -559,7 +542,7 @@ class Uses:
     def _imported_by_name(self, original: Function) -> Function:
         def imported_by_name(name: str, package: str | None = None) -> object:
             module = original(name, package)
-            if self._hears_now:
+            if self._hearing:
                 with self._kept():
                     self._name(getattr(module, "__name__", name), _caller())
             return module
