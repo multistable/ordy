@@ -160,6 +160,25 @@ fn unaccepted_adds_up(record: &Record) -> Result<(), RecordError> {
     Ok(())
 }
 
+/// Returns whether each finding that `record` names is of a rule's record, with that rule's mode (6.2), or the refusal at the first that is not: a finding of `owed` whose rule `rules` does not name is excused where `rules` names fewer than it counts, whatever its state, `owed` or `accepted`.
+fn of_rules_named(record: &Record) -> Result<(), RecordError> {
+    let rules = record.rules.items();
+    let cut = record.rules.truncated();
+    let found = record
+        .findings
+        .items()
+        .iter()
+        .map(|finding| (finding, false));
+    let owed = record.owed.iter().flat_map(Shown::items);
+    for (finding, excused) in found.chain(owed.map(|finding| (finding, cut))) {
+        let rule = rules.iter().find(|rule| rule.id == finding.code);
+        if rule.map_or(!excused, |rule| rule.mode != finding.mode) {
+            return Err(unheld("6.2", &finding.code));
+        }
+    }
+    Ok(())
+}
+
 /// Returns whether `record` holds each statement of section 6 of the page, or the refusal of the first that it does not, at the first name that shows it.
 pub(super) fn held(record: &Record) -> Result<(), RecordError> {
     let mut ids = BTreeSet::new();
@@ -167,13 +186,7 @@ pub(super) fn held(record: &Record) -> Result<(), RecordError> {
     if let Some(twice) = rules.iter().find(|rule| !ids.insert(rule.id.as_str())) {
         return Err(unheld("6.1", &twice.id));
     }
-    for finding in named(record) {
-        let rule = rules.iter().find(|rule| rule.id == finding.code);
-        let unnamed = finding.state == State::Owed && record.rules.truncated();
-        if rule.map_or(!unnamed, |rule| rule.mode != finding.mode) {
-            return Err(unheld("6.2", &finding.code));
-        }
-    }
+    of_rules_named(record)?;
     if let Some(rule) = rules.iter().find(|rule| !fits(record, rule)) {
         return Err(unheld("6.3", &rule.id));
     }
