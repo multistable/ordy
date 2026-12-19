@@ -2,7 +2,8 @@
 """The tests of `ordy.graph`: a graph opened from what a stand-in for the program writes.
 
 The tests never build a graph: a stand-in for the program, a script of
-Python that the test writes on `PATH`, prints the line that the test gives
+Python that the test writes in the folder that it makes the environment's
+folder of scripts, prints the line that the test gives
 it and writes the bytes that the test gives it where `--snapshot` asks. The
 program's own writing is held by `crates/hosts/ordy/tests/it/profile/snapshot.rs`.
 `SHOP` is what `ordy profile --snapshot` wrote of a repository of two files,
@@ -13,9 +14,11 @@ bytes in base64.
 """
 
 import base64
+import copy
 import dataclasses
 import json
 import sys
+import sysconfig
 from pathlib import Path
 from typing import Final
 
@@ -77,6 +80,16 @@ sys.exit({status})
     return folder / "words.json"
 
 
+def scripts_at(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
+    """Makes `folder` the environment's folder of scripts, where the package finds the program."""
+
+    def scripts(name: str) -> str:
+        assert name == "scripts"
+        return str(folder)
+
+    monkeypatch.setattr(sysconfig, "get_path", scripts)
+
+
 def profiled(version: str, revision: object) -> dict[str, object]:
     """Returns the line of a profile that the program at `version` printed of `revision`."""
     result = {"format_version": 0, "producer": f"ordy {version}", "revision": revision}
@@ -98,7 +111,7 @@ def test_a_graph_opens_from_the_snapshot_that_the_program_writes(
     - the file that it wrote is gone.
     """
     noted = stand_in(tmp_path / "bin", profiled(workspace_version, {"working": {}}), SHOP)
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    scripts_at(monkeypatch, tmp_path / "bin")
 
     graph = Graph.open("shop")
 
@@ -124,7 +137,7 @@ def test_a_graph_at_a_revision_is_asked_at_it_and_says_it(
     """
     fixed = {"fixed": {"id": "0a1b"}}
     noted = stand_in(tmp_path / "bin", profiled(workspace_version, fixed), SHOP)
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    scripts_at(monkeypatch, tmp_path / "bin")
 
     graph = Graph.open(at="HEAD")
 
@@ -136,19 +149,20 @@ def test_a_graph_at_a_revision_is_asked_at_it_and_says_it(
 def test_a_graph_opened_cannot_be_changed_through_what_the_package_gives(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workspace_version: str
 ) -> None:
-    """A graph opened cannot be changed through what the package gives.
+    """A graph opened cannot be changed through what the package gives, and a copy of it is itself.
 
     Scenario: the shop's graph is opened; then its revision, the graph that
-    the extension module holds, and an attribute of that graph are each set,
-    and the list of its files is changed.
+    the extension module holds, and an attribute of that graph are each set;
+    and the graph is copied, shallow and deep.
 
     Expected behavior:
     - setting the revision or the graph raises `FrozenInstanceError`;
     - setting an attribute of the extension module's graph raises `AttributeError`;
-    - the files are a tuple, so that nothing changes them.
+    - the files are a tuple, so that nothing changes them;
+    - each copy is the graph itself.
     """
     stand_in(tmp_path / "bin", profiled(workspace_version, {"working": {}}), SHOP)
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    scripts_at(monkeypatch, tmp_path / "bin")
     graph = Graph.open()
 
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -160,6 +174,8 @@ def test_a_graph_opened_cannot_be_changed_through_what_the_package_gives(
     with pytest.raises(AttributeError):
         graph.frozen.files = list
     assert graph.files() == ("app.py", "lib.py")
+    assert copy.copy(graph) is graph
+    assert copy.deepcopy(graph) is graph
 
 
 def test_the_program_s_refusal_is_raised_with_its_reason(
@@ -182,7 +198,7 @@ def test_the_program_s_refusal_is_raised_with_its_reason(
     }
     line = {"format_version": 1, "ok": False, "error": error, "fix": "Run it in a repository."}
     stand_in(tmp_path / "bin", line, None, status=3)
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    scripts_at(monkeypatch, tmp_path / "bin")
 
     with pytest.raises(Refused) as raised:
         Graph.open("/srv")
@@ -205,7 +221,7 @@ def test_an_answer_of_another_version_is_refused(
     - `Refused` is raised, its reason `other_version`, its details naming `ordy 9.9.9`.
     """
     stand_in(tmp_path / "bin", profiled("9.9.9", {"working": {}}), b"no snapshot")
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    scripts_at(monkeypatch, tmp_path / "bin")
 
     with pytest.raises(Refused) as raised:
         Graph.open()
@@ -240,7 +256,7 @@ def test_a_file_that_is_no_snapshot_of_this_build_is_refused(
       `foreign`, `other_layout` and `damaged` in turn.
     """
     stand_in(tmp_path / "bin", profiled(workspace_version, {"working": {}}), written)
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    scripts_at(monkeypatch, tmp_path / "bin")
 
     with pytest.raises(Refused) as raised:
         Graph.open()
@@ -262,7 +278,7 @@ def test_a_line_that_is_no_answer_is_refused_with_how_the_program_exited(
       status `101` and `panicked`.
     """
     stand_in(tmp_path / "bin", "thread main panicked", None, status=101)
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    scripts_at(monkeypatch, tmp_path / "bin")
 
     with pytest.raises(Refused) as raised:
         Graph.open()
@@ -271,21 +287,26 @@ def test_a_line_that_is_no_answer_is_refused_with_how_the_program_exited(
     assert raised.value.details == {"status": 101, "said": "panicked"}
 
 
-def test_with_no_program_the_graph_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_with_no_program_in_the_environment_the_graph_is_refused_whatever_path_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workspace_version: str
 ) -> None:
-    """With no program to run, opening a graph is refused.
+    """With no program in the environment's folder of scripts, opening a graph is refused.
 
-    Scenario: `PATH` names an empty folder, and the environment's folder of
-    scripts holds no program `ordy`; the graph is opened.
+    Scenario: the environment's folder of scripts is an empty folder, and
+    `PATH` names a folder that holds a stand-in that would answer; the
+    graph is opened.
 
     Expected behavior:
-    - `Refused` is raised, its reason `no_program`, its code `not_found`.
+    - `Refused` is raised, its reason `no_program`, its code `not_found`;
+    - the stand-in on `PATH` was never run.
     """
+    noted = stand_in(tmp_path / "bin", profiled(workspace_version, {"working": {}}), SHOP)
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
     (tmp_path / "empty").mkdir()
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    scripts_at(monkeypatch, tmp_path / "empty")
 
     with pytest.raises(Refused) as raised:
         Graph.open()
 
     assert (raised.value.reason, raised.value.code) == ("no_program", "not_found")
+    assert not noted.exists()

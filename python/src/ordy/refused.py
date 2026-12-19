@@ -60,7 +60,7 @@ class Refused(Exception):  # noqa: N818
         return cls(
             NO_PROGRAM,
             "not_found",
-            "No program `ordy` was found in this environment or on `PATH`.",
+            "No program `ordy` stands in the folder of this environment's scripts.",
             {},
             f"Install the distribution `ordy` at version {VERSION} beside this package.",
         )

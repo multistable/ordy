@@ -30,15 +30,14 @@ def program() -> str:
     """Returns the program `ordy` that the package runs.
 
     It is the one that this environment's distribution `ordy` installed,
-    in the folder of the environment's scripts, and else the first on
-    `PATH`. Either is held to the package's version by what it answers.
+    in the folder of the environment's scripts, and never another on
+    `PATH`; it is held to the package's version by what it answers.
 
     Raises:
-        Refused: `no_program`, where neither holds one.
+        Refused: `no_program`, where that folder holds none.
 
     """
-    folders = [sysconfig.get_path("scripts"), os.environ.get("PATH", "")]
-    found = shutil.which(PROGRAM, path=os.pathsep.join(folders))
+    found = shutil.which(PROGRAM, path=sysconfig.get_path("scripts"))
     if found is None:
         raise Refused.no_program()
     return found
@@ -75,8 +74,9 @@ class Graph:
     """A frozen graph of a repository's files, read-only.
 
     It is the graph of the files as they stood, or at a revision, when it
-    was opened, and it never changes: no attribute may be set, and no
-    method changes it. Open it again to read the files as they stand now.
+    was opened, and it never changes: no attribute may be set, no method
+    changes it, and a copy of it is itself. Open it again to read the files
+    as they stand now.
     """
 
     frozen: native.Graph
@@ -124,6 +124,14 @@ class Graph:
                 why, message = error.args
                 raise Refused.invalid_snapshot(str(why), str(message)) from error
         return cls(frozen, revision(result))
+
+    def __copy__(self) -> Self:
+        """Returns the graph itself, which never changes."""
+        return self
+
+    def __deepcopy__(self, memo: dict[int, object]) -> Self:
+        """Returns the graph itself, which never changes, whatever `memo` holds."""
+        return self
 
     def files(self) -> tuple[str, ...]:
         """Returns the paths of the graph's files, from the repository's top, in their order."""

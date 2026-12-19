@@ -5,7 +5,7 @@ The package `ordy`, which the distribution `ordy-api` installs, opens the graph 
 ## 1. Opening a graph
 
 1. `ordy.Graph.open(folder=".", *, at=None)` returns the **graph** of the files of the repository whose top is `folder`, as they stand, or at the revision that `at` names, as `ordy profile [<folder>] [--at <revision>]` reads them (section 1 of [`profile.md`](profile.md)).
-2. It runs the program `ordy` that the distribution `ordy` installed in the folder of the scripts of the environment that runs the package, and else the first on `PATH`. It asks it `profile` of `folder`, with `--at` where `at` is given, and with `--snapshot` and a file in a folder of its own, made for the call and removed before it returns, whether it answers or refuses.
+2. It runs the program `ordy` that the distribution `ordy` installed in the folder of the scripts of the environment that runs the package, and never another on `PATH`. It asks it `profile` of `folder`, with `--at` where `at` is given, and with `--snapshot` and a file in a folder of its own, made for the call and removed before it returns, whether it answers or refuses.
 3. The program's answer is its one line. A refusal on that line is raised as `ordy.Refused`, with the line's reason, code, message, details and fix (3.1), as `no_repository` or `no_such_revision`.
 4. A profile whose `producer` is a program of another version than the package's, the program's version spelt as Python's index spells it, is refused `other_version`, and the file is not read.
 5. The file is read whole into memory and opened. Bytes that are no snapshot, a snapshot of another major of its layout, or one cut short or damaged, are refused `invalid_snapshot`, its `why` `foreign`, `other_layout` or `damaged`.
@@ -15,6 +15,7 @@ The package `ordy`, which the distribution `ordy-api` installs, opens the graph 
 
 1. `Graph.files()` returns the paths of the graph's files, from the repository's top, in the order of their paths compared byte by byte, as a tuple.
 2. No attribute of a graph may be set, nor of the graph that the extension module holds for it, and no method changes either: setting one raises `AttributeError`, as `dataclasses.FrozenInstanceError` for the package's graph.
+3. `copy.copy` and `copy.deepcopy` of a graph return the graph itself.
 
 ## 3. Refusals
 
@@ -23,7 +24,7 @@ The package `ordy`, which the distribution `ordy-api` installs, opens the graph 
 
 | Reason | Code | When | Details |
 |---|---|---|---|
-| `no_program` | `not_found` | no program `ordy` stands in the environment's folder of scripts or on `PATH` (1.2) | none |
+| `no_program` | `not_found` | no program `ordy` stands in the environment's folder of scripts, whatever `PATH` holds (1.2) | none |
 | `other_version` | `refused` | the profile is a program's of another version (1.4) | `producer` |
 | `no_answer` | `generic` | the program printed no line that reads as its answer, as where it stopped | `status`, how it exited; `said`, the last line of its error stream |
 | `invalid_snapshot` | `generic` | the file is no snapshot that this build reads (1.5) | `why` |
@@ -44,5 +45,5 @@ The package `ordy`, which the distribution `ordy-api` installs, opens the graph 
 | 1.4 | `python/tests/test_graph.py`, for a profile of another version whose file holds no snapshot, refused for its version and not for its file |
 | 1.5 | `python/tests/test_graph.py`, for each of the three; `crates/contexts/engine/application/run/src/opened/tests.rs`, for the same bytes in the engine's own words |
 | 2.1 | `python/tests/test_graph.py`; `crates/hosts/ordy/tests/it/profile/snapshot.rs`, for the file that the program writes, opened by the reader that the extension module composes |
-| 2.2 | `python/tests/test_graph.py` |
+| 2.2, 2.3 | `python/tests/test_graph.py` |
 | 3.2 | `python/tests/test_graph.py`, for each reason; `python/tests/test_refused.py`, for the codes and the fix of `no_program` and `other_version` |
