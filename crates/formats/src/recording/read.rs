@@ -6,7 +6,9 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
-use super::recorded::{Actor, DEPRECATED_RECORDING_VERSION, RECORDING_VERSION, Ran, Recording, Use, Used};
+use super::recorded::{
+    Actor, DEPRECATED_RECORDING_VERSION, RECORDING_VERSION, Ran, Recording, Use, Used,
+};
 use crate::DEPTH;
 use crate::depth::levels;
 use crate::version::reads_as;
@@ -143,7 +145,8 @@ impl Recording {
             .ok_or(RecordingError::Empty)?;
         let fields = object(number, first)?;
         let version = fields.get("format_version");
-        if !reads_as(version, RECORDING_VERSION) && !reads_as(version, DEPRECATED_RECORDING_VERSION) {
+        if !reads_as(version, RECORDING_VERSION) && !reads_as(version, DEPRECATED_RECORDING_VERSION)
+        {
             let found = fields
                 .get("format_version")
                 .map_or_else(|| "nothing".to_owned(), Value::to_string);

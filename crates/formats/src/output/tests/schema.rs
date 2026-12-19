@@ -5,12 +5,13 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     CHAIN_SCHEMA, CHAIN_VERSION, COMPATIBLE_SCHEMA, DECISION_SCHEMA, DECISION_VERSION,
-    DEPRECATED_RECORDING_SCHEMA, DEPRECATED_RECORDING_VERSION, DESCRIPTION_SCHEMA, DRAFT_SCHEMA, DRAFT_VERSION, Description, Effect, FORMAT_VERSION,
-    FROZEN_SCHEMA, FROZEN_VERSION, Generated, IMPACT_SCHEMA, IMPACT_VERSION, Leaf,
-    MIGRATION_SCHEMA, MIGRATION_VERSION, OUTPUT_SCHEMA, PROFILE_SCHEMA, PROFILE_VERSION,
-    RECORD_SCHEMA, RECORD_VERSION, RECORDING_SCHEMA, RECORDING_VERSION, REGISTRY, REGISTRY_SCHEMA,
-    Reason, SET_SCHEMA, SET_VERSION, Tree, TreeEntry, TreeOption, breaks, chain_schema,
-    compatible_schema, decision_schema, deprecated_recording_schema, description_schema, draft_schema, frozen_schema, generated,
+    DEPRECATED_RECORDING_SCHEMA, DEPRECATED_RECORDING_VERSION, DESCRIPTION_SCHEMA, DRAFT_SCHEMA,
+    DRAFT_VERSION, Description, Effect, FORMAT_VERSION, FROZEN_SCHEMA, FROZEN_VERSION, Generated,
+    IMPACT_SCHEMA, IMPACT_VERSION, Leaf, MIGRATION_SCHEMA, MIGRATION_VERSION, OUTPUT_SCHEMA,
+    PROFILE_SCHEMA, PROFILE_VERSION, RECORD_SCHEMA, RECORD_VERSION, RECORDING_SCHEMA,
+    RECORDING_VERSION, REGISTRY, REGISTRY_SCHEMA, Reason, SET_SCHEMA, SET_VERSION, Tree, TreeEntry,
+    TreeOption, breaks, chain_schema, compatible_schema, decision_schema,
+    deprecated_recording_schema, description_schema, draft_schema, frozen_schema, generated,
     impact_schema, migration_schema, output_schema, profile_schema, record_schema,
     recording_schema, registry_schema, set_schema,
 };

@@ -70,7 +70,10 @@ fn the_committed_schemas_of_a_recording_are_what_the_code_states_version_1_and_v
         )
     );
     assert_eq!(
-        (&older["$id"], &older["$defs"]["Head"]["properties"]["format_version"]),
+        (
+            &older["$id"],
+            &older["$defs"]["Head"]["properties"]["format_version"]
+        ),
         (&json!("recording.v0"), &json!({ "const": 0 }))
     );
     older["$id"] = json!("recording.v1");

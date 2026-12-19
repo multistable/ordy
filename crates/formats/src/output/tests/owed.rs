@@ -85,8 +85,12 @@ fn a_change_that_breaks_no_reader_and_a_missing_file_are_owed_as_changed() {
     let grown = output_planted(|result| {
         result.insert("planted".to_owned(), json!({ "type": "string" }));
     });
-    let [_, description, _, registry, _, _, _, _, _, _, _, _, _, _, _, _] =
-        <[Generated; 16]>::try_from(generated()).unwrap();
+    let all = generated();
+    let named = |path: &str| all.iter().find(|file| file.path == path).cloned().unwrap();
+    let (description, registry) = (
+        named("schemas/description.v1.json"),
+        named("registry.v1.json"),
+    );
     let files = vec![
         (grown.clone(), Some(OUTPUT_SCHEMA.to_owned())),
         (description.clone(), None),

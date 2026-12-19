@@ -12,7 +12,9 @@ mod schema;
 mod tests;
 
 pub use read::RecordingError;
-pub use recorded::{Actor, DEPRECATED_RECORDING_VERSION, RECORDING_VERSION, Ran, Recording, Use, Used};
+pub use recorded::{
+    Actor, DEPRECATED_RECORDING_VERSION, RECORDING_VERSION, Ran, Recording, Use, Used,
+};
 pub use schema::{
     DEPRECATED_RECORDING_SCHEMA, RECORDING_SCHEMA, deprecated_recording_schema, recording_schema,
 };
