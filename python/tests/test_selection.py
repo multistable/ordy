@@ -29,8 +29,8 @@ def autoload(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", raising=False)
 
 
-def write(folder: Path, **fields: object) -> None:
-    """Writes a decision's record into `out/decision.json`: a narrowed one that owes `test_a.py`.
+def write(folder: Path, into: str = "out", /, **fields: object) -> None:
+    """Writes a decision's record, `decision.json` in `into`: a narrowed one that owes `test_a.py`.
 
     The decision chose among the three modules of `SUITE`. Each of `fields`
     replaces the field of its name, and a field given `None` is left out.
@@ -48,8 +48,8 @@ def write(folder: Path, **fields: object) -> None:
     }
     record.update(fields)
     line = json.dumps({name: value for name, value in record.items() if value is not None})
-    (folder / "out").mkdir(exist_ok=True)
-    (folder / "out" / "decision.json").write_text(line + "\n", encoding="utf-8")
+    (folder / into).mkdir(exist_ok=True)
+    (folder / into / "decision.json").write_text(line + "\n", encoding="utf-8")
 
 
 def select(pytester: pytest.Pytester, *words: str) -> tuple[pytest.RunResult, list[str]]:
@@ -461,12 +461,14 @@ def test_the_files_owed_outside_the_run_are_counted_and_the_first_named(
     )
 
 
+@pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
 def test_a_narrowed_decision_that_leaves_no_test_exits_0(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, words: list[str]
 ) -> None:
     """A run in which a narrowed decision leaves no test exits 0, where pytest exits 5.
 
-    Scenario: the decision chose among the three modules, and owes none.
+    Scenario: the decision chose among the three modules, and owes none; the
+    run is in one process, and over two workers of pytest-xdist.
 
     Expected behavior:
     - no test runs, and the run exits with `0`;
@@ -475,7 +477,7 @@ def test_a_narrowed_decision_that_leaves_no_test_exits_0(
     made = commit(pytester.path, SUITE)
     write(pytester.path, commit=made, tests=[])
 
-    run, passed = select(pytester)
+    run, passed = select(pytester, *words)
 
     assert (run.ret, passed) == (0, [])
     run.stdout.fnmatch_lines(
@@ -486,6 +488,70 @@ def test_a_narrowed_decision_that_leaves_no_test_exits_0(
             )
         ]
     )
+
+
+@pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
+@pytest.mark.parametrize("chosen", [["-k", "nothing"], ["-m", "slow"]], ids=["-k", "-m"])
+def test_a_narrowed_run_that_an_option_leaves_with_no_test_exits_5(
+    pytester: pytest.Pytester, commit: Commit, chosen: list[str], words: list[str]
+) -> None:
+    """A narrowed run that `-k` or `-m` leaves with no test exits 5, as pytest does.
+
+    Scenario: the decision owes `test_a.py`, and leaves out the two others;
+    `-k` or `-m` deselects the one test left. The run is in one process, and
+    over two workers of pytest-xdist.
+
+    Expected behavior:
+    - no test runs, and the run exits with `5`;
+    - it does not say that the decision owes no test of the run.
+    """
+    made = commit(pytester.path, SUITE)
+    write(pytester.path, commit=made)
+
+    run, passed = select(pytester, *chosen, *words)
+
+    assert (run.ret, passed) == (5, [])
+    run.stdout.no_fnmatch_line("*owes no test of this run*")
+    run.stdout.fnmatch_lines(["Test files that it chose among and does not owe, not collected: 2."])
+
+
+@pytest.mark.parametrize(
+    ("place", "configuration"),
+    [("tests", "pyproject.toml"), ("member", "member/pyproject.toml")],
+    ids=["a folder of the top's project", "a project of its own"],
+)
+def test_a_decision_named_through_the_folder_above_narrows_as_one_named_whole(
+    pytester: pytest.Pytester,
+    commit: Commit,
+    monkeypatch: pytest.MonkeyPatch,
+    place: str,
+    configuration: str,
+) -> None:
+    """A decision named through `..` narrows the run as the same decision named by its whole path.
+
+    Scenario: the three modules stand in a folder below the top, with
+    pytest's configuration at the top, or in that folder, as a project of
+    its own. The decision of the commit owes the folder's `test_a.py`, and
+    stands in `.ordy/`, which git does not ignore. pytest starts in the
+    folder, and is given the decision as `../.ordy/decision.json`, then by
+    its whole path.
+
+    Expected behavior:
+    - each run passes one test, and says that it left two files out.
+    """
+    files = {f"{place}/{name}": text for name, text in SUITE.items()}
+    made = commit(pytester.path, {**files, configuration: "[tool.pytest.ini_options]\n"})
+    owed = [{"path": f"{place}/test_a.py", "by": "reached", "says": "It may reach the change."}]
+    write(pytester.path, ".ordy", commit=made, suite=sorted(files), tests=owed)
+    monkeypatch.chdir(pytester.path / place)
+
+    for named in ["../.ordy/decision.json", str(pytester.path / ".ordy" / "decision.json")]:
+        run = pytester.runpytest_inprocess(f"--ordy-decision={named}")
+
+        run.assert_outcomes(passed=1)
+        run.stdout.fnmatch_lines(
+            ["Test files that it chose among and does not owe, not collected: 2."]
+        )
 
 
 def test_the_option_as_two_words_is_refused(pytester: pytest.Pytester, commit: Commit) -> None:

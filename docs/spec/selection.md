@@ -10,13 +10,13 @@ pytest --ordy-decision=.ordy/decision.json
 ```
 
 1. The **selection** is the module `ordy.selection` of the Python package, a plugin of pytest that pytest finds in every run of an environment that holds the package, by the entry point `ordy`, so that `-p no:ordy` blocks it. Without its option, `--ordy-decision=<file>`, it does nothing and says nothing, and loads no extension module.
-2. The file is read from the folder that pytest starts in, once, as the run is configured, by the one reader of the format, so that the selection reads a decision as the program reads it.
+2. The file is read from the folder that pytest starts in, once, as the run is configured, by the one reader of the format, so that the selection reads a decision as the program reads it. Its path is taken as written, `..` among it, without following a link.
 3. The run is refused before any test, as pytest refuses a wrong use of it, with status `4`, where the option and its file are two words, since pytest, as it looks for its configuration, takes a file that stands alone for a path of tests, and may then read another configuration.
 
 ## 2. When it narrows
 
 1. The selection narrows a run where the decision is `narrowed`, states its `suite`, and is of the checkout as it stands, the repository that holds the folder that pytest starts in:
-   - a decision of a commit, whose `working` is absent or `false`, where its `commit` is the commit checked out and no file differs from it, neither a file that git tracks nor one that git neither tracks nor ignores, but the decision's own `decision.json` and the `tests.txt` beside it;
+   - a decision of a commit, whose `working` is absent or `false`, where its `commit` is the commit checked out and no file differs from it, neither a file that git tracks nor one that git neither tracks nor ignores, but the decision's own `decision.json` and the `tests.txt` beside it, however the option writes its path;
    - a decision of a working tree, where each path at which the tree differs from its `base` now is one of its `changed`, or the decision's own, and each path of `changed` holds the bytes whose digest its `digests` states, or nothing where it states none.
 2. Otherwise every test runs, and the run says why: the file cannot be read, is not UTF-8, or is refused by the reader, as a record of another version is; the decision is `everything`, and the run names its grounds; it states no `suite`; it is of a working tree and states no `digests`; it is of another commit; the checkout has moved since, and the run names the first path at which it moved and how many more there are; or it cannot be held to the checkout, as where the folder is in no repository of git with a commit, git is not installed, or git does not know the decision's `base`.
 3. The selection does not judge whether the decision's `base` is the one that the caller meant: a decision is of the change that it names, and another base is another decision.
@@ -26,12 +26,12 @@ pytest --ordy-decision=.ordy/decision.json
 1. Where it narrows, each file that pytest walks to as it collects, that is a test file of `suite`, by its path from the top of the repository, and that the decision does not owe, is not collected: pytest never imports it.
 2. A folder is never left out, and neither is a file named on the command line, which pytest never asks of. A test file that `suite` does not hold runs: one outside the tests that the decision chose among, one new since the decision, or a file that the decision does not know as a test, as a module of doctests is.
 3. The selection answers last of those that pytest asks whether to leave a file out, so that a conftest that keeps a file, or leaves one out, is heeded first.
-4. Under `pytest-xdist`, the process that leads the run reads the decision, and hands each worker what to leave out: no worker reads the decision or asks git, so every worker collects the same files, even where the decision's file changes as the run goes.
+4. Under `pytest-xdist`, the process that leads the run reads the decision, and hands each worker what to leave out: no worker reads the decision or asks git, so every worker collects the same files, even where the decision's file changes as the run goes. Each worker tells it back how many files it left out and how many tests were deselected there (4.2).
 
 ## 4. The end of the run
 
 1. The run says at its end, under the heading `ordy`, either why every test runs (2.2), or, where it narrowed, how many test files it collected that the decision owes, how many of `suite` it did not collect, not owed, and how many it collected that the decision says nothing of; and the files that the decision owes that the run did not collect, as where it was given a part of the suite, the first ten named.
-2. A run that the selection narrows, and that ends with no test, exits `0`, and says that the decision owes no test of this run, where pytest exits `5` for a run with no test.
+2. A run that ends with no test, in which the selection left out a test file and no test was deselected in any process, as `-k` and `-m` deselect, exits `0`, and says that the decision owes no test of this run, where pytest exits `5` for a run with no test. Otherwise pytest's own exit stands: a narrowed run that `-k` or `-m` leaves with no test exits `5`.
 
 ## 5. What is not promised
 
@@ -39,7 +39,7 @@ pytest --ordy-decision=.ordy/decision.json
 - What a conftest above files that are all left out loads: it still loads, since a folder is never left out.
 - A test file that pytest collects through a path that the top of the repository does not hold, which runs.
 - A run on Windows, which no test holds.
-- That a narrowed run with no test was left with none by the decision: one that `-k`, `-m` or another plugin leaves with none exits `0` too, and says the same.
+- That a run that exits `0` was left with no test by the decision alone: where the selection left out a file and another plugin's `pytest_ignore_collect` leaves out the rest, the run exits `0` too, and says the same.
 - The text of what the run says at its end.
 
 ## 6. What holds each statement
@@ -47,12 +47,12 @@ pytest --ordy-decision=.ordy/decision.json
 | Statement | Held by |
 |---|---|
 | 1.1 | `python/tests/test_selection.py`, for a run without the option, in a process of its own, which loads the plugin and no extension module and has no section `ordy`, and for `-p no:ordy`; `python/tests/test_native.py`, for each module of the package imported by a fresh interpreter, `ordy.selection` among them |
-| 1.2 | `python/tests/test_selection.py`, for a decision named by its path from the folder that pytest starts in, in each test; and for one that the reader refuses, said in the reader's words |
+| 1.2 | `python/tests/test_selection.py`, for a decision named by its path from the folder that pytest starts in, in each test; for one named through `..`, from a folder of the top's project and from a project of its own; and for one that the reader refuses, said in the reader's words |
 | 1.3 | `python/tests/test_selection.py`, for the option and its file as two words |
-| 2.1 | `python/tests/test_selection.py`, for a decision of the commit checked out and one of a working tree, each narrowing; `python/tests/test_checkout.py`, for the paths at which a tree differs from a revision, and a revision that git does not know |
+| 2.1 | `python/tests/test_selection.py`, for a decision of the commit checked out and one of a working tree, each narrowing, and for one named through `..` and by its whole path, each narrowing; `python/tests/test_checkout.py`, for the paths at which a tree differs from a revision, and a revision that git does not know |
 | 2.2 | `python/tests/test_selection.py`, for a file missing, one not UTF-8, one not JSON, a record of version `1` and one whose version is text; a decision `everything`; one with no `suite`; one of another commit; a tracked file edited and an untracked file since a decision of a commit; a file edited, a new file, both, and no `digests`, since a decision of a working tree; a folder in no repository, and a base that the repository does not hold |
 | 3.1, 3.2 | `python/tests/test_selection.py`, for a narrowed decision, a test file that the decision says nothing of, and a file named on the command line |
 | 3.3 | `python/tests/test_selection.py`, for a conftest that keeps a file |
-| 3.4 | `python/tests/test_selection.py`, for a run with `-n 0` and with `-n 2`, in which each worker's conftest, before it collects, writes over the decision one that owes another file |
+| 3.4 | `python/tests/test_selection.py`, for a run with `-n 0` and with `-n 2`, in which each worker's conftest, before it collects, writes over the decision one that owes another file; and the runs of 4.2 with `-n 2` |
 | 4.1 | `python/tests/test_selection.py`, for twelve files owed outside the run, of which ten are named |
-| 4.2 | `python/tests/test_selection.py`, for a narrowed decision that leaves no test of the run |
+| 4.2 | `python/tests/test_selection.py`, for a narrowed decision that leaves no test of the run, and for `-k` and `-m` that leave none, each in one process and under `pytest-xdist` with two processes |
