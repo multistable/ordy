@@ -80,6 +80,7 @@ fn judged(commit: &str, judgement: Judgement) -> Judged {
             rules: 1,
             new: judgement.new.certain + judgement.new.possible,
             owed: judgement.owed.certain + judgement.owed.possible,
+            unaccepted: judgement.owed,
             paid: 0,
         },
         declarations: Vec::new(),

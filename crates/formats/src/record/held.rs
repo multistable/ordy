@@ -46,22 +46,25 @@ fn fits(record: &Record, rule: &RuleRecord) -> bool {
     }
 }
 
-/// Returns the split of `findings` that are of `code` and in one of `states`, certain and possible.
-fn split_of<'f>(
-    findings: impl Iterator<Item = &'f Finding>,
-    code: &str,
-    states: &[State],
-) -> Split {
+/// Returns the split of `findings`, certain and possible.
+fn tally<'f>(findings: impl Iterator<Item = &'f Finding>) -> Split {
     let mut split = Split::default();
-    for finding in
-        findings.filter(|finding| finding.code == code && states.contains(&finding.state))
-    {
+    for finding in findings {
         match finding.verdict {
             Verdict::Broken => split.certain += 1,
             Verdict::PossiblyBroken | Verdict::Kept | Verdict::NotJudged => split.possible += 1,
         }
     }
     split
+}
+
+/// Returns the split of `findings` that are of `code` and in one of `states`, certain and possible.
+fn split_of<'f>(
+    findings: impl Iterator<Item = &'f Finding>,
+    code: &str,
+    states: &[State],
+) -> Split {
+    tally(findings.filter(|finding| finding.code == code && states.contains(&finding.state)))
 }
 
 /// Returns whether a rule's breaches of one standing, `counted`, fit those that the part `shown` names of it, `named`: as many of each certainty where the part names every one, and no fewer where it does not (6.7).
@@ -113,6 +116,46 @@ fn adds_up(record: &Record) -> Result<(), RecordError> {
         if total != all && !(more && total > all) {
             return Err(unheld("6.7", part));
         }
+    }
+    Ok(())
+}
+
+/// Returns whether `record`'s count of the owed breaches that no accept takes on holds with what it names and counts (6.11): it stands with a base alone; of each certainty, it is the named rules' owed breaches less their accepted ones, together, where `rules` names every rule, and no fewer where it does not; it is the findings of `owed` whose state is `owed`, where `owed` names every one, and no fewer where it does not; and it is no more than `owed` counts.
+fn unaccepted_adds_up(record: &Record) -> Result<(), RecordError> {
+    let Some(unaccepted) = record.unaccepted else {
+        return Ok(());
+    };
+    let (Some(_), Some(owed)) = (&record.base, &record.owed) else {
+        return Err(unheld("6.11", "unaccepted"));
+    };
+    let mut ruled = Split::default();
+    for rule in record.rules.items() {
+        let (Some(counts), accepted) = (rule.counts, rule.accepted.unwrap_or_default()) else {
+            continue;
+        };
+        let less = |owed: u64, accepted: u64| owed.saturating_sub(accepted);
+        ruled.certain = ruled
+            .certain
+            .saturating_add(less(counts.owed.certain, accepted.certain));
+        ruled.possible = ruled
+            .possible
+            .saturating_add(less(counts.owed.possible, accepted.possible));
+    }
+    let named = tally(
+        owed.items()
+            .iter()
+            .filter(|finding| finding.state == State::Owed),
+    );
+    let fits = |least: Split, whole: bool| {
+        if whole {
+            unaccepted == least
+        } else {
+            unaccepted.certain >= least.certain && unaccepted.possible >= least.possible
+        }
+    };
+    let within = unaccepted.total() <= owed.total();
+    if !fits(ruled, !record.rules.truncated()) || !fits(named, !owed.truncated()) || !within {
+        return Err(unheld("6.11", "unaccepted"));
     }
     Ok(())
 }
@@ -193,7 +236,8 @@ pub(super) fn held(record: &Record) -> Result<(), RecordError> {
     {
         return Err(unheld("6.8", &rule.id));
     }
-    declared_once(record)
+    declared_once(record)?;
+    unaccepted_adds_up(record)
 }
 
 /// Returns whether `found`, a finding of the declarations, stands where its

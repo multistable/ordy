@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use super::held::held;
 use super::parts::{
     accepted, base, configuration, counts, declaration, declared, lines, local_files, masked, paid,
-    shown, undecided,
+    shown, unaccepted, undecided,
 };
 use crate::depth::levels;
 use crate::version::reads_as;
@@ -397,6 +397,7 @@ impl Record {
                 })
             })
             .transpose()?;
+        let unaccepted = unaccepted(&fields)?;
         let paid = fields
             .get("paid")
             .map(|part| shown(part, "paid", "paid", paid))
@@ -414,6 +415,7 @@ impl Record {
             findings: findings.ordered(|found| (found.code.clone(), found.fingerprint.clone())),
             declarations,
             owed,
+            unaccepted,
             paid,
             profile,
         };

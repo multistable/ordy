@@ -263,6 +263,7 @@ fn folded(
         rules: Shown::naming(total(folded.len()), folded),
         findings: Shown::naming(total(breaches.len()), breaches),
         owed: None,
+        unaccepted: None,
         paid: None,
         ..record.clone()
     })

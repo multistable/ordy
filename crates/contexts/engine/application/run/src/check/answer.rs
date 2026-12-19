@@ -30,6 +30,9 @@ pub struct Totals {
     pub new: usize,
     /// The owed breaches.
     pub owed: usize,
+    /// The owed breaches that no accept takes on, certain and possible
+    /// (16.6 of `docs/spec/rules.md`).
+    pub unaccepted: Split,
     /// The base's breaches that the head pays.
     pub paid: usize,
 }

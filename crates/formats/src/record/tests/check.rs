@@ -28,6 +28,10 @@ fn checked() -> Record {
         })
         .collect();
     record.owed = Some(Shown::of(owed));
+    record.unaccepted = Some(Split {
+        certain: 21,
+        possible: 0,
+    });
     edited(&mut record.rules, 0, |rule| {
         if let Some(counts) = rule.counts.as_mut() {
             counts.owed = Split {
