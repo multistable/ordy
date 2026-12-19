@@ -2,4 +2,4 @@
 kind = "changed"
 breaks = false
 surfaces = ["ordy rules migrate", "ordy init", "ordy rules freeze"]
-text = "A file that `rules migrate`, `init` or `rules freeze` makes is written whole beside its path first, in `.<name>.partial`, and only then put where nothing stands, so that a stopped run leaves no file in part; a `.partial` file that a stopped run left is kept, and the command is refused `unwritable_output` with its name."
+text = "A file that `rules migrate`, `init` or `rules freeze` makes is written whole beside its path first, in `.<name>.partial`, and only then put where nothing stands, so that a stopped run leaves no file in part; a `.partial` file that a stopped run left is kept, and the command is refused `unwritable_output` with its name. The file is put at its path as a hard link, so on a filesystem that makes no hard links, as FAT or exFAT, the command is refused `unwritable_output` and leaves nothing."
