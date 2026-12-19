@@ -26,7 +26,9 @@ fn decision(decided: Decided) -> Decision {
         commit: "c2".to_owned(),
         working: false,
         changed: vec!["shop/rates.py".to_owned(), "shop/rates.yaml".to_owned()],
+        digests: None,
         recording: Some("r7".to_owned()),
+        suite: None,
         decided,
     }
 }

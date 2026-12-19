@@ -83,7 +83,7 @@ fn the_example_decision_of_the_page_is_read_and_meets_the_schema() {
 /// Scenario: the committed schema is read for the names of the properties and the required names of a decision's record, a test's record and a ground, and for the `enum` of `decision` and of each `by`.
 ///
 /// Expected behavior:
-/// - a decision's record's fields are those of section 9's table, all required but `working`, `recording`, `tests`, `grounds` and `at_least`;
+/// - a decision's record's fields are those of section 9's table, all required but `working`, `digests`, `recording`, `suite`, `tests`, `grounds` and `at_least`;
 /// - a test's record holds `path`, `by`, `says` and `chain`, and a ground `by`, `says` and `paths`, all required but `chain` and `paths`;
 /// - `decision` is `narrowed` or `everything`;
 /// - a test's `by` is one of the five words of its table, and a ground's one of the eight of its table, each in the page's order.
@@ -107,8 +107,10 @@ fn the_schema_gives_each_table_of_the_page_its_fields_and_words() {
                 "commit",
                 "working",
                 "changed",
+                "digests",
                 "recording",
                 "decision",
+                "suite",
                 "tests",
                 "grounds",
                 "at_least"
