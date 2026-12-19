@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["import ordy"]
+text = "`import ordy` loads none of the package's modules and no extension module: `ordy.Graph`, `ordy.Refused` and `ordy.__version__` each load their module at their first use, and the extension module is loaded, and held to the package's version, at the first graph opened, so that one built from another version raises `ImportError` there and no longer at the import."

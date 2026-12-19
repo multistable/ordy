@@ -4,7 +4,9 @@
 The package builds no graph: `Graph.open` asks the program `ordy`, of the
 package's own version, to profile the folder and write the graph's snapshot
 to a file of the package's own, then reads that file whole and lets it go.
-Nothing that the package gives changes the graph.
+Nothing that the package gives changes the graph. The extension module that
+reads the file is loaded at the first graph opened, and not as this module is
+imported.
 """
 
 import json
@@ -15,11 +17,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
-from typing import Final, Self
+from typing import TYPE_CHECKING, Final, Self
 
-from ordy import native
 from ordy.refused import Refused, fields
 from ordy.version import VERSION, spelled
+
+if TYPE_CHECKING:
+    from ordy import native
 
 PROGRAM: Final = "ordy"
 """The name of the program that writes the graph, and of the distribution that installs it."""
@@ -90,7 +94,7 @@ class Graph:
     as they stand now.
     """
 
-    frozen: native.Graph
+    frozen: "native.Graph"
     """The graph, as the extension module holds it."""
 
     revision: str | None
@@ -129,6 +133,9 @@ class Graph:
             producer = str(result.get("producer", ""))
             if spelled(producer.removeprefix(f"{PROGRAM} ")) != VERSION:
                 raise Refused.other_version(producer)
+            # The extension module's loader, imported at the first graph opened.
+            from ordy import native  # noqa: PLC0415
+
             try:
                 frozen = native.graph(file)
             except ValueError as error:

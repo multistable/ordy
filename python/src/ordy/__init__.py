@@ -1,18 +1,52 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""The Python package of ordy."""
+"""The Python package of ordy.
 
-from typing import Final
+Importing the package loads none of its modules: each name below loads its
+module at its first use, since a plugin of pytest and an interpreter's
+start-up may import a module of the package where nothing of it is used.
+"""
 
-from ordy.graph import Graph
-from ordy.native import agree, built
-from ordy.refused import Refused
-from ordy.version import VERSION
+# A name that type checkers read as true, and Python as false: the names
+# below are declared to them, and loaded by `__getattr__` at runtime, with no
+# import of `typing`.
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from ordy.graph import Graph
+    from ordy.refused import Refused
 
-# The package and its extension module are two halves of one build: a module
-# built from another version is refused here, before anything reads it.
-agree(built())
-
-__version__: Final = VERSION
-"""The package's version, under the name that tools look for."""
+    __version__: str
 
 __all__ = ["Graph", "Refused", "__version__"]
+
+
+def __getattr__(name: str) -> object:
+    """Returns the package's name `name`, loading its module at its first use.
+
+    `__version__` is the package's version, under the name that tools look for.
+
+    Raises:
+        AttributeError: the package has no such name.
+
+    """
+    if name == "Graph":
+        # The graph's module is loaded at its first use, and not as the package is.
+        from ordy.graph import Graph  # noqa: PLC0415
+
+        return Graph
+    if name == "Refused":
+        # The refusal's module is loaded at its first use, and not as the package is.
+        from ordy.refused import Refused  # noqa: PLC0415
+
+        return Refused
+    if name == "__version__":
+        # The version's module is loaded at its first use, and not as the package is.
+        from ordy.version import VERSION  # noqa: PLC0415
+
+        return VERSION
+    message = f"module 'ordy' has no attribute {name!r}"
+    raise AttributeError(message)
+
+
+def __dir__() -> list[str]:
+    """Returns the package's names, those not yet loaded among them."""
+    return sorted({*globals(), *__all__})

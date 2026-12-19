@@ -3,16 +3,31 @@
 
 import ast
 import importlib
+import pkgutil
 import re
 import sys
 import sysconfig
+from collections.abc import Callable
 from importlib import resources
+from pathlib import Path
+from typing import Final
 
 import pytest
 
 import ordy
+from ordy import native
 from ordy.native import agree, built
 from ordy.version import spelled
+
+IMPORTED: Final = (
+    "ordy",
+    *sorted(
+        f"ordy.{found.name}"
+        for found in pkgutil.iter_modules(ordy.__path__)
+        if not found.name.startswith("_") and found.name != "native"
+    ),
+)
+"""The package, and each module that its folder holds but the extension module and its loader."""
 
 
 def declared(stub: str) -> set[str]:
@@ -115,11 +130,12 @@ def test_the_stub_declares_exactly_the_names_that_the_extension_module_has() -> 
 def test_the_package_refuses_to_load_beside_an_extension_module_of_another_version(
     monkeypatch: pytest.MonkeyPatch, workspace_version: str
 ) -> None:
-    """The package refuses to load beside an extension module built from another version.
+    """The package refuses to load an extension module built from another version.
 
     Scenario: the extension module that the package loaded is made to state
-    `9.9.9`, and the package is loaded again; its own version is the one that
-    the workspace's manifest states, as Python's index spells it.
+    `9.9.9`, and its loader, `ordy.native`, is loaded again; the package's
+    own version is the one that the workspace's manifest states, as Python's
+    index spells it.
 
     Expected behavior:
     - loading it raises `ImportError`, whose message names `9.9.9` and the
@@ -133,7 +149,7 @@ def test_the_package_refuses_to_load_beside_an_extension_module_of_another_versi
     )
 
     with pytest.raises(ImportError, match=f"^{re.escape(message)}$"):
-        importlib.reload(ordy)
+        importlib.reload(native)
 
 
 def test_loading_the_extension_module_leaves_the_gil_as_the_interpreter_was_built() -> None:
@@ -157,3 +173,21 @@ def test_loading_the_extension_module_leaves_the_gil_as_the_interpreter_was_buil
     without = sysconfig.get_config_var("Py_GIL_DISABLED") == 1
 
     assert enabled is not without
+
+
+@pytest.mark.parametrize("module", IMPORTED)
+def test_importing_the_package_or_any_module_of_it_but_the_loader_loads_no_extension_module(
+    module: str, fresh: Callable[[str, Path], str], tmp_path: Path
+) -> None:
+    """Importing the package, or any module of it but the loader, loads no extension module.
+
+    Scenario: a fresh interpreter imports `module`: the package, or one of
+    the modules that its folder holds, `ordy.graph` and `ordy.recorder`
+    among them, but the extension module and `ordy.native`, which loads it.
+
+    Expected behavior:
+    - `ordy._native` is not among the modules that the interpreter holds.
+    """
+    printed = fresh(f"import sys, {module}; print('ordy._native' in sys.modules)", tmp_path)
+
+    assert printed == "False\n"
