@@ -11,8 +11,12 @@
 //!   a break and writes nothing;
 //! - with `--check` it writes nothing;
 //! - a generator that judges a folder ([`Generator::judges`]) takes
-//!   `--against <committed> <changed>`, writes nothing, and judges the
-//!   files of the folder `changed` against those of the folder `committed`;
+//!   `--base <folder>` after its mode, and judges the files that it writes
+//!   against those of that folder, the base's ([`before::against`]); it
+//!   takes `--against <committed> <changed>` too, writes nothing, and judges
+//!   the files of the folder `changed` against those of the folder
+//!   `committed`; each takes `--retired <format>` after it, for a format
+//!   whose removal the change declares;
 //! - it prints on standard output one line for each file it wrote or found,
 //!   `wrote <path>`, `stale <path>` or `break <path>: <how>`, each path from
 //!   the root, and exits 1 when it printed `stale` or `break`, else 0.
@@ -20,21 +24,28 @@
 //! | Id | What it holds |
 //! |---|---|
 //! | `[gen]` | a generated file is what its generator writes from the sources as they stand |
-//! | `OUT-003` | an output only grows: a generator refuses a change that an older reader could not read |
+//! | `OUT-003` | an output only grows: a generator refuses a change that an older reader could not read, and each golden output meets the schemas of the newest release |
 //!
 //! `gen` runs every generator, and a crate's own test holds each committed
 //! file to what its generator writes. The one stage of `verify` that reads
 //! the list, `schemas` ([`stage`]), runs a generator that judges a folder
 //! with `--against`, where a change touches the folder, against the folder
 //! as the commit that the change is measured from holds it, once the base
-//! holds at `releases` anything but names that open with `.`.
+//! holds at `releases` anything but names that open with `.`; `gen` gives
+//! it the same folder with `--base`, so that a schema that a branch reworks
+//! is judged against the base's and never against its own earlier change.
+//! The stage `released` ([`released`]) runs the command line's example of
+//! that name, no generator, which judges every golden output against the
+//! schemas of the newest release, as its tag holds them.
 //! A hub's generated lines are held by the stage `guides` (`GUIDE-003`),
 //! which reads the rendering that the hubs' generator writes, and
 //! `CHANGELOG.md` by the stage `changelog` (`CHANGE-003`), which reads the
 //! text that the changelog's generator writes.
 
+pub mod before;
 pub mod command;
 mod generator;
+pub mod released;
 pub mod report;
 pub mod stage;
 
