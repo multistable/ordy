@@ -6,4 +6,4 @@ mod out;
 mod run;
 
 pub use leaf::command;
-pub(crate) use out::write;
+pub(crate) use out::{made, write};

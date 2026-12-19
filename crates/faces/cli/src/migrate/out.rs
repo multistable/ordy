@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The files that `rules migrate`, `init` and `rules freeze` write: the whole result where `--out` asks for it, and each file of the migration, the draft or the freezing, made where nothing stands, or the configuration at the top written with what it held before what is declared; never a file over another, nor over an edit saved since the file was read, nor one left in part, and where one step fails, everything that nobody edited since put back, or said.
+//! The files that `rules migrate`, `init`, `rules freeze` and `profile --snapshot` write: the whole result where `--out` asks for it, the snapshot, and each file of the migration, the draft or the freezing, made where nothing stands, or the configuration at the top written with what it held before what is declared; never a file over another, nor over an edit saved since the file was read, nor one left in part, even by a run that is stopped, and where one step fails, everything that nobody edited since put back, or said.
 
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{Error, ErrorKind, Write as _};
@@ -135,13 +135,43 @@ pub(crate) fn write(
     Ok(())
 }
 
-/// Makes the file at `path` with `bytes`, as [`filled`] makes it.
+/// Makes the file at `path` with `bytes`, where nothing stands there, a file, a link or a folder: they are written whole beside it, by [`beside`], and the file there is then linked at `path`, which the system does only where nothing stands, and taken away. So no file is written over another, and a run stopped at any step leaves nothing at `path`.
 ///
 /// # Errors
 ///
-/// Those of [`filled`].
-fn made(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    filled(path, |file| file.write_all(bytes))
+/// [`ErrorKind::AlreadyExists`] where anything stands at `path`; those of [`beside`]; and what the system said where the link cannot be made. Nothing that this run wrote is then left at `path` or beside it.
+pub(crate) fn made(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    if fs::symlink_metadata(path).is_ok() {
+        return Err(Error::new(
+            ErrorKind::AlreadyExists,
+            "something stands there",
+        ));
+    }
+    let partial = beside(path, bytes)?;
+    let linked = fs::hard_link(&partial, path);
+    let _ = fs::remove_file(&partial);
+    linked
+}
+
+/// Writes `bytes` whole, and to the disk, in a file beside `path`, `.<name>.partial`, made by [`filled`] where none stands, so that of two runs at once one alone writes; and returns its path.
+///
+/// # Errors
+///
+/// Those of [`filled`], save that a file beside `path` that stands, which is left as it is, is said by its name.
+fn beside(path: &Path, bytes: &[u8]) -> Result<PathBuf, Error> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let partial = path.with_file_name(format!(".{name}.partial"));
+    let written = filled(&partial, |file| {
+        file.write_all(bytes).and_then(|()| file.sync_all())
+    });
+    written.map_err(|error| {
+        if error.kind() == ErrorKind::AlreadyExists {
+            Error::other(format!("`.{name}.partial` stands beside it"))
+        } else {
+            error
+        }
+    })?;
+    Ok(partial)
 }
 
 /// Makes the file at `path`, where nothing stands there, and fills it with what `write` writes; takes it away where that fails, so that no file is left in part.
@@ -167,7 +197,7 @@ fn followed<'a>(path: &Path, text: &'a str, held: &'a str) -> Result<Before<'a>,
     Ok(Before { held, allowed })
 }
 
-/// Puts `bytes` in the place of the file at `path`, which held `held`: they are written whole beside it, with the permissions `allowed`, and then moved into its place, so that what the file allows is not asked of it. The text beside it is made where none stands, so that of two runs at once one alone writes, and the file is read again at the last step, so that an edit saved since it was read is kept.
+/// Puts `bytes` in the place of the file at `path`, which held `held`: they are written whole beside it, by [`beside`], with the permissions `allowed`, and then moved into its place, so that what the file allows is not asked of it. The file is read again at the last step, so that an edit saved since it was read is kept.
 ///
 /// # Errors
 ///
@@ -177,15 +207,7 @@ fn replaced(
     bytes: &[u8],
     (held, allowed): (&[u8], &Permissions),
 ) -> Result<(), Error> {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let partial = path.with_file_name(format!(".{name}.partial"));
-    made(&partial, bytes).map_err(|error| {
-        if error.kind() == ErrorKind::AlreadyExists {
-            Error::other(format!("`.{name}.partial` stands beside it"))
-        } else {
-            error
-        }
-    })?;
+    let partial = beside(path, bytes)?;
     let moved = || {
         if unchanged(path, held)? {
             fs::rename(&partial, path)

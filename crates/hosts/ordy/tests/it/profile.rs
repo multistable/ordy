@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The program over a working tree: `ordy profile` of a repository that `git` made, read by the engine that the program composes, which no file of the user whom its variables name changes, and a folder word that is not text; in `given.rs`, a folder given from where it runs, judged as from its whole path, and a repository's own folder asked from inside it; and, in `limit.rs`, every path that a caller gives and that every system refuses as too long, answered alike, and a folder given from a working folder from which its whole path passes the limit.
+//! The program over a working tree: `ordy profile` of a repository that `git` made, read by the engine that the program composes, which no file of the user whom its variables name changes, and a folder word that is not text; in `given.rs`, a folder given from where it runs, judged as from its whole path, and a repository's own folder asked from inside it; and, in `limit.rs`, every path that a caller gives and that every system refuses as too long, answered alike, and a folder given from a working folder from which its whole path passes the limit; and, in `snapshot.rs`, the graph that `--snapshot` writes, opened again.
 //!
 //! Each test makes its repository in a folder of its own under cargo's
 //! folder for a test's files, as a user whose home the test made beside
@@ -14,6 +14,7 @@ use formats::{Listed, Outcome, Profile};
 
 mod given;
 mod limit;
+mod snapshot;
 
 /// The files of the shop, each with its text: a project's `pyproject.toml`; a package whose `invoice.py` and `ledger.py` import each other; `app.py`, which imports a module that the package does not hold; a test, which imports `app`; and a file that the grammar refuses.
 const SHOP: [(&str, &str); 7] = [

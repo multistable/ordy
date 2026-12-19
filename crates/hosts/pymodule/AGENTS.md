@@ -1,9 +1,9 @@
 The extension module that the Python package loads: it composes what Python may call, and holds no logic.
-A crate of the row `hosts`, whose caller is Python. It depends on no crate of the workspace so far.
+A crate of the row `hosts`, whose caller is Python. It depends on the face `python` alone of the workspace.
 
 ## Rules
 
-- **The module composes and decides nothing,** so that every behaviour is tested in the crate that owns it. It exposes one function so far, `version`.
+- **The module composes and decides nothing,** so that every behaviour is tested in the crate that owns it. It exposes `version`; `graph`, which reads a snapshot's file whole and hands its bytes to the face; and the face's class `Graph`.
 - **Python finds it as `ordy._native`:** the name is stated here, in `module-name` of [`python/pyproject.toml`](../../../python/pyproject.toml), and by the package's stub, which a Python test holds to the names that this module has.
 - **Its version is the workspace's, and the package refuses to load beside a module built from another.** Held by [`python/tests/test_native.py`](../../../python/tests/test_native.py).
 - **It is built on Python's stable ABI from 3.11, and its build reads no Python of the machine:** [`pyo3-config.txt`](pyo3-config.txt), named by `PYO3_CONFIG_FILE` in [`.cargo/config.toml`](../../../.cargo/config.toml), gives PyO3 its configuration, and `build.rs` the link arguments. A caller that sets the variable replaces the file, as maturin does.

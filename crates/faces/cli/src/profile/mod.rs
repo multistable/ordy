@@ -4,6 +4,7 @@
 mod args;
 mod leaf;
 mod run;
+mod snapshot;
 
 #[cfg(test)]
 mod tests;

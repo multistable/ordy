@@ -17,9 +17,9 @@ A crate of the engine's `application`, whose manifest names what it depends on. 
 - **The key's reading ends at the first file whose bytes are not its row's, and the build reads the rest once,** as `key::contents` says, so that no changed file is held. Held by `src/build/kept/tests/hashed.rs`.
 - **The parser that the host composes, `parse_ruff::Ruff`, is held to the suite's check that a parser reads by content alone from these tests, and its stack by its own unit test,** since `parse-ruff`'s own tests may not take `ports-suite` while it holds a bench (MAP-012). Held by `tests/it/parser.rs` and `the_parser_states_the_stack_that_it_parses_on`.
 - **`InMemory` answers what a test gave it and composes nothing,** so that a face's tests state what the engine answers: a folder given no answer is not there. Held by `src/engine/tests.rs`.
-- **A question is answered as `docs/spec/questions.md` states, over the possible graph: a name that names nothing is refused with the nearest names (4.5), its words read from the home of the folder's repository, the refusals in the order of 4.7.** Held by `src/question/tests.rs` and `src/engine/tests/questions.rs`.
+- **A question is answered as `docs/spec/questions.md` states, over the possible graph, its refusals among it.** Held by `src/question/tests.rs` and `src/engine/tests/questions.rs`.
 - **A native check is judged as `docs/spec/check.md` states, and an impact as `docs/spec/impact.md` does, each change resolved in `src/resolve/`.** Held by `src/check/tests/`, `src/impact/tests/` and the host's `checked.rs` and `stated/`.
-- **The modules depend in one direction: `because`, then `profile`, `question` and `compatible`, then `build`, then `resolve`, then `check` and `impact`, then `engine`, then `spell`.** Held by nothing yet.
+- **The modules depend in one direction: `because`, then `opened`, `profile`, `question` and `compatible`, then `build`, then `resolve`, then `check` and `impact`, then `engine`, then `spell`.** Held by nothing yet.
 
 ## Language
 
@@ -46,9 +46,10 @@ Owns:
 - **threads**: how many threads read, link or check a codebase's files at once, `Threads`: the machine's or fewer.
 - **engine in memory**: the engine that answers what a test gave it, `InMemory`, none of `ports`' in-memory forms.
 - **spelling**: an engine's answer written in the published language.
+- **opened**: a graph read again from its snapshot's bytes, `Opened`, or why not, `Unopened`.
 - **build**: the reading of a tree into what its codebase says, by `listed` and `read_listed`: the codebase as read, `AsRead`, and `Said`.
 
-Reads from below: the report, from `compat`; refusal, reason and the published results, from `formats`; draft, from `rules`; distance, from `spelling`; tree, working tree, entry, parser, reader of projects' files, reading and beside, from `ports`; parse status and cap, from `facts`; linking, spread, kind, root, project, roots found, statement counts, unresolved call, view, component, selector, sign, witness and reached, from `graph`.
+Reads from below: the report, from `compat`; refusal, reason and the published results, from `formats`; draft, from `rules`; distance, from `spelling`; tree, working tree, entry, parser, reader of projects' files, reading and beside, from `ports`; parse status and cap, from `facts`; linking, spread, kind, root, project, roots found, statement counts, unresolved call, view, component, selector, sign, witness, reached and snapshot, from `graph`.
 
 Reads from the specification: profile, cycle, size, not admitted, cap, capped and of the standard library, each as `docs/spec/profile.md` defines it; file, kind, nested tree, environment, left out, a path through a link, cut at the bound, invalid, passed over, dropped, judged and missing import, as `docs/spec/graph.md` does.
 

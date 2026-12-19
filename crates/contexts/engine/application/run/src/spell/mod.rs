@@ -23,6 +23,6 @@ pub use impact::{Reaching, Written, impact};
 pub use init::{Drafting, init};
 pub use migrate::{Migrating, migrate};
 pub use native::{Native, native};
-pub use profile::profile;
+pub use profile::{profile, snapshot};
 pub use question::{Answered, dependents, reach, why};
 pub use refused::Refused;
