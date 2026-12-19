@@ -193,6 +193,7 @@ fn recorded(judged: &Judged, version: &str) -> Record {
         rules: shown(judged.totals.rules, &judged.rules, rule),
         findings: shown(judged.totals.new, &judged.new, finding),
         owed: Some(shown(judged.totals.owed, &judged.owed, finding)),
+        unaccepted: Some(split(judged.totals.unaccepted)),
         paid: Some(shown(judged.totals.paid, &judged.paid, |paid| {
             formats::Paid {
                 code: paid.code.clone(),

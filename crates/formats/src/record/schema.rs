@@ -329,6 +329,7 @@ pub fn record_schema() -> Value {
             "rules": shown("rules", &json!({ "$ref": "#/$defs/Rule" })),
             "findings": shown("findings", &json!({ "$ref": "#/$defs/Finding" })),
             "owed": shown("findings", &json!({ "$ref": "#/$defs/Finding" })),
+            "unaccepted": split(),
             "paid": shown("paid", &json!({
                 "type": "object",
                 "properties": { "code": text(), "fingerprint": { "type": "array", "items": text() } },

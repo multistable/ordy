@@ -17,7 +17,7 @@ fn count(value: &mut Value, part: &str, total: u64) {
     value[part]["total"] = json!(total);
 }
 
-/// Gives a record's JSON one owed breach of the rule `code`, named by its `owed`, of the ledger and `billing/old.py`.
+/// Gives a record's JSON one owed breach of the rule `code`, named by its `owed` and counted by its `unaccepted`, of the ledger and `billing/old.py`.
 fn owed(value: &mut Value, code: &str) {
     let mut owed = value["findings"]["findings"][0].clone();
     owed.as_object_mut().unwrap().remove("cause");
@@ -25,6 +25,7 @@ fn owed(value: &mut Value, code: &str) {
     owed["code"] = json!(code);
     owed["fingerprint"] = json!(["billing/ledger", "billing/old.py"]);
     value["owed"] = json!({ "count": 1, "total": 1, "truncated": false, "findings": [owed] });
+    value["unaccepted"] = json!({ "certain": 1, "possible": 0 });
 }
 
 /// Returns the refusal of statement `statement` of section 6 at `name`.
@@ -119,7 +120,7 @@ fn a_record_that_names_fewer_than_it_counts_is_read() {
         forty(value);
     };
     let unbased = |value: &mut Value| {
-        for key in ["base", "owed", "paid"] {
+        for key in ["base", "owed", "unaccepted", "paid"] {
             value.as_object_mut().unwrap().remove(key);
         }
         for at in 0..2 {
