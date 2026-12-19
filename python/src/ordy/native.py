@@ -1,5 +1,13 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""The extension module, as the package reads it: the version it was built from, and a graph."""
+"""The extension module, as the package reads it: the version it was built from, and a graph.
+
+This module is the extension module's one loader, and nothing imports it
+as the package is imported: the first call that needs the extension module,
+`Graph.open`, imports this module, which loads the extension module and holds
+it to the package's version, once. A plugin of pytest or an interpreter's
+start-up that imports a module of the package where no graph is opened loads
+no extension module.
+"""
 
 # The one import of the extension module. Its binary is built into the wheel
 # and is never in the tree, where its stub, `_native.pyi`, stands for it.
@@ -37,3 +45,8 @@ def agree(module: str, package: str = VERSION) -> None:
             f"version `{package}`. Install the two from one build."
         )
         raise ImportError(message)
+
+
+# The package and its extension module are two halves of one build: a module
+# built from another version is refused as it is loaded, before anything reads it.
+agree(built())

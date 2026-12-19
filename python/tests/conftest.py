@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""What the tests of every file share: the workspace's version, read from its one home."""
+"""What the tests of every file share.
+
+The workspace's version, read from its one home; a repository of their own;
+and a fresh interpreter, on the path of the one that runs them.
+"""
 
 import os
 import subprocess
+import sys
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -58,3 +63,24 @@ def commit(folder: Path, files: dict[str, str]) -> str:
 def commit_fixture() -> Callable[[Path, dict[str, str]], str]:
     """Returns the function that commits files in a new repository."""
     return commit
+
+
+def fresh(code: str, folder: Path) -> str:
+    """Returns what `code` prints, run in `folder` by a fresh interpreter on this one's path."""
+    path = os.pathsep.join(entry for entry in sys.path if entry)
+    # The interpreter is this one, and the code a test's own.
+    ran = subprocess.run(  # noqa: S603
+        [sys.executable, "-P", "-c", code],
+        check=True,
+        capture_output=True,
+        cwd=folder,
+        encoding="utf-8",
+        env={**os.environ, "PYTHONPATH": path},
+    )
+    return ran.stdout
+
+
+@pytest.fixture(name="fresh")
+def fresh_fixture() -> Callable[[str, Path], str]:
+    """Returns the function that runs code in a fresh interpreter."""
+    return fresh
