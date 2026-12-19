@@ -131,3 +131,30 @@ fn what_a_stopped_run_left_is_kept_and_named() {
     );
     fs::remove_dir_all(&room).unwrap();
 }
+
+/// The reason comes before the path, so that a long path never cuts it.
+///
+/// Scenario: `.graph.partial` stands beside `graph`, in a folder whose name makes the path of `graph` 200 characters long, and three bytes are written to `graph`.
+///
+/// Expected behavior:
+/// - the write is refused `unwritable_output`, its why opening with `` `.graph.partial` stands beside it ``.
+#[test]
+fn a_long_path_never_cuts_the_reason() {
+    let room = room("long").unwrap();
+    let length = room.to_string_lossy().chars().count() + "/".len() + "/graph".len();
+    let folder = room.join("f".repeat(200 - length));
+    fs::create_dir(&folder).unwrap();
+    let file = folder.join("graph");
+    fs::write(folder.join(".graph.partial"), "half").unwrap();
+    assert_eq!(file.to_string_lossy().chars().count(), 200);
+
+    let refused = write(&file.to_string_lossy(), &[1, 2, 3]).unwrap_err();
+
+    assert_eq!(refused.known(), Some(Reason::UnwritableOutput));
+    let why = refused.details().get("why").and_then(|why| why.as_str());
+    assert!(
+        why.is_some_and(|why| why.starts_with("`.graph.partial` stands beside it")),
+        "{why:?}"
+    );
+    fs::remove_dir_all(&room).unwrap();
+}

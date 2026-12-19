@@ -14,8 +14,8 @@ use crate::migrate::made;
 ///
 /// `output_exists` where anything stands at `file`, which is left as it
 /// was; `unwritable_output` where the file cannot be made or written, with
-/// the folder that it would stand in and what the system said, and nothing
-/// left at `file`. A refusal is handed in a box, since it is larger than an
+/// the folder that it would stand in, and what the system said before the
+/// path, so that a long path never cuts the reason; nothing is left at `file`. A refusal is handed in a box, since it is larger than an
 /// error is carried.
 pub(super) fn write(file: &str, bytes: &[u8]) -> Result<(), Box<Refusal>> {
     made(Path::new(file), bytes).map_err(|error| {
@@ -28,7 +28,7 @@ pub(super) fn write(file: &str, bytes: &[u8]) -> Result<(), Box<Refusal>> {
         };
         Box::new(Refusal::unwritable_output(
             &echo(&folder),
-            &echo(&format!("{file}: {error}")),
+            &echo(&format!("{error}: {file}")),
         ))
     })
 }

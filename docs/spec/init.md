@@ -36,7 +36,7 @@ What `ordy init` writes for a repository that declares no rule: the units that i
 5. A draft of no unit writes nothing. That is a result, and no refusal, once 4.2 and 4.4 refuse nothing.
 6. A person edits the file, so a `reads` or a `publishes` of two entries or more holds each on a line of its own, in the order of their texts, and one of a single entry stands on the line of its key.
 7. What is written follows what the file held when the command read it. Where the file holds anything else at the last step, as where a person saved an edit meanwhile, the edit is kept, nothing is written, and the command is refused `unwritable_output`, with why: asked again, it follows the edit.
-8. What follows a file is first written whole beside it, in `.ordy.toml.partial` or `.pyproject.toml.partial`, and then moved into its place. The command makes that file only where none stands, so that of two runs at once one alone writes; one that a stopped run left is kept, and the command is refused `unwritable_output`, with its name.
+8. What follows a file is first written whole beside it, in `.ordy.toml.partial` or `.pyproject.toml.partial`, and then moved into its place. An `ordy.toml` that the command makes is written whole beside it the same way, and only then put at its path, where nothing stands, as a hard link to the file beside it: a filesystem that makes no hard links, as FAT or exFAT, refuses it `unwritable_output`, and nothing is left. The command makes that file only where none stands, so that of two runs at once one alone writes; one that a stopped run left is kept, and the command is refused `unwritable_output`, with its name.
 
 ## 5. What it answers
 
@@ -61,7 +61,7 @@ What `ordy init` writes for a repository that declares no rule: the units that i
 | 1.1, 3.1, 3.5 | `crates/contexts/engine/domain/declarations/tests/it/drafted.rs`, on drawn codebases, where the reference model judges both rules of each unit kept, and broken once any one grant is taken out; `crates/contexts/engine/domain/declarations/src/drafted/tests.rs`, for a draft that does not hold, refused |
 | 2.1 to 2.7, 3.2 to 3.4 | `crates/contexts/engine/domain/declarations/tests/it/drafted.rs`, where what is drafted is held equal to the model's reading of this page on drawn codebases; `crates/contexts/engine/domain/rules/src/draft/tests.rs`, for each case by itself |
 | 4.4 | `crates/hosts/ordy/tests/it/checked/followed.rs`, for a file that git ignores or tracks, and a policy that a check refuses |
-| 4.7, 4.8 | `crates/faces/cli/src/migrate/out/tests.rs`; `crates/faces/cli/tests/it/init.rs`, for what the command answers |
+| 4.7, 4.8 | `crates/faces/cli/src/migrate/out/tests.rs`; `crates/faces/cli/tests/it/init.rs`, for what the command answers; that a filesystem with no hard links refuses an `ordy.toml` made, the code alone: `made` puts the path only as a hard link |
 | 1.2, 4.1 to 4.5 | `crates/contexts/engine/application/run/src/engine/migrating/drafting/tests.rs`; `crates/faces/cli/tests/it/init.rs`, for the file written; `crates/hosts/ordy/tests/it/lines.rs`, for each line that the leaf states is refused |
 | 4.6 | `crates/contexts/engine/infrastructure/project-files/tests/it/written.rs`, for both forms of a list; `crates/hosts/ordy/tests/it/checked/drafted.rs`, for the whole file that the program writes |
 | 5.1 to 5.4 | `crates/formats/src/draft/tests.rs`; `crates/faces/cli/tests/it/init.rs`, on its goldens, and `census.rs`, for the result against its schema |
