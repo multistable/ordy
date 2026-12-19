@@ -5,8 +5,8 @@ use declarations::Table;
 use formats::{Record, Shown, State};
 use ports::MemoryProjects;
 
-use super::declared::{OWN, declaring, rule, text};
-use super::{FOLDER, NAMED, engine, history};
+use super::super::declared::{OWN, declaring, rule, text};
+use super::super::{FOLDER, NAMED, engine, history};
 use crate::check::Named;
 use crate::engine::Asked;
 
@@ -56,14 +56,15 @@ fn imports(draw: &mut Draw) -> (Vec<Import>, Vec<Import>) {
 
 /// Returns the files of the package `pkg` whose modules make `imports`, its `__init__.py` binding each module's name, beside the `ordy.toml` of these tests.
 fn files(imports: &[Import]) -> Files {
-    let names: String = (0..MODULES).map(|at| format!("m{at} = 1\n")).collect();
+    let names = (0..MODULES).map(|at| format!("m{at} = 1\n"));
+    let names = names.collect::<Vec<_>>().concat();
     let mut files = vec![
         ("ordy.toml".to_owned(), OWN.to_owned()),
         ("pkg/__init__.py".to_owned(), names),
     ];
     for module in 0..MODULES {
         let written = imports.iter().filter(|(from, ..)| *from == module);
-        let lines: String = written
+        let lines = written
             .map(|(_, to, possibly)| {
                 if *possibly {
                     format!("from pkg import m{to}\n")
@@ -71,7 +72,8 @@ fn files(imports: &[Import]) -> Files {
                     format!("import pkg.m{to}\n")
                 }
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .concat();
         let text = if lines.is_empty() {
             "x = 1\n".to_owned()
         } else {

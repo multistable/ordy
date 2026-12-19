@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The check in the native reading, asked of the engine that builds both graphs over the in-memory forms of the ports and Ruff's parser: `heads.rs`, the head and its commit; `ignored.rs`, a missing import whose file would stand at an ignored path; `bases.rs`, the base, its refusals and several merge bases; `moved.rs`, a file that the change moves; `named.rs`, which rules and breaches a check names of those that it counts, and whether it refuses the change; `configured.rs`, the configuration at the top; `declared.rs`, the rules that it declares, judged beside the default rules; `drawn.rs`, every record that it writes over drawn trees, read back; `order.rs`, which refusal comes first; `refuses.rs`, whether a rule refuses the change as its mode says, and what of a declared rule matches nothing; `rules.rs`, the default rules judged and compared; `shared.rs`, a forbid whose subject and second set share a file; `unread.rs`, the files that a change touches and the head does not read whole.
+//! The check in the native reading, asked of the engine that builds both graphs over the in-memory forms of the ports and Ruff's parser: `heads.rs`, the head and its commit; `ignored.rs`, a missing import whose file would stand at an ignored path; `bases.rs`, the base, its refusals and several merge bases; `moved.rs`, a file that the change moves; `named.rs`, which rules and breaches a check names of those that it counts, and whether it refuses the change; `configured.rs`, the configuration at the top; `declared.rs`, the rules that it declares, judged beside the default rules; `order.rs`, which refusal comes first; `refuses.rs`, whether a rule refuses the change as its mode says, and what of a declared rule matches nothing; `rules.rs`, the default rules judged and compared; `shared.rs`, a forbid whose subject and second set share a file; `unread.rs`, the files that a change touches and the head does not read whole.
 
 use parse_ruff::Ruff;
 use ports::{
@@ -20,7 +20,6 @@ use crate::engine::{Asked, Building, Engine, Outside};
 mod bases;
 mod configured;
 mod declared;
-mod drawn;
 mod grants;
 mod heads;
 mod ids;
