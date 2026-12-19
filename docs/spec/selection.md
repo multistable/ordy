@@ -31,7 +31,7 @@ pytest --ordy-decision=.ordy/decision.json
 ## 4. The end of the run
 
 1. The run says at its end, under the heading `ordy`, either why every test runs (2.2), or, where it narrowed, how many test files it collected that the decision owes, how many of `suite` it did not collect, not owed, and how many it collected that the decision says nothing of; and the files that the decision owes that the run did not collect, as where it was given a part of the suite, the first ten named.
-2. A run that the selection narrows, in which pytest collects no test, exits `0`, and says that the decision owes no test of this run, where pytest exits `5` for a run with no test.
+2. A run that the selection narrows, and that ends with no test, exits `0`, and says that the decision owes no test of this run, where pytest exits `5` for a run with no test.
 
 ## 5. What is not promised
 
@@ -39,6 +39,7 @@ pytest --ordy-decision=.ordy/decision.json
 - What a conftest above files that are all left out loads: it still loads, since a folder is never left out.
 - A test file that pytest collects through a path that the top of the repository does not hold, which runs.
 - A run on Windows, which no test holds.
+- That a narrowed run with no test was left with none by the decision: one that `-k`, `-m` or another plugin leaves with none exits `0` too, and says the same.
 - The text of what the run says at its end.
 
 ## 6. What holds each statement
