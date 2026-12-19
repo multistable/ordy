@@ -203,6 +203,38 @@ def test_a_decision_that_is_not_read_runs_every_test(
     run.stdout.fnmatch_lines([f"Every test runs, since the decision `out/decision.json` {said}"])
 
 
+@pytest.mark.parametrize(
+    ("named", "said"),
+    [
+        ("nothing/../out/decision.json", "No such file or directory"),
+        ("out/decision.json/.", "Not a directory"),
+    ],
+    ids=["through a folder that is not there", "with a last ."],
+)
+def test_a_decision_at_a_path_that_the_system_refuses_is_not_read(
+    pytester: pytest.Pytester, commit: Commit, named: str, said: str
+) -> None:
+    """A decision named by a path that the system refuses is not read, and every test runs.
+
+    Scenario: the decision of the commit, which owes `test_a.py`, stands in
+    `out/`; the option names it through a folder `nothing` that is not
+    there, and with a last `.` after the file.
+
+    Expected behavior:
+    - the three modules run, and the run says that the decision cannot be
+      read, in the system's words.
+    """
+    made = commit(pytester.path, SUITE)
+    write(pytester.path, commit=made)
+
+    run = pytester.runpytest_inprocess(f"--ordy-decision={named}")
+
+    run.assert_outcomes(passed=3)
+    run.stdout.fnmatch_lines(
+        [f"Every test runs, since the decision `{named}` cannot be read: {said}. *"]
+    )
+
+
 def test_a_decision_that_does_not_say_its_suite_runs_every_test(
     pytester: pytest.Pytester, commit: Commit
 ) -> None:
@@ -543,6 +575,94 @@ def test_a_file_left_out_counts_only_beneath_a_path_that_the_run_is_given(
     write(pytester.path, commit=made, suite=sorted(suite), tests=[])
 
     run, passed = select(pytester, given, *words)
+
+    said = "owes no test of this run" in run.stdout.str()
+    assert (run.ret, passed, said) == (status, [], status == 0)
+
+
+@pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        (".", ["-o", "testpaths=tests/empty"], 5),
+        ("tests/empty", [], 5),
+        (".", ["-o", "testpaths=tests"], 0),
+    ],
+    ids=["testpaths of no test", "started in a folder of no test", "testpaths of files left out"],
+)
+def test_a_run_given_no_path_counts_a_file_left_out_beneath_what_pytest_collects_from(
+    pytester: pytest.Pytester,
+    commit: Commit,
+    monkeypatch: pytest.MonkeyPatch,
+    case: tuple[str, list[str], int],
+    words: list[str],
+) -> None:
+    """A run given no path exits 0 only where the decision left out a file beneath its paths.
+
+    Scenario: pytest's configuration stands at the top; the decision chose
+    among the three modules of `tests`, and owes none; `tests/empty` is a
+    package that holds no test module. The run is given no path, with the
+    `testpaths` `tests/empty` or `tests`, or is started in `tests/empty`;
+    pytest walks past the three modules on its way to `tests/empty`. It
+    runs in one process and over two workers of pytest-xdist.
+
+    Expected behavior:
+    - with the `testpaths` `tests/empty`, or started there, the run exits
+      with `5`, as pytest does, and does not say that the decision owes no
+      test of it;
+    - with the `testpaths` `tests`, it exits with `0`, and says so.
+    """
+    start, chosen, status = case
+    suite = {f"tests/{name}": text for name, text in SUITE.items()}
+    configuration = {"tests/empty/__init__.py": "", "pyproject.toml": "[tool.pytest.ini_options]\n"}
+    made = commit(pytester.path, {**suite, **configuration})
+    write(pytester.path, commit=made, suite=sorted(suite), tests=[])
+    decision = pytester.path / "out" / "decision.json"
+    monkeypatch.chdir(pytester.path / start)
+
+    run = pytester.runpytest_inprocess(f"--ordy-decision={decision}", *chosen, *words)
+
+    said = "owes no test of this run" in run.stdout.str()
+    assert (run.ret, said) == (status, status == 0)
+
+
+@pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
+@pytest.mark.parametrize(
+    ("name", "status"),
+    [("shop.tests", 0), ("shop.empty", 5)],
+    ids=["a package of files left out", "a package of no test"],
+)
+def test_a_package_that_pyargs_names_stands_for_its_folder(
+    pytester: pytest.Pytester, commit: Commit, name: str, status: int, words: list[str]
+) -> None:
+    """Under `--pyargs`, a package that Python finds stands for its folder, as pytest finds it.
+
+    Scenario: the package `shop` holds the module `test_top.py` and two
+    packages, `tests`, of the module `test_inner.py`, and `empty`, of no
+    test module; the decision chose among the two modules, and owes none.
+    Python finds `shop` from the top, which pytest's configuration puts on
+    Python's path. The run is given `--pyargs shop.tests`
+    or, on whose way pytest walks past `test_top.py`, `--pyargs shop.empty`,
+    in one process and over two workers of pytest-xdist.
+
+    Expected behavior:
+    - no test runs;
+    - given `shop.tests`, the run exits with `0`, and says that the decision
+      owes no test of it;
+    - given `shop.empty`, it exits with `5`, as pytest does, and does not.
+    """
+    suite = {
+        "shop/test_top.py": "def test_top():\n    pass\n",
+        "shop/tests/test_inner.py": "def test_inner():\n    pass\n",
+    }
+    packages = dict.fromkeys(
+        ["shop/__init__.py", "shop/tests/__init__.py", "shop/empty/__init__.py"], ""
+    )
+    configuration = {"pyproject.toml": '[tool.pytest.ini_options]\npythonpath = ["."]\n'}
+    made = commit(pytester.path, {**suite, **packages, **configuration})
+    write(pytester.path, commit=made, suite=sorted(suite), tests=[])
+
+    run, passed = select(pytester, "--pyargs", name, *words)
 
     said = "owes no test of this run" in run.stdout.str()
     assert (run.ret, passed, said) == (status, [], status == 0)

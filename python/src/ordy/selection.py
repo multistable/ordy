@@ -10,6 +10,7 @@ otherwise every test runs, and the run says why.
 """
 
 import hashlib
+import importlib.util
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -93,7 +94,7 @@ class Handed(TypedDict):
 
     top: str
     out: list[str]
-    within: list[str] | None
+    within: list[str]
 
 
 class Told(TypedDict):
@@ -117,11 +118,11 @@ class Node(Protocol):
 class Narrowing:
     """What a narrowed decision leaves out: each test file that it chose among and does not owe."""
 
-    def __init__(self, top: str, out: frozenset[str], within: list[str] | None) -> None:
+    def __init__(self, top: str, out: frozenset[str], within: list[str]) -> None:
         """Leaves out each file of `out`, each by its path from `top`.
 
-        `within` holds the paths that the run was given, or nothing where it
-        was given none: a file left out counts only beneath one of them.
+        `within` holds the paths that pytest collects from: a file left out
+        counts only beneath one of them.
         """
         self.top = top
         self.out = out
@@ -139,7 +140,7 @@ class Narrowing:
             return None
         # Pytest asks of each entry of the folders on its way to an argument,
         # and a file beside that way is none of the run's.
-        if self.within is None or any(_under(str(collection_path), one) for one in self.within):
+        if any(_under(str(collection_path), one) for one in self.within):
             self.left.add(path)
         return True
 
@@ -178,8 +179,8 @@ class Decided:
         self.owed = owed
         self.suite = suite
 
-    def narrowing(self, within: list[str] | None) -> Narrowing:
-        """Returns what the decision leaves out of a run given the paths `within`, or none."""
+    def narrowing(self, within: list[str]) -> Narrowing:
+        """Returns what the decision leaves out of a run that collects from the paths `within`."""
         return Narrowing(self.top, self.suite - self.owed, within)
 
 
@@ -266,9 +267,9 @@ class Selection:
 
 def decide(here: Path, named: str) -> "Decided | str":
     """Returns the decision at `named` from `here`, of the checkout as it stands, or why not."""
-    # The decision's own files are the files read: where the path leads, each
-    # link followed, however the option writes it.
-    file = Path(os.path.realpath(here / named))
+    # Opened as written, so that the system says whether it can be read: a
+    # `Path` would drop a last `.`, which the system refuses.
+    file = os.path.join(here, named)  # noqa: PTH118
     decision = _read(file, named)
     if isinstance(decision, str):
         return decision
@@ -277,7 +278,10 @@ def decide(here: Path, named: str) -> "Decided | str":
         return narrowed
     try:
         head = checkout.head(str(here))
-        own = {beneath(head.top, str(path)) for path in (file, file.with_name("tests.txt"))}
+        # The decision's own files are where the path leads, each link followed,
+        # however the option writes it.
+        real = Path(os.path.realpath(file))
+        own = {beneath(head.top, str(path)) for path in (real, real.with_name("tests.txt"))}
         moved = _moved(head, decision, own)
     except checkout.CheckoutError as error:
         return f"the decision cannot be held to the checkout: {error}"
@@ -290,10 +294,11 @@ def decide(here: Path, named: str) -> "Decided | str":
     return Decided(head.top, frozenset(owed), frozenset(suite))
 
 
-def _read(file: Path, named: str) -> "Decision | str":
+def _read(file: str, named: str) -> "Decision | str":
     """Returns the decision that `file` holds, read by the one reader of its format, or why not."""
     try:
-        line = file.read_text(encoding="utf-8")
+        with open(file, encoding="utf-8") as opened:  # noqa: PTH123 - the path as written
+            line = opened.read()
     except OSError as error:
         return f"the decision `{named}` cannot be read: {error.strerror}. {UNREAD}"
     except UnicodeDecodeError:
@@ -346,12 +351,41 @@ def _moved(head: checkout.Head, decision: "Decision", own: set[str | None]) -> "
     return sorted(differ)
 
 
-def _within(config: pytest.Config) -> list[str] | None:
-    """Returns the whole path of each argument given to the run, or none where none was given."""
-    if config.args_source != pytest.Config.ArgsSource.ARGS:
-        return None
+def _within(config: pytest.Config) -> list[str]:
+    """Returns the whole path of each argument that pytest collects from.
+
+    They are those that the run was given, or else the `testpaths` of its
+    configuration, or else the folder that it starts in, as pytest decides.
+    """
     here = config.invocation_params.dir
-    return [os.path.normpath(here / arg.partition("::")[0]) for arg in config.args]
+    pyargs = bool(config.option.pyargs)
+    return [_path(here, arg.partition("::")[0], pyargs=pyargs) for arg in config.args]
+
+
+def _path(here: Path, arg: str, *, pyargs: bool) -> str:
+    """Returns the whole path that an argument names, from `here`.
+
+    Under `--pyargs`, a module that Python finds names its file, and a
+    package its folder, as pytest's `--pyargs` finds them; any other
+    argument is a path.
+    """
+    if pyargs:
+        found = _module(arg)
+        if found is not None:
+            return found
+    return os.path.normpath(here / arg)
+
+
+def _module(name: str) -> str | None:
+    """Returns the file of the module `name`, the folder of a package, or none where not found."""
+    try:
+        spec = importlib.util.find_spec(name)
+    # A name that is a file's, of no module, or no module's name at all.
+    except (AttributeError, ImportError, ValueError):
+        return None
+    if spec is None or spec.origin is None:
+        return None
+    return str(Path(spec.origin).parent) if spec.submodule_search_locations else spec.origin
 
 
 def _under(path: str, folder: str) -> bool:
