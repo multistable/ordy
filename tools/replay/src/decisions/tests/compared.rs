@@ -29,9 +29,9 @@ fn the_store_against_itself_is_equal_and_a_decision_of_the_records_alone_changes
     );
 }
 
-/// What a comparison does not read changes no outcome: a producer, a test's or a ground's words, and an order.
+/// What a comparison does not read changes no outcome: a producer, a test's or a ground's words, a suite, and an order.
 ///
-/// Scenario: the members are three runs, each against the store: the records' `b2 c2` is written by another producer and owes its two tests by `stage`, each saying other words; the records' `b1 c1` decides everything on the ground `unrecorded`, in other words; the records' `b2 c2` lists its changed paths and its tests in the other order.
+/// Scenario: the members are four runs, each against the store: the records' `b2 c2` is written by another producer and owes its two tests by `stage`, each saying other words; the records' `b1 c1` decides everything on the ground `unrecorded`, in other words; the records' `b2 c2` lists its changed paths and its tests in the other order; the records' `b2 c2` states a suite of three tests, which the oracle's states none of.
 ///
 /// Expected behavior:
 /// - each prints that 4 decisions were compared, each equal;
@@ -52,8 +52,11 @@ fn what_a_comparison_does_not_read_changes_no_outcome() {
         decision["changed"].as_array_mut().unwrap().reverse();
         decision["tests"].as_array_mut().unwrap().reverse();
     });
+    let suite = changed(1, |decision| {
+        decision["suite"] = json!(["tests/test_a.py", "tests/test_b.py", "tests/test_c.py"]);
+    });
 
-    for (member, records) in [words, grounds, order].iter().enumerate() {
+    for (member, records) in [words, grounds, order, suite].iter().enumerate() {
         let ran = compared(&oracle(&store()), &self::records(records), None);
         assert_eq!((ran.out, ran.exit), (vec![equal()], 0), "member {member}");
     }

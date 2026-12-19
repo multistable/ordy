@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The leaf `impact`: what it answers over a stand-in, its goldens, the example of its page among them, and what the stand-in of the census answers to each line that the leaf states.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -29,6 +30,7 @@ fn idle(asked: &str, suite: usize) -> Impacted {
             shallow: false,
         },
         changed: Vec::new(),
+        digests: None,
         recording: None,
         grounds: vec![Ground::Unrecorded(Unrecorded::NotGiven)],
         suite: (0..suite)
@@ -318,10 +320,10 @@ fn the_two_example_lines_of_the_impact_s_page_are_the_goldens_of_their_cases() {
 
 /// `--out` writes the decision's record and the tests to run, in place of an earlier answer's; where it cannot, the line is refused `unwritable_output` and no earlier list of tests is left.
 ///
-/// Scenario: under cargo's folder for test files, a folder holds an earlier answer's `tests.txt`; the page's change is asked with `--out` naming it; then a second folder holds an earlier `tests.txt` and a folder named `decision.json`, which no file can be moved onto, and the change is asked with `--out` naming that.
+/// Scenario: under cargo's folder for test files, a folder holds an earlier answer's `tests.txt`; the page's change, of the working tree, whose changed `shop/rates.py` the engine gives a digest, is asked with `--out` naming it; then a second folder holds an earlier `tests.txt` and a folder named `decision.json`, which no file can be moved onto, and the change is asked with `--out` naming that.
 ///
 /// Expected behavior:
-/// - the first exits `0`, and the folder holds `decision.json`, one line, `everything`, and `tests.txt`, the suite's 214 tests, a line each;
+/// - the first exits `0`, and the folder holds `decision.json`, one line, `everything`, with the suite's 214 tests as its `suite` and the digest of `shop/rates.py` in 64 digits, and `tests.txt`, the suite's 214 tests, a line each;
 /// - the second is refused `unwritable_output`, exit `1`, naming the folder; and its folder holds no `tests.txt`, nor any file half written.
 #[test]
 fn out_writes_the_decision_and_the_tests_and_leaves_no_earlier_list_where_it_cannot() {
@@ -333,7 +335,12 @@ fn out_writes_the_decision_and_the_tests_and_leaves_no_earlier_list_where_it_can
     for folder in [&written, &locked] {
         std::fs::write(folder.join("tests.txt"), "tests/test_old.py\n").unwrap();
     }
-    let page = of_the_page(None, Ok(example()));
+    let digested = Impacted {
+        changed: vec!["shop/rates.py".to_owned()],
+        digests: Some(BTreeMap::from([("shop/rates.py".to_owned(), [0xab; 32])])),
+        ..example()
+    };
+    let page = of_the_page(None, Ok(digested));
     let asked = |folder: &PathBuf| {
         let line = ["impact", "--out", &folder.display().to_string()].map(str::to_owned);
         answer(&page, &line, None, AT)
@@ -348,6 +355,16 @@ fn out_writes_the_decision_and_the_tests_and_leaves_no_earlier_list_where_it_can
     assert_eq!(decision.lines().count(), 1);
     assert!(
         decision.contains(r#""decision":"everything""#),
+        "{decision}"
+    );
+    let record = formats::Decision::read(&decision).unwrap();
+    let suite: Vec<String> = tests.lines().map(str::to_owned).collect();
+    assert_eq!(record.suite, Some(suite));
+    assert!(
+        decision.contains(&format!(
+            r#""digests":{{"shop/rates.py":"{}"}}"#,
+            "ab".repeat(32)
+        )),
         "{decision}"
     );
     assert_eq!(
