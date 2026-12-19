@@ -10,10 +10,10 @@ use crate::fresh;
 
 /// The first line of a recording named `r1`, of a whole run with no actor.
 const FIRST: &str =
-    r#"{"format_version":0,"producer":"p 1","name":"r1","commit":"9a0b","whole":true,"actors":[]}"#;
+    r#"{"format_version":1,"producer":"p 1","name":"r1","commit":"9a0b","whole":true,"actors":[]}"#;
 
 /// The first line of a recording named `r22`, which the rewrite writes.
-const SECOND: &str = r#"{"format_version":0,"producer":"p 1","name":"r22","commit":"9a0b","whole":true,"actors":[]}"#;
+const SECOND: &str = r#"{"format_version":1,"producer":"p 1","name":"r22","commit":"9a0b","whole":true,"actors":[]}"#;
 
 /// The reader reads each file as it stands, and a file rewritten as what it then holds.
 ///

@@ -14,7 +14,7 @@ use crate::fresh;
 
 /// A recording of part of a run with one actor of each key, whose paths are each used in one way.
 const RECORDING: &str = concat!(
-    r#"{"format_version":0,"producer":"example-recorder 1.0.0","name":"r7","commit":"9a0b","whole":false,"actors":[{"test":"tests/test_a.py"},{"folder":"tests"},{"run":true},{"file":"shop/files.py"}]}"#,
+    r#"{"format_version":1,"producer":"example-recorder 1.0.0","name":"r7","commit":"9a0b","whole":false,"actors":[{"test":"tests/test_a.py"},{"folder":"tests"},{"run":true},{"file":"shop/files.py"}]}"#,
     "\n",
     r#"{"path":"shop/prices.yaml","opened":[0,3],"checked":[1]}"#,
     "\n",
@@ -77,12 +77,12 @@ fn a_file_is_read_into_the_impact_s_recording_as_it_states() {
 
 /// Each reason that a file is not read as a recording is said apart: no file, no regular file, another version, and bytes that do not read.
 ///
-/// Scenario: the reader is asked for a path where nothing stands, for a path beneath a file, for a folder, for a file whose first line states version 1, and for files that are not JSON and not UTF-8.
+/// Scenario: the reader is asked for a path where nothing stands, for a path beneath a file, for a folder, for a file whose first line states version 2, and for files that are not JSON and not UTF-8.
 ///
 /// Expected behavior:
 /// - nothing there and beneath a file are each absent, with no stamp;
 /// - the folder is refused, as no file, with no stamp;
-/// - version 1 is of an unknown version, which states `1`;
+/// - version 2 is of an unknown version, which states `2`;
 /// - the file that is not JSON is not read, with the reader's words for line 1; the one that is not UTF-8 is not read, as such.
 #[test]
 fn each_reason_that_a_file_is_not_read_is_said_apart() {
@@ -92,9 +92,9 @@ fn each_reason_that_a_file_is_not_read_is_said_apart() {
     let beneath = written(&folder, "plain", b"x").join("r.jsonl");
     let version = written(
         &folder,
-        "v1.jsonl",
+        "v2.jsonl",
         RECORDING
-            .replacen("\"format_version\":0", "\"format_version\":1", 1)
+            .replacen("\"format_version\":1", "\"format_version\":2", 1)
             .as_bytes(),
     );
     let not_json = written(&folder, "bad.jsonl", b"{\"format_version\":");
@@ -122,13 +122,13 @@ fn each_reason_that_a_file_is_not_read_is_said_apart() {
         RecordingFiles.read(&version),
         Err(RecordingsError::UnknownVersion {
             file: version.clone(),
-            found: "1".to_owned()
+            found: "2".to_owned()
         })
     );
     assert!(said(&not_json).starts_with("Line 1 of the recording is not JSON: "));
     assert_eq!(
         said(&not_text),
-        "The recording is not UTF-8. Give the reader a recording of version 0."
+        "The recording is not UTF-8. Give the reader a recording of version 1."
     );
 }
 

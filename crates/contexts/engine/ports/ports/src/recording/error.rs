@@ -50,7 +50,7 @@ impl fmt::Display for RecordingsError {
             ),
             Self::UnknownVersion { file, found } => write!(
                 formatter,
-                "The recording `{}` states `format_version` {found}, which this reader does not read. Give a recording of version 0.",
+                "The recording `{}` states `format_version` {found}, which this reader does not read. Give a recording of version 1.",
                 file.display()
             ),
             Self::NotRead { file, said } => write!(

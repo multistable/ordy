@@ -5,39 +5,58 @@ use serde_json::{Value, json};
 
 use super::example::{EXAMPLE, planted};
 use crate::{
-    RECORDING_SCHEMA, RECORDING_VERSION, Recording, RecordingError, generated, recording_schema,
+    DEPRECATED_RECORDING_SCHEMA, DEPRECATED_RECORDING_VERSION, RECORDING_SCHEMA, RECORDING_VERSION,
+    Recording, RecordingError, deprecated_recording_schema, generated, recording_schema,
 };
 
 /// The page that states a recording, as the tree holds it.
 const PAGE: &str = include_str!("../../../../../docs/spec/impact.md");
 
-/// Returns whether `line` meets the committed schema.
+/// Returns whether `line` meets the committed schema of version 1.
 fn meets(line: &str) -> bool {
-    let schema: Value = serde_json::from_str(RECORDING_SCHEMA).unwrap();
+    meets_schema(RECORDING_SCHEMA, line)
+}
+
+/// Returns whether `line` meets the committed schema `schema`.
+fn meets_schema(schema: &str, line: &str) -> bool {
+    let schema: Value = serde_json::from_str(schema).unwrap();
     let validator = jsonschema::validator_for(&schema).unwrap();
     validator.is_valid(&serde_json::from_str(line).unwrap())
 }
 
-/// The committed schema of a line of a recording is what the code states, and carries version 0 in its name and its format.
+/// The committed schemas of a line of a recording are what the code states: version 1, and version 0, deprecated, which differs in its version alone.
 ///
-/// Scenario: the recording's file is looked for among the files that the crate generates, by its path, and compared with the committed text.
+/// Scenario: the recording's two files are looked for among the files that the crate generates, by their paths, and compared with the committed texts; version 0's schema is compared with version 1's, field by field.
 ///
 /// Expected behavior:
-/// - the version of a recording is `0`;
-/// - the crate generates `schemas/recording.v0.json`, whose schema is the one the code states, and whose text is byte for byte the committed one;
-/// - the schema names the dialect of 2020-12, states `recording.v0` as its `$id`, and holds the first line's `format_version` to the constant `0`.
+/// - the version of a recording is `1`, and the version that its reader reads too is `0`;
+/// - the crate generates `schemas/recording.v1.json` and `schemas/recording.v0.json`, whose schemas are the ones the code states, and whose texts are byte for byte the committed ones;
+/// - version 1's schema names the dialect of 2020-12, states `recording.v1` as its `$id`, and holds the first line's `format_version` to the constant `1`;
+/// - version 0's schema is version 1's with `recording.v0` as its `$id`, `Version 0.` closing its description, and the constant `0`.
 #[test]
-fn the_committed_schema_of_a_recording_is_what_the_code_states_and_carries_version_0() {
+fn the_committed_schemas_of_a_recording_are_what_the_code_states_version_1_and_version_0() {
     let files = generated();
+    let text = |path: &str| {
+        files
+            .iter()
+            .find(|file| file.path == path)
+            .map(|file| (file.text.clone(), file.schema.clone()))
+    };
 
-    let file = files
-        .iter()
-        .find(|file| file.path == "schemas/recording.v0.json")
-        .unwrap();
     let schema: Value = serde_json::from_str(RECORDING_SCHEMA).unwrap();
-    assert_eq!(RECORDING_VERSION, 0);
-    assert_eq!(file.schema, Some(recording_schema()));
-    assert_eq!(file.text, RECORDING_SCHEMA);
+    let mut older: Value = serde_json::from_str(DEPRECATED_RECORDING_SCHEMA).unwrap();
+    assert_eq!((RECORDING_VERSION, DEPRECATED_RECORDING_VERSION), (1, 0));
+    assert_eq!(
+        text("schemas/recording.v1.json"),
+        Some((RECORDING_SCHEMA.to_owned(), Some(recording_schema())))
+    );
+    assert_eq!(
+        text("schemas/recording.v0.json"),
+        Some((
+            DEPRECATED_RECORDING_SCHEMA.to_owned(),
+            Some(deprecated_recording_schema())
+        ))
+    );
     assert_eq!(
         (
             &schema["$schema"],
@@ -46,10 +65,23 @@ fn the_committed_schema_of_a_recording_is_what_the_code_states_and_carries_versi
         ),
         (
             &json!("https://json-schema.org/draft/2020-12/schema"),
-            &json!("recording.v0"),
-            &json!({ "const": 0 })
+            &json!("recording.v1"),
+            &json!({ "const": 1 })
         )
     );
+    assert_eq!(
+        (&older["$id"], &older["$defs"]["Head"]["properties"]["format_version"]),
+        (&json!("recording.v0"), &json!({ "const": 0 }))
+    );
+    older["$id"] = json!("recording.v1");
+    older["description"] = json!(
+        older["description"]
+            .as_str()
+            .unwrap_or_default()
+            .replace("Version 0.", "Version 1.")
+    );
+    older["$defs"]["Head"]["properties"]["format_version"] = json!({ "const": 1 });
+    assert_eq!(older, schema);
 }
 
 /// The page's example is the one the tests read, and each of its lines meets the committed schema.
@@ -151,26 +183,29 @@ fn no_object_of_a_recording_is_closed_in_the_schema() {
     assert!(meets(second.lines().nth(1).unwrap_or_default()));
 }
 
-/// A line that the reader refuses for its version or a field fails the schema, and one that writes its version `0.0` meets the schema while the reader refuses it.
+/// A line that the reader refuses for its version or a field fails the schema, a line of version 0 meets its own schema alone, and one that writes its version `1.0` meets the schema while the reader refuses it.
 ///
-/// Scenario: the first line is given with `format_version` 1, with `whole` as `"yes"`, and with `format_version` written `0.0`; the second line with `opened` as `[-1]`.
+/// Scenario: the first line is given with `format_version` 2, with `whole` as `"yes"`, with `format_version` 0, and with `format_version` written `1.0`; the second line with `opened` as `[-1]`.
 ///
 /// Expected behavior:
-/// - the version 1, `whole` and `opened` lines each fail the schema;
-/// - the line that writes `0.0` meets the schema, and the reader refuses it for its version, `0.0`.
+/// - the version 2, `whole` and `opened` lines each fail the schema;
+/// - the line of version 0 fails the schema of version 1, and meets the schema of version 0;
+/// - the line that writes `1.0` meets the schema, and the reader refuses it for its version, `1.0`.
 #[test]
-fn a_line_refused_for_its_version_or_a_field_fails_the_schema_but_0_0_meets_it() {
+fn a_line_refused_for_its_version_or_a_field_fails_the_schema_but_1_0_meets_it() {
     let line = |text: &str, at: usize| text.lines().nth(at).unwrap_or_default().to_owned();
-    let version = line(&planted(1, |value| value["format_version"] = json!(1)), 0);
+    let version = line(&planted(1, |value| value["format_version"] = json!(2)), 0);
     let whole = line(&planted(1, |value| value["whole"] = json!("yes")), 0);
     let opened = line(&planted(2, |value| value["opened"] = json!([-1])), 1);
-    let spelled = EXAMPLE.replacen("\"format_version\":0", "\"format_version\":0.0", 1);
+    let older = line(&planted(1, |value| value["format_version"] = json!(0)), 0);
+    let spelled = EXAMPLE.replacen("\"format_version\":1", "\"format_version\":1.0", 1);
 
     assert!(!meets(&version) && !meets(&whole) && !meets(&opened));
+    assert!(!meets(&older) && meets_schema(DEPRECATED_RECORDING_SCHEMA, &older));
     assert!(meets(&line(&spelled, 0)));
     assert_eq!(
         Recording::read(spelled.as_bytes()).err(),
-        Some(RecordingError::UnknownVersion("0.0".to_owned()))
+        Some(RecordingError::UnknownVersion("1.0".to_owned()))
     );
 }
 

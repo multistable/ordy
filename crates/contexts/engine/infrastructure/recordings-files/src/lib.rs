@@ -3,8 +3,9 @@
 //!
 //! [`RecordingFiles`] implements the trait `Recordings` of `ports`: it
 //! stamps a file as the system says, reads it whole, and reads its bytes
-//! as `recording.v0`, section 6 of `docs/spec/impact.md`, with the
-//! published reader of `formats`, into the impact's own recording.
+//! as `recording.v1`, or `recording.v0`, deprecated, section 6 of
+//! `docs/spec/impact.md`, with the published reader of `formats`, into
+//! the impact's own recording.
 //!
 //! # Examples
 //!

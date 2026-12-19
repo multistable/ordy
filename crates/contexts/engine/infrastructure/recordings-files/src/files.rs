@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The reader of recordings' files: a file's stamp as the system says it, and its bytes read as `recording.v0` into the impact's recording.
+//! The reader of recordings' files: a file's stamp as the system says it, and its bytes read as `recording.v1`, or `recording.v0`, deprecated, into the impact's recording.
 
 use std::fs::Metadata;
 use std::io::ErrorKind;

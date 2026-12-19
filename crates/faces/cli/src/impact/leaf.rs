@@ -86,7 +86,7 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
                 "maxLength": ECHO + 1
             },
             "recording": {
-                "description": "The file of a recording of a run of the suite, `recording.v0`: where it is whole and fresh, what it shows that a test uses joins the walk, and the decision may be narrowed; where it is not, that is a ground, and nothing is refused.",
+                "description": "The file of a recording of a run of the suite, `recording.v1`, or `recording.v0`, deprecated: where it is whole and fresh, what it shows that a test uses joins the walk, and the decision may be narrowed; where it is not, that is a ground, and nothing is refused.",
                 "type": "string",
                 "maxLength": ECHO + 1
             },

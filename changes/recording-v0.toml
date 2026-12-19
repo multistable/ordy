@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "deprecated"
+breaks = false
+surfaces = ["recording.v0"]
+text = "`recording.v0` is deprecated: the published reader and `ordy impact --recording` read it as version 1, whose fields are the same, until a later minor removes it, and a recorder that writes version 0 is to write version 1."

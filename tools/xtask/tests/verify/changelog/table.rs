@@ -84,13 +84,13 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
     assert_eq!(page, committed);
 }
 
-/// The committed table holds the twenty-seven surfaces of the tree, six
+/// The committed table holds the twenty-eight surfaces of the tree, seven
 /// stable and twenty-one in preview, each with its files.
 ///
 /// Scenario: the committed table of surfaces is read.
 ///
 /// Expected behavior:
-/// - it holds twenty-seven rows, in this order: the command `ordy describe`,
+/// - it holds twenty-eight rows, in this order: the command `ordy describe`,
 ///   stated by the goldens of the JSON output; the line, and what
 ///   `describe` returns, each stated by its schema; the registry, stated by
 ///   its data and the data's schema; the record, stated by its schema; the
@@ -104,8 +104,9 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
 ///   the commands `ordy why`, `ordy reach` and `ordy dependents`, each
 ///   stated by the goldens of its JSON output; what `impact` returns,
 ///   stated by its schema, and the command `ordy impact`, stated by the
-///   goldens of its JSON output; a decision's record, and a recording of a
-///   run, each stated by its schema; what `check` returns, stated by its schema; the
+///   goldens of its JSON output; a decision's record, a recording of a
+///   run at version 1, and one at version 0, each stated by its schema;
+///   what `check` returns, stated by its schema; the
 ///   command `ordy check`, stated by the goldens of its JSON output; and
 ///   what `rules migrate` returns, stated by its schema, and the command
 ///   `ordy rules migrate`, stated by the goldens of its JSON output; and
@@ -113,10 +114,10 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
 ///   `ordy rules freeze`, stated by the goldens of its JSON output; and
 ///   what `init` returns, stated by its schema, and the command
 ///   `ordy init`, stated by the goldens of its JSON output;
-/// - the first five, and what `profile` returns, are stable, and the other
-///   twenty-one are in preview.
+/// - the first five, what `profile` returns and a recording at version 1
+///   are stable, and the other twenty-one are in preview.
 #[test]
-fn the_committed_table_holds_the_twenty_seven_surfaces_of_the_tree_each_with_its_tier_and_its_files()
+fn the_committed_table_holds_the_twenty_eight_surfaces_of_the_tree_each_with_its_tier_and_its_files()
  {
     let rows: Vec<(String, Tier, Vec<String>)> = table()
         .expect("the committed table reads")
@@ -225,6 +226,11 @@ fn the_committed_table_holds_the_twenty_seven_surfaces_of_the_tree_each_with_its
                 "decision.v0",
                 Tier::Preview,
                 "crates/formats/schemas/decision.v0.json"
+            ),
+            row(
+                "recording.v1",
+                Tier::Stable,
+                "crates/formats/schemas/recording.v1.json"
             ),
             row(
                 "recording.v0",

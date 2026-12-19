@@ -7,7 +7,7 @@ use crate::{Actor, Ran, Recording, Used};
 
 /// The example recording of 6.5 of `docs/spec/impact.md`, its lines each ended by a line feed.
 pub(super) const EXAMPLE: &str = concat!(
-    r#"{"format_version":0,"producer":"example-recorder 1.0.0","name":"r7","commit":"9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b","whole":true,"actors":[{"test":"tests/test_prices.py"},{"folder":"tests/api"},{"run":true},{"file":"shop/files.py"}]}"#,
+    r#"{"format_version":1,"producer":"example-recorder 1.0.0","name":"r7","commit":"9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b","whole":true,"actors":[{"test":"tests/test_prices.py"},{"folder":"tests/api"},{"run":true},{"file":"shop/files.py"}]}"#,
     "\n",
     r#"{"path":"shop/prices.yaml","opened":[0,3],"checked":[1]}"#,
     "\n",

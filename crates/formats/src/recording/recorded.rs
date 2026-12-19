@@ -6,7 +6,14 @@
 /// It is also the number in the name of the format's committed schema.
 /// Adding a field never raises it; a change that an older reader would
 /// misread does.
-pub const RECORDING_VERSION: u32 = 0;
+pub const RECORDING_VERSION: u32 = 1;
+
+/// The version that the reader reads beside [`RECORDING_VERSION`]: version 0, whose fields are version 1's.
+///
+/// It is deprecated, and read until a later minor removes it (6.4 of
+/// `docs/spec/impact.md`), so that a recording that a maker wrote before
+/// the version moved still reads.
+pub const DEPRECATED_RECORDING_VERSION: u32 = 0;
 
 /// What one run of a suite was seen to use, at one commit.
 #[derive(Clone, Debug, PartialEq, Eq)]

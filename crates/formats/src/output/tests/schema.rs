@@ -5,12 +5,12 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     CHAIN_SCHEMA, CHAIN_VERSION, COMPATIBLE_SCHEMA, DECISION_SCHEMA, DECISION_VERSION,
-    DESCRIPTION_SCHEMA, DRAFT_SCHEMA, DRAFT_VERSION, Description, Effect, FORMAT_VERSION,
+    DEPRECATED_RECORDING_SCHEMA, DEPRECATED_RECORDING_VERSION, DESCRIPTION_SCHEMA, DRAFT_SCHEMA, DRAFT_VERSION, Description, Effect, FORMAT_VERSION,
     FROZEN_SCHEMA, FROZEN_VERSION, Generated, IMPACT_SCHEMA, IMPACT_VERSION, Leaf,
     MIGRATION_SCHEMA, MIGRATION_VERSION, OUTPUT_SCHEMA, PROFILE_SCHEMA, PROFILE_VERSION,
     RECORD_SCHEMA, RECORD_VERSION, RECORDING_SCHEMA, RECORDING_VERSION, REGISTRY, REGISTRY_SCHEMA,
     Reason, SET_SCHEMA, SET_VERSION, Tree, TreeEntry, TreeOption, breaks, chain_schema,
-    compatible_schema, decision_schema, description_schema, draft_schema, frozen_schema, generated,
+    compatible_schema, decision_schema, deprecated_recording_schema, description_schema, draft_schema, frozen_schema, generated,
     impact_schema, migration_schema, output_schema, profile_schema, record_schema,
     recording_schema, registry_schema, set_schema,
 };
@@ -55,7 +55,7 @@ fn differs(file: &Generated, committed: &str) -> String {
 }
 
 /// Returns the committed text of each file that the crate generates, in their order.
-const fn committed_files() -> [&'static str; 15] {
+const fn committed_files() -> [&'static str; 16] {
     [
         OUTPUT_SCHEMA,
         DESCRIPTION_SCHEMA,
@@ -69,6 +69,7 @@ const fn committed_files() -> [&'static str; 15] {
         DECISION_SCHEMA,
         IMPACT_SCHEMA,
         RECORDING_SCHEMA,
+        DEPRECATED_RECORDING_SCHEMA,
         MIGRATION_SCHEMA,
         FROZEN_SCHEMA,
         DRAFT_SCHEMA,
@@ -80,9 +81,9 @@ const fn committed_files() -> [&'static str; 15] {
 /// Scenario: the files that the crate generates are listed, and each text is compared with the committed text of the same file.
 ///
 /// Expected behavior:
-/// - the files are `schemas/output.v1.json`, `schemas/description.v1.json`, `schemas/registry.v1.json`, `registry.v1.json`, `schemas/record.v1.json`, `schemas/profile.v1.json`, `schemas/chain.v0.json`, `schemas/set.v0.json`, `schemas/compatible.v0.json`, `schemas/decision.v0.json`, `schemas/impact.v0.json`, `schemas/recording.v0.json`, `schemas/migration.v0.json`, `schemas/frozen.v0.json` and `schemas/draft.v0.json`, the number being the version of the output's format and of the record's, `1`, and of the profile's, the chain's, the set's, the compatible reading's, the decision's, the impact's, the recording's, the migration's, the freezing's and the draft's, `0`;
-/// - the fourteen schemas carry the schema that the code states, against which a change to each is judged, and the registry's data none;
-/// - each schema states as its `$id` the name of its file without `.json`, `output.v1`, `description.v1`, `registry.v1`, `record.v1`, `profile.v1`, `chain.v0`, `set.v0`, `compatible.v0`, `decision.v0`, `impact.v0`, `recording.v0`, `migration.v0`, `frozen.v0` and `draft.v0`;
+/// - the files are `schemas/output.v1.json`, `schemas/description.v1.json`, `schemas/registry.v1.json`, `registry.v1.json`, `schemas/record.v1.json`, `schemas/profile.v1.json`, `schemas/chain.v0.json`, `schemas/set.v0.json`, `schemas/compatible.v0.json`, `schemas/decision.v0.json`, `schemas/impact.v0.json`, `schemas/recording.v1.json`, `schemas/recording.v0.json`, `schemas/migration.v0.json`, `schemas/frozen.v0.json` and `schemas/draft.v0.json`, the number being the version of the output's format and of the record's, the profile's and the recording's, `1`, of the recording's deprecated version that its reader reads too, and of the chain's, the set's, the compatible reading's, the decision's, the impact's, the migration's, the freezing's and the draft's, `0`;
+/// - the fifteen schemas carry the schema that the code states, against which a change to each is judged, and the registry's data none;
+/// - each schema states as its `$id` the name of its file without `.json`, `output.v1`, `description.v1`, `registry.v1`, `record.v1`, `profile.v1`, `chain.v0`, `set.v0`, `compatible.v0`, `decision.v0`, `impact.v0`, `recording.v1`, `recording.v0`, `migration.v0`, `frozen.v0` and `draft.v0`;
 /// - each committed text is byte for byte the text that the code states, so that a file edited by hand fails here.
 #[test]
 fn each_committed_file_is_what_the_code_states_and_carries_the_version_in_its_name() {
@@ -99,11 +100,12 @@ fn each_committed_file_is_what_the_code_states_and_carries_the_version_in_its_na
             DECISION_VERSION,
             IMPACT_VERSION,
             RECORDING_VERSION,
+            DEPRECATED_RECORDING_VERSION,
             MIGRATION_VERSION,
             FROZEN_VERSION,
             DRAFT_VERSION
         ),
-        (1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0)
+        (1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0)
     );
     assert_eq!(
         paths,
@@ -119,6 +121,7 @@ fn each_committed_file_is_what_the_code_states_and_carries_the_version_in_its_na
             "schemas/compatible.v0.json",
             "schemas/decision.v0.json",
             "schemas/impact.v0.json",
+            "schemas/recording.v1.json",
             "schemas/recording.v0.json",
             "schemas/migration.v0.json",
             "schemas/frozen.v0.json",
@@ -141,6 +144,7 @@ fn each_committed_file_is_what_the_code_states_and_carries_the_version_in_its_na
             Some(decision_schema()),
             Some(impact_schema()),
             Some(recording_schema()),
+            Some(deprecated_recording_schema()),
             Some(migration_schema()),
             Some(frozen_schema()),
             Some(draft_schema())
