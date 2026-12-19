@@ -67,12 +67,12 @@ name = "ordy.selection"
 tier = "preview"
 files = ["python/src/ordy/selection.py"]
 
-# What `ordy profile` returns, at version 0 and in preview: the counts of a
+# What `ordy profile` returns, made stable at version 1: the counts of a
 # codebase's graph, as `docs/spec/profile.md` states them.
 [[surface]]
-name = "profile.v0"
-tier = "preview"
-files = ["crates/formats/schemas/profile.v0.json"]
+name = "profile.v1"
+tier = "stable"
+files = ["crates/formats/schemas/profile.v1.json"]
 
 # The command that profiles the graph of a folder's files, in preview: its
 # lines, as the goldens of its JSON output state them.
