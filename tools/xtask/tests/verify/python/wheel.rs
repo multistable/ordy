@@ -92,7 +92,10 @@ fn the_stage_compiles_the_crate_builds_the_wheel_installs_it_and_runs_the_tests_
     );
     assert_eq!(
         fake.found("uv run --locked pytest", "ORDY_TEST_PROGRAM"),
-        [Some(format!("/r/target/debug/ordy{}", std::env::consts::EXE_SUFFIX))]
+        [Some(format!(
+            "/r/target/debug/ordy{}",
+            std::env::consts::EXE_SUFFIX
+        ))]
     );
     assert_eq!(
         note(&run.err, "pytest"),

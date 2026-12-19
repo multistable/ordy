@@ -84,20 +84,21 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
     assert_eq!(page, committed);
 }
 
-/// The committed table holds the twenty-seven surfaces of the tree, six
-/// stable and twenty-one in preview, each with its files.
+/// The committed table holds the twenty-eight surfaces of the tree, six
+/// stable and twenty-two in preview, each with its files.
 ///
 /// Scenario: the committed table of surfaces is read.
 ///
 /// Expected behavior:
-/// - it holds twenty-seven rows, in this order: the command `ordy describe`,
+/// - it holds twenty-eight rows, in this order: the command `ordy describe`,
 ///   stated by the goldens of the JSON output; the line, and what
 ///   `describe` returns, each stated by its schema; the registry, stated by
 ///   its data and the data's schema; the record, stated by its schema; the
 ///   Python package, stated by the file that gives its names; the plugin
 ///   of pytest that records a run, stated by its module and its two
 ///   start-up files, and the one that runs the tests that a decision owes,
-///   stated by its module; what
+///   stated by its module; grimp's graph of modules, stated by its module
+///   and that of its exceptions; what
 ///   `profile` returns, stated by its schema; the command `ordy profile`,
 ///   stated by the goldens of its JSON output; what `why` returns, and
 ///   what `reach` and `dependents` return, each stated by its schema; and
@@ -114,9 +115,9 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
 ///   what `init` returns, stated by its schema, and the command
 ///   `ordy init`, stated by the goldens of its JSON output;
 /// - the first five, and what `profile` returns, are stable, and the other
-///   twenty-one are in preview.
+///   twenty-two are in preview.
 #[test]
-fn the_committed_table_holds_the_twenty_seven_surfaces_of_the_tree_each_with_its_tier_and_its_files()
+fn the_committed_table_holds_the_twenty_eight_surfaces_of_the_tree_each_with_its_tier_and_its_files()
  {
     let rows: Vec<(String, Tier, Vec<String>)> = table()
         .expect("the committed table reads")
@@ -175,6 +176,14 @@ fn the_committed_table_holds_the_twenty_seven_surfaces_of_the_tree_each_with_its
                 "ordy.selection",
                 Tier::Preview,
                 "python/src/ordy/selection.py"
+            ),
+            (
+                "ordy.grimp".to_owned(),
+                Tier::Preview,
+                vec![
+                    "python/src/ordy/grimp/__init__.py".to_owned(),
+                    "python/src/ordy/grimp/exceptions.py".to_owned(),
+                ],
             ),
             row(
                 "profile.v1",
