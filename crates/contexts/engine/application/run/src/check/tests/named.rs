@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a check names of the rules and the breaches that it counts, where the author acts on each new breach, and whether the check refuses the change (4.6 and 5.1 of `docs/spec/check.md`, 4.2 of `docs/spec/record.md`); in `every.rs`, every one, where every one is asked; in `drawn.rs`, the records of drawn trees that name fewer rules than they count, each read back.
+//! What a check names of the rules and the breaches that it counts, where the author acts on each new breach, and whether the check refuses the change (4.6 and 5.1 of `docs/spec/check.md`, 4.2 of `docs/spec/record.md`); in `every.rs`, every one, where every one is asked.
 
 use std::num::NonZeroU32;
 
@@ -15,7 +15,6 @@ use crate::check::ruled;
 use crate::check::{Finding, Judged, Named, Verdict};
 use crate::engine::{Asked, Engine};
 
-mod drawn;
 mod every;
 
 /// A file by its path and its bytes.

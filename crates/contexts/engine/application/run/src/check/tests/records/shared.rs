@@ -3,8 +3,8 @@
 
 use formats::Record;
 
-use super::declared::{asked, declaring, rule, text};
-use super::{FOLDER, NAMED, judged};
+use super::super::declared::{asked, declaring, rule, text};
+use super::super::{FOLDER, NAMED, judged};
 use crate::check::{Finding, Named};
 use crate::engine::Asked;
 
