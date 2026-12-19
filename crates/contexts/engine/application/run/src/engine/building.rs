@@ -442,7 +442,7 @@ where
     C: Caches + Send + Sync,
     R: Recordings + Send + Sync,
 {
-    fn profile(&self, asked: &Asked) -> Result<Profile, Unanswered> {
+    fn snapshot(&self, asked: &Asked) -> Result<(Profile, Vec<u8>), Unanswered> {
         let folder = asked.folder();
         let refused = |refused| unanswered(folder, refused);
         let trees = &self.outside.trees;
@@ -450,11 +450,13 @@ where
             let history = trees.history(Path::new(folder)).map_err(refused)?;
             let tree = history.tree(name).map_err(refused)?;
             let (snapshot, said, linked) = self.built(folder, &tree, asked.roots())?;
-            return Ok(build::profiled(&snapshot, &said, &linked, tree.revision()));
+            let profile = build::profiled(&snapshot, &said, &linked, tree.revision());
+            return Ok((profile, snapshot.into_bytes()));
         }
         let tree = trees.working_tree(Path::new(folder)).map_err(refused)?;
         let (snapshot, said, linked) = self.built(folder, &tree, asked.roots())?;
-        Ok(build::profiled(&snapshot, &said, &linked, tree.revision()))
+        let profile = build::profiled(&snapshot, &said, &linked, tree.revision());
+        Ok((profile, snapshot.into_bytes()))
     }
 
     fn why(&self, asked: &Asked, question: &Question) -> Result<Chain, Unasked> {

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::profile::{args, command};
 
 /// The command lines that the leaf states it refuses, each with its reason, in the order stated.
-const STATED: [(Reason, &str); 15] = [
+const STATED: [(Reason, &str); 17] = [
     (Reason::UnknownFolder, "ordy profile nope"),
     (Reason::NoRepository, "ordy profile /tmp"),
     (Reason::InsideRepository, "ordy profile shop/billing"),
@@ -26,19 +26,24 @@ const STATED: [(Reason, &str); 15] = [
     (Reason::ShallowHistory, "ordy profile cut --at HEAD~1"),
     (Reason::MissingObjects, "ordy profile thin --at HEAD"),
     (Reason::InvalidPath, "ordy profile hand --at HEAD"),
+    (Reason::OutputExists, "ordy profile --snapshot ."),
+    (
+        Reason::UnwritableOutput,
+        "ordy profile --snapshot nope/graph",
+    ),
 ];
 
-/// The leaf declares its template, its two parameters, its examples, its effect and its refusals.
+/// The leaf declares its template, its three parameters, its examples, its effect and its refusals.
 ///
 /// Scenario: the leaf `profile` is read as a command over a stand-in that holds nothing.
 ///
 /// Expected behavior:
-/// - its path is `profile`, its template `ordy profile [<folder>] [--at <revision>]`, and its effect `read`;
+/// - its path is `profile`, its template `ordy profile [<folder>] [--at <revision>] [--snapshot <file>]`, and its effect `write`, since `--snapshot` writes a file;
 /// - its description is the order below;
 /// - its examples are `ordy profile`, `ordy profile .` and `ordy profile --at HEAD`, each run where the folder that the program runs in is a repository's top;
-/// - its parameters are `folder` and `at`, each a text of 1 to 129 characters, and it takes no other, and its one option of its own is `--at`;
+/// - its parameters are `folder`, `at` and `snapshot`, each a text of 1 to 129 characters, and it takes no other, and its two options of its own are `--at` and `--snapshot`;
 /// - its `result` is the committed schema of a profile, `schemas/profile.v0.json`;
-/// - it lists `unknown_folder`, `no_repository`, `inside_repository`, `bare_repository`, `unreadable_folder`, `not_a_tree`, `unbuilt_graph`, `unknown_option`, `invalid_setting`, `invalid_word`, `invalid_option_use`, `no_such_revision`, `shallow_history`, `missing_objects` and `invalid_path`, and states one command line for each, the tenth with the word `$'a\\xff'`.
+/// - it lists `unknown_folder`, `no_repository`, `inside_repository`, `bare_repository`, `unreadable_folder`, `not_a_tree`, `unbuilt_graph`, `unknown_option`, `invalid_setting`, `invalid_word`, `invalid_option_use`, `no_such_revision`, `shallow_history`, `missing_objects`, `invalid_path`, `output_exists` and `unwritable_output`, and states one command line for each, the tenth with the word `$'a\\xff'`.
 #[test]
 fn the_leaf_declares_its_template_its_parameter_its_examples_its_effect_and_its_refusals() {
     let command = command(Arc::new(InMemory::new()));
@@ -48,19 +53,19 @@ fn the_leaf_declares_its_template_its_parameter_its_examples_its_effect_and_its_
         (leaf.path.as_str(), leaf.template.as_str(), leaf.effect),
         (
             "profile",
-            "ordy profile [<folder>] [--at <revision>]",
-            Effect::Read
+            "ordy profile [<folder>] [--at <revision>] [--snapshot <file>]",
+            Effect::Write
         )
     );
     assert_eq!(
         leaf.description,
-        "Count what the graph of a folder's files holds, as they stand or at a revision of its history: its files of each kind, the roots it was read under, what its statements name outside it, its cycles at import, and what was not read whole."
+        "Count what the graph of a folder's files holds, as they stand or at a revision of its history: its files of each kind, the roots it was read under, what its statements name outside it, its cycles at import, and what was not read whole; with `--snapshot`, write the graph to a file as well."
     );
     assert_eq!(
         leaf.examples,
         ["ordy profile", "ordy profile .", "ordy profile --at HEAD"]
     );
-    assert_eq!(command.takes(), ["--at"]);
+    assert_eq!(command.takes(), ["--at", "--snapshot"]);
     assert_eq!(
         Value::Object(leaf.parameters.clone()),
         json!({
@@ -74,6 +79,12 @@ fn the_leaf_declares_its_template_its_parameter_its_examples_its_effect_and_its_
                 },
                 "at": {
                     "description": "The revision whose files are read, from the repository's history with no checkout, as git names it; the files as they stand when none is given.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 129
+                },
+                "snapshot": {
+                    "description": "The file that the graph's snapshot is written to, made where none stands; no file is written when none is given.",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 129

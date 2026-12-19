@@ -5,8 +5,9 @@ use ::run::Engine;
 use formats::{NextAction, Outcome, PROGRAM};
 use serde_json::{Map, Value};
 
-use crate::profile::args::asked;
+use crate::profile::args::{asked, snapshot};
 use crate::profile::leaf::PATH;
+use crate::profile::snapshot::write;
 use crate::{Asking, Ran, Tree};
 
 /// Returns the next action that asks the profile of `top`, the repository's top that the application found as the system gives it, when a command line can carry it as it is written: of letters and digits of ASCII, `/`, `.`, `_` and `-` alone, with no part that opens with `-`; so a top cut short, which ends with `…`, is never offered.
@@ -28,16 +29,28 @@ fn at_the_top(top: &str) -> Option<NextAction> {
 ///
 /// It asks the application the profile of the graph that the words name,
 /// for the program at that version, and returns what comes back as it is:
-/// the published profile, or the refusal. After either, the next actions
+/// the published profile, or the refusal. Where `--snapshot` names a file,
+/// it asks for the graph's snapshot beside the profile and writes it there
+/// first, and a file that it cannot make there is the refusal (2.1 of
+/// `docs/spec/profile.md`). After either, the next actions
 /// describe the leaf and list the tree; after an `inside_repository`, the
 /// profile of the repository's top comes first, where the application
 /// hands the top as found, its links resolved, and a command line can
 /// carry it as it is written.
 pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Value>) -> Ran {
     let mut next = vec![Tree::describing(PATH), Tree::listing()];
-    let outcome = match ::run::profile(engine, &asked(asking.words, asking.options), asking.version)
-    {
-        Ok(profile) => Outcome::Result {
+    let asked = asked(asking.words, asking.options);
+    let answer = match snapshot(asking.options) {
+        None => ::run::profile(engine, &asked, asking.version).map(|profile| (profile, None)),
+        Some(file) => ::run::snapshot(engine, &asked, asking.version)
+            .map(|(profile, bytes)| (profile, write(file, &bytes).err().map(|refused| *refused))),
+    };
+    let outcome = match answer {
+        Ok((_, Some(refusal))) => Outcome::Refusal {
+            args: Some(args),
+            refusal,
+        },
+        Ok((profile, None)) => Outcome::Result {
             args,
             result: profile.value(),
         },

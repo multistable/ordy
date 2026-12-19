@@ -31,6 +31,10 @@ impl Engine for Elsewhere {
         Err(Self::unknown())
     }
 
+    fn snapshot(&self, _: &Asked) -> Result<(Profile, Vec<u8>), Unanswered> {
+        Err(Self::unknown())
+    }
+
     fn why(&self, _: &Asked, _: &Question) -> Result<Chain, Unasked> {
         Err(Self::unknown().into())
     }

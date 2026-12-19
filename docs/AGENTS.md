@@ -51,6 +51,7 @@ cargo nextest run -p replay -E 'binary(it)'  # each case's first layer on the mo
 - [`spec/check.md`](spec/check.md), the check
 - [`spec/impact.md`](spec/impact.md), the impact
 - [`spec/recorder.md`](spec/recorder.md), the recorder
+- [`spec/python.md`](spec/python.md), the Python package
 - [`spec/migrate.md`](spec/migrate.md), the migration and the freezing
 - [`spec/init.md`](spec/init.md), the draft
 - [`../crates/formats/AGENTS.md`](../crates/formats/AGENTS.md), the crate that holds them
