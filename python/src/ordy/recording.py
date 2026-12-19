@@ -73,8 +73,15 @@ def _spoken(checkout: Checkout, uses: Uses, tests: AbstractSet[str]) -> Made:
 
 
 def loaded_before(checkout: Checkout, uses: Uses) -> frozenset[str]:
-    """Returns the modules of the repository that were loaded before the recorder started."""
-    return frozenset(path for path in uses.before if checkout.held(path) & checkout.files)
+    """Returns the modules of the repository that were loaded before the recorder started.
+
+    Each is a file beneath the top that git does not ignore, whether it
+    tracks it or not: what it used as it was loaded was not heard. One that
+    git ignores, as a module of a virtual environment inside the repository
+    is, is no commit's.
+    """
+    untracked = {path for path in uses.before if not checkout.held(path) & checkout.files}
+    return frozenset(uses.before) - checkout.ignored(untracked)
 
 
 def _start(checkout: Checkout, uses: Uses, tests: AbstractSet[str], made: Made) -> None:
