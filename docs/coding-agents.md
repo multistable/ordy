@@ -32,7 +32,7 @@ A plain hook, `.git/hooks/pre-commit`, made executable with `chmod +x .git/hooks
 exec ordy check --human
 ```
 
-Git runs the hook at the top of the working tree, with no argument and nothing on its input. Any exit but `0` stops the commit, and the check's output says why. The hook judges the working tree, so an edit that is not staged counts too.
+Git runs the hook at the top of the working tree, with no argument and nothing on its input. Any exit but `0` stops the commit, and the check's output says why. The hook judges the working tree, so an edit that is not staged counts too, and so does an untracked file.
 
 Or, with the [pre-commit](https://pre-commit.com) framework, in `.pre-commit-config.yaml`, installed by `pre-commit install`:
 
@@ -49,7 +49,7 @@ repos:
         always_run: true
 ```
 
-pre-commit sets aside what is not staged while the hook runs, so the check judges what the commit holds. `always_run` runs it on a commit that only deletes files, which can leave a rule naming a module that is gone.
+pre-commit sets aside what is not staged while the hook runs, so the check judges what the commit holds, and any untracked file, since `ordy check` reads untracked files. Keep scratch files out of either hook's check by ignoring them, in `.gitignore` or `.git/info/exclude`. `always_run` runs it on a commit that only deletes files, which can leave a rule naming a module that is gone.
 
 Both judge the change against the remote's default branch, which `git clone` records. Where none is recorded, the check is refused `no_default_base`, with the exit `3`, and so is the commit. To fix that:
 - record the default branch with `git remote set-head origin --auto`;
@@ -70,7 +70,8 @@ The script, `.claude/hooks/ordy-check.sh`:
 ```sh
 #!/bin/sh
 input=$(cat)
-top=$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --show-toplevel) || exit 1
+dir=$(printf '%s\n' "$input" | sed -n 's/.*"cwd": *"\([^"]*\)".*/\1/p' | head -n 1)
+top=$(git -C "${dir:-$CLAUDE_PROJECT_DIR}" rev-parse --show-toplevel) || exit 1
 report=$(ordy check "$top" --human 2>&1) && exit 0
 printf '%s\n' "$report" >&2
 case $input in
@@ -79,10 +80,18 @@ esac
 exit 2
 ```
 
+It checks the repository that holds `cwd`, the folder that the input names as Claude's: a worktree's, after Claude enters one. `CLAUDE_PROJECT_DIR` stays the folder that the session started in, and stands in only where the input has no `cwd`.
+
 What its exits do:
 - `0` lets the agent stop.
 - `2` keeps the agent working, and Claude Code hands it the check's output.
 - Where the agent is already working on a stop hook's word, Claude Code sends `stop_hook_active` as `true`. The script then exits `1`: the agent stops and the person sees the output. A rule that the agent should not change then does not hold it in a loop.
+
+Where no default branch is recorded, name the base in the script, as section 2 does in the hook, or the refusal sends the agent back at the end of each turn:
+
+```sh
+report=$(ordy check "$top" --base main --human 2>&1) && exit 0
+```
 
 The settings, in `.claude/settings.json`:
 
@@ -116,4 +125,4 @@ Three measures, each taken from CI's runs and git's history, before the steps ab
 
 - **Breaks that reach CI, per 100 pull requests that agents open.** Count the pull requests whose ordy job refused a push. Count a rule broken, `BROKEN`, apart from a rule left naming what a change deleted: `matches_nothing`, or, under `--compat`, a contract `NOT JUDGED` because a module does not exist.
 - **Time to green, by where a break was caught.** Measure from a pull request's first push to its first passing job. Keep apart the pull requests whose job never refused, where any break was caught in the agent's session, and those whose job refused, where CI caught it.
-- **Changes that got past a finding the wrong way.** These are commits that loosened a rule, added an `[[exceptions]]`, an `[[accept]]` or an `ignore_imports`, or removed code to get past a finding. `git log -p -- '*ordy.toml' .importlinter` shows each change to the rules for review. Code removed to get past a finding shows only in the commit's diff.
+- **Changes that got past a finding the wrong way.** These are commits that loosened a rule, added an `[[exceptions]]`, an `[[accept]]` or an `ignore_imports`, or removed code to get past a finding. `git log -p -- '*ordy.toml' .importlinter pyproject.toml setup.cfg` shows each change to the rules for review, among other changes of the last two. Code removed to get past a finding shows only in the commit's diff.
