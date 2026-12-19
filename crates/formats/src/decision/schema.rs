@@ -67,8 +67,18 @@ pub fn decision_schema() -> Value {
                 "type": "boolean"
             },
             "changed": { "type": "array", "items": text() },
+            "digests": {
+                "description": "Where the head is the working tree: each path of `changed` at which the head holds a file, mapped to the SHA-256 of the file's bytes, as 64 hexadecimal digits in small letters.",
+                "type": "object",
+                "patternProperties": { "": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+            },
             "recording": text(),
             "decision": { "enum": ["narrowed", "everything"] },
+            "suite": {
+                "description": "The test files that the decision chose among, each by its path; a test file that it does not hold is one that the decision says nothing of.",
+                "type": "array",
+                "items": text()
+            },
             "tests": { "type": "array", "items": { "$ref": "#/$defs/Test" } },
             "grounds": { "type": "array", "items": { "$ref": "#/$defs/Ground" } },
             "at_least": {

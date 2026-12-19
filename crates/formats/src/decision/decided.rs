@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A decision's record as a reader holds it: the change that a run decided, and what it decided of the change's tests.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value, json};
 
+use super::digest;
 use crate::{Link, TestedBy, UnnarrowedBy};
 
 /// The version of the format of a decision's record, which every such record carries as `format_version`.
@@ -26,8 +29,17 @@ pub struct Decision {
     pub working: bool,
     /// Each path that differs between the base and the commit, deleted files among them, once each and in the order of the paths.
     pub changed: Vec<String>,
+    /// Where the head is the working tree and the record gives them: each
+    /// path of `changed` at which the head holds a file, with the SHA-256 of
+    /// the file's bytes, so that a reader tells a working tree that has
+    /// moved since from the head decided.
+    pub digests: Option<BTreeMap<String, [u8; 32]>>,
     /// The recording of what tests read that the run was given, by the name its maker gives it, when it was given one.
     pub recording: Option<String>,
+    /// The test files that the decision chose among, in the order of their
+    /// paths, where the record gives them: a test file that it does not
+    /// hold is one that the decision says nothing of.
+    pub suite: Option<Vec<String>>,
     /// What the run decided.
     pub decided: Decided,
 }
@@ -88,8 +100,9 @@ impl Tested {
 
 impl Decision {
     /// Returns the record as one line of JSON, with no line feed: the fields
-    /// that section 9 of `docs/spec/record.md` lists, each optional one
-    /// where the record holds it.
+    /// that section 9 of `docs/spec/record.md` lists, in its order, each
+    /// optional one where the record holds it, and each digest as 64
+    /// hexadecimal digits in small letters.
     ///
     /// # Examples
     ///
@@ -103,7 +116,9 @@ impl Decision {
     ///     commit: "c2".to_owned(),
     ///     working: false,
     ///     changed: vec!["a.py".to_owned()],
+    ///     digests: None,
     ///     recording: None,
+    ///     suite: Some(vec!["tests/test_a.py".to_owned()]),
     ///     decided: Decided::Everything { grounds: vec![ground], at_least: None },
     /// };
     ///
@@ -120,17 +135,29 @@ impl Decision {
             fields.insert("working".to_owned(), json!(true));
         }
         fields.insert("changed".to_owned(), json!(self.changed));
+        if let Some(digests) = &self.digests {
+            let digests = digests
+                .iter()
+                .map(|(path, digest)| (path.clone(), json!(digest::written(digest))));
+            fields.insert("digests".to_owned(), Value::Object(digests.collect()));
+        }
         if let Some(recording) = &self.recording {
             fields.insert("recording".to_owned(), json!(recording));
+        }
+        let word = match &self.decided {
+            Decided::Narrowed(_) => "narrowed",
+            Decided::Everything { .. } => "everything",
+        };
+        fields.insert("decision".to_owned(), json!(word));
+        if let Some(suite) = &self.suite {
+            fields.insert("suite".to_owned(), json!(suite));
         }
         let tests = |tests: &[Tested]| Value::Array(tests.iter().map(Tested::value).collect());
         match &self.decided {
             Decided::Narrowed(owed) => {
-                fields.insert("decision".to_owned(), json!("narrowed"));
                 fields.insert("tests".to_owned(), tests(owed));
             }
             Decided::Everything { grounds, at_least } => {
-                fields.insert("decision".to_owned(), json!("everything"));
                 let grounds = grounds.iter().map(|ground| {
                     let mut fields = Map::new();
                     fields.insert("by".to_owned(), json!(ground.by.name()));

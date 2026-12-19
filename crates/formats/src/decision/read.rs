@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The reader of a decision's record: it ignores a field that it does not know, and refuses a version or a value that it does not know and a record that does not hold together.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde_json::{Map, Value};
 
+use super::digest;
 use crate::depth::levels;
 use crate::impact::RECORDED;
 use crate::version::reads_as;
@@ -34,7 +35,7 @@ pub enum DecisionError {
     },
     /// The record does not hold statement 9.4 of the page.
     Unheld {
-        /// What does not hold: the decision's word, or a path.
+        /// What does not hold: the decision's word, `digests`, or a path.
         name: String,
         /// What the statement asks there, in plain words.
         expected: &'static str,
@@ -227,23 +228,98 @@ fn unnarrowed(fields: &Map<String, Value>) -> Result<Unnarrowed, DecisionError> 
     })
 }
 
+/// Returns the paths of the list `suite` of `fields`, each a text that is not empty, where the record gives it.
+fn suite(fields: &Map<String, Value>) -> Result<Option<Vec<String>>, DecisionError> {
+    match fields.get("suite") {
+        None => Ok(None),
+        Some(_) => texts(fields, "suite", "suite").map(Some),
+    }
+}
+
+/// Returns each path that the object `digests` of `fields` maps, with the
+/// 32 bytes of the SHA-256 that it maps the path to, where the record gives
+/// it.
+fn digests(fields: &Map<String, Value>) -> Result<Option<Digests>, DecisionError> {
+    let expected =
+        "an object that maps paths, each to a SHA-256 as 64 hexadecimal digits in small letters";
+    let given = match fields.get("digests") {
+        None => return Ok(None),
+        Some(Value::Object(given)) => given,
+        Some(_) => return Err(refuse("digests", expected)),
+    };
+    given
+        .iter()
+        .map(|(path, written)| {
+            let read = written.as_str().and_then(digest::read);
+            read.map(|digest| (path.clone(), digest))
+                .ok_or(refuse("digests", expected))
+        })
+        .collect::<Result<_, _>>()
+        .map(Some)
+}
+
+/// Each path of `changed` at which a working tree holds a file, with the 32 bytes of its SHA-256.
+type Digests = BTreeMap<String, [u8; 32]>;
+
+/// What 9.4 asks of the paths of a list of test files, each refused where
+/// it does not hold: that each names a file, that none is a `conftest.py`,
+/// and that none stands twice.
+type AskedOfTests = [&'static str; 3];
+
+/// What 9.4 asks of the paths of the tests, of a decision or owed at least.
+const TESTS: AskedOfTests = [
+    "each test's path names a file",
+    "no test's path is a `conftest.py`",
+    "no two tests have one path",
+];
+
+/// What 9.4 asks of the paths of `suite`.
+const SUITE: AskedOfTests = [
+    "each path of `suite` names a file",
+    "no path of `suite` is a `conftest.py`",
+    "no path stands twice in `suite`",
+];
+
+/// Returns the first of what `asked` says that `paths`, the paths of a list
+/// of test files, do not hold, at the path where it fails.
+fn held_as_tests<'a>(
+    paths: impl IntoIterator<Item = &'a str>,
+    [names, conftest, once]: AskedOfTests,
+) -> Result<(), DecisionError> {
+    let mut seen = BTreeSet::new();
+    for path in paths {
+        if !names_a_file(path) {
+            return Err(unheld(path, names));
+        }
+        if path.rsplit('/').next() == Some("conftest.py") {
+            return Err(unheld(path, conftest));
+        }
+        if !seen.insert(path) {
+            return Err(unheld(path, once));
+        }
+    }
+    Ok(())
+}
+
 /// Returns whether `path` names a file: no part of it, between its `/`, is empty, `.` or `..`.
 fn names_a_file(path: &str) -> bool {
     path.split('/').all(|part| !matches!(part, "" | "." | ".."))
 }
 
-/// Returns the decision that `word`, `tests` and `grounds` make, or the refusal of statement 9.4 where they do not hold together.
+/// Returns the decision that `word`, `tests` and `grounds` make, with the
+/// tests owed `at_least` where it is everything, a narrowed one ignoring
+/// them; or the refusal of statement 9.4 where they do not hold together.
 fn decided(
     word: &str,
     tests: Option<Vec<Tested>>,
     grounds: Option<Vec<Unnarrowed>>,
+    at_least: Option<Vec<Tested>>,
 ) -> Result<Decided, DecisionError> {
     match (word, tests, grounds) {
         ("narrowed", Some(tests), None) => Ok(Decided::Narrowed(tests)),
-        ("everything", None, Some(grounds)) if !grounds.is_empty() => Ok(Decided::Everything {
-            grounds,
-            at_least: None,
-        }),
+        ("everything", None, Some(grounds)) if !grounds.is_empty() => {
+            Ok(Decided::Everything { grounds, at_least })
+        }
         ("narrowed", _, _) => Err(unheld(
             word,
             "a decision `narrowed` has `tests` and no `grounds`",
@@ -255,8 +331,17 @@ fn decided(
     }
 }
 
-/// Returns the first statement of 9.4 that the paths of `changed` and of `decided` do not hold, with the path where it fails: of its tests, or of those owed at least where it is everything.
-fn held(changed: &[String], decided: &Decided) -> Result<(), DecisionError> {
+/// Returns the first statement of 9.4 that a record does not hold, with
+/// the path where it fails, in this order: the paths of `changed`; then
+/// `digests`, which a record holds only where its head is `working`, and
+/// whose paths are each of `changed`; then the paths of `suite`; then those
+/// of the tests of `decided`, or of those owed at least where it is
+/// everything.
+fn held(
+    (changed, working, digests): (&[String], bool, Option<&Digests>),
+    suite: Option<&[String]>,
+    decided: &Decided,
+) -> Result<(), DecisionError> {
     let mut seen = BTreeSet::new();
     for path in changed {
         if !names_a_file(path) {
@@ -266,6 +351,21 @@ fn held(changed: &[String], decided: &Decided) -> Result<(), DecisionError> {
             return Err(unheld(path, "no path stands twice in `changed`"));
         }
     }
+    if let Some(digests) = digests {
+        if !working {
+            let expected = "a record that holds `digests` is `working`";
+            return Err(unheld("digests", expected));
+        }
+        if let Some(path) = digests.keys().find(|path| !seen.contains(path.as_str())) {
+            return Err(unheld(
+                path,
+                "each path of `digests` is a path of `changed`",
+            ));
+        }
+    }
+    if let Some(suite) = suite {
+        held_as_tests(suite.iter().map(String::as_str), SUITE)?;
+    }
     let tests = match decided {
         Decided::Narrowed(tests)
         | Decided::Everything {
@@ -274,19 +374,7 @@ fn held(changed: &[String], decided: &Decided) -> Result<(), DecisionError> {
         } => tests,
         Decided::Everything { at_least: None, .. } => return Ok(()),
     };
-    let mut seen = BTreeSet::new();
-    for test in tests {
-        if !names_a_file(&test.path) {
-            return Err(unheld(&test.path, "each test's path names a file"));
-        }
-        if test.path.rsplit('/').next() == Some("conftest.py") {
-            return Err(unheld(&test.path, "no test's path is a `conftest.py`"));
-        }
-        if !seen.insert(test.path.as_str()) {
-            return Err(unheld(&test.path, "no two tests have one path"));
-        }
-    }
-    Ok(())
+    held_as_tests(tests.iter().map(|test| test.path.as_str()), TESTS)
 }
 
 /// Returns the paths of the list `changed` of `fields`, each a text that is not empty.
@@ -316,10 +404,10 @@ impl Decision {
     /// outside those that the page lists for it, field by field in the
     /// page's order; and a record that does not hold together as 9.4 of
     /// `docs/spec/record.md` says, its decision's word first, then
-    /// `changed`, then its tests. The changed paths and the tests are
-    /// returned in the order of their paths, and the grounds in the order of
-    /// their words and then of what they say, whatever order the record
-    /// gave them in.
+    /// `changed`, then `digests`, then `suite`, then its tests. The changed
+    /// paths, the suite and the tests are returned in the order of their
+    /// paths, and the grounds in the order of their words and then of what
+    /// they say, whatever order the record gave them in.
     ///
     /// # Errors
     ///
@@ -347,6 +435,7 @@ impl Decision {
             Some(Value::Bool(working)) => *working,
             Some(_) => return Err(refuse("working", "`true` or `false`")),
         };
+        let digests = digests(&fields)?;
         let recording = match fields.get("recording") {
             None => None,
             Some(_) => Some(text(&fields, "recording", "recording")?),
@@ -355,6 +444,7 @@ impl Decision {
             .ok()
             .filter(|word| matches!(word.as_str(), "narrowed" | "everything"))
             .ok_or(refuse("decision", "`narrowed` or `everything`"))?;
+        let mut suite = suite(&fields)?;
         let tests = objects(&fields, "tests", "tests")?
             .map(|tests| tests.into_iter().map(tested).collect::<Result<Vec<_>, _>>())
             .transpose()?;
@@ -369,15 +459,16 @@ impl Decision {
         let at_least = objects(&fields, "at_least", "at_least")?
             .map(|tests| tests.into_iter().map(tested).collect::<Result<Vec<_>, _>>())
             .transpose()?;
-        let mut decided = decided(&word, tests, grounds)?;
-        if let Decided::Everything {
-            at_least: given, ..
-        } = &mut decided
-        {
-            *given = at_least;
-        }
-        held(&changed, &decided)?;
+        let mut decided = decided(&word, tests, grounds, at_least)?;
+        held(
+            (&changed, working, digests.as_ref()),
+            suite.as_deref(),
+            &decided,
+        )?;
         changed.sort();
+        if let Some(suite) = &mut suite {
+            suite.sort();
+        }
         let by_path = |one: &Tested, other: &Tested| one.path.cmp(&other.path);
         match &mut decided {
             Decided::Narrowed(tests) => tests.sort_by(by_path),
@@ -394,7 +485,9 @@ impl Decision {
             commit,
             working,
             changed,
+            digests,
             recording,
+            suite,
             decided,
         })
     }

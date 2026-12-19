@@ -136,6 +136,16 @@ fn stage(
     (suite, staged)
 }
 
+/// Returns the file that pulls the most tests, of `causes` that `head`
+/// holds and that are no test, where one is.
+fn standing(head: &Graph<'_, Head>, causes: &[impact::Cause]) -> Option<String> {
+    causes
+        .iter()
+        .map(|cause| cause.start.as_str())
+        .find(|start| head.file(start).is_some() && !graph::test_module(start))
+        .map(str::to_owned)
+}
+
 /// Returns every path that the change touches against any of `bases`, of
 /// every kind of file, a path that is no text as the tree writes it.
 fn changed(bases: &[Against<'_, '_>]) -> BTreeSet<String> {
@@ -328,17 +338,14 @@ pub(crate) fn impacted(
         unmodelled,
         ..
     } = selection;
-    let standing = causes
-        .iter()
-        .map(|cause| cause.start.as_str())
-        .find(|start| head.file(start).is_some() && !graph::test_module(start))
-        .map(str::to_owned);
+    let standing = standing(head, &causes);
     let tests = owed(tests, (head, said), &changes);
     Ok(Impacted {
         commit: resolved.head,
         working,
         base: resolved.base,
         changed: every.into_iter().collect(),
+        digests: None,
         recording: read.map(|recording| RecordingRead {
             name: recording.recorded().name.clone(),
             commit: recording.recorded().revision.clone(),
