@@ -1,4 +1,4 @@
-What Python meets: a frozen graph, opened again from the bytes of its snapshot and read, never changed (`docs/spec/python.md`); and a decision's record, as the selection reads it (`docs/spec/selection.md`).
+What Python meets: a frozen graph, opened again from the bytes of its snapshot and read, never changed (`docs/spec/python.md`); and a decision's record, which the selection reads (`docs/spec/selection.md`).
 A crate of the row `faces`, which the extension module of `crates/hosts/pymodule` links. It depends on `run` and `formats` alone of the workspace; its words are the `### python` block of [`../AGENTS.md`](../AGENTS.md).
 
 ## Rules
