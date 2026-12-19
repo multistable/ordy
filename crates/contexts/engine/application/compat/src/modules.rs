@@ -16,7 +16,7 @@ use names::Names;
 /// How much of a module a name stands for, as import-linter's
 /// `as_packages` says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Scope {
+pub enum Scope {
     /// The module and, where it is a package, every module below it.
     Package,
     /// The module's own file alone.

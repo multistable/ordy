@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A graph opened again from the bytes of its snapshot: its files read back, and the bytes that open none, each with why.
 
-use graph::{Builder, Kind};
+use compat::{Externals, Scope, TypeChecking};
+use graph::{Builder, Certainty, Kind, Loads};
 
 use super::{Opened, Unopened};
 
@@ -47,4 +48,81 @@ fn bytes_that_are_no_snapshot_of_this_layout_open_no_graph_and_say_which() {
     assert_eq!(Opened::read(foreign).err(), Some(Unopened::Foreign));
     assert_eq!(Opened::read(other).err(), Some(Unopened::OtherLayout));
     assert_eq!(Opened::read(damaged).err(), Some(Unopened::Damaged));
+}
+
+/// An opened graph gives grimp's graph of the modules of the root packages named, and refuses a root package that is not on the path.
+///
+/// Scenario: the bytes of a graph of the package `lib` in `src`, whose module `lib.core` imports `lib.util` at import and `lib` for types only, are opened, and grimp's graph is asked of `lib` on the path `src`, the imports for type checking kept and excluded, and of `nothing`.
+///
+/// Expected behavior:
+/// - with them kept, the modules are `lib`, `lib.core` and `lib.util`, and `lib.core` imports `lib` and `lib.util`;
+/// - with them excluded, it imports `lib.util` alone;
+/// - `nothing` is refused in import-linter's words.
+#[test]
+fn an_opened_graph_gives_grimp_s_graph_of_the_root_packages_modules() {
+    let mut builder = Builder::default();
+    for (path, module) in [
+        ("src/lib/__init__.py", "lib"),
+        ("src/lib/core.py", "lib.core"),
+        ("src/lib/util.py", "lib.util"),
+    ] {
+        builder.file(path, Kind::Source);
+        builder.module(path, module);
+    }
+    let core = "src/lib/core.py";
+    let statement = "import statement";
+    builder.edge(
+        core,
+        "src/lib/util.py",
+        Certainty::Certain,
+        Loads::AtImport,
+        statement,
+        None,
+    );
+    builder.edge(
+        core,
+        "src/lib/__init__.py",
+        Certainty::Certain,
+        Loads::ForTypes,
+        statement,
+        None,
+    );
+    let opened = Opened::read(builder.freeze().unwrap().into_bytes()).unwrap();
+    let folders = ["src".to_owned()];
+    let imported = |typing| {
+        let modules = opened.modules(&folders, &["lib".to_owned()], (Externals::Left, typing));
+        modules.map(|graph| {
+            let names = graph.modules().join(" ");
+            (
+                names,
+                graph
+                    .imported_by("lib.core", Scope::Module)
+                    .map(|found| found.join(" ")),
+            )
+        })
+    };
+    let missing = opened.modules(
+        &folders,
+        &["nothing".to_owned()],
+        (Externals::Left, TypeChecking::Kept),
+    );
+
+    assert_eq!(
+        imported(TypeChecking::Kept),
+        Ok((
+            "lib lib.core lib.util".to_owned(),
+            Ok("lib lib.util".to_owned())
+        ))
+    );
+    assert_eq!(
+        imported(TypeChecking::Excluded),
+        Ok((
+            "lib lib.core lib.util".to_owned(),
+            Ok("lib.util".to_owned())
+        ))
+    );
+    assert_eq!(
+        missing.err(),
+        Some("Could not find package 'nothing' in your Python path.".to_owned())
+    );
 }
