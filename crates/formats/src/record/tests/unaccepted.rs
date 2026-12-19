@@ -119,12 +119,13 @@ fn the_owed_breaches_that_no_accept_takes_on_are_read_where_they_hold() {
 /// - the same naming only the accepted breach, `unaccepted` counting 3, more than those;
 /// - with 30 rules counted and `owed` naming every breach, `unaccepted` counting 3, more than its findings whose state is `owed`;
 /// - with 30 rules counted and an owed breach of a rule that it does not name, `owed` counting 5 of which it names 4, `unaccepted` counting 2, fewer than its findings whose state is `owed`;
+/// - with 30 rules counted and `owed` counting 3 of which it names only the accepted breach, `unaccepted` counting 1, fewer than the named rule's owed breaches less its accepted one, though no fewer than the findings named whose state is `owed`;
 /// - with 30 rules counted and `owed` counting 4 of which it names 3, `unaccepted` counting 5, more than `owed` counts;
 /// - `unaccepted` counting 1 certain and 1 possible breach, where both are certain;
 /// - and `unaccepted` written `2`, then with no `possible`.
 ///
 /// Expected behavior:
-/// - each of the first seven is refused for 6.11 at `unaccepted`;
+/// - each of the first eight is refused for 6.11 at `unaccepted`;
 /// - the last two are refused at the field `unaccepted`.
 #[test]
 fn an_unaccepted_count_that_does_not_hold_with_what_the_record_counts_is_refused() {
@@ -170,6 +171,11 @@ fn an_unaccepted_count_that_does_not_hold_with_what_the_record_counts_is_refused
         }),
         unheld(&|value| {
             more_rules(value);
+            owed_of(value, 1, 3);
+            unaccepted(1, 0)(value);
+        }),
+        unheld(&|value| {
+            more_rules(value);
             owed_of(value, 3, 4);
             unaccepted(3, 2)(value);
         }),
@@ -186,6 +192,7 @@ fn an_unaccepted_count_that_does_not_hold_with_what_the_record_counts_is_refused
     assert_eq!(
         said,
         [
+            "6.11 unaccepted",
             "6.11 unaccepted",
             "6.11 unaccepted",
             "6.11 unaccepted",

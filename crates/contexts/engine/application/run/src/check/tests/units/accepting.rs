@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The accept that a breach is named with: the first that takes it on, and none on a breach that no accept takes on (16.6 of `docs/spec/rules.md`, 4 of `docs/spec/record.md`).
+//! The accept that a breach is named with: the first that takes it on, and none on a breach that no accept takes on; and the owed breaches that no accept takes on, counted of each certainty (16.6 of `docs/spec/rules.md`, 4 and 6.11 of `docs/spec/record.md`).
 
 use declarations::Table;
 use rules::Split;
@@ -185,4 +185,24 @@ fn an_accept_names_no_breach_that_it_does_not_take_on() {
         accepted(&made.new, RULE),
         [(print("pkg/app/a.py", "pkg/db/c.py"), None)]
     );
+}
+
+/// The check counts, of each certainty, the owed breaches that no accept takes on: a rule's owed breaches less those that its accepts take on, possible ones among them.
+///
+/// Scenario: the root declares `app-no-db` and, at line 6, an accept of it from `pkg/app/a.py` to `pkg/db/c.py`, on the base and the head; on both, `lib/b.py` writes `from pkg.db import c, d`, which `db/__init__.py`, binding `c` and `d`, may answer without loading either file, so that `a.py` reaches `db/__init__.py` certainly and `db/c.py` and `db/d.py` possibly.
+///
+/// Expected behavior:
+/// - the rule owes one certain breach and two possible ones, and its accept takes on the possible one of `db/c.py`;
+/// - the check counts one certain breach and one possible one that no accept takes on.
+#[test]
+fn the_owed_breaches_that_no_accept_takes_on_are_counted_of_each_certainty() {
+    let taken = ("accept", accept(6, RULE, ("pkg/app/a.py", "pkg/db/c.py")));
+    let files = pkg("from pkg.db import c, d\n", "c = 1\nd = 1\n");
+
+    let judged = checked((&files, &files), declaring(vec![app_no_db(), taken]), &[]);
+
+    let rule = judgement(&judged, RULE);
+    let split = |certain, possible| Split { certain, possible };
+    assert_eq!((rule.owed, rule.accepted), (split(1, 2), Some(split(0, 1))));
+    assert_eq!(judged.totals.unaccepted, split(1, 1));
 }

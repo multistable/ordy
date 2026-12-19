@@ -28,6 +28,16 @@ fn owed(value: &mut Value, code: &str) {
     value["unaccepted"] = json!({ "certain": 1, "possible": 0 });
 }
 
+/// Gives a record's JSON the owed breach of `owed`, of the rule `code`, taken on by an accept, so that its `unaccepted` counts none.
+fn accepted(value: &mut Value, code: &str) {
+    owed(value, code);
+    let finding = &mut value["owed"]["findings"][0];
+    finding["state"] = json!("accepted");
+    finding["accept"] =
+        json!({ "file": "ordy.toml", "line": 4, "why": "It moves.", "owner": "billing" });
+    value["unaccepted"] = json!({ "certain": 0, "possible": 0 });
+}
+
 /// Returns the refusal of statement `statement` of section 6 at `name`.
 fn unheld(statement: &'static str, name: &str) -> RecordError {
     RecordError::Unheld {
@@ -104,10 +114,10 @@ fn a_part_counts_no_fewer_than_it_names() {
 
 /// A record whose parts name fewer than they count holds section 6 of what it names and of what it counts.
 ///
-/// Scenario: the example record is read changed in turn. Read: its rule with 40 new breaches, `findings` naming one of them; the same, `findings` naming none; with neither base nor counts, `findings` counting 40 and naming one, and its kept rule broken; its rules counted 30, of which it names two, its totals past their counts; and that one with an owed finding of a rule that it does not name.
+/// Scenario: the example record is read changed in turn. Read: its rule with 40 new breaches, `findings` naming one of them; the same, `findings` naming none; with neither base nor counts, `findings` counting 40 and naming one, and its kept rule broken; its rules counted 30, of which it names two, its totals past their counts; that one with an owed finding of a rule that it does not name; and that one with the finding accepted, as 6.2 excuses every finding of `owed` where `rules` names fewer than it counts, whatever its state.
 ///
 /// Expected behavior:
-/// - each of the five is read.
+/// - each of the six is read.
 #[test]
 fn a_record_that_names_fewer_than_it_counts_is_read() {
     let forty = |value: &mut Value| {
@@ -143,6 +153,10 @@ fn a_record_that_names_fewer_than_it_counts_is_read() {
         many_rules(value);
         owed(value, "billing/elsewhere");
     };
+    let accepted_elsewhere = |value: &mut Value| {
+        many_rules(value);
+        accepted(value, "billing/elsewhere");
+    };
 
     let lines = [
         planted(forty),
@@ -150,6 +164,7 @@ fn a_record_that_names_fewer_than_it_counts_is_read() {
         planted(unbased),
         planted(many_rules),
         planted(elsewhere),
+        planted(accepted_elsewhere),
     ];
 
     for line in lines {
@@ -160,10 +175,10 @@ fn a_record_that_names_fewer_than_it_counts_is_read() {
 
 /// A record whose parts name fewer than they count is refused where what it names refutes what it counts.
 ///
-/// Scenario: the example record is read with one fault at a time: a new finding of a rule that `rules`, truncated, does not name, and an owed one of a rule that `rules`, whole, does not (6.2); a possibly broken rule that counts a certain breach that is not named, a kept rule that counts one, and a broken rule with no breach named or counted while `findings` is truncated (6.3); a rule that counts fewer new breaches than `findings`, truncated, names of it; `findings` that counts more than the rules do, with every rule named; and `findings`, `owed` and `paid` each counting fewer than the named rules do, with `rules` truncated (6.7).
+/// Scenario: the example record is read with one fault at a time: a new finding of a rule that `rules`, truncated, does not name, and an owed one and an accepted one of a rule that `rules`, whole, does not (6.2); a possibly broken rule that counts a certain breach that is not named, a kept rule that counts one, and a broken rule with no breach named or counted while `findings` is truncated (6.3); a rule that counts fewer new breaches than `findings`, truncated, names of it; `findings` that counts more than the rules do, with every rule named; and `findings`, `owed` and `paid` each counting fewer than the named rules do, with `rules` truncated (6.7).
 ///
 /// Expected behavior:
-/// - each of the ten is refused with its statement, and the finding's code, the rule's id or the part's name.
+/// - each of the eleven is refused with its statement, and the finding's code, the rule's id or the part's name.
 #[test]
 fn a_record_whose_named_items_refute_its_counts_is_refused() {
     let (cycles, elsewhere) = ("billing/no-cycles", "billing/elsewhere");
@@ -177,6 +192,10 @@ fn a_record_whose_named_items_refute_its_counts_is_refused() {
         ),
         (
             planted(|value| owed(value, elsewhere)),
+            unheld("6.2", elsewhere),
+        ),
+        (
+            planted(|value| accepted(value, elsewhere)),
             unheld("6.2", elsewhere),
         ),
         (
