@@ -84,8 +84,8 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
     assert_eq!(page, committed);
 }
 
-/// The committed table holds the twenty-six surfaces of the tree, four
-/// stable and twenty-two in preview, each with its files.
+/// The committed table holds the twenty-six surfaces of the tree, five
+/// stable and twenty-one in preview, each with its files.
 ///
 /// Scenario: the committed table of surfaces is read.
 ///
@@ -111,7 +111,7 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
 ///   `ordy rules freeze`, stated by the goldens of its JSON output; and
 ///   what `init` returns, stated by its schema, and the command
 ///   `ordy init`, stated by the goldens of its JSON output;
-/// - the first four are stable, and the other twenty-two are in preview.
+/// - the first five are stable, and the other twenty-one are in preview.
 #[test]
 fn the_committed_table_holds_the_twenty_six_surfaces_of_the_tree_each_with_its_tier_and_its_files()
 {
@@ -155,7 +155,7 @@ fn the_committed_table_holds_the_twenty_six_surfaces_of_the_tree_each_with_its_t
             registry,
             row(
                 "record.v1",
-                Tier::Preview,
+                Tier::Stable,
                 "crates/formats/schemas/record.v1.json"
             ),
             row("import ordy", Tier::Preview, "python/src/ordy/__init__.py"),
