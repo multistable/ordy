@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The files that a change touches, and every path that it touches (2.1 of `docs/spec/impact.md`).
+//! The files that a change touches, every path that it touches (2.1 of `docs/spec/impact.md`), and the digest of each that a working tree holds.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use facts::ContentId;
 use impact::{Touch, Touches};
-use ports::{Changes, Tree, TreePath};
+use ports::{Changes, Standing, Tree, TreePath};
 
 use crate::build::Said;
 use crate::resolve::edited;
@@ -89,4 +90,35 @@ pub(crate) fn touches(
         _ => true,
     };
     Touches::new(python.chain(others), held).with_escaped(escaped)
+}
+
+/// Returns each of `changed` at which the head's answer read bytes, with
+/// the SHA-256 of those bytes: at the path itself, or through a link that
+/// the tree is read through (1.33 of `docs/spec/graph.md`), as `standing`,
+/// the head's files once its links are read through, gives the file whose
+/// bytes stand there. Those of a file of the codebase are the bytes that
+/// the head was read from, which `said` keeps, so that the digest is of
+/// what the answer was made of; those of any other file, or of one whose
+/// content id `said` lacks, are read from `tree`, the head, through that
+/// file. A path at which the tree reads nothing, as a removed file, a link
+/// that leads outside the tree or nowhere, or a nested tree, is left out,
+/// and so is one whose file cannot be read.
+pub(crate) fn digests<T: Tree>(
+    tree: &T,
+    (standing, said): (&[Standing<'_>], &Said),
+    changed: &[String],
+) -> BTreeMap<String, [u8; 32]> {
+    let stands: BTreeMap<&str, &TreePath> = standing
+        .iter()
+        .filter_map(|file| Some((file.path.text()?, file.bytes_of)))
+        .collect();
+    changed
+        .iter()
+        .filter_map(|path| {
+            let of = stands.get(path.as_str())?;
+            let read = || Some(*ContentId::of(&tree.bytes(of).ok()?).bytes());
+            let digest = said.contents.get(*of).copied().or_else(read)?;
+            Some((path.clone(), digest))
+        })
+        .collect()
 }

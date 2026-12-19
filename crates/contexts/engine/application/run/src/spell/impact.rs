@@ -367,9 +367,9 @@ fn spelled(impacted: &Impacted, version: &str) -> formats::Impact {
 }
 
 /// Returns `impacted` as a decision's record, as the program at `version`
-/// writes it: narrowed, each test owed with its chain, where it gives no
-/// ground; else everything, each ground with its paths, and the tests owed
-/// at least.
+/// writes it: its digests, its suite whole; narrowed, each test owed with
+/// its chain, where it gives no ground; else everything, each ground with
+/// its paths, and the tests owed at least.
 fn decision(impacted: &Impacted, version: &str) -> Decision {
     let tested = |owed: &Owed| {
         let Reachable { path, by, says } = test(owed, owed.chain.as_deref());
@@ -419,7 +419,9 @@ fn decision(impacted: &Impacted, version: &str) -> Decision {
         commit: impacted.commit.clone(),
         working: impacted.working,
         changed: impacted.changed.clone(),
+        digests: impacted.digests.clone(),
         recording: impacted.recording.as_ref().map(|read| read.name.clone()),
+        suite: Some(impacted.suite.clone()),
         decided,
     }
 }

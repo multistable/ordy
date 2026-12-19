@@ -3,7 +3,7 @@ The row `formats`, which is this one crate. It depends on nothing of the workspa
 
 ## Rules
 
-- **The page comes before the code:** [`docs/spec/output.md`](../../docs/spec/output.md) states the output, [`docs/spec/record.md`](../../docs/spec/record.md) the record, [`docs/spec/profile.md`](../../docs/spec/profile.md) the profile, [`docs/spec/questions.md`](../../docs/spec/questions.md) the questions' answers, [`docs/spec/impact.md`](../../docs/spec/impact.md) the impact, and [`docs/spec/check.md`](../../docs/spec/check.md) and [`docs/spec/compat.md`](../../docs/spec/compat.md) the check's, and a statement enters a page in the change that makes the code and a test hold it, so that the pages and the crate never differ. Each page's last section names each statement's test.
+- **The page comes before the code:** `docs/spec/output.md` states the output, `docs/spec/record.md` the record, `docs/spec/profile.md` the profile, `docs/spec/questions.md` the questions' answers, `docs/spec/impact.md` the impact, and `docs/spec/check.md` and `docs/spec/compat.md` the check's, and a statement enters a page in the change that makes the code and a test hold it, so that the pages and the crate never differ. Each page's last section names each statement's test.
 - **Every line carries `format_version`, which is the one constant `FORMAT_VERSION` and the number in each committed file's name,** so that a reader knows what it reads. Adding a field never raises it; a change that an older reader would misread does. Held by `src/output/tests/schema.rs`.
 - **Every record carries `format_version` 1, the one constant `RECORD_VERSION` and the number in its schema's name; `Record::read` refuses a record deeper than `DEPTH`, then another version, then a value outside the page's sets, then a record that does not hold together,** so that a comparer never reads a record it would misread. Held by `src/record/tests/`.
 - **A reader ignores a field that it does not know, and refuses a `format_version` that it does not know before it reads any other field,** so that a later writer can add and an older reader never misreads. `Output::read` is that reader. Held by `src/output/tests/read.rs`.
@@ -51,6 +51,7 @@ Owns:
 - **selection**: what `reach` and `dependents` return, `Selection`.
 - **member**: one file or package of the answer of `reach` or `dependents`, with its certainty: `certain` where a chain of certain edges joins it.
 - **impact**: `Impact`, what `impact` returns.
+- **digest**: in a published record, the SHA-256 of a changed path's bytes as the head's answer read them, written as 64 lowercase hexadecimal digits; facts' content id, spelled for the record.
 - **echo**: a caller's text as an output carries it, `echo`: whole up to `ECHO`, else cut there with `…`.
 - **listed**: the files of a part of a profile, `Listed`: how many in all, and the first `LISTED`, 100.
 - **bounded**: the items other than files of a part of a profile, `Bounded`: how many in all, and the first `LISTED`, in its maker's order.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a change can reach, and why none is answered, in the engine's own words (`docs/spec/impact.md`).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::check::Unjudged;
@@ -8,8 +9,8 @@ use crate::question::{Hop, Sure};
 use crate::resolve::{BaseAsked, Unresolved};
 
 /// What a change is asked beyond its folder and its head: the base, the
-/// one test asked about, the file of a recording of a run, and whether each
-/// test owed is given with its chain.
+/// one test asked about, the file of a recording of a run, and whether the
+/// answer is made for a decision's record.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Asking<'a> {
     /// The revision that names the base, where one is given.
@@ -18,7 +19,9 @@ pub struct Asking<'a> {
     pub test: Option<&'a str>,
     /// The file of the recording given.
     pub recording: Option<&'a Path>,
-    /// Whether each test owed is given with its chain.
+    /// Whether the answer is made for a decision's record, as `--out`
+    /// writes one: each test owed with its chain, and on a head that is the
+    /// working tree, each changed file's digest.
     pub chained: bool,
 }
 
@@ -49,7 +52,8 @@ pub struct RecordingRead {
 }
 
 /// The tests that a change owes: the head's commit and whether its working
-/// tree was read, the base, every path that the change touches, the
+/// tree was read, the base, every path that the change touches, with the
+/// digest of each file that a working tree holds where it was asked, the
 /// recording read, why the decision is everything where it is, the suite,
 /// the tests owed, what pulls them, and the files that no test reaches.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +67,11 @@ pub struct Impacted {
     /// Every path that the change touches against any base, of every kind
     /// of file, in the order of the paths.
     pub changed: Vec<String>,
+    /// Where the head is the working tree and the answer is made for a
+    /// decision's record: each path of `changed` at which the answer read
+    /// bytes, itself or through a link that the tree is read through, with
+    /// the SHA-256 of those bytes; none else.
+    pub digests: Option<BTreeMap<String, [u8; 32]>>,
     /// The recording given, where it reads, fresh or not.
     pub recording: Option<RecordingRead>,
     /// Each ground on which every test is owed: none where the decision is

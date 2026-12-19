@@ -17,7 +17,9 @@ pub(super) fn example() -> Decision {
         commit: "c2".to_owned(),
         working: false,
         changed: vec!["shop/rates.py".to_owned(), "uv.lock".to_owned()],
+        digests: None,
         recording: Some("r7".to_owned()),
+        suite: None,
         decided: Decided::Narrowed(vec![Tested {
             path: "tests/test_rates.py".to_owned(),
             by: TestedBy::Reached,
@@ -35,7 +37,9 @@ pub(super) fn everything() -> Decision {
         commit: "c3".to_owned(),
         working: false,
         changed: vec!["uv.lock".to_owned()],
+        digests: None,
         recording: None,
+        suite: None,
         decided: Decided::Everything {
             at_least: None,
             grounds: vec![

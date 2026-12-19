@@ -231,7 +231,7 @@ fn sides_given_other_recordings_give_no_outcome() {
 
 /// A decision that a side made of the working tree over its commit is never compared as the commit's, and gives no outcome.
 ///
-/// Scenario: the members are two runs: the records' `b2 c2` says `working`, `true`; and the oracle's `b4 c4` does.
+/// Scenario: the members are three runs: the records' `b2 c2` says `working`, `true`; the same with the digest of its changed `shop/a.py`; and the oracle's `b4 c4` says `working`.
 ///
 /// Expected behavior:
 /// - each prints nothing on standard output, and exits `2`;
@@ -239,6 +239,10 @@ fn sides_given_other_recordings_give_no_outcome() {
 #[test]
 fn a_decision_of_a_working_tree_gives_no_outcome() {
     let working = |index: usize| changed(index, |decision| decision["working"] = json!(true));
+    let digested = changed(1, |decision| {
+        decision["working"] = json!(true);
+        decision["digests"] = json!({ "shop/a.py": "ab".repeat(32) });
+    });
     let line = |change: &str| {
         format!(
             "error: {change}: a side decided the working tree over the commit, and a decision of a working tree is never compared as a commit's."
@@ -247,6 +251,10 @@ fn a_decision_of_a_working_tree_gives_no_outcome() {
     let runs = [
         (
             compared(&oracle(&store()), &records(&working(1)), None),
+            line("b2 c2"),
+        ),
+        (
+            compared(&oracle(&store()), &records(&digested), None),
             line("b2 c2"),
         ),
         (

@@ -61,7 +61,9 @@ where
     }
 
     /// Returns the tests of [`Building::impacted`], whose head is `tree`, in
-    /// the repository whose history is `history`.
+    /// the repository whose history is `history`; with the digest of each
+    /// changed file that it holds, where it is the working tree and the
+    /// answer is made for a decision's record.
     fn impacted_on<T: Tree + Sync>(
         &self,
         asked: &Asked,
@@ -135,13 +137,18 @@ where
             .collect();
         let working = asked.revision().is_none();
         let asked = (test, asking.chained);
-        impact::impacted(
+        let mut impacted = impact::impacted(
             (&head, &said),
             &bases,
             (resolved, working),
             asked,
             (recording, (&policy, moved.as_deref())),
-        )
+        )?;
+        if working && asking.chained {
+            let standing = (listed.files.as_slice(), &said);
+            impacted.digests = Some(impact::digests(tree, standing, &impacted.changed));
+        }
+        Ok(impacted)
     }
 
     /// Returns the file of the configuration that holds the policy, where
