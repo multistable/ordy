@@ -16,7 +16,7 @@
 //! with the copy. The example judges each golden's line against the
 //! release's schema of an output, and the result of a command that answered
 //! against the release's schema of the format that the command's leaf names
-//! for it ([`ordy_formats::released`]); each part that leaves its schema is
+//! for it (`released` of the crate of the formats); each part that leaves its schema is
 //! `OUT-003` at the golden. A format that the release does not publish, as
 //! one whose version has moved since, is judged against nothing, never
 //! refused, since a new version is not the older reader's

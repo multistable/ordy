@@ -43,7 +43,8 @@
 //! the base holds no release; its note says which of two it met. One is a
 //! base that holds nothing there, no file of that name and no folder. The
 //! other is a folder whose every name is one that the changelog calls no
-//! entry, since it opens with `.` ([`history::is_entry`]), as a file that
+//! entry, since it opens with `.`
+//! ([`crate::changelog::release::history::is_entry`]), as a file that
 //! keeps an empty folder does: the lints of the changelog let a tree stand
 //! so, and the two parts agree by the one predicate. Anything else there
 //! is taken for a release, a file named `releases` too, so that what is

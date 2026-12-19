@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The folder before the change: what the base holds of a folder that a
 //! generator judges, read alike by the stage `schemas` of `verify` and by
-//! `cargo xtask gen`. It is whether the base holds a release ([`stands`]),
-//! the formats whose removal the change declares ([`retired`]), and the
+//! `cargo xtask gen`. It is whether the base holds a release (`stands`),
+//! the formats whose removal the change declares (`retired`), and the
 //! folder as the commit that the change is measured from holds it, copied
-//! under the target directory ([`copied`]). `gen` reads the three through
+//! under the target directory (`copied`). `gen` reads the three through
 //! [`against`], so that it judges a schema against the base's, as `verify`
 //! does, and never against a committed file that the branch changed itself.
 

@@ -24,10 +24,13 @@ fn judged(fake: &Fake) -> Result<(Decision, Outcome, Option<String>), ToolFailur
     Ok((stage.decide(&context), found, stage.detail(&context)))
 }
 
+/// The licence's line, as every file of the changelog's data opens.
+const LICENCE: &str = concat!("# SPDX-", "License-Identifier: MIT OR Apache-2.0\n");
+
 /// Returns the text of the release entry of `version`, with one change.
 fn entry(version: &str) -> String {
     format!(
-        "# SPDX-License-Identifier: MIT OR Apache-2.0\nversion = \"{version}\"\nday = \"2026-12-18\"\n\n[[change]]\nname = \"a-change\"\nkind = \"added\"\nbreaks = false\nsurfaces = [\"profile.v0\"]\ntext = \"The result of `ordy profile` is published.\"\n"
+        "{LICENCE}version = \"{version}\"\nday = \"2026-12-18\"\n\n[[change]]\nname = \"a-change\"\nkind = \"added\"\nbreaks = false\nsurfaces = [\"profile.v0\"]\ntext = \"The result of `ordy profile` is published.\"\n"
     )
 }
 
