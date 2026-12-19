@@ -5,20 +5,28 @@ Python tells an audit hook of each file that it opens, each folder that it
 lists, each module whose code it runs and each program that it starts. It
 tells of no check that a path exists, and of no import of a module that is
 loaded already, so the functions that make those are wrapped.
+
+Each process that it starts is learned by its id: a child interpreter hears
+its own uses, by the start-up files, and writes them as it ends, and they are
+credited to whoever started it. Every other is taken as one that used every
+file, and so is each that lives on while a later test runs.
 """
 
 import builtins
 import functools
 import importlib
+import json
 import os
 import stat
+import subprocess
 import sys
+import threading
 from collections import defaultdict
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager, suppress
-from pathlib import PurePath
+from pathlib import Path, PurePath
 from types import CodeType, FrameType, ModuleType
-from typing import Final, Literal
+from typing import Final, Literal, cast, get_args
 from urllib.parse import unquote, urlsplit
 
 Use = Literal["checked", "listed", "loaded", "opened"]
@@ -107,6 +115,34 @@ FINDERS: Final = (*IMPORTERS, *INSTALLED, *RUNNER)
 Function = Callable[..., object]
 """A function of Python's that is wrapped, or what wraps it."""
 
+USES: Final[dict[str, Use]] = {use: use for use in get_args(Use)}
+"""Each use, by its name, as a child writes it."""
+
+Program = tuple[tuple[str, ...], frozenset[str]]
+"""What a process was started to run: the words that it was given, and each file that it may be."""
+
+Asked = Callable[[tuple[object, ...], dict[str, object]], Program | None]
+"""What reads, from what a function that starts a process is given, what the process runs."""
+
+Heard = tuple[list[tuple[Use, str, set[Actor]]], set[Actor] | None, set[str]]
+"""What a child wrote of itself: each use, with the files that made it; the files that started a
+process it did not hear, where it started one; and the files loaded before it heard."""
+
+
+class Child:
+    """A process that this one started: who started it, and what it was asked to run."""
+
+    def __init__(self, actors: set[Actor], program: Program | None, birth: int) -> None:
+        """Keeps a process, the `birth`-th that was learned, where nothing may run before Python.
+
+        Its `program` is nothing where something else may run in it first: the
+        process that a fork made, or Python code that runs in it before the
+        program does, or a file that it opens before it.
+        """
+        self.actors = actors
+        self.program = program
+        self.birth = birth
+
 
 class Uses:
     """Each use of a path beneath a folder that this process makes, with its actors.
@@ -117,8 +153,12 @@ class Uses:
     asks first, and each test that reaches the file may depend on it.
     """
 
-    def __init__(self, top: str) -> None:
-        """Starts with no use of a path beneath `top`, a folder with no link on the way to it."""
+    def __init__(self, top: str, folder: str | None = None) -> None:
+        """Starts with no use of a path beneath `top`, a folder with no link on the way to it.
+
+        `folder` is where the child interpreters that this process starts
+        write what they used, each by its process's id.
+        """
         self.test: str | None = None
         self.shared = False
         self.fault: str | None = None
@@ -128,6 +168,14 @@ class Uses:
         self.starters: set[Actor] = set()
         self.before: set[str] = set()
         """The files beneath the folder whose code was loaded before the uses were heard."""
+        self.children: dict[int, Child] = {}
+        """Each process that was started, by its id, until what it used is read."""
+        self.processes: set[int] = set()
+        """The id of each process that was started and was not seen to end."""
+        self._folder = folder
+        self._births = 0
+        self._quiet: set[int] = set()
+        """The threads in a call that starts a process and learns it once it returns."""
         self._top = top
         self._hearing = False
         self._ran: set[str] = set()
@@ -191,14 +239,27 @@ class Uses:
         self._wrap(os, "stat", self._looked_up)
         self._wrap(os, "lstat", self._looked_up)
         self._wrap(os, "access", self._accessed)
+        program = self._learns(_returned, _forked_into)
         with suppress(ImportError):
             # `multiprocessing` starts a program by this function, and no event tells of it.
             posix = importlib.import_module("_posixsubprocess")
-            self._wrap(posix, "fork_exec", self._started)
+            self._wrap(posix, "fork_exec", program)
+        if getattr(subprocess, "_fork_exec", None) is not None:
+            # `subprocess` holds that function under a name of its own, taken as it was imported.
+            self._wrap(subprocess, "_fork_exec", program)
+        # `subprocess` tells of a program before it starts one, and holds its id once it has.
+        self._wrap(subprocess.Popen, "_execute_child", self._learns(_its_own, None))
+        for name in ("posix_spawn", "posix_spawnp"):
+            if hasattr(os, name):
+                self._wrap(os, name, self._learns(_returned, _spawned))
+        if hasattr(os, "fork"):
+            self._wrap(os, "fork", self._learns(_returned, None))
+        if hasattr(os, "forkpty"):
+            self._wrap(os, "forkpty", self._learns(_first, None))
         # A process of `multiprocessing` begins here, by each start method: the
         # forkserver forks one for a message over a socket, which nothing tells of.
         process = importlib.import_module("multiprocessing.process")
-        self._wrap(process.BaseProcess, "start", self._started)
+        self._wrap(process.BaseProcess, "start", self._learns(_its_own, None))
         sys.addaudithook(self._hook)
         self._hearing = True
 
@@ -278,7 +339,150 @@ class Uses:
             self.credit("listed", path, frame)
 
     def _start(self, _: tuple[object, ...], frame: FrameType | None) -> None:
-        self.starters |= self._actors(frame)
+        if threading.get_ident() not in self._quiet:
+            self.starters |= self._actors(frame)
+
+    @contextmanager
+    def _starting(self) -> Generator[None]:
+        """Takes no start that an event tells of in this thread for the block, which learns it."""
+        thread = threading.get_ident()
+        if thread in self._quiet:
+            yield
+            return
+        self._quiet.add(thread)
+        try:
+            yield
+        finally:
+            self._quiet.discard(thread)
+
+    def _learns(
+        self, pid: Callable[[object, tuple[object, ...]], object], program: Asked | None
+    ) -> Callable[[Function], Function]:
+        """Returns what wraps a function that starts a process, to learn the process by its id.
+
+        `pid` reads the id from what the function returns and what it is given,
+        and `program` what the process was asked to run, where it runs one.
+        """
+
+        def wrap(original: Function) -> Function:
+            def learned(*args: object, **kwargs: object) -> object:
+                if not self._hearing:
+                    return original(*args, **kwargs)
+                births = self._births
+                actors: set[Actor] = set()
+                with self._kept():
+                    actors = self._actors(_caller())
+                try:
+                    with self._starting():
+                        made = original(*args, **kwargs)
+                except BaseException:
+                    # A start that failed on its way may have run something all the same.
+                    self.starters |= actors
+                    raise
+                with self._kept():
+                    asked = None if program is None else program(args, kwargs)
+                    self._learn(pid(made, args), actors, asked, births)
+                return made
+
+            return learned
+
+        return wrap
+
+    def _learn(self, pid: object, actors: set[Actor], program: Program | None, births: int) -> None:
+        """Keeps a process that was started by its id, with who started it and what it runs.
+
+        A process that the call learned already, as `subprocess` learns the one
+        whose program it runs, gains the actors. Id 0 is the copy that a fork
+        makes, in which this runs too; a start that gives no id is not heard.
+        """
+        if not isinstance(pid, int) or isinstance(pid, bool):
+            self.starters |= actors
+            return
+        if pid == 0:
+            return
+        child = self.children.get(pid)
+        if child is not None and child.birth > births:
+            child.actors |= actors
+            return
+        if child is not None:
+            # A process that ended, whose id is given again: what it used is not read.
+            self.starters |= child.actors
+        self._births += 1
+        self.children[pid] = Child(set(actors), program, self._births)
+        self.processes.add(pid)
+        if self._folder is not None:
+            # What another process of that id wrote is nobody's that this one knows.
+            Path(self._folder, f"{pid}.jsonl").unlink(missing_ok=True)
+
+    def lives(self) -> bool:
+        """Says whether a process that was started may live still, and forgets each that ended.
+
+        Each is asked by the signal 0, which reaps nothing, as a wait would: a
+        process is its starter's to wait for. One that ended, and that nobody
+        waited for yet, answers as one that lives.
+        """
+        self.processes -= {pid for pid in self.processes if not _lives(pid)}
+        return bool(self.processes)
+
+    def fold(self) -> None:
+        """Credits what each child used to whoever started it, and takes each other for a starter.
+
+        A child is heard where it ran Python before anything else, as it was
+        asked to, and wrote what it used whole, as it ended: each use is then
+        credited to whoever started it, and to each file of the child's that
+        made it. Every other process, and one that lives still, used what
+        nobody heard.
+        """
+        while self.children:
+            pid, child = self.children.popitem()
+            heard = self._heard(pid, child.program)
+            if heard is None:
+                self.starters |= child.actors
+                continue
+            made, started, before = heard
+            for use, path, files in made:
+                self.made[use][path] |= child.actors | files
+            if started is not None:
+                self.starters |= child.actors | started
+            self.before |= before
+
+    def _heard(self, pid: int, program: Program | None) -> Heard | None:
+        """Returns what the child of `pid` wrote of itself, where it is heard: it is read once."""
+        if self._folder is None:
+            return None
+        file = Path(self._folder, f"{pid}.jsonl")
+        try:
+            text = file.read_text(encoding="utf-8")
+            file.unlink()
+        except OSError:
+            return None
+        try:
+            return _read(text, program)
+        except (KeyError, TypeError, ValueError):
+            # A file that a child wrote in part, as it was ended, is no whole one.
+            return None
+
+    def lines(self) -> Iterator[str]:
+        """Returns what this process used, as a child writes it for the process that started it.
+
+        The first line holds the words that Python was given, the file that it
+        runs as, the files loaded before the uses were heard and, where it
+        started a process that it did not hear, the files that did; each next
+        line a use, with the files that made it; and the last says that the
+        lines are whole. What no file made is its starter's, not named here.
+        """
+        head: dict[str, object] = {
+            "argv": sys.orig_argv,
+            "executable": sys.executable,
+            "before": sorted(self.before),
+        }
+        if self.starters:
+            head["started"] = _files(self.starters)
+        yield _line(head)
+        for use, paths in sorted(self.made.items()):
+            for path, actors in sorted(paths.items()):
+                yield _line({"use": use, "path": path, "files": _files(actors)})
+        yield _line({"whole": True})
 
     def _look(self, named: object, frame: FrameType | None, *, held: bool) -> None:
         """Credits a path that was asked for: `held`, where the answer tells of its contents."""
@@ -354,28 +558,23 @@ class Uses:
                 self._load(path, frame)
             name = name.rpartition(".")[0]
 
-    def _started(self, original: Function) -> Function:
-        def started(*args: object, **kwargs: object) -> object:
-            if self._hearing:
-                with self._kept():
-                    self._start((), _caller())
-            return original(*args, **kwargs)
-
-        return started
-
 
 STAT: Final = os.stat
 """`os.stat` as Python made it, by which this module asks without being heard."""
 
 
-def _caller() -> FrameType:
-    """Returns the frame that called the function that asks.
+def _caller() -> FrameType | None:
+    """Returns the frame that called the function that asks, or none where Python's own C did.
 
     No variable here holds this function's own frame: that would be a cycle,
     which keeps what each caller holds until Python next collects its garbage.
+    An interpreter tells of the code that it is given to run, as `-c`'s, from
+    no frame.
     """
-    # Python names it as its own, and no public function gives a frame further up.
-    return sys._getframe(2)  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    with suppress(ValueError):
+        # Python names it as its own, and no public function gives a frame further up.
+        return sys._getframe(2)  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    return None
 
 
 @functools.cache
@@ -431,3 +630,172 @@ def _asker(frame: FrameType | None) -> tuple[str, frozenset[str]]:
         through.add(frame.f_code.co_name)
         frame = frame.f_back
     return "", frozenset(through)
+
+
+def _returned(made: object, _: tuple[object, ...]) -> object:
+    """The id of a process, as the function that started it returns it."""
+    return made
+
+
+def _first(made: object, _: tuple[object, ...]) -> object:
+    """The id of a process, first of what the function that started it returns, as `forkpty`."""
+    return _items(made)[0] if _items(made) else None
+
+
+def _its_own(_: object, args: tuple[object, ...]) -> object:
+    """The id of a process, as the object whose method started it holds it."""
+    return getattr(args[0], "pid", None) if args else None
+
+
+def _forked_into(args: tuple[object, ...], _: dict[str, object]) -> Program | None:
+    """What `fork_exec` runs: its words, and each file that it tries, by the path."""
+    if any(callable(arg) for arg in args):
+        # A function given to run in the forked process before the program, unheard.
+        return None
+    return _program(args[0], args[1]) if len(args) > 1 else None
+
+
+def _spawned(args: tuple[object, ...], kwargs: dict[str, object]) -> Program | None:
+    """What `posix_spawn` runs: its words, and the file that it is given."""
+    if any(
+        _items(action)[:1] == [os.POSIX_SPAWN_OPEN]
+        for action in _items(kwargs.get("file_actions") or ())
+    ):
+        # A file that the process opens before the program runs, unheard.
+        return None
+    return _program(args[1], (args[0],)) if len(args) > 1 else None
+
+
+def _program(words: object, files: object) -> Program | None:
+    """Returns the words that a program was given, and the files that it may be, as text."""
+    try:
+        return tuple(map(_text, _items(words))), frozenset(map(_text, _items(files)))
+    except TypeError:
+        return None
+
+
+def _items(value: object) -> list[object]:
+    """Returns the items of a list or a tuple, and none of anything else."""
+    return list(cast("list[object]", value)) if isinstance(value, list | tuple) else []
+
+
+def _text(word: object) -> str:
+    """Returns a word given to a program, as Python's own `sys.orig_argv` holds it.
+
+    Raises:
+        TypeError: the word is no text, bytes or path.
+
+    """
+    if not isinstance(word, str | bytes | os.PathLike):
+        raise TypeError(word)
+    # A path's own type is not known here.
+    return os.fsdecode(word)  # pyright: ignore[reportUnknownArgumentType]
+
+
+def _ran(program: Program, argv: object, executable: object) -> bool:
+    """Says whether Python, given `argv`, is what the process ran first, as `program` asked.
+
+    Python was given the very words; or the words after the first, where the
+    file that ran is Python's own `executable`, as a launcher of Python's that
+    runs it under another name gives them; or a file that the program may be,
+    with those words, as a script whose first line names Python does. Where a
+    shell ran Python in its place, the words differ: what it did is not heard.
+    """
+    words, files = program
+    given = [str(word) for word in _items(argv)]
+    if not words or not given:
+        return False
+    if given == list(words):
+        return True
+    if given[1:] == list(words[1:]) and any(_same(executable, file) for file in files):
+        return True
+    start = len(given) - len(words)
+    return start >= 1 and given[start] in files and given[start + 1 :] == list(words[1:])
+
+
+def _same(one: object, other: str) -> bool:
+    """Says whether two paths name one file."""
+    try:
+        return isinstance(one, str) and Path(one).samefile(other)
+    except OSError:
+        return False
+
+
+def _read(text: str, program: Program | None) -> Heard | None:
+    """Returns what a child wrote, where it is whole and the child ran Python first, as asked.
+
+    Raises:
+        KeyError: a line misses a field, or names no use.
+        TypeError: a field holds no value of its kind.
+        ValueError: a line is no JSON, or there is none.
+
+    """
+    head, *lines, end = (json.loads(line) for line in text.splitlines())
+    if end != {"whole": True} or program is None:
+        return None
+    if not _ran(program, head["argv"], head["executable"]):
+        return None
+    made: list[tuple[Use, str, set[Actor]]] = [
+        (USES[line["use"]], _str(line["path"]), _actors(line["files"])) for line in lines
+    ]
+    started = head.get("started")
+    before = {_str(path) for path in _list(head["before"])}
+    return made, None if started is None else _actors(started), before
+
+
+def _str(value: object) -> str:
+    """Returns a text that a child wrote.
+
+    Raises:
+        TypeError: it is none.
+
+    """
+    if not isinstance(value, str):
+        raise TypeError(value)
+    return value
+
+
+def _list(value: object) -> list[object]:
+    """Returns a list that a child wrote.
+
+    Raises:
+        TypeError: it is none.
+
+    """
+    if not isinstance(value, list):
+        raise TypeError(value)
+    return cast("list[object]", value)
+
+
+def _actors(paths: object) -> set[Actor]:
+    """Returns the files of the repository that a child names, as actors.
+
+    Raises:
+        TypeError: it names something other than a list of paths.
+
+    """
+    return {("file", _str(path)) for path in _list(paths)}
+
+
+def _files(actors: set[Actor]) -> list[str]:
+    """Returns the files of the repository among `actors`, sorted."""
+    return sorted(path for kind, path in actors if kind == "file")
+
+
+def _line(fields: dict[str, object]) -> str:
+    return json.dumps(fields, separators=(",", ":")) + "\n"
+
+
+def _lives(pid: int) -> bool:
+    """Says whether the process of `pid` may live: one that ended, unwaited for, answers too."""
+    if os.name != "posix":
+        # Windows ends the process that its `os.kill` names, whatever the signal.
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        # It lives, and is another's: an id that was given again.
+        return True
+    return True

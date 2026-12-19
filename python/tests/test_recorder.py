@@ -2,6 +2,7 @@
 """The tests of `ordy.recorder`: each runs a suite of its own, recorded."""
 
 import json
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 from typing import Final
@@ -395,12 +396,13 @@ def test_each_module_that_starts_a_process_through_the_forkserver_opened_every_f
 
     Scenario: two test modules each start a pool through the forkserver,
     whose process reads a data file; the first starts the forkserver too,
-    and the second finds it running. A third module reads the file itself.
-    The suite runs in a process of its own.
+    and the second finds it running. A third module reads the file itself,
+    while the forkserver lives on. The suite runs in a process of its own.
 
     Expected behavior:
     - the three modules opened the data file;
-    - the two that started a process listed the whole tree.
+    - the two that started a process listed the whole tree, and so did the
+      third, which ran while a process that the first started lived.
     """
     here = "def test_here():\n    assert open('shop/data.txt').read().strip() == '1'\n"
     commit(
@@ -419,7 +421,7 @@ def test_each_module_that_starts_a_process_through_the_forkserver_opened_every_f
     _, _, uses = read(pytester.path)
 
     assert uses["shop/data.txt"] == {"opened": ["test_a.py", "test_b.py", "test_c.py"]}
-    assert uses["**"] == {"listed": ["test_a.py", "test_b.py"]}
+    assert uses["**"] == {"listed": ["test_a.py", "test_b.py", "test_c.py"]}
 
 
 EARLY = """\
@@ -567,3 +569,212 @@ def test_a_plugin_that_a_conftest_names_is_heard(
     assert uses["support/early.py"] == {"loaded": ["run"]}
     assert "**" not in uses
     run.stdout.no_fnmatch_line("*every change owes every test*")
+
+
+Python = Callable[[str], Path]
+"""The fixture that gives the Python of a version, where the wheel is installed."""
+
+CLI = """\
+from pathlib import Path
+
+print(Path(__file__).with_name("data.txt").read_text().strip())
+"""
+"""A module of the repository that reads a data file beside it, run as a program."""
+
+CHILDREN: Final = {"shop/__init__.py": "", "shop/cli.py": CLI, "shop/data.txt": "1\n"}
+"""A repository whose module a test runs in a child interpreter."""
+
+
+def starting(python: Path, body: str) -> str:
+    """Returns a test module whose one test runs `body`, with `PYTHON` naming `python`."""
+    lines = "".join(f"    {line}\n" for line in body.splitlines())
+    return f"import os\nimport subprocess\n\nPYTHON = {str(python)!r}\n\n\ndef test_a():\n{lines}"
+
+
+@pytest.mark.parametrize("version", ["3.11", "3.15"])
+def test_what_a_python_child_uses_is_credited_to_the_test_that_started_it(
+    pytester: pytest.Pytester, commit: Commit, python: Python, version: str
+) -> None:
+    """What a child interpreter uses is credited to the test that started it, and to its files.
+
+    Scenario: a test runs a module of the repository as a program, by a
+    Python of each version where the start-up files are installed: 3.11
+    hears by the import line, and 3.15 by the `.start` file. The module
+    reads a data file beside it.
+
+    Expected behavior:
+    - the test loaded the module and its package, by the child;
+    - the test, and the module whose code read it, opened the data file;
+    - no line lists the whole tree.
+    """
+    body = "subprocess.run([PYTHON, '-m', 'shop.cli'], check=True)"
+    commit(pytester.path, CHILDREN | {"test_a.py": starting(python(version), body)})
+
+    record(pytester).assert_outcomes(passed=1)
+    _, _, uses = read(pytester.path)
+
+    assert uses["shop/cli.py"] == {"loaded": ["test_a.py"]}
+    assert uses["shop/__init__.py"] == {"loaded": ["test_a.py"]}
+    assert uses["shop/data.txt"] == {"opened": ["shop/cli.py", "test_a.py"]}
+    assert "**" not in uses
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "subprocess.run([PYTHON, '-S', '-m', 'shop.cli'], check=True)",
+        "subprocess.run([PYTHON, '-m', 'shop.cli'], check=True, env={})",
+        "subprocess.run(['cat', 'shop/data.txt'], check=True)",
+        "subprocess.run(['sh', '-c', f'exec {PYTHON} -m shop.cli'], check=True)",
+        (
+            "pid = os.fork()\nif pid == 0:\n    open('shop/data.txt').close()\n    os._exit(0)\n"
+            "os.waitpid(pid, 0)"
+        ),
+    ],
+    ids=["-S", "a cleared environment", "a program", "a shell that runs Python", "a fork"],
+)
+def test_a_child_that_is_not_heard_leaves_its_starter_wide(
+    pytester: pytest.Pytester, commit: Commit, python: Python, body: str
+) -> None:
+    """A child whose uses are not heard leaves the test that started it one that used every file.
+
+    Scenario: a test starts a process that does not hear itself, though the
+    start-up files are installed: Python with `-S`, which reads no
+    site-packages; Python with an environment that names no recording; a
+    program other than Python; a shell, which runs Python in its own place
+    after what it did itself; and a fork.
+
+    Expected behavior:
+    - the test listed the whole tree.
+    """
+    commit(pytester.path, CHILDREN | {"test_a.py": starting(python("3.15"), body)})
+
+    with warnings.catch_warnings():
+        # A fork of a process that runs several threads is warned of.
+        warnings.simplefilter("ignore", DeprecationWarning)
+        record(pytester).assert_outcomes(passed=1)
+    _, _, uses = read(pytester.path)
+
+    assert uses["**"] == {"listed": ["test_a.py"]}
+
+
+SERVE = """\
+import sys
+from pathlib import Path
+
+for line in sys.stdin:
+    print(Path(line.strip()).read_text().strip(), flush=True)
+"""
+"""A program that reads each file that it is sent the path of, and answers what it holds."""
+
+KEPT = """\
+import subprocess
+
+import pytest
+
+PYTHON = {python!r}
+
+
+@pytest.fixture(scope="session")
+def server():
+    with subprocess.Popen(
+        [PYTHON, "-m", "shop.serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    ) as process:
+        yield process
+"""
+"""A conftest whose fixture keeps the program running for the whole run, as a kept pool does."""
+
+ASKS = """\
+def test_{name}(server):
+    server.stdin.write("shop/{name}.txt\\n")
+    server.stdin.flush()
+    assert server.stdout.readline().strip() == "1"
+"""
+"""A test module that asks the kept program for a data file of its own."""
+
+
+def test_a_process_that_a_fixture_keeps_across_tests_widens_each_later_test(
+    pytester: pytest.Pytester, commit: Commit, python: Python
+) -> None:
+    """Each test that runs while a process that an earlier test started lives is a starter.
+
+    Scenario: a fixture of the session starts a program in a heard child, as
+    the first test asks for it, and keeps it until the run ends; the first
+    two tests each send it a data file's path, which it reads, and the
+    third asks for nothing.
+
+    Expected behavior:
+    - what the program read is credited to the first test, which started it,
+      to the conftest whose fixture did, and to the program's module; and to
+      the two later tests, as ones that opened every file;
+    - for those two listed the whole tree, as ones that ran while it lived;
+      the first did not, since its child was heard whole.
+    """
+    commit(
+        pytester.path,
+        {
+            "shop/__init__.py": "",
+            "shop/serve.py": SERVE,
+            "shop/a.txt": "1\n",
+            "shop/b.txt": "1\n",
+            "conftest.py": KEPT.format(python=str(python("3.15"))),
+            "test_a.py": ASKS.format(name="a"),
+            "test_b.py": ASKS.format(name="b"),
+            "test_c.py": "def test_c():\n    pass\n",
+        },
+    )
+
+    record(pytester).assert_outcomes(passed=3)
+    _, _, uses = read(pytester.path)
+
+    by = ["conftest.py", "shop/serve.py", "test_a.py", "test_b.py", "test_c.py"]
+    assert (uses["shop/a.txt"], uses["shop/b.txt"]) == ({"opened": by}, {"opened": by})
+    assert uses["**"] == {"listed": ["test_b.py", "test_c.py"]}
+
+
+ENDED = """\
+import subprocess
+import time
+
+from shop import kept
+
+
+def test_a():
+    process = subprocess.Popen(["sh", "-c", "exit 3"], stdout=subprocess.PIPE)
+    # It has ended once its output closes, and is left for the next test to reap.
+    with process.stdout:
+        process.stdout.read()
+    time.sleep(0.1)
+    kept.PROCESSES.append(process)
+"""
+"""A test module that starts a program, waits for its end and leaves its status unread."""
+
+
+def test_the_recorder_reaps_no_process_and_one_that_ended_unreaped_widens(
+    pytester: pytest.Pytester, commit: Commit
+) -> None:
+    """The recorder asks whether a process lives without reaping it: its status stays its starter's.
+
+    Scenario: the first test starts a program, waits until it has ended with
+    status 3, and leaves it unreaped; the second reaps it.
+
+    Expected behavior:
+    - the second test reads status 3, so both pass;
+    - the second test, which ran while the ended process stood unreaped,
+      listed the whole tree, as the first, which started a program, did.
+    """
+    reaps = "from shop import kept\n\n\ndef test_b():\n    assert kept.PROCESSES[0].wait() == 3\n"
+    commit(
+        pytester.path,
+        {
+            "shop/__init__.py": "",
+            "shop/kept.py": "PROCESSES = []\n",
+            "test_a.py": ENDED,
+            "test_b.py": reaps,
+        },
+    )
+
+    record(pytester).assert_outcomes(passed=2)
+    _, _, uses = read(pytester.path)
+
+    assert uses["**"] == {"listed": ["test_a.py", "test_b.py"]}

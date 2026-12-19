@@ -32,3 +32,37 @@ def test_the_wheel_carries_both_licence_texts_and_the_notice_of_the_repository()
     assert sorted(carried) == ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE"]
     for name, text in carried.items():
         assert text == (TOP / name).read_bytes(), name
+
+
+def test_the_wheel_carries_the_start_up_files_at_its_root_under_one_name() -> None:
+    """The wheel installs the two start-up files beside the package, under one name.
+
+    Scenario: the files of the distribution `ordy-api` that lie at the root
+    of where it was installed are read, but for its own `.dist-info`.
+
+    Expected behavior:
+    - they are `ordy-recorder.pth` and `ordy-recorder.start`, of one name, so
+      that the second sets the first's import line aside on 3.15 to 3.17;
+    - the first's one line that is no comment calls the child module's
+      `start` where the recorder's variable is set, and the second's names it.
+    """
+    files = metadata.files("ordy-api") or []
+    carried = {
+        file.name: [
+            line
+            for line in file.read_text(encoding="utf-8").splitlines()
+            if not line.startswith("#")
+        ]
+        for file in files
+        if len(file.parts) == 1
+    }
+
+    assert carried == {
+        "ordy-recorder.pth": [
+            (
+                'import os; os.environ.get("ORDY_RECORDER_CHILDREN") and '
+                '__import__("ordy._child")._child.start()'
+            )
+        ],
+        "ordy-recorder.start": ["ordy._child:start"],
+    }

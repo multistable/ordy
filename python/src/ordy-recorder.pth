@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# ordy's recorder hears a child interpreter from its start, on Python 3.11 to 3.14,
+# while a recording sets the variable; `ordy-recorder.start` takes its place from 3.15.
+import os; os.environ.get("ORDY_RECORDER_CHILDREN") and __import__("ordy._child")._child.start()
