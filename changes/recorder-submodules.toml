@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy.recorder"]
+text = "The recorder writes its recording where a test used a file in a submodule or through a link that git does not track, which ended the run with no recording, since git refuses to be asked whether it ignores such a path: the entry that the path stands under answers for it."

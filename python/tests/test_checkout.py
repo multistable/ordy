@@ -11,6 +11,9 @@ from ordy import checkout
 Commit = Callable[[Path, dict[str, str]], str]
 """The fixture that commits files in a new repository."""
 
+Submodule = Callable[[Path, str, dict[str, str]], None]
+"""The fixture that commits a submodule in a repository."""
+
 
 def test_a_folder_gives_the_checkout_that_it_is_in(tmp_path: Path, commit: Commit) -> None:
     """A folder gives the top of its repository, its commit and the files that git tracks.
@@ -99,6 +102,54 @@ def test_a_path_through_a_link_is_held_by_the_link_and_by_its_file(
     assert read.held("outer/a.txt") == {"outer"}
     assert read.held("near/a.txt") == {"near/a.txt"}
     assert read.held(".") == {"."}
+
+
+def test_a_path_that_git_takes_for_part_of_an_entry_is_answered_by_that_entry(
+    tmp_path: Path, commit: Commit, submodule: Submodule
+) -> None:
+    """A path that git takes for part of one entry is answered by that entry.
+
+    Scenario: a repository holds the submodule `sub` and ignores `venv`.
+    Beside its folder `near`, it holds three links that it does not track:
+    `ul` to `near`, and `out` and `venv` to a folder outside it. It is asked
+    of a file of the submodule, of a file through each link, and of one that
+    it would track. Git refuses to be asked of a path inside a submodule or
+    beyond a link, and exits with 128.
+
+    Expected behavior:
+    - the file through `venv` is ignored, and nothing else.
+    """
+    top = tmp_path / "top"
+    (tmp_path / "far").mkdir()
+    (top / "near").mkdir(parents=True)
+    commit(top, {"near/a.py": "", ".gitignore": "venv\n"})
+    submodule(top, "sub", {"x.py": ""})
+    (top / "ul").symlink_to("near", target_is_directory=True)
+    (top / "out").symlink_to(tmp_path / "far", target_is_directory=True)
+    (top / "venv").symlink_to(tmp_path / "far", target_is_directory=True)
+    read = checkout.read(str(top))
+
+    ignored = read.ignored(["sub/x.py", "ul/a.py", "out/e.py", "venv/lib.py", "new.py"])
+
+    assert ignored == {"venv/lib.py"}
+
+
+def test_git_is_asked_nothing_where_there_is_nothing_to_ask(
+    tmp_path: Path, commit: Commit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Git is asked nothing where no path is given.
+
+    Scenario: a repository is read, then git is taken off the path, so that
+    a question to git would be refused; the repository is asked of no path.
+
+    Expected behavior:
+    - no path is ignored, and nothing is refused.
+    """
+    commit(tmp_path, {"a.py": ""})
+    read = checkout.read(str(tmp_path))
+    monkeypatch.setenv("PATH", "")
+
+    assert read.ignored([]) == frozenset()
 
 
 def test_a_head_gives_the_paths_at_which_the_tree_differs_from_a_revision(
