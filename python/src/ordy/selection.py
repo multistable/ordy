@@ -297,7 +297,8 @@ def decide(here: Path, named: str) -> "Decided | str":
 def _read(file: str, named: str) -> "Decision | str":
     """Returns the decision that `file` holds, read by the one reader of its format, or why not."""
     try:
-        with open(file, encoding="utf-8") as opened:  # noqa: PTH123 - the path as written
+        # The path as written, which a `Path` would change by dropping a last `.`.
+        with open(file, encoding="utf-8") as opened:  # noqa: PTH123
             line = opened.read()
     except OSError as error:
         return f"the decision `{named}` cannot be read: {error.strerror}. {UNREAD}"
