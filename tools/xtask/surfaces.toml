@@ -52,6 +52,13 @@ name = "import ordy"
 tier = "preview"
 files = ["python/src/ordy/__init__.py"]
 
+# The plugin of pytest that records a run, in preview: the module that pytest
+# loads and its option, as `docs/spec/recorder.md` states them.
+[[surface]]
+name = "ordy.recorder"
+tier = "preview"
+files = ["python/src/ordy/recorder.py"]
+
 # What `ordy profile` returns, at version 0 and in preview: the counts of a
 # codebase's graph, as `docs/spec/profile.md` states them.
 [[surface]]

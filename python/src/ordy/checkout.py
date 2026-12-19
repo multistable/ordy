@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""A checkout of a repository, as git tells of it: its top, its commit and the files it tracks."""
+
+import shutil
+import subprocess
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+
+class CheckoutError(Exception):
+    """A checkout that no recording can be made of: its text says why, and what to do."""
+
+
+@dataclass(frozen=True, slots=True)
+class Checkout:
+    """A checkout whose files are those of one commit."""
+
+    top: str
+    """The repository's top folder, every link on the way to it followed."""
+
+    commit: str
+    """The full id of the commit that is checked out."""
+
+    files: frozenset[str]
+    """Each file that git tracks, by its path from the top."""
+
+    def ignored(self, paths: Iterable[str]) -> frozenset[str]:
+        """Returns those of `paths` that git is told to ignore, which no commit holds."""
+        asked = "\0".join(sorted(paths))
+        # Git exits with 1 where it ignores none of them.
+        said = _git(self.top, "check-ignore", "-z", "--stdin", given=asked, accepted=(0, 1))
+        return frozenset(said.split("\0")) - {""}
+
+    def held(self, path: str) -> frozenset[str]:
+        """Returns the paths whose change may change what `path` gives.
+
+        Git tracks a link by the path that it leads to, and a repository inside
+        this one by its commit, each as one entry: so a file that is reached
+        through one changes with that entry, and with the file that it leads to.
+        """
+        above = (str(folder) for folder in PurePosixPath(path).parents)
+        entry = next((folder for folder in above if folder in self.files), path)
+        real = Path(self.top, path).resolve()
+        if not real.is_relative_to(self.top):
+            return frozenset({entry})
+        return frozenset({entry, real.relative_to(self.top).as_posix()})
+
+
+def read(folder: str) -> Checkout:
+    """Returns the checkout that `folder` is in.
+
+    Raises:
+        CheckoutError: the folder is in no repository, git is not installed, the
+            repository has no commit, or a file that git tracks differs from
+            the commit: a recording is of one commit, and of nothing else.
+
+    """
+    top = str(Path(_git(folder, "rev-parse", "--show-toplevel").rstrip("\n")).resolve())
+    commit = _git(top, "rev-parse", "--verify", "HEAD^{commit}").rstrip("\n")
+    changed = _git(top, "status", "--porcelain", "--untracked-files=no").splitlines()
+    if changed:
+        message = (
+            f"{len(changed)} tracked files differ from the commit `{commit[:12]}`, the first "
+            f"`{changed[0][3:]}`, and a recording is of one commit. Commit or stash them."
+        )
+        raise CheckoutError(message)
+    files = frozenset(_git(top, "ls-files", "-z").split("\0")) - {""}
+    return Checkout(top=top, commit=commit, files=files)
+
+
+def _git(folder: str, *words: str, given: str = "", accepted: tuple[int, ...] = (0,)) -> str:
+    """Returns what git prints for `words`, run in `folder` with `given` as its input.
+
+    Raises:
+        CheckoutError: git is not installed, or it exits with no status of `accepted`.
+
+    """
+    program = shutil.which("git")
+    if program is None:
+        message = "`git` is not on the path, and a recording names the commit that git gives."
+        raise CheckoutError(message)
+    # Each word is this module's own, and the folder is the one that the run started in.
+    run = subprocess.run(  # noqa: S603
+        [program, "-C", folder, *words],
+        input=given,
+        capture_output=True,
+        check=False,
+        encoding="utf-8",
+        errors="surrogateescape",
+    )
+    if run.returncode not in accepted:
+        message = f"`git {words[0]}` failed in `{folder}`: {run.stderr.strip()}"
+        raise CheckoutError(message)
+    return run.stdout
