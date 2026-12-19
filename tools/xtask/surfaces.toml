@@ -53,11 +53,12 @@ tier = "preview"
 files = ["python/src/ordy/__init__.py"]
 
 # The plugin of pytest that records a run, in preview: the module that pytest
-# loads and its option, as `docs/spec/recorder.md` states them.
+# loads and its option, and the start-up files that hear a child with their
+# variable, as `docs/spec/recorder.md` states them.
 [[surface]]
 name = "ordy.recorder"
 tier = "preview"
-files = ["python/src/ordy/recorder.py"]
+files = ["python/src/ordy/recorder.py", "python/src/ordy-recorder.pth", "python/src/ordy-recorder.start"]
 
 # The plugin of pytest that runs the tests that a decision owes, in preview:
 # the module that pytest finds by its entry point, its option and its exit,

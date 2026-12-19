@@ -12,6 +12,7 @@ use super::scripts::{
     HOLD_A_SCANNER_THAT_THE_CHANGE_BRINGS_TO_THE_SAME_CANARY, HOLD_EVERY_TEST_THAT_THE_BASE_RUNS,
     HOLD_EVERY_TOOL_TO_ITS_PIN, HOLD_THE_SCANNER_TO_ITS_CANARY,
     INSTALL_EACH_PINNED_TOOL_FROM_ITS_RELEASE_S_ARCHIVE, INSTALL_THE_PINNED_RUST_TOOLCHAIN,
+    INSTALL_THE_PYTHONS_THAT_THE_MEMBER_S_TESTS_RUN_AS_CHILDREN,
     INSTALL_ZSH_THE_SECOND_SHELL_OF_THE_CASES, JUDGE_EVERY_STAGE_A_CHANGE_AGAINST_ITS_BASE,
     JUDGE_THE_RUN, KEEP_THE_TOOLS_OUTSIDE_THE_CHECKOUT,
     LIST_THE_TESTS_THAT_THE_RUNNER_RUNS_AT_THE_BASE,
@@ -35,7 +36,7 @@ pub(super) struct Step {
 }
 
 /// Every step of the workflow, job by job, in the workflow's order.
-pub(super) const STEPS: [Step; 40] = [
+pub(super) const STEPS: [Step; 41] = [
     Step {
         job: "plan",
         name: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -198,6 +199,12 @@ pub(super) const STEPS: [Step; 40] = [
         name: "Install zsh, the second shell of the cases",
         keys: &[],
         run: Some(INSTALL_ZSH_THE_SECOND_SHELL_OF_THE_CASES),
+    },
+    Step {
+        job: "verify",
+        name: "Install the Pythons that the member's tests run as children",
+        keys: &[],
+        run: Some(INSTALL_THE_PYTHONS_THAT_THE_MEMBER_S_TESTS_RUN_AS_CHILDREN),
     },
     Step {
         job: "verify",

@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """The plugin that records a run of pytest for `ordy impact`: `pytest -p ordy.recorder`."""
 
+import os
+import shutil
+import tempfile
 from collections import defaultdict
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -9,7 +12,7 @@ from typing import Final
 
 import pytest
 
-from ordy import checkout, recording
+from ordy import _child, checkout, recording
 from ordy.uses import Uses
 
 OPTION: Final = "--ordy-recording"
@@ -47,25 +50,54 @@ def pytest_load_initial_conftests(early_config: pytest.Config, args: list[str]) 
         read = checkout.read(str(here))
     except checkout.CheckoutError as error:
         raise pytest.UsageError(str(error)) from error
-    recorder = Recorder(read, Uses(read.top), here / named)
+    # The folder where each child interpreter writes what it used, with the top for them to read.
+    children = tempfile.mkdtemp(prefix="ordy-children-")
+    Path(children, _child.TOP).write_text(read.top, encoding="utf-8")
+    recorder = Recorder(read, Uses(read.top, children), here / named, children)
+    # Pytest runs this however the run ends, where its configuration fails too.
+    early_config.add_cleanup(recorder.end)
     early_config.pluginmanager.register(recorder, "ordy-recorder")
-    recorder.uses.start()
+    recorder.hear()
     return (yield)
 
 
 class Recorder:
     """One run of pytest, recorded: the test in hand, and the tests that it speaks for."""
 
-    def __init__(self, read: checkout.Checkout, uses: Uses, target: Path) -> None:
-        """Starts with no test in hand: the recording is written to `target` as the run ends."""
+    def __init__(self, read: checkout.Checkout, uses: Uses, target: Path, children: str) -> None:
+        """Starts with no test in hand: the recording is written to `target` as the run ends.
+
+        `children` is the folder where the child interpreters write their uses.
+        """
         self.checkout = read
         self.uses = uses
         self.target = target
+        self.children = children
+        self.before = os.environ.get(_child.VARIABLE)
+        """The variable of the children as the run found it, which it is again once the run ends."""
         self.collected: defaultdict[str, set[str]] = defaultdict(set)
         self.ran: defaultdict[str, set[str]] = defaultdict(set)
         self.passed: set[str] = set()
         self.failed: set[str] = set()
         self.said: list[str] = []
+
+    def hear(self) -> None:
+        """Hears each use from now on, and each child interpreter's, which the variable asks for."""
+        self.uses.start()
+        os.environ[_child.VARIABLE] = self.children
+
+    def stop(self) -> None:
+        """Hears nothing from now on, and asks no child to hear: the variable is as it was found."""
+        self.uses.stop()
+        if self.before is None:
+            os.environ.pop(_child.VARIABLE, None)
+        else:
+            os.environ[_child.VARIABLE] = self.before
+
+    def end(self) -> None:
+        """Stops, and leaves no folder of its own: however the run ended, its configuration too."""
+        self.stop()
+        shutil.rmtree(self.children, ignore_errors=True)
 
     def pytest_configure(self, config: pytest.Config) -> None:
         """Refuses a run whose tests other processes run, which are not heard."""
@@ -98,11 +130,20 @@ class Recorder:
 
     @pytest.hookimpl(wrapper=True, tryfirst=True)
     def pytest_runtest_protocol(self, item: pytest.Item) -> Generator[None, object, object]:
-        """Credits a test, with its fixtures, to its module."""
+        """Credits a test, with its fixtures, to its module.
+
+        A process whose id the recorder learned as an earlier test started it,
+        and that lives on as this one begins, as a pool that a fixture keeps
+        does, may work for it unheard: the test is then one that starts a
+        program.
+        """
+        kept = self.uses.lives()
         with self._in_hand(item.path) as test:
             result = yield
         if test is not None:
             self.ran[test].add(item.nodeid)
+            if kept:
+                self.uses.starters.add(("test", test))
         return result
 
     # The two types in quotes are names of pytest's only from a later release than 8.0.
@@ -134,11 +175,11 @@ class Recorder:
         try:
             return (yield)
         finally:
-            self.uses.stop()
+            self.stop()
 
     def pytest_unconfigure(self) -> None:
         """Hears nothing once pytest is done, where no test ran."""
-        self.uses.stop()
+        self.stop()
 
     @pytest.hookimpl(trylast=True)
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
@@ -150,6 +191,7 @@ class Recorder:
         if self.uses.fault is not None:
             self.said.append(f"Nothing is recorded, since the recorder failed: {self.uses.fault}")
             return
+        self.uses.fold()
         tests = self.tests()
         # Git is asked once a run which modules of the repository were loaded early.
         early = recording.loaded_before(self.checkout, self.uses)
@@ -180,16 +222,16 @@ class Recorder:
             )
         if early:
             self.said.append(
-                "What a module of the repository used as pytest loaded it, before the recorder "
-                "started, is not recorded, so every change owes every test: "
+                "What a module of the repository used as it was loaded, before the recorder heard "
+                "its interpreter, is not recorded, so every change owes every test: "
                 f"{_named(sorted(early))}. "
                 "A plugin that a conftest names in `pytest_plugins` is loaded after it starts."
             )
         starters = sorted(path or "the run" for kind, path in self.uses.starters if kind != "test")
         if starters:
             self.said.append(
-                "What a program uses is not recorded, so every change owes each test that loads "
-                f"a file that starts one: {_named(starters)}."
+                "What a program uses is not recorded where it is not heard, so every change owes "
+                f"each test that loads a file that starts one: {_named(starters)}."
             )
 
     def pytest_terminal_summary(self, terminalreporter: "pytest.TerminalReporter") -> None:
