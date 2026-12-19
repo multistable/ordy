@@ -69,7 +69,7 @@ while IFS=$'\t' read -r -u 3 name address sha256 kind programs; do
   folder="$RUNNER_TEMP/tools/$name"
   archive="$folder.$kind"
   mkdir -p "$folder"
-  curl --fail --silent --show-error --location --retry 3 --output "$archive" "$address"
+  curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$archive" "$address"
   echo "$sha256  $archive" | sha256sum --check --strict --quiet
   case "$kind" in
     tar.gz) tar -xzf "$archive" -C "$folder" ;;
@@ -175,7 +175,7 @@ fi
 echo "$found" > "$RUNNER_TEMP/scan/row"
 IFS=$'\t' read -r address sha256 kind <<< "$found"
 archive="$RUNNER_TEMP/scan/scanner.$kind"
-curl --fail --silent --show-error --location --retry 3 --output "$archive" "$address"
+curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$archive" "$address"
 echo "$sha256  $archive" | sha256sum --check --strict --quiet
 case "$kind" in
   tar.gz) tar -xzf "$archive" -C "$RUNNER_TEMP/scan/unpacked" ;;
@@ -342,7 +342,7 @@ fi
 IFS=$'\t' read -r address sha256 kind <<< "$brought"
 mkdir -p "$RUNNER_TEMP/scan/brought/bin" "$RUNNER_TEMP/scan/brought/unpacked"
 archive="$RUNNER_TEMP/scan/brought/scanner.$kind"
-curl --fail --silent --show-error --location --retry 3 --output "$archive" "$address"
+curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$archive" "$address"
 echo "$sha256  $archive" | sha256sum --check --strict --quiet
 case "$kind" in
   tar.gz) tar -xzf "$archive" -C "$RUNNER_TEMP/scan/brought/unpacked" ;;
