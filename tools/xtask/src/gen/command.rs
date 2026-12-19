@@ -2,8 +2,14 @@
 //! `cargo xtask gen`: runs every generator of [`crate::gen::GENERATORS`], one
 //! after the other, each writing its files or refusing a change it judges a
 //! break; and `cargo xtask gen --check`, which runs each with `--check` and
-//! writes nothing. Findings go to standard output, and one note for each
-//! generator, with the files it wrote, to standard error.
+//! writes nothing. A generator that judges a folder is given, with
+//! `--base`, that folder as the commit that the change is measured from
+//! holds it, and the formats whose removal the change declares, as the stage
+//! `schemas` judges a change ([`crate::gen::before::against`]): so a schema is
+//! judged against the base's, and never against a committed file that the
+//! branch changed itself. Findings go to standard output, and one note for
+//! each generator, with what it judged against and the files it wrote, to
+//! standard error.
 
 use std::io::{self, Write};
 use std::time::Duration;
@@ -11,6 +17,7 @@ use std::time::Duration;
 use crate::context::Context;
 use crate::finding::Outcome;
 use crate::r#gen::Generator;
+use crate::r#gen::before::{self, Against};
 use crate::r#gen::report;
 use crate::system::System;
 
@@ -36,6 +43,9 @@ pub struct Ran {
     pub failures: usize,
     /// The files it wrote, from the root.
     pub wrote: Vec<String>,
+    /// For a generator that judges a folder, the sentence that says what it
+    /// judged the schemas against, or why nothing.
+    pub judged: Option<String>,
 }
 
 /// Runs every generator of `generators` in `mode`, and returns what they
@@ -51,11 +61,43 @@ pub fn run(
     let mut ran = Vec::new();
     for generator in generators {
         let started = system.now();
-        let flags: &[&str] = match mode {
-            Mode::Write => &[],
-            Mode::Check => &["--check"],
+        let mut flags: Vec<String> = match mode {
+            Mode::Write => Vec::new(),
+            Mode::Check => vec!["--check".to_owned()],
         };
-        let invocation = generator.invocation(context, flags);
+        let against = generator
+            .judges
+            .map(|folder| before::against(folder, context, system))
+            .transpose();
+        let judged = match against {
+            Ok(Some(Against::Base {
+                copy,
+                retired,
+                said,
+            })) => {
+                flags.extend(["--base".to_owned(), copy.to_string_lossy().into_owned()]);
+                for format in retired {
+                    flags.extend(["--retired".to_owned(), format]);
+                }
+                Some(said)
+            }
+            Ok(Some(Against::Nothing(why))) => Some(why),
+            Ok(None) => None,
+            Err(failed) => {
+                ran.push(Ran {
+                    generator: generator.name(generators),
+                    took: system.now().saturating_duration_since(started),
+                    findings: 0,
+                    failures: 1,
+                    wrote: Vec::new(),
+                    judged: None,
+                });
+                outcome.absorb(Outcome::failed(failed));
+                continue;
+            }
+        };
+        let words: Vec<&str> = flags.iter().map(String::as_str).collect();
+        let invocation = generator.invocation(context, &words);
         let (part, wrote) = match generator.tool().launch(system, &invocation) {
             Ok(output) => {
                 let name = generator.name(generators);
@@ -69,6 +111,7 @@ pub fn run(
             findings: part.findings.len(),
             failures: part.failures.len(),
             wrote,
+            judged,
         });
         outcome.absorb(part);
     }
@@ -98,9 +141,13 @@ pub fn notes(ran: &[Ran], mode: Mode, took: Duration, err: &mut dyn Write) -> io
                     .join(", ")
             ),
         };
+        let judged = one
+            .judged
+            .as_ref()
+            .map_or_else(String::new, |said| format!(" {said}"));
         writeln!(
             err,
-            "note: `{}` ran in {:.2} s, with {} finding(s) and {} failed tool(s).{wrote}",
+            "note: `{}` ran in {:.2} s, with {} finding(s) and {} failed tool(s).{judged}{wrote}",
             one.generator,
             one.took.as_secs_f64(),
             one.findings,
@@ -127,6 +174,7 @@ mod tests {
             findings,
             failures: 0,
             wrote: wrote.iter().map(|file| (*file).to_owned()).collect(),
+            judged: None,
         }
     }
 

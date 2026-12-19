@@ -60,6 +60,8 @@ To change one: make the change, run the crate's tests, and read which goldens di
 
 **An example line of a page is a golden,** so that an example cannot go stale: `the_two_example_lines_of_the_page_are_the_goldens_of_their_cases`.
 
+**A JSON golden reads under the newest release's schemas,** so that a writer that leaves a schema that a release published fails: the stage `released` of `cargo xtask verify` runs [`crates/faces/cli/examples/released.rs`](../../../../crates/faces/cli/examples/released.rs), which judges each golden, every `.json` file of the command line's crate, against the schemas at the newest release's tag, read by the rule of what may grow, and a format that the tag does not publish against none (`OUT-003`); a crate that holds none is a finding. Held by [`tools/xtask/tests/verify/gen/released.rs`](../../../../tools/xtask/tests/verify/gen/released.rs).
+
 Held by the tests of [`tools/xtask/tests/verify/rewrite.rs`](../../../../tools/xtask/tests/verify/rewrite.rs), for what `verify` starts and finds; by `every_answer_is_its_golden_in_both_forms`, for the bytes, the exit and the stream. Nothing yet holds that a golden was not edited by hand.
 
 ## A fake

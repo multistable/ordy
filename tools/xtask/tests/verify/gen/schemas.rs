@@ -14,7 +14,7 @@ use xtask::stage::{Decision, Stage};
 use crate::changes::stage_names;
 use crate::fake::{Answer, Fake, NOT_A_REPOSITORY, exits};
 
-mod released;
+pub(super) mod released;
 
 /// Returns what the stage decides and finds on `fake`, measured against its base.
 fn judged(fake: &Fake) -> Result<(Decision, Outcome), ToolFailure> {
@@ -89,7 +89,7 @@ const LISTED: &str = "100644 blob 1111111111111111111111111111111111111111\tcrat
 /// The fake's answers for a base that holds one release entry and the
 /// folder of schemas: the folder's listing, and the text of each of its two
 /// files.
-fn with_the_base_s_folder(fake: Fake) -> Fake {
+pub(super) fn with_the_base_s_folder(fake: Fake) -> Fake {
     released::holding(fake, "main", &["0.1.0.toml"])
         .answering("git ls-tree -z 0123456789ab -- crates/formats/schemas/", exits(0, LISTED))
         .answering(

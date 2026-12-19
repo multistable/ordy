@@ -1,12 +1,50 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # The line `"args": { "type": "object" },` is removed from the
-# `properties` of the result in crates/formats/src/output/schema.rs, and
-# nothing else. Recorded from real runs on this tree: each generator run as
-# `gen` starts it, with what it printed on standard output, cargo's
-# messages cut to the last, `build-finished`; then `cargo xtask gen --check`
-# and `cargo xtask gen`, with what each printed on standard output. After
-# each run git's status named the planted file alone: neither wrote a file.
-=== cargo run --quiet --message-format json -p ordy-formats --example schemas -- --check: exit 1
+# `properties` of the result in crates/formats/src/output/schema.rs, on a
+# branch that changes the crates of the formats and of the tool beside it.
+# Recorded from real runs of `cargo xtask gen --check` and `cargo xtask gen`
+# in a clone, in git, measured against `origin/main`, the clone's folder
+# written /r: each command that git answered, with what it printed on
+# standard output and how it ended, git's NUL written `\0`, the text of each
+# schema that `git show` printed left out, since what the generator judged
+# of it is what it printed; both runs asked git the same and were answered
+# the same. Then, for each run, each generator as `gen` started it, `--base`
+# the copy of the base's folder, with what it printed on standard output,
+# cargo's messages cut to the last, `build-finished`; what the run printed
+# on standard output; and, under `=== noted`, the note of `ordy-formats`.
+# After each run git's status was what it was before: neither wrote a file.
+=== git rev-parse --show-toplevel: exit 0
+/r
+=== git rev-parse --verify --quiet origin/main^{commit}: exit 0
+aa0a4ff0db8bb6dd9bd9e61ed4e540574f3a5564
+=== git merge-base aa0a4ff0db8bb6dd9bd9e61ed4e540574f3a5564 HEAD: exit 0
+aa0a4ff0db8bb6dd9bd9e61ed4e540574f3a5564
+=== git diff --name-status -z --no-renames --relative aa0a4ff0db8bb6dd9bd9e61ed4e540574f3a5564: exit 0
+M\0.agents/skills/writing-tests/references/cases-and-goldens.md\0M\0crates/faces/cli/AGENTS.md\0A\0crates/faces/cli/examples/released.rs\0M\0crates/formats/examples/schemas.rs\0M\0crates/formats/src/lib.rs\0M\0crates/formats/src/output/breaks.rs\0M\0crates/formats/src/output/mod.rs\0M\0crates/formats/src/output/published.rs\0M\0crates/formats/src/output/schema.rs\0M\0crates/formats/src/output/tests/mod.rs\0A\0crates/formats/src/output/tests/owed.rs\0A\0crates/formats/src/output/tests/released.rs\0M\0crates/formats/src/output/tests/schema.rs\0M\0docs/spec/output.md\0M\0docs/spec/record.md\0M\0docs/versioning.md\0M\0tools/xtask/AGENTS.md\0M\0tools/xtask/src/changed.rs\0M\0tools/xtask/src/command.rs\0A\0tools/xtask/src/gen/before.rs\0M\0tools/xtask/src/gen/command.rs\0M\0tools/xtask/src/gen/mod.rs\0A\0tools/xtask/src/gen/released.rs\0M\0tools/xtask/src/gen/stage.rs\0M\0tools/xtask/src/lints.rs\0M\0tools/xtask/src/stages/standard.rs\0M\0tools/xtask/tests/verify/gen.rs\0A\0tools/xtask/tests/verify/gen/based.rs\0A\0tools/xtask/tests/verify/gen/released.rs\0M\0tools/xtask/tests/verify/gen/schemas.rs\0M\0tools/xtask/tests/verify/gen/schemas/released.rs\0
+=== git ls-files -z --others --exclude-standard: exit 0
+=== git ls-tree -z -r -t --name-only origin/main -- releases: exit 0
+releases\0releases/0.1.0-alpha.1.toml\0releases/0.1.0-alpha.2.toml\0releases/0.1.0-alpha.3.toml\0releases/0.1.0-alpha.4.toml\0releases/0.1.0-alpha.5.toml\0releases/0.1.0-alpha.6.toml\0releases/0.1.0-alpha.7.toml\0releases/0.1.0-alpha.8.toml\0
+=== git ls-tree -z aa0a4ff0db8b -- crates/formats/schemas/: exit 0
+100644 blob f527105f52c17d4f1366dad84f7c536c909613bf	crates/formats/schemas/chain.v0.json\0100644 blob 0909410fed401f8b1a8005f548c0f2962df5087a	crates/formats/schemas/compatible.v0.json\0100644 blob f5a23f06b19a47de29e0afeb4cc2d750e9ea661d	crates/formats/schemas/decision.v0.json\0100644 blob 6b24b1c4190d942e140c234797a89ae3570b6b52	crates/formats/schemas/description.v1.json\0100644 blob 84b5a4532ba9df320e0568c054cbc2507a29d447	crates/formats/schemas/draft.v0.json\0100644 blob 0e4979f44748322524e504eeffd15aa45ad68834	crates/formats/schemas/frozen.v0.json\0100644 blob bbe314c0d047e53b197749050fe0da17ac951ef1	crates/formats/schemas/impact.v0.json\0100644 blob 4d8b920cdda0511cfa2dd21dba63985b98d7d25e	crates/formats/schemas/migration.v0.json\0100644 blob 54933357cb355a8c6370f6e011c44924683785e5	crates/formats/schemas/output.v1.json\0100644 blob 0e5a9264e0456d8a2efa95e4086ab9550d6f15a1	crates/formats/schemas/profile.v0.json\0100644 blob 6b5b28f528268e81c9047e2938ce0d255cef1793	crates/formats/schemas/record.v1.json\0100644 blob 07c74fa757c2507e36f7dfe39b7c6e379adf8ac4	crates/formats/schemas/recording.v0.json\0100644 blob 524fe4b768e883e41de2d7bab5ea0e6a014752d9	crates/formats/schemas/registry.v1.json\0100644 blob f7cddeb0181cf5e6046e939b7e2a55765ff92c11	crates/formats/schemas/set.v0.json\0
+=== git ls-tree -z --name-only aa0a4ff0db8b -- crates/formats/schemas/chain.v0.json crates/formats/schemas/compatible.v0.json crates/formats/schemas/decision.v0.json crates/formats/schemas/description.v1.json crates/formats/schemas/draft.v0.json crates/formats/schemas/frozen.v0.json crates/formats/schemas/impact.v0.json crates/formats/schemas/migration.v0.json crates/formats/schemas/output.v1.json crates/formats/schemas/profile.v0.json crates/formats/schemas/record.v1.json crates/formats/schemas/recording.v0.json crates/formats/schemas/registry.v1.json crates/formats/schemas/set.v0.json: exit 0
+crates/formats/schemas/chain.v0.json\0crates/formats/schemas/compatible.v0.json\0crates/formats/schemas/decision.v0.json\0crates/formats/schemas/description.v1.json\0crates/formats/schemas/draft.v0.json\0crates/formats/schemas/frozen.v0.json\0crates/formats/schemas/impact.v0.json\0crates/formats/schemas/migration.v0.json\0crates/formats/schemas/output.v1.json\0crates/formats/schemas/profile.v0.json\0crates/formats/schemas/record.v1.json\0crates/formats/schemas/recording.v0.json\0crates/formats/schemas/registry.v1.json\0crates/formats/schemas/set.v0.json\0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/chain.v0.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/compatible.v0.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/decision.v0.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/description.v1.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/draft.v0.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/frozen.v0.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/impact.v0.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/migration.v0.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/output.v1.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/profile.v0.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/record.v1.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/recording.v0.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/registry.v1.json: exit 0
+=== git show aa0a4ff0db8b:./crates/formats/schemas/set.v0.json: exit 0
+=== git -c core.ignoreCase=false ls-files -z --others --ignored --exclude-standard --directory: exit 0
+python/.import_linter_cache/\0python/.import_linter_cache/.gitignore\0python/.import_linter_cache/0598f8bfaee1326ffda1e6d9ae1836bcc934de91.data.json\0python/.import_linter_cache/CACHEDIR.TAG\0python/.import_linter_cache/ordy.meta.json\0python/.ruff_cache/\0python/.ruff_cache/.gitignore\0python/.ruff_cache/0.17.6/\0python/.ruff_cache/CACHEDIR.TAG\0python/.venv/\0python/.venv/.gitignore\0python/.venv/.lock\0python/.venv/CACHEDIR.TAG\0python/.venv/bin/\0python/.venv/lib/\0python/.venv/pyvenv.cfg\0python/src/ordy/__pycache__/\0python/tests/__pycache__/\0target/\0
+=== cargo run --quiet --message-format json -p ordy-formats --example schemas -- --check --base /r/target/xtask/gen/base/crates/formats/schemas: exit 1
 {"reason":"build-finished","success":true}
 break crates/formats/schemas/output.v1.json: the property `args` of `#/$defs/Result` is removed
 === cargo run --quiet --message-format json -p xtask --example hubs -- --check: exit 0
@@ -15,7 +53,9 @@ break crates/formats/schemas/output.v1.json: the property `args` of `#/$defs/Res
 {"reason":"build-finished","success":true}
 === gen --check: exit 1
 [OUT-003] crates/formats/schemas/output.v1.json:1: The sources now give a file that breaks a reader written against the committed one: the property `args` of `#/$defs/Result` is removed. — fix: Undo the change under `crates/formats/src/` that an older reader cannot read, one of the kinds that 3.3 of `docs/spec/output.md` lists, then run `cargo xtask gen`.
-=== cargo run --quiet --message-format json -p ordy-formats --example schemas --: exit 1
+=== noted
+note: `ordy-formats` ran in 2.61 s, with 1 finding(s) and 0 failed tool(s). It judged the schemas against those of `crates/formats/schemas` at `aa0a4ff0db8b`, where the change parted from the base `origin/main`.
+=== cargo run --quiet --message-format json -p ordy-formats --example schemas -- --base /r/target/xtask/gen/base/crates/formats/schemas: exit 1
 {"reason":"build-finished","success":true}
 break crates/formats/schemas/output.v1.json: the property `args` of `#/$defs/Result` is removed
 === cargo run --quiet --message-format json -p xtask --example hubs --: exit 0
@@ -24,3 +64,5 @@ break crates/formats/schemas/output.v1.json: the property `args` of `#/$defs/Res
 {"reason":"build-finished","success":true}
 === gen: exit 1
 [OUT-003] crates/formats/schemas/output.v1.json:1: The sources now give a file that breaks a reader written against the committed one: the property `args` of `#/$defs/Result` is removed. — fix: Undo the change under `crates/formats/src/` that an older reader cannot read, one of the kinds that 3.3 of `docs/spec/output.md` lists, then run `cargo xtask gen`.
+=== noted
+note: `ordy-formats` ran in 0.72 s, with 1 finding(s) and 0 failed tool(s). It judged the schemas against those of `crates/formats/schemas` at `aa0a4ff0db8b`, where the change parted from the base `origin/main`. It wrote nothing.

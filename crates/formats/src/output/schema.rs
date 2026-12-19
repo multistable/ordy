@@ -2,9 +2,9 @@
 //! The committed schemas and the registry as data: what the code states, and the text that the repository commits.
 //!
 //! `cargo xtask gen` writes each file of [`generated`] from the functions
-//! here, and refuses a schema that breaks a reader of the committed one, as
-//! [`crate::breaks`] judges it; the tests hold each committed text to what
-//! its function gives.
+//! here, and refuses a schema that breaks a reader of the schemas before the
+//! change, its base's, as [`crate::published`] judges them; the tests hold
+//! each committed text to what its function gives.
 //! A schema of version 1 admits a field that a later release adds: no object
 //! of a line is closed.
 
@@ -114,37 +114,49 @@ pub enum Owed {
     },
 }
 
-/// Returns what the generator owes each of `files`, each given with its committed text, none where no file is, in their order: each file that is not what the code states is [`Owed::Changed`]; and when a change to a committed schema breaks a reader, each break and nothing else, so that a run that refuses a break writes no file.
-///
-/// # Errors
-///
-/// Returns a sentence when a committed schema is not JSON, since a change to it cannot be judged.
-pub fn owed(files: Vec<(Generated, Option<String>)>) -> Result<Vec<Owed>, String> {
-    let mut changed = Vec::new();
-    let mut broken = Vec::new();
-    for (file, committed) in files {
-        if committed.as_deref() == Some(file.text.as_str()) {
-            continue;
-        }
-        if let (Some(now), Some(text)) = (&file.schema, &committed) {
-            let was: Value = serde_json::from_str(text).map_err(|error| {
-                format!(
-                    "the committed file `{}` is not JSON ({error}), so a change to it cannot be judged: restore it, then run the generator again",
-                    file.path
-                )
-            })?;
-            broken.extend(
-                crate::output::published::judged(&file.path, &was, now)
-                    .into_iter()
-                    .map(|how| Owed::Break {
-                        path: file.path.clone(),
-                        how,
-                    }),
-            );
-        }
-        changed.push(Owed::Changed(file));
+/// Holds what the schemas that the code states are judged against: the
+/// schemas before the change, the base's, each with the name of its file,
+/// and the formats whose removal the change declares.
+#[derive(Clone, Copy, Debug)]
+pub struct Before<'a> {
+    /// Each schema of the folder before the change, with the name of its file.
+    pub schemas: &'a [(String, Value)],
+    /// The formats whose removal the change declares, whose loss is no break.
+    pub retired: &'a [String],
+}
+
+/// Returns what the generator owes each of `files`, each given with its committed text, none where no file is, in their order: each file that is not what the code states is [`Owed::Changed`]; and when the schemas that the code states break a reader of `before`, as [`crate::published`] judges them, each break and nothing else, so that a run that refuses a break writes no file. A committed text is compared as text alone: a branch that reworks a schema it changed itself is judged against the base, not against its own earlier change. With no `before`, no schema is judged.
+#[must_use]
+pub fn owed(files: Vec<(Generated, Option<String>)>, before: Option<Before<'_>>) -> Vec<Owed> {
+    let broken: Vec<Owed> = before.map_or_else(Vec::new, |before| {
+        let now: Vec<(String, Value)> = files
+            .iter()
+            .filter_map(|(file, _)| Some((name(&file.path).to_owned(), file.schema.clone()?)))
+            .collect();
+        crate::output::published::published(before.schemas, &now, before.retired)
+            .into_iter()
+            .map(|(name, how)| Owed::Break {
+                path: format!("{SCHEMAS}/{name}"),
+                how,
+            })
+            .collect()
+    });
+    if !broken.is_empty() {
+        return broken;
     }
-    Ok(if broken.is_empty() { changed } else { broken })
+    files
+        .into_iter()
+        .filter(|(file, committed)| committed.as_deref() != Some(file.text.as_str()))
+        .map(|(file, _)| Owed::Changed(file))
+        .collect()
+}
+
+/// The folder, from the crate's, that holds every schema that the code judges.
+const SCHEMAS: &str = "schemas";
+
+/// Returns the name of the file at `path`, without its folders.
+fn name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
 }
 
 /// Returns the schema of a text, which is never empty.

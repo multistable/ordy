@@ -65,15 +65,7 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             let stages = stages::standard(&graph);
             verify(&stages, scope, format, &context, system, out, err)
         }
-        Command::Gen { mode, format } => {
-            let started = system.now();
-            let (outcome, ran) = r#gen::command::run(r#gen::GENERATORS, &context, system, mode);
-            let took = system.now().saturating_duration_since(started);
-            if r#gen::command::notes(&ran, mode, took, err).is_err() {
-                return Exit::ToolFailed;
-            }
-            finish(&outcome, format, out, err)
-        }
+        Command::Gen { mode, format } => generate(mode, format, &mut context, system, out, err),
         Command::Doctor { format } => {
             let (outcome, notes) = doctor::check(&context, system);
             if noted(&notes, err).is_err() {
@@ -98,6 +90,29 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
         Command::Explain { id } => explain(&id, out, err),
         Command::Land(ask) => landed(&ask, &context, system, out, err),
     }
+}
+
+/// Runs `gen` in `mode` over the change against the default base, prints
+/// what it found in `format`, and returns the exit it earns.
+fn generate(
+    mode: r#gen::command::Mode,
+    format: Format,
+    context: &mut Context,
+    system: &dyn System,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Exit {
+    context.change = match changed::read(system, &context.root, &changed::Base::Default) {
+        Ok(change) => change,
+        Err(refused) => return finish(&Outcome::failed(refused), Format::Text, out, err),
+    };
+    let started = system.now();
+    let (outcome, ran) = r#gen::command::run(r#gen::GENERATORS, context, system, mode);
+    let took = system.now().saturating_duration_since(started);
+    if r#gen::command::notes(&ran, mode, took, err).is_err() {
+        return Exit::ToolFailed;
+    }
+    finish(&outcome, format, out, err)
 }
 
 /// Runs `land`, prints what it found, and returns the exit it earns.

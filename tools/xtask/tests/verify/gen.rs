@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The generated files: `cargo xtask gen` and `gen --check`, which run the
-//! repository's own list of generators; what a generator's report becomes is
-//! held on a stand-in list, over the fake machine.
+//! repository's own list of generators, judging against the base as
+//! `based.rs` holds; what a generator's report becomes is
+//! held on a stand-in list, over the fake machine. The stage `released`,
+//! which judges the goldens against the newest release, is `released.rs`.
 
 use xtask::context::Context;
 use xtask::finding::Exit;
@@ -10,6 +12,8 @@ use xtask::r#gen::command::{self, Mode};
 
 use crate::fake::{Answer, Fake, exits, run};
 
+mod based;
+mod released;
 mod schemas;
 
 /// A stand-in list: one generator, an example of a crate named `formats`.
@@ -39,7 +43,7 @@ const CHANGELOG: &str = "cargo run --quiet --message-format json -p xtask --exam
 ///
 /// Expected behavior:
 /// - each exits clean and prints no finding;
-/// - `gen` starts each generator with no mode, and each one's note says that it wrote nothing;
+/// - `gen` starts each generator with no mode, and each one's note says that it wrote nothing; that of `ordy-formats`, which judges a folder, first says that it judged no schema, since the machine is outside git and no base is known;
 /// - `gen --check` starts each with `--check`, and the notes say nothing of writing;
 /// - each closes with the note that three generators ran, after one note for each, in the list's order, the two of `xtask` each named with its example.
 #[test]
@@ -48,6 +52,7 @@ fn gen_runs_each_generator_of_the_repository_and_says_what_became_of_it() {
         format!("note: `{name}` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s).")
     };
     let wrote = " It wrote nothing: every file it generates was already what it writes.";
+    let unjudged = " It judged no schema, since no base is known: `/r` is not in a git repository, so the changed set is unknown.";
     for (line, wrote, checks) in [("gen", wrote, false), ("gen --check", "", true)] {
         let fake = Fake::clean()
             .answering(FORMATS, exits(0, ""))
@@ -61,7 +66,7 @@ fn gen_runs_each_generator_of_the_repository_and_says_what_became_of_it() {
         assert_eq!(
             run.err,
             [
-                format!("{}{wrote}", ran("ordy-formats")),
+                format!("{}{unjudged}{wrote}", ran("ordy-formats")),
                 format!("{}{wrote}", ran("xtask hubs")),
                 format!("{}{wrote}", ran("xtask changelog")),
                 "note: `gen` ran 3 generator(s) in 0.00 s.".to_owned()
@@ -170,42 +175,72 @@ const BREAK: &str = include_str!("cases/gen/break.txt");
 
 /// What a case recorded of one run of `gen`.
 struct Recorded {
-    /// The machine that answers each generator as it answered the real run.
+    /// The machine in git that answers git and each generator as they answered the real run.
     fake: Fake,
     /// What the real run printed on standard output.
     printed: Vec<String>,
+    /// The note of `ordy-formats` that the real run printed.
+    noted: String,
     /// How the real run ended.
     exit: u8,
 }
 
-/// Reads the run of `line` that `case` recorded: each `=== <command>: exit
-/// <code>` section before the one of `line` is a generator's answer since the
-/// last run, and the section `=== <line>: exit <code>` holds what `gen`
-/// printed. A run that the case does not hold is read as clean with nothing
-/// printed and an exit that no program gives, so that its replay fails.
+/// Reads the run of `line` that `case` recorded: a `=== git <args>: exit
+/// <code>` section is git's answer, which every run is given; any other
+/// `=== <command>: exit <code>` section before the one of `line` is a
+/// generator's answer since the last run; the section `=== <line>: exit
+/// <code>` holds what `gen` printed, and the `=== noted` after it the note
+/// of `ordy-formats`. Git's NUL is written `\0`. A run that the case does
+/// not hold is read as clean with nothing printed and an exit that no
+/// program gives, so that its replay fails.
 fn recorded(case: &str, line: &str) -> Recorded {
-    let mut fake = Fake::clean();
+    let mut git: Vec<(String, i32, String)> = Vec::new();
+    let mut generators: Vec<(String, i32, String)> = Vec::new();
+    let mut found: Option<(Vec<String>, u8)> = None;
+    let mut noted = String::new();
     for section in case.split("\n=== ").skip(1) {
         let (title, body) = section.split_once('\n').unwrap_or((section, ""));
         let (command, code) = title.rsplit_once(": exit ").unwrap_or((title, ""));
-        if command == line {
-            return Recorded {
-                fake,
-                printed: body.lines().map(str::to_owned).collect(),
-                exit: code.parse().unwrap_or(u8::MAX),
-            };
-        }
-        if command.starts_with("gen") {
-            fake = Fake::clean();
+        let answer = (
+            command.to_owned(),
+            code.parse().unwrap_or(i32::MIN),
+            body.replace("\\0", "\0"),
+        );
+        if title == "noted" {
+            if found.is_some() {
+                body.trim_end().clone_into(&mut noted);
+                break;
+            }
+        } else if command == line {
+            found = Some((
+                body.lines().map(str::to_owned).collect(),
+                code.parse().unwrap_or(u8::MAX),
+            ));
+        } else if command.starts_with("gen") {
+            generators.clear();
+        } else if command.starts_with("git ") {
+            git.push(answer);
         } else {
-            fake = fake.answering(command, exits(code.parse().unwrap_or(i32::MIN), body));
+            generators.push(answer);
         }
     }
+    let mut fake = Fake::clean();
+    for (command, code, printed) in git.iter().chain(&generators) {
+        fake = fake.answering(command, exits(*code, printed));
+    }
+    let (printed, exit) = found.unwrap_or((Vec::new(), u8::MAX));
     Recorded {
         fake,
-        printed: Vec::new(),
-        exit: u8::MAX,
+        printed,
+        noted,
+        exit,
     }
+}
+
+/// Returns what a note says after its counts: the sentences that a generator adds.
+fn said(note: &str) -> &str {
+    note.split_once(" failed tool(s). ")
+        .map_or("", |(_, said)| said)
 }
 
 /// Replays the run of `line` that `case` recorded; returns the replay's run and the recording.
@@ -219,16 +254,24 @@ fn replayed(case: &str, line: &str) -> (crate::fake::Run, Recorded) {
 
 /// `gen --check` gives a change to a committed schema that an older reader could not read as `OUT-003`.
 ///
-/// Scenario: the real `gen --check` ran on a tree whose source of the schema of an output drops the result's `args` from its properties, and each generator answers as it did.
+/// Scenario: the real `gen --check` ran in git, measured against `origin/main`, on a tree whose source of the schema of an output drops the result's `args` from its properties; git and each generator answer as they did.
 ///
 /// Expected behavior:
+/// - it starts the generator of `ordy-formats` with `--check` and `--base`, the copy of the base's folder;
 /// - the run prints what the real run printed;
 /// - it exits with findings, as the real run did;
-/// - what it prints is one finding, `OUT-003` at line 1 of `crates/formats/schemas/output.v1.json`.
+/// - what it prints is one finding, `OUT-003` at line 1 of `crates/formats/schemas/output.v1.json`;
+/// - the note of `ordy-formats` says what the real run's said: that it judged the schemas against those at the commit where the change parted from `origin/main`.
 #[test]
 fn gen_check_gives_a_change_that_an_older_reader_could_not_read_as_out_003() {
     let (run, recorded) = replayed(BREAK, "gen --check");
 
+    assert_eq!(
+        recorded.fake.lines("-p ordy-formats"),
+        [
+            "cargo run --quiet --message-format json -p ordy-formats --example schemas -- --check --base /r/target/xtask/gen/base/crates/formats/schemas"
+        ]
+    );
     assert_eq!(run.out, recorded.printed);
     assert_eq!(run.exit, Exit::Findings);
     assert_eq!(run.exit.code(), recorded.exit);
@@ -236,17 +279,23 @@ fn gen_check_gives_a_change_that_an_older_reader_could_not_read_as_out_003() {
         crate::fake::heads(&run.out),
         ["[OUT-003] crates/formats/schemas/output.v1.json:1"]
     );
+    let note = run.err.first().map_or("", String::as_str);
+    assert_eq!(said(note), said(&recorded.noted));
+    assert_eq!(
+        said(note),
+        "It judged the schemas against those of `crates/formats/schemas` at `aa0a4ff0db8b`, where the change parted from the base `origin/main`."
+    );
 }
 
 /// A change that a generator refuses is `OUT-003`, and `gen` names no file as written.
 ///
-/// Scenario: the real `gen` ran, in the mode that writes, on a tree whose source of the schema of an output drops the result's `args` from its properties, and each generator answers as it did.
+/// Scenario: the real `gen` ran in git, in the mode that writes, measured against `origin/main`, on a tree whose source of the schema of an output drops the result's `args` from its properties; git and each generator answer as they did.
 ///
 /// Expected behavior:
 /// - the run prints what the real run printed;
 /// - each line that it prints has the fix that opens with the generator's own mend, `Undo the change`;
 /// - it exits with findings, as the real run did;
-/// - the note of `ordy-formats` says that it wrote nothing.
+/// - the note of `ordy-formats` says what the real run's said: the commit that it judged the schemas against, and that it wrote nothing.
 #[test]
 fn a_change_that_a_generator_refuses_is_out_003_and_gen_names_no_file_as_written() {
     let (run, recorded) = replayed(BREAK, "gen");
@@ -259,11 +308,11 @@ fn a_change_that_a_generator_refuses_is_out_003_and_gen_names_no_file_as_written
     );
     assert_eq!(run.exit, Exit::Findings);
     assert_eq!(run.exit.code(), recorded.exit);
+    let note = run.err.first().map_or("", String::as_str);
+    assert_eq!(said(note), said(&recorded.noted));
     assert_eq!(
-        run.err.first().map(String::as_str),
-        Some(
-            "note: `ordy-formats` ran in 0.00 s, with 1 finding(s) and 0 failed tool(s). It wrote nothing."
-        )
+        said(note),
+        "It judged the schemas against those of `crates/formats/schemas` at `aa0a4ff0db8b`, where the change parted from the base `origin/main`. It wrote nothing."
     );
 }
 
