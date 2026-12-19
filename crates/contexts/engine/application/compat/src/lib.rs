@@ -15,8 +15,9 @@
 //! the pieces that depend on none of each other run on `graph`'s `Spread`;
 //! `migrate/` writes the contracts as native declarations over the
 //! repository's own paths; `freeze/` writes native declarations back as
-//! one flat contract file, written by `ini/write.rs`; and `normal.rs` reads
-//! a contract file in the normal form that a round trip compares.
+//! one flat contract file, written by `ini/write.rs`; `normal.rs` reads
+//! a contract file in the normal form that a round trip compares; and
+//! `queries/` answers grimp's read-only queries of the module graph.
 
 mod chains;
 mod check;
@@ -31,6 +32,7 @@ mod modules;
 mod nominate;
 mod normal;
 mod options;
+mod queries;
 mod report;
 mod table;
 mod translate;
@@ -43,8 +45,10 @@ pub use migrate::{
     Cause, Folded, Ignores, Left, Migrated, Migration, State, Written, folded, migrate,
     migrate_modules,
 };
+pub use modules::Scope;
 pub use nominate::Nominated;
 pub use normal::{Normal, Normalized, normalized};
 pub use options::Options;
+pub use queries::{Dependency, Externals, Layer, ModuleGraph, Route, TypeChecking, Unqueried};
 pub use report::{Checked, Pair, Report, Verdict};
 pub use table::Packages;

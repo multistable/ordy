@@ -177,3 +177,28 @@ pub(crate) fn apart<R: Role>(
     }
     listed
 }
+
+/// Returns the first of the shortest routes on `view` from a file of
+/// `from` to a node of `to` that takes no step in `avoided`, by the order
+/// of their nodes (3.5 and 3.6 of `docs/spec/graph.md`): the first that
+/// [`apart`] lists; none where no route is.
+pub(crate) fn first<R: Role>(
+    view: &View<'_, R>,
+    ends: (&BTreeSet<FileId<R>>, &BTreeSet<Node<R>>),
+    avoided: &BTreeSet<FileId<R>>,
+) -> Option<Vec<Node<R>>> {
+    let (length, level) = level(view, ends, avoided, &Taken::new())?;
+    let mut listed = Vec::new();
+    walk((length, &level), ends.0, &mut Taken::new(), &mut listed);
+    listed.into_iter().next()
+}
+
+/// Returns whether any route on `view` goes from a file of `from` to a
+/// node of `to` with no step in `avoided`.
+pub(crate) fn exists<R: Role>(
+    view: &View<'_, R>,
+    ends: (&BTreeSet<FileId<R>>, &BTreeSet<Node<R>>),
+    avoided: &BTreeSet<FileId<R>>,
+) -> bool {
+    level(view, ends, avoided, &Taken::new()).is_some()
+}
