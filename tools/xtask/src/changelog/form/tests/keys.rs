@@ -62,7 +62,7 @@ fn a_key_that_the_file_lacks_is_one_finding_at_the_file_s_first_line() {
     assert_eq!(
         lacking("breaks = false\n"),
         [
-            "[CHANGE-001] changes/describe-command.toml:1: The file states no `breaks`. — fix: Give `breaks` `true` when the change breaks a stable surface, and `false` when it does not, with no quotes."
+            "[CHANGE-001] changes/describe-command.toml:1: The file states no `breaks`. — fix: Give `breaks` `true` when the change breaks a stable surface or retires a format, whatever its tier, and `false` when it does not, with no quotes."
         ]
     );
     assert_eq!(
