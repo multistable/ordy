@@ -151,12 +151,14 @@ class Recorder:
             self.said.append(f"Nothing is recorded, since the recorder failed: {self.uses.fault}")
             return
         tests = self.tests()
+        # Git is asked once a run which modules of the repository were loaded early.
+        early = recording.loaded_before(self.checkout, self.uses)
         self.target.parent.mkdir(parents=True, exist_ok=True)
         beside = self.target.with_name(f"{self.target.name}.part")
         with beside.open("w", encoding="utf-8", newline="\n") as file:
-            file.writelines(recording.lines(self.checkout, self.uses, tests))
+            file.writelines(recording.lines(self.checkout, self.uses, tests, early))
         beside.replace(self.target)
-        self._say(tests)
+        self._say(tests, early)
 
     def tests(self) -> set[str]:
         """Returns the test modules that the recording speaks for.
@@ -168,7 +170,7 @@ class Recorder:
             test for test in self.passed - self.failed if self.collected[test] <= self.ran[test]
         }
 
-    def _say(self, tests: set[str]) -> None:
+    def _say(self, tests: set[str], early: frozenset[str]) -> None:
         self.said.append(f"Test modules recorded in `{self.target}`: {len(tests)}.")
         left = sorted(self.collected.keys() - tests)
         if left:
@@ -176,11 +178,11 @@ class Recorder:
                 "Left out, since they did not run whole, or a test failed, or none passed, so "
                 f"that every change owes them: {_named(left)}."
             )
-        early = sorted(recording.loaded_before(self.checkout, self.uses))
         if early:
             self.said.append(
                 "What a module of the repository used as pytest loaded it, before the recorder "
-                f"started, is not recorded, so every change owes every test: {_named(early)}. "
+                "started, is not recorded, so every change owes every test: "
+                f"{_named(sorted(early))}. "
                 "A plugin that a conftest names in `pytest_plugins` is loaded after it starts."
             )
         starters = sorted(path or "the run" for kind, path in self.uses.starters if kind != "test")
