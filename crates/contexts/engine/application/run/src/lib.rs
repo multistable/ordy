@@ -56,6 +56,7 @@ mod impact;
 pub mod impacted;
 pub mod judged;
 mod migrated;
+mod opened;
 mod profile;
 mod question;
 mod resolve;
@@ -71,6 +72,7 @@ pub use drafted::{Draft, Drafted, Needed};
 pub use engine::{Asked, Building, Engine, InMemory, NoRecordings, Outside, Unanswered};
 pub use flat::{Frozen, Unfrozen};
 pub use migrated::{How, Migrated, Text, Unmigrated};
+pub use opened::{Opened, Unopened};
 pub use profile::{
     Cycle, Dropped, Files, Imports, LeftOut, NotThrough, Package, Passed, Profile, Project, Root,
     Roots, Source, Unread, Why,
@@ -81,5 +83,5 @@ pub use question::{
 };
 pub use spell::{
     Answered, Drafting, Freezing, Migrating, Native, Reaching, Refused, Written, check, dependents,
-    freeze, impact, init, migrate, native, profile, reach, why,
+    freeze, impact, init, migrate, native, profile, reach, snapshot, why,
 };

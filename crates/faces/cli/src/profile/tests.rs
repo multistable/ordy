@@ -265,7 +265,7 @@ fn on_a_tree_that_holds_the_leaf_describe_lists_profile_and_help_returns_its_des
         listed["result"]["tree"]["leaves"],
         json!([
             { "path": "describe", "description": "Describe the command tree, or one leaf of it." },
-            { "path": "profile", "description": "Count what the graph of a folder's files holds, as they stand or at a revision of its history: its files of each kind, the roots it was read under, what its statements name outside it, its cycles at import, and what was not read whole." },
+            { "path": "profile", "description": "Count what the graph of a folder's files holds, as they stand or at a revision of its history: its files of each kind, the roots it was read under, what its statements name outside it, its cycles at import, and what was not read whole; with `--snapshot`, write the graph to a file as well." },
             { "path": "why", "description": "Prove whether one set of files can load another: the shortest chain of imports from the first set to the second, certain where certain edges make it, each hop with its hop word, its mechanism and its line where its edge keeps one; or no chain, where none joins them." },
             { "path": "reach", "description": "List every file and external package that a set of files can load, each certain where certain edges reach it and possible otherwise, so that nothing that the code could load is missed." },
             { "path": "dependents", "description": "List every file that can load a set of files or external packages, each certain where certain edges reach the set from it and possible otherwise, so that nothing that could load it is missed." },

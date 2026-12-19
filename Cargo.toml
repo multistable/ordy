@@ -11,6 +11,7 @@ members = [
     "crates/hosts/ordy",
     "crates/hosts/pymodule",
     "crates/faces/cli",
+    "crates/faces/python",
     "crates/contexts/engine/application/compat",
     "crates/contexts/engine/application/run",
     "crates/contexts/engine/infrastructure/cache-disk",
@@ -66,6 +67,7 @@ parse-ruff = { package = "ordy-parse-ruff", path = "crates/contexts/engine/infra
 project-files = { package = "ordy-project-files", path = "crates/contexts/engine/infrastructure/project-files", version = "0.0.9" }
 ports = { package = "ordy-ports", path = "crates/contexts/engine/ports/ports", version = "0.0.9" }
 ports-suite = { package = "ordy-ports-suite", path = "crates/contexts/engine/ports/ports-suite", version = "0.0.9" }
+python = { package = "ordy-python", path = "crates/faces/python", version = "0.0.9" }
 recordings-files = { package = "ordy-recordings-files", path = "crates/contexts/engine/infrastructure/recordings-files", version = "0.0.9" }
 rules = { package = "ordy-rules", path = "crates/contexts/engine/domain/rules", version = "0.0.9" }
 run = { package = "ordy-run", path = "crates/contexts/engine/application/run", version = "0.0.9" }

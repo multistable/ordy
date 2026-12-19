@@ -30,6 +30,7 @@ doctest = false
 # `python` alone (MAP-006, `deny.toml`).
 [dependencies]
 pyo3 = { version = "0.30.1", default-features = false, features = ["macros", "abi3-py311"] }
+python.workspace = true
 
 # PyO3's own helper, at PyO3's version, which states the link arguments of an
 # extension module for the crate's build script.

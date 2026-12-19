@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""The extension module, as the package reads it: the version it was built from."""
+"""The extension module, as the package reads it: the version it was built from, and a graph."""
 
 # The one import of the extension module. Its binary is built into the wheel
 # and is never in the tree, where its stub, `_native.pyi`, stands for it.
 from ordy import _native  # pyright: ignore[reportMissingModuleSource]
+from ordy._native import Graph, graph  # pyright: ignore[reportMissingModuleSource]
 from ordy.version import VERSION, spelled
+
+__all__ = ["Graph", "agree", "built", "graph"]
 
 
 def built() -> str:

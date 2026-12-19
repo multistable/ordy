@@ -6,8 +6,8 @@ args:
 result:
   leaf:
     path: profile
-    description: Count what the graph of a folder's files holds, as they stand or at a revision of its history: its files of each kind, the roots it was read under, what its statements name outside it, its cycles at import, and what was not read whole.
-    template: ordy profile [<folder>] [--at <revision>]
+    description: Count what the graph of a folder's files holds, as they stand or at a revision of its history: its files of each kind, the roots it was read under, what its statements name outside it, its cycles at import, and what was not read whole; with `--snapshot`, write the graph to a file as well.
+    template: ordy profile [<folder>] [--at <revision>] [--snapshot <file>]
     parameters:
       type: object
       properties:
@@ -18,6 +18,11 @@ result:
           maxLength: 129
         at:
           description: The revision whose files are read, from the repository's history with no checkout, as git names it; the files as they stand when none is given.
+          type: string
+          minLength: 1
+          maxLength: 129
+        snapshot:
+          description: The file that the graph's snapshot is written to, made where none stands; no file is written when none is given.
           type: string
           minLength: 1
           maxLength: 129
@@ -666,7 +671,7 @@ result:
       - ordy profile
       - ordy profile .
       - ordy profile --at HEAD
-    effect: read
+    effect: write
     errors:
       -
         reason: unknown_folder
@@ -743,6 +748,16 @@ result:
         code: invalid_input
         exit_class: 6
         fix: Name another revision, one whose every path git can check out.
+      -
+        reason: output_exists
+        code: refused
+        exit_class: 4
+        fix: Move or delete the file, and ask again: the command never writes over a file.
+      -
+        reason: unwritable_output
+        code: generic
+        exit_class: 1
+        fix: Mend what `why` names, and ask again: let the program write in the folder, or name another place where the command takes one; take away the rule by which git ignores the file; or delete the `.partial` file that a stopped run left. Where the file changed while the command ran, only ask again; where `why` says that another file was kept, first take what the command wrote out of it, or move the file away.
 next_actions:
   -
     command: ordy describe

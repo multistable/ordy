@@ -35,6 +35,7 @@ enum Of {
 pub struct InMemory {
     answers: BTreeMap<String, Result<Profile, Unanswered>>,
     at_revisions: BTreeMap<(String, String), Result<Profile, Unanswered>>,
+    snapshots: BTreeMap<String, Vec<u8>>,
     chains: BTreeMap<(String, Question), Result<Chain, Unasked>>,
     members: BTreeMap<(String, Of, Question), Result<Members, Unasked>>,
     checks: BTreeMap<(String, Option<String>), Result<Checked, Unchecked>>,
@@ -66,6 +67,7 @@ impl InMemory {
         Self {
             answers: BTreeMap::new(),
             at_revisions: BTreeMap::new(),
+            snapshots: BTreeMap::new(),
             chains: BTreeMap::new(),
             members: BTreeMap::new(),
             checks: BTreeMap::new(),
@@ -112,6 +114,13 @@ impl InMemory {
     #[must_use]
     pub fn with_profile(mut self, folder: impl Into<String>, profile: Profile) -> Self {
         self.answers.insert(folder.into(), Ok(profile));
+        self
+    }
+
+    /// Returns the engine with `bytes` as the snapshot of the graph under `folder`, in place of what stood there: what [`Engine::snapshot`] hands beside the profile of that graph, at any revision. A folder given no bytes hands none.
+    #[must_use]
+    pub fn with_snapshot(mut self, folder: impl Into<String>, bytes: Vec<u8>) -> Self {
+        self.snapshots.insert(folder.into(), bytes);
         self
     }
 
@@ -257,6 +266,12 @@ impl Engine for InMemory {
             .or_else(|| self.answers.get(asked.folder()))
             .cloned()
             .unwrap_or_else(|| Err(absent(asked)))
+    }
+
+    fn snapshot(&self, asked: &Asked) -> Result<(Profile, Vec<u8>), Unanswered> {
+        let bytes = self.snapshots.get(asked.folder()).cloned();
+        self.profile(asked)
+            .map(|profile| (profile, bytes.unwrap_or_default()))
     }
 
     fn why(&self, asked: &Asked, question: &Question) -> Result<Chain, Unasked> {

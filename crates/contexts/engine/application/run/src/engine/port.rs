@@ -32,6 +32,15 @@ pub trait Engine: Send + Sync {
     /// built of what was read, a fault of the engine's own.
     fn profile(&self, asked: &Asked) -> Result<Profile, Unanswered>;
 
+    /// Returns the profile of the graph that `asked` names, as
+    /// [`Engine::profile`] does, with that graph frozen: the bytes of its
+    /// snapshot, which [`Opened::read`](crate::Opened::read) opens again.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Engine::profile`].
+    fn snapshot(&self, asked: &Asked) -> Result<(Profile, Vec<u8>), Unanswered>;
+
     /// Returns the witness that `question` asks of the graph of the
     /// repository that holds the folder that `asked` names: from its set
     /// to its second set, narrowed, avoiding its set to avoid.

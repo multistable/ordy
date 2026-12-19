@@ -112,7 +112,10 @@ id = "layers"
 name = "A module of the package imports only the modules below it"
 type = "layers"
 containers = ["ordy"]
-layers = ["recorder", "recording", "checkout | uses", "native", "version"]
+layers = ["recorder", "recording", "checkout | graph | uses", "native | refused", "version"]
+# The extension module, `ordy._native`, is no Python file, so an import of it
+# reads as one of the package, whose `__init__.py` imports `graph` above.
+ignore_imports = ["ordy.native -> ordy"]
 exhaustive = true
 
 # Each test has a time allowance: one that takes 2 seconds is named in the

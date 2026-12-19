@@ -19,6 +19,7 @@ The row `faces`. A face depends on `formats`, on a context's `application` and o
 
 <!-- begin generated map -->
 - [`cli/`](cli/AGENTS.md): the command tree: its leaves, the reading of a command line, and the rendering for a person. It returns the output, and never prints.
+- [`python/`](python/AGENTS.md): what Python meets: a frozen graph, opened again from the bytes of its snapshot and read, never changed (`docs/spec/python.md`).
 <!-- end generated map -->
 
 ## Language
@@ -40,6 +41,12 @@ Reads from below: output, line, refusal, reason, setting, code, exit class, next
 Translates at: `cli/src/line/`, which reads the command line, where a caller's words become a call; `cli/src/human/`, where an output becomes a rendering.
 
 Never says: a word of the engine's own as a thing it decides; snapshot, for a golden.
+
+### python
+
+Owns: nothing of its own: a class of Python that it gives is named for what it adapts, `Graph` for the graph that `run`'s `Opened` holds.
+
+Reads from below: opened and unopened, from `run`; snapshot, from `graph`.
 
 ## Commands
 
