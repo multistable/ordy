@@ -338,7 +338,7 @@ and 7139 more new breaches, counted and not named: 7139 of ordy/no-cycle-at-impo
 
 /// A rule's accepted breaches are rendered among its owed, and the imports that its exceptions mask.
 ///
-/// Scenario: the page's example result, its cycle rule owing three breaches, two of them accepted, none named, and its exceptions masking five imports, is rendered.
+/// Scenario: the page's example result, its cycle rule owing three breaches, two of them accepted, none named, and so one that no accept takes on, and its exceptions masking five imports, is rendered.
 ///
 /// Expected behavior:
 /// - the rule's line says `3 owed (2 accepted)`, and the line below it `5 imports masked by its exceptions`.
@@ -351,6 +351,7 @@ fn a_rule_s_accepted_breaches_and_masked_imports_are_rendered_by_its_counts() {
     rule["masked"] = json!(5);
     result["owed"]["total"] = json!(3);
     result["owed"]["truncated"] = json!(true);
+    result["unaccepted"] = json!({ "certain": 1, "possible": 0 });
 
     let rendered = rendered_check(result);
 

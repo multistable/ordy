@@ -198,6 +198,23 @@
         "findings"
       ]
     },
+    "unaccepted": {
+      "type": "object",
+      "properties": {
+        "certain": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "possible": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "certain",
+        "possible"
+      ]
+    },
     "paid": {
       "type": "object",
       "properties": {

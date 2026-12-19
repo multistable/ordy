@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A record names a breach with the accept that takes it on, and with none where none does, and its own reader and `--human` read it back: a breach that a standing accept's ends name and that the change adds, and one that a second accept takes on (16.6 of `docs/spec/rules.md`, 4 and 6.10 of `docs/spec/record.md`).
+//! A record names a breach with the accept that takes it on, and with none where none does, and its own reader and `--human` read it back: a breach that a standing accept's ends name and that the change adds, and one that a second accept takes on; and how many owed breaches no accept takes on, counted past the rules that it names (16.6 of `docs/spec/rules.md`, 2, 4, 6.10 and 6.11 of `docs/spec/record.md`).
 
 use std::path::PathBuf;
 use std::process::Output;
@@ -158,5 +158,71 @@ fn a_breach_is_written_with_the_first_accept_that_takes_it_on() {
     assert!(
         human.contains("app-no-db: 0 new, 3 owed (3 accepted), 0 paid"),
         "{human}"
+    );
+}
+
+/// Returns the files of a repository whose package `owes` holds `store.py` and 25 modules, `m00.py` to `m24.py`, each importing it; and an `ordy.toml` with a forbid from each module to `store.py`, the first `accepted` of them with an accept of that breach.
+fn owing(accepted: usize) -> Vec<(String, String)> {
+    let mut files = vec![
+        ("owes/__init__.py".to_owned(), String::new()),
+        ("owes/store.py".to_owned(), "s = 1\n".to_owned()),
+    ];
+    let mut tables = Vec::new();
+    for at in 0..25 {
+        let (module, id) = (format!("owes/m{at:02}.py"), format!("m{at:02}-no-store"));
+        let ends = format!("from = \"{module}\"\nto = \"owes/store.py\"\n");
+        tables.push(format!("[[forbid]]\nid = \"{id}\"\n{ends}\n"));
+        if at < accepted {
+            let why = "why = \"It moves.\"\nowner = \"owes\"\n";
+            tables.push(format!("[[accept]]\nrule = \"{id}\"\n{ends}{why}\n"));
+        }
+        files.push((module, "import owes.store\n".to_owned()));
+    }
+    files.push(("ordy.toml".to_owned(), tables.concat()));
+    files
+}
+
+/// Of more rules than the record names, it counts the owed breaches that no accept takes on, which the rules that it names cannot tell.
+///
+/// Scenario: a repository whose revision holds `owing(10)`: 25 forbids, each owing the one breach of its module's import of `store.py`, the first 10 with a standing accept of it; the check is asked of the unchanged working tree against `HEAD`.
+///
+/// Expected behavior:
+/// - the record is read back; it counts 27 rules, the default ones among them, names 20 and says that it names fewer; it counts 25 owed breaches;
+/// - `unaccepted` counts 15 certain breaches and no possible one, where the named rules' owed breaches less their accepted ones are 10.
+#[test]
+fn the_record_counts_the_owed_breaches_that_no_accept_takes_on_past_the_rules_it_names() {
+    let (folder, home): (PathBuf, PathBuf) = fresh("declared-accepted-unnamed").unwrap();
+    let files = owing(10);
+    let lent: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .collect();
+    assert!(committed(&folder, &home, &lent).unwrap());
+
+    let record = recorded(&asked(&folder, &home, &["check", "--base", "HEAD"]).unwrap()).unwrap();
+
+    let rules = &record.rules;
+    let owed = record.owed.as_ref().map(formats::Shown::total);
+    assert_eq!(
+        (rules.total(), rules.count(), rules.truncated(), owed),
+        (27, 20, true, Some(25))
+    );
+    let named: u64 = rules
+        .items()
+        .iter()
+        .filter_map(|rule| {
+            let owed = rule.counts?.owed.certain;
+            Some(owed.saturating_sub(rule.accepted.map_or(0, |accepted| accepted.certain)))
+        })
+        .sum();
+    assert_eq!(
+        (record.unaccepted, named),
+        (
+            Some(formats::Split {
+                certain: 15,
+                possible: 0
+            }),
+            10
+        )
     );
 }

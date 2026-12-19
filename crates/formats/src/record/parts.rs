@@ -263,6 +263,14 @@ pub(super) fn accepted(fields: &Map<String, Value>) -> Result<Option<Split>, Rec
     split(fields, "accepted", "rules.accepted").map(Some)
 }
 
+/// Returns how many of the owed breaches no accept takes on, of the record's `fields`: none where it carries none.
+pub(super) fn unaccepted(fields: &Map<String, Value>) -> Result<Option<Split>, RecordError> {
+    if !fields.contains_key("unaccepted") {
+        return Ok(None);
+    }
+    split(fields, "unaccepted", "unaccepted").map(Some)
+}
+
 /// Returns how many imports a rule's exceptions mask, of its record `fields`: none where it carries none.
 pub(super) fn masked(fields: &Map<String, Value>) -> Result<Option<u64>, RecordError> {
     if !fields.contains_key("masked") {

@@ -23,15 +23,15 @@ fn a_record_with_every_field_is_read_as_the_page_states_each() {
 
 /// A record whose optional fields are absent is read, each of them as absent.
 ///
-/// Scenario: the example record is read with no `base`, and so with no `owed`, no `paid`, no counts in its rules' records and no `cause` in its finding; its finding with no `why`, no `fix` and an empty `chain`, and its state `new` as before.
+/// Scenario: the example record is read with no `base`, and so with no `owed`, no `unaccepted`, no `paid`, no counts in its rules' records and no `cause` in its finding; its finding with no `why`, no `fix` and an empty `chain`, and its state `new` as before.
 ///
 /// Expected behavior:
-/// - the record is the example's with no base, no owed or paid part and no counts, and its finding has no cause, no why, no fix and no hop.
+/// - the record is the example's with no base, no owed or paid part, no `unaccepted` and no counts, and its finding has no cause, no why, no fix and no hop.
 #[test]
 fn a_record_whose_optional_fields_are_absent_is_read_with_each_absent() {
     let line = planted(|value| {
         let record = value.as_object_mut().unwrap();
-        for key in ["base", "owed", "paid"] {
+        for key in ["base", "owed", "unaccepted", "paid"] {
             record.remove(key);
         }
         for rule in value["rules"]["rules"].as_array_mut().unwrap() {
@@ -48,6 +48,7 @@ fn a_record_whose_optional_fields_are_absent_is_read_with_each_absent() {
     let mut expected = example();
     expected.base = None;
     expected.owed = None;
+    expected.unaccepted = None;
     expected.paid = None;
     for at in 0..2 {
         edited(&mut expected.rules, at, |rule| rule.counts = None);

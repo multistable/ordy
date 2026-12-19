@@ -199,6 +199,34 @@ fn in_turn(changes: &Changes<'_>, places: &[usize], named: Named) -> Vec<Handle>
         .collect()
 }
 
+/// Returns how many rules `each` holds and how many breaches of each
+/// standing there are over those judged, the owed ones that no accept
+/// takes on among them (16.6 of `docs/spec/rules.md`); and the places of
+/// the rules judged, in their order.
+fn totalled(each: &[Each<'_>]) -> (Totals, Vec<usize>) {
+    let mut totals = Totals {
+        rules: each.len(),
+        ..Totals::default()
+    };
+    let mut places: Vec<usize> = Vec::new();
+    for (place, standing) in each.iter().filter_map(|each| each.stands.as_ref().ok()) {
+        places.push(*place);
+        totals.new = totals.new.saturating_add(standing.new.total());
+        totals.owed = totals.owed.saturating_add(standing.owed.total());
+        let unaccepted = &mut totals.unaccepted;
+        let (owed, accepted) = (standing.owed, standing.accepted);
+        let less = |owed: usize, accepted: usize| owed.saturating_sub(accepted);
+        unaccepted.certain = unaccepted
+            .certain
+            .saturating_add(less(owed.certain, accepted.certain));
+        unaccepted.possible = unaccepted
+            .possible
+            .saturating_add(less(owed.possible, accepted.possible));
+        totals.paid = totals.paid.saturating_add(standing.paid.total());
+    }
+    (totals, places)
+}
+
 /// Returns the first items that `of` gives of the rule at each of `places`
 /// in turn, as many as `most` names, given how many more may be named.
 fn first<T>(places: &[usize], most: Named, of: impl Fn(usize, usize) -> Vec<T>) -> Vec<T> {
@@ -364,17 +392,7 @@ pub(crate) fn ruled_with(
     let mut each: Vec<Each<'_>> = stands.chain(unjudged).collect();
     each.sort_by(|one, other| one.rule.rule.id.cmp(&other.rule.rule.id));
 
-    let mut totals = Totals {
-        rules: each.len(),
-        ..Totals::default()
-    };
-    let mut places: Vec<usize> = Vec::new();
-    for (place, standing) in each.iter().filter_map(|each| each.stands.as_ref().ok()) {
-        places.push(*place);
-        totals.new = totals.new.saturating_add(standing.new.total());
-        totals.owed = totals.owed.saturating_add(standing.owed.total());
-        totals.paid = totals.paid.saturating_add(standing.paid.total());
-    }
+    let (totals, places) = totalled(&each);
     let found = |handles: &[Handle]| -> Vec<Finding> {
         let built = changes.built(handles);
         let found = handles.iter().zip(&built).filter_map(|(handle, built)| {
