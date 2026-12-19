@@ -102,14 +102,16 @@ def test_without_its_option_the_recorder_does_nothing(pytester: pytest.Pytester)
     and with no `--ordy-recording`.
 
     Expected behavior:
-    - the test passes, and the run says nothing of `ordy`.
+    - the test passes, and the run has no section `ordy`, nor a line that
+      names a recording.
     """
     pytester.makepyfile(test_a=PASSES)
 
     run = pytester.runpytest_inprocess("-p", "ordy.recorder")
 
     run.assert_outcomes(passed=1)
-    run.stdout.no_fnmatch_line("*ordy*")
+    run.stdout.no_fnmatch_line("*= ordy =*")
+    run.stdout.no_fnmatch_line("*recording*")
 
 
 def test_a_tree_that_is_no_commit_is_refused(pytester: pytest.Pytester, commit: Commit) -> None:
@@ -165,19 +167,17 @@ def test_the_option_as_two_words_is_refused(pytester: pytest.Pytester, commit: C
 def test_a_run_over_several_processes_is_refused(pytester: pytest.Pytester, commit: Commit) -> None:
     """A run whose tests other processes would run is refused.
 
-    Scenario: a plugin that takes the option `--dist`, as `pytest-xdist`
-    does, is loaded, and the suite is run with it set and then with `no`.
+    Scenario: the suite is run under `pytest-xdist`, which pytest loads by
+    its entry point, with two processes and then with none.
 
     Expected behavior:
     - the first exits with `4`, and says to add `-n 0`;
     - the second is recorded.
     """
-    plugin = "def pytest_addoption(parser):\n    parser.addoption('--dist', default='no')\n"
-    commit(pytester.path, {"test_a.py": PASSES, "spread.py": plugin})
-    pytester.syspathinsert()
+    commit(pytester.path, {"test_a.py": PASSES})
 
-    spread = record(pytester, "-p", "spread", "--dist", "load")
-    alone = record(pytester, "-p", "spread", "--dist", "no")
+    spread = record(pytester, "-n", "2")
+    alone = record(pytester, "-n", "0")
 
     assert spread.ret == 4
     spread.stderr.fnmatch_lines(["*Add `-n 0`*"])

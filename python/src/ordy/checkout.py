@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""A checkout of a repository, as git tells of it: its top, its commit and the files it tracks."""
+"""A checkout of a repository, as git tells of it: its top, its commit and the files it tracks.
+
+And a working tree as it stands, over the commit checked out: each path at
+which it differs from a revision.
+"""
 
 import os
 import shutil
@@ -72,6 +76,48 @@ class Checkout:
         return frozenset({entry, real.relative_to(self.top).as_posix()})
 
 
+@dataclass(frozen=True, slots=True)
+class Head:
+    """A repository's working tree as it stands, over the commit that is checked out."""
+
+    top: str
+    """The repository's top folder, every link on the way to it followed."""
+
+    commit: str
+    """The full id of the commit that is checked out."""
+
+    def moved(self, since: str) -> list[str]:
+        """Returns each path at which the working tree differs from the revision `since`.
+
+        A file that git tracks and that differs, in the working tree or in the
+        index, and a file that git neither tracks nor ignores are each one;
+        the paths are from the top, in their order.
+
+        Raises:
+            CheckoutError: git knows no revision `since`.
+
+        """
+        # A revision is never read as an option, whatever it is spelt as.
+        differ = _git(
+            self.top, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", since, "--"
+        )
+        new = _git(self.top, "ls-files", "--others", "--exclude-standard", "-z")
+        return sorted({*differ.split("\0"), *new.split("\0")} - {""})
+
+
+def head(folder: str) -> Head:
+    """Returns the working tree that `folder` is in, and the commit that is checked out.
+
+    Raises:
+        CheckoutError: the folder is in no repository, git is not installed,
+            or the repository has no commit.
+
+    """
+    top = str(Path(_git(folder, "rev-parse", "--show-toplevel").rstrip("\n")).resolve())
+    commit = _git(top, "rev-parse", "--verify", "HEAD^{commit}").rstrip("\n")
+    return Head(top=top, commit=commit)
+
+
 def read(folder: str) -> Checkout:
     """Returns the checkout that `folder` is in.
 
@@ -81,8 +127,8 @@ def read(folder: str) -> Checkout:
             the commit: a recording is of one commit, and of nothing else.
 
     """
-    top = str(Path(_git(folder, "rev-parse", "--show-toplevel").rstrip("\n")).resolve())
-    commit = _git(top, "rev-parse", "--verify", "HEAD^{commit}").rstrip("\n")
+    found = head(folder)
+    top, commit = found.top, found.commit
     changed = _git(top, "status", "--porcelain", "--untracked-files=no").splitlines()
     if changed:
         message = (
@@ -103,7 +149,7 @@ def _git(folder: str, *words: str, given: str = "", accepted: tuple[int, ...] = 
     """
     program = shutil.which("git")
     if program is None:
-        message = "`git` is not on the path, and a recording names the commit that git gives."
+        message = "`git` is not on the path, and ordy asks git which commit is checked out."
         raise CheckoutError(message)
     # Each word is this module's own, and the folder is the one that the run started in.
     run = subprocess.run(  # noqa: S603

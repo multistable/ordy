@@ -60,7 +60,7 @@ ordy impact --recording recording.jsonl
 | Statement | Held by |
 |---|---|
 | 1.1, 1.2, 1.3, 1.7 | `python/tests/test_recorder.py`, for a run recorded in a folder that does not exist, its first line and what it says at its end, the modules loaded before the recorder started among it, a run of part of the suite, whose recording is whole, and a run without the option; that pytest 8.0 is enough, no test: the tests run on the release that the member's lock file pins |
-| 1.4 | `python/tests/test_recorder.py`, for a folder in no repository, a tracked file edited, the option as two words and a run over several processes, by a plugin that takes the option of `pytest-xdist`; `python/tests/test_checkout.py`, for each refusal of git's, git missing among them |
+| 1.4 | `python/tests/test_recorder.py`, for a folder in no repository, a tracked file edited, the option as two words and a run over several processes, under `pytest-xdist` with two processes; `python/tests/test_checkout.py`, for each refusal of git's, git missing among them |
 | 1.5, 1.6 | `python/tests/test_recorder.py`, for a file that fails as it is collected, an interrupt and `-x`, each beside an earlier recording, and for two runs compared byte for byte |
 | 2.1, 2.2 | `python/tests/test_recorder.py`, for a module that passes, one that fails as expected, one that skips a test, one with a failure, one skipped whole and one run in part |
 | 2.3, 3.3 | `python/tests/test_recorder.py`, for a doctest, a conftest as it is loaded and a conftest's hook |

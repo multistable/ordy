@@ -153,7 +153,7 @@ class Uses:
         if text.startswith("<"):
             return None
         # A link within the repository is kept, which `Path.resolve` would follow.
-        return _beneath(self._top, os.path.abspath(text))  # noqa: PTH100
+        return beneath(self._top, os.path.abspath(text))  # noqa: PTH100
 
     def credit(self, use: Use, path: str, frame: FrameType | None) -> None:
         """Credits a use of `path`, made by the code of `frame`, to each of its actors."""
@@ -379,7 +379,7 @@ def _caller() -> FrameType:
 
 
 @functools.cache
-def _beneath(top: str, path: str) -> str | None:
+def beneath(top: str, path: str) -> str | None:
     """Returns the absolute `path` from `top`, or nothing where no commit can hold it there.
 
     A path that lies elsewhere may lead there by a link, as `/tmp` does on a

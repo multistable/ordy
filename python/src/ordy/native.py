@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""The extension module, as the package reads it: the version it was built from, and a graph.
+"""The extension module, as the package reads it: its version, a graph and a decision's record.
 
 This module is the extension module's one loader, and nothing imports it
 as the package is imported: the first call that needs the extension module,
-`Graph.open`, imports this module, which loads the extension module and holds
-it to the package's version, once. A plugin of pytest or an interpreter's
-start-up that imports a module of the package where no graph is opened loads
-no extension module.
+`Graph.open`, or the selection given its option, imports this module, which
+loads the extension module and holds it to the package's version, once. A
+plugin of pytest or an interpreter's start-up that imports a module of the
+package where no graph is opened and no decision is read loads no extension
+module.
 """
 
 # The one import of the extension module. Its binary is built into the wheel
@@ -14,13 +15,19 @@ no extension module.
 from ordy import _native  # pyright: ignore[reportMissingModuleSource]
 from ordy.version import VERSION, spelled
 
-__all__ = ["Graph", "agree", "built", "graph"]
+__all__ = ["Decision", "Graph", "agree", "built", "decision", "graph"]
 
 Graph = _native.Graph
 """A frozen graph, as the extension module holds it."""
 
 graph = _native.graph
 """Returns the graph that a snapshot's file holds, or raises `ValueError` with why not."""
+
+Decision = _native.Decision
+"""A decision's record, as the extension module holds it."""
+
+decision = _native.decision
+"""Returns the decision that a line holds, or raises `ValueError` with why not."""
 
 
 def built() -> str:

@@ -98,7 +98,7 @@ fn the_folder_of_the_cases_holds_the_fourteen_canonical_cases() {
 /// Scenario: each case that `CASES` names is read from `docs/spec/cases/` and checked whole on the reference model, its second layer's sections held to the pages of `docs/spec/`, read from the tree.
 ///
 /// Expected behavior:
-/// - the pages read are the fifteen of `docs/spec/`, and `graph.md` gives its section 2 and its statement 2.6;
+/// - the pages read are the sixteen of `docs/spec/`, and `graph.md` gives its section 2 and its statement 2.6;
 /// - no case gives a failure;
 /// - the cases compare 41 judgments and 12 sets in all.
 #[test]
@@ -136,6 +136,7 @@ fn every_canonical_case_holds_on_the_reference_model() {
             "record.md",
             "recorder.md",
             "rules.md",
+            "selection.md",
             "selector.md"
         ]
     );

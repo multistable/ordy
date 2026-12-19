@@ -114,8 +114,9 @@ def test_the_stub_declares_exactly_the_names_that_the_extension_module_has() -> 
     names from the extension module that Python loaded.
 
     Expected behavior:
-    - the stub declares `version`, `graph` and `Graph`, and nothing else;
-    - the extension module has those three names, and no other public one.
+    - the stub declares `version`, `graph`, `Graph`, `decision` and
+      `Decision`, and nothing else;
+    - the extension module has those five names, and no other public one.
     """
     stub = resources.files("ordy").joinpath("_native.pyi").read_text(encoding="utf-8")
     module = importlib.import_module("ordy._native")
@@ -123,8 +124,8 @@ def test_the_stub_declares_exactly_the_names_that_the_extension_module_has() -> 
     typed = declared(stub)
     loaded = {name for name in dir(module) if not name.startswith("_")}
 
-    assert typed == {"Graph", "graph", "version"}
-    assert loaded == {"Graph", "graph", "version"}
+    assert typed == {"Decision", "Graph", "decision", "graph", "version"}
+    assert loaded == {"Decision", "Graph", "decision", "graph", "version"}
 
 
 def test_the_package_refuses_to_load_beside_an_extension_module_of_another_version(
@@ -211,6 +212,27 @@ def test_taking_a_name_of_the_package_loads_no_extension_module(
     )
 
     assert printed == "False\n"
+
+
+def test_listing_the_package_s_names_loads_no_extension_module(
+    fresh: Callable[[str, Path], str], tmp_path: Path
+) -> None:
+    """Listing the package's names, as `dir` does, loads no extension module.
+
+    Scenario: a fresh interpreter imports the package and lists its names.
+
+    Expected behavior:
+    - the list holds each name of `ordy.__all__`;
+    - `ordy._native` is not among the modules that the interpreter holds.
+    """
+    code = (
+        "import sys, ordy; names = set(ordy.__all__)\n"
+        "print(names <= set(dir(ordy)), 'ordy._native' in sys.modules)"
+    )
+
+    printed = fresh(code, tmp_path)
+
+    assert printed == "True False\n"
 
 
 def test_a_name_that_the_package_does_not_have_is_refused_by_python_and_by_pyright() -> None:
