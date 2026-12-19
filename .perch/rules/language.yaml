@@ -31,3 +31,18 @@
     would explain the file's words to someone who joins the part. Judge
     only what the file itself names and says; a word in its ordinary sense,
     and a word for something that the part does not own, are no breach.
+
+- name: LANG-001.engine
+  where: "crates/contexts/engine/**/*.rs"
+  each: file
+  context: crates/contexts/engine/AGENTS.md
+  min: 70
+  gate: false
+  ensure: >-
+    No name and no sentence of this file calls a concept of its part by a
+    word that the part's language says the part never says or avoids, and
+    none treats another part's concept as this part's own. The part's
+    language is the "Language" section of the document: read it as you
+    would explain the file's words to someone who joins the part. Judge
+    only what the file itself names and says; a word in its ordinary sense,
+    and a word for something that the part does not own, are no breach.

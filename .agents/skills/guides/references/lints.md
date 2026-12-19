@@ -106,14 +106,13 @@ Not held: a plain word in small letters, a command, a key of one word and a fold
 
 Stated in [`words/AGENTS.md`](../../../../tools/xtask/src/stages/guides/words/AGENTS.md).
 
-## WORD-003: a word has one owner
+## WORD-003: a `## Language` states what it owns in one form
 
-**A word that one hub's `## Language` owns is owned by no other hub, and the section states what it owns in the one form that is read:** a paragraph that is `Owns:` and directly after it a list whose items each open with the owned word in bold and a colon, or the paragraph `Owns: no word.`.
+**A hub's `## Language` states what its part owns in the one form that is read:** a paragraph that is `Owns:` and directly after it a list whose items each open with the owned word in bold and a colon, or the paragraph `Owns: no word.`.
 
-- A word that two hubs own is a finding at each. The second hub reads the word from its owner, or takes another word.
 - A list of that form under any other paragraph is a finding, since a reader cannot tell whether the part owns its words.
 - An item nested under an owned word's item owns nothing: it says more of that word.
 
-Not held: a plural or another form of a word, which is another word to the lint.
+Not held, by design: that no two hubs own one word. Each context keeps its own sense of a word it shares, since a context bounds what its words mean; inside one context a word has one meaning, which a review holds, and the context's language rule judges where the semantic tier has one. Nothing refuses by machine that two hubs own one word.
 
 Stated in [`words/AGENTS.md`](../../../../tools/xtask/src/stages/guides/words/AGENTS.md).

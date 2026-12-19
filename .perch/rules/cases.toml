@@ -736,3 +736,48 @@ def mods_of(crate: str) -> list[str]:
     """Returns every mod that the crate `crate` depends on."""
     return list(CRATES.get(crate, []))
 '''
+
+# `LANG-001.engine` has no labelled case either. Its offender is planted in the
+# engine's domain: a file that speaks of commits, blobs and renames, the words
+# of git, which the engine's language keeps inside git's adapter.
+
+[[planted]]
+path = "crates/contexts/engine/domain/graph/src/planted_commits.rs"
+text = '''
+//! The commits of a codebase: each commit's blobs, and the renames between two
+//! commits, from which the engine reads a tree.
+
+/// One commit of a codebase's history, with the blob of each path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Commit {
+    /// The commit's id, as the history holds it.
+    pub id: String,
+    /// Each path of the commit, with the id of its blob.
+    pub blobs: Vec<(String, String)>,
+}
+
+/// One rename between two commits: the path before, and the path after.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rename {
+    /// The path in the earlier commit.
+    pub from: String,
+    /// The path in the later commit.
+    pub to: String,
+}
+
+/// Returns each rename from `before` to `after`: a blob that stands at a new
+/// path.
+#[must_use]
+pub fn renames(before: &Commit, after: &Commit) -> Vec<Rename> {
+    let mut found = Vec::new();
+    for (from, blob) in &before.blobs {
+        for (to, other) in &after.blobs {
+            if blob == other && from != to {
+                found.push(Rename { from: from.clone(), to: to.clone() });
+            }
+        }
+    }
+    found.sort_by(|one, two| one.from.cmp(&two.from));
+    found
+}
+'''

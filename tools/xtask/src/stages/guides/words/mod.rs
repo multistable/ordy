@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The lints on a hub's words, read from its `## Language`: `WORD-002` and `WORD-003`.
 //!
-//! [`owner`] is `WORD-003`, a word has one owner, and [`names`] is
-//! `WORD-002`, a name under `## Language` is the code's. Both read what
+//! [`owner`] is `WORD-003`, a `## Language` states what it owns in one
+//! form, and [`names`] is `WORD-002`, a name under `## Language` is the
+//! code's. Both read what
 //! [`read`] reads of a hub: a `## Language` section says what its part
 //! owns in one form, read from the section's blocks as they render
 //! ([`blocks`](crate::stages::guides::markdown::blocks)):
@@ -20,9 +21,8 @@
 //! and a colon, under any other paragraph than `Owns:`, are forms that the
 //! lint cannot read: each is reported. One form owns nothing by rule, and
 //! is not reported: an item nested under an item of the list, which says
-//! more of the word above it. A word is compared in small letters, with each
-//! run of white space as one space. No plural, and no other form of a word,
-//! is brought back to it.
+//! more of the word above it. An owned word is kept in small letters, with
+//! each run of white space as one space.
 //!
 //! A code span of the section stands in a statement, which says what the
 //! part does with the name ([`Stands`]): the paragraph that opens with

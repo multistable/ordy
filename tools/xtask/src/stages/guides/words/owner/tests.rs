@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What `WORD-003` finds over the hubs' owned words, and which hub's
-//! finding a scope shows.
+//! What `WORD-003` finds over the hubs' `## Language` sections, and which
+//! hub's finding a scope shows.
 
 use std::collections::BTreeSet;
 
@@ -36,97 +36,46 @@ fn printed(tree: &Tree, scope: &Scope) -> Vec<String> {
         .collect()
 }
 
-/// What mends a word with two owners.
-const FIX: &str = "Keep the word with one owner: a hub that means the same idea reads the word from its owner, and a hub that means something else takes another word; a foreign tool's own word and a word in its plain sense are not owned.";
-
-/// A word that two hubs own is a finding at each, which names the other.
+/// A word that two hubs own, or that one hub owns twice, is no finding: each context keeps its own sense of a word.
 ///
-/// Scenario: the hub of `crates` owns `row` and `layer`, the hub of `python` owns `mirror` and `Layer`, with a capital, and the hub of `docs` owns `page`.
+/// Scenario: the hub of `crates` owns `row` and `layer`, the hub of `python` owns `mirror` and `Layer`, with a capital, the hub of `docs` owns `page` and `layer`, and the hub of `tools` owns `stage` twice.
 ///
 /// Expected behavior:
-/// - `layer` is one finding at each of its two owners, at the word's line, which names the other hub and its line;
-/// - `row`, `mirror` and `page`, each owned once, give none.
+/// - nothing is found, over every hub.
 #[test]
-fn a_word_that_two_hubs_own_is_a_finding_at_each_which_names_the_other() {
+fn a_word_that_two_hubs_own_or_one_hub_twice_is_no_finding() {
     let tree = tree(&[
         ("crates", hub(&["row", "layer"])),
         ("python", hub(&["mirror", "Layer"])),
-        ("docs", hub(&["page"])),
+        ("docs", hub(&["page", "layer"])),
+        ("tools", hub(&["stage", "stage"])),
     ]);
 
-    assert_eq!(
-        printed(&tree, &Scope::All),
-        [
-            format!(
-                "[WORD-003] crates/AGENTS.md:8: The word `layer` is owned here and by `python/AGENTS.md`, line 8, and a word has one owner. — fix: {FIX}"
-            ),
-            format!(
-                "[WORD-003] python/AGENTS.md:8: The word `layer` is owned here and by `crates/AGENTS.md`, line 8, and a word has one owner. — fix: {FIX}"
-            ),
-        ]
-    );
+    assert_eq!(printed(&tree, &Scope::All), Vec::<String>::new());
 }
 
-/// A word that three places own names both others, and a word that one hub owns twice is a finding at each line.
+/// A finding is shown at the hubs that the scope judges, and at no other.
 ///
-/// Scenario: three hubs each own `pin`; and the hub of `tools` owns `stage` twice.
-///
-/// Expected behavior:
-/// - `pin` is a finding at each of the three hubs, which names the two others;
-/// - `stage` is a finding at each of its two lines in the one hub, which names the other line.
-#[test]
-fn a_word_owned_three_times_names_both_others_and_twice_in_one_hub_each_line() {
-    let tree = tree(&[
-        ("a", hub(&["pin"])),
-        ("b", hub(&["pin"])),
-        ("tools", hub(&["pin", "stage", "stage"])),
-    ]);
-
-    let said: Vec<String> = printed(&tree, &Scope::All)
-        .iter()
-        .filter_map(|line| {
-            line.split(", and a word has one owner")
-                .next()
-                .map(str::to_owned)
-        })
-        .collect();
-
-    assert_eq!(
-        said,
-        [
-            "[WORD-003] a/AGENTS.md:7: The word `pin` is owned here and by `b/AGENTS.md`, line 7 and by `tools/AGENTS.md`, line 7",
-            "[WORD-003] b/AGENTS.md:7: The word `pin` is owned here and by `a/AGENTS.md`, line 7 and by `tools/AGENTS.md`, line 7",
-            "[WORD-003] tools/AGENTS.md:7: The word `pin` is owned here and by `a/AGENTS.md`, line 7 and by `b/AGENTS.md`, line 7",
-            "[WORD-003] tools/AGENTS.md:8: The word `stage` is owned here and by `tools/AGENTS.md`, line 9",
-            "[WORD-003] tools/AGENTS.md:9: The word `stage` is owned here and by `tools/AGENTS.md`, line 8",
-        ]
-    );
-}
-
-/// Every hub's words are read whatever the scope, and a finding is shown at the hubs that the scope judges.
-///
-/// Scenario: the hubs of `crates` and `python` each own `layer`, and the hub of `docs` states what it owns in a sentence; the scope judges the root and `python` alone.
+/// Scenario: the hubs of `crates`, `python` and `docs` each state what they own in a sentence; the scope judges the root and `python` alone.
 ///
 /// Expected behavior:
-/// - the one finding shown is at the hub of `python`, and it names the hub of `crates`, which the scope does not judge;
-/// - the sentence of `docs`, a hub that the scope does not judge, is not shown.
+/// - the one finding shown is at the hub of `python`, at the line of its sentence;
+/// - the sentences of `crates` and `docs`, hubs that the scope does not judge, are not shown.
 #[test]
-fn every_hub_s_words_are_read_and_a_finding_is_shown_at_the_hubs_in_scope() {
+fn a_finding_is_shown_at_the_hubs_that_the_scope_judges() {
+    let sentence = || "A part.\n\n## Language\n\nOwns: page and statement.\n".to_owned();
     let tree = tree(&[
-        ("crates", hub(&["layer"])),
-        ("python", hub(&["layer"])),
-        (
-            "docs",
-            "A part.\n\n## Language\n\nOwns: page and statement.\n".to_owned(),
-        ),
+        ("crates", sentence()),
+        ("python", sentence()),
+        ("docs", sentence()),
     ]);
     let scope = Scope::Owners(BTreeSet::from([String::new(), "python".to_owned()]));
 
     assert_eq!(
         printed(&tree, &scope),
-        [format!(
-            "[WORD-003] python/AGENTS.md:7: The word `layer` is owned here and by `crates/AGENTS.md`, line 7, and a word has one owner. — fix: {FIX}"
-        )]
+        [
+            "[WORD-003] python/AGENTS.md:5: This `Owns` statement is in no form that the lint reads, so the words it owns are unknown. — fix: Write `Owns:` on a line of its own and, after it, a list whose items each open with the owned word in bold and a colon; or `Owns: no word.` where the part owns none."
+        ]
     );
 }
 

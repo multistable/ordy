@@ -72,13 +72,13 @@ Held by `GUIDE-002` and `GUIDE-003`. Nothing holds what a section's lines say be
 | `Never says`, each with the word to use | the words that this part keeps out |
 | `Synonyms to avoid`, each with the word it stands for | the near words that would blur an owned one |
 
-- **A word has one owner among the hubs.** A second hub that means the same idea reads the word from its owner; one that means something else, which a reader could mistake, takes another word. A word of an outside tool and a word in its plain sense are not owned.
+- **Two contexts may each keep their own sense of a word,** since a context bounds what its words mean: inside a part each word has one sense, which a review holds, and the part's language rule judges where the semantic tier has one. A part that means another part's sense reads the word from it, and nothing refuses by machine that two hubs own one word. A word of an outside tool and a word in its plain sense are not owned.
 - **A code name in a code span there is the code's,** spelled as the code spells it: under `Owns` it is of the part's own sources, under `Reads from` and `Translates at` of any part's.
 - **A word of the product enters its page of `docs/spec/` first,** as [`docs/AGENTS.md`](../../../docs/AGENTS.md) says: [`writing-the-specification`](../writing-the-specification/SKILL.md) is how.
 
 Exemplar: [`crates/formats/AGENTS.md`](../../../crates/formats/AGENTS.md) owns its words in a list, and [`crates/faces/AGENTS.md`](../../../crates/faces/AGENTS.md) reads some of them from below.
 
-Held by `WORD-003` and `WORD-002`, and by the fifth check of [`REVIEW.md`](../../../REVIEW.md), for a public name with no home. As advice, the rules `LANG-001.tools` and `LANG-001.python` of the semantic tier hold a file of the tool and of the Python member to its part's language, as [`semantic`](../semantic/SKILL.md) says; no rule reads the hubs under `crates/` yet.
+Held by `WORD-003` and `WORD-002`, and by the fifth check of [`REVIEW.md`](../../../REVIEW.md), for a public name with no home. As advice, the rules `LANG-001.tools`, `LANG-001.python` and `LANG-001.engine` of the semantic tier hold a file of the tool, of the Python member and of the engine to its part's language, as [`semantic`](../semantic/SKILL.md) says; no rule reads the other hubs under `crates/` yet.
 
 ## What a guide never holds
 
@@ -147,7 +147,8 @@ Held by `GUIDE-002`, for the allowance, and by `GUIDE-003` and `GUIDE-001`, for 
 | No `CLAUDE.md` sits beside a hub | `GUIDE-009` |
 | A deleted or moved file brings the hub above it | `GUIDE-011` |
 | A code name under `## Language` is the code's | `WORD-002` |
-| A word has one owner, and `## Language` states it in one form | `WORD-003` |
+| Inside a part a word has one sense, and two contexts may each keep their own | a review, and as advice a part's language rule of the semantic tier |
+| `## Language` states what its part owns in one form | `WORD-003` |
 | A fact has one home, and every other guide points | nothing yet |
 | A rule is admitted by its lint, then its hub, then a skill | the census, for a lint with no case; nothing yet for the order |
 | A full hub moves a rule to its one home, and never drops one | nothing yet |

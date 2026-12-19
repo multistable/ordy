@@ -19,11 +19,11 @@ Held by nothing yet.
 
 ## A word
 
-**A word enters the page first, and the `## Language` of the hub that owns it in the same change,** so that a word has one definition and one owner.
+**A word enters the page first, and the `## Language` of the hub that owns it in the same change,** so that a word has one definition.
 
 1. Define the word in the page, in the sentence that first uses it.
 2. List it under Owns in the hub of the part that decides it, with the same meaning in one line.
-3. Search the other hubs: a word that another hub owns, or lists under Never says or Synonyms to avoid, is not coined again. Use the owner's word, or choose another.
+3. Search the hubs: a word that another hub owns in the same sense is not coined again, and neither is a word that this part's hub lists under Never says or Synonyms to avoid. Use the other hub's word, or choose another.
 4. Spell it the same in the code, in a message and in a test's doc.
 
 Exemplar: output, refusal, code, reason, exit class and next action are each defined in [`docs/spec/output.md`](../../../../docs/spec/output.md) and owned by [`crates/formats/AGENTS.md`](../../../../crates/formats/AGENTS.md), which also lists response and reply as synonyms to avoid for output.

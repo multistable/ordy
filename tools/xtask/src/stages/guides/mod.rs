@@ -21,7 +21,7 @@
 //! | `GUIDE-009` | no `CLAUDE.md` sits in a folder that holds a hub ([`beside`]) |
 //! | `GUIDE-011` | a change that removes or moves a file brings the hub nearest above it, or a `Guides-Ack` trailer says why not ([`standing::moved`]) |
 //! | `WORD-002` | a name under a hub's `## Language` that has a code name's form is an identifier of the sources that its statement names ([`words::names`]) |
-//! | `WORD-003` | a word that one hub's `## Language` owns is owned by no other hub, and the section states what it owns in the form that is read ([`words::owner`]) |
+//! | `WORD-003` | a hub's `## Language` states what its part owns in the form that is read; a word that two hubs own is no finding ([`words::owner`]) |
 //!
 //! The stage runs for a change that touches a hub, a `CLAUDE.md`, a skill,
 //! a pattern or a rule card, a skill or a command file of a harness
