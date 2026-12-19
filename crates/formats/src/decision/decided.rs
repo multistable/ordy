@@ -30,9 +30,10 @@ pub struct Decision {
     /// Each path that differs between the base and the commit, deleted files among them, once each and in the order of the paths.
     pub changed: Vec<String>,
     /// Where the head is the working tree and the record gives them: each
-    /// path of `changed` at which the head holds a file, with the SHA-256 of
-    /// the file's bytes, so that a reader tells a working tree that has
-    /// moved since from the head decided.
+    /// path of `changed` at which the head's answer read bytes, through a
+    /// link that the tree is read through, with the SHA-256 of those bytes,
+    /// so that a reader tells a working tree that has moved since from the
+    /// head decided.
     pub digests: Option<BTreeMap<String, [u8; 32]>>,
     /// The recording of what tests read that the run was given, by the name its maker gives it, when it was given one.
     pub recording: Option<String>,

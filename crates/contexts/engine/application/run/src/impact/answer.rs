@@ -68,9 +68,9 @@ pub struct Impacted {
     /// of file, in the order of the paths.
     pub changed: Vec<String>,
     /// Where the head is the working tree and the answer is made for a
-    /// decision's record: each path of `changed` at which the head holds a
-    /// file, with the SHA-256 of the file's bytes, as the head was read;
-    /// none else.
+    /// decision's record: each path of `changed` at which the answer read
+    /// bytes, itself or through a link that the tree is read through, with
+    /// the SHA-256 of those bytes; none else.
     pub digests: Option<BTreeMap<String, [u8; 32]>>,
     /// The recording given, where it reads, fresh or not.
     pub recording: Option<RecordingRead>,

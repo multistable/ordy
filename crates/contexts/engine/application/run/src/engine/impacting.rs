@@ -145,7 +145,8 @@ where
             (recording, (&policy, moved.as_deref())),
         )?;
         if working && asking.chained {
-            impacted.digests = Some(impact::digests(tree, &said, &impacted.changed));
+            let standing = (listed.files.as_slice(), &said);
+            impacted.digests = Some(impact::digests(tree, standing, &impacted.changed));
         }
         Ok(impacted)
     }

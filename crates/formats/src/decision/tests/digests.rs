@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A decision's `digests`, each changed file that a working tree holds with the SHA-256 of its bytes: written as 64 hexadecimal digits in small letters, read back the same, refused in another spelling, on a path outside `changed` and on a record that is not `working`, and the order in which 9.4 refuses them.
+//! A decision's `digests`, each changed path at which a working tree's answer read bytes with the SHA-256 of those bytes: written as 64 hexadecimal digits in small letters, read back the same, refused in another spelling, on a path outside `changed` and on a record that is not `working`, and the order in which 9.4 refuses them.
 
 use std::collections::BTreeMap;
 

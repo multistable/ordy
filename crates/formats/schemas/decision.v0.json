@@ -32,7 +32,7 @@
       }
     },
     "digests": {
-      "description": "Where the head is the working tree: each path of `changed` at which the head holds a file, mapped to the SHA-256 of the file's bytes, as 64 hexadecimal digits in small letters.",
+      "description": "Where the head is the working tree: each path of `changed` at which the head's answer read bytes, through a link that the tree is read through, mapped to the SHA-256 of those bytes, as 64 hexadecimal digits in small letters.",
       "type": "object",
       "patternProperties": {
         "": {

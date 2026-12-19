@@ -258,7 +258,7 @@ fn digests(fields: &Map<String, Value>) -> Result<Option<Digests>, DecisionError
         .map(Some)
 }
 
-/// Each path of `changed` at which a working tree holds a file, with the 32 bytes of its SHA-256.
+/// Each path of `changed` at which a working tree's answer read bytes, with the 32 bytes of their SHA-256.
 type Digests = BTreeMap<String, [u8; 32]>;
 
 /// What 9.4 asks of the paths of a list of test files, each refused where
