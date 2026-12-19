@@ -54,7 +54,7 @@ const KEPT_OUT: [&str; 2] = ["Never says", "Synonyms to avoid"];
 /// Holds what a hub's `## Language` says, as the lints read it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Language {
-    /// Each owned word, as it is compared, with its line.
+    /// Each owned word, in the form that [`compared`] gives, with its line.
     pub owned: Vec<(u32, String)>,
     /// Each form that cannot be read, with its line, in the order of the
     /// lines.
@@ -64,8 +64,8 @@ pub struct Language {
     pub spans: Vec<(u32, Stands, String)>,
 }
 
-/// Returns `word` as it is compared: in small letters, each run of white
-/// space one space.
+/// Returns `word` in the form in which an owned word is kept: in small
+/// letters, each run of white space one space.
 #[must_use]
 pub fn compared(word: &str) -> String {
     word.split_whitespace()

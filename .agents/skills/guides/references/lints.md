@@ -113,6 +113,6 @@ Stated in [`words/AGENTS.md`](../../../../tools/xtask/src/stages/guides/words/AG
 - A list of that form under any other paragraph is a finding, since a reader cannot tell whether the part owns its words.
 - An item nested under an owned word's item owns nothing: it says more of that word.
 
-Not held, by design: that no two hubs own one word. Each context keeps its own sense of a word it shares, since a context bounds what its words mean; inside one context a word has one meaning, which the context's language rule judges, and nothing refuses by machine that two hubs use one word.
+Not held, by design: that no two hubs own one word. Each context keeps its own sense of a word it shares, since a context bounds what its words mean; inside one context a word has one meaning, which a review holds, and the context's language rule judges where the semantic tier has one. Nothing refuses by machine that two hubs own one word.
 
 Stated in [`words/AGENTS.md`](../../../../tools/xtask/src/stages/guides/words/AGENTS.md).

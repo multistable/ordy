@@ -10,8 +10,8 @@
 //!
 //! A word that two hubs own is no finding: each context keeps its own sense
 //! of a word it shares, since a context bounds what its words mean, and
-//! inside one context a word has one meaning, which the context's language
-//! rule judges.
+//! inside one context a word has one meaning, which a review holds, and the
+//! context's language rule judges where the semantic tier has one.
 
 use pulldown_cmark::Options;
 
