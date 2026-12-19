@@ -763,19 +763,19 @@ def _first_line(script: Path) -> str:
 def _names(first: str, executable: object, search: str, directory: str) -> bool:
     """Says whether a script's `first` line runs the Python that ran, as `executable`.
 
-    The line names that Python's file, or `env` and a name that the child's
-    `search` path finds as that file. `env` given an option, as `-S`, or a
-    variable to set, may run anything else first: what it runs is not heard.
+    The line names that Python's file, or `env` and, next, a name that the
+    child's `search` path finds as that file. An option of `env`'s, as `-S`,
+    or a variable to set, stands where the name would, and names no file.
     """
     words = first.removeprefix("#!").split() if first.startswith("#!") else []
     if not words:
         return False
     if PurePath(words[0]).name != "env":
         return _same(executable, words[0])
-    name = words[1] if len(words) > 1 else "-"
-    if name.startswith("-") or "=" in name:
-        return False
-    return any(_same(executable, str(found)) for found in _found(name, search, directory))
+    names = words[1:2]
+    return any(
+        _same(executable, str(found)) for name in names for found in _found(name, search, directory)
+    )
 
 
 def _found(name: str, search: str, directory: str) -> list[Path]:
