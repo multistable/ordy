@@ -17,6 +17,7 @@ A member outside the workspace. It holds Markdown alone, and no code depends on 
 - `spec/cases/`: the specification's cases, one for each canonical use of the product, read by the tests of `tools/replay`.
 - [`versioning.md`](versioning.md): the versioning page: what a version promises, and how each change is recorded.
 - [`from-import-linter.md`](from-import-linter.md): the quickstart for a team on import-linter, each output a real one of the release that it names.
+- [`coding-agents.md`](coding-agents.md): keeping a coding agent's changes inside the rules: the lines for its instructions, a commit hook, CI as the backstop, Claude Code's stop hooks, and three measures of whether it helps, each script and setting run as written with the release that it names.
 
 ## Language
 
