@@ -418,6 +418,7 @@ class ImportGraph:
         """
         message = f"{import_expression} is not a valid import expression."
         sides = import_expression.split(" -> ")
+        # An import expression is two module expressions, the importer's and the imported's.
         if len(sides) != 2 or not all(valid(side) for side in sides):  # noqa: PLR2004
             raise InvalidImportExpression(message)
         importers = self.held.matching(sides[0])
@@ -456,10 +457,10 @@ class ImportGraph:
             absent(error, "Module {} is not present in the graph.")
 
     def find_shortest_chain(
-        # grimp takes it by position too, so a caller's code reads as it did.
         self,
         importer: str,
         imported: str,
+        # grimp takes it by position too, so a caller's code reads as it did.
         as_packages: bool = False,  # noqa: FBT001, FBT002
     ) -> tuple[str, ...] | None:
         """Returns a shortest chain of imports from `importer` to `imported`; `None` where none is.
@@ -482,10 +483,10 @@ class ImportGraph:
         return tuple(chain) if chain else None
 
     def find_shortest_chains(
-        # grimp takes it by position too, so a caller's code reads as it did.
         self,
         importer: str,
         imported: str,
+        # grimp takes it by position too, so a caller's code reads as it did.
         as_packages: bool = True,  # noqa: FBT001, FBT002
     ) -> set[tuple[str, ...]]:
         """Returns a shortest chain for each pair of a module under each end that a chain joins.

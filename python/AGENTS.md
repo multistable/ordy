@@ -1,5 +1,5 @@
 The Python member: the typed package `ordy`, a project of its own.
-A member outside the workspace. It holds the package's version, the extension module that it loads, the graph it opens, grimp's graph of modules over it and two plugins of pytest, and no logic that a crate of `crates/` could hold.
+A member outside the workspace. It holds the package's version, the extension module that it loads, the graph it opens and two plugins of pytest, and no logic that a crate of `crates/` could hold.
 
 ## Rules
 
@@ -12,7 +12,6 @@ A member outside the workspace. It holds the package's version, the extension mo
 - **The stub `src/ordy/_native.pyi` declares exactly the names that the extension module has,** so that pyright, which reads the stub, judges what ships. Held by `test_the_stub_declares_exactly_the_names_that_the_extension_module_has`.
 - **`LICENSE-APACHE`, `LICENSE-MIT` and `NOTICE` here are copies of the files at the top,** since a wheel takes its licence files from its own project's folder alone. Held by `each_licence_text_under_python_is_the_file_at_the_top_byte_for_byte`, in `../tools/xtask/tests/verify/python/licences.rs`; that the wheel carries the three, each as the top holds it, by the test of `tests/test_distribution.py`.
 - **What would ship is built by the release's workflow, [`../.github/workflows/release.yml`](../.github/workflows/release.yml), a dry run that publishes nothing unless a run from `main` asks for an alpha and the owner approves it, and this package, `ordy-api`, is never published,** so that a release is proved before one is made: for every target that the versioning page's floors name, it builds this wheel, one more for free-threaded CPython 3.15, and the program's, `ordy`, from [`../pyproject.toml`](../pyproject.toml), each with its source distribution and the third-party notices; holds each wheel to exactly the platform tags of its floor; remaps every path of the build, and is red where an artefact, unpacked to any depth, holds a root that a runner noted, in any form that its step's comment names; leaves out maturin's bill of materials, which names each crate by the folder that it was built in; and installs each wheel on a runner of its system and runs it, the free-threaded one with this member's test of the GIL. The tests here run on the stage's own wheel, a debug build, on the one Python of uv's environment; one that needs another version runs it as a child (`tests/conftest.py`). Held by `../tools/xtask/tests/verify/ci/release/`.
-- **The tests of `ordy.grimp` run the tree's program `ordy`,** so that each builds a drawn tree's graph with this build: the stage `pytest` builds it in cargo's target directory and names it in `ORDY_TEST_PROGRAM`, which `tests/grimp/conftest.py` installs as the distribution's program, and fails without. Held by `../tools/xtask/tests/verify/python/wheel.rs`.
 - **What the recorder cannot hear widens the answer,** so that `ordy impact` owes more tests, never fewer: it leaves the path or the test out, credits the run, or writes nothing. Held by `tests/test_recording.py` and `tests/test_recorder.py`.
 - **The recorder raises nothing into the suite it hears and changes nothing there, save as recorder.md 5 says,** as it runs in it. Held by `tests/test_uses.py`, `tests/test_recorder.py`.
 - **`pyproject.toml` is the one configuration of every tool,** so that `verify` and a run by hand judge alike: `verify` gives each tool that file, and a `ruff.toml`, a `pyrightconfig.json`, an `.importlinter`, a `pytest.ini` or the like beside it is a finding of that tool's stage.
@@ -40,8 +39,6 @@ Reads from below: the words of the engine, each defined by the crate that holds 
 
 Reads from import-linter: contract, its own word for one statement in `pyproject.toml` of which modules may import which; and layer, its own word for a module's place in a contract's order, above the modules it may import, written here "a layer of the contract".
 
-Reads from grimp 3.20: the names of `ordy.grimp` and their words, module, squashed module, chain, layer, container, route and the like, each grimp's own, as section 6 of [its page](../docs/spec/python.md) states them.
-
 Reads from Python's packaging: distribution, what an installer installs under one name and one version, and wheel, the built archive of a distribution. Its specifications define both, and this member owns neither.
 
 Never says: crate, `mod` or "depends on", for Python. Here the words are a package, a module and an import.
@@ -55,7 +52,6 @@ uv run ruff check  # the lints
 uv run pyright  # the types
 PYTHONPATH=src uv run lint-imports  # the boundaries
 PYTHONPATH=../target/xtask/site/python uv run pytest tests/test_version.py  # one file's tests, once the stage installed the wheel
-ORDY_TEST_PROGRAM=../target/debug/ordy PYTHONPATH=../target/xtask/site/python uv run pytest tests/grimp  # grimp's tests, with the tree's program
 uv lock  # the lock file, after `pyproject.toml` changes
 ```
 

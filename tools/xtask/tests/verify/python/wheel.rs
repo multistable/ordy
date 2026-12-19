@@ -30,8 +30,7 @@ const NOT_BUILT: &str = "It ran no test: the wheel of the Python package was not
 /// Expected behavior:
 /// - cargo compiles the extension module's crate at the root, then builds
 ///   the program `ordy` there, maturin builds at its pin in the member's
-///   folder, in a target directory of
-///   its own, with the wheel written under the target directory, uv
+///   folder, in a target directory of its own, with the wheel written under the target directory, uv
 ///   installs that wheel alone into a folder under the target directory
 ///   for the member's environment, and pytest runs last, each command
 ///   exactly the one below;
@@ -93,10 +92,7 @@ fn the_stage_compiles_the_crate_builds_the_wheel_installs_it_and_runs_the_tests_
     );
     assert_eq!(
         fake.found("uv run --locked pytest", "ORDY_TEST_PROGRAM"),
-        [Some(format!(
-            "/r/target/debug/ordy{}",
-            std::env::consts::EXE_SUFFIX
-        ))]
+        [Some(format!("/r/target/debug/ordy{}", std::env::consts::EXE_SUFFIX))]
     );
     assert_eq!(
         note(&run.err, "pytest"),

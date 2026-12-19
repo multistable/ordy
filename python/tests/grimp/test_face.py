@@ -140,6 +140,7 @@ def test_a_graph_takes_no_attribute(drawn: Drawn) -> None:
     graph = drawn(modules=["foo"])
 
     with pytest.raises(AttributeError):
+        # pyright knows that the class is frozen: the test sets an attribute all the same.
         graph.held = graph.held  # pyright: ignore[reportAttributeAccessIssue]
 
 

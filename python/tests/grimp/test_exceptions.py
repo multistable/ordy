@@ -70,6 +70,7 @@ def test_a_syntax_error_is_pickled_and_read_back_whole() -> None:
     """
     error = exceptions.SourceSyntaxError(*ERROR)
 
+    # The bytes are the test's own, pickled a line before.
     assert pickle.loads(pickle.dumps(error)) == error  # noqa: S301
 
 

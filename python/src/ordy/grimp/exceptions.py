@@ -9,6 +9,7 @@ that a caller's `except` reads as it did with grimp. Where grimp raises
 from typing import Self
 
 
+# grimp's name, which a caller's `except` names.
 class GrimpException(Exception):  # noqa: N818
     """The base of every exception of grimp's own."""
 
