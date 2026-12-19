@@ -29,6 +29,7 @@ fn reaching(commit: &str, cause: &str, standing: Option<&str>) -> Impacted {
             shallow: false,
         },
         changed: vec!["shop/rates.py".to_owned(), "tests/test_a.py".to_owned()],
+        digests: None,
         recording: None,
         grounds: vec![Ground::Unrecorded(Unrecorded::NotGiven)],
         suite: vec!["tests/test_a.py".to_owned(), "tests/test_b c.py".to_owned()],
