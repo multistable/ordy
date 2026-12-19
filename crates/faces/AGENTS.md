@@ -19,7 +19,7 @@ The row `faces`. A face depends on `formats`, on a context's `application` and o
 
 <!-- begin generated map -->
 - [`cli/`](cli/AGENTS.md): the command tree: its leaves, the reading of a command line, and the rendering for a person. It returns the output, and never prints.
-- [`python/`](python/AGENTS.md): what Python meets: a frozen graph, opened again from the bytes of its snapshot and read, never changed (`docs/spec/python.md`).
+- [`python/`](python/AGENTS.md): what Python meets: a frozen graph, opened again from the bytes of its snapshot and read, never changed (`docs/spec/python.md`); and a decision's record, which the selection reads (`docs/spec/selection.md`).
 <!-- end generated map -->
 
 ## Language
@@ -46,7 +46,7 @@ Never says: a word of the engine's own as a thing it decides; snapshot, for a go
 
 Owns: no word.
 
-Reads from below: opened and unopened, from `run`; snapshot, from `graph`.
+Reads from below: opened and unopened, from `run`; snapshot, from `graph`; decision, from `formats`.
 
 ## Commands
 

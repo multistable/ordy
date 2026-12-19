@@ -150,3 +150,52 @@ def test_git_is_asked_nothing_where_there_is_nothing_to_ask(
     monkeypatch.setenv("PATH", "")
 
     assert read.ignored([]) == frozenset()
+
+
+def test_a_head_gives_the_paths_at_which_the_tree_differs_from_a_revision(
+    tmp_path: Path, commit: Commit
+) -> None:
+    """A head gives its top and commit, and each path at which the tree differs from a revision.
+
+    Scenario: a repository that ignores `out` commits two files; one is
+    edited, one file is written that git does not track, and one in `out`;
+    the head is read from a folder below the top, and asked what differs from
+    its commit.
+
+    Expected behavior:
+    - the top is the repository's, and the commit its full id;
+    - the paths are the edited file and the untracked one, in their order,
+      and not the ignored one nor the file left as committed.
+    """
+    made = commit(tmp_path, {".gitignore": "out/\n", "a.py": "", "in/b.py": ""})
+    (tmp_path / "in" / "b.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "new.py").touch()
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "c.py").touch()
+
+    found = checkout.head(str(tmp_path / "in"))
+
+    assert (found.top, found.commit) == (str(tmp_path.resolve()), made)
+    assert found.moved(made) == ["in/b.py", "new.py"]
+
+
+def test_a_revision_that_git_does_not_know_is_refused_and_never_read_as_an_option(
+    tmp_path: Path, commit: Commit
+) -> None:
+    """A revision that git does not know is refused, even one that is spelt as an option.
+
+    Scenario: a head is asked what differs from `nothing-here`, then from
+    `--output=out.txt`, which git would read as an option.
+
+    Expected behavior:
+    - each is refused, and the refusal names git's `diff`;
+    - no file `out.txt` is written.
+    """
+    commit(tmp_path, {"a.py": ""})
+    found = checkout.head(str(tmp_path))
+
+    with pytest.raises(checkout.CheckoutError, match="diff"):
+        found.moved("nothing-here")
+    with pytest.raises(checkout.CheckoutError, match="diff"):
+        found.moved("--output=out.txt")
+    assert not (tmp_path / "out.txt").exists()

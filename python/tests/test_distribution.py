@@ -66,3 +66,18 @@ def test_the_wheel_carries_the_start_up_files_at_its_root_under_one_name() -> No
         ],
         "ordy-recorder.start": ["ordy._child:start"],
     }
+
+
+def test_the_distribution_names_the_selection_as_its_plugin_of_pytest() -> None:
+    """The distribution names the selection as its one plugin of pytest, by the name `ordy`.
+
+    Scenario: the entry points of the distribution `ordy-api` are read, as
+    the wheel that holds the package installed them.
+
+    Expected behavior:
+    - the group `pytest11` holds one entry point, `ordy`, whose module is
+      `ordy.selection`.
+    """
+    plugins = metadata.distribution("ordy-api").entry_points.select(group="pytest11")
+
+    assert [(plugin.name, plugin.value) for plugin in plugins] == [("ordy", "ordy.selection")]

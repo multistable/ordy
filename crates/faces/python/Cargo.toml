@@ -25,5 +25,6 @@ doctest = false
 # The supplier's crate enters here and through the module alone (MAP-006,
 # `deny.toml`).
 [dependencies]
+formats.workspace = true
 pyo3 = { version = "0.30.1", default-features = false, features = ["macros", "abi3-py311"] }
 run.workspace = true

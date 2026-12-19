@@ -1,5 +1,5 @@
 The Python member: the typed package `ordy`, a project of its own.
-A member outside the workspace. It holds the package's version, the extension module that it loads, the graph it opens and the recorder, a plugin of pytest, and no logic that a crate of `crates/` could hold. The pytest plugins, which record a run of pytest or apply a selection inside one, belong here.
+A member outside the workspace. It holds the package's version, the extension module that it loads, the graph it opens and two plugins of pytest, and no logic that a crate of `crates/` could hold.
 
 ## Rules
 
@@ -30,7 +30,8 @@ A member outside the workspace. It holds the package's version, the extension mo
 Owns:
 
 - **mirror**: the test file of one source file, found by its path alone.
-- **recorder**: the plugin of pytest that records a run, as [`../docs/spec/recorder.md`](../docs/spec/recorder.md) states it.
+- **recorder**: the plugin of pytest that records a run, as [its page](../docs/spec/recorder.md) states.
+- **selection**: the plugin of pytest that runs the tests a decision owes, as [its page](../docs/spec/selection.md) states.
 - **starter**: whoever the recorder credits with every file, as 3.5 and 4.1 of its page say.
 - **start-up file**: `ordy-recorder.pth` or `.start`, which the wheel installs to hear a child (recorder.md 4.9).
 
