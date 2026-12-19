@@ -396,15 +396,15 @@ fn the_rendering_of_a_profile_writes_a_path_s_control_characters_as_their_escape
 
 /// A result that does not read as a profile is rendered field by field, whatever command it is of.
 ///
-/// Scenario: a result of `ordy profile` whose profile states the version `1`, and a refusal of `ordy profile`, are rendered.
+/// Scenario: a result of `ordy profile` whose profile states the version `2`, and a refusal of `ordy profile`, are rendered.
 ///
 /// Expected behavior:
-/// - the result is rendered as its fields, opening with the line's own `format_version` and `ok`, and showing the profile's `format_version: 1` under `result`;
+/// - the result is rendered as its fields, opening with the line's own `format_version` and `ok`, and showing the profile's `format_version: 2` under `result`;
 /// - the refusal is rendered as its fields too.
 #[test]
 fn a_result_that_does_not_read_as_a_profile_is_rendered_field_by_field() {
     let mut later = profile((1, 0), 0, &[], unread(&[], &[])).value();
-    later["format_version"] = json!(1);
+    later["format_version"] = json!(2);
     let result = Output::new(
         "ordy profile",
         Outcome::Result {
@@ -423,7 +423,7 @@ fn a_result_that_does_not_read_as_a_profile_is_rendered_field_by_field() {
     );
 
     assert!(render(&result).starts_with(
-        "format_version: 1\nok: true\ncommand: ordy profile\nargs: none\nresult:\n  format_version: 1\n"
+        "format_version: 1\nok: true\ncommand: ordy profile\nargs: none\nresult:\n  format_version: 2\n"
     ));
     assert!(render(&refusal).starts_with(
         "format_version: 1\nok: false\ncommand: ordy profile\nerror:\n  code: not_found\n  reason: unknown_folder\n"

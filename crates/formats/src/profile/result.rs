@@ -13,7 +13,7 @@ use super::parts::Roots;
 /// It is also the number in the name of the profile's committed schema.
 /// Adding a field never raises it; a change that an older reader would
 /// misread does.
-pub const PROFILE_VERSION: u32 = 0;
+pub const PROFILE_VERSION: u32 = 1;
 
 /// The point up to which a profile's cycles follow the edges, as a profile spells it under `when`.
 pub const WHEN: &str = "at-import";
@@ -98,7 +98,7 @@ impl Revision {
 ///
 /// assert_eq!(
 ///     profile.value().to_string(),
-///     r#"{"format_version":0,"producer":"ordy 0.1.0","revision":{"working":{}},"files":{"source":2,"test":1,"through_links":0},"roots":{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":1,"total":1,"truncated":false,"projects":[{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]}}]}},"imports":{"external":{"statements":3,"packages":{"count":1,"total":1,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false}]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false}}"#
+///     r#"{"format_version":1,"producer":"ordy 0.1.0","revision":{"working":{}},"files":{"source":2,"test":1,"through_links":0},"roots":{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":1,"total":1,"truncated":false,"projects":[{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]}}]}},"imports":{"external":{"statements":3,"packages":{"count":1,"total":1,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false}]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false}}"#
 /// );
 /// assert_eq!(Profile::read(&profile.value()), Ok(profile));
 /// ```

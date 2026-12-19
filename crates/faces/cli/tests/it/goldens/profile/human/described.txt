@@ -29,13 +29,13 @@ result:
       additionalProperties: false
     result:
       $schema: https://json-schema.org/draft/2020-12/schema
-      $id: profile.v0
+      $id: profile.v1
       title: Profile
-      description: What `profile` returns: what wrote it, which state of the files it read, how many files of each kind a codebase's graph holds, the roots it was read under with the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import with the largest of them and those that only possible edges close, and what of the tree was not read whole. Version 0.
+      description: What `profile` returns: what wrote it, which state of the files it read, how many files of each kind a codebase's graph holds, the roots it was read under with the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import with the largest of them and those that only possible edges close, and what of the tree was not read whole. Version 1.
       type: object
       properties:
         format_version:
-          const: 0
+          const: 1
         producer:
           type: string
           pattern: ^ordy [^ ]+$
