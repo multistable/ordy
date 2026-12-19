@@ -17,6 +17,13 @@ license-files = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE", "THIRD-PARTY-NOTICES
 # The program, at this same version: its distribution is `ordy`.
 dependencies = ["ordy==0.1.0a8"]
 
+# The selection is a plugin of pytest that every run in an environment of
+# the package finds by this entry point, by the name `ordy`, as pytest-cov's
+# is found: it does nothing until its option is given, and `-p no:ordy`
+# blocks it.
+[project.entry-points.pytest11]
+ordy = "ordy.selection"
+
 # maturin builds the wheel: the package under `src/`, with the extension
 # module of `crates/hosts/pymodule` inside it as `ordy._native`. The tool
 # runs maturin at its pin in `tools/xtask/Cargo.toml`; the range below is for
@@ -43,6 +50,7 @@ dev = [
     "pyright[nodejs]>=1.1.400",
     "pytest>=9.0",
     "pytest-timeout>=2.4",
+    "pytest-xdist>=3.9",
     "ruff>=0.14",
 ]
 
@@ -112,7 +120,7 @@ id = "layers"
 name = "A module of the package imports only the modules below it"
 type = "layers"
 containers = ["ordy"]
-layers = ["recorder", "recording", "checkout | graph | uses", "native | refused", "version"]
+layers = ["recorder | selection", "recording", "checkout | graph | uses", "native | refused", "version"]
 # The extension module, `ordy._native`, is no Python file, so an import of it
 # reads as one of the package, whose `__init__.py` imports `graph` above.
 ignore_imports = ["ordy.native -> ordy"]

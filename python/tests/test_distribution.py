@@ -32,3 +32,18 @@ def test_the_wheel_carries_both_licence_texts_and_the_notice_of_the_repository()
     assert sorted(carried) == ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE"]
     for name, text in carried.items():
         assert text == (TOP / name).read_bytes(), name
+
+
+def test_the_distribution_names_the_selection_as_its_plugin_of_pytest() -> None:
+    """The distribution names the selection as its one plugin of pytest, by the name `ordy`.
+
+    Scenario: the entry points of the distribution `ordy-api` are read, as
+    the wheel that holds the package installed them.
+
+    Expected behavior:
+    - the group `pytest11` holds one entry point, `ordy`, whose module is
+      `ordy.selection`.
+    """
+    plugins = metadata.distribution("ordy-api").entry_points.select(group="pytest11")
+
+    assert [(plugin.name, plugin.value) for plugin in plugins] == [("ordy", "ordy.selection")]

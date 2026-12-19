@@ -59,6 +59,14 @@ name = "ordy.recorder"
 tier = "preview"
 files = ["python/src/ordy/recorder.py"]
 
+# The plugin of pytest that runs the tests that a decision owes, in preview:
+# the module that pytest finds by its entry point, its option and its exit,
+# as `docs/spec/selection.md` states them.
+[[surface]]
+name = "ordy.selection"
+tier = "preview"
+files = ["python/src/ordy/selection.py"]
+
 # What `ordy profile` returns, at version 0 and in preview: the counts of a
 # codebase's graph, as `docs/spec/profile.md` states them.
 [[surface]]
