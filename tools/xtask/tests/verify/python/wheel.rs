@@ -34,14 +34,12 @@ const NOT_BUILT: &str = "It ran no test: the wheel of the Python package was not
 ///   installs that wheel alone into a folder under the target directory
 ///   for the member's environment, and pytest runs last, each command
 ///   exactly the one below;
-/// - before any of them the stage asks for its lock, with a wait of 600
-///   seconds;
+/// - before any of them the stage asks for its lock, with a wait of 600 seconds;
 /// - cargo keeps `PYO3_CONFIG_FILE`, and maturin is started without it, so
 ///   that maturin writes the configuration of the wheel's build itself;
 /// - the folder that the wheel is installed into is among what the stage
 ///   asked the machine to remove;
-/// - pytest reads the package from the folder the wheel was installed into,
-///   and is given the program that cargo built in `ORDY_TEST_PROGRAM`;
+/// - pytest reads the package from the folder the wheel was installed into, and is given the program that cargo built in `ORDY_TEST_PROGRAM`;
 /// - the stage's note says which wheel it built, how long that took, and
 ///   which tests it ran.
 #[test]
