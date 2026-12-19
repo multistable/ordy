@@ -58,7 +58,7 @@ fn every_pinned_tool_that_ci_installs_has_its_row_at_its_pin() {
 ///   jobs that run it, `verify` and `listed`: there a tool that CI installs
 ///   is a row of the table, and no edit of the workflow.
 #[test]
-fn only_the_scan_s_steps_and_the_step_that_keeps_the_wheel_s_build_name_a_pinned_tool() {
+fn only_the_scan_s_steps_and_two_of_verify_s_name_a_pinned_tool() {
     let named = |text: &str| -> Vec<&str> {
         let words: Vec<&str> = text
             .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
