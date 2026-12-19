@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """A checkout of a repository, as git tells of it: its top, its commit and the files it tracks."""
 
+import os
 import shutil
 import subprocess
 from collections.abc import Iterable
@@ -47,10 +48,12 @@ class Checkout:
 
         It is the first folder on the way from the top to `path` that git
         tracks as one entry, a link or a repository inside this one, or that
-        is a link; or else `path` itself.
+        is a link; or else `path` itself. A folder that cannot be looked at,
+        as one beneath a folder that may not be searched, is taken for no link.
         """
         for folder in reversed(PurePosixPath(path).parents[:-1]):
-            if str(folder) in self.files or Path(self.top, folder).is_symlink():
+            # `Path.is_symlink` raises on Python 3.11 to 3.13 where it cannot look.
+            if str(folder) in self.files or os.path.islink(Path(self.top, folder)):  # noqa: PTH114
                 return str(folder)
         return path
 

@@ -259,3 +259,34 @@ def test_a_file_in_a_submodule_or_through_a_link_that_git_does_not_track_is_reco
 
     assert head["actors"] == [{"test": "test_a.py"}]
     assert rest == expected
+
+
+def test_a_path_beneath_a_folder_that_may_not_be_searched_is_recorded(
+    tmp_path: Path, commit: Commit, request: pytest.FixtureRequest
+) -> None:
+    """A path beneath a folder that may not be searched is recorded, and that folder is no link.
+
+    Scenario: a repository tracks `test_a.py` and ignores `locked/`. The test
+    loaded `test_a.py` and opened `locked/inner/x`, then left `locked` with
+    no permission to search it, so that whether `inner` is a link cannot be
+    looked at; the run ends so. The permission is given back as the test
+    ends.
+
+    Expected behavior:
+    - the recording is written: the test loaded `test_a.py`, and the ignored
+      path has no line.
+    """
+    commit(tmp_path, {"test_a.py": "", ".gitignore": "locked/\n"})
+    locked = tmp_path / "locked"
+    (locked / "inner").mkdir(parents=True)
+    read = checkout.read(str(tmp_path))
+    uses = Uses(str(tmp_path))
+    uses.made["loaded"]["test_a.py"] = {A}
+    uses.made["opened"]["locked/inner/x"] = {A}
+    locked.chmod(0)
+    request.addfinalizer(lambda: locked.chmod(0o755))
+
+    head, *rest = (json.loads(line) for line in recording.lines(read, uses, {A[1]}, set()))
+
+    assert head["actors"] == [{"test": "test_a.py"}]
+    assert rest == [{"path": "test_a.py", "loaded": [0]}]
