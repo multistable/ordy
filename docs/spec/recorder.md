@@ -15,7 +15,7 @@ ordy impact --recording recording.jsonl
 4. The run is refused before any test, as pytest refuses a wrong use of it, with status `4`: where the folder is in no repository of git with a commit, or where git is not installed; where a file that git tracks differs from the commit, since a recording is of one commit; and where `pytest-xdist` would run the tests over several processes, which the recorder does not hear: `-n 0` runs them in one; and where the option and its file are two words, since pytest, as it looks for its configuration, takes a file that stands alone for a path of tests, and may then run another suite.
 5. Nothing is written where the run does not come to its end: where it is interrupted, a file fails as it is collected, or `-x` or `--maxfail` stops it. A run that ends with failed tests is recorded.
 6. Two runs at one commit that make the same uses in one order write the same bytes: the recording holds no time, no machine's name and no path from outside the repository.
-7. The run says at its end, under the heading `ordy`, how many test modules are recorded, which were left out (2.2), and which files start a program (4.1).
+7. The run says at its end, under the heading `ordy`, how many test modules are recorded, which were left out (2.2), which modules of the repository were loaded before the recorder started (3.5), and which files start a program (4.1).
 
 ## 2. The tests that it speaks for
 
@@ -29,13 +29,13 @@ ordy impact --recording recording.jsonl
 2. It is credited as well to every other file of the repository whose code was running, from the one that made the use up to the test: such a file may keep what it read, as a cached function or a conftest's fixture does, and then every test that reaches the file depends on it, though none of them reads again.
 3. What is used with no test in hand, as pytest starts or collects a folder, is credited to the files whose code was running where one of them was being loaded, as a conftest is; and otherwise to the run as a whole too, since a hook acts on every test.
 4. What a fixture of the scope `session` or `package` uses as it is made is credited to the run as a whole where no file of the repository's code was running, as in a plugin's fixture, since every later test that asks for the fixture finds it made.
-5. A module of the repository that was loaded before the recorder started is credited to the run as a whole.
+5. A module of the repository, a file that git tracks, that was loaded before the recorder started is credited to the run as a whole, and the run then as one that starts a program (4.1): what the module used as it was loaded was not heard, so every change owes every test. The recorder starts as pytest begins to load the conftests: after each plugin that `-p` names, in `addopts`, in `PYTEST_ADDOPTS` or on the command line, before the recorder's own `-p` or after it, each that an entry point of an installed distribution names, and each that `PYTEST_PLUGINS` names; a plugin that a conftest names in `pytest_plugins` is loaded after it starts. So a plugin of the repository is heard where a conftest names it, and `-p no:<name>` blocks an entry point that names it too.
 6. That pytest loads a conftest, and each package on the way to it, is credited to nobody: it is an edge of the graph (2.64 of [`graph.md`](graph.md)), from each test beneath the conftest's folder.
 
 ## 4. What counts as a use
 
-1. A test or a file that starts a **program**, or forks, is credited as one that opened every file of Python and every other file that the recording holds a line of, and listed the whole tree: what the program uses is not heard. So `ordy impact` owes it, or each test that reaches it, on every change.
-2. A file is **opened** where Python opens it and does not empty it or only add to it, whether it is there or not; where SQLite connects to it; and where its time or its size is asked, since an edit moves both.
+1. A test or a file that starts a **program**, or forks, or starts a process of `multiprocessing` by any of its start methods, is credited as one that opened every file of Python and every other file that the recording holds a line of, and listed the whole tree: what the program or the process uses is not heard. So `ordy impact` owes it, or each test that reaches it, on every change.
+2. A file is **opened** where Python opens it, whether it is there or not, but to write it alone: anew, as the modes `w`, `w+`, `x` and `x+` of `open` do, or to add to it, as `a` does without `+`; where SQLite connects to it; and where its time or its size is asked, since an edit moves both.
 3. A module is **loaded** where its code runs, however it was found, and where `importlib.import_module` or `__import__` gives it by its name though it was loaded before.
 4. A folder is **listed** where Python lists it, for `glob`, `os.walk` and `pathlib` too; what pytest lists to collect, and what Python lists to find a module or an installed distribution, is not.
 5. A path is **checked** where code asks whether it is there, or what kind of path it is, and is told that it is not, or that it is a folder; what pytest asks to collect, and what Python asks to find a module or an installed distribution, is not.
@@ -49,6 +49,7 @@ ordy impact --recording recording.jsonl
 - What an installed library keeps from one test to the next: a file that it read for one test, and hands to a second without asking for the file's time, is credited to the first, and to the files whose code was running then.
 - A use that the recorded run did not make, as a test that another system, another version of Python or another setting would run otherwise: record where the tests run.
 - What Hypothesis draws. It reads the constants of every module of the repository that is loaded, to draw examples from, and that is no test's use: a change of a module may move the examples of a test that reaches nothing of it, and does not owe it.
+- What a plugin from outside the repository used as pytest loaded it, before the recorder started (3.5).
 - Network, environment variables, the clock and any other thing that is no path.
 - A run over several processes (1.4), and a run on Windows, which no test holds.
 - The text of what the run says at its end.
@@ -58,16 +59,16 @@ ordy impact --recording recording.jsonl
 
 | Statement | Held by |
 |---|---|
-| 1.1, 1.2, 1.3, 1.7 | `python/tests/test_recorder.py`, for a run recorded in a folder that does not exist, its first line and what it says at its end, a run of part of the suite, whose recording is whole, and a run without the option; that pytest 8.0 is enough, no test: the tests run on the release that the member's lock file pins |
+| 1.1, 1.2, 1.3, 1.7 | `python/tests/test_recorder.py`, for a run recorded in a folder that does not exist, its first line and what it says at its end, the modules loaded before the recorder started among it, a run of part of the suite, whose recording is whole, and a run without the option; that pytest 8.0 is enough, no test: the tests run on the release that the member's lock file pins |
 | 1.4 | `python/tests/test_recorder.py`, for a folder in no repository, a tracked file edited, the option as two words and a run over several processes, by a plugin that takes the option of `pytest-xdist`; `python/tests/test_checkout.py`, for each refusal of git's, git missing among them |
 | 1.5, 1.6 | `python/tests/test_recorder.py`, for a file that fails as it is collected, an interrupt and `-x`, each beside an earlier recording, and for two runs compared byte for byte |
 | 2.1, 2.2 | `python/tests/test_recorder.py`, for a module that passes, one that fails as expected, one that skips a test, one with a failure, one skipped whole and one run in part |
 | 2.3, 3.3 | `python/tests/test_recorder.py`, for a doctest, a conftest as it is loaded and a conftest's hook |
 | 3.1, 3.2, 3.6 | `python/tests/test_uses.py`, for two files on the stack, with a test in hand and with none; `python/tests/test_recorder.py`, for a cached function and a conftest's fixture that two modules share |
 | 3.4 | `python/tests/test_recorder.py`, for a plugin's fixtures of the scopes `session` and `function`; the scope `package`, the code alone |
-| 3.5 | `python/tests/test_uses.py` |
-| 4.1 | `python/tests/test_uses.py`, for `subprocess`, `os.system`, `os.posix_spawn` and `os.fork`; `python/tests/test_recording.py`, for what is then written |
-| 4.2 to 4.5 | `python/tests/test_uses.py`, for each way to open, list and check a path, a file written anew, a file added to and a module loaded again by its name |
+| 3.5 | `python/tests/test_uses.py`, for a module loaded before; `python/tests/test_recording.py`, for one that git tracks and one that it does not; `python/tests/test_recorder.py`, for a plugin of the repository that `-p` names, before the recorder's and after it, that `PYTEST_PLUGINS` names and that an entry point names, and for one that a conftest names, with an entry point blocked and with none |
+| 4.1 | `python/tests/test_uses.py`, for `subprocess`, `os.system`, `os.posix_spawn`, `os.fork` and a process of `multiprocessing` by each of its three start methods, `fork`, `forkserver` and `spawn`; `python/tests/test_recorder.py`, for two test modules that each start a pool through the forkserver; `python/tests/test_recording.py`, for what is then written |
+| 4.2 to 4.5 | `python/tests/test_uses.py`, for each way to open, list and check a path, each mode of `open`, a file written anew, a file added to and a module loaded again by its name |
 | 4.6 | `python/tests/test_recording.py` |
 | 4.7 | `python/tests/test_checkout.py`, for a link inside the repository and one that leads out of it; `python/tests/test_uses.py`, for a link that leads in; a repository inside this one, the code alone |
 | 4.8 | `python/tests/test_uses.py`, for `.git` and `__pycache__`; `python/tests/test_recording.py`, for an ignored path and a name that is not UTF-8 |

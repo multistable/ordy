@@ -4,6 +4,7 @@
 import gc
 import importlib.util
 import inspect
+import multiprocessing
 import os
 import sqlite3
 import subprocess
@@ -11,6 +12,7 @@ import sys
 import warnings
 import weakref
 from collections.abc import Callable, Generator
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
@@ -89,6 +91,46 @@ def test_a_file_is_opened_where_its_text_its_time_or_its_size_is_asked(tmp_path:
         name: {"opened": {TEST}}
         for name in ("open", "os", "pathlib", "sqlite", "by uri", "size", "absent")
     }
+
+
+@pytest.mark.parametrize(
+    ("mode", "reads"),
+    [
+        ("r", True),
+        ("rb", True),
+        ("r+", True),
+        ("a+", True),
+        ("ab+", True),
+        ("a", False),
+        ("ab", False),
+        ("w", False),
+        ("w+", False),
+        ("x", False),
+        ("x+", False),
+    ],
+)
+def test_a_file_is_opened_by_each_mode_but_those_that_write_it_alone(
+    tmp_path: Path, mode: str, *, reads: bool
+) -> None:
+    """A file is opened by each mode of `open` that may read what it holds.
+
+    Scenario: under a test, a file is opened by one mode of `open`: to read,
+    to read and write, to add to and read, to add to alone, to write anew
+    and to make, as text and as bytes; a file that is made is not there before.
+
+    Expected behavior:
+    - the test opened the file where the mode reads, `a+` among them, which
+      adds to the file and reads it too;
+    - the file has no use where the mode writes alone: `a`, `ab`, `w`, `w+`,
+      `x` and `x+`.
+    """
+    if "x" not in mode:
+        (tmp_path / "data").write_text("1", encoding="utf-8")
+
+    with heard(tmp_path) as uses:
+        (tmp_path / "data").open(mode).close()
+
+    assert by_path(uses) == ({"data": {"opened": {TEST}}} if reads else {})
 
 
 def test_a_folder_is_listed_and_a_path_is_checked(tmp_path: Path) -> None:
@@ -170,7 +212,7 @@ def test_a_module_loaded_before_is_credited_to_the_run(
     uses begin to be heard, and nothing is used after.
 
     Expected behavior:
-    - the run loaded the module.
+    - the run loaded the module, which is kept as one loaded before.
     """
     (tmp_path / "early_.py").touch()
     monkeypatch.setitem(sys.modules, "early_", load(tmp_path / "early_.py"))
@@ -179,6 +221,7 @@ def test_a_module_loaded_before_is_credited_to_the_run(
         pass
 
     assert by_path(uses) == {"early_.py": {"loaded": {RUN}}}
+    assert uses.before == {"early_.py"}
 
 
 def test_what_hypothesis_reads_of_a_loaded_module_is_no_use(tmp_path: Path) -> None:
@@ -314,6 +357,36 @@ def test_who_starts_a_program_is_kept(tmp_path: Path, start: Callable[[], object
         warnings.simplefilter("ignore", DeprecationWarning)
         start()
 
+    assert uses.starters == {TEST}
+
+
+def in_a_process(method: str) -> int:
+    """Returns the id of a process that `multiprocessing` starts by `method`, as a pool does."""
+    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context(method)) as pool:
+        return pool.submit(os.getpid).result()
+
+
+@pytest.mark.parametrize("method", ["fork", "forkserver", "spawn"])
+def test_who_starts_a_process_of_multiprocessing_is_kept(tmp_path: Path, method: str) -> None:
+    """The test that starts a process of `multiprocessing` is kept, by each start method.
+
+    Scenario: a pool starts a process by one of the three start methods of
+    `multiprocessing`, which for the forkserver starts the server too; then,
+    under a test, a second pool starts one by the same method, which the
+    forkserver forks over its socket, starting no program.
+
+    Expected behavior:
+    - each process is another than this one;
+    - the test is the one that started a program.
+    """
+    with warnings.catch_warnings():
+        # A fork of a process that runs several threads is warned of.
+        warnings.simplefilter("ignore", DeprecationWarning)
+        first = in_a_process(method)
+        with heard(tmp_path) as uses:
+            second = in_a_process(method)
+
+    assert os.getpid() not in {first, second}
     assert uses.starters == {TEST}
 
 

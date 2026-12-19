@@ -126,6 +126,8 @@ class Uses:
             lambda: defaultdict(set)
         )
         self.starters: set[Actor] = set()
+        self.before: set[str] = set()
+        """The files beneath the folder whose code was loaded before the uses were heard."""
         self._top = top
         self._hearing = False
         self._ran: set[str] = set()
@@ -183,6 +185,7 @@ class Uses:
             path = self.path(getattr(module, "__file__", None))
             if path is not None:
                 self.made["loaded"][path].add(RUN)
+                self.before.add(path)
         self._wrap(builtins, "__import__", self._imported)
         self._wrap(importlib, "import_module", self._imported_by_name)
         self._wrap(os, "stat", self._looked_up)
@@ -192,6 +195,10 @@ class Uses:
             # `multiprocessing` starts a program by this function, and no event tells of it.
             posix = importlib.import_module("_posixsubprocess")
             self._wrap(posix, "fork_exec", self._started)
+        # A process of `multiprocessing` begins here, by each start method: the
+        # forkserver forks one for a message over a socket, which nothing tells of.
+        process = importlib.import_module("multiprocessing.process")
+        self._wrap(process.BaseProcess, "start", self._started)
         sys.addaudithook(self._hook)
         self._hearing = True
 
@@ -201,7 +208,9 @@ class Uses:
         while self._restore:
             self._restore.pop()()
 
-    def _wrap(self, holder: ModuleType, name: str, wrap: Callable[[Function], Function]) -> None:
+    def _wrap(
+        self, holder: ModuleType | type, name: str, wrap: Callable[[Function], Function]
+    ) -> None:
         original: Function = getattr(holder, name)
         wrapper = functools.update_wrapper(wrap(original), original)
         setattr(holder, name, wrapper)
@@ -392,9 +401,9 @@ def _is_file(path: str) -> bool:
 
 
 def _written(mode: object, flags: object) -> bool:
-    """Says whether a file is opened to be written anew, so that nothing it held is read."""
+    """Says whether a file is opened to be written alone, anew or added to, and not read."""
     if isinstance(mode, str):
-        return bool(set("awx") & set(mode))
+        return bool(set("wx") & set(mode)) or ("a" in mode and "+" not in mode)
     if not isinstance(flags, int):
         return False
     return flags & os.O_ACCMODE == os.O_WRONLY or bool(flags & os.O_TRUNC)

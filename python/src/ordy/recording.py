@@ -8,7 +8,7 @@ from collections.abc import Set as AbstractSet
 from typing import Final
 
 from ordy.checkout import Checkout
-from ordy.uses import Actor, Use, Uses
+from ordy.uses import RUN, Actor, Use, Uses
 from ordy.version import VERSION
 
 FORMAT_VERSION: Final = 0
@@ -72,14 +72,23 @@ def _spoken(checkout: Checkout, uses: Uses, tests: AbstractSet[str]) -> Made:
     return made
 
 
+def loaded_before(checkout: Checkout, uses: Uses) -> frozenset[str]:
+    """Returns the modules of the repository that were loaded before the recorder started."""
+    return frozenset(path for path in uses.before if checkout.held(path) & checkout.files)
+
+
 def _start(checkout: Checkout, uses: Uses, tests: AbstractSet[str], made: Made) -> None:
     """Credits each actor that started a program with every file that some line explains.
 
     What a program uses is not heard, so whoever started one may depend on
     any file. A file that nobody else used gains no line, save one of Python,
     which the graph explains: nothing says that the program is its one reader.
+    Nor is what a module of the repository used as it was loaded before the
+    recorder started: the run is then taken for one that started a program.
     """
     starters = {actor for actor in uses.starters if actor[0] != "test" or actor[1] in tests}
+    if loaded_before(checkout, uses):
+        starters.add(RUN)
     if not starters:
         return
     for path in checkout.files:

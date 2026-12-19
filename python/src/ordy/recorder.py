@@ -176,6 +176,13 @@ class Recorder:
                 "Left out, since they did not run whole, or a test failed, or none passed, so "
                 f"that every change owes them: {_named(left)}."
             )
+        early = sorted(recording.loaded_before(self.checkout, self.uses))
+        if early:
+            self.said.append(
+                "What a module of the repository used as pytest loaded it, before the recorder "
+                f"started, is not recorded, so every change owes every test: {_named(early)}. "
+                "A plugin that a conftest names in `pytest_plugins` is loaded after it starts."
+            )
         starters = sorted(path or "the run" for kind, path in self.uses.starters if kind != "test")
         if starters:
             self.said.append(

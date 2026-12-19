@@ -120,3 +120,58 @@ def test_who_started_a_program_opened_every_file_that_a_line_explains(
         {"path": "test_a.py", "opened": [1]},
         {"path": "test_b.py", "opened": [1]},
     ]
+
+
+def test_a_tracked_module_loaded_before_the_recorder_started_makes_the_run_a_starter(
+    tmp_path: Path, written: Callable[[Uses], list[dict[str, object]]]
+) -> None:
+    """The run is written as a starter where a module that git tracks was loaded before.
+
+    Scenario: two modules were loaded before the recorder started: `shop.py`,
+    which git tracks, and one of the ignored folder `out`, as a module of a
+    virtual environment inside the repository is; the test opened `a.txt`.
+
+    Expected behavior:
+    - the run listed the whole tree, and opened each file of Python and
+      `a.txt`, beside the test;
+    - the ignored module has no line.
+    """
+    uses = Uses(str(tmp_path))
+    uses.before = {"shop.py", "out/plugin.py"}
+    uses.made["loaded"]["shop.py"] = {RUN}
+    uses.made["loaded"]["out/plugin.py"] = {RUN}
+    uses.made["opened"]["a.txt"] = {A}
+
+    head, *rest = written(uses)
+
+    assert head["actors"] == [{"run": True}, {"test": "test_a.py"}]
+    assert rest == [
+        {"path": "**", "listed": [0]},
+        {"path": "a.txt", "opened": [0, 1]},
+        {"path": "shop.py", "loaded": [0], "opened": [0]},
+        {"path": "test_a.py", "opened": [0]},
+        {"path": "test_b.py", "opened": [0]},
+    ]
+
+
+def test_a_module_that_git_does_not_track_loaded_before_makes_no_starter(
+    tmp_path: Path, written: Callable[[Uses], list[dict[str, object]]]
+) -> None:
+    """A module loaded before the recorder started that git does not track leaves the run as it was.
+
+    Scenario: a module of the ignored folder `out`, as one of a virtual
+    environment inside the repository is, was loaded before the recorder
+    started; the test opened `a.txt`.
+
+    Expected behavior:
+    - the test alone opened `a.txt`, and no line lists the whole tree.
+    """
+    uses = Uses(str(tmp_path))
+    uses.before = {"out/plugin.py"}
+    uses.made["loaded"]["out/plugin.py"] = {RUN}
+    uses.made["opened"]["a.txt"] = {A}
+
+    head, *rest = written(uses)
+
+    assert head["actors"] == [{"test": "test_a.py"}]
+    assert rest == [{"path": "a.txt", "opened": [0]}]

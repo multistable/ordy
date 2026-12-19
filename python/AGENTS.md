@@ -31,7 +31,7 @@ Owns:
 
 - **mirror**: the test file of one source file, found by its path alone.
 - **recorder**: the plugin of pytest that records a run, as [`../docs/spec/recorder.md`](../docs/spec/recorder.md) states it.
-- **starter**: whoever started a program or forked.
+- **starter**: whoever started a program or a process of `multiprocessing`, or forked; or the run, as 3.5 of the recorder's page has it.
 
 Reads from below: the words of the engine, each defined by the crate that holds it under `crates/`. An actor, a use and what explains a path are the impact page's. This member coins none of them.
 

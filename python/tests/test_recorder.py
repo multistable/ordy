@@ -362,3 +362,176 @@ def test_a_fixture_that_a_plugin_keeps_is_credited_to_the_run(
 
     assert uses["wide.txt"] == {"opened": ["run", "test_a.py"]}
     assert uses["narrow.txt"] == {"opened": ["test_a.py"]}
+
+
+WORK = """\
+from pathlib import Path
+
+
+def read():
+    return (Path(__file__).parent / "data.txt").read_text().strip()
+"""
+"""A module whose function reads a data file beside it."""
+
+POOL = """\
+import multiprocessing
+from concurrent.futures import ProcessPoolExecutor
+
+from shop import work
+
+
+def test_in_a_child():
+    context = multiprocessing.get_context("forkserver")
+    with ProcessPoolExecutor(1, mp_context=context) as pool:
+        assert pool.submit(work.read).result() == "1"
+"""
+"""A test module that reads the data file in a process that the forkserver forks."""
+
+
+def test_each_module_that_starts_a_process_through_the_forkserver_opened_every_file(
+    pytester: pytest.Pytester, commit: Commit
+) -> None:
+    """Each test module that starts a process through the forkserver is credited with every file.
+
+    Scenario: two test modules each start a pool through the forkserver,
+    whose process reads a data file; the first starts the forkserver too,
+    and the second finds it running. A third module reads the file itself.
+    The suite runs in a process of its own.
+
+    Expected behavior:
+    - the three modules opened the data file;
+    - the two that started a process listed the whole tree.
+    """
+    here = "def test_here():\n    assert open('shop/data.txt').read().strip() == '1'\n"
+    commit(
+        pytester.path,
+        {
+            "shop/__init__.py": "",
+            "shop/work.py": WORK,
+            "shop/data.txt": "1\n",
+            "test_a.py": POOL,
+            "test_b.py": POOL,
+            "test_c.py": here,
+        },
+    )
+
+    pytester.runpytest_subprocess(*OPTIONS).assert_outcomes(passed=3)
+    _, _, uses = read(pytester.path)
+
+    assert uses["shop/data.txt"] == {"opened": ["test_a.py", "test_b.py", "test_c.py"]}
+    assert uses["**"] == {"listed": ["test_a.py", "test_b.py"]}
+
+
+EARLY = """\
+import pytest
+
+SETTING = open("shop/early.txt").read().strip()
+
+
+@pytest.fixture
+def setting():
+    return SETTING
+"""
+"""A plugin of the repository that reads a data file as it is loaded."""
+
+SUITE: Final = {
+    "support/__init__.py": "",
+    "support/early.py": EARLY,
+    "shop/early.txt": "1\n",
+    "test_a.py": "def test_setting(setting):\n    assert setting == '1'\n",
+    "test_c.py": "def test_here():\n    assert open('shop/early.txt').read().strip() == '1'\n",
+}
+"""A suite whose first module asks for the plugin's fixture, and whose second reads its file."""
+
+ENTRY: Final = {
+    "early_plugin-1.0.dist-info/METADATA": "Metadata-Version: 2.1\nName: early\nVersion: 1.0\n",
+    "early_plugin-1.0.dist-info/entry_points.txt": "[pytest11]\nearly = support.early\n",
+}
+"""The files of a distribution of the repository's own whose entry point names the plugin."""
+
+
+@pytest.mark.parametrize(
+    ("files", "plugins"),
+    [
+        ({"pytest.ini": "[pytest]\naddopts = -p support.early\n"}, None),
+        ({"pytest.ini": "[pytest]\naddopts = -p ordy.recorder -p support.early\n"}, None),
+        ({}, "support.early"),
+        (ENTRY, None),
+    ],
+    ids=["-p", "-p after the recorder's", "PYTEST_PLUGINS", "an entry point"],
+)
+def test_a_plugin_of_the_repository_loaded_before_the_recorder_makes_the_run_a_starter(
+    pytester: pytest.Pytester,
+    commit: Commit,
+    monkeypatch: pytest.MonkeyPatch,
+    files: dict[str, str],
+    plugins: str | None,
+) -> None:
+    """A module of the repository that pytest loads before the recorder starts makes a starter.
+
+    Scenario: a plugin of the repository reads a data file as it is loaded,
+    and pytest loads it before the recorder starts, as it does each plugin
+    that `-p` names, before or after the recorder's own, that `PYTEST_PLUGINS`
+    names, or that an entry point names. The suite runs in a process of its own.
+
+    Expected behavior:
+    - the run and the module that reads the file itself opened the data file,
+      and the run listed the whole tree, so that every change owes every test;
+    - the run names the plugin's modules at its end.
+    """
+    commit(pytester.path, SUITE | files)
+    monkeypatch.delenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", raising=False)
+    if plugins is not None:
+        monkeypatch.setenv("PYTEST_PLUGINS", plugins)
+
+    run = pytester.runpytest_subprocess(*OPTIONS)
+    _, _, uses = read(pytester.path)
+
+    run.assert_outcomes(passed=2)
+    assert uses["shop/early.txt"] == {"opened": ["run", "test_c.py"]}
+    assert uses["**"] == {"listed": ["run"]}
+    run.stdout.fnmatch_lines(
+        ["*so every change owes every test: support/__init__.py, support/early.py.*"]
+    )
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"conftest.py": "pytest_plugins = ['support.early']\n"},
+        ENTRY
+        | {
+            "pytest.ini": "[pytest]\naddopts = -p no:early\n",
+            "conftest.py": "pytest_plugins = ['support.early']\n",
+        },
+    ],
+    ids=["pytest_plugins", "an entry point blocked"],
+)
+def test_a_plugin_that_a_conftest_names_is_heard(
+    pytester: pytest.Pytester,
+    commit: Commit,
+    monkeypatch: pytest.MonkeyPatch,
+    files: dict[str, str],
+) -> None:
+    """A plugin of the repository that a conftest names is loaded after the recorder starts.
+
+    Scenario: the plugin that reads a data file as it is loaded is named in
+    the conftest's `pytest_plugins`; where an entry point names it too, `-p
+    no:` blocks the entry point. The suite runs in a process of its own.
+
+    Expected behavior:
+    - the plugin's module and the module that reads the file itself opened
+      the data file, and the run loaded the plugin, which every test reaches;
+    - no line lists the whole tree, and the run names no module loaded before.
+    """
+    commit(pytester.path, SUITE | files)
+    monkeypatch.delenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", raising=False)
+
+    run = pytester.runpytest_subprocess(*OPTIONS)
+    _, _, uses = read(pytester.path)
+
+    run.assert_outcomes(passed=2)
+    assert uses["shop/early.txt"] == {"opened": ["support/early.py", "test_c.py"]}
+    assert uses["support/early.py"] == {"loaded": ["run"]}
+    assert "**" not in uses
+    run.stdout.no_fnmatch_line("*every change owes every test*")
