@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The modules of the module graph and what stands below each, its count of imports, and the ends that a query of two modules names (7.4, 7.5 and 7.7 of `docs/spec/compat.md`).
+//! The modules of the module graph, those that a module expression matches and what stands below each, its count of imports, and the ends that a query of two modules names (7.4, 7.5, 7.7 and 7.18 of `docs/spec/compat.md`).
 
 use std::collections::BTreeSet;
 
@@ -7,6 +7,7 @@ use graph::Node;
 
 use super::{ModuleGraph, Unqueried};
 use crate::modules::Scope;
+use crate::modules::names::Names;
 
 impl ModuleGraph {
     /// Returns the modules, squashed ones among them, in the order of
@@ -23,6 +24,21 @@ impl ModuleGraph {
         self.nodes
             .get(name)
             .map(|node| matches!(node, Node::External(_)))
+    }
+
+    /// Returns the modules, squashed ones among them, whose names match the
+    /// module expression `expression`, in the order of their names: a part
+    /// `*` matches one part, `**` one part or more, and any other part
+    /// itself.
+    #[must_use]
+    pub fn matching(&self, expression: &str) -> Vec<String> {
+        let names = Names::of(self.nodes.keys().cloned());
+        let pattern: Vec<&str> = expression.split('.').collect();
+        names
+            .matching(&pattern)
+            .into_iter()
+            .filter_map(|place| names.get(place).map(str::to_owned))
+            .collect()
     }
 
     /// Returns `Ok` where the graph holds the module `name`.

@@ -3,7 +3,10 @@
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use run::compat::{Externals, TypeChecking};
 use run::{Opened, Unopened};
+
+use crate::modules::ModuleGraph;
 
 /// A frozen graph, as Python holds it: `ordy._native.Graph`.
 ///
@@ -22,6 +25,41 @@ impl Graph {
     /// paths, compared byte by byte.
     fn files(&self) -> Vec<String> {
         self.opened.files()
+    }
+
+    /// Returns grimp's graph of the modules of the root packages
+    /// `packages`, found on the path of the folders `folders`, in their
+    /// order, as grimp's `build_graph` reads them: `options` holds whether
+    /// it includes external packages, as squashed modules, and whether it
+    /// excludes the imports made for type checking alone.
+    ///
+    /// # Errors
+    ///
+    /// A `ValueError` whose one argument says, in grimp's words or
+    /// import-linter's, why grimp builds no graph: a root package that is
+    /// a module, one not found on the path, or one inside a regular package.
+    fn modules(
+        &self,
+        folders: &Bound<'_, PyAny>,
+        packages: &Bound<'_, PyAny>,
+        options: (bool, bool),
+    ) -> PyResult<ModuleGraph> {
+        let folders: Vec<String> = folders.extract()?;
+        let packages: Vec<String> = packages.extract()?;
+        let externals = if options.0 {
+            Externals::Squashed
+        } else {
+            Externals::Left
+        };
+        let typing = if options.1 {
+            TypeChecking::Excluded
+        } else {
+            TypeChecking::Kept
+        };
+        self.opened
+            .modules(&folders, &packages, (externals, typing))
+            .map(ModuleGraph::of)
+            .map_err(PyValueError::new_err)
     }
 }
 

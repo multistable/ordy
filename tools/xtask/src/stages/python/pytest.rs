@@ -170,7 +170,8 @@ impl Stage for Pytest {
             Chosen::Files(files) => (files.clone(), files),
         };
         let invocation = invocation(context, &report, &files)
-            .with_env("PYTHONPATH", &built.site.to_string_lossy());
+            .with_env("PYTHONPATH", &built.site.to_string_lossy())
+            .with_env(wheel::TEST_PROGRAM, &built.program.to_string_lossy());
         let output = match starter(context).launch(system, &invocation) {
             Ok(output) => output,
             Err(failed) => return failed,

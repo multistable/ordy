@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What Python meets: a frozen graph, opened again from the bytes of its snapshot and read, never changed (`docs/spec/python.md`); and a decision's record, which the selection reads (`docs/spec/selection.md`).
+//! What Python meets: a frozen graph, opened again from the bytes of its snapshot and read, never changed, and grimp's graph of its modules (`docs/spec/python.md`); and a decision's record, which the selection reads (`docs/spec/selection.md`).
 //!
 //! The face adapts `run`'s [`Opened`](run::Opened) and `formats`'
 //! [`Decision`](formats::Decision) to classes of Python and decides nothing:
@@ -8,6 +8,8 @@
 
 mod decision;
 mod graph;
+mod modules;
 
 pub use decision::{Decision, decision};
 pub use graph::{Graph, graph};
+pub use modules::ModuleGraph;

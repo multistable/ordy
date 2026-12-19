@@ -6,6 +6,7 @@ use std::num::NonZeroU32;
 use graph::{Builder, Certainty, Kind, Loads, Point, Snapshot};
 use ordy_compat::{ModuleGraph, Scope, Unqueried};
 
+mod agreed;
 mod layers;
 mod table;
 
@@ -410,4 +411,27 @@ fn a_package_named_holds_its_own_modules_and_not_those_of_a_name_that_it_opens()
         graph.cycle_breakers("r.a", &["r.ab".to_owned()]),
         Ok(breaking)
     );
+}
+
+/// A module expression matches the modules whose names it matches part for part, `*` standing for one part and `**` for one or more.
+///
+/// Scenario: the shop, `shop.cart.lines` importing the external package `attrs`; expressions of whole names, of `*` and of `**`.
+///
+/// Expected behavior:
+/// - a whole name matches that module, and a name that the graph does not hold none;
+/// - `shop.*` matches the shop's three children, and `*.*.lines` the one module two parts below a top name;
+/// - `shop.**` matches every module below the shop, and `**.cards` each module named `cards` below a top name;
+/// - each in the order of their names.
+#[test]
+fn a_module_expression_matches_part_for_part_one_part_for_a_star_and_more_for_two() {
+    let graph = drawn(&SHOP, &[import("shop.cart.lines", "attrs")]);
+
+    let matched = |expression: &str| graph.matching(expression);
+
+    assert_eq!(matched("shop.util"), ["shop.util"]);
+    assert_eq!(matched("shop.nothing"), Vec::<String>::new());
+    assert_eq!(matched("shop.*"), ["shop.cart", "shop.pay", "shop.util"]);
+    assert_eq!(matched("*.*.lines"), ["shop.cart.lines"]);
+    assert_eq!(matched("shop.**"), SHOP[1..].to_vec());
+    assert_eq!(matched("**.cards"), ["shop.pay.cards"]);
 }

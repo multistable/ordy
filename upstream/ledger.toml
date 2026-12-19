@@ -46,26 +46,26 @@ test_nominate_cycle_breakers_large_graph_root = { state = "does not apply", reas
 test_nominate_cycle_breakers_large_graph_subpackage = { state = "does not apply", reason = "It measures upstream's speed on `tests/benchmarking/large_graph.json`, a file that the copy leaves out." }
 
 [grimp."tests/functional/test_build_and_use_graph.py"]
-test_modules = { state = "not yet covered" }
-test_add_module = { state = "not yet covered" }
-test_remove_module = { state = "not yet covered" }
-test_add_and_remove_import = { state = "not yet covered" }
-test_find_children = { state = "not yet covered" }
-test_find_descendants = { state = "not yet covered" }
-test_find_modules_directly_imported_by = { state = "not yet covered" }
-test_find_modules_that_directly_import = { state = "not yet covered" }
-test_direct_import_exists = { state = "not yet covered" }
-test_get_import_details = { state = "not yet covered" }
-"TestPathExists::test_as_packages_false" = { state = "not yet covered" }
-"TestPathExists::test_as_packages_true" = { state = "not yet covered" }
-test_find_shortest_chain = { state = "not yet covered" }
-test_find_shortest_chains = { state = "not yet covered" }
-"TestFindDownstreamModules::test_as_package_false" = { state = "not yet covered" }
-"TestFindDownstreamModules::test_as_package_true" = { state = "not yet covered" }
-"TestFindUpstreamModules::test_as_package_false" = { state = "not yet covered" }
-"TestFindUpstreamModules::test_as_package_true" = { state = "not yet covered" }
-"TestExcludeTypeCheckingImports::test_exclude_false" = { state = "not yet covered" }
-"TestExcludeTypeCheckingImports::test_exclude_true" = { state = "not yet covered" }
+test_modules = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_modules" }
+test_add_module = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+test_remove_module = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+test_add_and_remove_import = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+test_find_children = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_find_children" }
+test_find_descendants = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_find_descendants" }
+test_find_modules_directly_imported_by = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_find_modules_directly_imported_by" }
+test_find_modules_that_directly_import = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_find_modules_that_directly_import" }
+test_direct_import_exists = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_direct_import_exists" }
+test_get_import_details = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_get_import_details" }
+"TestPathExists::test_as_packages_false" = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_as_packages_false" }
+"TestPathExists::test_as_packages_true" = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_as_packages_true" }
+test_find_shortest_chain = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_find_shortest_chain" }
+test_find_shortest_chains = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_find_shortest_chains" }
+"TestFindDownstreamModules::test_as_package_false" = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_downstream_as_package_false" }
+"TestFindDownstreamModules::test_as_package_true" = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_downstream_as_package_true" }
+"TestFindUpstreamModules::test_as_package_false" = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_upstream_as_package_false" }
+"TestFindUpstreamModules::test_as_package_true" = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_upstream_as_package_true" }
+"TestExcludeTypeCheckingImports::test_exclude_false" = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_exclude_type_checking_imports" }
+"TestExcludeTypeCheckingImports::test_exclude_true" = { state = "covered", path = "python/tests/grimp/test_build_and_use_graph.py", test = "test_exclude_type_checking_imports" }
 
 [grimp."tests/functional/test_build_and_use_graph_with_multiple_roots.py"]
 "TestBuildGraph::test_graph_has_correct_modules_regardless_of_package_order" = { state = "not yet covered" }
@@ -152,173 +152,173 @@ test_determine_package_directories = { state = "not yet covered" }
 test_determine_package_directories_doesnt_support_non_top_level_modules = { state = "not yet covered" }
 
 [grimp."tests/unit/application/graph/test_chains.py"]
-test_find_downstream_modules = { state = "not yet covered" }
-test_find_upstream_modules = { state = "not yet covered" }
-"TestFindShortestChain::test_find_shortest_chain_when_exists" = { state = "not yet covered" }
-"TestFindShortestChain::test_find_shortest_chain_returns_direct_import_when_exists" = { state = "not yet covered" }
-"TestFindShortestChain::test_find_shortest_chain_returns_none_if_not_exists" = { state = "not yet covered" }
-"TestFindShortestChain::test_raises_value_error_if_importer_not_present" = { state = "not yet covered" }
-"TestFindShortestChain::test_raises_value_error_if_imported_not_present" = { state = "not yet covered" }
-"TestFindShortestChain::test_find_shortest_chain_copes_with_cycle" = { state = "not yet covered" }
-"TestFindShortestChain::test_demonstrate_nondeterminism_of_equal_chains" = { state = "not yet covered" }
-"TestFindShortestChain::test_as_packages" = { state = "not yet covered" }
-"TestFindShortestChains::test_modules_with_shared_descendants_raises_value_error_when_as_packages_true" = { state = "not yet covered" }
-"TestFindShortestChains::test_modules_with_shared_descendants_allowed_when_as_packages_false" = { state = "not yet covered" }
-"TestFindShortestChains::test_top_level_import" = { state = "not yet covered" }
-"TestFindShortestChains::test_first_level_child_import" = { state = "not yet covered" }
-"TestFindShortestChains::test_no_results_in_reverse_direction" = { state = "not yet covered" }
-"TestFindShortestChains::test_grandchildren_import" = { state = "not yet covered" }
-"TestFindShortestChains::test_import_between_child_and_top_level" = { state = "not yet covered" }
-"TestFindShortestChains::test_import_between_top_level_and_child" = { state = "not yet covered" }
-"TestFindShortestChains::test_short_indirect_import" = { state = "not yet covered" }
-"TestFindShortestChains::test_long_indirect_import" = { state = "not yet covered" }
-"TestFindShortestChains::test_chains_within_packages_are_not_included" = { state = "not yet covered" }
-"TestFindShortestChains::test_chains_via_importer_package_dont_stop_longer_chains_being_included" = { state = "not yet covered" }
-"TestFindShortestChains::test_chains_that_reenter_importer_package_dont_stop_longer_chains_being_included" = { state = "not yet covered" }
-"TestFindShortestChains::test_chains_that_reenter_imported_package_dont_stop_longer_chains_being_included" = { state = "not yet covered" }
-"TestFindShortestChains::test_doesnt_lose_import_details" = { state = "not yet covered" }
-"TestFindShortestChains::test_doesnt_change_import_count" = { state = "not yet covered" }
-test_chain_exists = { state = "not yet covered" }
+test_find_downstream_modules = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_find_downstream_modules" }
+test_find_upstream_modules = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_find_upstream_modules" }
+"TestFindShortestChain::test_find_shortest_chain_when_exists" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_find_shortest_chain_when_exists" }
+"TestFindShortestChain::test_find_shortest_chain_returns_direct_import_when_exists" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_find_shortest_chain_returns_direct_import_when_exists" }
+"TestFindShortestChain::test_find_shortest_chain_returns_none_if_not_exists" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_find_shortest_chain_returns_none_if_not_exists" }
+"TestFindShortestChain::test_raises_value_error_if_importer_not_present" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_raises_value_error_if_importer_not_present" }
+"TestFindShortestChain::test_raises_value_error_if_imported_not_present" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_raises_value_error_if_imported_not_present" }
+"TestFindShortestChain::test_find_shortest_chain_copes_with_cycle" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_find_shortest_chain_copes_with_cycle" }
+"TestFindShortestChain::test_demonstrate_nondeterminism_of_equal_chains" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_demonstrate_nondeterminism_of_equal_chains" }
+"TestFindShortestChain::test_as_packages" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_as_packages" }
+"TestFindShortestChains::test_modules_with_shared_descendants_raises_value_error_when_as_packages_true" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_modules_with_shared_descendants_raises_value_error_when_as_packages_true" }
+"TestFindShortestChains::test_modules_with_shared_descendants_allowed_when_as_packages_false" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_modules_with_shared_descendants_allowed_when_as_packages_false" }
+"TestFindShortestChains::test_top_level_import" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_top_level_import" }
+"TestFindShortestChains::test_first_level_child_import" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_first_level_child_import" }
+"TestFindShortestChains::test_no_results_in_reverse_direction" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_no_results_in_reverse_direction" }
+"TestFindShortestChains::test_grandchildren_import" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_grandchildren_import" }
+"TestFindShortestChains::test_import_between_child_and_top_level" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_import_between_child_and_top_level" }
+"TestFindShortestChains::test_import_between_top_level_and_child" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_import_between_top_level_and_child" }
+"TestFindShortestChains::test_short_indirect_import" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_short_indirect_import" }
+"TestFindShortestChains::test_long_indirect_import" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_long_indirect_import" }
+"TestFindShortestChains::test_chains_within_packages_are_not_included" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_chains_within_packages_are_not_included" }
+"TestFindShortestChains::test_chains_via_importer_package_dont_stop_longer_chains_being_included" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_chains_via_importer_package_dont_stop_longer_chains_being_included" }
+"TestFindShortestChains::test_chains_that_reenter_importer_package_dont_stop_longer_chains_being_included" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_chains_that_reenter_importer_package_dont_stop_longer_chains_being_included" }
+"TestFindShortestChains::test_chains_that_reenter_imported_package_dont_stop_longer_chains_being_included" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_chains_that_reenter_imported_package_dont_stop_longer_chains_being_included" }
+"TestFindShortestChains::test_doesnt_lose_import_details" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_doesnt_lose_import_details" }
+"TestFindShortestChains::test_doesnt_change_import_count" = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_doesnt_change_import_count" }
+test_chain_exists = { state = "covered", path = "python/tests/grimp/test_chains.py", test = "test_chain_exists" }
 
 [grimp."tests/unit/application/graph/test_copy.py"]
-"TestCopy::test_removing_import_doesnt_affect_copy" = { state = "not yet covered" }
-"TestCopy::test_can_mutate_import_details_externally" = { state = "not yet covered" }
-"TestCopy::test_copies_squashed_modules" = { state = "not yet covered" }
-"TestCopy::test_does_not_share_squashed_modules" = { state = "not yet covered" }
+"TestCopy::test_removing_import_doesnt_affect_copy" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestCopy::test_can_mutate_import_details_externally" = { state = "covered", path = "python/tests/grimp/test_copy.py", test = "test_can_mutate_import_details_externally" }
+"TestCopy::test_copies_squashed_modules" = { state = "covered", path = "python/tests/grimp/test_copy.py", test = "test_copies_squashed_modules" }
+"TestCopy::test_does_not_share_squashed_modules" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
 
 [grimp."tests/unit/application/graph/test_cycle_breakers.py"]
-"TestNominateCycleBreakers::test_empty_graph" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_nonexistent_module" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_graph_with_no_imports" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_acyclic_graph" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_one_breaker" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_three_breakers" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_nominated_based_on_dependencies_rather_than_imports" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_imports_between_passed_package_and_children_are_disregarded" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_on_child_of_root" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_on_grandchild_of_root" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_on_package_with_one_child" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_tie_breaker_orders_nodes_alphabetically" = { state = "not yet covered" }
-"TestNominateCycleBreakers::test_works_with_chains_of_sources_and_sinks" = { state = "not yet covered" }
-"TestNominateCycleBreakersBetweenMultiplePackages::test_nonexistent_additional_package" = { state = "not yet covered" }
-"TestNominateCycleBreakersBetweenMultiplePackages::test_overlapping_packages_raise_value_error" = { state = "not yet covered" }
-"TestNominateCycleBreakersBetweenMultiplePackages::test_overlapping_packages_raise_value_error_regardless_of_order" = { state = "not yet covered" }
-"TestNominateCycleBreakersBetweenMultiplePackages::test_acyclic_between_packages" = { state = "not yet covered" }
-"TestNominateCycleBreakersBetweenMultiplePackages::test_one_breaker_between_sibling_packages" = { state = "not yet covered" }
-"TestNominateCycleBreakersBetweenMultiplePackages::test_breakers_between_non_sibling_packages" = { state = "not yet covered" }
-"TestNominateCycleBreakersBetweenMultiplePackages::test_imports_between_packages_treated_as_dependencies" = { state = "not yet covered" }
-"TestNominateCycleBreakersBetweenMultiplePackages::test_breakers_between_three_packages" = { state = "not yet covered" }
-"TestNominateCycleBreakersBetweenMultiplePackages::test_acyclic_when_passing_leaf_packages" = { state = "not yet covered" }
+"TestNominateCycleBreakers::test_empty_graph" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_empty_graph" }
+"TestNominateCycleBreakers::test_nonexistent_module" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_nonexistent_module" }
+"TestNominateCycleBreakers::test_graph_with_no_imports" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_graph_with_no_imports" }
+"TestNominateCycleBreakers::test_acyclic_graph" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_acyclic_graph" }
+"TestNominateCycleBreakers::test_one_breaker" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_one_breaker" }
+"TestNominateCycleBreakers::test_three_breakers" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_three_breakers" }
+"TestNominateCycleBreakers::test_nominated_based_on_dependencies_rather_than_imports" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_nominated_based_on_dependencies_rather_than_imports" }
+"TestNominateCycleBreakers::test_imports_between_passed_package_and_children_are_disregarded" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_imports_between_passed_package_and_children_are_disregarded" }
+"TestNominateCycleBreakers::test_on_child_of_root" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_on_child_of_root" }
+"TestNominateCycleBreakers::test_on_grandchild_of_root" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_on_grandchild_of_root" }
+"TestNominateCycleBreakers::test_on_package_with_one_child" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_on_package_with_one_child" }
+"TestNominateCycleBreakers::test_tie_breaker_orders_nodes_alphabetically" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_tie_breaker_orders_nodes_alphabetically" }
+"TestNominateCycleBreakers::test_works_with_chains_of_sources_and_sinks" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_works_with_chains_of_sources_and_sinks" }
+"TestNominateCycleBreakersBetweenMultiplePackages::test_nonexistent_additional_package" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_nonexistent_additional_package" }
+"TestNominateCycleBreakersBetweenMultiplePackages::test_overlapping_packages_raise_value_error" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_overlapping_packages_raise_value_error" }
+"TestNominateCycleBreakersBetweenMultiplePackages::test_overlapping_packages_raise_value_error_regardless_of_order" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_overlapping_packages_raise_value_error" }
+"TestNominateCycleBreakersBetweenMultiplePackages::test_acyclic_between_packages" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_acyclic_between_packages" }
+"TestNominateCycleBreakersBetweenMultiplePackages::test_one_breaker_between_sibling_packages" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_one_breaker_between_sibling_packages" }
+"TestNominateCycleBreakersBetweenMultiplePackages::test_breakers_between_non_sibling_packages" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_breakers_between_non_sibling_packages" }
+"TestNominateCycleBreakersBetweenMultiplePackages::test_imports_between_packages_treated_as_dependencies" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_imports_between_packages_treated_as_dependencies" }
+"TestNominateCycleBreakersBetweenMultiplePackages::test_breakers_between_three_packages" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_breakers_between_three_packages" }
+"TestNominateCycleBreakersBetweenMultiplePackages::test_acyclic_when_passing_leaf_packages" = { state = "covered", path = "python/tests/grimp/test_cycle_breakers.py", test = "test_acyclic_when_passing_leaf_packages" }
 
 [grimp."tests/unit/application/graph/test_direct_imports.py"]
-test_find_modules_directly_imported_by = { state = "not yet covered" }
-test_find_modules_that_directly_import = { state = "not yet covered" }
-test_find_modules_directly_imported_by_as_package = { state = "not yet covered" }
-test_find_modules_that_directly_import_as_package = { state = "not yet covered" }
-test_find_modules_directly_imported_by_raises_module_not_present = { state = "not yet covered" }
-test_find_modules_that_directly_import_raises_module_not_present = { state = "not yet covered" }
-test_direct_import_exists = { state = "not yet covered" }
-"TestCountImports::test_count_imports" = { state = "not yet covered" }
-"TestCountImports::test_count_imports_for_multiple_imports_between_same_modules" = { state = "not yet covered" }
-"TestCountImports::test_count_imports_after_removals" = { state = "not yet covered" }
-"TestGetImportDetails::test_happy_path" = { state = "not yet covered" }
-"TestGetImportDetails::test_returns_empty_list_when_no_import" = { state = "not yet covered" }
-"TestGetImportDetails::test_returns_empty_list_when_import_but_no_available_details" = { state = "not yet covered" }
-"TestGetImportDetails::test_returns_only_relevant_imports" = { state = "not yet covered" }
-"TestFindMatchingDirectImports::test_finds_matching_direct_imports" = { state = "not yet covered" }
-"TestFindMatchingDirectImports::test_finds_matching_direct_imports_with_and_without_wildcards" = { state = "not yet covered" }
-"TestFindMatchingDirectImports::test_deduplicates_imports" = { state = "not yet covered" }
-"TestFindMatchingDirectImports::test_raises_error_if_expression_is_invalid" = { state = "not yet covered" }
+test_find_modules_directly_imported_by = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_find_modules_directly_imported_by" }
+test_find_modules_that_directly_import = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_find_modules_that_directly_import" }
+test_find_modules_directly_imported_by_as_package = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_find_modules_directly_imported_by_as_package" }
+test_find_modules_that_directly_import_as_package = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_find_modules_that_directly_import_as_package" }
+test_find_modules_directly_imported_by_raises_module_not_present = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_find_modules_directly_imported_by_raises_module_not_present" }
+test_find_modules_that_directly_import_raises_module_not_present = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_find_modules_that_directly_import_raises_module_not_present" }
+test_direct_import_exists = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_direct_import_exists" }
+"TestCountImports::test_count_imports" = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_count_imports" }
+"TestCountImports::test_count_imports_for_multiple_imports_between_same_modules" = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_count_imports_for_multiple_imports_between_same_modules" }
+"TestCountImports::test_count_imports_after_removals" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestGetImportDetails::test_happy_path" = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_happy_path" }
+"TestGetImportDetails::test_returns_empty_list_when_no_import" = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_returns_empty_list_when_no_import" }
+"TestGetImportDetails::test_returns_empty_list_when_import_but_no_available_details" = { state = "does not apply", reason = "Every import of a tree is made by a statement at a line, so the graph keeps a line for each import." }
+"TestGetImportDetails::test_returns_only_relevant_imports" = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_returns_only_relevant_imports" }
+"TestFindMatchingDirectImports::test_finds_matching_direct_imports" = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_finds_matching_direct_imports" }
+"TestFindMatchingDirectImports::test_finds_matching_direct_imports_with_and_without_wildcards" = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_finds_matching_direct_imports_with_and_without_wildcards" }
+"TestFindMatchingDirectImports::test_deduplicates_imports" = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_deduplicates_imports" }
+"TestFindMatchingDirectImports::test_raises_error_if_expression_is_invalid" = { state = "covered", path = "python/tests/grimp/test_direct_imports.py", test = "test_raises_error_if_expression_is_invalid" }
 
 [grimp."tests/unit/application/graph/test_hierarchy.py"]
-test_find_children = { state = "not yet covered" }
-test_find_children_raises_exception_for_missing_module = { state = "not yet covered" }
-test_find_children_raises_exception_for_squashed_module = { state = "not yet covered" }
-test_adding_same_child_module_twice_does_not_corrupt_hierarchy = { state = "not yet covered" }
-test_find_descendants = { state = "not yet covered" }
-test_find_descendants_raises_exception_for_squashed_module = { state = "not yet covered" }
-test_find_descendants_works_with_gaps = { state = "not yet covered" }
-test_find_descendants_works_if_modules_added_in_different_order = { state = "not yet covered" }
-"TestFindMatchingModules::test_finds_matching_modules" = { state = "not yet covered" }
-"TestFindMatchingModules::test_does_not_return_invisible_modules" = { state = "not yet covered" }
-"TestFindMatchingModules::test_raises_error_if_expression_is_invalid" = { state = "not yet covered" }
+test_find_children = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_find_children" }
+test_find_children_raises_exception_for_missing_module = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_find_children_raises_exception_for_missing_module" }
+test_find_children_raises_exception_for_squashed_module = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_find_children_raises_exception_for_squashed_module" }
+test_adding_same_child_module_twice_does_not_corrupt_hierarchy = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+test_find_descendants = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_find_descendants" }
+test_find_descendants_raises_exception_for_squashed_module = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_find_descendants_raises_exception_for_squashed_module" }
+test_find_descendants_works_with_gaps = { state = "does not apply", reason = "A tree holds every package above each of its modules, so a graph built from one has no gap in its hierarchy." }
+test_find_descendants_works_if_modules_added_in_different_order = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_find_descendants_works_if_modules_added_in_different_order" }
+"TestFindMatchingModules::test_finds_matching_modules" = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_finds_matching_modules" }
+"TestFindMatchingModules::test_does_not_return_invisible_modules" = { state = "does not apply", reason = "A tree holds every package above each of its modules, so a graph built from one has no gap in its hierarchy." }
+"TestFindMatchingModules::test_raises_error_if_expression_is_invalid" = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_raises_error_if_expression_is_invalid" }
 
 [grimp."tests/unit/application/graph/test_layers.py"]
-"TestSingleOrNoContainer::test_no_illegal_imports" = { state = "not yet covered" }
-"TestSingleOrNoContainer::test_direct_illegal_within_one_package" = { state = "not yet covered" }
-"TestSingleOrNoContainer::test_indirect_illegal_within_one_package" = { state = "not yet covered" }
-"TestSingleOrNoContainer::test_two_package_dependencies" = { state = "not yet covered" }
-"TestSingleOrNoContainer::test_multiple_illegal_routes_same_ends" = { state = "not yet covered" }
-"TestSingleOrNoContainer::test_multiple_illegal_routes_different_ends_in_same_layer" = { state = "not yet covered" }
-"TestSingleOrNoContainer::test_illegal_route_with_extra_ends" = { state = "not yet covered" }
-"TestSingleOrNoContainer::test_finds_two_equal_routes" = { state = "not yet covered" }
-"TestSingleOrNoContainer::test_longer_forked_routes_dont_appear" = { state = "not yet covered" }
-"TestSingleOrNoContainer::test_demonstrate_nondeterminism_with_equal_length_forked_routes" = { state = "not yet covered" }
-"TestIndependentLayers::test_no_illegal_imports" = { state = "not yet covered" }
-"TestIndependentLayers::test_direct_illegal_between_sibling_layers_iff_independent" = { state = "not yet covered" }
-"TestIndependentLayers::test_indirect_illegal_within_one_package" = { state = "not yet covered" }
-"TestIndependentLayers::test_chains_via_other_independent_modules_are_not_included" = { state = "not yet covered" }
-"TestMultiplePackages::test_direct_illegal_across_two_packages" = { state = "not yet covered" }
-"TestMultiplePackages::test_indirect_illegal_across_two_packages" = { state = "not yet covered" }
-"TestMultipleContainers::test_no_illegal_imports" = { state = "not yet covered" }
-"TestMultipleContainers::test_multiple_illegal_imports" = { state = "not yet covered" }
-"TestInvalidContainers::test_single_missing_container" = { state = "not yet covered" }
-"TestInvalidLayers::test_module_in_multiple_layers_raises_value_error" = { state = "not yet covered" }
-"TestInvalidLayers::test_module_shared_across_sibling_layers_raises_value_error" = { state = "not yet covered" }
-"TestInvalidLayers::test_multiple_duplicate_modules_raises_value_error" = { state = "not yet covered" }
-"TestLogging::test_permutation_logging" = { state = "not yet covered" }
-"TestMissingLayers::test_missing_layer_is_ignored_with_single_or_no_container" = { state = "not yet covered" }
-"TestMissingLayers::test_missing_layer_is_ignored_with_multiple_containers" = { state = "not yet covered" }
-"TestClosedLayers::test_one_closed_layer" = { state = "not yet covered" }
-"TestClosedLayers::test_two_closed_layers" = { state = "not yet covered" }
-"TestClosedLayers::test_two_consecutive_closed_layers" = { state = "not yet covered" }
-"TestClosedLayers::test_indirect_import_cannot_bypass_closed_layer" = { state = "not yet covered" }
+"TestSingleOrNoContainer::test_no_illegal_imports" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_no_illegal_imports" }
+"TestSingleOrNoContainer::test_direct_illegal_within_one_package" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_direct_illegal_within_one_package" }
+"TestSingleOrNoContainer::test_indirect_illegal_within_one_package" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_indirect_illegal_within_one_package" }
+"TestSingleOrNoContainer::test_two_package_dependencies" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_two_package_dependencies" }
+"TestSingleOrNoContainer::test_multiple_illegal_routes_same_ends" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_multiple_illegal_routes_same_ends" }
+"TestSingleOrNoContainer::test_multiple_illegal_routes_different_ends_in_same_layer" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_multiple_illegal_routes_different_ends_in_same_layer" }
+"TestSingleOrNoContainer::test_illegal_route_with_extra_ends" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_illegal_route_with_extra_ends" }
+"TestSingleOrNoContainer::test_finds_two_equal_routes" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_finds_two_equal_routes" }
+"TestSingleOrNoContainer::test_longer_forked_routes_dont_appear" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_longer_forked_routes_dont_appear" }
+"TestSingleOrNoContainer::test_demonstrate_nondeterminism_with_equal_length_forked_routes" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_demonstrate_nondeterminism_with_equal_length_forked_routes" }
+"TestIndependentLayers::test_no_illegal_imports" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_no_illegal_imports_between_independent_layers" }
+"TestIndependentLayers::test_direct_illegal_between_sibling_layers_iff_independent" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_direct_illegal_between_sibling_layers_iff_independent" }
+"TestIndependentLayers::test_indirect_illegal_within_one_package" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_indirect_illegal_between_independent_layers" }
+"TestIndependentLayers::test_chains_via_other_independent_modules_are_not_included" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_chains_via_other_independent_modules_are_not_included" }
+"TestMultiplePackages::test_direct_illegal_across_two_packages" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_direct_illegal_across_two_packages" }
+"TestMultiplePackages::test_indirect_illegal_across_two_packages" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_indirect_illegal_across_two_packages" }
+"TestMultipleContainers::test_no_illegal_imports" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_no_illegal_imports_in_two_containers" }
+"TestMultipleContainers::test_multiple_illegal_imports" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_multiple_illegal_imports" }
+"TestInvalidContainers::test_single_missing_container" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_single_missing_container" }
+"TestInvalidLayers::test_module_in_multiple_layers_raises_value_error" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_module_in_multiple_layers_raises_value_error" }
+"TestInvalidLayers::test_module_shared_across_sibling_layers_raises_value_error" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_module_in_multiple_layers_raises_value_error" }
+"TestInvalidLayers::test_multiple_duplicate_modules_raises_value_error" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_module_in_multiple_layers_raises_value_error" }
+"TestLogging::test_permutation_logging" = { state = "does not apply", reason = "It reads the log lines that grimp writes as it searches, and ordy writes none; upstream skips it too." }
+"TestMissingLayers::test_missing_layer_is_ignored_with_single_or_no_container" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_missing_layer_is_ignored_with_single_or_no_container" }
+"TestMissingLayers::test_missing_layer_is_ignored_with_multiple_containers" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_missing_layer_is_ignored_with_multiple_containers" }
+"TestClosedLayers::test_one_closed_layer" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_closed_layers" }
+"TestClosedLayers::test_two_closed_layers" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_closed_layers" }
+"TestClosedLayers::test_two_consecutive_closed_layers" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_closed_layers" }
+"TestClosedLayers::test_indirect_import_cannot_bypass_closed_layer" = { state = "covered", path = "python/tests/grimp/test_layers.py", test = "test_indirect_import_cannot_bypass_closed_layer" }
 
 [grimp."tests/unit/application/graph/test_manipulation.py"]
-"TestAddModule::test_add_module" = { state = "not yet covered" }
-"TestAddModule::test_add_module_does_not_add_ancestors_too" = { state = "not yet covered" }
-"TestRemoveModule::test_removes_module_removes_import_details_for_imported" = { state = "not yet covered" }
-"TestRemoveModule::test_removes_module_from_modules" = { state = "not yet covered" }
-"TestRemoveModule::test_removes_module_removes_import_details_for_importer" = { state = "not yet covered" }
-"TestRemoveModule::test_removing_non_existent_module_doesnt_error" = { state = "not yet covered" }
-"TestAddSquashedModule::test_can_repeatedly_add_same_squashed_module" = { state = "not yet covered" }
-"TestAddSquashedModule::test_cannot_add_squashed_module_if_already_same_unsquashed_module" = { state = "not yet covered" }
-"TestAddSquashedModule::test_cannot_add_unsquashed_module_if_already_same_squashed_module" = { state = "not yet covered" }
-"TestAddSquashedModule::test_cannot_add_descendant_of_squashed_module" = { state = "not yet covered" }
-test_add_import = { state = "not yet covered" }
-test_add_import_with_only_one_of_line_number_and_line_contents_raises = { state = "not yet covered" }
-test_add_import_with_is_lazy_but_no_line_details_raises = { state = "not yet covered" }
-test_add_import_with_is_lazy_and_line_details = { state = "not yet covered" }
-test_add_import_with_line_details_defaults_is_lazy_to_false = { state = "not yet covered" }
-"TestRemoveImport::test_removes_from_modules" = { state = "not yet covered" }
-"TestRemoveImport::test_removes_from_import_details" = { state = "not yet covered" }
-"TestSquashModule::test_marks_module_as_squashed" = { state = "not yet covered" }
-"TestSquashModule::test_updates_modules_in_graph" = { state = "not yet covered" }
-"TestSquashModule::test_keeps_import_from_squashed_root" = { state = "not yet covered" }
-"TestSquashModule::test_keeps_import_of_squashed_root" = { state = "not yet covered" }
-"TestSquashModule::test_contracts_import_from_descendant" = { state = "not yet covered" }
-"TestSquashModule::test_contracts_import_to_descendant" = { state = "not yet covered" }
-"TestSquashModule::test_doesnt_error_if_imports_within_module" = { state = "not yet covered" }
-"TestSquashModule::test_import_details_from_squashed_root_are_preserved" = { state = "not yet covered" }
-"TestSquashModule::test_import_details_to_squashed_root_are_preserved" = { state = "not yet covered" }
-"TestSquashModule::test_original_import_details_from_descendant_are_lost" = { state = "not yet covered" }
-"TestSquashModule::test_original_import_details_to_descendant_are_lost" = { state = "not yet covered" }
-"TestSquashModule::test_import_details_from_descendant_are_lost" = { state = "not yet covered" }
-"TestSquashModule::test_import_details_to_descendant_are_lost" = { state = "not yet covered" }
-"TestSquashModule::test_does_nothing_if_module_is_already_squashed" = { state = "not yet covered" }
-"TestSquashModule::test_raises_module_not_present_if_no_module" = { state = "not yet covered" }
-"TestSquashModule::test_correctly_handles_imports_within_descendants" = { state = "not yet covered" }
+"TestAddModule::test_add_module" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestAddModule::test_add_module_does_not_add_ancestors_too" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestRemoveModule::test_removes_module_removes_import_details_for_imported" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestRemoveModule::test_removes_module_from_modules" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestRemoveModule::test_removes_module_removes_import_details_for_importer" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestRemoveModule::test_removing_non_existent_module_doesnt_error" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestAddSquashedModule::test_can_repeatedly_add_same_squashed_module" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestAddSquashedModule::test_cannot_add_squashed_module_if_already_same_unsquashed_module" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestAddSquashedModule::test_cannot_add_unsquashed_module_if_already_same_squashed_module" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestAddSquashedModule::test_cannot_add_descendant_of_squashed_module" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+test_add_import = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+test_add_import_with_only_one_of_line_number_and_line_contents_raises = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+test_add_import_with_is_lazy_but_no_line_details_raises = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+test_add_import_with_is_lazy_and_line_details = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+test_add_import_with_line_details_defaults_is_lazy_to_false = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestRemoveImport::test_removes_from_modules" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestRemoveImport::test_removes_from_import_details" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_marks_module_as_squashed" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_updates_modules_in_graph" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_keeps_import_from_squashed_root" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_keeps_import_of_squashed_root" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_contracts_import_from_descendant" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_contracts_import_to_descendant" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_doesnt_error_if_imports_within_module" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_import_details_from_squashed_root_are_preserved" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_import_details_to_squashed_root_are_preserved" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_original_import_details_from_descendant_are_lost" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_original_import_details_to_descendant_are_lost" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_import_details_from_descendant_are_lost" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_import_details_to_descendant_are_lost" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_does_nothing_if_module_is_already_squashed" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_raises_module_not_present_if_no_module" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
+"TestSquashModule::test_correctly_handles_imports_within_descendants" = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
 
 [grimp."tests/unit/application/graph/test_misc.py"]
-test_modules_when_empty = { state = "not yet covered" }
-"TestIsModuleSquashed::test_returns_true_for_module_added_with_is_squashed" = { state = "not yet covered" }
-"TestIsModuleSquashed::test_returns_false_for_module_added_without_is_squashed" = { state = "not yet covered" }
-"TestIsModuleSquashed::test_raises_module_not_present_for_nonexistent_module" = { state = "not yet covered" }
+test_modules_when_empty = { state = "does not apply", reason = "A graph is built from a tree's root packages and holds each named, so no graph is empty." }
+"TestIsModuleSquashed::test_returns_true_for_module_added_with_is_squashed" = { state = "covered", path = "python/tests/grimp/test_misc.py", test = "test_returns_true_for_module_added_with_is_squashed" }
+"TestIsModuleSquashed::test_returns_false_for_module_added_without_is_squashed" = { state = "covered", path = "python/tests/grimp/test_misc.py", test = "test_returns_false_for_module_added_without_is_squashed" }
+"TestIsModuleSquashed::test_raises_module_not_present_for_nonexistent_module" = { state = "covered", path = "python/tests/grimp/test_misc.py", test = "test_raises_module_not_present_for_nonexistent_module" }
 
 [grimp."tests/unit/application/graph/test_repr.py"]
-"TestRepr::test_no_modules" = { state = "not yet covered" }
-"TestRepr::test_untruncated" = { state = "not yet covered" }
-"TestRepr::test_truncated" = { state = "not yet covered" }
+"TestRepr::test_no_modules" = { state = "does not apply", reason = "A graph is built from a tree's root packages and holds each named, so no graph is empty." }
+"TestRepr::test_untruncated" = { state = "covered", path = "python/tests/grimp/test_misc.py", test = "test_untruncated" }
+"TestRepr::test_truncated" = { state = "covered", path = "python/tests/grimp/test_misc.py", test = "test_truncated" }
 
 [grimp."tests/unit/application/test_scanning.py"]
 test_absolute_imports = { state = "not yet covered" }
@@ -353,12 +353,12 @@ test_missing_module_in_dotted_root_package_is_ignored = { state = "not yet cover
 "TestLayer::test_str" = { state = "not yet covered" }
 
 [grimp."tests/unit/test_exceptions.py"]
-"TestSourceSyntaxError::test_str" = { state = "not yet covered" }
-"TestSourceSyntaxError::test_same_values_are_equal" = { state = "not yet covered" }
-"TestSourceSyntaxError::test_different_filenames_are_not_equal" = { state = "not yet covered" }
-"TestSourceSyntaxError::test_different_linenos_are_not_equal" = { state = "not yet covered" }
-"TestSourceSyntaxError::test_different_texts_are_not_equal" = { state = "not yet covered" }
-"TestNamespacePackageEncountered::test_deprecated_access" = { state = "not yet covered" }
+"TestSourceSyntaxError::test_str" = { state = "covered", path = "python/tests/grimp/test_exceptions.py", test = "test_str" }
+"TestSourceSyntaxError::test_same_values_are_equal" = { state = "covered", path = "python/tests/grimp/test_exceptions.py", test = "test_same_values_are_equal" }
+"TestSourceSyntaxError::test_different_filenames_are_not_equal" = { state = "covered", path = "python/tests/grimp/test_exceptions.py", test = "test_different_values_are_not_equal" }
+"TestSourceSyntaxError::test_different_linenos_are_not_equal" = { state = "covered", path = "python/tests/grimp/test_exceptions.py", test = "test_different_values_are_not_equal" }
+"TestSourceSyntaxError::test_different_texts_are_not_equal" = { state = "covered", path = "python/tests/grimp/test_exceptions.py", test = "test_different_values_are_not_equal" }
+"TestNamespacePackageEncountered::test_deprecated_access" = { state = "does not apply", reason = "It reads `NamespacePackageEncountered`, a name that grimp keeps only to warn that it is gone, and `ordy.grimp.exceptions` does not hold it." }
 
 [import-linter."tests/benchmarking/test_benchmarking.py"]
 test_remove_ignored_imports = { state = "not yet covered" }

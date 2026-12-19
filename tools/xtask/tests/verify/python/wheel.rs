@@ -28,8 +28,9 @@ const NOT_BUILT: &str = "It ran no test: the wheel of the Python package was not
 /// the member's one test file changed.
 ///
 /// Expected behavior:
-/// - cargo compiles the extension module's crate at the root, maturin
-///   builds at its pin in the member's folder, in a target directory of
+/// - cargo compiles the extension module's crate at the root, then builds
+///   the program `ordy` there, maturin builds at its pin in the member's
+///   folder, in a target directory of
 ///   its own, with the wheel written under the target directory, uv
 ///   installs that wheel alone into a folder under the target directory
 ///   for the member's environment, and pytest runs last, each command
@@ -40,7 +41,8 @@ const NOT_BUILT: &str = "It ran no test: the wheel of the Python package was not
 ///   that maturin writes the configuration of the wheel's build itself;
 /// - the folder that the wheel is installed into is among what the stage
 ///   asked the machine to remove;
-/// - pytest reads the package from the folder the wheel was installed into;
+/// - pytest reads the package from the folder the wheel was installed into,
+///   and is given the program that cargo built in `ORDY_TEST_PROGRAM`;
 /// - the stage's note says which wheel it built, how long that took, and
 ///   which tests it ran.
 #[test]
@@ -57,6 +59,7 @@ fn the_stage_compiles_the_crate_builds_the_wheel_installs_it_and_runs_the_tests_
     assert_eq!((run.exit, run.out), (Exit::Clean, Vec::new()));
     let steps = [
         "cargo check --package ordy-pymodule --message-format json",
+        "cargo build --package ordy --bin ordy --message-format json",
         "uvx --from maturin==1.16.0 maturin build --target-dir /r/target/xtask/maturin --out /r/target/xtask/wheels/python",
         "uv run --locked python --version",
         "uv pip install --no-deps --no-index --reinstall --target /r/target/xtask/site/python /r/target/xtask/wheels/python/ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl",
@@ -71,6 +74,7 @@ fn the_stage_compiles_the_crate_builds_the_wheel_installs_it_and_runs_the_tests_
     assert!(places.iter().all(Option::is_some), "{started:?}");
     assert!(places.is_sorted(), "{places:?}");
     assert_eq!(fake.folders("cargo check"), [Path::new("/r")]);
+    assert_eq!(fake.folders("cargo build"), [Path::new("/r")]);
     assert_eq!(fake.folders("maturin build"), [Path::new("/r/python")]);
     assert_eq!(fake.folders("uv pip install"), [Path::new("/r/python")]);
     assert_eq!(
@@ -86,6 +90,13 @@ fn the_stage_compiles_the_crate_builds_the_wheel_installs_it_and_runs_the_tests_
     assert_eq!(
         fake.found("uv run --locked pytest", "PYTHONPATH"),
         [Some("/r/target/xtask/site/python".to_owned())]
+    );
+    assert_eq!(
+        fake.found("uv run --locked pytest", "ORDY_TEST_PROGRAM"),
+        [Some(format!(
+            "/r/target/debug/ordy{}",
+            std::env::consts::EXE_SUFFIX
+        ))]
     );
     assert_eq!(
         note(&run.err, "pytest"),
