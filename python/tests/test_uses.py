@@ -494,6 +494,67 @@ def test_a_child_is_heard_where_it_ran_python_first_as_asked_and_wrote_whole(
         assert uses.starters == {TEST}
 
 
+@pytest.mark.parametrize(
+    ("first", "search", "heard"),
+    [
+        ("#!{python}", "found", True),
+        ("#!/bin/sh", "found", False),
+        ("#!/usr/bin/env python3", "found", True),
+        ("#!/usr/bin/env -S python3", "found", False),
+        ("#!/usr/bin/env python3", "empty", False),
+    ],
+    ids=[
+        "the Python that ran",
+        "a shell",
+        "env, and a name that finds the Python",
+        "env, given an option",
+        "env, and a name that finds nothing",
+    ],
+)
+def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
+    tmp_path: Path, first: str, search: str, *, heard: bool
+) -> None:
+    """A script that a child ran is heard where its first line names the Python that ran.
+
+    Scenario: under a test, a script is started by its own name; then its
+    first line is written anew, and the child's file says that Python ran it
+    with those words, from the folder that holds it, with a path that looks
+    for programs in a folder where `python3` is that Python, or in an empty
+    one: its first line names that Python by its path; a shell; `env` and
+    `python3`; `env` given an option first; and `env` and `python3`, where
+    the path finds nothing.
+
+    Expected behavior:
+    - where it is heard, the test and the child's file opened `a.txt`;
+    - where it is not, the test is a starter, and `a.txt` has no use.
+    """
+    script = tmp_path / "run"
+    script.write_text(f"#!{sys.executable}\n", encoding="utf-8")
+    script.chmod(0o755)
+    (tmp_path / "found").mkdir()
+    (tmp_path / "found" / "python3").symlink_to(sys.executable)
+    (tmp_path / "empty").mkdir()
+    uses, pid = started(tmp_path, [str(script)])
+    script.write_text(first.format(python=sys.executable) + "\n", encoding="utf-8")
+    head = {
+        "argv": [sys.executable, str(script)],
+        "executable": sys.executable,
+        "directory": str(tmp_path),
+        "search": str(tmp_path / search),
+        "before": [],
+    }
+    lines = [head, {"use": "opened", "path": "a.txt", "files": ["a.py"]}, {"whole": True}]
+    file = tmp_path / "children" / f"{pid}.jsonl"
+    file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+    uses.fold()
+
+    if heard:
+        assert (uses.made["opened"]["a.txt"], uses.starters) == ({TEST, ("file", "a.py")}, set())
+    else:
+        assert ("a.txt" in uses.made["opened"], uses.starters) == (False, {TEST})
+
+
 def test_a_module_that_a_child_loaded_before_it_heard_is_one_loaded_before(tmp_path: Path) -> None:
     """A module of the repository that a heard child loaded before it heard is loaded before.
 

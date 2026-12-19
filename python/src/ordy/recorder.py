@@ -54,6 +54,8 @@ def pytest_load_initial_conftests(early_config: pytest.Config, args: list[str]) 
     children = tempfile.mkdtemp(prefix="ordy-children-")
     Path(children, _child.TOP).write_text(read.top, encoding="utf-8")
     recorder = Recorder(read, Uses(read.top, children), here / named, children)
+    # Pytest runs this however the run ends, where its configuration fails too.
+    early_config.add_cleanup(recorder.end)
     early_config.pluginmanager.register(recorder, "ordy-recorder")
     recorder.hear()
     return (yield)
@@ -92,6 +94,11 @@ class Recorder:
         else:
             os.environ[_child.VARIABLE] = self.before
 
+    def end(self) -> None:
+        """Stops, and leaves no folder of its own: however the run ended, its configuration too."""
+        self.stop()
+        shutil.rmtree(self.children, ignore_errors=True)
+
     def pytest_configure(self, config: pytest.Config) -> None:
         """Refuses a run whose tests other processes run, which are not heard."""
         if config.getoption("dist", "no") != "no":
@@ -125,9 +132,10 @@ class Recorder:
     def pytest_runtest_protocol(self, item: pytest.Item) -> Generator[None, object, object]:
         """Credits a test, with its fixtures, to its module.
 
-        A process that an earlier test started, and that lives on as this one
-        begins, as a pool that a fixture keeps does, may work for it unheard:
-        the test is then one that starts a program.
+        A process whose id the recorder learned as an earlier test started it,
+        and that lives on as this one begins, as a pool that a fixture keeps
+        does, may work for it unheard: the test is then one that starts a
+        program.
         """
         kept = self.uses.lives()
         with self._in_hand(item.path) as test:
@@ -170,9 +178,8 @@ class Recorder:
             self.stop()
 
     def pytest_unconfigure(self) -> None:
-        """Hears nothing once pytest is done, where no test ran, and leaves no folder of its own."""
+        """Hears nothing once pytest is done, where no test ran."""
         self.stop()
-        shutil.rmtree(self.children, ignore_errors=True)
 
     @pytest.hookimpl(trylast=True)
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:

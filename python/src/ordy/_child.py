@@ -3,7 +3,7 @@
 
 `ordy-recorder.pth` calls it on Python 3.11 to 3.14, and `ordy-recorder.start`
 from 3.15, in every interpreter of an environment that holds them. So this
-module imports nothing but `os` and `atexit` until a recording asks: the
+module imports nothing but `os`, `sys` and `atexit` until a recording asks: the
 recorder sets `VARIABLE` to a folder of its own while it records, and a child
 that inherits it hears what it uses from its start, with the recorder's
 `Uses`, and writes that into the folder as it ends, for the recorder to read.
@@ -11,6 +11,7 @@ that inherits it hears what it uses from its start, with the recorder's
 
 import atexit
 import os
+import sys
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -46,7 +47,30 @@ def start() -> None:
     uses = Uses(top, folder)
     uses.start()
     HEARD.append(uses)
-    atexit.register(_end, uses, folder, os.getpid())
+    pid = os.getpid()
+    atexit.register(_end, uses, folder, pid)
+
+    def replaced(event: str, _: tuple[object, ...]) -> None:
+        if event == "os.exec" and os.getpid() == pid:
+            _replaced(folder, pid)
+
+    sys.addaudithook(replaced)
+
+
+def _replaced(folder: str, pid: int) -> None:
+    """Leaves the file of this process made and not whole, as another program takes its place.
+
+    What this interpreter used is lost with it, and what takes its place,
+    Python too, finds the file made and writes nothing: so the process is
+    not heard whole, whatever the next program does.
+    """
+    try:
+        # Read by `os`, which this module has: so is each file of the folder.
+        with open(os.path.join(folder, f"{pid}.jsonl"), "x", encoding="utf-8"):  # noqa: PTH118, PTH123
+            pass
+    except OSError:
+        # A file made already says the same.
+        return
 
 
 def _end(uses: "Uses", folder: str, pid: int) -> None:

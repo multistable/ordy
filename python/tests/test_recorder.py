@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """The tests of `ordy.recorder`: each runs a suite of its own, recorded."""
 
+import builtins
+import importlib
 import json
+import os
+import subprocess
+import tempfile
 import warnings
 from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
 import pytest
+
+from ordy import _child
 
 Commit = Callable[[Path, dict[str, str]], str]
 """The fixture that commits files in a new repository."""
@@ -39,9 +46,9 @@ def record(pytester: pytest.Pytester, *words: str) -> pytest.RunResult:
     return pytester.runpytest_inprocess(*OPTIONS, *words)
 
 
-def read(folder: Path) -> tuple[dict[str, object], list[str], Uses]:
+def read(folder: Path, name: str = "recording.jsonl") -> tuple[dict[str, object], list[str], Uses]:
     """Returns the recording's first line, the tests that it names, and its uses by their actors."""
-    text = (folder / "out" / "recording.jsonl").read_text(encoding="utf-8")
+    text = (folder / "out" / name).read_text(encoding="utf-8")
     head, *rest = (json.loads(line) for line in text.splitlines())
     names = ["run" if "run" in a else next(iter(a.values())) for a in head["actors"]]
     tests = [actor["test"] for actor in head["actors"] if "test" in actor]
@@ -581,8 +588,20 @@ print(Path(__file__).with_name("data.txt").read_text().strip())
 """
 """A module of the repository that reads a data file beside it, run as a program."""
 
-CHILDREN: Final = {"shop/__init__.py": "", "shop/cli.py": CLI, "shop/data.txt": "1\n"}
-"""A repository whose module a test runs in a child interpreter."""
+POLY = """\
+#!/bin/sh
+''''test "$(cat shop/data.txt)" = 1 && exec "$PY" "$0" "$@" # '''
+open("shop/data.txt").read()
+"""
+"""A script that a shell runs first, which reads a file, and then runs it again by Python."""
+
+CHILDREN: Final = {
+    "shop/__init__.py": "",
+    "shop/cli.py": CLI,
+    "shop/data.txt": "1\n",
+    "shop/poly": POLY,
+}
+"""A repository whose module a test runs in a child interpreter, and a script that it runs."""
 
 
 def starting(python: Path, body: str) -> str:
@@ -630,8 +649,19 @@ def test_what_a_python_child_uses_is_credited_to_the_test_that_started_it(
             "pid = os.fork()\nif pid == 0:\n    open('shop/data.txt').close()\n    os._exit(0)\n"
             "os.waitpid(pid, 0)"
         ),
+        (
+            "os.chmod('shop/poly', 0o755)\n"
+            "subprocess.run(['shop/poly'], check=True, env={**os.environ, 'PY': PYTHON})"
+        ),
     ],
-    ids=["-S", "a cleared environment", "a program", "a shell that runs Python", "a fork"],
+    ids=[
+        "-S",
+        "a cleared environment",
+        "a program",
+        "a shell that runs Python",
+        "a fork",
+        "a script whose first line names a shell",
+    ],
 )
 def test_a_child_that_is_not_heard_leaves_its_starter_wide(
     pytester: pytest.Pytester, commit: Commit, python: Python, body: str
@@ -642,7 +672,9 @@ def test_a_child_that_is_not_heard_leaves_its_starter_wide(
     start-up files are installed: Python with `-S`, which reads no
     site-packages; Python with an environment that names no recording; a
     program other than Python; a shell, which runs Python in its own place
-    after what it did itself; and a fork.
+    after what it did itself; a fork; and a script that a shell runs first,
+    as its first line says, and that then runs itself by Python, with the
+    same words.
 
     Expected behavior:
     - the test listed the whole tree.
@@ -778,3 +810,217 @@ def test_the_recorder_reaps_no_process_and_one_that_ended_unreaped_widens(
     _, _, uses = read(pytester.path)
 
     assert uses["**"] == {"listed": ["test_a.py", "test_b.py"]}
+
+
+AGAIN = """\
+import os
+import sys
+from pathlib import Path
+
+Path(__file__).with_name("data.txt").read_text()
+if not os.environ.get("AGAIN"):
+    os.environ["AGAIN"] = "1"
+    os.execv(sys.executable, sys.orig_argv)
+"""
+"""A module of the repository that reads a data file, then runs again in its own place, once."""
+
+
+@pytest.mark.parametrize("version", ["3.11", "3.15"])
+def test_a_child_that_another_program_replaces_leaves_its_starter_wide(
+    pytester: pytest.Pytester, commit: Commit, python: Python, version: str
+) -> None:
+    """A heard child that runs another program in its own place leaves its starter wide.
+
+    Scenario: a test runs a module of the repository by a Python of each
+    version where the start-up files are installed. The module reads a data
+    file, then runs the same words again in its own place by `os.execv`; the
+    second time it reads the file and ends.
+
+    Expected behavior:
+    - the test listed the whole tree: what the first program used is lost
+      with it, and the second does not write what it used over the first's
+      file.
+    """
+    files = {"shop/__init__.py": "", "shop/again.py": AGAIN, "shop/data.txt": "1\n"}
+    body = "subprocess.run([PYTHON, '-m', 'shop.again'], check=True)"
+    commit(pytester.path, files | {"test_a.py": starting(python(version), body)})
+
+    record(pytester).assert_outcomes(passed=1)
+    _, _, uses = read(pytester.path)
+
+    assert uses["**"] == {"listed": ["test_a.py"]}
+
+
+def test_a_script_whose_first_line_names_the_python_is_heard(
+    pytester: pytest.Pytester, commit: Commit, python: Python
+) -> None:
+    """A script that the system runs by the Python that its first line names is a child heard.
+
+    Scenario: a test runs a script of the repository by its own name; its
+    first line names a Python 3.15 where the start-up files are installed,
+    and it reads a data file.
+
+    Expected behavior:
+    - the test, and the script whose code read it, opened the data file;
+    - no line lists the whole tree.
+    """
+    script = f"#!{python('3.15')}\nopen('shop/data.txt').read()\n"
+    body = "os.chmod('shop/run', 0o755)\nsubprocess.run(['shop/run'], check=True)"
+    files = {"shop/data.txt": "1\n", "shop/run": script}
+    commit(pytester.path, files | {"test_a.py": starting(python("3.15"), body)})
+
+    record(pytester).assert_outcomes(passed=1)
+    _, _, uses = read(pytester.path)
+
+    assert uses["shop/data.txt"] == {"opened": ["shop/run", "test_a.py"]}
+    assert "**" not in uses
+
+
+def wrapped() -> tuple[object, ...]:
+    """Returns each function of Python's that the recorder wraps while it records."""
+    return (
+        builtins.__import__,
+        importlib.import_module,
+        os.stat,
+        os.lstat,
+        os.access,
+        os.fork,
+        os.posix_spawn,
+        vars(subprocess.Popen)["_execute_child"],
+    )
+
+
+Ending = tuple[dict[str, str], tuple[str, ...], int]
+"""A suite, the words that its run is given, and the status that the run ends with."""
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        ({"test_a.py": PASSES}, (), 0),
+        ({"test_a.py": PASSES}, ("--tyop",), 4),
+        ({"test_a.py": PASSES, "conftest.py": "import not_a_module\n"}, (), 4),
+    ],
+    ids=["a run", "an option that pytest does not know", "a conftest that fails to import"],
+)
+def test_a_run_leaves_no_folder_variable_or_wrapper_however_it_ends(
+    pytester: pytest.Pytester,
+    commit: Commit,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    ending: Ending,
+) -> None:
+    """A recorded run leaves nothing of its own in the process or the temporary folder.
+
+    Scenario: a suite is recorded in this process, with the temporary folder
+    moved to one of the test's own: a run that passes; a run given an option
+    that pytest does not know; and a run whose conftest fails to import, so
+    that its configuration never ends.
+
+    Expected behavior:
+    - each ends with its status: 0, then 4 and 4;
+    - the temporary folder holds nothing;
+    - the variable of the children, and each function that the recorder
+      wraps, are as they were.
+    """
+    files, words, status = ending
+    commit(pytester.path, files)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    variable, functions = os.environ.get(_child.VARIABLE), wrapped()
+
+    run = record(pytester, *words)
+
+    assert (run.ret, list(tmp_path.iterdir())) == (status, [])
+    assert (os.environ.get(_child.VARIABLE), wrapped()) == (variable, functions)
+
+
+INNER = """\
+from pathlib import Path
+
+
+def test_i():
+    assert Path("inner/data.txt").read_text() == "1\\n"
+"""
+"""A test module of a suite that a test of another records."""
+
+RECORDS = (
+    "'-p', 'ordy.recorder', '--ordy-recording=out/inner.jsonl', '-p', 'no:cacheprovider', "
+    "'inner/test_i.py'"
+)
+"""The words of the run that a test records inside the run that is recorded."""
+
+OUTER: Final = {
+    "**": {"listed": ["test_a.py"]},
+    "inner/data.txt": {"opened": ["inner/test_i.py", "test_a.py"]},
+    "inner/test_i.py": {"loaded": ["test_a.py"], "opened": ["test_a.py"]},
+    "test_a.py": {"opened": ["test_a.py"]},
+}
+"""The recording of the run whose test records another: the inner recorder starts git, unheard."""
+
+
+@pytest.mark.parametrize("version", ["3.11", "3.15"])
+def test_a_run_recorded_inside_a_heard_child_is_recorded(
+    pytester: pytest.Pytester, commit: Commit, python: Python, version: str
+) -> None:
+    """A recorded run of pytest inside a child that hears itself writes its recording.
+
+    Scenario: a recorded test runs a suite of its own under pytest and the
+    recorder, by a Python of each version where the start-up files are
+    installed: two recorders hear that child, its own and the recorder that
+    pytest loads there.
+
+    Expected behavior:
+    - the inner recording names its one test, which opened its data file;
+    - the outer recording credits the test with what the child used, beside
+      the inner test's file, and with the whole tree, since the inner
+      recorder asks git, a program that is not heard.
+    """
+    body = f"subprocess.run([PYTHON, '-m', 'pytest', {RECORDS}], check=True)"
+    files = {"inner/test_i.py": INNER, "inner/data.txt": "1\n"}
+    commit(pytester.path, files | {"test_a.py": starting(python(version), body)})
+
+    record(pytester, "test_a.py").assert_outcomes(passed=1)
+    _, tests, uses = read(pytester.path, "inner.jsonl")
+    _, _, outer = read(pytester.path)
+
+    assert (tests, uses) == (
+        ["inner/test_i.py"],
+        {"inner/data.txt": {"opened": ["inner/test_i.py"]}},
+    )
+    assert outer == OUTER
+
+
+def test_a_run_recorded_in_the_process_of_a_recorded_test_is_recorded(
+    pytester: pytest.Pytester, commit: Commit
+) -> None:
+    """A recorded run of pytest in the process of a recorded test writes its recording.
+
+    Scenario: a recorded test runs a suite of its own under pytest and the
+    recorder, in its own process: two recorders hear one process.
+
+    Expected behavior:
+    - the inner recording names its one test, which opened its data file,
+      with the outer test's module, on the stack, and the run: that module
+      was loaded before the inner recorder started, so the run listed the
+      whole tree;
+    - the outer recording is as where a child runs the inner suite: the
+      test, with what the inner suite used, and the whole tree.
+    """
+    body = f"import pytest\n\n\ndef test_a():\n    assert pytest.main([{RECORDS}]) == 0\n"
+    files = {"inner/test_i.py": INNER, "inner/data.txt": "1\n", "test_a.py": body}
+    commit(pytester.path, files)
+
+    record(pytester, "test_a.py").assert_outcomes(passed=1)
+    _, tests, uses = read(pytester.path, "inner.jsonl")
+    _, _, outer = read(pytester.path)
+
+    assert (tests, uses) == (
+        ["inner/test_i.py"],
+        {
+            "**": {"listed": ["run"]},
+            "inner/data.txt": {"opened": ["test_a.py", "run", "inner/test_i.py"]},
+            "inner/test_i.py": {"loaded": ["test_a.py"], "opened": ["run"]},
+            "test_a.py": {"loaded": ["run"], "opened": ["run"]},
+        },
+    )
+    assert outer == OUTER

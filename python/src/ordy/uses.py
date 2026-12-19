@@ -128,6 +128,14 @@ Heard = tuple[list[tuple[Use, str, set[Actor]]], set[Actor] | None, set[str]]
 """What a child wrote of itself: each use, with the files that made it; the files that started a
 process it did not hear, where it started one; and the files loaded before it heard."""
 
+KEEPING: Final = threading.local()
+"""Whether a thread keeps the books of a use now, for any `Uses` of the process.
+
+What the books themselves ask of Python, as `os.path.realpath` asks `os.lstat`,
+is nobody's use, and reaches the functions that another `Uses` wrapped too,
+where two hear one process: a recorded run inside a child that hears itself.
+"""
+
 
 class Child:
     """A process that this one started: who started it, and what it was asked to run."""
@@ -173,6 +181,8 @@ class Uses:
         self.processes: set[int] = set()
         """The id of each process that was started and was not seen to end."""
         self._folder = folder
+        self._directory: str | None = None
+        self._search: str | None = None
         self._births = 0
         self._quiet: set[int] = set()
         """The threads in a call that starts a process and learns it once it returns."""
@@ -229,6 +239,10 @@ class Uses:
 
     def start(self) -> None:
         """Hears each use from now on, and credits what is loaded already to the run."""
+        # Where a script that a child was given lies, and where `env` looks for a program.
+        with suppress(OSError):
+            self._directory = str(Path.cwd())
+        self._search = os.environ.get("PATH")
         for module in list(sys.modules.values()):
             path = self.path(getattr(module, "__file__", None))
             if path is not None:
@@ -285,14 +299,23 @@ class Uses:
     # a use that nobody made: it is kept, and the run then gives no recording.
     @contextmanager
     def _kept(self) -> Generator[None]:
+        keeping = getattr(KEEPING, "now", False)
+        KEEPING.now = True
         try:
             yield
         # Whatever it is, the suite's own code must not meet it.
         except Exception as error:  # noqa: BLE001
             self.fault = self.fault or repr(error)
+        finally:
+            KEEPING.now = keeping
+
+    @property
+    def _hears_now(self) -> bool:
+        """Says whether a use made now is the suite's: heard, and not made by keeping the books."""
+        return self._hearing and not getattr(KEEPING, "now", False)
 
     def _hook(self, event: str, args: tuple[object, ...]) -> None:
-        hear = self._events.get(event) if self._hearing else None
+        hear = self._events.get(event) if self._hears_now else None
         if hear is not None:
             with self._kept():
                 hear(args, _caller())
@@ -366,7 +389,7 @@ class Uses:
 
         def wrap(original: Function) -> Function:
             def learned(*args: object, **kwargs: object) -> object:
-                if not self._hearing:
+                if not self._hears_now:
                     return original(*args, **kwargs)
                 births = self._births
                 actors: set[Actor] = set()
@@ -466,7 +489,8 @@ class Uses:
         """Returns what this process used, as a child writes it for the process that started it.
 
         The first line holds the words that Python was given, the file that it
-        runs as, the files loaded before the uses were heard and, where it
+        runs as, the folder that it began in and the path that it looks for a
+        program in, the files loaded before the uses were heard and, where it
         started a process that it did not hear, the files that did; each next
         line a use, with the files that made it; and the last says that the
         lines are whole. What no file made is its starter's, not named here.
@@ -474,6 +498,8 @@ class Uses:
         head: dict[str, object] = {
             "argv": sys.orig_argv,
             "executable": sys.executable,
+            "directory": self._directory,
+            "search": self._search,
             "before": sorted(self.before),
         }
         if self.starters:
@@ -499,7 +525,7 @@ class Uses:
             try:
                 return original(path, *args, **kwargs)
             finally:
-                if self._hearing and kwargs.get("dir_fd") is None:
+                if self._hears_now and kwargs.get("dir_fd") is None:
                     with self._kept():
                         # A time or a size moves with what the file holds.
                         self._look(path, _caller(), held=True)
@@ -508,7 +534,7 @@ class Uses:
 
     def _accessed(self, original: Function) -> Function:
         def accessed(path: object, *args: object, **kwargs: object) -> object:
-            if self._hearing and kwargs.get("dir_fd") is None:
+            if self._hears_now and kwargs.get("dir_fd") is None:
                 with self._kept():
                     self._look(path, _caller(), held=False)
             return original(path, *args, **kwargs)
@@ -520,7 +546,7 @@ class Uses:
             module = original(name, *args, **kwargs)
             # The four after the name: `globals`, `locals`, `fromlist` and `level`.
             level = args[3] if len(args) > 3 else kwargs.get("level", 0)  # noqa: PLR2004
-            if self._hearing and level == 0:
+            if self._hears_now and level == 0:
                 with self._kept():
                     self._name(name, _caller())
             return module
@@ -533,7 +559,7 @@ class Uses:
     def _imported_by_name(self, original: Function) -> Function:
         def imported_by_name(name: str, package: str | None = None) -> object:
             module = original(name, package)
-            if self._hearing:
+            if self._hears_now:
                 with self._kept():
                     self._name(getattr(module, "__name__", name), _caller())
             return module
@@ -625,7 +651,8 @@ def _asker(frame: FrameType | None) -> tuple[str, frozenset[str]]:
     through: set[str] = set()
     while frame is not None:
         module = str(frame.f_globals.get("__name__", ""))
-        if module.partition(".")[0] not in PLUMBING:
+        # A function that another `Uses` wrapped asks for whoever called it.
+        if module != __name__ and module.partition(".")[0] not in PLUMBING:
             return module, frozenset(through)
         through.add(frame.f_code.co_name)
         frame = frame.f_back
@@ -692,17 +719,19 @@ def _text(word: object) -> str:
     return os.fsdecode(word)  # pyright: ignore[reportUnknownArgumentType]
 
 
-def _ran(program: Program, argv: object, executable: object) -> bool:
-    """Says whether Python, given `argv`, is what the process ran first, as `program` asked.
+def _ran(program: Program, head: dict[str, object]) -> bool:
+    """Says whether Python, as a child's `head` tells of it, ran first in the process, as asked.
 
     Python was given the very words; or the words after the first, where the
-    file that ran is Python's own `executable`, as a launcher of Python's that
+    file that ran is Python's own executable, as a launcher of Python's that
     runs it under another name gives them; or a file that the program may be,
-    with those words, as a script whose first line names Python does. Where a
-    shell ran Python in its place, the words differ: what it did is not heard.
+    with those words, where that script's first line names this Python. Where
+    a shell ran Python in its place, the words differ, or the script's first
+    line names the shell: what it did is not heard.
     """
     words, files = program
-    given = [str(word) for word in _items(argv)]
+    given = [str(word) for word in _items(head["argv"])]
+    executable = head["executable"]
     if not words or not given:
         return False
     if given == list(words):
@@ -710,7 +739,59 @@ def _ran(program: Program, argv: object, executable: object) -> bool:
     if given[1:] == list(words[1:]) and any(_same(executable, file) for file in files):
         return True
     start = len(given) - len(words)
-    return start >= 1 and given[start] in files and given[start + 1 :] == list(words[1:])
+    if start < 1 or given[start] not in files or given[start + 1 :] != list(words[1:]):
+        return False
+    directory, search = head.get("directory"), head.get("search")
+    if not isinstance(directory, str):
+        return False
+    first = _first_line(Path(directory, given[start]))
+    return _names(first, executable, search if isinstance(search, str) else "", directory)
+
+
+def _first_line(script: Path) -> str:
+    """Returns the first line of a script, as it is now, or nothing where it is no file to read."""
+    try:
+        if not stat.S_ISREG(STAT(script).st_mode):
+            return ""
+        with script.open("rb") as file:
+            # A first line that names a program is short; a longer one names none that runs.
+            return file.readline(4096).decode("utf-8", "replace").strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def _names(first: str, executable: object, search: str, directory: str) -> bool:
+    """Says whether a script's `first` line runs the Python that ran, as `executable`.
+
+    The line names that Python's file, or `env` and a name that the child's
+    `search` path finds as that file. `env` given an option, as `-S`, or a
+    variable to set, may run anything else first: what it runs is not heard.
+    """
+    words = first.removeprefix("#!").split() if first.startswith("#!") else []
+    if not words:
+        return False
+    if PurePath(words[0]).name != "env":
+        return _same(executable, words[0])
+    name = words[1] if len(words) > 1 else "-"
+    if name.startswith("-") or "=" in name:
+        return False
+    return any(_same(executable, str(found)) for found in _found(name, search, directory))
+
+
+def _found(name: str, search: str, directory: str) -> list[Path]:
+    """Returns the file that `env` runs for `name`, as it looks, or none: a path, or on `search`."""
+    places = [Path(directory, name)] if "/" in name else []
+    if not places:
+        # An empty entry of the path is the folder that the child began in.
+        places = [Path(directory, folder or ".", name) for folder in search.split(os.pathsep)]
+    for place in places:
+        try:
+            mode = STAT(place).st_mode
+        except (OSError, ValueError):
+            continue
+        if stat.S_ISREG(mode) and mode & 0o111:
+            return [place]
+    return []
 
 
 def _same(one: object, other: str) -> bool:
@@ -733,7 +814,7 @@ def _read(text: str, program: Program | None) -> Heard | None:
     head, *lines, end = (json.loads(line) for line in text.splitlines())
     if end != {"whole": True} or program is None:
         return None
-    if not _ran(program, head["argv"], head["executable"]):
+    if not _ran(program, head):
         return None
     made: list[tuple[Use, str, set[Actor]]] = [
         (USES[line["use"]], _str(line["path"]), _actors(line["files"])) for line in lines
