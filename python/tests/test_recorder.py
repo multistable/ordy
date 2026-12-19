@@ -1053,3 +1053,128 @@ def test_a_heard_child_that_runs_pytest_with_each_warning_an_error_passes(
     commit(pytester.path, files | {"test_a.py": starting(python("3.11"), STRICT)})
 
     record(pytester, "test_a.py").assert_outcomes(passed=1)
+
+
+STATES = """\
+from shop import c
+lazy import shop.b
+
+
+def use():
+    return shop.b.VALUE + c.VALUE
+"""
+"""A module that imports one module at once and states a lazy import of another, which it uses."""
+
+LAZY: Final = {
+    "shop/__init__.py": "",
+    "shop/b.py": "VALUE = 1\n",
+    "shop/c.py": "VALUE = 2\n",
+    "shop/d.py": STATES,
+}
+"""A repository whose module states a lazy import, of a module that a function of it uses."""
+
+PENDING = """\
+import sys
+
+from shop import d
+
+
+def test_one():
+    pending = sorted(name for name in sys.lazy_modules if name.startswith("shop"))
+    loaded = sorted(name for name in sys.modules if name.startswith("shop"))
+    print("pending", pending, "loaded", loaded)
+"""
+"""A test module that imports the stating module and prints what of the repository is pending."""
+
+
+def pytest_on(python: Path, folder: Path, *words: str) -> str:
+    """Runs `python` in `folder` with `words`, and returns what it printed.
+
+    The recorder's variable for children is left unset, so that a run of
+    pytest is one of its own and not a child that another run hears.
+    """
+    environment = {name: value for name, value in os.environ.items() if name != _child.VARIABLE}
+    # The interpreter is a test's own, and so are the words.
+    ran = subprocess.run(  # noqa: S603
+        [python, *words],
+        capture_output=True,
+        check=False,
+        cwd=folder,
+        env=environment,
+        encoding="utf-8",
+    )
+    assert ran.returncode == 0, (ran.stdout + ran.stderr)[-2000:]
+    return ran.stdout
+
+
+def test_on_3_15_a_lazy_import_s_first_use_is_credited_to_the_test_in_hand_and_the_stating_file(
+    pytester: pytest.Pytester, commit: Commit, python: Python
+) -> None:
+    """On 3.15, a lazy import is loaded at its first use, credited to the test and the stating file.
+
+    Scenario: a recorded run of pytest on Python 3.15, where the module
+    `shop/d.py` states `lazy import shop.b`. The first test module loads
+    `shop/d.py`, which states the import and loads nothing by it; the
+    second calls its function, which first uses `shop.b`, and Python then
+    loads it.
+
+    Expected behavior:
+    - `shop/b.py` is loaded by the second test module, in hand, and by
+      `shop/d.py`, whose code was running, and not by the first, whose
+      load of `shop/d.py` ran the statement;
+    - `shop/d.py` is loaded by the first test module alone: the second's
+      import statement of it is an edge of the graph.
+    """
+    first = "from shop import d\n\n\ndef test_one():\n    pass\n"
+    second = "from shop import d\n\n\ndef test_two():\n    assert d.use() == 3\n"
+    commit(pytester.path, LAZY | {"test_t1.py": first, "test_t2.py": second})
+
+    pytest_on(python("3.15"), pytester.path, "-m", "pytest", *OPTIONS, "-p", "no:cacheprovider")
+    _, tests, uses = read(pytester.path)
+
+    assert tests == ["test_t1.py", "test_t2.py"]
+    assert uses["shop/b.py"] == {"loaded": ["shop/d.py", "test_t2.py"]}
+    assert uses["shop/d.py"] == {"loaded": ["test_t1.py"]}
+
+
+@pytest.mark.parametrize(
+    ("mode", "printed"),
+    [
+        ([], "pending ['shop.b'] loaded ['shop', 'shop.c', 'shop.d']"),
+        (["-X", "lazy_imports=all"], "pending ['shop.b', 'shop.c'] loaded ['shop', 'shop.d']"),
+    ],
+    ids=["as the module states", "every import lazy"],
+)
+def test_on_3_15_the_recorder_loads_no_module_that_a_lazy_import_left_pending(
+    pytester: pytest.Pytester, commit: Commit, python: Python, mode: list[str], printed: str
+) -> None:
+    """On 3.15, the recorder loads no module that a lazy import left pending, in either mode.
+
+    Scenario: a run of pytest on Python 3.15 whose one test prints which
+    modules of the repository are pending, as `sys.lazy_modules` names
+    them, and which are loaded. `shop/d.py` states `from shop import c`
+    and `lazy import shop.b`, whose `shop` it never uses alone (5 of
+    recorder.md). The run is as the module states, and with
+    `-X lazy_imports=all`, where every import is lazy, each recorded and
+    not. Each run leaves asserts as they are written, `--assert=plain`:
+    where every import is lazy, pytest's rewriting of them imports in a
+    cycle, recorded or not.
+
+    Expected behavior:
+    - the recorded run and the run without the recorder print the same;
+    - as the module states, `shop.b` is pending, and the rest loaded;
+    - with every import lazy, `shop.c` is pending too.
+    """
+    commit(pytester.path, LAZY | {"test_one.py": PENDING})
+    runs = [*mode, "-m", "pytest", "-s", "--assert=plain", "-p", "no:cacheprovider"]
+    found = python("3.15")
+
+    recorded = pytest_on(found, pytester.path, *runs, *OPTIONS)
+    plain = pytest_on(found, pytester.path, *runs)
+
+    # Pytest prints what a test prints after the name of its module.
+    said = [
+        [line[line.index("pending") :] for line in out.splitlines() if "pending [" in line]
+        for out in (recorded, plain)
+    ]
+    assert said == [[printed], [printed]]
