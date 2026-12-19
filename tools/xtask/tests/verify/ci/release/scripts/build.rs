@@ -153,7 +153,7 @@ for tool in $TOOLS; do
   fi
   archive="$work/tools/$tool.$kind"
   mkdir -p "$work/tools/$tool"
-  curl --fail --silent --show-error --location --retry 3 --output "$archive" "$address"
+  curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$archive" "$address"
   if command -v sha256sum > /dev/null; then
     sum=$(sha256sum "$archive")
   else
@@ -195,7 +195,7 @@ row=$(cargo metadata --no-deps --format-version 1 --locked \
 test -n "$row"
 IFS=$'\t' read -r address sha256 kind <<< "$row"
 test "$kind" = tar.gz
-curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/uv.tar.gz" "$address"
+curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$RUNNER_TEMP/uv.tar.gz" "$address"
 echo "$sha256  $RUNNER_TEMP/uv.tar.gz" | sha256sum --check --strict --quiet
 tar -xzf "$RUNNER_TEMP/uv.tar.gz" -C "$RUNNER_TEMP/uv"
 for program in uv uvx; do
