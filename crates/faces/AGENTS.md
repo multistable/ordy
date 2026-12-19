@@ -44,7 +44,7 @@ Never says: a word of the engine's own as a thing it decides; snapshot, for a go
 
 ### python
 
-Owns: nothing of its own: a class of Python that it gives is named for what it adapts, `Graph` for the graph that `run`'s `Opened` holds.
+Owns: no word.
 
 Reads from below: opened and unopened, from `run`; snapshot, from `graph`.
 

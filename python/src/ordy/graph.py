@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Final, Self
 
 from ordy import native
-from ordy.refused import Refused
+from ordy.refused import Refused, fields
 from ordy.version import VERSION, spelled
 
 PROGRAM: Final = "ordy"
@@ -54,19 +54,19 @@ def answered(printed: str, status: int, said: str) -> Mapping[str, object]:
 
     """
     try:
-        line: object = json.loads(printed)
+        line = fields(json.loads(printed))
     except ValueError:
         line = None
-    if not isinstance(line, dict):
+    if line is None:
         raise Refused.no_answer(status, said)
-    return line  # pyright: ignore[reportUnknownVariableType]
+    return line
 
 
 def revision(result: Mapping[str, object]) -> str | None:
     """Returns the id of the revision that `result`, a profile, was read at; none for the files."""
-    read = result.get("revision")
-    fixed = read.get("fixed") if isinstance(read, Mapping) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-    found = fixed.get("id") if isinstance(fixed, Mapping) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    read = fields(result.get("revision")) or {}
+    fixed = fields(read.get("fixed")) or {}
+    found = fixed.get("id")
     return found if isinstance(found, str) else None
 
 
@@ -105,15 +105,17 @@ class Graph:
             revision_words = [] if at is None else ["--at", at]
             words = [ordy, "profile", os.fspath(folder), *revision_words, "--snapshot", str(file)]
             # The words are the program found above and the caller's own folder and revision.
-            ran = subprocess.run(words, capture_output=True, check=False, encoding="utf-8")  # noqa: S603
+            ran = subprocess.run(  # noqa: S603
+                words, capture_output=True, check=False, encoding="utf-8", errors="replace"
+            )
             said = ran.stderr.strip().rpartition("\n")[2]
             line = answered(ran.stdout, ran.returncode, said)
             if line.get("ok") is not True:
                 raise Refused.of(line)
-            result = line.get("result")
-            if not isinstance(result, Mapping):
+            result = fields(line.get("result"))
+            if result is None:
                 raise Refused.no_answer(ran.returncode, said)
-            producer = str(result.get("producer", ""))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+            producer = str(result.get("producer", ""))
             if spelled(producer.removeprefix(f"{PROGRAM} ")) != VERSION:
                 raise Refused.other_version(producer)
             try:
@@ -121,7 +123,7 @@ class Graph:
             except ValueError as error:
                 why, message = error.args
                 raise Refused.invalid_snapshot(str(why), str(message)) from error
-        return cls(frozen, revision(result))  # pyright: ignore[reportUnknownArgumentType]
+        return cls(frozen, revision(result))
 
     def files(self) -> tuple[str, ...]:
         """Returns the paths of the graph's files, from the repository's top, in their order."""

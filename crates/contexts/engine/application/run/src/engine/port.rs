@@ -30,7 +30,9 @@ pub trait Engine: Send + Sync {
     /// read; [`Unanswered::NotATree`], when the entries that its tree
     /// lists are no tree's; and [`Unanswered::Unbuilt`], when no graph is
     /// built of what was read, a fault of the engine's own.
-    fn profile(&self, asked: &Asked) -> Result<Profile, Unanswered>;
+    fn profile(&self, asked: &Asked) -> Result<Profile, Unanswered> {
+        self.snapshot(asked).map(|(profile, _)| profile)
+    }
 
     /// Returns the profile of the graph that `asked` names, as
     /// [`Engine::profile`] does, with that graph frozen: the bytes of its

@@ -442,10 +442,6 @@ where
     C: Caches + Send + Sync,
     R: Recordings + Send + Sync,
 {
-    fn profile(&self, asked: &Asked) -> Result<Profile, Unanswered> {
-        self.snapshot(asked).map(|(profile, _)| profile)
-    }
-
     fn snapshot(&self, asked: &Asked) -> Result<(Profile, Vec<u8>), Unanswered> {
         let folder = asked.folder();
         let refused = |refused| unanswered(folder, refused);

@@ -152,8 +152,10 @@ def test_a_graph_opened_cannot_be_changed_through_what_the_package_gives(
     graph = Graph.open()
 
     with pytest.raises(dataclasses.FrozenInstanceError):
+        # Pyright holds the field read-only, and the test sets it all the same.
         graph.revision = "HEAD"  # pyright: ignore[reportAttributeAccessIssue]
     with pytest.raises(dataclasses.FrozenInstanceError):
+        # Pyright holds the field read-only, and the test sets it all the same.
         graph.frozen = graph.frozen  # pyright: ignore[reportAttributeAccessIssue]
     with pytest.raises(AttributeError):
         graph.frozen.files = list

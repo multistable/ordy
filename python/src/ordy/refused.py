@@ -2,7 +2,7 @@
 """A refusal: what the package raises where it gives no answer, with the reason a program reads."""
 
 from collections.abc import Mapping
-from typing import Final
+from typing import Final, cast
 
 from ordy.version import VERSION
 
@@ -19,6 +19,15 @@ INVALID_SNAPSHOT: Final = "invalid_snapshot"
 """The reason of a refusal where the program wrote a file that is no snapshot this build reads."""
 
 
+def fields(value: object) -> Mapping[str, object] | None:
+    """Returns `value`, a value of JSON, as the object that it is; none where it is no object."""
+    if not isinstance(value, Mapping):
+        return None
+    return cast("Mapping[str, object]", value)
+
+
+# The program's own word for what is not answered is `refused`, and it is no
+# fault of the caller's, so the name says that and not `Error`.
 class Refused(Exception):  # noqa: N818
     """A question that the package does not answer, and why.
 
@@ -100,16 +109,14 @@ class Refused(Exception):  # noqa: N818
         A line that is no refusal of the program's form is the refusal
         `no_answer`, since the package cannot read it.
         """
-        error = line.get("error")
+        said = fields(line.get("error"))
         fix = line.get("fix")
-        if not isinstance(error, Mapping) or not isinstance(fix, str):
+        if said is None or not isinstance(fix, str):
             return cls.no_answer(0, "")
-        said: Mapping[str, object] = error  # pyright: ignore[reportUnknownVariableType]
-        details = said.get("details")
         return cls(
             str(said.get("reason", "")),
             str(said.get("code", "")),
             str(said.get("message", "")),
-            details if isinstance(details, Mapping) else {},  # pyright: ignore[reportUnknownArgumentType]
+            fields(said.get("details")) or {},
             fix,
         )

@@ -1,5 +1,5 @@
 The Python member: the typed package `ordy`, a project of its own.
-A member outside the workspace. It holds the package's version, the extension module that it loads, the graph that it opens read-only, and the recorder, a plugin of pytest, and no logic that a crate of `crates/` could hold. The pytest plugins, which record a run of pytest or apply a selection inside one, belong here.
+A member outside the workspace. It holds the package's version, the extension module that it loads, the graph it opens and the recorder, a plugin of pytest, and no logic that a crate of `crates/` could hold. The pytest plugins, which record a run of pytest or apply a selection inside one, belong here.
 
 ## Rules
 
@@ -12,7 +12,6 @@ A member outside the workspace. It holds the package's version, the extension mo
 - **The stub `src/ordy/_native.pyi` declares exactly the names that the extension module has,** so that pyright, which reads the stub, judges what ships. Held by `test_the_stub_declares_exactly_the_names_that_the_extension_module_has`.
 - **`LICENSE-APACHE`, `LICENSE-MIT` and `NOTICE` here are copies of the files at the top,** since a wheel takes its licence files from its own project's folder alone. Held by `each_licence_text_under_python_is_the_file_at_the_top_byte_for_byte`, in `../tools/xtask/tests/verify/python/licences.rs`; that the wheel carries the three, each as the top holds it, by the test of `tests/test_distribution.py`.
 - **What would ship is built by the release's workflow, [`../.github/workflows/release.yml`](../.github/workflows/release.yml), a dry run that publishes nothing unless a run from `main` asks for an alpha and the owner approves it, and this package, `ordy-api`, is never published,** so that a release is proved before one is made: for every target that the versioning page's floors name, it builds this wheel, one more for free-threaded CPython 3.15, and the program's, `ordy`, from [`../pyproject.toml`](../pyproject.toml), each with its source distribution and the third-party notices; holds each wheel to exactly the platform tags of its floor; remaps every path of the build, and is red where an artefact, unpacked to any depth (a zip, a tar, a gzip or an xz member), holds a root that a runner noted, in each form that its system writes, plain, escaped as JSON or in UTF-16LE, in any case, its step's comment saying what it does not see; leaves out maturin's bill of materials, which names each crate by the folder that it was built in; and installs each wheel on a runner of its system and runs it, the free-threaded one with this member's test of the GIL. The tests here run on the stage's own wheel, a debug build, on the one Python of uv's environment, never on 3.11, the floor of the stable ABI. Held by `../tools/xtask/tests/verify/ci/release/`.
-- **The package builds no graph: `Graph.open` runs the program of its own version, `ordy profile --snapshot`, and reads the file that it writes, as [`../docs/spec/python.md`](../docs/spec/python.md) states,** so that the graph that Python reads is the one that the program profiles. Held by `tests/test_graph.py`, with a stand-in for the program that it writes, since the stage installs the wheel with no program.
 - **What the recorder cannot hear widens the answer,** so that `ordy impact` owes more tests, never fewer: it leaves the path or the test out, credits the run, or writes nothing. Held by `tests/test_recording.py` and `tests/test_recorder.py`.
 - **The recorder raises nothing into the suite that it hears, and changes nothing there,** since it runs inside it. Held by `tests/test_uses.py`.
 - **`pyproject.toml` is the one configuration of every tool,** so that `verify` and a run by hand judge alike: `verify` gives each tool that file, and a `ruff.toml`, a `pyrightconfig.json`, an `.importlinter`, a `pytest.ini` or the like beside it is a finding of that tool's stage.
@@ -50,7 +49,7 @@ uv run ruff format  # lays every file out
 uv run ruff check  # the lints
 uv run pyright  # the types
 PYTHONPATH=src uv run lint-imports  # the boundaries
-PYTHONPATH=../target/xtask/site/python uv run pytest tests/test_version.py  # one file's tests, after a run of the stage has installed the wheel
+PYTHONPATH=../target/xtask/site/python uv run pytest tests/test_version.py  # one file's tests, once the stage installed the wheel
 uv lock  # the lock file, after `pyproject.toml` changes
 ```
 
