@@ -23,8 +23,8 @@ facts.workspace = true
 fold.workspace = true
 # The trait of a parser, which `Ruff` implements.
 ports.workspace = true
-ruff_python_ast = "0.0.23"
-ruff_python_parser = "0.0.23"
+ruff_python_ast = "0.0.24"
+ruff_python_parser = "0.0.24"
 
 # The seeded tests' draws: `fastrand`'s generator, fixed by the seed that
 # each test states, as the tests of `facts` draw theirs.
