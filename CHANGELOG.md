@@ -2,6 +2,15 @@
 
 Each release of ordy and what it changed on a surface, newest first. `cargo xtask gen` writes this file from the entries under `releases/`, and nobody edits it. [The versioning policy](docs/versioning.md) says what a version promises.
 
+## 0.1.0-alpha.8 - 2026-12-19
+
+An alpha: it promises nothing beyond what its reference pages state, and every surface is in preview.
+
+### Added
+
+- The plugin `ordy.recorder` of the Python package `ordy-api`, which an alpha does not publish, records a run of pytest, `pytest -p ordy.recorder --ordy-recording=<file>`, as a `recording.v0` of which test module used which path of the repository, so that `ordy impact --recording <file>` narrows a change to the tests that it owes: what the recorder cannot hear widens the answer, and a test module that ran in part, or in which a test failed, is left out of the recording and owed on every change, as `docs/spec/recorder.md` states. [`ordy.recorder`]
+- A check's record counts in `unaccepted`, beside `owed`, the owed breaches that no accept takes on, certain and possible apart, over every rule judged, so that a reader tells them from those that an accept takes on under the rules that the record does not name; the reader refuses a record whose count does not hold with its rules, its owed findings and its owed total (6.11 of `record.md`), and reads one written before it, which holds no such count, as before. [`ordy check`, `record.v1`]
+
 ## 0.1.0-alpha.7 - 2026-12-18
 
 An alpha: it promises nothing beyond what its reference pages state, and every surface is in preview.

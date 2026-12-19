@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "added"
-breaks = false
-surfaces = ["ordy.recorder"]
-text = "The plugin `ordy.recorder` of the Python package `ordy-api`, which an alpha does not publish, records a run of pytest, `pytest -p ordy.recorder --ordy-recording=<file>`, as a `recording.v0` of which test module used which path of the repository, so that `ordy impact --recording <file>` narrows a change to the tests that it owes: what the recorder cannot hear widens the answer, and a test module that ran in part, or in which a test failed, is left out of the recording and owed on every change, as `docs/spec/recorder.md` states."
