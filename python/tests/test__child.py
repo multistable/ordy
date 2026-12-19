@@ -119,9 +119,11 @@ def test_a_child_that_a_recording_asks_writes_what_it_used_whole(
 
     Scenario: a Python of each version, where the wheel is installed, reads
     a file of the repository, with the recorder's variable naming a folder
-    that holds the repository's top.
+    that holds the repository's top, and prints how many times it hears.
 
     Expected behavior:
+    - it hears once, though Python's site runs the import line of a `.pth`
+      file twice in an environment;
     - the folder holds one file more, named by the child's id;
     - it begins with the words that Python was given, and no file loaded
       before the child heard;
@@ -129,16 +131,16 @@ def test_a_child_that_a_recording_asks_writes_what_it_used_whole(
     - its last line says that it is whole.
     """
     top, children = recording(tmp_path)
-    code = "open('data.txt').read()"
+    code = "open('data.txt').read()\nimport ordy._child\nprint(len(ordy._child.HEARD))"
 
-    pid, _, _ = child(python(version), code, top, children)
+    pid, out, _ = child(python(version), code, top, children)
     written = sorted(path.name for path in children.iterdir())
     head, *uses, end = (
         json.loads(line)
         for line in (children / f"{pid}.jsonl").read_text(encoding="utf-8").splitlines()
     )
 
-    assert written == [f"{pid}.jsonl", _child.TOP]
+    assert (out, written) == ("1\n", [f"{pid}.jsonl", _child.TOP])
     assert (head["argv"][1:], head["before"], "started" in head) == (["-c", code], [], False)
     assert uses == [{"use": "opened", "path": "data.txt", "files": []}]
     assert end == {"whole": True}
