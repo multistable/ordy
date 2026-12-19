@@ -45,26 +45,26 @@ fn a_profile_is_written_with_its_fields_in_the_page_s_order_and_meets_its_schema
     assert!(meets(&without.value()));
 }
 
-/// The schema states the format `profile.v0`, holds the version and the point to their constants, and bounds each list at 100 paths.
+/// The schema states the format `profile.v1`, holds the version and the point to their constants, and bounds each list at 100 paths.
 ///
 /// Scenario: the schema that the code states is read, with the constants of the format.
 ///
 /// Expected behavior:
-/// - the version is `0`, the point `at-import`, and the bound of a list 100;
-/// - the schema names the dialect of 2020-12 and states `profile.v0` as its `$id`;
-/// - it holds `format_version` to the constant `0` and `cycles.when` to the constant `at-import`;
+/// - the version is `1`, the point `at-import`, and the bound of a list 100;
+/// - the schema names the dialect of 2020-12 and states `profile.v1` as its `$id`;
+/// - it holds `format_version` to the constant `1` and `cycles.when` to the constant `at-import`;
 /// - the files of the largest cycle, of each list of what was not read and of each list of what was left out are 100 paths at most, as are the roots, the projects passed over, the projects of the list by project, a project's own roots and those that it dropped, and the external packages, each `count` 100 at most, and the largest cycle's `total` is 2 at least.
 #[test]
 fn the_schema_states_the_format_its_constants_and_the_bound_of_each_list() {
     let schema = profile_schema();
 
-    assert_eq!((PROFILE_VERSION, WHEN, LISTED), (0, "at-import", 100));
+    assert_eq!((PROFILE_VERSION, WHEN, LISTED), (1, "at-import", 100));
     assert_eq!(
         schema["$schema"],
         "https://json-schema.org/draft/2020-12/schema"
     );
-    assert_eq!(schema["$id"], "profile.v0");
-    assert_eq!(schema["properties"]["format_version"]["const"], 0);
+    assert_eq!(schema["$id"], "profile.v1");
+    assert_eq!(schema["properties"]["format_version"]["const"], 1);
     assert_eq!(
         schema["$defs"]["Cycles"]["properties"]["when"]["const"],
         "at-import"
@@ -234,7 +234,7 @@ fn the_committed_schema_refuses_a_profile_that_lacks_a_field_of_the_page() {
 fn the_committed_schema_refuses_a_profile_that_misstates_a_field() {
     let long: Vec<String> = (0..101).map(|number| format!("f{number:03}.py")).collect();
     let plants: [fn(&mut Value, &[String]); 17] = [
-        |profile, _| profile["format_version"] = json!(1),
+        |profile, _| profile["format_version"] = json!(0),
         |profile, _| profile["files"]["source"] = json!(-1),
         |profile, _| profile["files"]["test"] = json!("1"),
         |profile, _| profile["cycles"]["when"] = json!("loaded"),

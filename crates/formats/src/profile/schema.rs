@@ -13,8 +13,8 @@ use super::parts::Why;
 use super::result::{PROFILE_VERSION, Revision, WHEN};
 use crate::PROGRAM;
 
-/// The committed JSON Schema of a profile, version 0, as its file holds it.
-pub const PROFILE_SCHEMA: &str = include_str!("../../schemas/profile.v0.json");
+/// The committed JSON Schema of a profile, version 1, as its file holds it.
+pub const PROFILE_SCHEMA: &str = include_str!("../../schemas/profile.v1.json");
 
 /// The dialect that the profile's schema is written in.
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -284,14 +284,14 @@ fn unread() -> Value {
     })
 }
 
-/// Returns the JSON Schema of a profile, version 0.
+/// Returns the JSON Schema of a profile, version 1.
 #[must_use]
 pub fn profile_schema() -> Value {
     json!({
         "$schema": DIALECT,
         "$id": format!("profile.v{PROFILE_VERSION}"),
         "title": "Profile",
-        "description": "What `profile` returns: what wrote it, which state of the files it read, how many files of each kind a codebase's graph holds, the roots it was read under with the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import with the largest of them and those that only possible edges close, and what of the tree was not read whole. Version 0.",
+        "description": format!("What `profile` returns: what wrote it, which state of the files it read, how many files of each kind a codebase's graph holds, the roots it was read under with the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import with the largest of them and those that only possible edges close, and what of the tree was not read whole. Version {PROFILE_VERSION}."),
         "type": "object",
         "properties": {
             "format_version": { "const": PROFILE_VERSION },

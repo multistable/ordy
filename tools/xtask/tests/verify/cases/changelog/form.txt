@@ -4,7 +4,7 @@
 
 === verify
 [CHANGE-001] changes/Upper-Case.toml:1: The name `Upper-Case.toml` is not lower-case words joined by `-` and ended with `.toml`. — fix: Rename the file for the change, in lower-case letters and digits, with `-` between its words and `.toml` at its end.
-[CHANGE-001] changes/missing-key.toml:1: The file states no `breaks`. — fix: Give `breaks` `true` when the change breaks a stable surface, and `false` when it does not, with no quotes.
+[CHANGE-001] changes/missing-key.toml:1: The file states no `breaks`. — fix: Give `breaks` `true` when the change breaks a stable surface or retires a format, whatever its tier, and `false` when it does not, with no quotes.
 [CHANGE-001] changes/named-twice.toml:4: `surfaces` names `output.v1` twice. — fix: Name each surface once.
 [CHANGE-001] changes/two-lines.toml:5: `text` runs over more than one line. — fix: Give `text` one sentence for a person, as a text on one line that ends with a full stop.
 [CHANGE-001] changes/unknown-key.toml:4: A change's file has no key `behaviour`. — fix: Spell it `breaks`, the nearest of the four keys, or remove it; a change's file holds `kind`, `breaks`, `surfaces` and `text`, and nothing else.

@@ -101,7 +101,7 @@ def recorded(monkeypatch: pytest.MonkeyPatch, site: Path, script: Path | None) -
 
 def profiled(version: str, revision: object) -> dict[str, object]:
     """Returns the line of a profile that the program at `version` printed of `revision`."""
-    result = {"format_version": 0, "producer": f"ordy {version}", "revision": revision}
+    result = {"format_version": 1, "producer": f"ordy {version}", "revision": revision}
     return {"format_version": 1, "ok": True, "command": "ordy profile", "result": result}
 
 

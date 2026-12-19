@@ -268,7 +268,7 @@ pub fn held(path: &str, read: &Read, table: &Table, left: Left<'_>) -> Vec<Findi
 fn fix_of(key: &str) -> String {
     match key {
         "kind" => "Give `kind` one of `added`, `changed`, `deprecated`, `removed`, `fixed` and `security`, as a text.".to_owned(),
-        "breaks" => "Give `breaks` `true` when the change breaks a stable surface, and `false` when it does not, with no quotes.".to_owned(),
+        "breaks" => "Give `breaks` `true` when the change breaks a stable surface or retires a format, whatever its tier, and `false` when it does not, with no quotes.".to_owned(),
         "surfaces" => format!(
             "Give `surfaces` a list of the surfaces that the change touches, one at least, each by its name in the table of `{PAGE}`."
         ),
