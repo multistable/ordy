@@ -150,6 +150,13 @@ impl Imports {
         Self(imports)
     }
 
+    /// Returns the imports `pairs`, each importer with the module it
+    /// imports.
+    #[must_use]
+    pub(crate) const fn listed(pairs: BTreeSet<(String, String)>) -> Self {
+        Self(pairs)
+    }
+
     /// Returns how many imports there are.
     #[must_use]
     pub(crate) fn count(&self) -> usize {
@@ -173,26 +180,10 @@ impl Imports {
             children.contains(&held).then_some(held)
         };
         let after = format!("{package}/");
-        let mut between: Between = BTreeMap::new();
-        for (from, to) in self
+        let imports = self
             .0
-            .range((below.clone(), String::new())..(after, String::new()))
-        {
-            let (Some(downstream), Some(upstream)) = (child(from), child(to)) else {
-                continue;
-            };
-            if downstream != upstream {
-                between
-                    .entry((downstream, upstream))
-                    .or_default()
-                    .push((from.clone(), to.clone()));
-            }
-        }
-        let order = ordered(children, &between);
-        let place = |name: &str| order.iter().position(|held| held == name);
-        between
-            .into_iter()
-            .filter(|((downstream, upstream), _)| place(upstream) < place(downstream))
+            .range((below.clone(), String::new())..(after, String::new()));
+        breaking(children, between(imports, child))
             .map(|((downstream, upstream), imports)| Nominated {
                 package: package.to_owned(),
                 importer: downstream,
@@ -201,6 +192,66 @@ impl Imports {
             })
             .collect()
     }
+
+    /// Returns the imports that grimp nominates to break the cycles among
+    /// `nodes`, each with every module below it, which share none: each
+    /// import of one node's module by another's, against the order that
+    /// grimp makes of them, in the order of the imports.
+    #[must_use]
+    pub(crate) fn breakers(&self, nodes: &[String]) -> Vec<(String, String)> {
+        if nodes.len() < 2 {
+            return Vec::new();
+        }
+        let node = |name: &str| -> Option<String> {
+            nodes
+                .iter()
+                .find(|node| {
+                    name.strip_prefix(node.as_str())
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+                })
+                .cloned()
+        };
+        let mut broken: Vec<(String, String)> = breaking(nodes, between(self.0.iter(), node))
+            .flat_map(|(_, imports)| imports)
+            .collect();
+        broken.sort();
+        broken
+    }
+}
+
+/// Returns `imports` between the groups that `group` puts their modules
+/// in, by the importing group and the imported one; an import within one
+/// group, or of a module of none, is not among them.
+fn between<'i>(
+    imports: impl Iterator<Item = &'i (String, String)>,
+    group: impl Fn(&str) -> Option<String>,
+) -> Between {
+    let mut between: Between = BTreeMap::new();
+    for (from, to) in imports {
+        let (Some(downstream), Some(upstream)) = (group(from), group(to)) else {
+            continue;
+        };
+        if downstream != upstream {
+            between
+                .entry((downstream, upstream))
+                .or_default()
+                .push((from.clone(), to.clone()));
+        }
+    }
+    between
+}
+
+/// Returns the imports of `between` that go against the order that grimp
+/// makes of `groups`, by the importing group and the imported one.
+fn breaking(
+    groups: &[String],
+    between: Between,
+) -> impl Iterator<Item = ((String, String), Vec<(String, String)>)> {
+    let order = ordered(groups, &between);
+    let place = move |name: &str| order.iter().position(|held| held == name);
+    between
+        .into_iter()
+        .filter(move |((downstream, upstream), _)| place(upstream) < place(downstream))
 }
 
 /// What is left of the children while they are ordered: each child's

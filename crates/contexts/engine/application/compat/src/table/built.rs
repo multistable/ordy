@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The graph as grimp 3.20 holds it: a file for each module of grimp's table, a namespace package's among them, and the graph's import statements read onto those modules, as grimp reads each name that a statement names, each import certain, as grimp knows no other (3.5 to 3.7 of `docs/spec/compat.md`).
+//! The graph as grimp 3.20 holds it: a file for each module of grimp's table, a namespace package's among them, and the graph's import statements read onto those modules, as grimp reads each name that a statement names, each import certain, as grimp knows no other (3.5 to 3.7 of `docs/spec/compat.md`); and the imports of a module by itself that grimp reads, which the graph gives no edge (7.17 there).
 
 use std::num::NonZeroU32;
 
@@ -54,12 +54,69 @@ impl<R: Role> From<'_, R> {
     }
 }
 
-/// Returns the graph of grimp's modules that `reader` reads names on, read
-/// from `graph`: each import statement of a file that grimp
-/// reads, into a file, into an external package or written as a missing
+/// Gives `each` every import statement of a file that grimp reads, from
+/// `graph`: into a file, into an external package or written as a missing
 /// import, read onto grimp's modules by the name that it reached, an edge
-/// into a file as a name taken from its module, each edge certain; with
-/// external packages where the reader reads them.
+/// into a file as a name taken from its module; with the file's module,
+/// where the statement loads, and its line.
+fn read_onto<R: Role>(
+    graph: &Graph<'_, R>,
+    reader: &Reader<'_, R>,
+    mut each: impl FnMut(&From<'_, R>, Target, (Loads, Option<NonZeroU32>)),
+) {
+    let table = reader.table;
+    let statement = graph.mechanism(IMPORT_STATEMENT);
+    for (file, name) in &table.names {
+        let from = From {
+            table,
+            name,
+            path: path(table, name),
+        };
+        for edge in graph.edges_from(*file) {
+            let Some(to) = graph
+                .module(edge.to)
+                .filter(|_| Some(edge.mechanism) == statement)
+            else {
+                continue;
+            };
+            each(&from, reader.taken_from(to), (edge.loads, graph.line(edge)));
+        }
+        for entering in graph.externals_from(*file) {
+            let Some(package) = graph.external_name(entering.package) else {
+                continue;
+            };
+            let line = graph.external_line(entering);
+            each(&from, reader.resolved(package), (entering.loads, line));
+        }
+        for missing in graph.missing_from(*file) {
+            let line = graph.missing_line(missing);
+            each(&from, reader.resolved(missing.name), (missing.loads, line));
+        }
+    }
+}
+
+/// Returns the imports of a module by itself that grimp reads in `graph`,
+/// which [`built`] gives no edge: each statement of a module's file that
+/// `reader` reads onto that module, as a name that the file does not hold
+/// and that grimp squashes to its root package, by its module, where it
+/// loads and its line.
+pub(crate) fn selves<R: Role>(
+    graph: &Graph<'_, R>,
+    reader: &Reader<'_, R>,
+) -> Vec<(String, Loads, Option<NonZeroU32>)> {
+    let mut selves = Vec::new();
+    read_onto(graph, reader, |from, target, (loads, line)| {
+        if matches!(&target, Target::Module(name) if name == from.name) {
+            selves.push((from.name.to_owned(), loads, line));
+        }
+    });
+    selves
+}
+
+/// Returns the graph of grimp's modules that `reader` reads names on, read
+/// from `graph`: each import statement of a file that grimp reads, as
+/// [`read_onto`] reads it, each edge certain; with external packages where
+/// the reader reads them.
 ///
 /// # Errors
 ///
@@ -89,37 +146,9 @@ pub(crate) fn built<R: Role>(
             above = up;
         }
     }
-    let statement = graph.mechanism(IMPORT_STATEMENT);
-    for (file, name) in &table.names {
-        let from = From {
-            table,
-            name,
-            path: path(table, name),
-        };
-        for edge in graph.edges_from(*file) {
-            let Some(to) = graph
-                .module(edge.to)
-                .filter(|_| Some(edge.mechanism) == statement)
-            else {
-                continue;
-            };
-            let target = reader.taken_from(to);
-            from.put(&mut builder, target, (edge.loads, graph.line(edge)));
-        }
-        for entering in graph.externals_from(*file) {
-            let Some(package) = graph.external_name(entering.package) else {
-                continue;
-            };
-            let line = graph.external_line(entering);
-            let target = reader.resolved(package);
-            from.put(&mut builder, target, (entering.loads, line));
-        }
-        for missing in graph.missing_from(*file) {
-            let line = graph.missing_line(missing);
-            let target = reader.resolved(missing.name);
-            from.put(&mut builder, target, (missing.loads, line));
-        }
-    }
+    read_onto(graph, reader, |from, target, at| {
+        from.put(&mut builder, target, at);
+    });
     builder
         .freeze()
         .map_err(|refused| format!("grimp's modules make no graph: {refused:?}"))

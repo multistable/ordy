@@ -7,6 +7,7 @@ mod corpus;
 mod exhaustive;
 mod frozen;
 mod migrated;
+mod queries;
 mod toml;
 mod translated;
 mod upstream;
