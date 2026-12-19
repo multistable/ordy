@@ -1,5 +1,5 @@
 The Python member: the typed package `ordy`, a project of its own.
-A member outside the workspace. It holds the package's version, the extension module that it loads and the recorder, a plugin of pytest, and no logic that a crate of `crates/` could hold. The pytest plugins, which record a run of pytest or apply a selection inside one, belong here.
+A member outside the workspace. It holds the package's version, the extension module that it loads, the graph it opens and the recorder, a plugin of pytest, and no logic that a crate of `crates/` could hold. The pytest plugins, which record a run of pytest or apply a selection inside one, belong here.
 
 ## Rules
 
@@ -49,7 +49,7 @@ uv run ruff format  # lays every file out
 uv run ruff check  # the lints
 uv run pyright  # the types
 PYTHONPATH=src uv run lint-imports  # the boundaries
-PYTHONPATH=../target/xtask/site/python uv run pytest tests/test_version.py  # one file's tests, after a run of the stage has installed the wheel
+PYTHONPATH=../target/xtask/site/python uv run pytest tests/test_version.py  # one file's tests, once the stage installed the wheel
 uv lock  # the lock file, after `pyproject.toml` changes
 ```
 

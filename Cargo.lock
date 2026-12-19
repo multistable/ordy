@@ -1868,8 +1868,17 @@ dependencies = [
 name = "ordy-pymodule"
 version = "0.1.0-alpha.8"
 dependencies = [
+ "ordy-python",
  "pyo3",
  "pyo3-build-config",
+]
+
+[[package]]
+name = "ordy-python"
+version = "0.0.9"
+dependencies = [
+ "ordy-run",
+ "pyo3",
 ]
 
 [[package]]

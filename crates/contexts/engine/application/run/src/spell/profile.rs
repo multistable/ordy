@@ -194,3 +194,19 @@ pub fn profile(
         Err(unanswered) => Err(Box::new(Refused::of(asked.folder(), unanswered))),
     }
 }
+
+/// Returns the profile of [`profile`], with the bytes of the snapshot of the graph that it profiles, as `engine` hands them, for the caller to write.
+///
+/// # Errors
+///
+/// Those of [`profile`].
+pub fn snapshot(
+    engine: &dyn Engine,
+    asked: &Asked,
+    version: &str,
+) -> Result<(formats::Profile, Vec<u8>), Box<Refused>> {
+    match engine.snapshot(asked) {
+        Ok((profile, bytes)) => Ok((spelled(&profile, version), bytes)),
+        Err(unanswered) => Err(Box::new(Refused::of(asked.folder(), unanswered))),
+    }
+}
