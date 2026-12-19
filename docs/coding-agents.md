@@ -1,0 +1,119 @@
+# Coding agents
+
+For a team whose coding agents change a repository that ordy checks. There are four steps, earliest first:
+- tell the agent to run the check before it finishes;
+- stop a commit that the check refuses;
+- keep CI as the backstop;
+- with Claude Code, run the check when an agent stops.
+
+Each script and setting below works with ordy 0.1.0-alpha.7; any alpha may change it.
+
+## 1. Tell the agent
+
+Add these lines to the agent's instructions, `AGENTS.md` or `CLAUDE.md`:
+
+```markdown
+## Imports
+
+Before you finish, run `ordy check` at the top of the repository. It exits 0 when it passes the change and 4 when it refuses it.
+When it refuses the change, fix what it names by changing the import or the design.
+Never loosen a rule, add an exception or an accept, or delete code to get past a finding.
+When a rule seems wrong, say so, with the finding, and leave the rule as it is.
+```
+
+Where your contracts still stand in import-linter's files, write `ordy check --compat` instead: it exits 1 where a contract is broken.
+
+## 2. A commit hook
+
+A plain hook, `.git/hooks/pre-commit`, made executable with `chmod +x .git/hooks/pre-commit`:
+
+```sh
+#!/bin/sh
+exec ordy check --human
+```
+
+Git runs the hook at the top of the working tree, with no argument and nothing on its input. Any exit but `0` stops the commit, and the check's output says why. The hook judges the working tree, so an edit that is not staged counts too.
+
+Or, with the [pre-commit](https://pre-commit.com) framework, in `.pre-commit-config.yaml`, installed by `pre-commit install`:
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: ordy
+        name: ordy check
+        entry: ordy check --human
+        language: python
+        additional_dependencies: ["ordy==0.1.0a7"]
+        pass_filenames: false
+        always_run: true
+```
+
+pre-commit sets aside what is not staged while the hook runs, so the check judges what the commit holds. `always_run` runs it on a commit that only deletes files, which can leave a rule naming a module that is gone.
+
+Both judge the change against the remote's default branch, which `git clone` records. Where none is recorded, the check is refused `no_default_base`, with the exit `3`, and so is the commit. To fix that:
+- record the default branch with `git remote set-head origin --auto`;
+- or, in a repository with no remote, name the base in the hook: `ordy check --base main --human`.
+
+## 3. CI, the backstop
+
+Run the job of [section 5 of From import-linter](from-import-linter.md#5-in-ci) on every pull request. An agent can skip its instructions, and `git commit --no-verify` skips the hook. The job judges the pull request whatever ran before.
+
+## 4. Claude Code, optionally
+
+Claude Code runs a `Stop` hook when the agent finishes its turn, and a `SubagentStop` hook when one of its sub-agents finishes.
+
+A `Stop` hook alone does not reach sub-agents. It never runs when a sub-agent stops, so a sub-agent's edits are not checked until the main agent ends its turn.
+
+The script, `.claude/hooks/ordy-check.sh`:
+
+```sh
+#!/bin/sh
+input=$(cat)
+top=$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --show-toplevel) || exit 1
+report=$(ordy check "$top" --human 2>&1) && exit 0
+printf '%s\n' "$report" >&2
+case $input in
+  *'"stop_hook_active":true'* | *'"stop_hook_active": true'*) exit 1 ;;
+esac
+exit 2
+```
+
+What its exits do:
+- `0` lets the agent stop.
+- `2` keeps the agent working, and Claude Code hands it the check's output.
+- Where the agent is already working on a stop hook's word, Claude Code sends `stop_hook_active` as `true`. The script then exits `1`: the agent stops and the person sees the output. A rule that the agent should not change then does not hold it in a loop.
+
+The settings, in `.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/ordy-check.sh\"" }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": ".+",
+        "hooks": [
+          { "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/ordy-check.sh\"" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The matcher `.+` runs the hook for sub-agents, which have a type. It skips the agents that Claude Code runs for its own features, whose type is empty unless the session runs as a named agent.
+
+## 5. Whether it helps
+
+Three measures, each taken from CI's runs and git's history, before the steps above and after:
+
+- **Breaks that reach CI, per 100 pull requests that agents open.** Count the pull requests whose ordy job refused a push. Count a rule broken, `BROKEN`, apart from a rule left naming what a change deleted: `matches_nothing`, or, under `--compat`, a contract `NOT JUDGED` because a module does not exist.
+- **Time to green, by where a break was caught.** Measure from a pull request's first push to its first passing job. Keep apart the pull requests whose job never refused, where any break was caught in the agent's session, and those whose job refused, where CI caught it.
+- **Changes that got past a finding the wrong way.** These are commits that loosened a rule, added an `[[exceptions]]`, an `[[accept]]` or an `ignore_imports`, or removed code to get past a finding. `git log -p -- '*ordy.toml' .importlinter` shows each change to the rules for review. Code removed to get past a finding shows only in the commit's diff.

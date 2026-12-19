@@ -66,6 +66,8 @@ To install it, run `uv tool install --prerelease allow ordy` or `pip install --p
 
 Already on import-linter? Start from your contracts with [From import-linter](https://github.com/multistable/ordy/blob/main/docs/from-import-linter.md).
 
+Using coding agents? Keep their changes inside your rules with [Coding agents](https://github.com/multistable/ordy/blob/main/docs/coding-agents.md).
+
 ## Ask before you change something
 
 | Question | Command |
