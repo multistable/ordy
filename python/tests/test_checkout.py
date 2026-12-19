@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""The tests of `ordy.checkout`."""
+
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from ordy import checkout
+
+Commit = Callable[[Path, dict[str, str]], str]
+"""The fixture that commits files in a new repository."""
+
+
+def test_a_folder_gives_the_checkout_that_it_is_in(tmp_path: Path, commit: Commit) -> None:
+    """A folder gives the top of its repository, its commit and the files that git tracks.
+
+    Scenario: a repository of two files is committed, a third file that git
+    does not track is written, and the checkout is read from a folder below
+    the top.
+
+    Expected behavior:
+    - the top is the repository's, and the commit its full id;
+    - the files are the two that git tracks.
+    """
+    made = commit(tmp_path, {"a.py": "", "in/b é.txt": ""})
+    (tmp_path / "new.txt").touch()
+
+    read = checkout.read(str(tmp_path / "in"))
+
+    assert read.top == str(tmp_path.resolve())
+    assert read.commit == made
+    assert read.files == {"a.py", "in/b é.txt"}
+
+
+def test_a_folder_that_no_commit_states_is_refused(
+    tmp_path: Path, commit: Commit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A folder is refused where no commit states its files.
+
+    Scenario: the checkout is read of a folder in no repository; of one whose
+    tracked file was edited; and with no git on the path.
+
+    Expected behavior:
+    - each is refused, and the refusal names git's failure, the file and git.
+    """
+    with pytest.raises(checkout.CheckoutError, match="rev-parse"):
+        checkout.read(str(tmp_path))
+    commit(tmp_path, {"a.py": ""})
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    with pytest.raises(checkout.CheckoutError, match=r"`a\.py`.*Commit or stash"):
+        checkout.read(str(tmp_path))
+    monkeypatch.setenv("PATH", "")
+    with pytest.raises(checkout.CheckoutError, match="not on the path"):
+        checkout.read(str(tmp_path))
+
+
+def test_the_ignored_paths_are_those_that_git_is_told_to_ignore(
+    tmp_path: Path, commit: Commit
+) -> None:
+    """Of the paths given, the ignored are those that git is told to ignore.
+
+    Scenario: a repository ignores the folder `out`, and is asked of a path
+    in it, of one that it would track, and of none.
+
+    Expected behavior:
+    - the path in `out` is ignored, and nothing else.
+    """
+    commit(tmp_path, {".gitignore": "out/\n"})
+    read = checkout.read(str(tmp_path))
+
+    assert read.ignored(["out/a.txt", "new.txt"]) == {"out/a.txt"}
+    assert read.ignored([]) == frozenset()
+
+
+def test_a_path_through_a_link_is_held_by_the_link_and_by_its_file(
+    tmp_path: Path, commit: Commit
+) -> None:
+    """A path through a link is held by the link's entry and by the file that it leads to.
+
+    Scenario: a repository tracks a link to a folder of its own and a link to
+    a folder outside it; each is asked of a file reached through it, and then
+    a plain file and the top are.
+
+    Expected behavior:
+    - through the first link, the link and the file that it leads to;
+    - through the second, the link alone;
+    - the plain file is held by itself, and the top by itself.
+    """
+    top = tmp_path / "top"
+    (tmp_path / "far").mkdir()
+    (top / "near").mkdir(parents=True)
+    (top / "inner").symlink_to("near", target_is_directory=True)
+    (top / "outer").symlink_to(tmp_path / "far", target_is_directory=True)
+    commit(top, {"near/a.txt": ""})
+    read = checkout.read(str(top))
+
+    assert read.held("inner/a.txt") == {"inner", "near/a.txt"}
+    assert read.held("outer/a.txt") == {"outer"}
+    assert read.held("near/a.txt") == {"near/a.txt"}
+    assert read.held(".") == {"."}
