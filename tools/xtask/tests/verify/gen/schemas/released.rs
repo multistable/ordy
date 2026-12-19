@@ -19,7 +19,7 @@ const BREAK: &str = "{\"reason\":\"build-finished\",\"success\":true}\nbreak cra
 const REFUSED: &str = "[OUT-003] crates/formats/schemas/output.v1.json:1: The sources now give a file that breaks a reader written against the committed one: the property `args` of `#/$defs/Refusal` is removed. — fix: Undo the change under `crates/formats/src/` that an older reader cannot read, one of the kinds that 3.3 of `docs/spec/output.md` lists, then run `cargo xtask gen`.";
 
 /// The same machine, on which the commit that git knows as `at` holds each of `names` as a file directly under `releases/`, and nothing at `releases` when there is none: git's three listings of it there, as it gives them for such a folder: the name and every name under it, the same without the folder's own name, and the one name alone.
-pub(super) fn holding(fake: Fake, at: &str, names: &[&str]) -> Fake {
+pub(crate) fn holding(fake: Fake, at: &str, names: &[&str]) -> Fake {
     let under: Vec<String> = names
         .iter()
         .map(|name| format!("releases/{name}\0"))

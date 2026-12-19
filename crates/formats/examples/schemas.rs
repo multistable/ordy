@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Writes each file that the crate generates, `schemas/<shape>.v1.json` and `registry.v1.json`, from the code: the generator that `cargo xtask gen` runs.
 //!
-//! It first judges each schema that the code states against the committed
-//! file, as [`ordy_formats::owed`] decides: a change that an older reader
-//! could not read is a break. With no argument it then writes each file that
-//! is not yet what the code states, or, when a schema breaks, writes nothing.
-//! With `--check` it writes nothing, and names each file that it would
-//! write. With `--against <committed> <changed>` it writes nothing either,
-//! and judges the formats that the schemas of the folder `changed` publish
-//! against those of the folder `committed`, each by its `$id`, as `cargo
-//! xtask verify` asks it of a change against its base; each `--retired
-//! <format>` after them names a format whose removal the change declares. It prints on standard output one line for each file,
-//! `wrote <path>` or `stale <path>`, or one line for each break, `break
-//! <path>: <how>`, each path from the folder it runs in, or as
-//! `--against` was given it, and exits 1 when it printed `stale` or
-//! `break`. A command line that it does not take, a word that is not
-//! Unicode among them, a file that it cannot read or write, or a committed
-//! schema that is not JSON, is one line on standard error and exit 2.
+//! Given `--base <folder>`, the schemas before the change as the base holds
+//! them, it first judges the schemas that the code states against that
+//! folder's, each format by its `$id`, as [`ordy_formats::owed`] decides: a
+//! change that an older reader could not read is a break, and the committed
+//! files, which a branch may have changed itself, are compared as text
+//! alone. Each `--retired <format>` after the folder names a format whose
+//! removal the change declares. With no `--base` it judges no schema. With
+//! no mode it then writes each file that is not yet what the code states,
+//! or, when a schema breaks, writes nothing. With `--check` it writes
+//! nothing, and names each file that it would write. With `--against
+//! <committed> <changed>` it writes nothing either, and judges the formats
+//! that the schemas of the folder `changed` publish against those of the
+//! folder `committed`, each by its `$id`, as `cargo xtask verify` asks it of
+//! a change against its base; each `--retired <format>` after them names a
+//! format whose removal the change declares. It prints on standard output
+//! one line for each file, `wrote <path>` or `stale <path>`, or one line for
+//! each break, `break <path>: <how>`, each path from the folder it runs in,
+//! or as `--against` was given it, and exits 1 when it printed `stale` or
+//! `break`. A command line that it does not take, a word that is not Unicode
+//! among them, a file that it cannot read or write, or a schema that is not
+//! JSON in a folder that it is given, is one line on standard error and
+//! exit 2.
 
 use std::io::Write as _;
 use std::path::Path;
@@ -77,6 +83,31 @@ fn against(
     })
 }
 
+/// Names what the words after the mode ask the schemas to be judged against.
+enum Judged {
+    /// Nothing: no word was given.
+    Nothing,
+    /// The schemas of the folder that `--base` names, with the formats that
+    /// `--retired` names after it.
+    Against(String, Vec<String>),
+    /// Words that are not so, or not in Unicode.
+    Unread,
+}
+
+/// Returns what the words after the mode ask the schemas to be judged against.
+fn before(words: &[std::ffi::OsString]) -> Judged {
+    match words {
+        [] => Judged::Nothing,
+        [flag, folder, rest @ ..] if flag.to_str() == Some("--base") => {
+            match (folder.to_str(), retired(rest)) {
+                (Some(folder), Some(gone)) => Judged::Against(folder.to_owned(), gone),
+                _ => Judged::Unread,
+            }
+        }
+        _ => Judged::Unread,
+    }
+}
+
 /// Returns the formats that `--retired` names, each given after the word, or
 /// none when the words are not pairs of `--retired` and a format.
 fn retired(words: &[std::ffi::OsString]) -> Option<Vec<String>> {
@@ -118,9 +149,7 @@ fn main() -> ExitCode {
 /// Does what the command line asks, puts each line to print in `lines`, and returns the exit.
 fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    let mode = match args.as_slice() {
-        [] => Mode::Write,
-        [flag] if flag.to_str() == Some("--check") => Mode::Check,
+    let (mode, rest) = match args.as_slice() {
         [flag, committed, changed, rest @ ..] if flag.to_str() == Some("--against") => {
             if let (Some(committed), Some(changed), Some(gone)) =
                 (committed.to_str(), changed.to_str(), retired(rest))
@@ -129,17 +158,27 @@ fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> 
             }
             return Err("the words that `--against` is given are not two paths and pairs of `--retired` and a format, in Unicode".into());
         }
-        _ => {
+        [flag, rest @ ..] if flag.to_str() == Some("--check") => (Mode::Check, rest),
+        rest => (Mode::Write, rest),
+    };
+    let before = match before(rest) {
+        Judged::Nothing => None,
+        Judged::Against(folder, retired) => Some((folder, retired)),
+        Judged::Unread => {
             let given: Vec<String> = args
                 .iter()
                 .map(|word| word.to_string_lossy().into_owned())
                 .collect();
             return Err(format!(
-                "the command line `{}` is not one this command takes: give nothing, `--check`, or `--against <committed> <changed> [--retired <format>]...`",
-                given.join(" ")
-            )
-            .into());
+            "the command line `{}` is not one this command takes: give nothing or `--check`, either with `--base <folder> [--retired <format>]...` or without, or `--against <committed> <changed> [--retired <format>]...`, each in Unicode",
+            given.join(" ")
+        )
+        .into());
         }
+    };
+    let base = match &before {
+        Some((folder, _)) => schemas(folder)?,
+        None => Vec::new(),
     };
     // The crate's own folder, named by a step of its own: the files below
     // are read from and written to two folders of it, its root, where the
@@ -160,7 +199,11 @@ fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> 
     }
     let shown = |path: &str| shown_folder.join(path).to_string_lossy().replace('\\', "/");
     let mut found = false;
-    for owed in ordy_formats::owed(files)? {
+    let judged = before.as_ref().map(|(_, retired)| ordy_formats::Before {
+        schemas: &base,
+        retired,
+    });
+    for owed in ordy_formats::owed(files, judged) {
         match (owed, mode) {
             (Owed::Break { path, how }, _) => {
                 found = true;

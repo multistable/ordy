@@ -276,8 +276,8 @@ pub const TABLE: &[Lint] = &[
     own(
         r#gen::LINT,
         TOOL,
-        "An output only grows: a generator refuses a change that an older reader could not read.",
-        "Undo the change that an older reader cannot read, and run `cargo xtask gen`.",
+        "An output only grows: a generator refuses a change that an older reader could not read, and each golden output meets the schemas of the newest release.",
+        "Undo the change that an older reader cannot read, and run `cargo xtask gen`; or give the format its next version, beside the one before.",
     ),
     own(
         doctor::LINT,

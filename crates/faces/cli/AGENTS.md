@@ -8,9 +8,9 @@ A crate of the row `faces`. It depends on `formats`, `run`, `spelling` and `writ
 - **A leaf lists every reason that a line to it can meet, and states a line for each but the current folder's (`Command::meeting_here`),** so that no refusal is declared and never seen. Held by `tests/it/census.rs`, each of whose checks must find a leaf of `tests/it/planted.rs`.
 - **`answer` is the one way in:** it reads the command line, runs the leaf and returns an `Answered`, as its doc says. A leaf returns its outcome with the `args` it was given.
 - **The folders depend in one direction: `tree`, then `line`, `describe`, `profile`, `check` and `question`, then `why`, `reach`, `dependents` and `impact`, then `answer`; `human` reads `formats` alone,** so no two folders need each other.
-- **A golden is written by one test alone, and never by hand or by `cargo xtask verify`:** [`cases-and-goldens.md`](../../../.agents/skills/writing-tests/references/cases-and-goldens.md) states how, and what holds it.
+- **A golden is written by one test alone, and never by hand or by `cargo xtask verify`:** [`cases-and-goldens.md`](../../../.agents/skills/writing-tests/references/cases-and-goldens.md) states how, and what holds it. The stage `released` of `verify` runs `examples/released.rs`, which judges each golden against the newest release's schemas (`OUT-003`).
 - **The census answers each stated line over a stand-in; the host answers each again over the engine that the program composes,** so that an example or a refusing line that only the stand-in can answer fails a test. Held by `../../hosts/ordy/tests/it/lines.rs`, on a tree that `git` made.
-- **The census's validator, `jsonschema`, is a test's dependency alone, pinned exactly,** so that no program ships it.
+- **The census's validator, `jsonschema`, is a dependency of the tests and of that example alone, pinned exactly,** so that no program ships it.
 
 ## Commands
 

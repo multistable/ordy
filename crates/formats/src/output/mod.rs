@@ -8,7 +8,8 @@
 //! `describe` returns, [`schema`] the committed schemas and the registry as
 //! data, [`breaks`] what a change to a schema breaks for an older reader,
 //! with [`pairing`] for the alternatives of a list and [`published`] for the
-//! formats of a folder, [`text`] the characters that a line never carries
+//! formats of a folder, [`released`] an output judged against the schemas
+//! that a release published, [`text`] the characters that a line never carries
 //! raw, [`bound`] how much of a caller's text a line carries and how many
 //! bytes a refusal's line holds, and [`quoting`] the program's words that
 //! quote a text, as a detail carries them.
@@ -25,6 +26,7 @@ mod quoting;
 mod read;
 mod reason;
 mod refusal;
+mod released;
 mod schema;
 mod text;
 
@@ -41,8 +43,9 @@ pub use quoting::Quoting;
 pub use read::ReadError;
 pub use reason::Reason;
 pub use refusal::Refusal;
+pub use released::{Released, released};
 pub use schema::{
-    DESCRIPTION_SCHEMA, Generated, OUTPUT_SCHEMA, Owed, REGISTRY, REGISTRY_SCHEMA,
+    Before, DESCRIPTION_SCHEMA, Generated, OUTPUT_SCHEMA, Owed, REGISTRY, REGISTRY_SCHEMA,
     description_schema, generated, output_schema, owed, registry, registry_schema,
 };
 pub use text::plain;

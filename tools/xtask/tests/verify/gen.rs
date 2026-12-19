@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The generated files: `cargo xtask gen` and `gen --check`, which run the
-//! repository's own list of generators; what a generator's report becomes is
-//! held on a stand-in list, over the fake machine.
+//! repository's own list of generators, judging against the base as
+//! `based.rs` holds; what a generator's report becomes is
+//! held on a stand-in list, over the fake machine. The stage `released`,
+//! which judges the goldens against the newest release, is `released.rs`.
 
 use xtask::context::Context;
 use xtask::finding::Exit;
@@ -10,6 +12,8 @@ use xtask::r#gen::command::{self, Mode};
 
 use crate::fake::{Answer, Fake, exits, run};
 
+mod based;
+mod released;
 mod schemas;
 
 /// A stand-in list: one generator, an example of a crate named `formats`.
@@ -39,7 +43,7 @@ const CHANGELOG: &str = "cargo run --quiet --message-format json -p xtask --exam
 ///
 /// Expected behavior:
 /// - each exits clean and prints no finding;
-/// - `gen` starts each generator with no mode, and each one's note says that it wrote nothing;
+/// - `gen` starts each generator with no mode, and each one's note says that it wrote nothing; that of `ordy-formats`, which judges a folder, first says that it judged no schema, since the machine is outside git and no base is known;
 /// - `gen --check` starts each with `--check`, and the notes say nothing of writing;
 /// - each closes with the note that three generators ran, after one note for each, in the list's order, the two of `xtask` each named with its example.
 #[test]
@@ -48,6 +52,7 @@ fn gen_runs_each_generator_of_the_repository_and_says_what_became_of_it() {
         format!("note: `{name}` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s).")
     };
     let wrote = " It wrote nothing: every file it generates was already what it writes.";
+    let unjudged = " It judged no schema, since no base is known: `/r` is not in a git repository, so the changed set is unknown.";
     for (line, wrote, checks) in [("gen", wrote, false), ("gen --check", "", true)] {
         let fake = Fake::clean()
             .answering(FORMATS, exits(0, ""))
@@ -61,7 +66,7 @@ fn gen_runs_each_generator_of_the_repository_and_says_what_became_of_it() {
         assert_eq!(
             run.err,
             [
-                format!("{}{wrote}", ran("ordy-formats")),
+                format!("{}{unjudged}{wrote}", ran("ordy-formats")),
                 format!("{}{wrote}", ran("xtask hubs")),
                 format!("{}{wrote}", ran("xtask changelog")),
                 "note: `gen` ran 3 generator(s) in 0.00 s.".to_owned()
@@ -246,7 +251,7 @@ fn gen_check_gives_a_change_that_an_older_reader_could_not_read_as_out_003() {
 /// - the run prints what the real run printed;
 /// - each line that it prints has the fix that opens with the generator's own mend, `Undo the change`;
 /// - it exits with findings, as the real run did;
-/// - the note of `ordy-formats` says that it wrote nothing.
+/// - the note of `ordy-formats` says that it judged no schema against a base, the replay's machine being outside git, and that it wrote nothing.
 #[test]
 fn a_change_that_a_generator_refuses_is_out_003_and_gen_names_no_file_as_written() {
     let (run, recorded) = replayed(BREAK, "gen");
@@ -262,7 +267,7 @@ fn a_change_that_a_generator_refuses_is_out_003_and_gen_names_no_file_as_written
     assert_eq!(
         run.err.first().map(String::as_str),
         Some(
-            "note: `ordy-formats` ran in 0.00 s, with 1 finding(s) and 0 failed tool(s). It wrote nothing."
+            "note: `ordy-formats` ran in 0.00 s, with 1 finding(s) and 0 failed tool(s). It judged no schema, since no base is known: `/r` is not in a git repository, so the changed set is unknown. It wrote nothing."
         )
     );
 }
