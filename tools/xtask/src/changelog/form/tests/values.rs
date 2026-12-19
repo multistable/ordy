@@ -56,7 +56,7 @@ fn a_breaks_that_is_not_a_boolean_is_a_finding_at_the_key() {
         assert_eq!(
             faults(&text),
             [
-                "[CHANGE-001] changes/describe-command.toml:3: `breaks` is neither `true` nor `false`. — fix: Give `breaks` `true` when the change breaks a stable surface, and `false` when it does not, with no quotes."
+                "[CHANGE-001] changes/describe-command.toml:3: `breaks` is neither `true` nor `false`. — fix: Give `breaks` `true` when the change breaks a stable surface or retires a format, whatever its tier, and `false` when it does not, with no quotes."
             ],
             "{breaks}"
         );

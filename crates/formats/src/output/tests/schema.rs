@@ -80,9 +80,9 @@ const fn committed_files() -> [&'static str; 15] {
 /// Scenario: the files that the crate generates are listed, and each text is compared with the committed text of the same file.
 ///
 /// Expected behavior:
-/// - the files are `schemas/output.v1.json`, `schemas/description.v1.json`, `schemas/registry.v1.json`, `registry.v1.json`, `schemas/record.v1.json`, `schemas/profile.v0.json`, `schemas/chain.v0.json`, `schemas/set.v0.json`, `schemas/compatible.v0.json`, `schemas/decision.v0.json`, `schemas/impact.v0.json`, `schemas/recording.v0.json`, `schemas/migration.v0.json`, `schemas/frozen.v0.json` and `schemas/draft.v0.json`, the number being the version of the output's format and of the record's, `1`, and of the profile's, the chain's, the set's, the compatible reading's, the decision's, the impact's, the recording's, the migration's, the freezing's and the draft's, `0`;
+/// - the files are `schemas/output.v1.json`, `schemas/description.v1.json`, `schemas/registry.v1.json`, `registry.v1.json`, `schemas/record.v1.json`, `schemas/profile.v1.json`, `schemas/chain.v0.json`, `schemas/set.v0.json`, `schemas/compatible.v0.json`, `schemas/decision.v0.json`, `schemas/impact.v0.json`, `schemas/recording.v0.json`, `schemas/migration.v0.json`, `schemas/frozen.v0.json` and `schemas/draft.v0.json`, the number being the version of the output's format and of the record's, `1`, and of the profile's, the chain's, the set's, the compatible reading's, the decision's, the impact's, the recording's, the migration's, the freezing's and the draft's, `0`;
 /// - the fourteen schemas carry the schema that the code states, against which a change to each is judged, and the registry's data none;
-/// - each schema states as its `$id` the name of its file without `.json`, `output.v1`, `description.v1`, `registry.v1`, `record.v1`, `profile.v0`, `chain.v0`, `set.v0`, `compatible.v0`, `decision.v0`, `impact.v0`, `recording.v0`, `migration.v0`, `frozen.v0` and `draft.v0`;
+/// - each schema states as its `$id` the name of its file without `.json`, `output.v1`, `description.v1`, `registry.v1`, `record.v1`, `profile.v1`, `chain.v0`, `set.v0`, `compatible.v0`, `decision.v0`, `impact.v0`, `recording.v0`, `migration.v0`, `frozen.v0` and `draft.v0`;
 /// - each committed text is byte for byte the text that the code states, so that a file edited by hand fails here.
 #[test]
 fn each_committed_file_is_what_the_code_states_and_carries_the_version_in_its_name() {
@@ -103,7 +103,7 @@ fn each_committed_file_is_what_the_code_states_and_carries_the_version_in_its_na
             FROZEN_VERSION,
             DRAFT_VERSION
         ),
-        (1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        (1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0)
     );
     assert_eq!(
         paths,
@@ -113,7 +113,7 @@ fn each_committed_file_is_what_the_code_states_and_carries_the_version_in_its_na
             "schemas/registry.v1.json",
             "registry.v1.json",
             "schemas/record.v1.json",
-            "schemas/profile.v0.json",
+            "schemas/profile.v1.json",
             "schemas/chain.v0.json",
             "schemas/set.v0.json",
             "schemas/compatible.v0.json",
