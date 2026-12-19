@@ -5,8 +5,8 @@ use declarations::Table;
 use formats::{Record, Shown, State};
 use ports::MemoryProjects;
 
-use super::super::declared::{OWN, declaring, rule, text};
 use super::super::{FOLDER, NAMED, engine, history};
+use super::{OWN, declaring, rule, text};
 use crate::check::Named;
 use crate::engine::Asked;
 
