@@ -1,5 +1,5 @@
 The Python member: the typed package `ordy`, a project of its own.
-A member outside the workspace. It holds the package's version, the extension module that it loads, the graph it opens and the recorder, a plugin of pytest, and no logic that a crate of `crates/` could hold. The pytest plugins, which record a run of pytest or apply a selection inside one, belong here.
+A member outside the workspace. It holds the package's version, the extension module that it loads, the graph it opens and two plugins of pytest, and no logic that a crate of `crates/` could hold.
 
 ## Rules
 
@@ -30,7 +30,8 @@ A member outside the workspace. It holds the package's version, the extension mo
 Owns:
 
 - **mirror**: the test file of one source file, found by its path alone.
-- **recorder**: the plugin of pytest that records a run, as [`../docs/spec/recorder.md`](../docs/spec/recorder.md) states it.
+- **recorder**: the plugin of pytest that records a run, as [its page](../docs/spec/recorder.md) states.
+- **selection**: the plugin of pytest that runs the tests a decision owes, as [its page](../docs/spec/selection.md) states.
 - **starter**: whoever started a program or a process of `multiprocessing`, or forked; or the run, as 3.5 of the recorder's page has it.
 
 Reads from below: the words of the engine, each defined by the crate that holds it under `crates/`. An actor, a use and what explains a path are the impact page's. This member coins none of them.

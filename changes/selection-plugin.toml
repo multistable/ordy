@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["ordy.selection"]
+text = "The Python package brings a second plugin of pytest, the selection, `ordy.selection`, which pytest finds by the entry point `ordy`: given `--ordy-decision=<file>`, the record that `ordy impact --out` wrote, it leaves out of what pytest collects each test file that the decision chose among and does not owe, where the decision is narrowed, states its `suite` and is of the checkout as it stands; otherwise every test runs, and the run says why. Under `pytest-xdist` the process that leads the run reads the decision once, for every worker. A run that it leaves with no test exits 0. Without the option it does nothing, and loads no extension module."

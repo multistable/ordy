@@ -1877,6 +1877,7 @@ dependencies = [
 name = "ordy-python"
 version = "0.0.9"
 dependencies = [
+ "ordy-formats",
  "ordy-run",
  "pyo3",
 ]
