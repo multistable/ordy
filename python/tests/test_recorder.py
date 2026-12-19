@@ -1024,3 +1024,32 @@ def test_a_run_recorded_in_the_process_of_a_recorded_test_is_recorded(
         },
     )
     assert outer == OUTER
+
+
+STRICT = """\
+subprocess.run(
+    [PYTHON, "-m", "pytest", "-W", "error", "-p", "no:cacheprovider", "inner"],
+    check=True,
+)
+"""
+"""A run of a suite of its own, with every warning an error, by the child's Python."""
+
+
+def test_a_heard_child_that_runs_pytest_with_each_warning_an_error_passes(
+    pytester: pytest.Pytester, commit: Commit, python: Python
+) -> None:
+    """A heard child of 3.11 that runs pytest, with every warning an error, passes.
+
+    Scenario: a recorded test runs a suite of its own under pytest with
+    `-W error`, by a Python 3.11 where the start-up files are installed.
+    The child imported the package as it began to hear; pytest then marks
+    the package of its plugin `ordy` to be rewritten, and warns of one
+    imported before it, unless the package asks it not to.
+
+    Expected behavior:
+    - the child's run passes, and so does the test that started it.
+    """
+    files = {"inner/test_i.py": INNER, "inner/data.txt": "1\n"}
+    commit(pytester.path, files | {"test_a.py": starting(python("3.11"), STRICT)})
+
+    record(pytester, "test_a.py").assert_outcomes(passed=1)
