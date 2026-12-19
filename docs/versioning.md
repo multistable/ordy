@@ -224,6 +224,7 @@ The command then gathers the waiting files into the version's release entry, `re
 | the table of surfaces: its names, its files and its tiers | `tools/xtask/tests/verify/changelog/table.rs`, against `tools/xtask/surfaces.toml` |
 | that every command has its row | `tools/xtask/tests/verify/changelog/table.rs`, against the commands that `crates/faces/cli/tests/it/goldens/json/tree.json` lists |
 | that before a first release no change to a surface's file is judged against its base as a break | for a committed schema, `tools/xtask/tests/verify/gen/schemas/released.rs`; that the file under `changes/` then states `breaks = false`, no test: it is the rule for whoever writes one |
+| that from the first release, an alpha among them, a change that a reader of the older version would misread raises a format's version | for a committed schema, `OUT-003` of `cargo xtask gen` and of the stage `schemas` of `cargo xtask verify`, against the base's; for the output itself, `OUT-003` of the stage `released`, which judges every golden of the command line's tests, each `.json` file of its crate, against the schemas at the newest release's tag, read by the rule of what may grow that `breaks` holds a change to, judges against none a format that the tag does not publish, and finds a crate that holds no golden (`tools/xtask/tests/verify/gen/released.rs`, `crates/formats/src/output/tests/released.rs`) |
 | the four keys of a change's file and the six kinds | `tools/xtask/tests/verify/changelog/table.rs`, for the page; the tests under `tools/xtask/src/changelog/form/tests/`, for the lint |
 | the form of a change's file, and the surfaces that it may name | `CHANGE-001`: the tests under `tools/xtask/src/changelog/form/tests/`; for the changes of a release entry that a pull request adds, `tools/xtask/src/changelog/release/added/tests.rs` |
 | what a pull request owes, and which file answers | `CHANGE-002`: the tests under `tools/xtask/src/changelog/owed/tests/`, and `tools/xtask/tests/verify/changelog/recorded.rs` for whole runs |
@@ -251,7 +252,7 @@ Parts of this page describe what the tools do not do yet:
 - nothing is deprecated, and no command writes a warning of removal;
 - ordy knows the keys of a configuration's top that section 3 of [`spec/documents.md`](spec/documents.md) lists, `format_version`, `decline`, `forbid` and `acyclic` beside `impact`, and so no `required-version`;
 - each format has one version, and no option offers another;
-- nothing yet holds that today's output still reads under the last release's schema, so a field removed with `breaks = false` passes; that check is planned, to fail a field that is removed or renamed, and this page promises nothing of it;
+- only the outputs that the command line's tests hold as goldens are held to read under the newest release's schemas: an output that no golden holds is judged against none, and this page promises nothing of it;
 - the Python package's tests run on one version of CPython, not on each that is supported;
 - the command that prepares a release prepares no beta and no release candidate, and numbers no release from 1.0 on: it refuses a program at 1.0 or later;
 - the workflow publishes an alpha alone: a release that is no alpha, and a beta or a release candidate, is not published yet;

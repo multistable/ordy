@@ -35,6 +35,13 @@
 //! the words of `title`, `description`, `$comment` and `examples`, which
 //! section 9 of the page leaves uncovered. The formats that a folder of
 //! schemas publishes are judged by [`crate::published`].
+//!
+//! [`opened`] reads a schema by the same rule of what may grow: each `enum`
+//! at a place that [`CLOSED`] does not list is left out of it, so that an
+//! output that a later writer prints under the same version is judged
+//! there by its `type` alone, as [`crate::released`] judges one against a
+//! release's schemas. [`outside`] gives the words of a value added to a
+//! closed set, in a schema and in an output alike.
 
 use serde_json::{Map, Value};
 
@@ -63,6 +70,94 @@ pub(crate) const CLOSED: &[(&str, &[&str])] = &[
         ],
     ),
 ];
+
+/// Returns whether 3.4 of `docs/spec/output.md` declares closed the set
+/// that an `enum` at the place `at` lists: a place of [`CLOSED`]. An `enum`
+/// anywhere else may grow.
+fn closed(at: &str) -> bool {
+    CLOSED.iter().any(|(_, places)| places.contains(&at))
+}
+
+/// Returns the clause that names `value`, admitted at the place `at`
+/// outside a set that 3.4 of `docs/spec/output.md` declares closed: the
+/// words of a schema that adds the value, and of an output that a release's
+/// schema refuses for it.
+#[must_use]
+pub fn outside(at: &str, value: &Value) -> String {
+    format!("`{at}` admits `{value}`, outside the closed set that the committed schema lists")
+}
+
+/// Returns `schema` as a reader of it reads what a later writer prints
+/// under the same version: each `enum` at a place that 3.4 of
+/// `docs/spec/output.md` does not declare closed, as the closed sets that
+/// [`breaks`] holds list them, is left out, so that a value there is judged
+/// by its type alone,
+/// since such a set may grow; where the place states no `type`, it is given
+/// the types that the values of its `enum` have, since a value of another
+/// type is a field given another type. The places are named and walked as
+/// [`breaks`] names and walks them: the names of `properties` and `$defs`,
+/// `items`, and each alternative of `oneOf`, `anyOf` and `allOf`.
+#[must_use]
+pub fn opened(schema: &Value) -> Value {
+    let mut opened = schema.clone();
+    open("#", &mut opened);
+    opened
+}
+
+/// Leaves out of `schema`, at the place `at`, and of each schema beneath
+/// it, an `enum` that may grow.
+fn open(at: &str, schema: &mut Value) {
+    let Value::Object(keywords) = schema else {
+        return;
+    };
+    if !closed(at)
+        && let Some(Value::Array(values)) = keywords.remove("enum")
+        && !keywords.contains_key("type")
+    {
+        let mut kinds: Vec<&str> = values.iter().map(kind).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        let kinds = match kinds.as_slice() {
+            [one] => Value::from(*one),
+            many => Value::from(many.to_vec()),
+        };
+        keywords.insert("type".to_owned(), kinds);
+    }
+    for (keyword, value) in keywords.iter_mut() {
+        match keyword.as_str() {
+            "properties" | "$defs" => {
+                if let Value::Object(named) = value {
+                    for (name, schema) in named.iter_mut() {
+                        open(&format!("{at}/{keyword}/{}", step(name)), schema);
+                    }
+                }
+            }
+            "items" => open(&format!("{at}/items"), value),
+            "oneOf" | "anyOf" | "allOf" => {
+                if let Value::Array(alternatives) = value {
+                    for (index, alternative) in alternatives.iter_mut().enumerate() {
+                        open(&format!("{at}/{keyword}/{index}"), alternative);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Returns the type of JSON Schema that `value` has: `integer` for a whole
+/// number, `number` for another.
+fn kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(number) if number.is_i64() || number.is_u64() => "integer",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
 
 /// Returns each change from `committed` to `now` that a reader of `committed` could not read, as a clause that names its place; none when `now` only adds.
 #[must_use]
@@ -205,11 +300,11 @@ fn listed(at: &str, stated: &Value, kept: Option<&Value>, found: &mut Vec<String
     for value in was.iter().filter(|value| !now.contains(value)) {
         found.push(format!("`{at}` no longer admits `{value}`"));
     }
-    let closed = CLOSED.iter().any(|(_, places)| places.contains(&at));
-    for value in now.iter().filter(|value| closed && !was.contains(value)) {
-        found.push(format!(
-            "`{at}` admits `{value}`, outside the closed set that the committed schema lists"
-        ));
+    for value in now
+        .iter()
+        .filter(|value| closed(at) && !was.contains(value))
+    {
+        found.push(outside(at, value));
     }
 }
 
