@@ -34,9 +34,9 @@ fn every_pinned_tool_that_ci_installs_has_its_row_at_its_pin() {
     assert_eq!(found, Vec::<String>::new());
 }
 
-/// Only the steps of `scan` and the step that keeps the folder of the
-/// wheel's build name a pinned tool, and the loop that installs the tools
-/// names none.
+/// Only the steps of `scan`, the step that keeps the folder of the wheel's
+/// build and the one that installs the Pythons of the member's tests name a
+/// pinned tool, and the loop that installs the tools names none.
 ///
 /// Scenario: the workflow's text, as committed, comments among it, is cut
 /// into words at every character that is not a letter, a digit, `-` or `_`;
@@ -45,10 +45,12 @@ fn every_pinned_tool_that_ci_installs_has_its_row_at_its_pin() {
 ///
 /// Expected behavior:
 /// - of the tools that `doctor` holds to a pin, the workflow's text names
-///   two: `maturin` and `gitleaks`;
-/// - five steps name one, and no other step names any: the step of
-///   `verify` that clears what the stages wrote names `maturin`, the folder
-///   that it keeps, and the four steps of `scan` name `gitleaks`: the one
+///   three: `uv`, `maturin` and `gitleaks`;
+/// - six steps name one, and no other step names any: the step of `verify`
+///   that installs the Pythons that the member's tests run as children names
+///   `uv`, which installs them; the step of `verify` that clears what the
+///   stages wrote names `maturin`, the folder that it keeps; and the four
+///   steps of `scan` name `gitleaks`: the one
 ///   that takes the scanner alone, from the row of the base's table, the
 ///   two that start it, and the last, which takes and starts a scanner that
 ///   the change brings;
@@ -80,10 +82,15 @@ fn only_the_scan_s_steps_and_the_step_that_keeps_the_wheel_s_build_name_a_pinned
         .map(|step| step.job)
         .collect();
 
-    assert_eq!(named(WORKFLOW.1), ["maturin", "gitleaks"]);
+    assert_eq!(named(WORKFLOW.1), ["uv", "maturin", "gitleaks"]);
     assert_eq!(
         steps,
         [
+            (
+                "verify",
+                "Install the Pythons that the member's tests run as children",
+                vec!["uv"]
+            ),
             ("verify", "Clear what the stages wrote", vec!["maturin"]),
             (
                 "scan",

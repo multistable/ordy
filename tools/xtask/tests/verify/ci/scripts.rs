@@ -106,6 +106,11 @@ dpkg-query --show zsh
 zsh --version
 ";
 
+/// The script of the step "Install the Pythons that the member's tests run as children".
+pub(super) const INSTALL_THE_PYTHONS_THAT_THE_MEMBER_S_TESTS_RUN_AS_CHILDREN: &str = r"set -euo pipefail
+uv python install 3.11 3.15
+";
+
 /// The script of the step "Judge every stage, a change against its base".
 pub(super) const JUDGE_EVERY_STAGE_A_CHANGE_AGAINST_ITS_BASE: &str = r#"set -euo pipefail
 cargo xtask verify --all --base "$AGAINST"

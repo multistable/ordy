@@ -95,7 +95,8 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
 ///   `describe` returns, each stated by its schema; the registry, stated by
 ///   its data and the data's schema; the record, stated by its schema; the
 ///   Python package, stated by the file that gives its names; the plugin
-///   of pytest that records a run, stated by its module; what
+///   of pytest that records a run, stated by its module and its two
+///   start-up files; what
 ///   `profile` returns, stated by its schema; the command `ordy profile`,
 ///   stated by the goldens of its JSON output; what `why` returns, and
 ///   what `reach` and `dependents` return, each stated by its schema; and
@@ -159,10 +160,14 @@ fn the_committed_table_holds_the_twenty_six_surfaces_of_the_tree_each_with_its_t
                 "crates/formats/schemas/record.v1.json"
             ),
             row("import ordy", Tier::Preview, "python/src/ordy/__init__.py"),
-            row(
-                "ordy.recorder",
+            (
+                "ordy.recorder".to_owned(),
                 Tier::Preview,
-                "python/src/ordy/recorder.py"
+                vec![
+                    "python/src/ordy/recorder.py".to_owned(),
+                    "python/src/ordy-recorder.pth".to_owned(),
+                    "python/src/ordy-recorder.start".to_owned(),
+                ],
             ),
             row(
                 "profile.v0",

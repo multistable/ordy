@@ -495,7 +495,7 @@ def test_a_child_is_heard_where_it_ran_python_first_as_asked_and_wrote_whole(
 
 
 def test_a_module_that_a_child_loaded_before_it_heard_is_one_loaded_before(tmp_path: Path) -> None:
-    """A module of the repository that a heard child loaded before it heard is kept as loaded before.
+    """A module of the repository that a heard child loaded before it heard is loaded before.
 
     Scenario: under a test, a program is started by its words; then the file
     that its child writes says, whole and with the same words, that it loaded
