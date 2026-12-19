@@ -4,7 +4,7 @@
 
 ## Scope
 
-<!-- The files this touches and why each is needed, and what is left for a later change. -->
+<!-- The files this touches and why each is needed, and what is left for a later change. Name each word the change adds or gives a new sense, and the page or `## Language` that states it; or none. -->
 
 ## Trailers
 

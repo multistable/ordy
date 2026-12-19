@@ -366,8 +366,8 @@ pub const TABLE: &[Lint] = &[
     own(
         owner::LINT,
         WORDS,
-        "A word that one hub's `## Language` owns is owned by no other hub, and a `## Language` states what it owns in the one form that is read.",
-        "Keep the word with its one owner: the other hub reads it from there, or takes another word.",
+        "A `## Language` states what its part owns in the one form that is read. Each context keeps its own sense of a word it shares: inside one context a word has one meaning, which the context's language rule judges, and nothing refuses by machine that two hubs use one word.",
+        "Write `Owns:` and after it a list whose items each open with the owned word in bold and a colon, or `Owns: no word.`; a word that another hub owns too stays, in this context's own sense.",
     ),
 ];
 

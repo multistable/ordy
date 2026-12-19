@@ -180,13 +180,13 @@ fn guide_005_and_guide_007_hold_a_hub_a_skill_and_a_pattern_alike() {
     );
 }
 
-/// WORD-003 and WORD-002: a word that two hubs own, a statement and a list that cannot be read, and a code name that no source holds are findings.
+/// WORD-003 and WORD-002: a statement and a list that cannot be read, and a code name that no source holds, are findings, and a word that two hubs own is none.
 ///
 /// Scenario: the same stand-in. The hub of `formats` owns `output` and `layer`; reads two types from the tool, one that the tool's source defines and one that no source holds; names a third among what it never says; and holds, under a paragraph `Also owns:`, a list of an `Owns` list's form. The hub of the tool owns `Layer`, with a capital, and `stage`, whose line names two types in code spans, one that a source of the tool defines and one that none holds; and the hub of the row `faces` states what it owns in a sentence.
 ///
 /// Expected behavior:
 /// - the run prints what the real run printed, and exits with findings;
-/// - `layer` is a finding at each of its two owners, which names the other and its line;
+/// - `layer`, which two hubs own, is no finding at either;
 /// - the sentence of `faces` is a finding at its line, since the lint cannot read which words it owns, and the list under `Also owns:` one at its first line;
 /// - the type that no source holds is a finding at its line in the tool's hub, and the type that a source defines is none;
 /// - of the two types that `formats` reads from the tool, the one that no source of the repository holds is a finding, and the one that the tool defines is none; the type that it never says is not judged.
@@ -200,10 +200,8 @@ fn word_003_and_word_002_hold_what_a_hub_s_language_says() {
         heads(&run.out),
         [
             "[WORD-003] crates/faces/AGENTS.md:11",
-            "[WORD-003] crates/formats/AGENTS.md:8",
             "[WORD-002] crates/formats/AGENTS.md:10",
             "[WORD-003] crates/formats/AGENTS.md:16",
-            "[WORD-003] tools/xtask/AGENTS.md:7",
             "[WORD-002] tools/xtask/AGENTS.md:8",
         ]
     );
@@ -218,14 +216,6 @@ fn word_003_and_word_002_hold_what_a_hub_s_language_says() {
     assert_eq!(
         said(&run.out, "[WORD-003] crates/faces/AGENTS.md:11"),
         "This `Owns` statement is in no form that the lint reads, so the words it owns are unknown."
-    );
-    assert_eq!(
-        said(&run.out, "[WORD-003] crates/formats/AGENTS.md:8"),
-        "The word `layer` is owned here and by `tools/xtask/AGENTS.md`, line 7, and a word has one owner."
-    );
-    assert_eq!(
-        said(&run.out, "[WORD-003] tools/xtask/AGENTS.md:7"),
-        "The word `layer` is owned here and by `crates/formats/AGENTS.md`, line 8, and a word has one owner."
     );
     assert_eq!(
         said(&run.out, "[WORD-002] tools/xtask/AGENTS.md:8"),
