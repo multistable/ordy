@@ -36,11 +36,13 @@
 # GitHub release attaches with the run before it uploads, and a step that
 # fails after the upload says how to finish by hand, as where `ordy` is on
 # the index and `ordy-api`'s upload then fails, since the index holds no
-# trusted publisher for it or refuses its name. No other job is granted more than to read the repository's
-# contents, none asks for a token or runs in an environment, no expression
-# reads a stored secret, and no other step uploads to an index, tags or
-# makes a release. What a job built is kept with the run for one day, for
-# the next job, and the run's summary names each artefact with its SHA-256.
+# trusted publisher for it; a name that the index refuses stops the run at
+# its first token, before any file goes up. No other job is granted more
+# than to read the repository's contents, none asks for a token or runs in
+# an environment, no expression reads a stored secret, and no other step
+# uploads to an index, tags or makes a release. What a job built is kept
+# with the run for one day, for the next job, and the run's summary names
+# each artefact with its SHA-256.
 # Every script and every key is held whole by a table of the tool's tests,
 # and a test of the tool holds that no credential can reach a step but the
 # publishing job's (`tools/xtask/tests/verify/ci/release/`).
@@ -2850,9 +2852,9 @@ jobs:
           py="${version%-alpha.*}a${version##*-alpha.}"
           way="within a day, while the run keeps its artefacts, finish it by hand, the files that the index lacks from the artefacts of the jobs that built them, then the GitHub release v$version, a pre-release, from the artefact release-github, which holds every file that it attaches; or fix forward with the next alpha, and yank $py on the index"
           if [ "$UPLOADED" = success ]; then
-            echo "::error title=release::ordy $py is on Python's package index, and the upload of ordy-api $py after it stopped, as it does where the index holds no trusted publisher for ordy-api, or refuses the name: pip install ordy-api finds no $py, and no GitHub release was made. $py is spent, and no run can finish the release, since the index refuses a file that it holds: $way. By hand, ordy-api's files go up with a token of the owner's account on the index, which makes the project where it does not stand yet."
+            echo "::error title=release::ordy $py is on Python's package index, and the upload of ordy-api $py after it stopped, as it does where the index holds no trusted publisher for ordy-api: pip install ordy-api finds no $py, and no GitHub release was made. $py is spent, and no run can finish the release, since the index refuses a file that it holds: $way. By hand, ordy-api's files go up with a token of the owner's account on the index, with no attestation, and make the project where it does not stand yet."
           else
-            echo "::error title=release::the upload of ordy $py to Python's package index stopped, and ordy-api's was not tried. Where the index holds no file of $py, run this job again. Where it holds one, $py is spent, and no run can finish the release, since the index refuses a file that it holds: $way."
+            echo "::error title=release::the upload of ordy $py to Python's package index stopped, and ordy-api's was not tried. Where the index holds no file of $py, run this job again; where it refused the token, since it could not make the project ordy-api from its pending publisher, as where it refuses the name, each run stops here until that publisher is removed on the index. Where the index holds a file of $py, it is spent, and no run can finish the release, since the index refuses a file that it holds: $way."
           fi
           exit 1
 
