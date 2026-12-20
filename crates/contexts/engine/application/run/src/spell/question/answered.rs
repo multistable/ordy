@@ -8,7 +8,7 @@ use crate::question::{
     Chain, Counted, Found, Hop, HopWord, Members, Part, Question, Sure, Unasked, Witness,
 };
 
-use super::refused::{Refused, quoting};
+use crate::spell::refused::{Refused, quoting};
 
 /// What a face is handed for a question that is answered: the answer in
 /// the published language, and what its sets name where each is one node,
@@ -57,7 +57,7 @@ impl Of {
 const WHEN: &str = "--when";
 
 /// Returns how surely, as a format writes it.
-pub(super) const fn edge(sure: Sure) -> Edge {
+pub(in crate::spell) const fn edge(sure: Sure) -> Edge {
     match sure {
         Sure::Certain => Edge::Certain,
         Sure::Possible => Edge::Possible,
@@ -74,7 +74,7 @@ const fn word(word: HopWord) -> Word {
 }
 
 /// Returns `hop` in the published language.
-pub(super) fn hop(hop: &Hop) -> formats::Hop {
+pub(in crate::spell) fn hop(hop: &Hop) -> formats::Hop {
     formats::Hop {
         file: hop.file.clone(),
         line: hop.line.map(u64::from),

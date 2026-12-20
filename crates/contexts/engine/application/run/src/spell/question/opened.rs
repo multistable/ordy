@@ -5,8 +5,8 @@ use crate::opened::Opened;
 use crate::question::{Chain, Members, Question, Read, Unasked, reached, selected, why};
 use graph::{Direction, Graph, Head};
 
-use super::question::{Of, refused};
-use super::refused::Refused;
+use super::answered::{Of, refused};
+use crate::spell::refused::Refused;
 
 impl Opened {
     /// Returns what `answer` gives of `question`, the question `of`, read

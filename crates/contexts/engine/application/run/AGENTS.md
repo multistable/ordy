@@ -15,11 +15,11 @@ A crate of the engine's `application`, whose manifest names what it depends on. 
 - **The answer is the same whatever the tree's cache holds, and whether it can be read or written,** so a cache changes a run's cost alone; a fixed revision is built as any tree, its graph kept by the id of its files, and a written head never kept. Held by `src/build/tests/cache.rs`, `src/engine/tests/kept.rs`, `revisions.rs`, `src/impact/tests/written.rs`, `whole.rs` and the host's `cache.rs`, `cache/`.
 - **The build reads a tree as `read_listed` says: through its links by `read_through` alone, each file's bytes once, or as hashed for the key, let go once its facts are made, and what is left out in `Said`,** so that what was not read is named and never counted as nothing. Held by `src/build/tests.rs`, `src/build/tests/through.rs` and `a_run_lets_each_file_s_bytes_go_once_its_facts_are_made`.
 - **The key's reading ends at the first file whose bytes are not its row's, and the build reads the rest once,** as `key::contents` says, so that no changed file is held. Held by `src/build/kept/tests/hashed.rs`.
-- **The parser that the host composes, `parse_ruff::Ruff`, is held to the suite's check that a parser reads by content alone from these tests, and its stack by its own unit test,** since `parse-ruff`'s own tests may not take `ports-suite` while it holds a bench (MAP-012). Held by `tests/it/parser.rs` and `the_parser_states_the_stack_that_it_parses_on`.
+- **The parser that the host composes, `parse_ruff::Ruff`, is held here to the suite's check that a parser reads by content alone, and its stack by its own unit test,** since `parse-ruff`'s tests may not take `ports-suite` while it holds a bench (MAP-012). Held by `tests/it/parser.rs` and `the_parser_states_the_stack_that_it_parses_on`.
 - **`InMemory` answers what a test gave it and composes nothing,** so that a face's tests state what the engine answers: a folder given no answer is not there. Held by `src/engine/tests.rs`.
-- **A question is answered as `docs/spec/questions.md` states, over the possible graph, its refusals among it, whether an engine is asked it or a graph opened again,** so that both walk and refuse alike. Held by `src/question/tests.rs`, `src/engine/tests/questions.rs` and `src/spell/tests/opened.rs`.
+- **A question is answered as `docs/spec/questions.md` states, over the possible graph, its refusals among it, of a graph opened again too.** Held by `src/question/tests.rs`, `src/engine/tests/questions.rs` and `src/spell/tests/opened.rs`.
 - **A native check is judged as `docs/spec/check.md` states, and an impact as `docs/spec/impact.md` does, each change resolved in `src/resolve/`.** Held by `src/check/tests/`, `src/impact/tests/` and the host's `checked.rs` and `stated/`.
-- **The modules depend in one direction: `because`, then `opened`, `profile`, `question` and `compatible`, then `build`, then `resolve`, then `check` and `impact`, then `engine`, then `spell`.** Held by nothing yet.
+- **The modules depend in one direction: `because`; `opened`, `profile`, `question` and `compatible`; `build`; `resolve`; `check` and `impact`; `engine`; `spell`.** Held by nothing yet.
 
 ## Language
 
@@ -46,7 +46,7 @@ Owns:
 - **threads**: how many threads read, link or check a codebase's files at once, `Threads`: the machine's or fewer.
 - **engine in memory**: the engine that answers what a test gave it, `InMemory`, none of `ports`' in-memory forms.
 - **spelling**: an engine's answer written in the published language.
-- **opened**: a graph read again from its snapshot's bytes, `Opened`, which answers the questions, and `select`, what one selector names; or why not, `Unopened`.
+- **opened**: a graph read again from its snapshot's bytes, `Opened`, or why not, `Unopened`.
 - **build**: the reading of a tree into what its codebase says, by `listed` and `read_listed`: the codebase as read, `AsRead`, and `Said`.
 
 Reads from below: the report and module graph, from `compat`; refusal, reason, digest and the published results, from `formats`; draft, from `rules`; distance, from `spelling`; tree, working tree, entry, parser, reader of projects' files, reading and beside, from `ports`; parse status and cap, from `facts`; linking, spread, kind, root, project, roots found, statement counts, unresolved call, view, component, selector, sign, witness, reached and snapshot, from `graph`.
@@ -61,7 +61,7 @@ Never says: a supplier's name; a word of a face, such as command line, option or
 
 ```sh
 cargo nextest run -p ordy-run  # the crate's tests
-cargo test --doc -p ordy-run  # the example in the documentation
+cargo test --doc -p ordy-run  # the documented example
 ```
 
 ## Pointers
