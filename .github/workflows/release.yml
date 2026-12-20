@@ -27,22 +27,21 @@
 # source distribution, to Python's package index by trusted publishing,
 # with attestations; then, with the run's own token, it makes the GitHub
 # release, marked as a pre-release, with the program's archives, the
-# release entry of the commit as JSON, their checksums and their
-# attestation, and its tag last. It publishes an alpha alone, from the
-# commit that added its release entry alone, and never the Python package,
-# `ordy-api`; two runs never publish at once. Once the index holds a file of
-# a version, no run can publish that version again: the job keeps what the
-# GitHub release attaches with the run before it uploads, and a step that
-# fails after the upload says how to finish by hand. No other job is
-# granted more than to read the repository's contents, none asks for a
-# token or runs in an environment, no expression reads a stored secret, and
-# no other step
-# uploads to an index, tags or makes a release. What a job built is kept
-# with the run for one day, for the next job, and the run's summary names
-# each artefact with its SHA-256. Every script and every key is held whole
-# by a table of the tool's tests, and a test of the tool holds that no
-# credential can reach a step but the publishing job's
-# (`tools/xtask/tests/verify/ci/release/`).
+# release entry of the commit as JSON, the schemas and the registry that the
+# commit holds, their checksums and their attestation, and its tag last. It
+# publishes an alpha alone, from the commit that added its release entry
+# alone, and never the Python package, `ordy-api`; two runs never publish at
+# once. Once the index holds a file of a version, no run can publish that
+# version again: the job keeps what the GitHub release attaches with the run
+# before it uploads, and a step that fails after the upload says how to
+# finish by hand. No other job is granted more than to read the repository's
+# contents, none asks for a token or runs in an environment, no expression
+# reads a stored secret, and no other step uploads to an index, tags or
+# makes a release. What a job built is kept with the run for one day, for
+# the next job, and the run's summary names each artefact with its SHA-256.
+# Every script and every key is held whole by a table of the tool's tests,
+# and a test of the tool holds that no credential can reach a step but the
+# publishing job's (`tools/xtask/tests/verify/ci/release/`).
 
 name: release
 
@@ -2598,7 +2597,7 @@ jobs:
               done
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The alpha, published: on a run from `main` that asks for it, once every other job has passed and the owner has approved the environment `release`. The distribution `ordy` goes to Python's package index by trusted publishing, with attestations; then the program's archives and their checksums go to a GitHub release marked as a pre-release, whose tag is made last.
+  # The alpha, published: on a run from `main` that asks for it, once every other job has passed and the owner has approved the environment `release`. The distribution `ordy` goes to Python's package index by trusted publishing, with attestations; then the program's archives, the formats' schemas and the registry, with their checksums, go to a GitHub release marked as a pre-release, whose tag is made last.
   publish:
     needs: [linux, linux-arm, macos-arm64, macos-x86_64, windows, installers]
     if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
@@ -2734,6 +2733,17 @@ jobs:
           fi
           echo "The run's commit added $entry."
 
+      # As this commit holds them. A schema's name says that it is one: the
+      # registry is data, and its file has the name of its own schema's.
+      - name: Put the schemas and the registry beside what the release attaches
+        run: |
+          set -euo pipefail
+          for schema in crates/formats/schemas/*.json; do
+            cp "$schema" "release-github/$(basename "$schema" .json).schema.json"
+          done
+          cp crates/formats/registry.v1.json release-github/
+          ls -l release-github
+
       - name: Write the release entry as JSON, and sum what the release attaches
         run: |
           set -euo pipefail
@@ -2765,7 +2775,7 @@ jobs:
             echo "::error title=release::$entry states the version '$stated', where the run is at $version"
             exit 1
           fi
-          (cd release-github && sha256sum --binary ordy-* > sha256.sum)
+          (cd release-github && sha256sum --binary ordy-* *.schema.json registry.v1.json > sha256.sum)
           ls -l release-github
 
       - name: Attest each artefact's provenance
@@ -2777,6 +2787,8 @@ jobs:
             release-github/ordy-*.tar.xz
             release-github/ordy-*.zip
             release-github/ordy-*.release.json
+            release-github/*.schema.json
+            release-github/registry.v1.json
 
       - name: Put the attestation beside what the release attaches
         env:
@@ -2841,5 +2853,5 @@ jobs:
           {
             echo "## ordy $version, published"
             echo
-            echo "The distribution ordy went to Python's package index, and the GitHub release v$version, a pre-release, holds the program's archives, its release entry as JSON, their checksums and their attestation. Its tag, made last, names $GITHUB_SHA."
+            echo "The distribution ordy went to Python's package index, and the GitHub release v$version, a pre-release, holds the program's archives, its release entry as JSON, the formats' schemas, the registry, their checksums and their attestation. Its tag, made last, names $GITHUB_SHA."
           } >> "$GITHUB_STEP_SUMMARY"

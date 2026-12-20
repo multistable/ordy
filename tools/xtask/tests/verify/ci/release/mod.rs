@@ -7,10 +7,11 @@
 //! of `../credentials/`, so that an edit that changes the workflow and its
 //! tables together still cannot make another job publish. `planted.rs` plants each
 //! way in, and `profiles.rs` holds what it builds with; `whole.rs` holds
-//! the workflow whole to its tables. `attached.rs` and `added.rs` run two
-//! of the job's steps as the workflow holds them: the entry that it
-//! attaches is the command's line, and it publishes from the commit that
-//! added the entry alone. `programs.rs` holds that no script runs a
+//! the workflow whole to its tables. `attached.rs` and `added.rs` run
+//! three of the job's steps as the workflow holds them: the entry that it
+//! attaches is the command's line, the schemas and the registry are the
+//! committed ones, and it publishes from the commit that added the entry
+//! alone. `programs.rs` holds that no script runs a
 //! program that a runner of the release lacks.
 
 mod added;
