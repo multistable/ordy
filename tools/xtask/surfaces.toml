@@ -94,19 +94,19 @@ name = "ordy profile"
 tier = "preview"
 files = ["crates/faces/cli/tests/it/goldens/profile/json/*.json"]
 
-# What `ordy why` returns, at version 0 and in preview: the witness that one
-# set reaches another, as `docs/spec/questions.md` states it.
+# What `ordy why` returns, made stable at version 1: the witness that one set
+# reaches another, as `docs/spec/questions.md` states it.
 [[surface]]
-name = "chain.v0"
-tier = "preview"
-files = ["crates/formats/schemas/chain.v0.json"]
+name = "chain.v1"
+tier = "stable"
+files = ["crates/formats/schemas/chain.v1.json"]
 
-# What `ordy reach` and `ordy dependents` return, at version 0 and in
-# preview: a set's members, each with its certainty.
+# What `ordy reach` and `ordy dependents` return, made stable at version 1:
+# a set's members, each with its certainty.
 [[surface]]
-name = "set.v0"
-tier = "preview"
-files = ["crates/formats/schemas/set.v0.json"]
+name = "set.v1"
+tier = "stable"
+files = ["crates/formats/schemas/set.v1.json"]
 
 # The command that answers whether one set of files can load another, and
 # by which chain, in preview: its lines, as the goldens of its JSON output

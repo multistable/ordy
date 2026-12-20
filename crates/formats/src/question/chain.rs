@@ -8,7 +8,7 @@ use crate::{Edge, Hop, HopWord, Revision};
 /// The version of the format of `why`'s result, which every such result carries as `format_version`.
 ///
 /// It is also the number in the name of its committed schema.
-pub const CHAIN_VERSION: u32 = 0;
+pub const CHAIN_VERSION: u32 = 1;
 
 /// What `why` returns: what wrote it, which state of the files it read, the canonical forms of the two sets and of the set avoided, the point, and the witness where there is one.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,15 +26,15 @@ pub struct Chain {
     /// The canonical form of the set avoided, where one was given.
     pub avoiding: Option<String>,
     /// The witness, where there is one.
-    pub chain: Option<Proof>,
+    pub witness: Option<Witness>,
 }
 
 /// A witness: whether it is certain, its weakest hop word, its first and last nodes, and its hops.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Proof {
+pub struct Witness {
     /// `Certain` where each hop shows a certain edge, and `Possible` otherwise.
     pub certainty: Edge,
-    /// The weakest hop word of its hops; none for a chain of no hop.
+    /// The weakest hop word of its hops; none for a witness of no hop.
     pub weakest: Option<HopWord>,
     /// The path of its first file, or `ext:` and a package's name.
     pub start: String,
@@ -50,7 +50,7 @@ impl Chain {
     /// # Examples
     ///
     /// ```
-    /// use ordy_formats::{Chain, Edge, Hop, HopWord, Proof, Revision};
+    /// use ordy_formats::{Chain, Edge, Hop, HopWord, Revision, Witness};
     ///
     /// let chain = Chain {
     ///     producer: "ordy 0.1.0".to_owned(),
@@ -59,7 +59,7 @@ impl Chain {
     ///     to: "ext:httpx".to_owned(),
     ///     when: "mentioned".to_owned(),
     ///     avoiding: None,
-    ///     chain: Some(Proof {
+    ///     witness: Some(Witness {
     ///         certainty: Edge::Certain,
     ///         weakest: Some(HopWord::AtImport),
     ///         start: "a.py".to_owned(),
@@ -77,7 +77,7 @@ impl Chain {
     ///
     /// assert_eq!(
     ///     chain.value().to_string(),
-    ///     r#"{"format_version":0,"producer":"ordy 0.1.0","revision":{"working":{}},"from":"//a.py","to":"ext:httpx","when":"mentioned","chain":{"certainty":"certain","weakest":"at import","start":"a.py","end":"ext:httpx","hops":[{"file":"a.py","line":1,"imports":"ext:httpx","edge":"certain","when":"at import","mechanism":"import statement"}]}}"#
+    ///     r#"{"format_version":1,"producer":"ordy 0.1.0","revision":{"working":{}},"from":"//a.py","to":"ext:httpx","when":"mentioned","witness":{"certainty":"certain","weakest":"at import","start":"a.py","end":"ext:httpx","hops":[{"file":"a.py","line":1,"imports":"ext:httpx","edge":"certain","when":"at import","mechanism":"import statement"}]}}"#
     /// );
     /// ```
     #[must_use]
@@ -92,14 +92,14 @@ impl Chain {
         if let Some(avoiding) = &self.avoiding {
             fields.insert("avoiding".to_owned(), Value::from(avoiding.as_str()));
         }
-        if let Some(chain) = &self.chain {
-            fields.insert("chain".to_owned(), chain.value());
+        if let Some(witness) = &self.witness {
+            fields.insert("witness".to_owned(), witness.value());
         }
         Value::Object(fields)
     }
 }
 
-impl Proof {
+impl Witness {
     /// Returns the witness as a JSON value.
     fn value(&self) -> Value {
         let mut fields = Map::new();
