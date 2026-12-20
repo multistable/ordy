@@ -84,13 +84,13 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
     assert_eq!(page, committed);
 }
 
-/// The committed table holds the twenty-nine surfaces of the tree, eleven
+/// The committed table holds the thirty surfaces of the tree, twelve
 /// stable and eighteen in preview, each with its files.
 ///
 /// Scenario: the committed table of surfaces is read.
 ///
 /// Expected behavior:
-/// - it holds twenty-nine rows, in this order: the command `ordy describe`,
+/// - it holds thirty rows, in this order: the command `ordy describe`,
 ///   stated by the goldens of the JSON output; the line, and what
 ///   `describe` returns, each stated by its schema; the registry, stated by
 ///   its data and the data's schema; the record, stated by its schema; the
@@ -115,14 +115,14 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
 ///   what `rules freeze` returns, stated by its schema, and the command
 ///   `ordy rules freeze`, stated by the goldens of its JSON output; and
 ///   what `init` returns, stated by its schema, and the command
-///   `ordy init`, stated by the goldens of its JSON output;
+///   `ordy init`, stated by the goldens of its JSON output; and the file
+///   `ordy.toml`, stated by its two schemas;
 /// - the first five, what `profile` returns, what `why` returns, what
 ///   `reach` and `dependents` return, what `impact` returns, a decision's
-///   record and a recording at version 1 are stable, and the other
-///   eighteen are in preview.
+///   record, a recording at version 1 and `ordy.toml` are stable, and the
+///   other eighteen are in preview.
 #[test]
-fn the_committed_table_holds_the_twenty_nine_surfaces_of_the_tree_each_with_its_tier_and_its_files()
-{
+fn the_committed_table_holds_the_thirty_surfaces_of_the_tree_each_with_its_tier_and_its_files() {
     let rows: Vec<(String, Tier, Vec<String>)> = table()
         .expect("the committed table reads")
         .rows
@@ -294,6 +294,14 @@ fn the_committed_table_holds_the_twenty_nine_surfaces_of_the_tree_each_with_its_
                 "ordy init",
                 Tier::Preview,
                 "crates/faces/cli/tests/it/goldens/init/json/*.json"
+            ),
+            (
+                "ordy.toml".to_owned(),
+                Tier::Stable,
+                vec![
+                    "crates/formats/schemas/configuration.v1.json".to_owned(),
+                    "crates/formats/schemas/local-file.v1.json".to_owned(),
+                ],
             ),
         ]
     );

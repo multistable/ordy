@@ -58,7 +58,7 @@ pub fn lined(table: &Table) -> Table {
 /// an acyclic rule that `implementation` judges, drawn on `graph` as
 /// [`rule`] draws one and written as a table, the first drawn that a table
 /// can declare; it declines one default rule once in four, and states its
-/// version once in three.
+/// version once in three, as 0 or as 1.
 #[must_use]
 pub fn document(random: &mut Random, implementation: &dyn Implementation, graph: &Graph) -> Table {
     let mut tables: [(&str, Vec<(u32, Value)>); 2] = [("forbid", vec![]), ("acyclic", vec![])];
@@ -77,7 +77,8 @@ pub fn document(random: &mut Random, implementation: &dyn Implementation, graph:
     }
     let mut entries = Vec::new();
     if random.one_in(3) {
-        entries.push(entry("format_version", Value::Whole(0)));
+        let version = i64::from(random.one_in(2));
+        entries.push(entry("format_version", Value::Whole(version)));
     }
     if random.one_in(4) {
         let ids = ["ordy/no-cycle-at-import", "ordy/no-missing-import"];
@@ -313,7 +314,7 @@ type Stated = (&'static str, Value);
 /// may hold and that this version may refuse.
 fn of_top() -> Vec<Stated> {
     vec![
-        ("format_version", Value::Whole(1)),
+        ("format_version", Value::Whole(2)),
         ("decline", Value::List(vec![(0, Value::text("rule-0"))])),
         ("decline", Value::List(Vec::new())),
     ]
@@ -344,5 +345,5 @@ fn stated(random: &mut Random, keys: &[Stated]) -> Stated {
     random
         .pick(keys)
         .cloned()
-        .unwrap_or(("format_version", Value::Whole(1)))
+        .unwrap_or(("format_version", Value::Whole(2)))
 }

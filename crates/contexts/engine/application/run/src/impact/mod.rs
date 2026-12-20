@@ -4,11 +4,12 @@
 //! [`answer`] holds the answer and its refusals in the engine's own words;
 //! [`touched`] the files that the change touches, and their digests; [`asked`] the one test
 //! that a question names; [`policy`] the repository's policy of selection,
-//! read from its configuration; and [`joined`] the tests owed, joined.
+//! read from its configuration, and [`keys`] its keys; and [`joined`] the tests owed, joined.
 
 mod answer;
 mod asked;
 mod joined;
+mod keys;
 mod policy;
 mod touched;
 
@@ -21,5 +22,8 @@ pub use answer::{
 };
 pub(crate) use asked::path;
 pub(crate) use joined::{Against, Given, impacted};
-pub(crate) use policy::{KEY, policy, unknown, unmatched, unmatched_declarations};
+pub(crate) use keys::{KEY, KEYS, PolicyRow, Takes, unknown};
+pub(crate) use policy::{
+    DAY, HOUR, LONGEST, SHARE, STANDS, policy, unmatched, unmatched_declarations,
+};
 pub(crate) use touched::{digests, touched, touches};

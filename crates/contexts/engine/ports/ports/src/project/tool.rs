@@ -10,7 +10,8 @@ pub enum Value {
     Text(String),
     /// A boolean.
     Boolean(bool),
-    /// A number, a date or a time, as the file writes it.
+    /// A number, a date or a time: a whole number in base ten, whatever base
+    /// the file writes it in, and any other as the file writes it.
     Written(String),
     /// A list, in its order.
     List(Vec<Self>),

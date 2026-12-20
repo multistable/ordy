@@ -158,12 +158,12 @@ fn a_check_judges_the_defaults_not_declined_and_then_the_rules_by_their_lines() 
 
 /// Each fault of section 5 is found at its line, and every fault of a text is found at once.
 ///
-/// Scenario: a forbid at line 10 is given, one at a time, an entry of line 14, and sometimes a second of line 15, that the page refuses; then a forbid with two faults; and then two forbids of one id, and a top of another version.
+/// Scenario: a forbid at line 10 is given, one at a time, an entry of line 14, and sometimes a second of line 15, that the page refuses; then a forbid with two faults; and then two forbids of one id.
 ///
 /// Expected behavior:
 /// - each is refused with the one fault that its row names, at the line of the key, or of the value in a list;
 /// - the one with two faults is refused with both;
-/// - the second of the two forbids of one id is refused at its id's line, and the top at the version's.
+/// - the second of the two forbids of one id is refused at its id's line.
 #[test]
 fn each_fault_of_a_configuration_is_found_at_its_line() {
     let text = Value::text;
@@ -231,8 +231,6 @@ fn each_fault_of_a_configuration_is_found_at_its_line() {
     twice.line = 30;
     let twice = declaring(&[("forbid", forbid(&[])), ("forbid", twice)]);
     assert_eq!(of(&twice), BTreeSet::from([at(11, Wrong::SameId)]));
-    let versioned = table(1, &[("format_version", Value::Whole(1))]);
-    assert_eq!(of(&versioned), BTreeSet::from([at(2, Wrong::Version)]));
     for id in ["", "-a", "a/b", "A", "a_b"] {
         let named = table(
             10,
@@ -245,6 +243,36 @@ fn each_fault_of_a_configuration_is_found_at_its_line() {
         let found = of(&declaring(&[("forbid", named)]));
         assert_eq!(found, BTreeSet::from([at(11, Wrong::Id)]), "{id}");
     }
+}
+
+/// A configuration of version 0 is read as one of version 1, and so is one that states no version; another version is refused.
+///
+/// Scenario: a forbid is declared beside no `format_version`, and beside each of 0, 1, 2 and -1, at line 2.
+///
+/// Expected behavior:
+/// - the first three declare the same, the forbid's rule;
+/// - the last two are each refused at line 2 for the version.
+#[test]
+fn version_0_and_no_version_are_read_as_version_1_and_another_is_refused() {
+    let of = |version: Option<i64>| {
+        let mut document = declaring(&[("forbid", forbid(&[]))]);
+        document.entries.extend(version.map(|version| Entry {
+            key: "format_version".to_owned(),
+            line: 2,
+            value: Value::Whole(version),
+        }));
+        read(&document)
+    };
+
+    let [unstated, old, new, next, below] = [None, Some(0), Some(1), Some(2), Some(-1)].map(of);
+
+    assert_eq!(unstated.as_ref().map(|read| read.rules.len()), Ok(1));
+    assert_eq!((&old, &new), (&unstated, &unstated));
+    let refused = BTreeSet::from([Fault {
+        line: 2,
+        wrong: Wrong::Version,
+    }]);
+    assert_eq!((next, below), (Err(refused.clone()), Err(refused)));
 }
 
 /// The policy of selection, `impact`, is a key of the top that this page passes over, whatever it holds; and the fault that refuses a configuration is its first unknown key, before a fault of an earlier line.
@@ -269,7 +297,7 @@ fn impact_is_passed_over_and_an_unknown_key_refuses_before_an_earlier_fault() {
     misspelt.entries.push(Entry {
         key: "format_version".to_owned(),
         line: 2,
-        value: Value::Whole(1),
+        value: Value::Whole(2),
     });
 
     let tabled = read(&with_impact(Value::Table(table(30, &[])))).unwrap();
