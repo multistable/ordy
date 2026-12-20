@@ -665,6 +665,64 @@ CHILDREN: Final = {
 """A repository whose module a test runs in a child interpreter, and the scripts that it runs."""
 
 
+STARTER = """\
+import subprocess
+
+
+def use():
+    subprocess.run(["sh", "-c", ":"], check=True)
+"""
+"""A module of the repository that starts a program other than Python."""
+
+ASTRAY = """\
+import os
+import tempfile
+
+
+def use():
+    back = os.getcwd()
+    gone = tempfile.mkdtemp()
+    os.chdir(gone)
+    os.rmdir(gone)
+    os.path.exists("a.txt")
+    os.chdir(back)
+"""
+"""A module of the repository that asks for a relative path while the current folder is gone."""
+
+
+@pytest.mark.parametrize("module", [STARTER, ASTRAY], ids=["a program", "a relative path"])
+def test_a_run_names_each_file_that_counts_as_having_used_every_file(
+    pytester: pytest.Pytester, commit: Commit, module: str, assert_ran: Ran
+) -> None:
+    """A run says at its end which files count as having used every file, and for what.
+
+    Scenario: a test calls a module of the repository, which starts a program
+    that is not heard, or asks for a relative path while the current folder is
+    gone, and starts none.
+
+    Expected behavior:
+    - the test and the module listed the whole tree;
+    - the run names the module, and each of the two things that count so.
+    """
+    test = "from shop import far\n\n\ndef test_a():\n    far.use()\n"
+    commit(pytester.path, {"shop/__init__.py": "", "shop/far.py": module, "test_a.py": test})
+
+    run = record(pytester)
+
+    assert_ran(run, passed=1)
+    _, _, uses = read(pytester.path)
+    assert uses["**"] == {"listed": ["shop/far.py", "test_a.py"]}
+    run.stdout.fnmatch_lines(
+        [
+            (
+                "These count as having used every file, since each started a program or a process "
+                "that is not heard, or used a relative path while the current folder was gone, so "
+                "every change owes each test that reaches one of them: shop/far.py."
+            )
+        ]
+    )
+
+
 def starting(python: Path, body: str) -> str:
     """Returns a test module whose one test runs `body`, with `PYTHON` naming `python`."""
     lines = "".join(f"    {line}\n" for line in body.splitlines())
@@ -951,6 +1009,92 @@ def test_a_script_whose_first_line_names_the_python_is_heard(
     assert "**" not in uses
 
 
+REPLACING: Final = """\
+import builtins
+import inspect
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from threading import get_ident
+
+
+def test_a(monkeypatch):
+    os.chmod("shop/tool", 0o755)
+    calls, thread = [], get_ident()
+
+    def counts(name, function):
+        def counted(*args, **kwargs):
+            if get_ident() == thread:
+                calls.append(name)
+            return function(*args, **kwargs)
+
+        return counted
+
+    with monkeypatch.context() as patch:
+        for holder in (os, os.path, json, threading, time, pathlib.PurePath, pathlib.Path):
+            for name, value in list(vars(holder).items()):
+                if inspect.isbuiltin(value) or inspect.isfunction(value):
+                    if not name.startswith("_"):
+                        patch.setattr(holder, name, counts(f"{holder.__name__}.{name}", value))
+        patch.setattr(builtins, "open", counts("open", open))
+        patch.setattr(sys, "_getframe", counts("sys._getframe", lambda *_: None))
+        patch.setattr(os, "environ", {})
+        text = Path("shop/conf.txt").read_text()
+        subprocess.run(["shop/tool"], check=True)
+    assert text == "2\\n"
+    Path("calls.json").write_text(json.dumps(calls))
+"""
+"""A test that counts each call of each function of Python's that it can put another in place of,
+while it reads a file and runs a script of `env`."""
+
+
+def test_the_recorder_calls_nothing_that_a_test_replaced(
+    pytester: pytest.Pytester,
+    commit: Commit,
+    python: Python,
+    monkeypatch: pytest.MonkeyPatch,
+    assert_ran: Ran,
+) -> None:
+    """A test that replaces Python's functions sees the calls that it sees unrecorded.
+
+    Scenario: a test puts a function that counts its calls in the place of
+    `open` and of each public function of `os`, `os.path`, `json`,
+    `threading`, `time` and `pathlib`'s paths; one that gives no frame in the
+    place of `sys._getframe`; and an empty mapping in the place of
+    `os.environ`. Then it reads a file by a relative path, and runs a script
+    whose first line names `env` and `python3`, a Python where the start-up
+    files are installed. The suite is run recorded, and then unrecorded.
+
+    Expected behavior:
+    - both runs pass, and count the same calls in the same order, the read of
+      the file among them;
+    - the test opened the file that it read, and, with the script, the one
+      that the script read;
+    - no line lists the whole tree.
+    """
+    monkeypatch.setenv("PATH", f"{python('3.15').parent}{os.pathsep}{os.environ['PATH']}")
+    commit(pytester.path, CHILDREN | {"shop/conf.txt": "2\n", "test_a.py": REPLACING})
+    counted = pytester.path / "calls.json"
+
+    # Recorded first: a tree is refused once the test lets its script be run.
+    assert_ran(record(pytester), passed=1)
+    recorded = json.loads(counted.read_text(encoding="utf-8"))
+    assert_ran(pytester.runpytest_inprocess(), passed=1)
+    unrecorded = json.loads(counted.read_text(encoding="utf-8"))
+    _, _, uses = read(pytester.path)
+
+    assert recorded == unrecorded
+    assert "Path.read_text" in unrecorded
+    assert uses["shop/conf.txt"] == {"opened": ["test_a.py"]}
+    assert uses["shop/data.txt"] == {"opened": ["shop/tool", "test_a.py"]}
+    assert "**" not in uses
+
+
 def wrapped() -> tuple[object, ...]:
     """Returns each function of Python's that the recorder wraps while it records."""
     return (
@@ -965,6 +1109,9 @@ def wrapped() -> tuple[object, ...]:
     )
 
 
+KEEPS: Final = "import os\n\n\ndef test_a():\n    os.environ = dict(os.environ)\n"
+"""A test module that leaves a mapping of its own in the place of `os.environ`."""
+
 Ending = tuple[dict[str, str], tuple[str, ...], int]
 """A suite, the words that its run is given, and the status that the run ends with."""
 
@@ -975,8 +1122,14 @@ Ending = tuple[dict[str, str], tuple[str, ...], int]
         ({"test_a.py": PASSES}, (), 0),
         ({"test_a.py": PASSES}, ("--tyop",), 4),
         ({"test_a.py": PASSES, "conftest.py": "import not_a_module\n"}, (), 4),
+        ({"test_a.py": KEEPS}, (), 0),
     ],
-    ids=["a run", "an option that pytest does not know", "a conftest that fails to import"],
+    ids=[
+        "a run",
+        "an option that pytest does not know",
+        "a conftest that fails to import",
+        "a test that leaves another mapping in the place of `os.environ`",
+    ],
 )
 def test_a_run_leaves_no_folder_variable_or_wrapper_however_it_ends(
     pytester: pytest.Pytester,
@@ -989,11 +1142,12 @@ def test_a_run_leaves_no_folder_variable_or_wrapper_however_it_ends(
 
     Scenario: a suite is recorded in this process, with the temporary folder
     moved to one of the test's own: a run that passes; a run given an option
-    that pytest does not know; and a run whose conftest fails to import, so
-    that its configuration never ends.
+    that pytest does not know; a run whose conftest fails to import, so that
+    its configuration never ends; and a run whose test puts another mapping in
+    the place of `os.environ` for good.
 
     Expected behavior:
-    - each ends with its status: 0, then 4 and 4;
+    - each ends with its status: 0, 4, 4 and 0;
     - the temporary folder holds nothing;
     - the variable of the children, and each function that the recorder
       wraps, are as they were.
@@ -1001,12 +1155,14 @@ def test_a_run_leaves_no_folder_variable_or_wrapper_however_it_ends(
     files, words, status = ending
     commit(pytester.path, files)
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    variable, functions = os.environ.get(_child.VARIABLE), wrapped()
+    environ = os.environ
+    monkeypatch.setattr(os, "environ", environ)
+    variable, functions = environ.get(_child.VARIABLE), wrapped()
 
     run = record(pytester, *words)
 
     assert (run.ret, list(tmp_path.iterdir())) == (status, [])
-    assert (os.environ.get(_child.VARIABLE), wrapped()) == (variable, functions)
+    assert (environ.get(_child.VARIABLE), wrapped()) == (variable, functions)
 
 
 INNER = """\

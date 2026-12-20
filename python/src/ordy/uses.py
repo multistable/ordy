@@ -10,30 +10,41 @@ Each process that it starts is learned by its id: a child interpreter hears
 its own uses, by the start-up files, and writes them as it ends, and they are
 credited to whoever started it. Every other is taken as one that used every
 file, and so is each that lives on while a later test runs.
+
+All of this is done while a test runs, which may have put a function of its
+own in the place of one of Python's. So this module names `os` only to wrap
+its functions, and asks the system by `ordy._system`.
 """
 
 import builtins
 import functools
 import importlib
-import json
 import os
-import stat
 import subprocess
 import sys
-import threading
 from collections import defaultdict
 from collections.abc import Callable, Generator, Iterator, Mapping
 from contextlib import contextmanager, suppress
-from pathlib import Path, PurePath
+from json import JSONDecoder, JSONEncoder
+from stat import S_ISDIR, S_ISREG
+from threading import get_ident
 from types import CodeType, FrameType, ModuleType
 from typing import Final, Literal, NamedTuple, cast, get_args
 from urllib.parse import unquote, urlsplit
+
+from ordy._system import FRAME, OPEN, system
 
 Use = Literal["checked", "listed", "loaded", "opened"]
 """What an actor did with a path, in the words of a recording."""
 
 Actor = tuple[Literal["file", "run", "test"], str]
 """Who used a path: a test, a file of the repository, or the run as a whole, whose text is empty."""
+
+ENCODE: Final = JSONEncoder(separators=(",", ":")).encode
+"""Writes a line of a child's file. `json.dumps` makes an encoder by a name that a test replaces."""
+
+DECODE: Final = JSONDecoder().decode
+"""Reads a line of a child's file, as `ENCODE` wrote it."""
 
 RUN: Final[Actor] = ("run", "")
 """The run as a whole: what no test and no file of the repository did."""
@@ -128,8 +139,10 @@ class Program(NamedTuple):
     words: tuple[str, ...]
     """What that file is given after its own name: the words after the first, and before them the
     script, where the program is one."""
-    script: bool
-    """Whether the program is a script, whose first line may give the file an option too."""
+    options: tuple[str, ...] = ()
+    """What a script's first line gives that file before those words, each word on its own."""
+    search: str | None = None
+    """The path on which `env` looks for that file, where a script's first line has it look."""
 
 
 Asked = Callable[[tuple[object, ...], dict[str, object]], Program | None]
@@ -192,6 +205,8 @@ class Uses:
         self._hearing = False
         self._ran: set[str] = set()
         self._restore: list[Callable[[], None]] = []
+        self._began: dict[str, object] = {}
+        """How this process began, as `lines` writes it: what it runs may change each since."""
         # Of the files of code alone, which are few and are asked for again and again:
         # a stack is long, and a library may import millions of times, in a function.
         self._file = functools.cache(self.path)
@@ -205,20 +220,47 @@ class Uses:
         }
 
     def path(self, named: object) -> str | None:
-        """Returns `named` as a path from the top, or nothing where no commit can hold it there."""
-        if not isinstance(named, str | bytes | os.PathLike):
+        """Returns `named` as a path from the top, or nothing where no commit can hold it there.
+
+        Nor is there one where nobody can tell where it leads, as `_place` says.
+        """
+        with suppress(OSError):
+            return self._place(named)
+        return None
+
+    def _place(self, named: object) -> str | None:
+        """Returns `named` as a path from the top, or nothing where no commit can hold it there.
+
+        Raises:
+            OSError: it is relative, and the system does not name the current
+                folder, which is gone, or beneath a folder that may not be read.
+
+        """
+        if not isinstance(named, str | bytes | system.PathLike):
             return None
         # What Python tells of a use has no type.
-        text = os.fsdecode(named)  # pyright: ignore[reportUnknownArgumentType]
+        text = system.fsdecode(named)  # pyright: ignore[reportUnknownArgumentType]
         # The name of code that stands in no file, and one that no file can have.
         if text.startswith("<") or "\0" in text:
             return None
+        # A link within the repository is kept, which `realpath` would follow.
+        whole = system.path.abspath(text)
+        # A text that holds what no path does is the name of no file.
+        with suppress(ValueError):
+            return beneath(self._top, whole)
+        return None
+
+    def _used(self, named: object, frame: FrameType | None) -> str | None:
+        """Returns the path that the code of `frame` used, or nothing where no commit can hold it.
+
+        Where nobody can tell where it leads, as `_place` says, it may lead to
+        any file, as `../a` does from a folder that is gone: whoever used it
+        is taken for one that used every file.
+        """
         try:
-            # A link within the repository is kept, which `Path.resolve` would follow.
-            return beneath(self._top, os.path.abspath(text))  # noqa: PTH100
-        except (OSError, ValueError):
-            # The system names no file so: the current folder is gone, or the
-            # text holds what no path does.
+            return self._place(named)
+        except OSError:
+            self.starters |= self._actors(frame)
             return None
 
     def credit(self, use: Use, path: str, frame: FrameType | None) -> None:
@@ -278,6 +320,11 @@ class Uses:
         # forkserver forks one for a message over a socket, which nothing tells of.
         process = importlib.import_module("multiprocessing.process")
         self._wrap(process.BaseProcess, "start", self._learns(_its_own, None))
+        self._began = {
+            "argv": list(sys.orig_argv),
+            "executable": sys.executable,
+            "search": system.environ.get("PATH"),
+        }
         sys.addaudithook(self._hook)
         self._hearing = True
 
@@ -320,7 +367,7 @@ class Uses:
             # What this module reads itself, as a script's first line, is nobody's use.
             return
         named, mode, flags = args
-        path = None if _written(mode, flags) else self.path(named)
+        path = None if _written(mode, flags) else self._used(named, frame)
         if path is None or path.endswith(".pyc"):
             return
         if path.endswith(".py"):
@@ -333,7 +380,7 @@ class Uses:
         named = args[0]
         if isinstance(named, str) and named.startswith("file:"):
             named = unquote(urlsplit(named).path)
-        path = self.path(named)
+        path = self._used(named, frame)
         if path is not None:
             self.credit("opened", path, frame)
 
@@ -341,7 +388,7 @@ class Uses:
         code = args[0]
         if not isinstance(code, CodeType) or code.co_name != "<module>":
             return
-        path = self.path(code.co_filename)
+        path = self._used(code.co_filename, frame)
         if path is not None:
             self._ran.add(path)
             self._load(path, frame)
@@ -355,18 +402,20 @@ class Uses:
         self.made["loaded"][path] |= actors
 
     def _list(self, args: tuple[object, ...], frame: FrameType | None) -> None:
-        path = self.path("." if args[0] is None else args[0])
-        if path is not None and not _asker(frame)[0].startswith(FINDERS):
+        if _asker(frame)[0].startswith(FINDERS):
+            return
+        path = self._used("." if args[0] is None else args[0], frame)
+        if path is not None:
             self.credit("listed", path, frame)
 
     def _start(self, _: tuple[object, ...], frame: FrameType | None) -> None:
-        if threading.get_ident() not in self._quiet:
+        if get_ident() not in self._quiet:
             self.starters |= self._actors(frame)
 
     @contextmanager
     def _starting(self) -> Generator[None]:
         """Takes no start that an event tells of in this thread for the block, which learns it."""
-        thread = threading.get_ident()
+        thread = get_ident()
         if thread in self._quiet:
             yield
             return
@@ -435,7 +484,8 @@ class Uses:
         self.processes.add(pid)
         if self._folder is not None:
             # What another process of that id wrote is nobody's that this one knows.
-            Path(self._folder, f"{pid}.jsonl").unlink(missing_ok=True)
+            with suppress(FileNotFoundError):
+                system.unlink(system.path.join(self._folder, f"{pid}.jsonl"))
 
     def lives(self) -> bool:
         """Says whether a process that was started may live still, and forgets each that ended.
@@ -473,10 +523,11 @@ class Uses:
         """Returns what the child of `pid` wrote of itself, where it is heard: it is read once."""
         if self._folder is None:
             return None
-        file = Path(self._folder, f"{pid}.jsonl")
+        file = system.path.join(self._folder, f"{pid}.jsonl")
         try:
-            text = file.read_text(encoding="utf-8")
-            file.unlink()
+            with OPEN(file, encoding="utf-8") as opened:
+                text = opened.read()
+            system.unlink(file)
         except OSError:
             return None
         try:
@@ -489,16 +540,13 @@ class Uses:
         """Returns what this process used, as a child writes it for the process that started it.
 
         The first line holds the words that Python was given, the file that it
-        runs as, the files loaded before the uses were heard and, where it
-        started a process that it did not hear, the files that did; each next
-        line a use, with the files that made it; and the last says that the
-        lines are whole. What no file made is its starter's, not named here.
+        runs as, the path that its process began to look for programs on, the
+        files loaded before the uses were heard and, where it started a process
+        that it did not hear, the files that did; each next line a use, with
+        the files that made it; and the last says that the lines are whole.
+        What no file made is its starter's, not named here.
         """
-        head: dict[str, object] = {
-            "argv": sys.orig_argv,
-            "executable": sys.executable,
-            "before": sorted(self.before),
-        }
+        head = {**self._began, "before": sorted(self.before)}
         if self.starters:
             head["started"] = _files(self.starters)
         yield _line(head)
@@ -512,7 +560,7 @@ class Uses:
         asker, through = _asker(frame)
         if through & RESOLVERS or asker.startswith(FINDERS):
             return
-        path = self.path(named)
+        path = self._used(named, frame)
         if path is not None:
             asked = held and not through & EXISTENCE and _is_file(f"{self._top}/{path}")
             self.credit("opened" if asked else "checked", path, frame)
@@ -582,10 +630,6 @@ class Uses:
             name = name.rpartition(".")[0]
 
 
-STAT: Final = os.stat
-"""`os.stat` as Python made it, by which this module asks without being heard."""
-
-
 def _caller() -> FrameType | None:
     """Returns the frame that called the function that asks, or none where Python's own C did.
 
@@ -595,8 +639,7 @@ def _caller() -> FrameType | None:
     no frame.
     """
     with suppress(ValueError):
-        # Python names it as its own, and no public function gives a frame further up.
-        return sys._getframe(2)  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+        return FRAME(2)
     return None
 
 
@@ -607,17 +650,17 @@ def beneath(top: str, path: str) -> str | None:
     A path that lies elsewhere may lead there by a link, as `/tmp` does on a
     Mac: so each is followed, once.
     """
-    if path != top and not path.startswith(top + os.sep):
-        path = os.path.realpath(path)
-        if path != top and not path.startswith(top + os.sep):
+    if path != top and not path.startswith(top + system.sep):
+        path = system.path.realpath(path)
+        if path != top and not path.startswith(top + system.sep):
             return None
-    parts = PurePath(path).relative_to(top)
-    return None if {".git", "__pycache__"} & set(parts.parts) else parts.as_posix()
+    names = path[len(top) :].split(system.sep)[1:]
+    return None if {".git", "__pycache__"} & set(names) else "/".join(names) or "."
 
 
 def _is_file(path: str) -> bool:
     try:
-        return not stat.S_ISDIR(STAT(path).st_mode)
+        return not S_ISDIR(system.stat(path).st_mode)
     except (OSError, ValueError):
         return False
 
@@ -628,7 +671,7 @@ def _written(mode: object, flags: object) -> bool:
         return bool(set("wx") & set(mode)) or ("a" in mode and "+" not in mode)
     if not isinstance(flags, int):
         return False
-    return flags & os.O_ACCMODE == os.O_WRONLY or bool(flags & os.O_TRUNC)
+    return flags & system.O_ACCMODE == system.O_WRONLY or bool(flags & system.O_TRUNC)
 
 
 def _for_conftest(frame: FrameType | None) -> bool:
@@ -684,7 +727,7 @@ def _forked_into(args: tuple[object, ...], _: dict[str, object]) -> Program | No
 def _spawned(args: tuple[object, ...], kwargs: dict[str, object]) -> Program | None:
     """What `posix_spawn` runs: the file that it is given."""
     if any(
-        _items(action)[:1] == [os.POSIX_SPAWN_OPEN]
+        _items(action)[:1] == [system.POSIX_SPAWN_OPEN]
         for action in _items(kwargs.get("file_actions") or ())
     ):
         # A file that the process opens before the program runs, unheard.
@@ -711,60 +754,75 @@ def _program(words: object, files: object, folder: object, variables: object) ->
     begins, since what runs in it may change each.
     """
     try:
-        here = Path("" if folder is None else _text(folder)).absolute()
-        named = next((file for file in map(_text, _items(files)) if _may_run(here / file)), None)
+        here = "" if folder is None else _text(folder)
+        if not system.path.isabs(here):
+            # Asked for here alone, since the system may name none.
+            here = system.path.join(system.getcwd(), here)
+        tried = [system.path.join(here, _text(file)) for file in _items(files)]
+        place = next((place for place, file in enumerate(tried) if _may_run(file)), None)
         rest = tuple(map(_text, _items(words)))[1:]
-        if named is None:
+        if place is None:
             return None
-        first = _first_line(here / named)
+        first = _first_line(tried[place])
         if not first.startswith("#!"):
-            return Program(str(here / named), rest, script=False)
-        runs = _named(first, here, variables)
-        return None if runs is None else Program(str(runs), (named, *rest), script=True)
+            return Program(tried[place], rest)
+        # A script is given to what runs it by the name that it was started by.
+        return _script(first, here, variables, (_text(_items(files)[place]), *rest))
     except (OSError, TypeError):
+        # A relative path, and no current folder that the system names; or a
+        # word that is none.
         return None
 
 
-def _named(first: str, here: Path, variables: object) -> Path | None:
-    """Returns the file that a script's `first` line names, for a process that begins in `here`.
+def _script(first: str, here: str, variables: object, words: tuple[str, ...]) -> Program | None:
+    """Returns what runs a script by its `first` line, in a process that begins in `here`.
 
-    It is the line's own, or, where that is `env`, the first that may run of
-    the name that comes next: on the path of the process's `variables`, or
-    from `here` where the name is a path. An option of `env`'s, as `-S`, or a
-    variable to set, stands where the name would, and names no file.
+    It is the file that the line names, or, where that is `env`, the first
+    that may run of the name that comes next: on the path of the process's
+    `variables`, or from `here` where the name is a path. An option of
+    `env`'s, as `-S`, or a variable to set, stands where the name would, and
+    names no file.
     """
-    words = first.removeprefix("#!").split()
-    if words and PurePath(words[0]).name != "env":
-        return here / words[0]
-    name = words[1] if len(words) > 1 else "/"
+    named, *options = first.removeprefix("#!").split() or [""]
+    if named.rpartition("/")[2] != "env":
+        return Program(system.path.join(here, named), words, tuple(options))
+    name, *options = options or ["/"]
+    search = None if "/" in name else _path(variables)
     # An empty entry of the path is the folder that the process begins in.
-    folders = [""] if "/" in name else _path(variables)
-    return next((file for folder in folders if _may_run(file := here / folder / name)), None)
+    folders = (search or "").split(system.pathsep)
+    files = (system.path.join(here, folder, name) for folder in folders)
+    runs = next(filter(_may_run, files), None)
+    return None if runs is None else Program(runs, words, tuple(options), search)
 
 
-def _path(variables: object) -> list[str]:
-    """Returns the folders that a process of those `variables` looks for a program in.
+def _path(variables: object) -> str:
+    """Returns the path on which a process of those `variables` looks for a program.
 
     They are a mapping, or texts such as `PATH=/bin`; where they are none,
-    the process has this one's.
+    the process has this one's, whatever a test put in the place of
+    `os.environ`.
+
+    Raises:
+        TypeError: they hold no path, or a word that is none.
+
     """
     if variables is None:
-        variables = os.environ
+        variables = system.environ
     if isinstance(variables, Mapping):
         pairs = list(cast("Mapping[object, object]", variables).items())
     else:
         pairs = [_text(one).partition("=")[::2] for one in _items(variables)]
-    path = next((_text(value) for name, value in pairs if _text(name) == "PATH"), None)
-    return [] if path is None else path.split(os.pathsep)
+    path = next((value for name, value in pairs if _text(name) == "PATH"), None)
+    return _text(path)
 
 
-def _may_run(place: Path) -> bool:
-    """Says whether a file is at `place` that may be run."""
+def _may_run(file: str) -> bool:
+    """Says whether `file` is there, and may be run."""
     try:
-        mode = STAT(place).st_mode
+        mode = system.stat(file).st_mode
     except (OSError, ValueError):
         return False
-    return stat.S_ISREG(mode) and bool(mode & 0o111)
+    return S_ISREG(mode) and bool(mode & 0o111)
 
 
 def _items(value: object) -> list[object]:
@@ -779,10 +837,10 @@ def _text(word: object) -> str:
         TypeError: the word is no text, bytes or path.
 
     """
-    if not isinstance(word, str | bytes | os.PathLike):
+    if not isinstance(word, str | bytes | system.PathLike):
         raise TypeError(word)
     # A path's own type is not known here.
-    return os.fsdecode(word)  # pyright: ignore[reportUnknownArgumentType]
+    return system.fsdecode(word)  # pyright: ignore[reportUnknownArgumentType]
 
 
 def _ran(program: Program, head: dict[str, object]) -> bool:
@@ -792,19 +850,27 @@ def _ran(program: Program, head: dict[str, object]) -> bool:
     the words asked, under any name, since a launcher of Python's may run it
     under another. Where a shell ran Python in its place, or a Python that
     does not hear ran one that does, the file is the shell's, or the other
-    Python's: what it did is not heard.
+    Python's, and where a Python ran itself again, its options differ: what
+    the first did is not heard. Nor is it known what ran first where `env`
+    looked on another path than the one that was read, as where a test set it
+    by `os.putenv`, which Python's own `os.environ` does not see.
     """
     given = tuple(str(word) for word in _items(head["argv"])[1:])
-    if program.script:
-        given = given[-len(program.words) :]
-    return given == program.words and _same(head["executable"], program.file)
+    after = len(given) - len(program.words)
+    # One system gives a first line's options as one word, and another each on its own.
+    options = tuple(" ".join(given[:after]).split())
+    return (
+        (options, given[after:]) == (program.options, program.words)
+        and program.search in (None, head["search"])
+        and _same(head["executable"], program.file)
+    )
 
 
-def _first_line(file: Path) -> str:
+def _first_line(file: str) -> str:
     """Returns the first line of a file, or nothing where it may not be read."""
     try:
         # This module's own call, by which `Uses` knows the file as no use.
-        with open(file, "rb") as opened:  # noqa: PTH123
+        with OPEN(file, "rb") as opened:
             # A first line that names a program is short; a longer one names none that runs.
             return opened.readline(4096).decode("utf-8", "replace").strip()
     except OSError:
@@ -819,9 +885,9 @@ def _same(one: object, other: str) -> bool:
     """
     if not isinstance(one, str):
         return False
-    paths = Path(one), Path(other)
+    pairs = (one, other), (system.path.dirname(one), system.path.dirname(other))
     try:
-        return paths[0].samefile(paths[1]) and paths[0].parent.samefile(paths[1].parent)
+        return all(system.path.samefile(*pair) for pair in pairs)
     except OSError:
         return False
 
@@ -835,7 +901,7 @@ def _read(text: str, program: Program | None) -> Heard | None:
         ValueError: a line is no JSON, or there is none.
 
     """
-    head, *lines, end = (json.loads(line) for line in text.splitlines())
+    head, *lines, end = (DECODE(line) for line in text.splitlines())
     if end != {"whole": True} or program is None:
         return None
     if not _ran(program, head):
@@ -888,16 +954,16 @@ def _files(actors: set[Actor]) -> list[str]:
 
 
 def _line(fields: dict[str, object]) -> str:
-    return json.dumps(fields, separators=(",", ":")) + "\n"
+    return ENCODE(fields) + "\n"
 
 
 def _lives(pid: int) -> bool:
     """Says whether the process of `pid` may live: one that ended, unwaited for, answers too."""
-    if os.name != "posix":
+    if system.name != "posix":
         # Windows ends the process that its `os.kill` names, whatever the signal.
         return True
     try:
-        os.kill(pid, 0)
+        system.kill(pid, 0)
     except ProcessLookupError:
         return False
     except OSError:

@@ -510,7 +510,10 @@ def test_a_file_is_left_out_unless_it_is_itself_a_path_that_pytest_collects_from
     Expected behavior:
     - given by `testpaths`, `tests/test_b.py` runs, though not owed;
     - given beside its folder, it is left out;
-    - the run never says that a conftest or another plugin had it collected.
+    - the run narrows: it counts `tests/test_a.py`, where it collects it, as
+      owed;
+    - it never says that a conftest or another plugin had `tests/test_b.py`
+      collected.
     """
     suite = {f"tests/{name}": text for name, text in SUITE.items()}
     made = commit(pytester.path, {**suite, "pyproject.toml": "[tool.pytest.ini_options]\n"})
@@ -521,6 +524,10 @@ def test_a_file_is_left_out_unless_it_is_itself_a_path_that_pytest_collects_from
 
     assert_ran(run, passed=len(ran))
     assert passed == ran
+    owed_and_collected = ran.count("tests/test_a.py")
+    run.stdout.fnmatch_lines(
+        [f"Test files collected that the decision `out/decision.json` owes: {owed_and_collected}."]
+    )
     run.stdout.no_fnmatch_line("*told pytest to*")
 
 

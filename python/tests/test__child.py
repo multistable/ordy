@@ -146,6 +146,48 @@ def test_a_child_that_a_recording_asks_writes_what_it_used_whole(
     assert end == {"whole": True}
 
 
+@pytest.mark.parametrize("version", VERSIONS)
+def test_a_child_that_replaced_functions_of_python_s_writes_what_it_used_whole(
+    python: Python, tmp_path: Path, version: str
+) -> None:
+    """A child ends as it would unheard, and is heard whole, whatever functions it replaced.
+
+    Scenario: a Python of each version, which a recording asks to hear, reads
+    a file of the repository, and then puts a function that raises in the
+    place of `open`, `json.JSONEncoder`, `os.getpid`, `os.path.join` and
+    `pathlib.Path.open`, for good, and another program, other words and
+    another path in the place of `sys.executable`, of `sys.orig_argv` and of
+    the variable `PATH`.
+
+    Expected behavior:
+    - it says nothing of a fault;
+    - its file is whole, says that it opened the file, and names the Python
+      that ran, with the words that it was given and the path that it began
+      to look for programs on.
+    """
+    top, children = recording(tmp_path)
+    code = (
+        "import builtins, json, os, pathlib, sys\nopen('data.txt').read()\n"
+        "def broken(*_, **__):\n    raise RuntimeError('replaced')\n"
+        "builtins.open = json.JSONEncoder = os.getpid = os.path.join = broken\n"
+        "pathlib.Path.open = broken\n"
+        "sys.executable = 'another'\n"
+        "sys.orig_argv[:] = ['another']\n"
+        "os.environ['PATH'] = 'elsewhere'\n"
+    )
+
+    pid, _, err = child(python(version), code, top, children)
+    head, *uses, end = (
+        json.loads(line)
+        for line in (children / f"{pid}.jsonl").read_text(encoding="utf-8").splitlines()
+    )
+
+    assert (err, end) == ("", {"whole": True})
+    assert (head["executable"], head["argv"][1:]) == (str(python(version)), ["-c", code])
+    assert head["search"] == os.environ["PATH"]
+    assert uses == [{"use": "opened", "path": "data.txt", "files": []}]
+
+
 def test_on_3_15_the_start_file_stands_in_for_the_import_line(
     python: Python, tmp_path: Path
 ) -> None:
