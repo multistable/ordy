@@ -474,16 +474,16 @@ def test_a_file_named_on_the_command_line_is_never_left_out(
 
 
 @pytest.mark.parametrize(
-    ("words", "ran"),
+    ("words", "ran", "owes"),
     [
-        (["-o", "testpaths=tests/test_b.py"], ["tests/test_b.py"]),
-        (["-o", "testpaths=tests/test_[ab].py"], ["tests/test_a.py", "tests/test_b.py"]),
-        (["tests", "tests/test_b.py"], ["tests/test_a.py"]),
+        (["-o", "testpaths=tests/test_b.py"], ["tests/test_b.py"], 0),
+        (["-o", "testpaths=tests/test_[ab].py"], ["tests/test_a.py", "tests/test_b.py"], 1),
+        (["tests", "tests/test_b.py"], ["tests/test_a.py"], 1),
     ],
     ids=["testpaths names it", "a pattern of testpaths finds it", "given beside its folder"],
 )
 def test_a_file_is_left_out_unless_it_is_itself_a_path_that_pytest_collects_from(
-    pytester: pytest.Pytester, commit: Commit, words: list[str], ran: list[str]
+    pytester: pytest.Pytester, commit: Commit, words: list[str], ran: list[str], owes: int
 ) -> None:
     """A test file that is itself a path that pytest collects from runs, whoever gives the path.
 
@@ -496,7 +496,10 @@ def test_a_file_is_left_out_unless_it_is_itself_a_path_that_pytest_collects_from
     Expected behavior:
     - given by `testpaths`, `tests/test_b.py` runs, though not owed;
     - given beside its folder, it is left out;
-    - the run never says that a conftest or another plugin had it collected.
+    - the run narrows: it counts `tests/test_a.py`, where it collects it, as
+      owed;
+    - it never says that a conftest or another plugin had `tests/test_b.py`
+      collected.
     """
     suite = {f"tests/{name}": text for name, text in SUITE.items()}
     made = commit(pytester.path, {**suite, "pyproject.toml": "[tool.pytest.ini_options]\n"})
@@ -506,6 +509,9 @@ def test_a_file_is_left_out_unless_it_is_itself_a_path_that_pytest_collects_from
     run, passed = select(pytester, *words)
 
     assert passed == ran
+    run.stdout.fnmatch_lines(
+        [f"Test files collected that the decision `out/decision.json` owes: {owes}."]
+    )
     run.stdout.no_fnmatch_line("*told pytest to*")
 
 

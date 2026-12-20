@@ -1089,6 +1089,9 @@ def wrapped() -> tuple[object, ...]:
     )
 
 
+KEEPS: Final = "import os\n\n\ndef test_a():\n    os.environ = dict(os.environ)\n"
+"""A test module that leaves a mapping of its own in the place of `os.environ`."""
+
 Ending = tuple[dict[str, str], tuple[str, ...], int]
 """A suite, the words that its run is given, and the status that the run ends with."""
 
@@ -1099,8 +1102,14 @@ Ending = tuple[dict[str, str], tuple[str, ...], int]
         ({"test_a.py": PASSES}, (), 0),
         ({"test_a.py": PASSES}, ("--tyop",), 4),
         ({"test_a.py": PASSES, "conftest.py": "import not_a_module\n"}, (), 4),
+        ({"test_a.py": KEEPS}, (), 0),
     ],
-    ids=["a run", "an option that pytest does not know", "a conftest that fails to import"],
+    ids=[
+        "a run",
+        "an option that pytest does not know",
+        "a conftest that fails to import",
+        "a test that leaves another mapping in the place of `os.environ`",
+    ],
 )
 def test_a_run_leaves_no_folder_variable_or_wrapper_however_it_ends(
     pytester: pytest.Pytester,
@@ -1113,11 +1122,12 @@ def test_a_run_leaves_no_folder_variable_or_wrapper_however_it_ends(
 
     Scenario: a suite is recorded in this process, with the temporary folder
     moved to one of the test's own: a run that passes; a run given an option
-    that pytest does not know; and a run whose conftest fails to import, so
-    that its configuration never ends.
+    that pytest does not know; a run whose conftest fails to import, so that
+    its configuration never ends; and a run whose test puts another mapping in
+    the place of `os.environ` for good.
 
     Expected behavior:
-    - each ends with its status: 0, then 4 and 4;
+    - each ends with its status: 0, 4, 4 and 0;
     - the temporary folder holds nothing;
     - the variable of the children, and each function that the recorder
       wraps, are as they were.
@@ -1125,12 +1135,14 @@ def test_a_run_leaves_no_folder_variable_or_wrapper_however_it_ends(
     files, words, status = ending
     commit(pytester.path, files)
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    variable, functions = os.environ.get(_child.VARIABLE), wrapped()
+    environ = os.environ
+    monkeypatch.setattr(os, "environ", environ)
+    variable, functions = environ.get(_child.VARIABLE), wrapped()
 
     run = record(pytester, *words)
 
     assert (run.ret, list(tmp_path.iterdir())) == (status, [])
-    assert (os.environ.get(_child.VARIABLE), wrapped()) == (variable, functions)
+    assert (environ.get(_child.VARIABLE), wrapped()) == (variable, functions)
 
 
 INNER = """\
