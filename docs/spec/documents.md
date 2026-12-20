@@ -215,7 +215,7 @@ owner = "billing"
 3. A file that meets its schema may still be refused, or told a finding, for what no schema of it states:
    - what a text writes: the grammar of a selector, a path, a glob, a layer or a unit's name, a set that a `universe`, an end or the `to` of `publishes` may not be, and whatever of these names nothing on the head;
    - what one key says beside another: two rules of one id; a layer or a level written twice; a rule with both `tests` and `universe`; `possible = "hold"` under `mode = "report"`; a `name` with more `*` than its `match`; a `template` that names none, one that no `[[units]]` applies, and a key that loosens or replaces its template's; and `up` beside `as = "package"` in `impact`;
-   - what JSON does not write as TOML does: a date or a time, and `nan`, which JSON has no value for, and which a program may give as a text or a number; whether a whole number is written with a point, as `1.0`, which a key of a whole number refuses; one of more than 64 bits; and one written in another base than ten, as `0x1`, which `impact` refuses.
+   - what JSON does not write as TOML does: a date or a time, and `nan`, which JSON has no value for, and which a program may give as a text or a number; whether a whole number is written with a point, as `1.0`, which a key of a whole number refuses; and one of more than 64 bits.
 
 ## 6. What is not promised
 

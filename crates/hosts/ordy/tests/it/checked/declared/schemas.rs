@@ -307,11 +307,11 @@ fn a_rule_file_of_version_0_and_of_none_is_read_as_one_of_version_1() {
 
 /// Where JSON does not write a value as TOML does, a file that the program refuses may meet its schema, as section 10 of `docs/spec/documents.md` lists.
 ///
-/// Scenario: a configuration states its version as `1.0`; a `[templates.<name>]`'s limit as a whole number past 64 bits; an entry of `stands_for` its `up` as `0x1`; and a forbid's `why` as a date with no quotes. Each is judged as a reader of TOML into JSON's values gives it, a date as its text, and checked by the program.
+/// Scenario: a configuration states its version as `1.0`; a `[templates.<name>]`'s limit as a whole number past 64 bits; and a forbid's `why` as a date with no quotes. Each is judged as a reader of TOML into JSON's values gives it, a date as its text, and checked by the program.
 ///
 /// Expected behavior:
 /// - each meets the schema, and the program refuses each `invalid_configuration`, at the key;
-/// - `up = 1` in place of `0x1` is read.
+/// - a whole number of `impact` in another base than ten, an `up` of `0x1`, `0o1` or `0b1` or a `ceiling` of `0x0`, meets the schema and is read, as one of any other table is.
 #[test]
 fn a_value_that_json_does_not_write_as_toml_does_is_where_a_schema_and_the_program_part() {
     let room = Room::changed("schema-parted", &[("shop/a.py", "")]).unwrap();
@@ -328,7 +328,6 @@ fn a_value_that_json_does_not_write_as_toml_does_is_where_a_schema_and_the_progr
                 .to_owned(),
             "an integer of more than 64 bits",
         ),
-        (up("0x1"), "`impact.stands_for[1].up` is no whole number"),
         (
             "[[forbid]]\nid = \"one\"\nfrom = \"shop\"\nto = \"web\"\nwhy = 2026-01-01\n".to_owned(),
             "`forbid[1].why` is a date",
@@ -342,5 +341,11 @@ fn a_value_that_json_does_not_write_as_toml_does_is_where_a_schema_and_the_progr
         assert!(why.contains(words), "{text}{why}");
         assert!(schemas.meets(file).unwrap(), "{text}");
     }
-    assert_eq!(refused(&room, ("ordy.toml", &up("1"))).unwrap(), None);
+    let based = ["1", "0x1", "0o1", "0b1"].map(up);
+    let ceiling = "[impact]\nceiling = 0x0\n".to_owned();
+    for text in based.iter().chain([&ceiling]) {
+        let file = ("ordy.toml", text.as_str());
+        assert_eq!(refused(&room, file).unwrap(), None, "{text}");
+        assert!(schemas.meets(file).unwrap(), "{text}");
+    }
 }
