@@ -4,10 +4,13 @@
 //! A schema is the format that its `$id` names, such as `output.v1`, or else
 //! the name of its file without `.json`, as a schema written before it
 //! stated an `$id` is named, wherever it stands. Each format of the
-//! committed folder is judged against every new schema that states it, by
-//! [`crate::breaks`]; an `$id` dropped where the file's name gives the same
-//! format is no break. A format that the committed schemas publish and the
-//! new ones do not is a break, since a reader of it loses it, unless its
+//! committed folder is judged against every new schema that states it: by
+//! [`published`], what ordy prints, as [`crate::breaks`] judges a reader of
+//! it, where an `$id` dropped is no break while the file's name gives the
+//! same format; and by [`narrowings`], what a person writes and ordy reads,
+//! as `published/narrowed.rs` judges a file of it. A format that the
+//! committed schemas publish and the new ones do not is a break, since a
+//! reader of it loses it, or a file of it has no schema to meet, unless its
 //! removal is declared; a format that only the new ones publish, as a next
 //! version beside the one before, is held to nothing.
 //!
@@ -33,11 +36,14 @@
 //! judged against nothing: a new version is not the older reader's, so it is
 //! no break.
 
+mod narrowed;
+
 use std::path::Path;
 
 use serde_json::Value;
 
 use crate::output::breaks::opened;
+use crate::output::published::narrowed::{narrowed, written};
 use crate::{FORMAT_VERSION, breaks};
 
 /// Returns each schema of the folder at `folder`, by its file's name, in
@@ -86,7 +92,7 @@ fn stem(path: &str) -> &str {
 /// Returns how `now`, the schema of the file at `path`, breaks a reader of
 /// `was`, as [`crate::breaks`] judges them, save that an `$id` that `now`
 /// drops is no break where the file's name gives the format that it named.
-pub(crate) fn judged(path: &str, was: &Value, now: &Value) -> Vec<String> {
+fn judged(path: &str, was: &Value, now: &Value) -> Vec<String> {
     match (was.get("$id").and_then(Value::as_str), now.get("$id")) {
         (Some(format), None) if format == stem(path) => {
             let mut was = was.clone();
@@ -105,12 +111,45 @@ pub(crate) fn judged(path: &str, was: &Value, now: &Value) -> Vec<String> {
 /// committed format is judged against every schema of `now` that states the
 /// same format, wherever it stands, and one that `now` does not publish is
 /// a break at its committed file's name, unless `retired` names it, a
-/// format whose removal the change declares.
+/// format whose removal the change declares. The format of a file that a
+/// person writes has no reader but ordy, and is passed over:
+/// [`narrowings`] judges it.
 #[must_use]
 pub fn published(
     committed: &[(String, Value)],
     now: &[(String, Value)],
     retired: &[String],
+) -> Vec<(String, String)> {
+    let lost = "and a reader of it loses it";
+    let printed = committed.iter().filter(|(_, was)| !written(was));
+    compared(printed, now, (retired, lost), judged)
+}
+
+/// Returns each change by which a file that a person wrote to a format that
+/// `committed` publishes may be refused by what `now` publishes, as
+/// [`published`] returns a break of a reader and pairs the two folders. A
+/// format that ordy prints is passed over.
+#[must_use]
+pub fn narrowings(
+    committed: &[(String, Value)],
+    now: &[(String, Value)],
+    retired: &[String],
+) -> Vec<(String, String)> {
+    let lost = "and no file meets it";
+    let read = committed.iter().filter(|(_, was)| written(was));
+    compared(read, now, (retired, lost), |_, was, now| narrowed(was, now))
+}
+
+/// Returns what `judge` finds between each schema of `committed` and each
+/// of `now` that states the same format, given the name of the second's
+/// file, as the name of the file to tell it at and the clause; and, for a
+/// format that `now` does not publish and `retired` does not name, that it
+/// is lost, with the words given of what its loss is.
+fn compared<'a>(
+    committed: impl Iterator<Item = &'a (String, Value)>,
+    now: &[(String, Value)],
+    (retired, lost): (&[String], &str),
+    judge: impl Fn(&str, &Value, &Value) -> Vec<String>,
 ) -> Vec<(String, String)> {
     let mut found = Vec::new();
     for (name, was) in committed {
@@ -122,12 +161,12 @@ pub fn published(
         if claimants.is_empty() && !retired.iter().any(|gone| gone == format) {
             found.push((
                 name.clone(),
-                format!("the format `{format}`, which the committed schemas publish, is no longer published, and a reader of it loses it"),
+                format!("the format `{format}`, which the committed schemas publish, is no longer published, {lost}"),
             ));
         }
         for (other, schema) in claimants {
             found.extend(
-                judged(other, was, schema)
+                judge(other, was, schema)
                     .into_iter()
                     .map(|how| (other.clone(), how)),
             );

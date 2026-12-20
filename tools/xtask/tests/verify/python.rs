@@ -7,6 +7,7 @@
 //! files. A replay answers each command from the case, and must print what
 //! the real run printed and start each command as it was recorded.
 
+mod both;
 mod case;
 mod disk;
 mod floor;
@@ -36,17 +37,36 @@ pub(crate) const WHEEL: &str =
 /// nothing, since no stage of the member reads it.
 pub(crate) const HUBS: &str = "=== AGENTS.md\nThe fake tree.\n\n## Map\n\n<!-- begin generated map -->\n- [`crates/`](crates/AGENTS.md): the workspace.\n- [`python/`](python/AGENTS.md): the Python member.\n- [`tools/`](tools/AGENTS.md): the tools.\n- [`upstream/`](upstream/AGENTS.md): the upstream tests.\n<!-- end generated map -->\n=== python/AGENTS.md\nThe Python member.\n\n## Language\n\nOwns: no word.\n";
 
-/// The clean machine with a whole Python member: its project, one test
-/// file, the wheel that maturin builds of it, and pytest's answer and report
-/// for that file's one test.
+/// The words that start the suite on the environment's Python, and those that
+/// start it on the oldest, before what pytest itself is given.
+pub(crate) const SUITE: &str = "uv run --locked python -P -m pytest";
+pub(crate) const OLDEST_SUITE: &str = "uv run --locked --python 3.11 python -P -m pytest";
+
+/// What pytest prints of a run on the Python `version`: the line that names
+/// it, and the last line, `counted`.
+pub(crate) fn said(version: &str, counted: &str) -> String {
+    format!("platform linux -- Python {version}, pytest-9.2.0, pluggy-1.6.0\n\n{counted}\n")
+}
+
+/// The clean machine with a whole Python member: its project, which supports
+/// no Python older than the environment's, one test file, the wheel that
+/// maturin builds of it, and pytest's answer and report for that file's one
+/// test.
 pub(crate) fn member() -> Fake {
     Fake::clean()
         .holding(HUBS)
-        .with_file("/r/python/pyproject.toml", "")
+        .with_file(
+            "/r/python/pyproject.toml",
+            "[project]\nrequires-python = \">=3.15\"\n",
+        )
         .with_file("/r/python/tests/test_one.py", "")
         .with_file(WHEEL, "")
         .with_file(PYTEST_REPORT.0, PYTEST_REPORT.1)
-        .answering("uv run --locked pytest", exits(0, "1 passed in 0.01s\n"))
+        .answering(
+            "uv run --locked python --version",
+            exits(0, "Python 3.15.2\n"),
+        )
+        .answering(SUITE, exits(0, &said("3.15.2", "1 passed in 0.01s")))
 }
 
 /// The note of the stage `name`, from the notes of a run.
@@ -66,7 +86,8 @@ pub(crate) fn note<'n>(notes: &'n [String], name: &str) -> &'n str {
 /// Expected behavior:
 /// - the run prints and exits as the real run did: clean;
 /// - the tools that it says failed are those that the real run said failed;
-/// - each tool is started once, as the real run started it;
+/// - each tool is started as the real run started it, pytest once on each of
+///   the two Pythons;
 /// - no finding;
 /// - each of the five stages ran, with no finding and no failed tool;
 /// - pytest ran every test, and its note says why.
@@ -90,7 +111,7 @@ fn the_clean_member_gives_no_finding_and_each_of_its_stages_runs() {
     }
     assert_eq!(
         note(&run.err, "pytest"),
-        "note: `pytest` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s). It built `ordy_api-0.1.0-cp311-abi3-macosx_11_0_arm64.whl` in 0.00 s, and ran the tests on it as installed. It ran every test of `python/`: the change touches `python/AGENTS.md`, which is no test file under `tests/` and which no test file mirrors."
+        "note: `pytest` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s). It built `ordy_api-0.1.0a8-cp311-abi3-macosx_11_0_arm64.whl` in 0.00 s, and ran the tests on it as installed. It ran them on Python 3.14.10, and again on 3.11, the oldest that the package supports. It ran every test of `python/`: the change touches `python/AGENTS.md`, which is no test file under `tests/` and which no test file mirrors."
     );
 }
 
@@ -102,7 +123,8 @@ fn the_clean_member_gives_no_finding_and_each_of_its_stages_runs() {
 /// Expected behavior:
 /// - the run prints and exits as the real run did: with findings;
 /// - the tools that it says failed are those that the real run said failed;
-/// - each tool is started once, as the real run started it;
+/// - each tool is started as the real run started it, pytest once on each of
+///   the two Pythons;
 /// - the run prints one finding, of `ruff-format`, at the line of the first
 ///   change;
 /// - pytest ran the mirror of the file alone.
@@ -131,14 +153,15 @@ fn a_file_that_ruff_would_lay_out_again_is_a_finding_of_ruff_format() {
 
 /// A diagnostic of ruff is a finding under ruff's own code.
 ///
-/// Scenario: a function with no docstring is added at line 27 of
+/// Scenario: a function with no docstring is added at line 56 of
 /// `version.py`, laid out as ruff lays it out and typed in full.
 ///
 /// Expected behavior:
 /// - the run prints and exits as the real run did: with findings;
 /// - the tools that it says failed are those that the real run said failed;
-/// - each tool is started once, as the real run started it;
-/// - the run prints one finding, under ruff's code `D103`, at line 27.
+/// - each tool is started as the real run started it, pytest once on each of
+///   the two Pythons;
+/// - the run prints one finding, under ruff's code `D103`, at line 56.
 #[test]
 fn a_diagnostic_of_ruff_is_a_finding_under_ruff_s_own_code() {
     let case = planted(include_str!("cases/python/lint.txt"));
@@ -150,7 +173,7 @@ fn a_diagnostic_of_ruff_is_a_finding_under_ruff_s_own_code() {
     assert_eq!(run.exit.code(), case.exit);
     assert_eq!(tool_lines(&run.err), case.failed);
     assert_eq!(asked(&case), case.commands);
-    assert_eq!(heads(&run.out), ["[D103] python/src/ordy/version.py:27"]);
+    assert_eq!(heads(&run.out), ["[D103] python/src/ordy/version.py:56"]);
 }
 
 /// An error of pyright in strict mode is a finding under pyright's rule.
@@ -161,7 +184,8 @@ fn a_diagnostic_of_ruff_is_a_finding_under_ruff_s_own_code() {
 /// Expected behavior:
 /// - the run prints and exits as the real run did: with findings;
 /// - the tools that it says failed are those that the real run said failed;
-/// - each tool is started once, as the real run started it;
+/// - each tool is started as the real run started it, pytest once on each of
+///   the two Pythons;
 /// - the run prints one finding, under pyright's rule
 ///   `reportAssignmentType`, at line 9.
 #[test]
@@ -184,13 +208,14 @@ fn an_error_of_pyright_in_strict_mode_is_a_finding_under_pyright_s_rule() {
 /// An import that the contract forbids is a finding at the import's line.
 ///
 /// Scenario: a module `planted` is added to the package and given the layer
-/// above `version`, and `version.py` imports it on line 6.
+/// above `version`, and `version.py` imports it on line 7.
 ///
 /// Expected behavior:
 /// - the run prints and exits as the real run did: with findings;
 /// - the tools that it says failed are those that the real run said failed;
-/// - each tool is started once, as the real run started it;
-/// - the run prints one finding of `import-linter`, at line 6 of
+/// - each tool is started as the real run started it, pytest once on each of
+///   the two Pythons;
+/// - the run prints one finding of `import-linter`, at line 7 of
 ///   `version.py`, which names both modules and the contract;
 /// - pytest ran every test, since no test file mirrors the added module.
 #[test]
@@ -206,12 +231,12 @@ fn an_import_that_the_contract_forbids_is_a_finding_at_the_import_s_line() {
     assert_eq!(asked(&case), case.commands);
     assert_eq!(
         heads(&run.out),
-        ["[import-linter] python/src/ordy/version.py:6"]
+        ["[import-linter] python/src/ordy/version.py:7"]
     );
     assert_eq!(
         case.printed.first().map(String::as_str),
         Some(
-            "[import-linter] python/src/ordy/version.py:6: `ordy.version` imports `ordy.planted`, and the contract `A module of the package imports only the modules below it` says that ordy.version is not allowed to import ordy.planted. — fix: Remove the import, or move what both modules need into a module below both; the contracts are in `python/pyproject.toml`."
+            "[import-linter] python/src/ordy/version.py:7: `ordy.version` imports `ordy.planted`, and the contract `A module of the package imports only the modules below it` says that ordy.version is not allowed to import ordy.planted. — fix: Remove the import, or move what both modules need into a module below both; the contracts are in `python/pyproject.toml`."
         )
     );
     assert!(
@@ -230,7 +255,8 @@ fn an_import_that_the_contract_forbids_is_a_finding_at_the_import_s_line() {
 /// Expected behavior:
 /// - the run prints and exits as the real run did: with findings;
 /// - the tools that it says failed are those that the real run said failed;
-/// - each tool is started once, as the real run started it;
+/// - each tool is started as the real run started it, pytest once on each of
+///   the two Pythons;
 /// - the run prints one finding of `import-linter`, at the first line of
 ///   the added module's file.
 #[test]
@@ -253,13 +279,14 @@ fn a_module_with_no_layer_in_the_contract_is_a_finding_at_the_module() {
 /// A failing test is a finding at the line where it failed.
 ///
 /// Scenario: a test that compares the numbers of `1.2.3` with 1, 2 and 4 is
-/// added to `tests/test_version.py`, its assertion on line 85.
+/// added to `tests/test_version.py`, its assertion on line 166.
 ///
 /// Expected behavior:
 /// - the run prints and exits as the real run did: with findings;
 /// - the tools that it says failed are those that the real run said failed;
-/// - each tool is started once, as the real run started it;
-/// - the run prints one finding of `pytest`, at line 85 of the test file,
+/// - each tool is started as the real run started it, pytest once on each of
+///   the two Pythons;
+/// - the run prints one finding of `pytest`, at line 166 of the test file,
 ///   and exits 1;
 /// - pytest was asked for that test file alone.
 #[test]
@@ -275,12 +302,12 @@ fn a_failing_test_is_a_finding_at_the_line_where_it_failed() {
     assert_eq!(asked(&case), case.commands);
     assert_eq!(
         heads(&run.out),
-        ["[pytest] python/tests/test_version.py:85"]
+        ["[pytest] python/tests/test_version.py:166"]
     );
     assert_eq!(
         case.printed,
         [
-            "[pytest] python/tests/test_version.py:85: The test `test_planted_fails` failed: assert (1, 2, 3) == (1, 2, 4). — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py::test_planted_fails'` in `python` to read its output, and correct the test or the code."
+            "[pytest] python/tests/test_version.py:166: The test `test_planted_fails` failed: assert (1, 2, 3) == (1, 2, 4). — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py::test_planted_fails'` in `python` to read its output, and correct the test or the code."
         ]
     );
 }
@@ -319,8 +346,8 @@ fn outside_a_git_repository_each_stage_of_the_member_runs_on_the_whole_of_it() {
         [
             "uv run --locked lint-imports pyproject.toml --no-cache --no-logo",
             "uv run --locked pyright --project pyproject.toml --outputjson",
-            "uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir .",
             "uv run --locked python --version",
+            "uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir .",
             "uv run --locked ruff check --config pyproject.toml --cache-dir /r/target/xtask/ruff --output-format json",
             "uv run --locked ruff format --diff --config pyproject.toml --cache-dir /r/target/xtask/ruff",
         ]
@@ -345,7 +372,7 @@ fn outside_a_git_repository_each_stage_of_the_member_runs_on_the_whole_of_it() {
     assert!(fake.removed(PYTEST_REPORT.0));
     assert_eq!(
         note(&run.err, "pytest"),
-        "note: `pytest` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s). It built `ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl` in 0.00 s, and ran the tests on it as installed. It ran every test of `python/`: the changed set is unknown."
+        "note: `pytest` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s). It built `ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl` in 0.00 s, and ran the tests on it as installed. It ran them on Python 3.15.2, the oldest that the package supports. It ran every test of `python/`: the changed set is unknown."
     );
 }
 
@@ -386,19 +413,20 @@ fn a_module_that_is_a_package_is_found_at_its_init() {
 
 /// A file that does not parse is a finding of each stage, and no failed tool.
 ///
-/// Scenario: a function whose parameters do not parse is added at line 27
-/// of `version.py`. ruff's formatter and import-linter stop at it, and
+/// Scenario: a function whose parameters do not parse is added at line 65
+/// of `native.py`. ruff's formatter and import-linter stop at it, and
 /// pytest cannot collect the test file that imports it.
 ///
 /// Expected behavior:
 /// - the run prints and exits as the real run did: with findings;
 /// - the tools that it says failed are those that the real run said failed;
-/// - each tool is started once, as the real run started it;
-/// - the formatter's finding, ruff's and pyright's are at lines 27 to 29
+/// - each tool is started as the real run started it, pytest once on each of
+///   the two Pythons;
+/// - the formatter's finding, ruff's and pyright's are at lines 65 to 67
 ///   of the file;
-/// - import-linter's is one finding at line 27, and not its failure;
+/// - import-linter's is one finding at line 65, and not its failure;
 /// - pytest's is one finding in the test file that it could not collect,
-///   at line 9, where that file imports the package;
+///   at line 18, where that file imports the module;
 /// - no tool failed.
 #[test]
 fn a_file_that_does_not_parse_is_a_finding_of_each_stage_and_no_failed_tool() {
@@ -414,18 +442,18 @@ fn a_file_that_does_not_parse_is_a_finding_of_each_stage_and_no_failed_tool() {
     assert_eq!(
         heads(&run.out),
         [
-            "[import-linter] python/src/ordy/version.py:27",
-            "[invalid-syntax] python/src/ordy/version.py:27",
-            "[invalid-syntax] python/src/ordy/version.py:27",
-            "[pyright] python/src/ordy/version.py:27",
-            "[pyright] python/src/ordy/version.py:27",
-            "[pyright] python/src/ordy/version.py:27",
-            "[ruff-format] python/src/ordy/version.py:27",
-            "[pyright] python/src/ordy/version.py:28",
-            "[pyright] python/src/ordy/version.py:29",
-            "[pyright] python/src/ordy/version.py:29",
-            "[pyright] python/src/ordy/version.py:29",
-            "[pytest] python/tests/test_version.py:9",
+            "[import-linter] python/src/ordy/native.py:65",
+            "[invalid-syntax] python/src/ordy/native.py:65",
+            "[invalid-syntax] python/src/ordy/native.py:65",
+            "[pyright] python/src/ordy/native.py:65",
+            "[pyright] python/src/ordy/native.py:65",
+            "[pyright] python/src/ordy/native.py:65",
+            "[ruff-format] python/src/ordy/native.py:65",
+            "[pyright] python/src/ordy/native.py:66",
+            "[pyright] python/src/ordy/native.py:67",
+            "[pyright] python/src/ordy/native.py:67",
+            "[pyright] python/src/ordy/native.py:67",
+            "[pytest] python/tests/test_native.py:18",
         ]
     );
     assert!(

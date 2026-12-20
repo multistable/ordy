@@ -18,13 +18,15 @@
 //!   `committed`; each takes `--retired <format>` after it, for a format
 //!   whose removal the change declares;
 //! - it prints on standard output one line for each file it wrote or found,
-//!   `wrote <path>`, `stale <path>` or `break <path>: <how>`, each path from
-//!   the root, and exits 1 when it printed `stale` or `break`, else 0.
+//!   `wrote <path>`, `stale <path>`, `break <path>: <how>` for a reader of
+//!   what ordy prints, or `refuse <path>: <how>` for a file that a person
+//!   wrote and ordy reads, each path from the root, and exits 1 when it
+//!   printed any but `wrote`, else 0.
 //!
 //! | Id | What it holds |
 //! |---|---|
 //! | `[gen]` | a generated file is what its generator writes from the sources as they stand |
-//! | `OUT-003` | an output only grows: a generator refuses a change that an older reader could not read, and each golden output meets the schemas of the newest release |
+//! | `OUT-003` | an output only grows: a generator refuses a change that an older reader could not read, and each golden output meets the schemas of the newest release; and the schema of a file that a person writes takes all that the one before the change took |
 //!
 //! `gen` runs every generator, and a crate's own test holds each committed
 //! file to what its generator writes. The one stage of `verify` that reads
@@ -52,4 +54,4 @@ pub mod stage;
 #[cfg(test)]
 mod tests;
 
-pub use generator::{GENERATORS, Generator, LINT, OWN};
+pub use generator::{GENERATORS, Generator, LINT, MEND_KEYS, OWN};

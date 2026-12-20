@@ -1,28 +1,52 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# A constant that names a value that is not there, `const PLANTED: u8 = missing;`,
-# is added at line 23 of crates/hosts/pymodule/src/lib.rs, and `verify --tests` is
-# run. Recorded from real runs, the clone's folder written /r, cargo's target directory /r/target and uv's cache /uv-cache.
+# A constant that names a value that is not there, `const PLANTED: u8 =
+# missing;`, is added at line 56 of crates/hosts/pymodule/src/native.rs, and
+# `verify --tests` is run. Recorded from real runs on a machine whose newest
+# Python of uv's is 3.14, over the member with its tests cut to those of its
+# version, its extension module and its distribution. Of what `verify` printed,
+# what it said of the member is kept. The clone's folder is written /r, cargo's
+# target directory /r/target, uv's cache /uv-cache and its Pythons /uv-python.
+# The messages of cargo are cut to its last where it passed, a report to what
+# says nothing of the machine, the project to the key that names the oldest
+# Python, and every other file of the member to its name.
 === changed
-M\0crates/hosts/pymodule/src/lib.rs\0
+M\0crates/hosts/pymodule/src/native.rs\0
 === untracked
 
 === verify: exit 1
-[E0425] crates/hosts/pymodule/src/lib.rs:23: Cannot find value `missing` in this scope. — fix: Read `rustc --explain E0425`, and change the code as it says.
+[E0425] crates/hosts/pymodule/src/native.rs:56: Cannot find value `missing` in this scope. — fix: Read `rustc --explain E0425`, and change the code as it says.
 === failed
 === cargo check --package ordy-pymodule --message-format json: exit 101
-{"reason":"compiler-message","package_id":"path+file:///r/crates/hosts/pymodule#ordy-pymodule@0.1.0","manifest_path":"/r/crates/hosts/pymodule/Cargo.toml","target":{"kind":["cdylib"],"crate_types":["cdylib"],"name":"ordy_pymodule","src_path":"/r/crates/hosts/pymodule/src/lib.rs","edition":"2024","doc":true,"doctest":false,"test":false},"message":{"rendered":"error[E0425]: cannot find value `missing` in this scope\n  --> crates/hosts/pymodule/src/lib.rs:23:21\n   |\n23 | const PLANTED: u8 = missing;\n   |                     ^^^^^^^ not found in this scope\n\n","$message_type":"diagnostic","children":[],"level":"error","message":"cannot find value `missing` in this scope","spans":[{"byte_end":875,"byte_start":868,"column_end":28,"column_start":21,"expansion":null,"file_name":"crates/hosts/pymodule/src/lib.rs","is_primary":true,"label":"not found in this scope","line_end":23,"line_start":23,"suggested_replacement":null,"suggestion_applicability":null,"text":[{"highlight_end":28,"highlight_start":21,"text":"const PLANTED: u8 = missing;"}]}],"code":{"code":"E0425","explanation":"An unresolved name was used.\n\nErroneous code examples:\n\n```compile_fail,E0425\nsomething_that_doesnt_exist::foo;\n// error: unresolved name `something_that_doesnt_exist::foo`\n\n// or:\n\ntrait Foo {\n    fn bar() {\n        Self; // error: unresolved name `Self`\n    }\n}\n\n// or:\n\nlet x = unknown_variable;  // error: unresolved name `unknown_variable`\n```\n\nPlease verify that the name wasn't misspelled and ensure that the\nidentifier being referred to is valid for the given situation. Example:\n\n```\nenum something_that_does_exist {\n    Foo,\n}\n```\n\nOr:\n\n```\nmod something_that_does_exist {\n    pub static foo : i32 = 0i32;\n}\n\nsomething_that_does_exist::foo; // ok!\n```\n\nOr:\n\n```\nlet unknown_variable = 12u32;\nlet x = unknown_variable; // ok!\n```\n\nIf the item is not defined in the current module, it must be imported using a\n`use` statement, like so:\n\n```\n# mod foo { pub fn bar() {} }\n# fn main() {\nuse foo::bar;\nbar();\n# }\n```\n\nIf the item you are importing is not defined in some super-module of the\ncurrent module, then it must also be declared as public (e.g., `pub fn`).\n"}}}
-{"reason":"compiler-message","package_id":"path+file:///r/crates/hosts/pymodule#ordy-pymodule@0.1.0","manifest_path":"/r/crates/hosts/pymodule/Cargo.toml","target":{"kind":["cdylib"],"crate_types":["cdylib"],"name":"ordy_pymodule","src_path":"/r/crates/hosts/pymodule/src/lib.rs","edition":"2024","doc":true,"doctest":false,"test":false},"message":{"rendered":"For more information about this error, try `rustc --explain E0425`.\n","$message_type":"diagnostic","children":[],"level":"failure-note","message":"For more information about this error, try `rustc --explain E0425`.","spans":[],"code":null}}
+{"reason":"compiler-message","package_id":"path+file:///r/crates/hosts/pymodule#ordy-pymodule@0.1.0-alpha.8","manifest_path":"/r/crates/hosts/pymodule/Cargo.toml","target":{"kind":["cdylib"],"crate_types":["cdylib"],"name":"ordy_pymodule","src_path":"/r/crates/hosts/pymodule/src/lib.rs","edition":"2024","doc":true,"doctest":false,"test":false},"message":{"rendered":"error[E0425]: cannot find value `missing` in this scope\n  --> crates/hosts/pymodule/src/native.rs:56:21\n   |\n56 | const PLANTED: u8 = missing;\n   |                     ^^^^^^^ not found in this scope\n\n","$message_type":"diagnostic","children":[],"level":"error","message":"cannot find value `missing` in this scope","spans":[{"byte_end":1930,"byte_start":1923,"column_end":28,"column_start":21,"expansion":null,"file_name":"crates/hosts/pymodule/src/native.rs","is_primary":true,"label":"not found in this scope","line_end":56,"line_start":56,"suggested_replacement":null,"suggestion_applicability":null,"text":[{"highlight_end":28,"highlight_start":21,"text":"const PLANTED: u8 = missing;"}]}],"code":{"code":"E0425","explanation":"An unresolved name was used.\n\nErroneous code examples:\n\n```compile_fail,E0425\nsomething_that_doesnt_exist::foo;\n// error: unresolved name `something_that_doesnt_exist::foo`\n\n// or:\n\ntrait Foo {\n    fn bar() {\n        Self; // error: unresolved name `Self`\n    }\n}\n\n// or:\n\nlet x = unknown_variable;  // error: unresolved name `unknown_variable`\n```\n\nPlease verify that the name wasn't misspelled and ensure that the\nidentifier being referred to is valid for the given situation. Example:\n\n```\nenum something_that_does_exist {\n    Foo,\n}\n```\n\nOr:\n\n```\nmod something_that_does_exist {\n    pub static foo : i32 = 0i32;\n}\n\nsomething_that_does_exist::foo; // ok!\n```\n\nOr:\n\n```\nlet unknown_variable = 12u32;\nlet x = unknown_variable; // ok!\n```\n\nIf the item is not defined in the current module, it must be imported using a\n`use` statement, like so:\n\n```\n# mod foo { pub fn bar() {} }\n# fn main() {\nuse foo::bar;\nbar();\n# }\n```\n\nIf the item you are importing is not defined in some super-module of the\ncurrent module, then it must also be declared as public (e.g., `pub fn`).\n"}}}
+{"reason":"compiler-message","package_id":"path+file:///r/crates/hosts/pymodule#ordy-pymodule@0.1.0-alpha.8","manifest_path":"/r/crates/hosts/pymodule/Cargo.toml","target":{"kind":["cdylib"],"crate_types":["cdylib"],"name":"ordy_pymodule","src_path":"/r/crates/hosts/pymodule/src/lib.rs","edition":"2024","doc":true,"doctest":false,"test":false},"message":{"rendered":"For more information about this error, try `rustc --explain E0425`.\n","$message_type":"diagnostic","children":[],"level":"failure-note","message":"For more information about this error, try `rustc --explain E0425`.","spans":[],"code":null}}
 {"reason":"build-finished","success":false}
 === file python/AGENTS.md
 === file python/LICENSE-APACHE
 === file python/LICENSE-MIT
 === file python/NOTICE
 === file python/pyproject.toml
+[project]
+requires-python = ">=3.11"
+=== file python/src/ordy-recorder.pth
+=== file python/src/ordy-recorder.start
 === file python/src/ordy/__init__.py
+=== file python/src/ordy/_child.py
 === file python/src/ordy/_native.pyi
+=== file python/src/ordy/checkout.py
+=== file python/src/ordy/graph.py
+=== file python/src/ordy/grimp/__init__.py
+=== file python/src/ordy/grimp/_refusals.py
+=== file python/src/ordy/grimp/exceptions.py
 === file python/src/ordy/native.py
 === file python/src/ordy/py.typed
+=== file python/src/ordy/questions.py
+=== file python/src/ordy/recorder.py
+=== file python/src/ordy/recording.py
+=== file python/src/ordy/refused.py
+=== file python/src/ordy/selection.py
+=== file python/src/ordy/uses.py
 === file python/src/ordy/version.py
+=== file python/tests/conftest.py
 === file python/tests/test_distribution.py
 === file python/tests/test_native.py
 === file python/tests/test_version.py

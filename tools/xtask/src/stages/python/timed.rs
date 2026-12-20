@@ -4,22 +4,24 @@
 //! pytest needs for it.
 //!
 //! pytest's report gives each case its time, that of its fixtures with its
-//! own. A case past the allowance is run again alone, by its id, as the suite
-//! was run. A test's time is judged on the environment's own Python, and not
-//! on the floor as well. A test that never ends is ended by pytest-timeout, at the bound
-//! that the member's `pyproject.toml` gives it; its failure then holds
-//! [`ENDED`], and its finding says so, at the line that it was stopped at.
+//! own. A test's time is judged on the environment's own Python, and not on
+//! the floor as well: a case past the allowance is run again alone, by its
+//! id, as the suite was run, and that run proves its Python as the suite's
+//! does, so that its time is never another Python's. A test that never ends
+//! is ended by pytest-timeout, at the bound that the member's
+//! `pyproject.toml` gives it; its failure then holds [`ENDED`], and its
+//! finding says so, at the line that it was stopped at.
 
 use std::path::Path;
 use std::time::Duration;
 
 use crate::context::Context;
-use crate::finding::{Finding, relative};
+use crate::finding::{Finding, Outcome, relative};
 use crate::junit::{Failed, Timed};
 use crate::rules::time;
 use crate::stages::python::floor::On;
-use crate::stages::python::pytest::{NAME, raised, suite};
-use crate::stages::python::{MEMBER, PROJECT, held, starter};
+use crate::stages::python::pytest::{NAME, raised, started};
+use crate::stages::python::{MEMBER, PROJECT, held};
 use crate::system::System;
 
 /// What the failure of a test says that pytest-timeout ended, and what that
@@ -35,23 +37,32 @@ pub fn is_ended(case: &Failed) -> bool {
 
 /// Returns the findings of `TEST-027` on the report at `report`: each test
 /// past its allowance, timed again alone, save one that pytest-timeout
-/// ended; none for a run `on` the floor. `held` is the member's test files.
+/// ended; none for a run `on` the floor. `held` is the member's test files. A
+/// run of a test alone that did not start, or does not prove its Python, is a
+/// failed tool beside them, and the test keeps its first time.
 pub fn allowance(
     context: &Context,
     system: &dyn System,
     on: &On,
     report: &Path,
     held: &[String],
-) -> Vec<Finding> {
+) -> Outcome {
     if on.floor.is_some() {
-        return Vec::new();
+        return Outcome::default();
     }
-    time::allowance(
+    let mut failures = Vec::new();
+    let findings = time::allowance(
         &system.read(report).unwrap_or_default(),
         is_ended,
-        |case| alone(context, system, on, held, case),
+        |case| {
+            alone(context, system, on, held, case).unwrap_or_else(|stopped| {
+                failures.extend(stopped.failures);
+                None
+            })
+        },
         |case| place(&case.class, &case.name, held, context, system),
-    )
+    );
+    Outcome { findings, failures }
 }
 
 /// Returns the finding for a test that pytest-timeout ended at its bound: at
@@ -80,33 +91,29 @@ pub fn ended(
 }
 
 /// Runs one case alone, as the suite was run, and returns how long it took;
-/// `None` when it could not be run or timed.
+/// `None` when no test file holds it, or the run's report does not time it.
+///
+/// # Errors
+///
+/// Returns the failed tool of a run that did not start or does not prove its
+/// Python ([`started`]).
 fn alone(
     context: &Context,
     system: &dyn System,
     on: &On,
     held: &[String],
     case: &Timed,
-) -> Option<Duration> {
+) -> Result<Option<Duration>, Outcome> {
+    let Some(file) = held::holding(&case.class, held) else {
+        return Ok(None);
+    };
     let report = context.scratch(NAME).join(format!("{MEMBER}-alone.xml"));
-    system.remove(&report).ok()?;
-    let files = [id(case, held)?];
-    starter(context)
-        .launch(system, &suite(context, on, &report, &files))
-        .ok()?;
-    time::again(&system.read(&report).ok()?, case)
-}
-
-/// Returns the id that pytest runs `case` by: its file, each class around
-/// it, and its name, as `tests/test_a.py::TestB::test_c[1]`.
-fn id(case: &Timed, held: &[String]) -> Option<String> {
-    let file = held::holding(&case.class, held)?;
-    let classes = case.class.strip_prefix(&held::module(file))?;
-    Some(format!(
-        "{file}{}::{}",
-        classes.replace('.', "::"),
-        case.name
-    ))
+    let id = held::id(file, &case.class, &case.name);
+    started(context, system, on, &report, &[id])?;
+    Ok(system
+        .read(&report)
+        .ok()
+        .and_then(|xml| time::again(&xml, case)))
 }
 
 /// Returns the file and line, from the root, of the function of the case

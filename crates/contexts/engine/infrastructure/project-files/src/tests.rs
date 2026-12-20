@@ -371,6 +371,28 @@ fn a_table_at_some_keys_is_read_with_each_value_as_it_is_written() {
     assert_eq!((number, nope), (None, None));
 }
 
+/// A whole number of a table is given in base ten, whatever base the file writes it in, and any other number as the file writes it.
+///
+/// Scenario: an `ordy.toml` whose `[impact]` holds 31 in base sixteen, 15 in base eight, 5 in base two, a thousand with a `_`, -7, the greatest whole number of 64 bits and one of 136, each in base sixteen, and a float with an exponent is asked for its table.
+///
+/// Expected behavior:
+/// - the first six are `31`, `15`, `5`, `1000`, `-7` and `18446744073709551615`;
+/// - the one of 136 bits and the float are as written.
+#[test]
+fn a_whole_number_of_a_table_is_given_in_base_ten_whatever_base_it_is_written_in() {
+    let past = format!("0x{}", "f".repeat(34));
+    let text = format!(
+        "[impact]\na = 0x1f\nb = 0o17\nc = 0b101\nd = 1_000\ne = -7\nf = 0xffffffffffffffff\ng = {past}\nh = 1e1\n"
+    );
+
+    let read = ProjectFiles.table(text.as_bytes(), &["impact"]).unwrap();
+
+    let given: Vec<Value> = read.unwrap().into_values().collect();
+    let greatest = "18446744073709551615";
+    let written = ["31", "15", "5", "1000", "-7", greatest, &past, "1e1"];
+    assert_eq!(given, written.map(|each| Value::Written(each.to_owned())));
+}
+
 /// The keys beneath a table come in the order in which the file writes them, an entry of a list of tables by its place, and a name that is no bare key of TOML quoted, so that no name reads as two parts of a path.
 ///
 /// Scenario: an `ordy.toml` whose `[[impact.owes]]` entry, holding `tests`, `tset` and `why`, comes before its `[[impact.inert]]` entry, holding `change`, `xx` and `why`; one whose `[impact]` holds `suite` and then `"cei.ling"`, and whose `[[impact.inert]]` entry holds `change` and then `"why.not"`; a `pyproject.toml` whose `[tool.ordy.impact]` holds `"fresh.for"` and then `ceiling`; each asked for the keys beneath its table.

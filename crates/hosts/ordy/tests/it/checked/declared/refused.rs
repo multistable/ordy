@@ -49,7 +49,7 @@ fn said(printed: &Output) -> Result<Said, String> {
 
 /// A configuration that holds a key that its table does not is refused `unknown_key`, with the key by its path, its line, and the known key nearest to it; the first in the file's order, of the rules or of `impact`, before any other fault.
 ///
-/// Scenario: an `ordy.toml` holds, one at a time: `decine` at the top; `modes` in a forbid, at its line 5; `members` in a forbid; `layer` in a `[[units]]`, at its line 4; each of `exception`, `acept`, `bound` and `doors` at the top, as an array of tables or as a table of them; `celing` in `[impact]`, on line 2, before a forbid's `modes`; the same forbid before that `[impact]`; and a forbid's `modes`, on line 6, after `format_version = 1` on line 1.
+/// Scenario: an `ordy.toml` holds, one at a time: `decine` at the top; `modes` in a forbid, at its line 5; `members` in a forbid; `layer` in a `[[units]]`, at its line 4; each of `exception`, `acept`, `bound` and `doors` at the top, as an array of tables or as a table of them; `celing` in `[impact]`, on line 2, before a forbid's `modes`; the same forbid before that `[impact]`; and a forbid's `modes`, on line 6, after `format_version = 2` on line 1.
 ///
 /// Expected behavior:
 /// - each exits `6`, refused `unknown_key` for `ordy.toml` at the key's line;
@@ -72,7 +72,7 @@ fn a_key_that_its_table_does_not_hold_is_refused_at_its_line_with_the_nearest() 
         "[[doors]]\nat = \"shop/a.py\"\n".to_owned(),
         format!("{policy}\n{}", forbid("modes = \"hold\"")),
         format!("{}\n{policy}", forbid("modes = \"hold\"")),
-        format!("format_version = 1\n{}", forbid("modes = \"hold\"")),
+        format!("format_version = 2\n{}", forbid("modes = \"hold\"")),
     ];
 
     let printed = asked.map(|text| room.under(&text).unwrap());
@@ -149,12 +149,16 @@ const WHOLE: [Fault; 13] = [
         "1",
         "`decline` holds `ordy/no-cycle`",
     ),
-    ("format_version = 1\n", "1", "`format_version = 1`"),
+    (
+        "format_version = 2\n",
+        "1",
+        "reads `1`, and `0` as it reads `1`",
+    ),
     ("impact = 1\n", "1", "`impact` is an integer"),
     (
-        "format_version = 1\nimpact = 1\n",
+        "format_version = 2\nimpact = 1\n",
         "1",
-        "`format_version = 1`",
+        "`format_version = 2`",
     ),
 ];
 

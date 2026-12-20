@@ -87,9 +87,9 @@ pub fn built_from(path: &str) -> bool {
 }
 
 /// Returns whether the tests of the engine run the file at `path`, from the
-/// root: a file
-/// of a crate that the extension module or the program `ordy` is built from,
-/// save one of the crate's own tests, under its `tests/`, and a page.
+/// root: a file of a crate that the extension module or the program `ordy` is
+/// built from, save one of the crate's own tests, under its `tests/`, and a
+/// page.
 #[must_use]
 pub fn of_the_engine(context: &Context, path: &str) -> bool {
     let Some(owner) = crates::owner(&context.packages, path) else {

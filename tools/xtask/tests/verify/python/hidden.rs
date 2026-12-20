@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A test file kept out of a run never passes for one that ran. Each of the
-//! three recorded cases changes `numbers` in `version.py` so that it gives
-//! a wrong patch number, which a test of `tests/test_version.py` finds, and
+//! three recorded cases changes `numbers` in `version.py` so that it reads
+//! the first two digits alone of a patch number, which a test of `tests/test_version.py` finds, and
 //! keeps that file out of a run of pytest: by a `pytest.ini` beside the
 //! project, by the caller's `PYTEST_ADDOPTS`, each with
 //! `--ignore=tests/test_version.py`, and by a `conftest.py` whose
@@ -13,11 +13,12 @@
 use xtask::finding::Exit;
 
 use crate::fake::{Answer, Fake, PYTEST_REPORT, exits, heads, run, tool_lines};
-use crate::python::{asked, member, planted, replayed};
+use crate::python::floor::stating;
+use crate::python::{SUITE, asked, member, planted, replayed, said};
 
 /// The test of `tests/test_version.py` that finds the planted fault, at the
 /// line of its first assertion.
-const FOUND: [&str; 1] = ["[pytest] python/tests/test_version.py:40"];
+const FOUND: [&str; 1] = ["[pytest] python/tests/test_version.py:47"];
 
 /// A `pytest.ini` beside the project hides no test, and is refused.
 ///
@@ -27,7 +28,8 @@ const FOUND: [&str; 1] = ["[pytest] python/tests/test_version.py:40"];
 /// Expected behavior:
 /// - the run prints and exits as the real run did: with findings;
 /// - the tools that it says failed are those that the real run said failed;
-/// - each tool is started once, as the real run started it;
+/// - each tool is started as the real run started it, pytest once on each of
+///   the two Pythons;
 /// - the run prints the `pytest.ini` as a finding of `pytest`, at its first
 ///   line;
 /// - it prints the test that finds the fault, since pytest read the project
@@ -47,7 +49,7 @@ fn a_pytest_ini_beside_the_project_hides_no_test_and_is_refused() {
         heads(&run.out),
         [
             "[pytest] python/pytest.ini:1",
-            "[pytest] python/tests/test_version.py:40",
+            "[pytest] python/tests/test_version.py:47",
         ]
     );
     assert_eq!(
@@ -77,16 +79,64 @@ fn the_caller_s_pytest_addopts_hides_no_test() {
         .with_var("PYTEST_PLUGINS", "planted")
         .with_var("GOLDENS", "overwrite")
         .with_var("HOME", "/home");
-    let key = "uv run --locked pytest";
 
     let run = run("verify", &case.fake);
 
     assert_eq!(run.out, case.printed);
     assert_eq!(heads(&run.out), FOUND);
-    assert_eq!(case.fake.found(key, "PYTEST_ADDOPTS"), [None]);
-    assert_eq!(case.fake.found(key, "PYTEST_PLUGINS"), [None]);
-    assert_eq!(case.fake.found(key, "GOLDENS"), [None]);
-    assert_eq!(case.fake.found(key, "HOME"), [Some("/home".to_owned())]);
+    assert_eq!(case.fake.found(SUITE, "PYTEST_ADDOPTS"), [None]);
+    assert_eq!(case.fake.found(SUITE, "PYTEST_PLUGINS"), [None]);
+    assert_eq!(case.fake.found(SUITE, "GOLDENS"), [None]);
+    assert_eq!(case.fake.found(SUITE, "HOME"), [Some("/home".to_owned())]);
+}
+
+/// No variable of uv's chooses what a tool of the member runs on, or whether the lock's own runs.
+///
+/// Scenario: the caller's environment holds each variable by which uv would
+/// leave out what the lock installs, so that the `pytest` of `PATH` ran in
+/// its place; run no project, or another; give the run another environment or
+/// another Python; or read variables from a file. It holds the folder of uv's
+/// cache too, and the tests run on two Pythons.
+///
+/// Expected behavior:
+/// - every start of `uv` and of `uvx` is without each of them, and has the
+///   cache's folder as it is.
+#[test]
+fn no_variable_of_uv_s_chooses_what_a_tool_of_the_member_runs_on() {
+    let mut fake = stating("\">=3.11\"").with_var("UV_CACHE_DIR", "/cache");
+    let choosing = [
+        "UV_ENV_FILE",
+        "UV_ISOLATED",
+        "UV_NO_DEFAULT_GROUPS",
+        "UV_NO_DEV",
+        "UV_NO_GROUP",
+        "UV_NO_PROJECT",
+        "UV_NO_SYNC",
+        "UV_PROJECT",
+        "UV_PYTHON",
+        "UV_WORKING_DIR",
+        "UV_WORKING_DIRECTORY",
+    ];
+    for name in choosing {
+        fake = fake.with_var(name, "1");
+    }
+
+    let run = run("verify", &fake);
+
+    assert_eq!((run.exit, run.out), (Exit::Clean, Vec::new()));
+    for (key, starts) in [
+        ("uv run --locked", 7),
+        ("uv pip install", 1),
+        ("maturin build", 1),
+    ] {
+        for name in choosing {
+            assert_eq!(fake.found(key, name), vec![None; starts], "{key}, {name}");
+        }
+        assert_eq!(
+            fake.found(key, "UV_CACHE_DIR"),
+            vec![Some("/cache".to_owned()); starts]
+        );
+    }
 }
 
 /// A test file that a `conftest.py` keeps out of the run is a finding.
@@ -99,7 +149,8 @@ fn the_caller_s_pytest_addopts_hides_no_test() {
 /// Expected behavior:
 /// - the run prints and exits as the real run did: with findings;
 /// - the tools that it says failed are those that the real run said failed;
-/// - each tool is started once, as the real run started it;
+/// - each tool is started as the real run started it, pytest once on each of
+///   the two Pythons;
 /// - the run prints one finding of `pytest`, at the first line of the test
 ///   file that the run ran no test of, and exits 1;
 /// - the test file whose test ran is no finding.
@@ -128,7 +179,7 @@ fn a_test_file_that_a_conftest_keeps_out_of_the_run_is_a_finding() {
 fn mirrored(counted: &str) -> Fake {
     member()
         .with_file("/r/python/tests/test_version.py", "")
-        .answering("uv run --locked pytest", exits(0, counted))
+        .answering(SUITE, exits(0, &said("3.15.2", counted)))
         .in_git("M\0python/src/ordy/version.py\0", "")
 }
 
@@ -149,24 +200,24 @@ const REPORT: &str = r#"<testsuites><testsuite name="pytest"><testcase classname
 ///   the wheel was installed into, and the third's the report to read.
 #[test]
 fn a_run_that_passes_and_cannot_be_counted_is_a_failed_tool_never_a_pass() {
-    let whole = mirrored("9 passed in 0.02s\n").with_file(PYTEST_REPORT.0, REPORT);
+    let whole = mirrored("9 passed in 0.02s").with_file(PYTEST_REPORT.0, REPORT);
     let silent = mirrored("").with_file(PYTEST_REPORT.0, REPORT);
-    let mut unwritten = mirrored("9 passed in 0.02s\n");
+    let mut unwritten = mirrored("9 passed in 0.02s");
     unwritten
         .files
         .retain(|(path, _)| path.to_string_lossy() != PYTEST_REPORT.0);
-    let torn = mirrored("9 passed in 0.02s\n")
+    let torn = mirrored("9 passed in 0.02s")
         .with_file(PYTEST_REPORT.0, "<testsuites><testcase></testsuites>");
 
     let clean = run("verify", &whole);
     assert_eq!((clean.exit, clean.out), (Exit::Clean, Vec::new()));
     assert_eq!(
-        whole.lines("uv run --locked pytest"),
+        whole.lines(SUITE),
         [
-            "uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir . tests/test_version.py"
+            "uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir . tests/test_version.py"
         ]
     );
-    let by_hand = " — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest -q` in `python`, and remove what keeps it from printing its last line of counts and from writing its report.";
+    let by_hand = " — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest -v` in `python`, and remove what keeps it from printing the Python that it runs on above its tests and their counts below them, and from writing its report.";
     for (fake, said, fix) in [
         (
             &silent,
@@ -208,11 +259,11 @@ fn a_run_that_passes_and_cannot_be_counted_is_a_failed_tool_never_a_pass() {
 ///   that the run ran no test of.
 #[test]
 fn a_run_that_skips_a_test_or_collects_none_fails_its_stage() {
-    let skipping = mirrored("8 passed, 1 skipped in 0.02s\n").with_file(PYTEST_REPORT.0, REPORT);
+    let skipping = mirrored("8 passed, 1 skipped in 0.02s").with_file(PYTEST_REPORT.0, REPORT);
     let empty = mirrored("")
         .answering(
-            "uv run --locked pytest",
-            Answer::Exits(5, "no tests ran in 0.00s\n".to_owned(), String::new()),
+            SUITE,
+            Answer::Exits(5, said("3.15.2", "no tests ran in 0.00s"), String::new()),
         )
         .with_file(
             PYTEST_REPORT.0,

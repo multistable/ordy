@@ -26,6 +26,7 @@ pub mod format;
 pub mod held;
 pub mod lint;
 mod member;
+pub mod printed;
 pub mod pytest;
 pub mod selection;
 pub mod timed;
@@ -38,4 +39,4 @@ mod tests;
 
 pub use configuration::{OTHERS, others};
 pub use member::{ABSENT, MEMBER, PROJECT, Said, decision, without_member};
-pub use uv::{BYTECODE, from_root, judged, starter, uv_run, uv_run_on};
+pub use uv::{BYTECODE, environment, from_root, judged, starter, unswayed, uv_run, uv_run_on};

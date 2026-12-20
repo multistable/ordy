@@ -36,7 +36,7 @@ pub fn over(cases: &[Timed]) -> Vec<&Timed> {
 /// first time. `place` gives each case's file and line.
 pub fn judge(
     cases: &[Timed],
-    alone: impl Fn(&Timed) -> Option<Duration>,
+    mut alone: impl FnMut(&Timed) -> Option<Duration>,
     place: impl Fn(&Timed) -> (String, u32),
 ) -> Vec<Finding> {
     over(cases)
@@ -69,7 +69,7 @@ pub fn judge(
 pub fn allowance(
     xml: &str,
     bound: impl Fn(&Failed) -> bool,
-    alone: impl Fn(&Timed) -> Option<Duration>,
+    alone: impl FnMut(&Timed) -> Option<Duration>,
     place: impl Fn(&Timed) -> (String, u32),
 ) -> Vec<Finding> {
     let mut ended = junit::failed(xml).unwrap_or_default();

@@ -2,7 +2,8 @@
 //! The oldest Python that the package supports, which the member's tests run
 //! on too: a recorded run of a test that fails there alone; and, on the fake
 //! member, what starts the second run, what it is given, and what becomes of
-//! a run there that leaves a test out or cannot start.
+//! a run there that leaves a test out or cannot start. What the two runs hold
+//! against each other is in `both.rs`.
 
 use xtask::context::Context;
 use xtask::finding::Exit;
@@ -11,31 +12,27 @@ use xtask::stages::python::pytest::Pytest;
 
 use crate::fake::{Answer, Fake, PYTEST_REPORT, exits, heads, run, tool_lines};
 use crate::python::disk::Disk;
-use crate::python::{WHEEL, asked, member, note, planted, replayed};
+use crate::python::{OLDEST_SUITE, SUITE, WHEEL, asked, member, note, planted, replayed, said};
 
 /// The report that pytest writes on the oldest Python.
-const REPORT: &str = "/r/target/xtask/pytest/python-3.11.xml";
+pub(super) const REPORT: &str = "/r/target/xtask/pytest/python-3.11.xml";
 
 /// What the stage starts on the environment's Python, and on the oldest.
-const NEWEST: &str = "uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir .";
-const OLDEST: &str = "uv run --locked --python 3.11 pytest -q -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python-3.11.xml -c pyproject.toml --rootdir .";
+const NEWEST: &str = "uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir .";
+const OLDEST: &str = "uv run --locked --python 3.11 python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python-3.11.xml -c pyproject.toml --rootdir .";
 
 /// The member's machine, whose project states `requires`, whose environment
 /// has Python 3.15.2, and on which the tests pass on both Pythons.
-fn stating(requires: &str) -> Fake {
+pub(super) fn stating(requires: &str) -> Fake {
     member()
         .with_file(
             "/r/python/pyproject.toml",
             &format!("[project]\nrequires-python = {requires}\n"),
         )
-        .answering(
-            "uv run --locked python --version",
-            exits(0, "Python 3.15.2\n"),
-        )
         .with_file(REPORT, PYTEST_REPORT.1)
         .answering(
-            "uv run --locked --python 3.11 pytest",
-            exits(0, "1 passed in 0.01s\n"),
+            OLDEST_SUITE,
+            exits(0, &said("3.11.18", "1 passed in 0.01s")),
         )
 }
 
@@ -129,7 +126,7 @@ fn the_second_run_is_given_what_the_first_is_in_an_environment_of_its_own() {
 
     assert_eq!((run.exit, run.out), (Exit::Clean, Vec::new()));
     assert_eq!(
-        fake.lines("pytest -q"),
+        fake.lines("-m pytest"),
         [
             format!("{NEWEST} tests/test_one.py"),
             format!("{OLDEST} tests/test_one.py"),
@@ -151,7 +148,7 @@ fn the_second_run_is_given_what_the_first_is_in_an_environment_of_its_own() {
         ),
     ] {
         assert_eq!(
-            fake.found("pytest -q", name),
+            fake.found("-m pytest", name),
             values.map(|value| value.map(str::to_owned)),
             "{name}"
         );
@@ -172,7 +169,7 @@ fn a_change_to_a_crate_runs_the_tests_on_the_newest_python_alone() {
 
     let run = run("verify --tests", &fake);
 
-    assert_eq!(fake.lines("pytest -q"), [NEWEST]);
+    assert_eq!(fake.lines("-m pytest"), [NEWEST]);
     assert!(
         note(&run.err, "pytest").contains(
             "It ran them on Python 3.15.2, and not on 3.11, the oldest that the package supports, since the change touches nothing under `python/`."
@@ -182,25 +179,31 @@ fn a_change_to_a_crate_runs_the_tests_on_the_newest_python_alone() {
     );
 }
 
-/// An oldest Python that is stated in any other form is a failed tool, and no test runs.
+/// An oldest Python that is not stated in the one form that is read is a failed tool, and no test runs.
 ///
 /// Scenario: the project states `requires-python` in five forms that the
 /// stage does not read: with an upper bound, with a space, with a patch
-/// number, with a major number alone, and as no string.
+/// number, with a major number alone, and as no string. Then it states none;
+/// and then it is no TOML.
 ///
 /// Expected behavior:
 /// - each is one failed tool, which names the key and the form to write;
 /// - nothing is built, and pytest is not started.
 #[test]
-fn an_oldest_python_stated_in_any_other_form_is_a_failed_tool_and_no_test_runs() {
+fn an_oldest_python_not_stated_in_the_one_form_that_is_read_is_a_failed_tool_and_no_test_runs() {
     for requires in [
-        "\">=3.11,<4\"",
-        "\">= 3.11\"",
-        "\">=3.11.4\"",
-        "\">=3\"",
-        "3.11",
+        "requires-python = \">=3.11,<4\"",
+        "requires-python = \">= 3.11\"",
+        "requires-python = \">=3.11.4\"",
+        "requires-python = \">=3\"",
+        "requires-python = 3.11",
+        "name = \"ordy-api\"",
+        "requires-python =",
     ] {
-        let fake = stating(requires);
+        let fake = stating("\">=3.11\"").with_file(
+            "/r/python/pyproject.toml",
+            &format!("[project]\n{requires}\n"),
+        );
 
         let run = run("verify --tests", &fake);
 
@@ -208,12 +211,12 @@ fn an_oldest_python_stated_in_any_other_form_is_a_failed_tool_and_no_test_runs()
         assert_eq!(
             tool_lines(&run.err),
             [
-                "tool `pytest` failed: `requires-python` of `python/pyproject.toml` is not in the one form that the stage reads, so the oldest Python to run the tests on is unknown. — fix: Write it as `>=<major>.<minor>`, with no space and no other clause."
+                "tool `pytest` failed: `python/pyproject.toml` states no `requires-python` in the one form that the stage reads, so the oldest Python to run the tests on is unknown. — fix: Write it as `>=<major>.<minor>`, with no space and no other clause."
             ],
             "{requires}"
         );
         assert!(!fake.ran("maturin build"), "{requires}");
-        assert!(!fake.ran("pytest -q"), "{requires}");
+        assert!(!fake.ran("-m pytest"), "{requires}");
     }
 }
 
@@ -238,14 +241,14 @@ fn whatever_keeps_a_test_from_running_on_the_oldest_python_alone_names_it() {
     let uncollected = r#"<testsuites><testsuite><testcase classname="" name="tests.test_one"><error message="collection failure">tests/test_one.py:2: in &lt;module&gt;</error></testcase></testsuite></testsuites>"#;
     let cases = [
         (
-            exits(0, "1 skipped in 0.01s\n"),
+            exits(0, &said("3.11.18", "1 skipped in 0.01s")),
             PYTEST_REPORT.1,
             vec![format!(
                 "The member's suite ran 0 of the 1 test(s) it collected {ON}: 1 skipped"
             )],
         ),
         (
-            exits(2, "1 error in 0.01s\n"),
+            exits(2, &said("3.11.18", "1 error in 0.01s")),
             uncollected,
             vec![
                 format!("the run {ON} ran no test of it"),
@@ -255,7 +258,7 @@ fn whatever_keeps_a_test_from_running_on_the_oldest_python_alone_names_it() {
             ],
         ),
         (
-            exits(5, "no tests ran in 0.01s\n"),
+            exits(5, &said("3.11.18", "no tests ran in 0.01s")),
             "<testsuites></testsuites>",
             vec![
                 format!("The member's suite collected no test {ON}."),
@@ -263,25 +266,25 @@ fn whatever_keeps_a_test_from_running_on_the_oldest_python_alone_names_it() {
             ],
         ),
         (
-            exits(0, ""),
+            exits(0, &said("3.11.18", "")),
             PYTEST_REPORT.1,
             vec![format!(
                 "`uv run pytest` printed no line of counts {ON}, so what the member's suite ran is unknown."
             )],
         ),
     ];
-    for (answer, report, said) in cases {
+    for (answer, report, words) in cases {
         let fake = stating("\">=3.11\"")
-            .answering("uv run --locked --python 3.11 pytest", answer)
+            .answering(OLDEST_SUITE, answer)
             .with_file(REPORT, report);
 
         let run = run("verify --tests", &fake);
 
         let mut lines = run.out.clone();
         lines.extend(tool_lines(&run.err).into_iter().map(str::to_owned));
-        assert_eq!(lines.len(), said.len(), "{lines:?}");
-        for (line, said) in lines.iter().zip(&said) {
-            assert!(line.contains(said), "{line} holds no {said}");
+        assert_eq!(lines.len(), words.len(), "{lines:?}");
+        for (line, word) in lines.iter().zip(&words) {
+            assert!(line.contains(word), "{line} holds no {word}");
             assert!(line.contains(BY_HAND), "{line}");
         }
     }
@@ -303,10 +306,10 @@ fn a_test_that_fails_on_both_pythons_is_found_once() {
     let fake = stating("\">=3.11\"")
         .with_file(PYTEST_REPORT.0, &failed)
         .with_file(REPORT, &failed)
-        .answering("uv run --locked pytest", exits(1, "1 failed in 0.01s\n"))
+        .answering(SUITE, exits(1, &said("3.15.2", "1 failed in 0.01s")))
         .answering(
-            "uv run --locked --python 3.11 pytest",
-            exits(1, "1 failed in 0.01s\n"),
+            OLDEST_SUITE,
+            exits(1, &said("3.11.18", "1 failed in 0.01s")),
         );
 
     let run = run("verify --tests", &fake);
@@ -338,24 +341,24 @@ fn a_test_that_never_ends_on_both_pythons_is_found_once_and_on_the_oldest_alone_
     );
     let oldest = || {
         stating("\">=3.11\"").with_file(REPORT, &ended).answering(
-            "uv run --locked --python 3.11 pytest",
-            exits(1, "1 failed in 60.01s\n"),
+            OLDEST_SUITE,
+            exits(1, &said("3.11.18", "1 failed in 60.01s")),
         )
     };
     let both = oldest()
         .with_file(PYTEST_REPORT.0, &ended)
-        .answering("uv run --locked pytest", exits(1, "1 failed in 60.01s\n"));
-    let said = |on: &str, report: &str| {
+        .answering(SUITE, exits(1, &said("3.15.2", "1 failed in 60.01s")));
+    let found = |on: &str, report: &str| {
         format!(
             "[pytest] python/tests/test_one.py:3: The test `test_one` ran past the time that `timeout` of `python/pyproject.toml` gives a test, and pytest-timeout ended it{on}. — fix: Read what `target/xtask/pytest/{report}.xml` holds of it, and make it end: bound each wait on a program, a file or a lock, and wait on no real time."
         )
     };
 
-    assert_eq!(run("verify --tests", &both).out, [said("", "python")]);
+    assert_eq!(run("verify --tests", &both).out, [found("", "python")]);
     let oldest = oldest();
     assert_eq!(
         run("verify --tests", &oldest).out,
-        [said(
+        [found(
             " on Python 3.11, the oldest that the package supports",
             "python-3.11"
         )]
@@ -396,11 +399,11 @@ fn a_test_s_time_is_judged_on_the_environment_s_python_alone() {
 /// - the earlier report was removed before the run on 3.11 was started.
 #[test]
 fn a_machine_that_cannot_give_the_oldest_python_is_a_failed_tool_never_a_pass() {
-    let said =
+    let refused =
         "error: No interpreter found for Python 3.11 in managed installations or search path";
     let fake = stating("\">=3.11\"").answering(
-        "uv run --locked --python 3.11 pytest",
-        Answer::Exits(2, String::new(), said.to_owned()),
+        OLDEST_SUITE,
+        Answer::Exits(2, String::new(), refused.to_owned()),
     );
     let context = Context::load(&fake).expect("the fake answers cargo metadata");
     let disk = Disk::new(fake)
@@ -414,7 +417,7 @@ fn a_machine_that_cannot_give_the_oldest_python_is_a_failed_tool_never_a_pass() 
         outcome
             .failures
             .iter()
-            .any(|failure| failure.to_string().contains(said)),
+            .any(|failure| failure.to_string().contains(refused)),
         "{:?}",
         outcome.failures
     );

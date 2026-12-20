@@ -12,14 +12,14 @@ use xtask::stages::python::pytest::Pytest;
 
 use super::case::{asked, planted, replayed};
 use super::disk::Disk;
-use super::{WHEEL, member};
+use super::{SUITE, WHEEL, member, said};
 use crate::fake::{Fake, PYTEST_REPORT, exits, heads, run, tool_lines};
 
 /// What each finding of the rule says to do.
 const FIX: &str = "Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once.";
 
 /// What the stage starts to time a test alone, before the test's id.
-const ALONE: &str = "uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python-alone.xml -c pyproject.toml --rootdir .";
+const ALONE: &str = "uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python-alone.xml -c pyproject.toml --rootdir .";
 
 /// Where pytest writes the report of a test that is run alone.
 const REPORT_ALONE: &str = "/r/target/xtask/pytest/python-alone.xml";
@@ -96,7 +96,7 @@ fn a_python_test_past_its_allowance_alone_too_is_found_at_its_function() {
     assert_eq!(
         run.out,
         [format!(
-            "[TEST-027] python/tests/test_planted.py:7: The test `test_planted_sleeps` took 5.00 s, and 5.01 s timed again alone, past the 4 s a test may take. — fix: {FIX}"
+            "[TEST-027] python/tests/test_planted.py:7: The test `test_planted_sleeps` took 5.01 s, and 5.01 s timed again alone, past the 4 s a test may take. — fix: {FIX}"
         )]
     );
 }
@@ -200,7 +200,7 @@ fn a_slow_python_test_is_run_alone_by_its_id_on_what_its_first_run_was_given() {
         ("PYTEST_ADDOPTS", None),
     ] {
         assert_eq!(
-            fake.found("uv run --locked pytest", name),
+            fake.found(SUITE, name),
             vec![value.map(str::to_owned); 2],
             "{name}"
         );
@@ -226,7 +226,7 @@ fn a_run_with_no_python_test_past_its_allowance_starts_no_second_program() {
     let run = run("verify --tests", &fake);
 
     assert_eq!(run.exit, Exit::Clean);
-    assert_eq!(fake.lines("uv run --locked pytest").len(), 1);
+    assert_eq!(fake.lines(SUITE).len(), 1);
 }
 
 /// The report of an earlier run alone never stands in for this one's.
@@ -257,6 +257,45 @@ fn the_report_of_an_earlier_python_run_alone_never_stands_in_for_this_one_s() {
     );
 }
 
+/// A run of a test alone that is not on the suite's Python gives it no time, and is a failed tool.
+///
+/// Scenario: a test took 5.21 seconds on 3.15.2, and its run alone, by its
+/// report, 0.90. In turn, that run says that it was on 3.14.10 and passed;
+/// says so, and the test failed; and passed and names no Python.
+///
+/// Expected behavior:
+/// - each gives the one failed tool that the suite's own run gives for it:
+///   which Python ran and which was to run, or that what ran is unknown;
+/// - the 0.90 is not taken: the test keeps its first time, and is found with
+///   it.
+#[test]
+fn a_python_test_timed_alone_on_another_python_is_a_failed_tool_and_keeps_its_first_time() {
+    let elsewhere = "tool `pytest` failed: `uv run pytest` ran on Python 3.14.10, and was started for Python 3.15.2, so what the member's suite does there is unknown.";
+    let unnamed = "tool `pytest` failed: `uv run pytest` named no Python, so what the member's suite ran is unknown.";
+    for (answer, failure) in [
+        (exits(0, &said("3.14.10", "1 passed in 0.90s")), elsewhere),
+        (exits(1, &said("3.14.10", "1 failed in 0.90s")), elsewhere),
+        (exits(0, "1 passed in 0.90s\n"), unnamed),
+    ] {
+        let fake =
+            timed(&passed("5.210"), Some(&passed("0.900"))).answering("python-alone.xml", answer);
+
+        let run = run("verify --tests", &fake);
+
+        let failed = tool_lines(&run.err);
+        assert!(
+            failed.len() == 1 && failed[0].starts_with(failure),
+            "{failed:?}"
+        );
+        assert_eq!(
+            run.out,
+            [format!(
+                "[TEST-027] python/tests/test_one.py:4: The test `test_one[a::b]` took 5.21 s, and 5.21 s timed again alone, past the 4 s a test may take. — fix: {FIX}"
+            )]
+        );
+    }
+}
+
 /// A test that failed and is past its allowance is found twice: as failed, and as slow.
 ///
 /// Scenario: pytest exits 1, and its report holds one case that failed at
@@ -268,8 +307,10 @@ fn the_report_of_an_earlier_python_run_alone_never_stands_in_for_this_one_s() {
 /// - no tool failed.
 #[test]
 fn a_failed_python_test_past_its_allowance_is_found_as_failed_and_as_slow() {
-    let fake = timed(&failed("5.210", "assert 1 == 2"), Some(&passed("5.180")))
-        .answering("xtask/pytest/python.xml", exits(1, "1 failed in 5.21s\n"));
+    let fake = timed(&failed("5.210", "assert 1 == 2"), Some(&passed("5.180"))).answering(
+        "xtask/pytest/python.xml",
+        exits(1, &said("3.15.2", "1 failed in 5.21s")),
+    );
 
     let run = run("verify --tests", &fake);
 
@@ -297,8 +338,10 @@ fn a_failed_python_test_past_its_allowance_is_found_as_failed_and_as_slow() {
 #[test]
 fn a_python_test_whose_own_suite_the_limit_ended_is_found_as_ended() {
     let message = "Failed: The inner suite ended with 3: INTERNALERROR&gt; Failed: Timeout (&gt;60.0s) from pytest-timeout.";
-    let fake = timed(&failed("60.020", message), None)
-        .answering("xtask/pytest/python.xml", exits(1, "1 failed in 60.02s\n"));
+    let fake = timed(&failed("60.020", message), None).answering(
+        "xtask/pytest/python.xml",
+        exits(1, &said("3.15.2", "1 failed in 60.02s")),
+    );
 
     let run = run("verify --tests", &fake);
 
@@ -308,5 +351,5 @@ fn a_python_test_whose_own_suite_the_limit_ended_is_found_as_ended() {
             "[pytest] python/tests/test_one.py:5: The test `test_one[a::b]` ran past the time that `timeout` of `python/pyproject.toml` gives a test, and pytest-timeout ended it. — fix: Read what `target/xtask/pytest/python.xml` holds of it, and make it end: bound each wait on a program, a file or a lock, and wait on no real time."
         ]
     );
-    assert_eq!(fake.lines("uv run --locked pytest").len(), 1);
+    assert_eq!(fake.lines(SUITE).len(), 1);
 }
