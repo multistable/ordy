@@ -283,8 +283,8 @@ const LEVELS: &[KeyRow] = &[may(
     "an array, top first, of the match's units by their names, written as `layers` writes paths (13.7 of `rules.md`)",
 )];
 
-/// What a unit's rules count, follow, grant, refuse and say.
-const STRUCTURE: &[KeyRow] = &[
+/// What a `[[units]]`'s rules count and follow.
+const FOLLOWED: &[KeyRow] = &[
     may(
         "when",
         Holds::Table(Keyed::When),
@@ -295,6 +295,24 @@ const STRUCTURE: &[KeyRow] = &[
         Holds::Table(Keyed::Mechanisms),
         "a table of `layers`, `levels`, `reads` and `publishes`, each an array of the labels that a forbid's `mechanisms` takes: the mechanisms that the rules of each follow (13.8 of `rules.md`)",
     ),
+];
+
+/// What a template's rules count and follow: as a `[[units]]`'s, with no levels.
+const TEMPLATE_FOLLOWED: &[KeyRow] = &[
+    may(
+        "when",
+        Holds::Table(Keyed::When),
+        "a table of `layers`, a point: what the rules of the layers count (13.8 of `rules.md`)",
+    ),
+    may(
+        "mechanisms",
+        Holds::Table(Keyed::Mechanisms),
+        "a table of `layers`, `reads` and `publishes`, each an array of the labels that a forbid's `mechanisms` takes: the mechanisms that the rules of each follow (13.8 of `rules.md`)",
+    ),
+];
+
+/// What a unit grants, and what its rules do with a breach.
+const STRUCTURE: &[KeyRow] = &[
     may(
         "reads",
         Holds::Texts,
@@ -325,12 +343,25 @@ const STRUCTURE: &[KeyRow] = &[
         Holds::OneOf(MODES),
         "as a rule's: what the unit's rules do with a new breach",
     ),
+];
+
+/// What a `[[units]]`'s rules say.
+const SAID: &[KeyRow] = &[
     may("why", Holds::Table(Keyed::Why), UNIT_WORDS),
     may("fix", Holds::Table(Keyed::Fix), UNIT_WORDS),
 ];
 
-/// The meaning of a unit's `why` and of its `fix`.
+/// The meaning of a `[[units]]`'s `why` and of its `fix`.
 const UNIT_WORDS: &str = "a table of `reads`, `publishes`, `layers`, `levels` and `exhaustive`, each a text: the words of the rules, and of the findings, of that kind";
+
+/// What a template's rules say.
+const TEMPLATE_SAID: &[KeyRow] = &[
+    may("why", Holds::Table(Keyed::Why), TEMPLATE_WORDS),
+    may("fix", Holds::Table(Keyed::Fix), TEMPLATE_WORDS),
+];
+
+/// The meaning of a template's `why` and of its `fix`.
+const TEMPLATE_WORDS: &str = "a table of `reads`, `publishes`, `layers` and `exhaustive`, each a text: the words of the rules, and of the findings, of that kind";
 
 /// What a template holds past a unit's keys.
 const TEMPLATE: &[KeyRow] = &[
@@ -361,8 +392,14 @@ pub(super) const fn rows(keyed: Keyed) -> &'static [&'static [KeyRow]] {
         Keyed::Acyclic => &[ID, MEMBERS, AVOIDING, RULE],
         Keyed::TemplateForbid => &[ID, SETS, AVOIDING, DIRECT, RULE, LIMIT],
         Keyed::TemplateAcyclic => &[ID, MEMBERS, AVOIDING, RULE, LIMIT],
-        Keyed::Units => &[UNIT, LAYERS, LEVELS, STRUCTURE],
-        Keyed::Template => &[LAYERS, STRUCTURE, TEMPLATE],
+        Keyed::Units => &[UNIT, LAYERS, LEVELS, FOLLOWED, STRUCTURE, SAID],
+        Keyed::Template => &[
+            LAYERS,
+            TEMPLATE_FOLLOWED,
+            STRUCTURE,
+            TEMPLATE_SAID,
+            TEMPLATE,
+        ],
         Keyed::When => &[inner::WHEN],
         Keyed::Mechanisms => &[inner::MECHANISMS],
         Keyed::Why | Keyed::Fix => &[inner::WORDS],

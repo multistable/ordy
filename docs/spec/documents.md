@@ -95,10 +95,13 @@ A `[[units]]`:
 | `mode`, `possible` | as a rule's: what the unit's rules do with a new breach | `hold`, `report` |
 | `why`, `fix` | a table of `reads`, `publishes`, `layers`, `levels` and `exhaustive`, each a text: the words of the rules, and of the findings, of that kind | none |
 
-A `[templates.<name>]` holds the keys of a `[[units]]` but `match`, `name`, `template` and `levels`, each as the table above says, but that its `when`, `mechanisms`, `why` and `fix` hold no key `levels`, its texts read from each unit's folder (14.2 of [`rules.md`](rules.md)), and these:
+A `[templates.<name>]` holds the keys of a `[[units]]` but `match`, `name`, `template` and `levels`, its texts read from each unit's folder (14.2 of [`rules.md`](rules.md)). Each is as the table above says, but for four that hold no `levels`; those four, and the template's own, are:
 
 | Key | Holds | Left out |
 |---|---|---|
+| `when` | a table of `layers`, a point: what the rules of the layers count (13.8 of [`rules.md`](rules.md)) | `loaded` |
+| `mechanisms` | a table of `layers`, `reads` and `publishes`, each an array of the labels that a forbid's `mechanisms` takes: the mechanisms that the rules of each follow (13.8 of [`rules.md`](rules.md)) | every mechanism |
+| `why`, `fix` | a table of `reads`, `publishes`, `layers` and `exhaustive`, each a text: the words of the rules, and of the findings, of that kind | none |
 | `exceptions` | a table of `reads`, `publishes` and `layers`, each a whole number, 0 or more: the most exceptions that each unit's rule of that kind may have (14.3 of [`rules.md`](rules.md)) | 0 for each |
 | `forbid` | an array of tables, each a forbid that the template gives each unit: the keys of a `[[forbid]]`, its sets read from the unit's folder, and `exceptions`, a whole number, 0 or more (14.4 of [`rules.md`](rules.md)) | it gives none |
 | `acyclic` | an array of tables, each an acyclic rule that the template gives each unit, as `forbid` | it gives none |

@@ -165,3 +165,44 @@ fn each_key_of_the_schemas_says_what_its_page_says_of_it() {
     assert_eq!(unread, Vec::<&str>::new());
     assert!(rows.len() > 50, "{} rows are read", rows.len());
 }
+
+/// Puts in `found` each key of `keys`, and of the tables within them, whose meaning says that it holds a table of some keys, by its path under `above`: the names that the meaning gives, and those that the table holds.
+fn tables(keys: &[RuleKey], above: &str, found: &mut Vec<(String, [BTreeSet<String>; 2])>) {
+    for key in keys {
+        let path = format!("{above}{}", key.name);
+        let inner = within(&key.holds);
+        let listed = key.says.strip_prefix("a table of `").and_then(|rest| {
+            let end = rest.find(", each").or_else(|| rest.find(", a "))?;
+            rest.get(..end)
+        });
+        if let (Some(listed), Some(held)) = (listed, inner.first()) {
+            let named = listed.split('`').step_by(2).map(str::to_owned).collect();
+            let held = held.iter().map(|key| key.name.to_owned()).collect();
+            found.push((path.clone(), [named, held]));
+        }
+        for inner in inner {
+            tables(inner, &format!("{path}."), found);
+        }
+    }
+}
+
+/// Where a key's meaning says that it holds a table of some keys, those are the keys that the table holds where it stands.
+///
+/// Scenario: each key of the two rule files, and of every table within them, whose meaning opens with a table of keys is read: the names that the meaning lists, and the keys of its table.
+///
+/// Expected behavior:
+/// - the two are the same for each, so that the `when`, the `mechanisms`, the `why` and the `fix` of a template, which hold no `levels`, name none;
+/// - the nine are read: those four of a `[[units]]` and of a template, and the template's `exceptions`.
+#[test]
+fn a_meaning_that_lists_the_keys_of_a_table_lists_those_that_it_holds_where_it_stands() {
+    let mut found = Vec::new();
+
+    for file in rule_files() {
+        tables(&file.keys, "", &mut found);
+    }
+
+    let apart = found.iter().filter(|(_, [named, held])| named != held);
+    let apart: Vec<&str> = apart.map(|(path, _)| path.as_str()).collect();
+    assert_eq!(apart, Vec::<&str>::new());
+    assert_eq!(found.len(), 9, "{found:?}");
+}

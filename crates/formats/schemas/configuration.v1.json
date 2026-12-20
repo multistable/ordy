@@ -782,7 +782,7 @@
             "minItems": 1
           },
           "when": {
-            "description": "a table of `layers` and `levels`, each a point: what the rules of each count (13.8 of `rules.md`)",
+            "description": "a table of `layers`, a point: what the rules of the layers count (13.8 of `rules.md`)",
             "type": "object",
             "properties": {
               "layers": {
@@ -797,7 +797,7 @@
             "additionalProperties": false
           },
           "mechanisms": {
-            "description": "a table of `layers`, `levels`, `reads` and `publishes`, each an array of the labels that a forbid's `mechanisms` takes: the mechanisms that the rules of each follow (13.8 of `rules.md`)",
+            "description": "a table of `layers`, `reads` and `publishes`, each an array of the labels that a forbid's `mechanisms` takes: the mechanisms that the rules of each follow (13.8 of `rules.md`)",
             "type": "object",
             "properties": {
               "layers": {
@@ -977,7 +977,7 @@
             ]
           },
           "why": {
-            "description": "a table of `reads`, `publishes`, `layers`, `levels` and `exhaustive`, each a text: the words of the rules, and of the findings, of that kind",
+            "description": "a table of `reads`, `publishes`, `layers` and `exhaustive`, each a text: the words of the rules, and of the findings, of that kind",
             "type": "object",
             "properties": {
               "reads": {
@@ -1004,7 +1004,7 @@
             "additionalProperties": false
           },
           "fix": {
-            "description": "a table of `reads`, `publishes`, `layers`, `levels` and `exhaustive`, each a text: the words of the rules, and of the findings, of that kind",
+            "description": "a table of `reads`, `publishes`, `layers` and `exhaustive`, each a text: the words of the rules, and of the findings, of that kind",
             "type": "object",
             "properties": {
               "reads": {
