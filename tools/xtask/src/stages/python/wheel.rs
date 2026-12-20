@@ -3,9 +3,15 @@
 //! tests: the import package with the extension module of
 //! `crates/hosts/pymodule` inside it, as it would ship.
 //!
-//! Three steps, each under the target directory, so that nothing lands in
+//! Four steps, each under the target directory, so that nothing lands in
 //! the tree. The extension module's crate is compiled by cargo first, so
 //! that an error in it is a finding at its line, as Clippy's would be.
+//! cargo then builds the program `ordy`, so that a test that opens a graph
+//! runs the program of the tree and never one installed elsewhere
+//! ([`TEST_PROGRAM`]), in a target directory of its own: in the tree's, a
+//! stage that runs at the same time builds the workspace, which gives some
+//! of the program's dependencies other features, and so puts another
+//! program where the tests start theirs.
 //! maturin then builds the wheel, at the version pinned in this crate's
 //! manifest, through `uvx`, so that nothing is installed; the wheels of an
 //! earlier build are removed first, so that one never stands for this
@@ -33,6 +39,18 @@ pub const NAME: &str = "maturin";
 
 /// The extension module's crate, as cargo names it.
 pub const PACKAGE: &str = "ordy-pymodule";
+
+/// The program's crate and its one program, as cargo names them.
+pub const PROGRAM: &str = "ordy";
+
+/// The folder under the tool's own, in the target directory, that cargo
+/// builds the program `ordy` in for the member's tests.
+const PROGRAM_TARGET: &str = "program";
+
+/// The variable that names, to the member's tests, the program `ordy` that
+/// the stage built from the tree, which a test that opens a graph records
+/// as the distribution `ordy`'s program.
+pub const TEST_PROGRAM: &str = "ORDY_TEST_PROGRAM";
 
 /// The variable that names `PyO3`'s configuration. The tree's cargo
 /// configuration sets it, and cargo gives it to a program that `cargo run`
@@ -81,6 +99,8 @@ pub struct Built {
     pub site: PathBuf,
     /// The wheel's file name.
     pub wheel: String,
+    /// The program `ordy` that cargo built from the tree.
+    pub program: PathBuf,
     /// How long the three steps took.
     pub took: Duration,
 }
@@ -109,7 +129,21 @@ impl Built {
 /// it has no pin or left no wheel.
 pub fn installed(context: &Context, system: &dyn System) -> Result<Built, Outcome> {
     let started = system.now();
-    compiled(context, system)?;
+    compiled(context, system, &["check", "--package", PACKAGE])?;
+    let target = context.scratch(PROGRAM_TARGET);
+    compiled(
+        context,
+        system,
+        &[
+            "build",
+            "--package",
+            PROGRAM,
+            "--bin",
+            PROGRAM,
+            "--target-dir",
+            &target.to_string_lossy(),
+        ],
+    )?;
     let wheel = build(context, system)?;
     let site = install(context, system, &wheel)?;
     Ok(Built {
@@ -117,18 +151,27 @@ pub fn installed(context: &Context, system: &dyn System) -> Result<Built, Outcom
         wheel: wheel
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
+        program: program(context),
         took: system.now().saturating_duration_since(started),
     })
 }
 
-/// Compiles the extension module's crate with cargo, and reads what the
-/// compiler found as findings, each at its line.
-fn compiled(context: &Context, system: &dyn System) -> Result<(), Outcome> {
+/// Returns the program `ordy` that `cargo build` makes in the stage's own
+/// target directory for it, in its profile for development.
+#[must_use]
+pub fn program(context: &Context) -> PathBuf {
+    context
+        .scratch(PROGRAM_TARGET)
+        .join("debug")
+        .join(format!("{PROGRAM}{}", std::env::consts::EXE_SUFFIX))
+}
+
+/// Runs cargo with `words`, as `check` of the extension module's crate or
+/// `build` of the program, and reads what the compiler found as findings,
+/// each at its line.
+fn compiled(context: &Context, system: &dyn System, words: &[&str]) -> Result<(), Outcome> {
     let tool = Tool::new("cargo", CARGO_INSTALL);
-    let invocation = cargo(
-        context,
-        &["check", "--package", PACKAGE, "--message-format", "json"],
-    );
+    let invocation = cargo(context, &[words, &["--message-format", "json"]].concat());
     let output = tool.launch(system, &invocation)?;
     let findings = compiler_findings(&output.stdout, &context.root, Levels::Errors, "rustc");
     if findings.is_empty() && output.succeeded() {

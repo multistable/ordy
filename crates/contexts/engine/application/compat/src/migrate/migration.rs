@@ -181,7 +181,7 @@ pub fn migrate<R: Role>(
     given: &Given,
 ) -> Result<Migration, String> {
     let read = super::read::read(given)?;
-    let table = Table::of(graph, folders, &read.roots)?;
+    let table = Table::of(graph, folders, &read.roots).map_err(|unbuilt| unbuilt.to_string())?;
     let reader = Reader {
         table: &table,
         roots: &read.roots,

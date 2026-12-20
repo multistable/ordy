@@ -2,6 +2,7 @@
 //! grimp 3.20's module table, read from the graph's files: the folders that each root package is found in on a path of the graph's roots, as `importlib.util.find_spec` finds them, and the modules that grimp's finder names in them (3.5 of `docs/spec/compat.md`).
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use graph::{FileId, Graph, Role, TOP};
 
@@ -14,6 +15,41 @@ enum Spec {
     Module,
     /// A namespace package: its portions, in the path's order.
     Namespace(Vec<String>),
+}
+
+/// Why grimp builds no module graph of the root packages named, each by
+/// the root package's name where one is the cause: as text, in
+/// import-linter's words, or the program's where import-linter has none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unbuilt {
+    /// A root package that is a module of one file.
+    Module(String),
+    /// A root package that the path does not hold.
+    Missing(String),
+    /// A root package that stands inside a regular package.
+    Inside(String),
+    /// The modules make no graph, a fault of the program: its words.
+    Unfrozen(String),
+}
+
+impl fmt::Display for Unbuilt {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Module(root) => write!(
+                formatter,
+                "'{root}' is a module, not a package. root_packages should only contain packages (directories with __init__.py), not individual .py files."
+            ),
+            Self::Missing(root) => write!(
+                formatter,
+                "Could not find package '{root}' in your Python path."
+            ),
+            Self::Inside(root) => write!(
+                formatter,
+                "'{root}' is not a top level package: the package above it is a regular one."
+            ),
+            Self::Unfrozen(words) => formatter.write_str(words),
+        }
+    }
 }
 
 /// grimp's modules: each by its name, with the files that give it, none
@@ -227,22 +263,20 @@ impl<R: Role> Table<R> {
     ///
     /// # Errors
     ///
-    /// Where import-linter 2.15 or grimp 3.20 stops, in its words: a root
-    /// package that is a module, one not found on the path, or one inside
-    /// a regular package, for which grimp has no words.
+    /// Where import-linter 2.15 or grimp 3.20 stops: a root package that
+    /// is a module, one not found on the path, or one inside a regular
+    /// package.
     pub(crate) fn of(
         graph: &Graph<'_, R>,
         folders: &[String],
         roots: &[String],
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Unbuilt> {
         let paths = Paths::of(graph);
         let specs: Vec<Option<(Spec, bool)>> =
             roots.iter().map(|root| paths.spec(folders, root)).collect();
         for (root, spec) in roots.iter().zip(&specs) {
             if let Some((Spec::Module, _)) = spec {
-                return Err(format!(
-                    "'{root}' is a module, not a package. root_packages should only contain packages (directories with __init__.py), not individual .py files."
-                ));
+                return Err(Unbuilt::Module(root.clone()));
             }
         }
         let mut table = Self {
@@ -251,16 +285,8 @@ impl<R: Role> Table<R> {
         };
         for (root, spec) in roots.iter().zip(specs) {
             let portions = match spec {
-                None | Some((Spec::Module, _)) => {
-                    return Err(format!(
-                        "Could not find package '{root}' in your Python path."
-                    ));
-                }
-                Some((Spec::Regular(_), true)) => {
-                    return Err(format!(
-                        "'{root}' is not a top level package: the package above it is a regular one."
-                    ));
-                }
+                None | Some((Spec::Module, _)) => return Err(Unbuilt::Missing(root.clone())),
+                Some((Spec::Regular(_), true)) => return Err(Unbuilt::Inside(root.clone())),
                 Some((Spec::Regular(folder), false)) => vec![folder],
                 Some((Spec::Namespace(portions), _)) => portions,
             };

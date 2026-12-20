@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use pyo3::prelude::*;
-use python::{Decision, Graph};
+use python::{Decision, Graph, ModuleGraph};
 
 /// Returns the version of the workspace that the module was built from.
 #[pyfunction]
@@ -49,5 +49,6 @@ fn native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(graph, module)?)?;
     module.add_function(wrap_pyfunction!(decision, module)?)?;
     module.add_class::<Graph>()?;
+    module.add_class::<ModuleGraph>()?;
     module.add_class::<Decision>()
 }

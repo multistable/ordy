@@ -34,7 +34,7 @@ pub fn check<R: Role>(
     spread: &impl Spread,
 ) -> Result<Report, String> {
     let roots = options.roots();
-    let table = Table::of(graph, folders, &roots)?;
+    let table = Table::of(graph, folders, &roots).map_err(|unbuilt| unbuilt.to_string())?;
     let reader = Reader {
         table: &table,
         roots: &roots,

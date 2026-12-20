@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A frozen graph opened again from the bytes of its snapshot, to be read and never changed: what a reader outside a run is handed, as the Python package is (`docs/spec/python.md`), and grimp's graph of its modules, which the compatible reading builds (section 7 of `docs/spec/compat.md`).
 
-use compat::{Externals, ModuleGraph, TypeChecking};
+use compat::{Externals, ModuleGraph, TypeChecking, Unbuilt};
 use graph::{Graph, Head, OpenError, Snapshot};
 
 /// A frozen graph opened from the bytes of its snapshot.
@@ -72,15 +72,14 @@ impl Opened {
     ///
     /// # Errors
     ///
-    /// Why grimp builds no graph, in its words or import-linter's: a root
-    /// package that is a module, one not found on the path, or one inside
-    /// a regular package.
+    /// Why grimp builds no graph: a root package that is a module, one not
+    /// found on the path, or one inside a regular package.
     pub fn modules(
         &self,
         folders: &[String],
         packages: &[String],
         options: (Externals, TypeChecking),
-    ) -> Result<ModuleGraph, String> {
+    ) -> Result<ModuleGraph, Unbuilt> {
         let graph: Graph<'_, Head> = Graph::of(&self.snapshot);
         ModuleGraph::of(&graph, folders, packages, options)
     }

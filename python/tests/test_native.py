@@ -114,9 +114,9 @@ def test_the_stub_declares_exactly_the_names_that_the_extension_module_has() -> 
     names from the extension module that Python loaded.
 
     Expected behavior:
-    - the stub declares `version`, `graph`, `Graph`, `decision` and
-      `Decision`, and nothing else;
-    - the extension module has those five names, and no other public one.
+    - the stub declares `version`, `graph`, `Graph`, `ModuleGraph`,
+      `decision` and `Decision`, and nothing else;
+    - the extension module has those six names, and no other public one.
     """
     stub = resources.files("ordy").joinpath("_native.pyi").read_text(encoding="utf-8")
     module = importlib.import_module("ordy._native")
@@ -124,8 +124,8 @@ def test_the_stub_declares_exactly_the_names_that_the_extension_module_has() -> 
     typed = declared(stub)
     loaded = {name for name in dir(module) if not name.startswith("_")}
 
-    assert typed == {"Decision", "Graph", "decision", "graph", "version"}
-    assert loaded == {"Decision", "Graph", "decision", "graph", "version"}
+    assert typed == {"Decision", "Graph", "ModuleGraph", "decision", "graph", "version"}
+    assert loaded == {"Decision", "Graph", "ModuleGraph", "decision", "graph", "version"}
 
 
 def test_the_package_refuses_to_load_beside_an_extension_module_of_another_version(

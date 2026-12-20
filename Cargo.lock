@@ -1740,6 +1740,7 @@ dependencies = [
  "ordy-graph",
  "ordy-ports",
  "ordy-rules",
+ "regex",
 ]
 
 [[package]]
