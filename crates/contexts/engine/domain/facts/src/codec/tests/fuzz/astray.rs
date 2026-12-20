@@ -5,6 +5,7 @@
 
 use super::super::catching::catches_astray;
 use super::super::guarded::guards_astray;
+use super::super::placed::places_astray;
 use super::super::silenced::says_something;
 use crate::{Anchor, Facts, ParseStatus, Values};
 
@@ -77,9 +78,10 @@ pub(super) fn calls_astray(facts: &Facts) -> bool {
 /// whose folded string names an import that they do not hold or lists its
 /// known strings out of order, those that say a clause catches that is
 /// no `try` clause that they hold, those whose main guard is no branch
-/// of a top-level `if` that they hold, and those whose call ends before it
-/// starts or whose calls are out of order. The tests' own reading, which calls
-/// nothing of the codec.
+/// of a top-level `if` that they hold, those whose call ends before it
+/// starts or whose calls are out of order, and those that give a pragma a
+/// place in an enclosure that they do not hold, or more places than
+/// pragmas. The tests' own reading, which calls nothing of the codec.
 pub(super) fn says_what_cannot_be(facts: &Facts) -> bool {
     let not_read = matches!(
         facts.header.parse,
@@ -92,4 +94,5 @@ pub(super) fn says_what_cannot_be(facts: &Facts) -> bool {
         || catches_astray(facts)
         || guards_astray(facts)
         || calls_astray(facts)
+        || places_astray(facts)
 }

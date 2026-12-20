@@ -31,6 +31,9 @@
 //! folded string's value is read: a call is kept once for each open value
 //! that the loops and the conditionals that it reads give it, the known
 //! strings together, so that several calls may stand at one place.
+//! Minor 6 appends where each pragma stands ([`Facts::pragmas_within`]):
+//! the innermost enclosure around the innermost statement whose lines hold
+//! its line, which [`Facts::pragma_within`] gives.
 //! They are a function of the file's bytes and of the extractor alone, so a
 //! store keys them by the content id, the SHA-256 of the bytes, and by
 //! nothing else.
@@ -83,6 +86,7 @@
 //!     installs: false,
 //!     main_guards: Vec::new(),
 //!     calls: Vec::new(),
+//!     pragmas_within: Vec::new(),
 //! };
 //!
 //! let encoded = facts.encode()?;

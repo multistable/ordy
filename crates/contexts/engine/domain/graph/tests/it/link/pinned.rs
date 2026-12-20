@@ -75,7 +75,7 @@ use lazy::lazy_lists;
 /// What linking gives over the inputs below, as a digest, with the number
 /// of linking that gave it: written again at a raised number, or at the
 /// same one with the reason in the change, as the module's doc says.
-const PINNED: (u32, &str) = (14, "33c01e982f0cdb0f");
+const PINNED: (u32, &str) = (15, "48937f15e2b68ab3");
 
 /// The files that a varied codebase holds beside its own: a name that
 /// `kind` reads as a test file's in each of its ways, a test folder that is

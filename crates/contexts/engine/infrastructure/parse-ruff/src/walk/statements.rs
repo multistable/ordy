@@ -4,6 +4,7 @@
 //! expression of each where it is written (`every.rs`).
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 use facts::{
     Body, Chain, Clause, Defined, Definition, Enclosure, Fixture, Folded, Guard, Import, Literal,
@@ -55,6 +56,10 @@ pub(crate) struct Read {
     /// Each directive in a comment, in the order written: read from the
     /// comments, and not from the statements (`syntax/pragmas.rs`).
     pub(crate) pragmas: Vec<Pragma>,
+    /// Where each of `pragmas` stands, in their order: the innermost body
+    /// or guard around the innermost statement whose lines hold its line,
+    /// and none at the top level (`within.rs`).
+    pub(crate) pragmas_within: Vec<Option<u32>>,
     /// Each computed string's kept value, once for each anchor and value
     /// in each innermost enclosure: folded before the walk (`folded/`).
     pub(crate) folded: Vec<Folded>,
@@ -93,6 +98,9 @@ pub(super) struct Walk<'a> {
     pub(super) loops: usize,
     /// Where the statement being read starts.
     pub(super) statement: usize,
+    /// The line of each pragma of the module, in their order, which is the
+    /// order of the text.
+    pub(super) pragma_lines: Vec<NonZeroU32>,
     /// The imports that wait for the first use of the name that they bind,
     /// by that name: their places in the list of imports.
     pub(super) waiting: BTreeMap<&'a str, Vec<usize>>,
@@ -145,7 +153,8 @@ pub(super) struct Walk<'a> {
 }
 
 /// Returns what `statements`, a module's, say, with each place read from
-/// `lines`, and with `folds`, the kept values of its computed strings. A
+/// `lines`, and with `folds`, the kept values of its computed strings, and
+/// `pragmas`, the directives of its comments, each where it stands. A
 /// statement at the top that is not read stood at each of `left_out`, in
 /// the order of the text: what follows it is read as after a statement that
 /// may bind any name.
@@ -154,6 +163,7 @@ pub(crate) fn read<'a>(
     lines: &'a Lines<'a>,
     left_out: &[usize],
     folds: Folds,
+    pragmas: Vec<Pragma>,
 ) -> Read {
     let bound = bound(statements);
     let mut walk = Walk {
@@ -164,6 +174,7 @@ pub(crate) fn read<'a>(
         idle: 0,
         loops: 0,
         statement: 0,
+        pragma_lines: pragmas.iter().map(|pragma| pragma.place.line).collect(),
         waiting: BTreeMap::new(),
         early: BTreeMap::new(),
         own: Own::default(),
@@ -181,7 +192,11 @@ pub(crate) fn read<'a>(
         kept_folded: Once::default(),
         aliases: Vec::new(),
         attempts: Vec::new(),
-        found: Read::default(),
+        found: Read {
+            pragmas_within: vec![None; pragmas.len()],
+            pragmas,
+            ..Read::default()
+        },
     };
     let mut pending = left_out.iter().copied().peekable();
     for statement in statements {
@@ -222,6 +237,7 @@ impl<'a> Walk<'a> {
     /// Reads one statement, and those that it holds.
     fn statement(&mut self, statement: &'a Stmt) {
         self.statement = start(statement);
+        self.places(statement);
         match statement {
             Stmt::FunctionDef(function) => self.function(function),
             Stmt::ClassDef(class) => self.class(class),

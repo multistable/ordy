@@ -190,6 +190,7 @@ pub(super) fn calling(calls: Vec<(Callee, Values)>) -> Facts {
         installs: false,
         main_guards: Vec::new(),
         calls: placed.collect(),
+        pragmas_within: Vec::new(),
     }
 }
 

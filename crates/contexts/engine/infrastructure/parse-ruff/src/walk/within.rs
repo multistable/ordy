@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Names the body of a `def` and the guard of a branch of an `if`, from the
 //! text alone, and keeps each body and guard that something stands in once.
+//! A pragma stands where the innermost statement whose lines hold its line
+//! stands, and at the top level where no statement holds it: a statement's
+//! lines run from its first to the line of its last token, a `def` or a
+//! `class` from its first decorator, and a compound statement with its
+//! bodies.
 //!
 //! A branch is read for types only where its test is `TYPE_CHECKING` as
 //! `typing` or `typing_extensions` gives it: the name, where a statement
@@ -23,9 +28,9 @@
 //! name rebound to the text.
 
 use facts::{Body, Enclosure, Guard, Within};
-use ruff_python_ast::{CmpOp, Expr, Identifier};
+use ruff_python_ast::{CmpOp, Expr, Identifier, Stmt};
 
-use super::shape::{Shape, shape};
+use super::shape::{Shape, shape, span};
 use super::spelled::{NAME, TYPE_CHECKING};
 use super::statements::Walk;
 
@@ -67,6 +72,27 @@ impl Walk<'_> {
             inside = *kept;
         }
         inside
+    }
+
+    /// Gives each pragma on a line of `statement` the innermost body or
+    /// guard around the statement. A statement is read before those that it
+    /// holds, so a statement inside it gives a pragma on one of its own
+    /// lines its own place after it: the innermost statement decides.
+    pub(super) fn places(&mut self, statement: &Stmt) {
+        if self.pragma_lines.is_empty() {
+            return;
+        }
+        let spanned = span(statement);
+        let first = self.lines.place(spanned.start).line;
+        let last = self.lines.place(spanned.end.saturating_sub(1).max(spanned.start)).line;
+        let from = self.pragma_lines.partition_point(|line| *line < first);
+        let to = self.pragma_lines.partition_point(|line| *line <= last);
+        if from < to {
+            let within = self.stands();
+            for place in self.found.pragmas_within.get_mut(from..to).into_iter().flatten() {
+                *place = within;
+            }
+        }
     }
 }
 

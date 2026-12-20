@@ -371,6 +371,7 @@ impl Written {
                     installs: Self::installs(file),
                     main_guards: main.into_iter().collect(),
                     calls: Vec::new(),
+                    pragmas_within: Vec::new(),
                 }
             })
             .collect()

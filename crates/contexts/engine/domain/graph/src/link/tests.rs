@@ -219,6 +219,7 @@ fn says(imports: Vec<Placed<Import>>, definitions: Vec<Placed<Definition>>) -> F
         installs: false,
         main_guards: Vec::new(),
         calls: Vec::new(),
+        pragmas_within: Vec::new(),
     }
 }
 

@@ -34,11 +34,13 @@ pub(super) const NUMBERS: [u32; 7] = [0, 1, 127, 128, 16_383, 16_384, u32::MAX];
 /// Offsets at each end of a varint's widths, of 64 bits.
 pub(super) const OFFSETS: [u64; 5] = [0, 1, 127, 128, u64::MAX];
 
-/// Small bytes, 0 thirteen times in sixteen: drawn from them, the bytes after a
-/// content id often read as facts, a length as 0 and an index as one that
-/// its sum has, even with the six lists of minor 1 and the lists of minor
-/// 2, minor 3, minor 4 and minor 5 to read past minor 0's.
-pub(super) const LOW: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3];
+/// Small bytes, 0 twenty-nine times in thirty-two: drawn from them, the
+/// bytes after a content id often read as facts, a length as 0 and an index
+/// as one that its sum has, even with the six lists of minor 1 and the lists
+/// of minor 2, minor 3, minor 4, minor 5 and minor 6 to read past minor 0's.
+pub(super) const LOW: [u8; 32] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3,
+];
 
 /// A source of random draws, fixed by its seed.
 pub(super) struct Random(fastrand::Rng);
@@ -320,8 +322,10 @@ impl Random {
     /// an enclosure that the facts hold, and each of whose `try` clauses is
     /// said to catch half the time, every failure or `ModuleNotFoundError`
     /// alone as likely, each of whose `if` branches at the top level is a
-    /// main guard half the time, and which install names at load half the
-    /// time, whether or not a file whose text was not read says something.
+    /// main guard half the time, which install names at load half the time,
+    /// and each of whose pragmas is given a place, at the top or in an
+    /// enclosure that the facts hold, whether or not a file whose text was
+    /// not read says something.
     fn shaped(&mut self) -> Facts {
         let bytes = self.text();
         let mut facts = Facts {
@@ -350,6 +354,7 @@ impl Random {
             installs: self.below(2) == 0,
             main_guards: Vec::new(),
             calls: self.some(Self::call),
+            pragmas_within: Vec::new(),
         };
         facts.calls.sort_by_key(|call| call.place);
         let tries = facts.enclosures.iter().zip(0_u32..);
@@ -401,6 +406,9 @@ impl Random {
             }
         }
         self.place_calls(&mut facts);
+        facts.pragmas_within = (0..facts.pragmas.len())
+            .map(|_| self.stands(held))
+            .collect();
         facts
     }
 
@@ -455,7 +463,8 @@ impl Random {
     /// more, list them in the other order; one in six of the rest says
     /// that an enclosure past those held catches; and one in five of the
     /// rest has its first call, where it has one, end on a line before its
-    /// first. The writer refuses each.
+    /// first; and one in four of the rest gives a place to one pragma more
+    /// than it holds. The writer refuses each.
     pub(super) fn facts(&mut self) -> Facts {
         let mut facts = self.shaped();
         if not_read(&facts) {
@@ -487,6 +496,8 @@ impl Random {
             && let Some(earlier) = NonZeroU32::new(call.place.line.get() - 1)
         {
             call.last = earlier;
+        } else if self.below(4) == 0 {
+            facts.pragmas_within.push(None);
         }
         facts
     }

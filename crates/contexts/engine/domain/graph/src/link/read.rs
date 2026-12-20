@@ -38,7 +38,7 @@ pub use relink::{Entering, Missed, Relinked, Relinking, Row, Rows, extends_its_p
 /// keeps under it is never read for what another linking gives. The pin
 /// of `tests/it/link/pinned.rs` fails where what they give over its inputs
 /// moves and this number does not.
-pub const LINKER: u32 = 14;
+pub const LINKER: u32 = 15;
 
 /// What linking reads that no codebase gives, each list whole and in its
 /// order, so that the pin beside [`LINKER`] holds them: the names of the
@@ -131,6 +131,7 @@ pub const MECHANISMS: [&str; 8] = [
 ///     installs: false,
 ///     main_guards: Vec::new(),
 ///     calls: Vec::new(),
+///     pragmas_within: Vec::new(),
 /// };
 /// let import = Import {
 ///     imported: Imported::Module { module: "billing.ledger".to_owned(), alias: None },

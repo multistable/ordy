@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use facts::{
-    Anchor, Catches, Catching, Clause, Defined, Definition, Enclosure, Facts, Folded, Guard,
+    Anchor, Body, Catches, Catching, Clause, Defined, Definition, Enclosure, Facts, Folded, Guard,
     Import, Imported, Literal, Origin, Place, Pragma, Values, Within,
 };
 use model::recorded::Text;
@@ -344,8 +344,8 @@ fn of_pytest() -> Input {
 /// Returns the case written by hand of what strings and declarations
 /// load (2.69 to 2.76): a package `pkg` of plugins, a file that holds a
 /// literal, the open start of a folded string, a declaration of loads that
-/// lists a name of the package and one that names nothing, and one of
-/// another verb; and a folded string's known value after each anchor:
+/// lists a name of the package and one that names nothing, one of loads
+/// in a function's body, and one of another verb; and a folded string's known value after each anchor:
 /// `__name__` in a package's file, `__package__` in a module, and the
 /// names that `import lib.sub`, `import lib.sub as sub` and
 /// `from lib import sub` bind, each naming a file of `lib` of its own.
@@ -393,6 +393,15 @@ fn of_strings() -> Input {
     app.pragmas
         .push(declare("loads", &["pkg.plugins.b", "pkg.typo"], 4));
     app.pragmas.push(declare("load", &["pkg.plugins.b"], 5));
+    let body = u32::try_from(app.enclosures.len()).ok();
+    app.enclosures.push(Enclosure {
+        within: Within::Body(Body::Function {
+            name: "load".to_owned(),
+        }),
+        inside: None,
+    });
+    app.pragmas.push(declare("loads", &["pkg.plugins.a"], 10));
+    app.pragmas_within = vec![None, None, body];
     let mut plugins = none();
     plugins.folded.push(after(Anchor::Module, ".a", 1));
     let mut module = none();
