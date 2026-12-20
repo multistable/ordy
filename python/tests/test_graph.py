@@ -1,33 +1,38 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""The tests of `ordy.graph`: a graph opened from what a stand-in for the program writes.
+"""The tests of `ordy.graph`: a graph opened, and the questions asked of it.
 
-The tests never build a graph: a stand-in for the program, a script of
-Python that the test writes and names in the record of a distribution
-`ordy` that it installs, prints the line that the test gives it and writes
-the bytes that the test gives it where `--snapshot` asks. The
-program's own writing is held by `crates/hosts/ordy/tests/it/profile/snapshot.rs`.
-`SHOP` is what `ordy profile --snapshot` wrote of a repository of two files,
-none recorded: `app.py`, which imports `lib`, and an empty `lib.py`. A new
-major of the snapshot's layout makes it again, with
-`ordy profile --snapshot <file>` run in such a repository and the file's
-bytes in base64.
+The tests of opening never build a graph: a stand-in for the program, a
+script of Python that the test writes and names in the record of a
+distribution `ordy` that it installs, prints the line that the test gives it
+and writes the bytes that the test gives it where `--snapshot` asks. Those of
+the questions open a repository's files with the program that the tree built
+(`opened` of `conftest.py`), and hold each answer to what that program prints
+of the same question. The program's own writing is held by
+`crates/hosts/ordy/tests/it/profile/snapshot.rs`. `SHOP` is what
+`ordy profile --snapshot` wrote of a repository of two files, none recorded:
+`app.py`, which imports `lib`, and an empty `lib.py`. A new major of the
+snapshot's layout makes it again, with `ordy profile --snapshot <file>` run
+in such a repository and the file's bytes in base64.
 """
 
 import base64
 import copy
 import dataclasses
+import doctest
 import json
 import os
+import shlex
+import subprocess
 import sys
 import sysconfig
 from collections.abc import Callable
 from pathlib import Path
-from typing import Final
+from typing import Final, cast
 
 import pytest
 
-from ordy import Graph, Refused
-from ordy.graph import SCRIPT
+from ordy import Chain, File, Graph, Hop, Members, Package, Refused, Set, Witness
+from ordy.graph import SCRIPT, program
 
 SHOP: Final = base64.b64decode(
     "ZnJvemVuIGdyYXBoAQAAAAAAAACsGMqNmaMhshwCAAAAAAAADAAAAAAAAAAoAgAAAAAAAAwAAAAAAAAA"
@@ -492,3 +497,509 @@ def test_the_first_graph_opened_refuses_an_extension_module_of_another_version(
         f"The extension module was built from version `{workspace_version}`, and the package "
         "is version `9.9.9`. Install the two from one build.\n"
     )
+
+
+Opened = Callable[[dict[str, str]], Path]
+"""Commits files in the repository that the current folder is the top of (`conftest.py`)."""
+
+STORE: Final = {
+    "app.py": (
+        "import store.cart\n"
+        "from typing import TYPE_CHECKING\n"
+        "\n"
+        "if TYPE_CHECKING:\n"
+        "    import store.words\n"
+        "\n"
+        "\n"
+        "def pay():\n"
+        "    import store.tax\n"
+    ),
+    "store/__init__.py": "",
+    "store/cart.py": 'import httpx\n\nPLUGINS = ["store.gift"]\n',
+    "store/gift.py": "",
+    "store/tax.py": "",
+    "store/words.py": "",
+    "tests/conftest.py": "import store.gift\n",
+    "tests/test_app.py": "import app\n",
+}
+"""A repository with an edge of each hop word, a possible one, and one that keeps no line.
+
+`app.py` imports `store/cart.py` at import, `store/words.py` for types only
+and `store/tax.py` later; `store/cart.py` imports the package `httpx`, and a
+string of it names `store/gift.py`, which it may load; and pytest loads
+`tests/conftest.py`, which imports `store/gift.py`, for `tests/test_app.py`.
+"""
+
+
+Asking = tuple[str, tuple[str, ...], dict[str, str]]
+"""A question: its leaf, its sets, and its other parts by their names."""
+
+
+def asked(asking: Asking) -> dict[str, object]:
+    """Returns the line that the program prints of the question `asking`, at the current folder."""
+    leaf, sets, parts = asking
+    to = [f"--to={sets[1]}"] if leaf == "why" else []
+    options = [f"--{part}={value}" for part, value in parts.items()]
+    # The program is the tree's own, and each word the test's.
+    ran = subprocess.run(  # noqa: S603
+        [program(), leaf, sets[0], *to, *options],
+        capture_output=True,
+        check=False,
+        encoding="utf-8",
+    )
+    line: dict[str, object] = json.loads(ran.stdout)
+    return line
+
+
+def spelled(answer: object) -> object:
+    """Returns an answer as JSON writes the command's result: a field that is `None` left out."""
+    if isinstance(answer, tuple):
+        return [spelled(each) for each in cast("tuple[object, ...]", answer)]
+    if not dataclasses.is_dataclass(answer):
+        return answer
+    held = {field.name: getattr(answer, field.name) for field in dataclasses.fields(answer)}
+    return {name.rstrip("_"): spelled(value) for name, value in held.items() if value is not None}
+
+
+@pytest.mark.parametrize(
+    "asking",
+    [
+        ("why", ("app.py", "ext:httpx"), {}),
+        ("why", ("app.py", "store/gift.py"), {}),
+        ("why", ("app.py", "store/words.py"), {"when": "loaded"}),
+        ("why", ("tests/test_app.py", "store"), {"avoiding": "app.py", "exclude": "store/cart.py"}),
+        ("why", ("tests", "store/gift.py"), {"avoiding": "app.py"}),
+        ("why", ("app.py", "app.py union store"), {"only": "app.py"}),
+        ("reach", ("app.py",), {}),
+        ("reach", ("app.py",), {"when": "at-import", "exclude": "ext:httpx"}),
+        ("reach", ("tests/test_app.py",), {"avoiding": "app.py", "only": "store union kind:test"}),
+        ("dependents", ("store/gift.py",), {}),
+        ("dependents", ("ext:httpx",), {"when": "mentioned", "only": "kind:test"}),
+    ],
+)
+def test_a_question_is_answered_as_its_command_answers_it(opened: Opened, asking: Asking) -> None:
+    """A question of a graph is answered field for field as its command answers it.
+
+    Scenario: on the store, each question is asked of the graph and of the
+    program: witnesses certain and possible, of each hop word, with a hop that
+    keeps no line, of no hop and of none; and sets with each option.
+
+    Expected behavior:
+    - the answer holds the result's fields, each under its name, but for the
+      three that say what wrote a line and of which files, and the two that
+      say how a line cut a list.
+    """
+    opened(STORE)
+    leaf, sets, parts = asking
+    result = cast("dict[str, dict[str, object]]", asked(asking)["result"])
+    for writer in ("format_version", "producer", "revision"):
+        del result[writer]
+    for sort in ("files", "packages"):
+        if sort in result:
+            # How a line cuts its list, which an answer does not.
+            del result[sort]["count"], result[sort]["truncated"]
+
+    answer = getattr(Graph.open(), leaf)(*sets, **parts)
+
+    assert spelled(answer) == result
+
+
+def test_why_answers_the_chain_hop_by_hop(opened: Opened) -> None:
+    """`why` answers the witness from the first set to the second, hop by hop, or none.
+
+    Scenario: on the store, from `app.py` to `store/gift.py`, then back.
+
+    Expected behavior:
+    - the first is possible, since the string's edge is, at import to
+      `store/cart.py` on line 1 and then by a string on line 3;
+    - the second has no witness.
+    """
+    opened(STORE)
+    graph = Graph.open()
+
+    chain = graph.why("app.py", "store/gift.py")
+    back = graph.why("store/gift.py", "app.py")
+
+    assert chain == Chain(
+        from_="//app.py",
+        to="//store/gift.py",
+        when="mentioned",
+        avoiding=None,
+        witness=Witness(
+            certainty="possible",
+            weakest="at import",
+            start="app.py",
+            end="store/gift.py",
+            hops=(
+                Hop("app.py", 1, "store/cart.py", "certain", "at import", "import statement"),
+                Hop("store/cart.py", 3, "store/gift.py", "possible", "at import", "string"),
+            ),
+        ),
+    )
+    assert back.witness is None
+
+
+def test_reach_and_dependents_answer_a_set_each_member_with_how_surely(opened: Opened) -> None:
+    """`reach` and `dependents` answer a set, its files and packages, each certain or possible.
+
+    Scenario: on the store, what `store/cart.py` reaches, and what reaches
+    `store/gift.py` among the tests.
+
+    Expected behavior:
+    - the reach holds `store/cart.py` certainly, `store/gift.py` possibly,
+      and the package `httpx`;
+    - the dependents hold the test that pytest loads the `conftest.py` for,
+      and that file, both certainly, under the selector that narrows them.
+    """
+    opened(STORE)
+    graph = Graph.open()
+
+    reach = graph.reach("store/cart.py")
+    tests = graph.dependents("store/gift.py", only="kind:test")
+
+    files = (File("store/cart.py", "certain"), File("store/gift.py", "possible"))
+    assert reach == Set(
+        selector="reach(//store/cart.py)",
+        when="mentioned",
+        files=Members(total=2, certain=1, members=files),
+        packages=Members(total=1, certain=1, members=(Package("httpx", "certain"),)),
+    )
+    assert tests.selector == "dependents(//store/gift.py) intersect kind:test"
+    assert tests.files.members == (
+        File("tests/conftest.py", "certain"),
+        File("tests/test_app.py", "certain"),
+    )
+
+
+def test_select_answers_the_set_that_a_selector_names(opened: Opened) -> None:
+    """`select` answers the set that a selector names, each member certain or possible.
+
+    Scenario: on the store, a folder less a file; the reach of
+    `store/cart.py`, written as a selector; what is left of the store once
+    that reach is taken away; and the missing names, of which there are none.
+
+    Expected behavior:
+    - the first lists the folder's other files, certain, under its canonical
+      form and the point `mentioned`;
+    - the second is what `reach` answers, member for member;
+    - the third lists `store/gift.py` possibly, since the reach that it is
+      taken from may not hold it, and never `store/cart.py`;
+    - the fourth lists nothing.
+    """
+    opened(STORE)
+    graph = Graph.open()
+
+    folder = graph.select("store except store/cart.py")
+    reach = graph.select("reach(store/cart.py)")
+    left = graph.select("store except reach(store/cart.py)")
+    missing = graph.select("missing:")
+
+    others = ("store/__init__.py", "store/gift.py", "store/tax.py", "store/words.py")
+    assert (folder.selector, folder.when) == ("//store except //store/cart.py", "mentioned")
+    assert folder.files.members == tuple(File(path, "certain") for path in others)
+    assert reach == graph.reach("store/cart.py")
+    assert left.files.members == (
+        File("store/__init__.py", "certain"),
+        File("store/gift.py", "possible"),
+        File("store/tax.py", "certain"),
+        File("store/words.py", "certain"),
+    )
+    assert (missing.files.total, missing.packages.total) == (0, 0)
+
+
+def test_a_set_of_more_than_a_hundred_files_lists_every_one(opened: Opened) -> None:
+    """A set lists every member of it, where the command's line lists the first 100.
+
+    Scenario: `app.py` imports 101 modules; what it reaches is asked of the
+    graph and of the program, and so is the set of every file.
+
+    Expected behavior:
+    - the line lists 100 of 102 files, and they are the first of the answer's;
+    - the answer lists all 102, each certain, and counts as many;
+    - the set selected is the same.
+    """
+    modules = [f"m{number:03}" for number in range(101)]
+    texts = {f"{module}.py": "" for module in modules}
+    opened({**texts, "app.py": "".join(f"import {module}\n" for module in modules)})
+    result = cast("dict[str, dict[str, object]]", asked(("reach", ("app.py",), {}))["result"])
+    line = result["files"]
+    graph = Graph.open()
+
+    reach = graph.reach("app.py").files
+
+    assert (line["count"], line["total"], line["truncated"]) == (100, 102, True)
+    assert spelled(reach.members[:100]) == line["members"]
+    assert (reach.total, reach.certain) == (102, 102)
+    assert reach.members == tuple(File(path, "certain") for path in graph.files())
+    assert graph.select("**/*.py").files == reach
+
+
+REFUSED: Final[list[tuple[Asking, str, str]]] = [
+    (("why", ("app.py", "store/crat.py"), {}), "names_nothing", "--to"),
+    (("why", ("nothing/*.py", "store"), {"when": "loaded"}), "names_nothing", "<from>"),
+    (("why", ("app.py", "../out.py"), {}), "invalid_selector", "--to"),
+    (("reach", ("app.py",), {"when": "soon", "only": "self"}), "invalid_point", "--when"),
+    (("reach", ("app.py",), {"avoiding": "ext:httpq"}), "names_nothing", "--avoiding"),
+    (("reach", ("ap.py union app.py",), {"only": "store/cart.q"}), "names_nothing", "<from>"),
+    (("dependents", ("reach(",), {}), "invalid_selector", "<to>"),
+    (("dependents", ("app.py",), {"exclude": "siblings(self)"}), "invalid_selector", "--exclude"),
+    (("dependents", ("app.py",), {"only": "tsets"}), "names_nothing", "--only"),
+]
+"""Each question refused, with the reason and the part that it is refused for."""
+
+
+@pytest.mark.parametrize(("asking", "reason", "option"), REFUSED)
+def test_a_question_refused_is_refused_as_its_command_refuses_it(
+    opened: Opened, asking: Asking, reason: str, option: str
+) -> None:
+    """A question refused raises the refusal of its command's line, with the sets offered instead.
+
+    Scenario: on the store, each question is asked of the graph and of the
+    program: a point that is none, before a set that no selector writes; a set
+    that no selector writes, or that names the member in hand; and a name
+    that names nothing, as each part, beside another such name too.
+
+    Expected behavior:
+    - the refusal's reason is the one expected, of the part expected;
+    - its reason, code, message, details and fix are the line's;
+    - its `nearest` are the sets that the line's next actions ask the same
+      question of, in their order.
+    """
+    opened(STORE)
+    leaf, sets, parts = asking
+    line = asked(asking)
+    actions = cast("list[dict[str, str]]", line["next_actions"])
+    commands = [shlex.split(action["command"]) for action in actions]
+
+    with pytest.raises(Refused) as raised:
+        getattr(Graph.open(), leaf)(*sets, **parts)
+
+    refused = raised.value
+    assert (refused.reason, refused.details["option"]) == (reason, option)
+    assert line["error"] == {
+        "code": refused.code,
+        "reason": refused.reason,
+        "message": refused.message,
+        "details": refused.details,
+    }
+    assert line["fix"] == refused.fix
+    # The set of a leaf's own words stands after its name, and an option's after the option.
+    assert list(refused.nearest) == [
+        words[2 if option.startswith("<") else words.index(option) + 1]
+        for words in commands
+        if words[1] == leaf
+    ]
+
+
+def test_a_near_name_that_no_command_line_carries_is_among_the_nearest(opened: Opened) -> None:
+    """A set that the command offers on no line, for a control character in it, is still offered.
+
+    Scenario: a repository holds `alone.py` and a file whose name is `new`, a
+    line feed and `line.py`; `newline.py` is asked of the graph and of the
+    program, and so is `alon.py` with that file to avoid.
+
+    Expected behavior:
+    - the nearest of the first is that file, then `alone.py`, and the
+      program offers `alone.py` alone; asked of again, it is the file;
+    - the nearest of the second is `alone.py`, and the program offers none.
+    """
+    opened({"alone.py": "", "new\nline.py": ""})
+    graph = Graph.open()
+    avoided = {"avoiding": '"new\nline.py"'}
+
+    def offered(asking: Asking) -> list[str]:
+        actions = cast("list[dict[str, str]]", asked(asking)["next_actions"])
+        return [action["command"] for action in actions]
+
+    with pytest.raises(Refused, match="names_nothing") as near:
+        graph.reach("newline.py")
+    with pytest.raises(Refused, match="names_nothing") as beside:
+        graph.reach("alon.py", **avoided)
+
+    described = ["ordy describe reach", "ordy describe"]
+    assert near.value.nearest == ('"//new\nline.py"', "//alone.py")
+    assert offered(("reach", ("newline.py",), {})) == ["ordy reach //alone.py", *described]
+    assert graph.select(near.value.nearest[0]).files.members == (File("new\nline.py", "certain"),)
+    assert beside.value.nearest[0] == "//alone.py"
+    assert offered(("reach", ("alon.py",), avoided)) == described
+
+
+EMPTY: Final[list[tuple[Asking, str, str, str]]] = [
+    (("reach", ("",), {}), "invalid_selector", "<from>", "missing_option"),
+    (("dependents", ("",), {}), "invalid_selector", "<to>", "missing_option"),
+    (("why", ("app.py", ""), {}), "invalid_selector", "--to", "invalid_option_use"),
+    (("reach", ("app.py",), {"when": ""}), "invalid_point", "--when", "invalid_option_use"),
+    (
+        ("reach", ("app.py",), {"avoiding": ""}),
+        "invalid_selector",
+        "--avoiding",
+        "invalid_option_use",
+    ),
+    (("reach", ("app.py",), {"only": ""}), "invalid_selector", "--only", "invalid_option_use"),
+    (
+        ("reach", ("app.py",), {"exclude": ""}),
+        "invalid_selector",
+        "--exclude",
+        "invalid_option_use",
+    ),
+]
+"""Each question given an empty text, with its reason, its part, and the reason of its line."""
+
+
+@pytest.mark.parametrize(("asking", "reason", "option", "said"), EMPTY)
+def test_an_empty_text_is_a_set_or_a_point_that_reads_as_nothing(
+    opened: Opened, asking: Asking, reason: str, option: str, said: str
+) -> None:
+    """An empty text is refused as what it is given for, where a command line has no value there.
+
+    Scenario: on the store, an empty text is given as each set, as the point,
+    and as each keyword that takes a set, to the graph and to the program.
+
+    Expected behavior:
+    - the graph refuses it as a set that no selector writes, or as a point
+      that is none, of the part that it was given for;
+    - the program refuses the same part as one given no value, or not given.
+    """
+    opened(STORE)
+    leaf, sets, parts = asking
+
+    with pytest.raises(Refused) as raised:
+        getattr(Graph.open(), leaf)(*sets, **parts)
+
+    error = cast("dict[str, object]", asked(asking)["error"])
+    details = cast("dict[str, str]", error["details"])
+    assert (raised.value.reason, raised.value.details["option"]) == (reason, option)
+    assert (error["reason"], details["option"]) == (said, option)
+
+
+def test_a_name_that_names_nothing_is_refused_with_the_nearest_names(opened: Opened) -> None:
+    """A selector whose name names nothing is refused with the sets nearest to it.
+
+    Scenario: on the store, `store/crat.py union app.py` is selected; then a
+    folder that is not there; then a quote that is not closed.
+
+    Expected behavior:
+    - the first is `names_nothing` of `<selector>`, naming the path, and
+      offers the set with `//store/cart.py` in its place first;
+    - the second offers at most three;
+    - the third is `invalid_selector` at its byte 0, and offers none.
+    """
+    opened(STORE)
+    graph = Graph.open()
+
+    with pytest.raises(Refused, match="names_nothing") as nothing:
+        graph.select("store/crat.py union app.py")
+    with pytest.raises(Refused, match="names_nothing") as folder:
+        graph.select("stroe")
+    with pytest.raises(Refused, match="invalid_selector") as unread:
+        graph.select('"app.py')
+
+    assert nothing.value.details == {
+        "option": "<selector>",
+        "selector": "//store/crat.py union //app.py",
+        "name": "//store/crat.py",
+    }
+    assert nothing.value.nearest[0] == "//store/cart.py union //app.py"
+    assert 0 < len(folder.value.nearest) <= 3
+    assert (unread.value.details["option"], unread.value.details["at"]) == ("<selector>", "0")
+    assert unread.value.nearest == ()
+
+
+def test_a_relative_path_is_read_from_the_repository_s_top(
+    opened: Opened, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A selector's relative path is read from the repository's top, whatever the current folder.
+
+    Scenario: the store is opened from its folder `store`, by the path of
+    its top, and `store/cart.py` is asked.
+
+    Expected behavior:
+    - the set is the file at that path from the top.
+    """
+    repository = opened(STORE)
+    monkeypatch.chdir(repository / "store")
+
+    graph = Graph.open(repository)
+
+    assert graph.select("store/cart.py").files.members == (File("store/cart.py", "certain"),)
+
+
+def test_a_text_that_is_no_text_raises_python_s_own_error(opened: Opened) -> None:
+    """A value that is no text, or a text that no bytes of UTF-8 write, raises Python's error.
+
+    Scenario: on the store, a lone surrogate is given as a set and as an
+    option, and a whole number as an option.
+
+    Expected behavior:
+    - the surrogate raises `UnicodeEncodeError`, and no refusal;
+    - the number raises `TypeError`, which names the option.
+    """
+    opened(STORE)
+    graph = Graph.open()
+
+    with pytest.raises(UnicodeEncodeError, match="surrogates not allowed"):
+        graph.select("\ud800")
+    with pytest.raises(UnicodeEncodeError, match="surrogates not allowed"):
+        graph.why("app.py", "store", avoiding="store/\ud800.py")
+    with pytest.raises(TypeError, match="only"):
+        # The signature takes a text: the test gives a number to see it refused.
+        graph.reach("app.py", only=1)  # pyright: ignore[reportArgumentType]
+
+
+def test_the_files_of_a_module_are_those_that_bear_its_name(opened: Opened) -> None:
+    """A module's files are those whose module name it is, and a file with none is unnamed.
+
+    Scenario: two projects each hold a module `tool`; a package `space`
+    with no `__init__.py` holds `inner.py`; and `my-scripts/run.py` stands in
+    a folder that no name of Python's writes.
+
+    Expected behavior:
+    - `tool` has both files, in their order, and `space.inner` one;
+    - `space` has none, and nor has a name that no file bears, the name of
+      `my-scripts/run.py` as a path reads among them;
+    - `my-scripts/run.py` alone is unnamed.
+    """
+    project = '[project]\nname = "{}"\nversion = "1"\n'
+    opened(
+        {
+            "one/pyproject.toml": project.format("one"),
+            "one/tool.py": "",
+            "two/pyproject.toml": project.format("two"),
+            "two/tool.py": "",
+            "space/inner.py": "",
+            "my-scripts/run.py": "",
+        }
+    )
+
+    graph = Graph.open()
+
+    assert graph.files("tool") == ("one/tool.py", "two/tool.py")
+    assert graph.files("space.inner") == ("space/inner.py",)
+    assert [graph.files(name) for name in ("space", "nothing", "my-scripts.run", "")] == [()] * 4
+    assert graph.unnamed() == ("my-scripts/run.py",)
+
+
+def test_the_page_s_example_runs_as_it_is_written(opened: Opened) -> None:
+    """The example of `docs/spec/python.md` runs as the page writes it.
+
+    Scenario: the repository that the page describes is committed, and each
+    statement of the page's example is run in it, in order.
+
+    Expected behavior:
+    - the page holds eight statements, and each prints what the page shows.
+    """
+    page = Path(__file__).resolve().parents[2] / "docs" / "spec" / "python.md"
+    text = page.read_text(encoding="utf-8")
+    opened(
+        {
+            "app.py": "import shop.cart\n",
+            "shop/cart.py": "import httpx\n",
+            "my-scripts/run.py": "import app\n",
+        }
+    )
+    example = doctest.DocTestParser().get_doctest(text, {}, page.name, str(page), 0)
+    said: list[str] = []
+
+    ran = doctest.DocTestRunner(verbose=False).run(example, out=said.append)
+
+    assert ("".join(said), ran.failed, ran.attempted) == ("", 0, 8)

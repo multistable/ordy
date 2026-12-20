@@ -22,7 +22,7 @@ use crate::impact::{Asking, Impacting};
 use crate::migrated::{Migrated, Text, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{
-    self as questions, Chain, Members, Question, Read, Unanswered, Unasked, unanswered,
+    self as questions, Chain, Counted, Members, Question, Read, Unanswered, Unasked, unanswered,
 };
 
 /// Holds what the engine reads the outside through: `trees`, which give the working tree at a folder, `parser`, which reads a file's bytes into its facts, `projects`, which reads a project's file into what it states of its roots, and `caches`, which give what an earlier run kept of a tree; and on how many `threads` a codebase's files are read, which the host gives, one where none is given.
@@ -428,7 +428,7 @@ where
         direction: Direction,
     ) -> Result<Members, Unasked> {
         let (snapshot, words) = self.asked_of(asked, question)?;
-        questions::reached(&Graph::of(&snapshot), &words, direction)
+        questions::reached(&Graph::of(&snapshot), &words, direction, Counted::FIRST)
     }
 }
 
