@@ -120,8 +120,9 @@ const PUBLISHING: Publishing = Publishing {
 
 /// The steps of the job `publish` after it gathers, in the order that they
 /// run.
-const ORDER: [&str; 8] = [
+const ORDER: [&str; 9] = [
     "Refuse a commit that did not add the release entry of its version",
+    "Put the schemas and the registry beside what the release attaches",
     "Write the release entry as JSON, and sum what the release attaches",
     "Attest each artefact's provenance",
     "Put the attestation beside what the release attaches",

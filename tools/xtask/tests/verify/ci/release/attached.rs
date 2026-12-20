@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The release entry that the job `publish` attaches as JSON. Its step
+//! The release entry that the job `publish` attaches as JSON, and the
+//! schemas and the registry that it attaches beside it. The entry's step
 //! reads the committed `releases/<version>.toml` with Python's own reader
 //! of TOML, so that no program that the run built runs in that job, and
 //! writes the one line that `cargo xtask release` prints of the same entry.
 //! This file runs that step's Python, as the committed workflow holds it,
 //! over entries that the command writes, and holds what it prints to the
-//! command's line, byte for byte.
+//! command's line, byte for byte. It runs the step that puts the schemas
+//! and the registry beside the entry too, over the committed ones.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write as _;
 use std::path::Path;
@@ -15,10 +18,14 @@ use std::process::{Command, Stdio};
 use xtask::changelog::release::entry::{self, Change, Entry};
 use xtask::changelog::release::version::Version;
 
-use super::whole::script_of_publish;
+use super::whole::{script_of_publish, text_of_publish};
 
 /// The step of the job `publish` that writes the entry as JSON.
 const STEP: &str = "Write the release entry as JSON, and sum what the release attaches";
+
+/// The step of the job `publish` that puts the schemas and the registry
+/// beside what the release attaches.
+const SCHEMAS: &str = "Put the schemas and the registry beside what the release attaches";
 
 /// Returns the Python that the step runs: the lines between its `<<'EOF'`
 /// and its `EOF`, each as the shell hands it to Python.
@@ -153,6 +160,104 @@ fn the_entry_that_the_release_attaches_is_the_line_that_the_command_prints() {
         assert_eq!(
             printed(&folder, &entry::written(entry)),
             (true, entry::json(entry))
+        );
+    }
+}
+
+/// Returns each file of `folder`, by its name, with its bytes.
+fn held(folder: &Path) -> BTreeMap<String, Vec<u8>> {
+    fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| {
+            (
+                entry.file_name().to_string_lossy().into_owned(),
+                fs::read(entry.path()).unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+/// Returns the lines that `script` prints, run in `folder` under bash as
+/// the workflow runs a script, or none where it does not end well.
+fn lines(folder: &Path, script: &str) -> Option<Vec<String>> {
+    let output = Command::new("bash")
+        .args(["--noprofile", "--norc", "-eo", "pipefail", "-c", script])
+        .current_dir(folder)
+        .output()
+        .ok()?;
+    output.status.success().then(|| {
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    })
+}
+
+/// A release attaches every committed schema and the registry's data, each
+/// byte for byte under a name of its own, and each is summed and attested
+/// as its archives are.
+///
+/// Scenario: the step that puts them beside what the release attaches runs,
+/// as the committed workflow holds it, in a folder that holds a copy of the
+/// repository's `crates/formats/schemas/` and `registry.v1.json`. Bash then
+/// gives the files that the names of the summing step's `sha256sum` match
+/// there, and those that the paths of the attesting step match.
+///
+/// Expected behavior:
+/// - the files put there are one `<format>.schema.json` for each
+///   `<format>.json` of the folder of schemas, with its bytes, and
+///   `registry.v1.json`, with the registry's data and not its schema's;
+/// - each of them is among the files summed, and among those attested.
+#[test]
+fn each_schema_and_the_registry_are_attached_as_committed_summed_and_attested() {
+    let formats = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/formats");
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("release-schemas");
+    let (copy, attached) = (root.join("crates/formats"), root.join("release-github"));
+    let _ = fs::remove_dir_all(&root);
+    assert!(fs::create_dir_all(copy.join("schemas")).is_ok());
+    assert!(fs::create_dir_all(&attached).is_ok());
+    let schemas = held(&formats.join("schemas"));
+    let registry = fs::read(formats.join("registry.v1.json")).unwrap_or_default();
+    for (name, bytes) in &schemas {
+        assert!(fs::write(copy.join("schemas").join(name), bytes).is_ok());
+    }
+    assert!(fs::write(copy.join("registry.v1.json"), &registry).is_ok());
+    let mut expected: BTreeMap<String, Vec<u8>> = schemas
+        .iter()
+        .map(|(name, bytes)| (name.replace(".json", ".schema.json"), bytes.clone()))
+        .collect();
+    expected.insert("registry.v1.json".to_owned(), registry);
+
+    let ended = lines(&root, &script_of_publish(SCHEMAS));
+    let put = held(&attached);
+    let script = script_of_publish(STEP);
+    let sums = script
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("(cd release-github && sha256sum --binary ")?
+                .strip_suffix(" > sha256.sum)")
+        })
+        .unwrap_or_default();
+    let summed = lines(&attached, &format!("printf '%s\\n' {sums}")).unwrap_or_default();
+    let subjects = text_of_publish("Attest each artefact's provenance", "/with/subject-path");
+    let paths = subjects.replace('\n', " ");
+    let attested = lines(&root, &format!("printf '%s\\n' {paths}")).unwrap_or_default();
+
+    assert!(ended.is_some());
+    assert!(put.contains_key("record.v1.schema.json"));
+    assert!(
+        put.keys().eq(expected.keys()),
+        "{:?}",
+        put.keys().collect::<Vec<_>>()
+    );
+    for (name, bytes) in &put {
+        assert!(expected.get(name) == Some(bytes), "{name}");
+        assert!(summed.contains(name), "{name} is not summed");
+        assert!(
+            attested.contains(&format!("release-github/{name}")),
+            "{name} is not attested"
         );
     }
 }
