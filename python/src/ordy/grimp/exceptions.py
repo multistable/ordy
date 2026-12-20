@@ -4,9 +4,20 @@
 Each is the class of `grimp.exceptions` of the same name, with its base, so
 that a caller's `except` reads as it did with grimp. Where grimp raises
 `ValueError` itself, `ordy.grimp` raises `ValueError` too, with grimp's words.
+Each that `ordy.grimp` raises is also an `ordy.Refused`, with a reason for
+each condition, and is made, and reads, as grimp's.
 """
 
 from typing import Self
+
+from ordy.grimp._refusals import (
+    ABSENT,
+    INVALID_IMPORT_EXPRESSION,
+    INVALID_MODULE_EXPRESSION,
+    NO_CONTAINER,
+    NOT_A_PACKAGE,
+    Refusal,
+)
 
 
 # grimp's name, which a caller's `except` names.
@@ -14,16 +25,26 @@ class GrimpException(Exception):  # noqa: N818
     """The base of every exception of grimp's own."""
 
 
-class ModuleNotPresent(GrimpException):
-    """A module that the graph does not hold was named."""
+class ModuleNotPresent(GrimpException, Refusal):
+    """A module that the graph does not hold was named: `absent`."""
+
+    REASON = ABSENT
 
 
-class NoSuchContainer(GrimpException):
-    """A container of layers that the graph does not hold was named."""
+class NoSuchContainer(GrimpException, Refusal):
+    """A container of layers that the graph does not hold was named: `no_container`."""
+
+    REASON = NO_CONTAINER
 
 
-class NotATopLevelModule(GrimpException):
-    """A module below a package was named where a top-level one was asked for."""
+class NotATopLevelModule(GrimpException, Refusal):
+    """A root package named is no top-level package.
+
+    It is a module of one file, `not_a_package`, the reason where none is
+    given, or it stands inside a regular package, `inside_package`.
+    """
+
+    REASON = NOT_A_PACKAGE
 
 
 class SourceSyntaxError(GrimpException):
@@ -62,9 +83,13 @@ class SourceSyntaxError(GrimpException):
         return type(self), (self.filename, self.lineno, self.text)
 
 
-class InvalidModuleExpression(GrimpException):
-    """A module expression that grimp does not read was given."""
+class InvalidModuleExpression(GrimpException, Refusal):
+    """A module expression that grimp does not read was given: `invalid_module_expression`."""
+
+    REASON = INVALID_MODULE_EXPRESSION
 
 
-class InvalidImportExpression(GrimpException):
-    """An import expression that grimp does not read was given."""
+class InvalidImportExpression(GrimpException, Refusal):
+    """An import expression that grimp does not read was given: `invalid_import_expression`."""
+
+    REASON = INVALID_IMPORT_EXPRESSION

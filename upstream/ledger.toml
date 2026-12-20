@@ -237,10 +237,10 @@ test_find_children_raises_exception_for_squashed_module = { state = "covered", p
 test_adding_same_child_module_twice_does_not_corrupt_hierarchy = { state = "does not apply", reason = "A graph of `ordy.grimp` is read-only: it has no method that changes one." }
 test_find_descendants = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_find_descendants" }
 test_find_descendants_raises_exception_for_squashed_module = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_find_descendants_raises_exception_for_squashed_module" }
-test_find_descendants_works_with_gaps = { state = "does not apply", reason = "A tree holds every package above each of its modules, so a graph built from one has no gap in its hierarchy." }
+test_find_descendants_works_with_gaps = { state = "does not apply", reason = "A tree holds every package between a root package and each of its modules, so a graph built from one has no gap below a module that it holds." }
 test_find_descendants_works_if_modules_added_in_different_order = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_find_descendants_works_if_modules_added_in_different_order" }
 "TestFindMatchingModules::test_finds_matching_modules" = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_finds_matching_modules" }
-"TestFindMatchingModules::test_does_not_return_invisible_modules" = { state = "does not apply", reason = "A tree holds every package above each of its modules, so a graph built from one has no gap in its hierarchy." }
+"TestFindMatchingModules::test_does_not_return_invisible_modules" = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_does_not_return_invisible_modules" }
 "TestFindMatchingModules::test_raises_error_if_expression_is_invalid" = { state = "covered", path = "python/tests/grimp/test_hierarchy.py", test = "test_raises_error_if_expression_is_invalid" }
 
 [grimp."tests/unit/application/graph/test_layers.py"]

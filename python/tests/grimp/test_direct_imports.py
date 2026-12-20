@@ -22,6 +22,10 @@ Drawn = Callable[..., ImportGraph]
 Opened = Callable[[dict[str, str]], Path]
 """Commits files in the repository that the current folder is the top of (`conftest.py`)."""
 
+DEVANAGARI = "pkg.\u0928\u092e\u0938\u094d\u0924\u0947"
+"""A module of `pkg` named in Devanagari, whose vowel sign and virama are marks."""
+
+
 LETTERED = (
     "a.one.green",
     "a.one.blue",
@@ -453,6 +457,43 @@ def test_deduplicates_imports(drawn: Drawn) -> None:
     assert graph.find_matching_direct_imports("pkg.animals.* -> pkg.colors.*") == [
         {"importer": "pkg.animals.dog", "imported": "pkg.colors.golden"}
     ]
+
+
+def test_an_import_expression_is_read_with_grimp_s_word_characters(drawn: Drawn) -> None:
+    """Each side of an import expression is read with the word characters of grimp's own pattern.
+
+    Scenario: `pkg`'s module named in Devanagari, whose vowel sign and
+    virama are marks, imports `pkg.a‿b`, joined by a connector
+    punctuation; the imports from it to any module of `pkg` are asked.
+
+    Expected behavior:
+    - the expression matches the one import.
+    """
+    graph = drawn([(DEVANAGARI, "pkg.a\u203fb")])
+
+    assert graph.find_matching_direct_imports(f"{DEVANAGARI} -> pkg.*") == [
+        {"importer": DEVANAGARI, "imported": "pkg.a\u203fb"}
+    ]
+
+
+def test_an_import_expression_with_a_digit_that_is_no_decimal_digit_is_refused(
+    drawn: Drawn,
+) -> None:
+    """A side holding a character that grimp's pattern reads as no word character is refused.
+
+    Scenario: the graph of `pkg`; `pkg.* -> pkg.x²` is asked, whose `²` is
+    a digit but no decimal one.
+
+    Expected behavior:
+    - `InvalidImportExpression` is raised, in grimp's words.
+    """
+    graph = drawn(modules=["pkg"])
+    expression = "pkg.* -> pkg.x\u00b2"
+
+    with pytest.raises(
+        InvalidImportExpression, match=re.escape(f"{expression} is not a valid import expression.")
+    ):
+        graph.find_matching_direct_imports(expression)
 
 
 @pytest.mark.parametrize("expression", ["foo.. -> bar", "foo -> bar..", "foo > bar"])

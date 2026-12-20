@@ -68,12 +68,17 @@ name = "ordy.selection"
 tier = "preview"
 files = ["python/src/ordy/selection.py"]
 
-# grimp 3.20's graph of a codebase's modules, in preview: the module and its
-# exceptions, as section 6 of `docs/spec/python.md` states them.
+# grimp 3.20's graph of a codebase's modules, in preview: the module, its
+# exceptions and their reasons, as section 6 of `docs/spec/python.md` states
+# them.
 [[surface]]
 name = "ordy.grimp"
 tier = "preview"
-files = ["python/src/ordy/grimp/__init__.py", "python/src/ordy/grimp/exceptions.py"]
+files = [
+    "python/src/ordy/grimp/__init__.py",
+    "python/src/ordy/grimp/_refusals.py",
+    "python/src/ordy/grimp/exceptions.py",
+]
 
 # What `ordy profile` returns, made stable at version 1: the counts of a
 # codebase's graph, as `docs/spec/profile.md` states them.

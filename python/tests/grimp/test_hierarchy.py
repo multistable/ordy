@@ -2,21 +2,30 @@
 """grimp 3.20's `tests/unit/application/graph/test_hierarchy.py`, written again over a drawn tree.
 
 Each test draws the graph of grimp's test as a repository's files and opens
-it with `build_graph` (`conftest.py`). A tree holds every package above a
-module, so grimp's tests of a graph with gaps in its hierarchy do not apply,
-as the ledger says.
+it with `build_graph` (`conftest.py`). A tree holds every package between a
+root package and its modules, so grimp's test of a gap below a module that
+the graph holds does not apply, as the ledger says; a namespace package
+above a root package is not held, as grimp's test of invisible modules asks.
 """
 
 import re
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
-from ordy.grimp import ImportGraph
+from ordy.grimp import ImportGraph, build_graph
 from ordy.grimp.exceptions import InvalidModuleExpression, ModuleNotPresent
 
 Drawn = Callable[..., ImportGraph]
 """Draws a graph as a repository's files and opens it (`conftest.py`)."""
+
+Opened = Callable[[dict[str, str]], Path]
+"""Commits files in the repository that the current folder is the top of (`conftest.py`)."""
+
+DEVANAGARI = "pkg.\u0928\u092e\u0938\u094d\u0924\u0947"
+"""A module of `pkg` named in Devanagari, whose vowel sign and virama are marks."""
+
 
 FAMILY = ("foo", "bar", "foo.a", "foo.b", "foo.c", "foo.a.one", "foo.b.one", "bar.g")
 """grimp's modules of the tests of children and descendants."""
@@ -230,3 +239,70 @@ def test_raises_error_if_expression_is_invalid(drawn: Drawn, expression: str) ->
         InvalidModuleExpression, match=re.escape(f"{expression} is not a valid module expression.")
     ):
         graph.find_matching_modules(expression)
+
+
+def test_does_not_return_invisible_modules(opened: Opened) -> None:
+    """A module that the graph does not hold is never matched, though modules below it are.
+
+    Scenario: grimp's graph holds `foo.blue.alpha` alone, the packages above
+    it invisible; here, the root package `np.pkg` of the namespace package
+    `np` imports `np.other.thing` and `np.pkg.m`, with external packages, so
+    that the graph holds `np.other`, squashed, `np.pkg` and `np.pkg.m`, and
+    not `np`, which stands above them.
+
+    Expected behavior:
+    - `np` is not among the modules;
+    - `np.**` and `**` match the three, and `*` and `np` none.
+    """
+    opened({"np/pkg/__init__.py": "import np.other.thing\nimport np.pkg.m\n", "np/pkg/m.py": ""})
+    graph = build_graph("np.pkg", include_external_packages=True, cache_dir=None)
+
+    held = {"np.other", "np.pkg", "np.pkg.m"}
+    assert graph.modules == held
+    assert graph.find_matching_modules("np.**") == held
+    assert graph.find_matching_modules("**") == held
+    assert graph.find_matching_modules("*") == set()
+    assert graph.find_matching_modules("np") == set()
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        (DEVANAGARI, {DEVANAGARI}),
+        ("pkg.a\u203fb", {"pkg.a\u203fb"}),
+        ("pkg.e\u0301", set[str]()),
+    ],
+)
+def test_a_part_of_grimp_s_word_characters_is_a_name(
+    drawn: Drawn, expression: str, expected: set[str]
+) -> None:
+    """A part of word characters, as grimp's own pattern reads them, is a name: marks among them.
+
+    Scenario: the package `pkg` holds a module named in Devanagari, whose
+    vowel sign and virama are marks, and `a‿b`, joined by a connector
+    punctuation; each is asked, and `é` written as `e` and a combining
+    mark, which names no module.
+
+    Expected behavior:
+    - each matches its module, and the last none: none is refused.
+    """
+    graph = drawn(modules=[DEVANAGARI, "pkg.a\u203fb"])
+
+    assert graph.find_matching_modules(expression) == expected
+
+
+def test_a_part_with_a_digit_that_is_no_decimal_digit_is_refused(drawn: Drawn) -> None:
+    """A part holding a character that grimp's pattern reads as no word character is refused.
+
+    Scenario: the graph of `pkg`; `pkg.x²` is asked, whose `²` is a digit
+    but no decimal one.
+
+    Expected behavior:
+    - `InvalidModuleExpression` is raised, in grimp's words.
+    """
+    graph = drawn(modules=["pkg"])
+
+    with pytest.raises(
+        InvalidModuleExpression, match=re.escape("pkg.x\u00b2 is not a valid module expression.")
+    ):
+        graph.find_matching_modules("pkg.x\u00b2")

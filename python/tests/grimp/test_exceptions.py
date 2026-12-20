@@ -9,6 +9,7 @@ import pickle
 
 import pytest
 
+import ordy
 from ordy.grimp import exceptions
 
 ERROR = ("path/to/somefile.py", 3, "something wrong")
@@ -87,10 +88,12 @@ def test_a_syntax_error_is_pickled_and_read_back_whole() -> None:
 def test_each_exception_is_one_of_grimp_s(error: type[Exception]) -> None:
     """Each exception is a `GrimpException`, so a caller's `except` reads as it did with grimp.
 
-    Scenario: each class of the module.
+    Scenario: each class of the module that `ordy.grimp` raises.
 
     Expected behavior:
-    - it is a subclass of `GrimpException`, and not of `ValueError`.
+    - it is a subclass of `GrimpException`, and not of `ValueError`;
+    - it is also an `ordy.Refused`.
     """
     assert issubclass(error, exceptions.GrimpException)
     assert not issubclass(error, ValueError)
+    assert issubclass(error, ordy.Refused)

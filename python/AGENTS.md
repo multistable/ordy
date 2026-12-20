@@ -1,11 +1,11 @@
-The Python member: the typed package `ordy`, a project of its own.
-A member outside the workspace. It holds the package's version, the extension module that it loads, the graph it opens and two plugins of pytest, and no logic that a crate of `crates/` could hold.
+The Python member: the typed package `ordy` and its `ordy.grimp`, a project of its own.
+A member outside the workspace. It holds the package's version, the extension module that it loads, the graph it opens, grimp's graph of modules and two plugins of pytest, and no logic that a crate of `crates/` could hold.
 
 ## Rules
 
 - **`cargo xtask verify` judges this member as it judges the crates:** its format, its lints, its types, its boundaries and the tests a change affects, each a stage that runs when a change touches `python/`, so that Python is held from its first file. `../tools/xtask/src/stages/python/mod.rs` states the stages.
 - **Every tool runs through `uv run --locked`,** so that `uv.lock` is each tool's one pin and `uv` alone is installed: `pyright` brings its own Node runtime through the lock. `uv` is pinned in `../tools/xtask/Cargo.toml`, which `cargo xtask doctor` holds (`PIN-001`), and `required-version` of `pyproject.toml` repeats that pin, so that uv refuses any other.
-- **The tests import the package as it would ship, and never from `src/`:** the stage `pytest` builds the package's wheel with maturin, at its pin in `../tools/xtask/Cargo.toml`, which lies inside the range of `[build-system]`, written in the one form that is read, `maturin>=<lower>,<<upper>`; installs it into a folder under cargo's target directory that it empties first, and gives pytest that folder alone, so that a test passes only on what this wheel holds. Nothing that it builds lands in the tree, and a finding's fix names pytest run by hand on that folder. It builds and installs the wheel whenever it runs: for a change that touches `python/`; on every test, for one that touches `../crates/hosts/pymodule/`, a file of the workspace's build, or the manifest that holds maturin's pin; and always in CI's run. One run at a time does all of this in a tree: a second waits for the stage's lock. `../tools/xtask/src/stages/python/wheel.rs` states the steps.
+- **The tests import the package as it would ship, and never from `src/`:** the stage `pytest` builds the package's wheel with maturin, at its pin in `../tools/xtask/Cargo.toml`, which lies inside the range of `[build-system]`, written in the one form that is read, `maturin>=<lower>,<<upper>`; installs it into a folder under cargo's target directory that it empties first, and gives pytest that folder alone, so that a test passes only on what this wheel holds; a finding's fix names pytest run by hand on that folder. It builds the wheel, and the program named in `ORDY_TEST_PROGRAM` ([its hub](../tools/xtask/src/stages/python/AGENTS.md)), whenever it runs: for a change that touches `python/`; on every test, for one that touches `../crates/hosts/pymodule/`, a file of the workspace's build, or the manifest that holds maturin's pin; and always in CI's run. One run at a time does all of this in a tree: a second waits for the stage's lock.
 - **uv installs the tools and never this project,** `package = false`, so that no tool waits for a Rust build; and it never resolves the program's distribution, `ordy`, `exclude-dependencies`, so that no package index is asked for it. The wheel states the package's version and requires that distribution at it: held by `test_the_distribution_states_the_package_s_version_and_requires_the_program_at_it`.
 - **The package's version is the program's, as Python's index spells it, stated in three places that `cargo xtask release` raises together:** `VERSION` of `src/ordy/version.py`, and the project's own version and the program's that it requires in `pyproject.toml`. Its one home is the workspace's manifest, `../Cargo.toml`, which the tests read and spell for the index with `spelled`, `0.1.0-alpha.1` as `0.1.0a1`: held by `test_the_package_states_the_workspace_s_version`.
 - **`src/ordy/native.py` alone loads the extension module, at first need, not at an import, and refuses one built from another version, as the index spells it,** so that a wheel is one build and imports load none. Held by `tests/test_native.py`, `tests/test_graph.py`.
@@ -39,7 +39,9 @@ Reads from below: the words of the engine, each defined by the crate that holds 
 
 Reads from import-linter: contract, its own word for one statement in `pyproject.toml` of which modules may import which; and layer, its own word for a module's place in a contract's order, above the modules it may import, written here "a layer of the contract".
 
-Reads from Python's packaging: distribution, what an installer installs under one name and one version, and wheel, the built archive of a distribution. Its specifications define both, and this member owns neither.
+Reads from grimp 3.20: the names of `ordy.grimp`; its `Layer` is one of an architecture a caller asks about, not of the contract.
+
+Reads from Python's packaging: distribution, what an installer installs under one name and one version, and wheel, the built archive of a distribution. Its specifications define both.
 
 Never says: crate, `mod` or "depends on", for Python. Here the words are a package, a module and an import.
 
@@ -57,7 +59,6 @@ uv lock  # the lock file, after `pyproject.toml` changes
 
 ## Pointers
 
-- [`pyproject.toml`](pyproject.toml), the configuration of every tool and the exceptions
-- [`../tools/xtask/src/stages/python/mod.rs`](../tools/xtask/src/stages/python/mod.rs), the stages that judge this member
+- [`pyproject.toml`](pyproject.toml), every tool's configuration and exceptions
 - [`../crates/hosts/pymodule/AGENTS.md`](../crates/hosts/pymodule/AGENTS.md), the extension module's crate
 - [`../tools/xtask/AGENTS.md`](../tools/xtask/AGENTS.md), the tool's contract

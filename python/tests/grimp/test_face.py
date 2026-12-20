@@ -8,6 +8,7 @@ grimp, by position and by keyword.
 
 import inspect
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +17,9 @@ from ordy.grimp import ImportGraph, build_graph
 
 Drawn = Callable[..., ImportGraph]
 """Draws a graph as a repository's files and opens it (`conftest.py`)."""
+
+Opened = Callable[[dict[str, str]], Path]
+"""Commits files in the repository that the current folder is the top of (`conftest.py`)."""
 
 READING = {
     "find_matching_modules": "expression",
@@ -114,6 +118,20 @@ def test_the_module_exports_grimp_s_names() -> None:
     ]
 
 
+def test_a_graph_s_public_names_are_grimp_s_and_the_graph_it_holds() -> None:
+    """A graph's class names grimp's reading methods and `modules`, and the graph it holds alone.
+
+    Scenario: the public names of the class, those that open with no `_`.
+
+    Expected behavior:
+    - they are grimp's reading methods, `modules`, and `held`, the graph
+      that the extension module holds: no helper of the package's.
+    """
+    public = {name for name in dir(ImportGraph) if not name.startswith("_")}
+
+    assert public == {*READING, "modules", "held"}
+
+
 @pytest.mark.parametrize("method", CHANGING)
 def test_a_graph_has_no_method_that_changes_it(drawn: Drawn, method: str) -> None:
     """A graph never changes: grimp's methods that change one are absent.
@@ -156,6 +174,68 @@ def test_a_package_that_the_tree_does_not_hold_builds_no_graph(drawn: Drawn) -> 
 
     with pytest.raises(ValueError, match="nothere"):
         build_graph("nothere", cache_dir=None)
+
+
+def test_a_relative_cache_folder_is_found_from_the_current_folder(
+    opened: Opened, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relative `cache_dir` is the folder that it names from the folder profiled, as grimp's is.
+
+    Scenario: the program's own cache is a folder of the test's; the graph
+    of a package is built with `cache_dir` `../kept`, from the repository's
+    top.
+
+    Expected behavior:
+    - the program keeps its graph in `kept`, beside the repository, and
+      nothing in its own cache.
+    """
+    default = tmp_path / "default"
+    monkeypatch.setenv("ORDY_CACHE_DIR", str(default))
+    opened({"pkg/__init__.py": ""})
+
+    build_graph("pkg", cache_dir="../kept")
+
+    assert any((tmp_path / "kept").iterdir())
+    assert not default.exists()
+
+
+def test_no_cache_folder_keeps_nothing_past_the_call(
+    opened: Opened, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With `cache_dir` `None` the program keeps no graph, and unsupplied, it keeps it in its own.
+
+    Scenario: the program's own cache is a folder of the test's; the graph
+    of a package is built with `cache_dir` `None`, then with none given.
+
+    Expected behavior:
+    - the first leaves the program's cache absent;
+    - the second keeps a graph there.
+    """
+    default = tmp_path / "default"
+    monkeypatch.setenv("ORDY_CACHE_DIR", str(default))
+    opened({"pkg/__init__.py": ""})
+
+    build_graph("pkg", cache_dir=None)
+    kept_none = not default.exists()
+    build_graph("pkg")
+
+    assert kept_none
+    assert any(default.iterdir())
+
+
+def test_a_cache_folder_given_as_a_path_is_refused(opened: Opened) -> None:
+    """A `cache_dir` that is no `str` is refused with `TypeError`, as grimp refuses a `Path`.
+
+    Scenario: the graph of a package is built with `cache_dir` a `Path`.
+
+    Expected behavior:
+    - `TypeError` is raised, naming the type given.
+    """
+    opened({"pkg/__init__.py": ""})
+
+    with pytest.raises(TypeError, match="cache_dir must be a str"):
+        # grimp's signature takes a `str`: the test gives a `Path` to see it refused.
+        build_graph("pkg", cache_dir=Path("kept"))  # pyright: ignore[reportArgumentType]
 
 
 def test_a_profile_that_lists_only_some_of_its_roots_builds_no_graph() -> None:

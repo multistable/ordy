@@ -12,20 +12,33 @@ import followed only where it is possible, as under a `try`, is read as
 certain, since grimp has no word for doubt.
 """
 
-import itertools
-import os
-import re
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Final, NoReturn, Self, TypedDict, cast
 
 from ordy.graph import profiled
+from ordy.grimp._refusals import (
+    ABSENT,
+    INSIDE_PACKAGE,
+    NO_CONTAINER,
+    NO_PARENT,
+    NOT_A_PACKAGE,
+    SHARED,
+    SQUASHED,
+    TRUNCATED_ROOTS,
+    TWO_LAYERS,
+    UNBUILT_MODULE_GRAPH,
+    UNKNOWN_PACKAGE,
+    Unanswered,
+)
 from ordy.grimp.exceptions import (
     InvalidImportExpression,
     InvalidModuleExpression,
     ModuleNotPresent,
     NoSuchContainer,
+    NotATopLevelModule,
 )
 from ordy.refused import fields
 
@@ -47,10 +60,10 @@ __all__ = [
 SHOWN: Final = 5
 """How many modules the text of a graph names before it says that there are more."""
 
-EXPRESSION: Final = re.compile(r"(\w+|\*{1,2})(\.(\w+|\*{1,2}))*")
-"""The form of a module expression that grimp reads: names, `*` and `**`, joined by `.`."""
+INVALID_EXPRESSION: Final = "invalid_expression"
+"""The extension module's word where an expression is of another form than grimp's."""
 
-SHARED: Final = "Modules have shared descendants."
+SHARED_WORDS: Final = "Modules have shared descendants."
 """grimp's words where the two ends of a query, or the packages named, share a module."""
 
 
@@ -110,7 +123,7 @@ class Module:
         components = self.name.split(".")
         if len(components) == 1:
             message = "Module has no parent."
-            raise ValueError(message)
+            raise Unanswered(message, reason=NO_PARENT, details={"module": self.name})
         return Module(".".join(components[:-1]))
 
     def is_child_of(self, module: "Module") -> bool:
@@ -213,25 +226,15 @@ def absent(error: ValueError, words: str) -> NoReturn:
     """Raises grimp's error for the refusal `error`, `words` its words for a module absent.
 
     `words` holds `{}` where the module's name goes. A module absent raises
-    `ModuleNotPresent`; ends that share a module, `ValueError`.
+    `ModuleNotPresent`; ends that share a module, `ValueError`; each is
+    also an `ordy.Refused`.
     """
     word, about = why(error)
-    if word == "absent":
-        raise ModuleNotPresent(words.format(about)) from None
-    if word == "shared":
-        raise ValueError(SHARED) from None
+    if word == ABSENT:
+        raise ModuleNotPresent(words.format(about), details={"module": about}) from None
+    if word == SHARED:
+        raise Unanswered(SHARED_WORDS, reason=SHARED) from None
     raise error
-
-
-def valid(expression: str) -> bool:
-    """Returns whether `expression` is a module expression that grimp reads."""
-    if EXPRESSION.fullmatch(expression) is None:
-        return False
-    parts = expression.split(".")
-    return not any(
-        {first, second} <= {"*", "**"} and "**" in (first, second)
-        for first, second in itertools.pairwise(parts)
-    )
 
 
 def layered(layers: Sequence["Layer | str | set[str]"]) -> tuple[Layer, ...]:
@@ -260,7 +263,7 @@ def layered(layers: Sequence["Layer | str | set[str]"]) -> tuple[Layer, ...]:
             "Modules can only belong to one layer, but the following appear in more than one: "
             f"{formatted}."
         )
-        raise ValueError(message)
+        raise Unanswered(message, reason=TWO_LAYERS, details={"modules": sorted(twice)})
     return read
 
 
@@ -291,10 +294,14 @@ class ImportGraph:
             InvalidModuleExpression: `expression` is no module expression.
 
         """
-        if not valid(expression):
+        try:
+            return set(self.held.matching(expression))
+        except ValueError as error:
+            word, _ = why(error)
+            if word != INVALID_EXPRESSION:
+                raise
             message = f"{expression} is not a valid module expression."
-            raise InvalidModuleExpression(message)
-        return set(self.held.matching(expression))
+            raise InvalidModuleExpression(message, details={"expression": expression}) from None
 
     def is_module_squashed(self, module: str) -> bool:
         """Returns whether the module `module` is squashed: an external package, by its top name.
@@ -324,7 +331,7 @@ class ImportGraph:
         try:
             return set(self.held.children(module))
         except ValueError as error:
-            self.below(error, "children")
+            self._below(error, "children")
 
     def find_descendants(self, module: str) -> set[str]:
         """Returns every module below the module `module`.
@@ -337,15 +344,15 @@ class ImportGraph:
         try:
             return set(self.held.descendants(module))
         except ValueError as error:
-            self.below(error, "descendants")
+            self._below(error, "descendants")
 
     @staticmethod
-    def below(error: ValueError, what: str) -> NoReturn:
+    def _below(error: ValueError, what: str) -> NoReturn:
         """Raises grimp's error where no `what`, children or descendants, of a module are found."""
-        word, _ = why(error)
-        if word == "squashed":
+        word, about = why(error)
+        if word == SQUASHED:
             message = f"Cannot find {what} of a squashed module."
-            raise ValueError(message) from None
+            raise Unanswered(message, reason=SQUASHED, details={"module": about}) from None
         absent(error, '"{}" not present in the graph.')
 
     def direct_import_exists(
@@ -417,12 +424,19 @@ class ImportGraph:
 
         """
         message = f"{import_expression} is not a valid import expression."
+        refused = InvalidImportExpression(message, details={"expression": import_expression})
         sides = import_expression.split(" -> ")
         # An import expression is two module expressions, the importer's and the imported's.
-        if len(sides) != 2 or not all(valid(side) for side in sides):  # noqa: PLR2004
-            raise InvalidImportExpression(message)
-        importers = self.held.matching(sides[0])
-        imported = set(self.held.matching(sides[1]))
+        if len(sides) != 2:  # noqa: PLR2004
+            raise refused
+        try:
+            importers = self.held.matching(sides[0])
+            imported = set(self.held.matching(sides[1]))
+        except ValueError as error:
+            word, _ = why(error)
+            if word != INVALID_EXPRESSION:
+                raise
+            raise refused from None
         return [
             {"importer": importer, "imported": one}
             for importer in importers
@@ -476,9 +490,9 @@ class ImportGraph:
             chain = self.held.shortest_chain(importer, imported, as_packages)
         except ValueError as error:
             word, about = why(error)
-            if word == "absent":
+            if word == ABSENT:
                 message = f"Module {about} is not present in the graph."
-                raise ValueError(message) from None
+                raise Unanswered(message, reason=ABSENT, details={"module": about}) from None
             absent(error, "")
         return tuple(chain) if chain else None
 
@@ -526,7 +540,8 @@ class ImportGraph:
         A layer that the graph does not hold is passed over.
 
         Raises:
-            ValueError: a module stands in more than one layer.
+            ValueError: a module stands in more than one layer, or below
+                another layer's module.
             NoSuchContainer: the graph holds no such container.
 
         """
@@ -536,10 +551,10 @@ class ImportGraph:
             found = self.held.illegal_for_layers(given, sorted(containers or ()))
         except ValueError as error:
             word, about = why(error)
-            if word == "no_container":
+            if word == NO_CONTAINER:
                 message = f"Container {about} does not exist."
-                raise NoSuchContainer(message) from None
-            raise
+                raise NoSuchContainer(message, details={"container": about}) from None
+            absent(error, "")
         return {
             PackageDependency.new(
                 importer,
@@ -598,10 +613,34 @@ def roots(result: Mapping[str, object]) -> list[str]:
             "The repository has more roots than the profile lists, so no graph of its modules "
             "is built."
         )
-        raise ValueError(message)
+        raise Unanswered(message, reason=TRUNCATED_ROOTS)
     found = listed.get("roots")
     entries = cast("list[object]", found) if isinstance(found, list) else []
     return [str((fields(entry) or {}).get("folder", "")) for entry in entries]
+
+
+def unbuilt(error: ValueError) -> NoReturn:
+    """Raises grimp's error where the extension module builds no graph, for the refusal `error`.
+
+    A root package that is a module, or that stands inside a regular
+    package, raises `NotATopLevelModule`, with no words, as grimp's does;
+    one that the roots do not hold, and modules that make no graph,
+    `ValueError`; each is also an `ordy.Refused`.
+    """
+    word, about = why(error)
+    details = {"package": about}
+    if word == NOT_A_PACKAGE:
+        message = f"'{about}' is a module, not a package."
+        raise NotATopLevelModule(reason=word, message=message, details=details) from None
+    if word == INSIDE_PACKAGE:
+        message = f"'{about}' is not a top-level package: the package above it is a regular one."
+        raise NotATopLevelModule(reason=word, message=message, details=details) from None
+    if word == UNKNOWN_PACKAGE:
+        message = f"Could not find package '{about}' in your Python path."
+        raise Unanswered(message, reason=word, details=details) from None
+    if word == UNBUILT_MODULE_GRAPH:
+        raise Unanswered(str(about), reason=word) from None
+    raise error
 
 
 def build_graph(
@@ -620,11 +659,14 @@ def build_graph(
     import reaches is a squashed module of its top name; with
     `exclude_type_checking_imports`, an import made only for type checking
     is left out. `cache_dir` names the folder that the program keeps its
-    graphs in, as `ORDY_CACHE_DIR` does; `None` keeps none past the call.
+    graphs in, as `ORDY_CACHE_DIR` does, a relative one from the current
+    folder; `None` keeps none past the call, and `""` is the program's own.
 
     Raises:
-        ValueError: a package is a module, is not found on the roots, or
-            stands in a regular package, in grimp's words.
+        NotATopLevelModule: a package is a module, or stands in a regular
+            package, as grimp raises it.
+        ValueError: a package is not found on the roots, in grimp's words.
+        TypeError: `cache_dir` is no `str`, as a `Path` is.
         Refused: the program's refusal, as `ordy.Graph.open` raises it.
 
     """
@@ -634,7 +676,15 @@ def build_graph(
         with tempfile.TemporaryDirectory(prefix="ordy-cache-") as room:
             frozen, result = profiled(".", cache=room)
     elif isinstance(cache_dir, str):
-        frozen, result = profiled(".", cache=os.fspath(cache_dir))
-    else:
+        frozen, result = profiled(".", cache=str(Path(cache_dir).absolute()) if cache_dir else None)
+    elif cache_dir is NotSupplied:
         frozen, result = profiled(".")
-    return ImportGraph(frozen.modules(roots(result), packages, options))
+    else:
+        message = f"cache_dir must be a str, not {type(cache_dir).__name__}."
+        raise TypeError(message)
+    folders = roots(result)
+    try:
+        held = frozen.modules(folders, packages, options)
+    except ValueError as error:
+        unbuilt(error)
+    return ImportGraph(held)

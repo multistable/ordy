@@ -182,6 +182,7 @@ fn the_committed_table_holds_the_twenty_eight_surfaces_of_the_tree_each_with_its
                 Tier::Preview,
                 vec![
                     "python/src/ordy/grimp/__init__.py".to_owned(),
+                    "python/src/ordy/grimp/_refusals.py".to_owned(),
                     "python/src/ordy/grimp/exceptions.py".to_owned(),
                 ],
             ),
