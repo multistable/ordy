@@ -508,18 +508,20 @@ def test_a_child_is_heard_where_it_ran_python_first_as_asked_and_wrote_whole(
 @pytest.mark.parametrize(
     ("case", "heard"),
     [
-        (("#!{python}", "found", ""), True),
-        (("#!{python}", "found", "more"), False),
-        (("#!/bin/sh", "found", ""), False),
-        (("#!/usr/bin/env python3", "found", ""), True),
-        (("#!/usr/bin/env python3", "empty:found", ""), True),
-        (("#!/usr/bin/env python3", "shims:found", ""), False),
-        (("#!/usr/bin/env -S python3", "found", ""), False),
-        (("#!/usr/bin/env python3", "empty", ""), False),
+        (("#!{python}", "found", "{script}"), True),
+        (("#!{python}", "found", "{script} more"), False),
+        (("#!{python} -I", "found", "-I {script}"), True),
+        (("#!/bin/sh", "found", "{script}"), False),
+        (("#!/usr/bin/env python3", "found", "{script}"), True),
+        (("#!/usr/bin/env python3", "empty:found", "{script}"), True),
+        (("#!/usr/bin/env python3", "shims:found", "{script}"), False),
+        (("#!/usr/bin/env -S python3", "found", "{script}"), False),
+        (("#!/usr/bin/env python3", "empty", "{script}"), False),
     ],
     ids=[
         "the Python that ran",
         "the Python that ran, given a word more",
+        "the Python that ran, given an option",
         "a shell",
         "env, and a name that finds the Python",
         "env, and a name that a later folder holds",
@@ -542,7 +544,8 @@ def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
     Python, `empty`, and `shims`, where it is a shell's script. Then each of
     the two is gone, and the child's file says that the Python ran the script
     with those words. The script's first line names that Python by its path,
-    with those words and with one more; a shell; `env` and `python3`, where
+    with those words, with one more, and with an option that the line gives
+    it first; a shell; `env` and `python3`, where
     the path finds the Python, finds it past an empty folder, and finds the
     shell's script before it; `env` given an option first; and `env` and
     `python3`, where the path finds nothing.
@@ -553,7 +556,7 @@ def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
       is no use;
     - where it is not, the test is a starter, and no file was opened.
     """
-    first, search, added = case
+    first, search, given = case
     for name in ("found", "empty", "shims"):
         (tmp_path / name).mkdir()
     ran = tmp_path / "found" / "python3"
@@ -569,12 +572,8 @@ def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
     uses, pid = started(tmp_path, [str(script)])
     script.unlink()
     shim.unlink()
-    wrote(
-        tmp_path,
-        pid,
-        {"argv": [str(ran), str(script), *added.split()], "executable": str(ran)},
-        WHOLE,
-    )
+    argv = [str(ran), *given.format(script=script).split()]
+    wrote(tmp_path, pid, {"argv": argv, "executable": str(ran)}, WHOLE)
 
     uses.fold()
 
@@ -582,10 +581,80 @@ def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
     assert (uses.made["opened"], uses.starters) == (opened, set() if heard else {TEST})
 
 
+def spawned(words: list[str], environment: dict[str, str] | None) -> int:
+    """Starts a program by `words`, as `os.posix_spawn` does, with `environment` or this process's.
+
+    Returns its process id, once it has ended.
+    """
+    pid = os.posix_spawn(words[0], words, os.environ if environment is None else environment)
+    os.waitpid(pid, 0)
+    return pid
+
+
+def opened(words: list[str], environment: dict[str, str] | None) -> int:
+    """Starts a program by `words`, as `subprocess` does, with `environment` or this process's.
+
+    Returns its process id, once it has ended.
+    """
+    # The words are a test's own.
+    with subprocess.Popen(words, env=environment) as process:  # noqa: S603
+        process.wait()
+    return process.pid
+
+
+@pytest.mark.parametrize("start", [opened, spawned], ids=["subprocess", "os.posix_spawn"])
+@pytest.mark.parametrize("own", [True, False], ids=["its own", "the one of this process"])
+def test_a_name_that_a_script_gives_env_is_found_on_the_path_that_the_process_is_given(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    start: Callable[[list[str], dict[str, str] | None], int],
+    *,
+    own: bool,
+) -> None:
+    """`env` looks for a name on the path of the process that it runs in, which its starter gives.
+
+    Scenario: under a test, a script whose first line names `env` and
+    `python3` is started, by `subprocess` and by `os.posix_spawn`, with
+    variables of its own, whose path holds the Python and this process's does
+    not, or with this process's, whose path holds it. Then the child's file
+    says that the Python ran the script.
+
+    Expected behavior:
+    - the child is heard: the test and the child's file opened `a.txt`.
+    """
+    (tmp_path / "found").mkdir()
+    ran = tmp_path / "found" / "python3"
+    ran.symlink_to(sys.executable)
+    script = tmp_path / "run"
+    script.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+    script.chmod(0o755)
+    holds = str(tmp_path / "found")
+    monkeypatch.setenv("PATH", str(tmp_path) if own else holds)
+    given = {**os.environ, "PATH": holds} if own else None
+    uses, pid = started(tmp_path, [str(script)], lambda words: start(words, given))
+    wrote(tmp_path, pid, {"argv": [str(ran), str(script)], "executable": str(ran)}, WHOLE)
+
+    uses.fold()
+
+    assert (uses.made["opened"]["a.txt"], uses.starters) == ({TEST, ("file", "a.py")}, set())
+
+
 @pytest.mark.parametrize(
     ("named", "heard"),
-    [("env/python", True), ("env/python3", True), ("linked/python3", True), ("base/python", False)],
-    ids=["its own name", "a link beside it", "a link to its folder", "a link in another folder"],
+    [
+        ("env/python", True),
+        ("env/python3", True),
+        ("linked/python3", True),
+        ("base/python", False),
+        ("env/sh", False),
+    ],
+    ids=[
+        "its own name",
+        "a link beside it",
+        "a link to its folder",
+        "a link in another folder",
+        "another program in its folder",
+    ],
 )
 def test_a_child_is_heard_where_the_python_that_was_started_is_the_one_that_ran(
     tmp_path: Path, named: str, *, heard: bool
@@ -595,19 +664,22 @@ def test_a_child_is_heard_where_the_python_that_was_started_is_the_one_that_ran(
     Scenario: the folders `env` and `base` each hold a link to one Python, as
     a virtual environment and what it was made from do. Under a test, a Python
     is started: the one of `env`, by its own name, by a link beside it and
-    through a link to the folder; and the one of `base`. Then the child's file
-    says that the Python of `env` ran with those words.
+    through a link to the folder; and the one of `base`. Or a shell is, that
+    stands in `env` too. Then the child's file says that the Python of `env`
+    ran with those words.
 
     Expected behavior:
-    - where a path of `env` was started, the test and the child's file opened
-      `a.txt`;
-    - where the one of `base` was, which may have run the other in its own
-      place, unheard, the test is a starter, and `a.txt` has no use.
+    - where the Python of `env` was started, the test and the child's file
+      opened `a.txt`;
+    - where the one of `base` was, or the shell, which may have run the other
+      in its own place, unheard, the test is a starter, and `a.txt` has no
+      use.
     """
     for folder in ("env", "base"):
         (tmp_path / folder).mkdir()
         (tmp_path / folder / "python").symlink_to(sys.executable)
     (tmp_path / "env" / "python3").symlink_to("python")
+    (tmp_path / "env" / "sh").symlink_to("/bin/sh")
     (tmp_path / "linked").symlink_to("env", target_is_directory=True)
     words = [str(tmp_path / named), "-c", "pass"]
     uses, pid = started(tmp_path, words)
