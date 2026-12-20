@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy.grimp"]
+text = "`ordy.grimp` takes two kinds of input as grimp 3.20 does: a name or an expression that holds a lone surrogate raises `UnicodeEncodeError`, and a `cache_dir` that is no `str` and reads as false, as `False`, is one not given."

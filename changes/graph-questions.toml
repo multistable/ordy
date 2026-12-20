@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["import ordy"]
+text = "The graph that `ordy.Graph.open` opens answers the questions of the program's commands, as they answer them: `why`, `reach` and `dependents`, with `when`, `avoiding`, `only` and `exclude` as keywords, and `select`, the set that a selector names. Each answer is frozen, its certainties, files and lines as data, and a question refused raises `ordy.Refused` with the command's reason and the nearest sets to ask of, as its `nearest`. `Graph.files` takes a module name, and `Graph.unnamed` lists the files that have none. `docs/spec/python.md` states them."

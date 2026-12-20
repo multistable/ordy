@@ -2,8 +2,10 @@
 """What the tests of every file share.
 
 The workspace's version, read from its one home; a repository of their own;
-a fresh interpreter, on the path of the one that runs them; and a Python of a
-given version, in an environment where the wheel is installed.
+the program that `cargo xtask verify` built from the tree and names in
+`ORDY_TEST_PROGRAM`, installed as a distribution `ordy`; a fresh interpreter,
+on the path of the one that runs them; and a Python of a given version, in an
+environment where the wheel is installed.
 """
 
 import json
@@ -19,6 +21,8 @@ from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
 import pytest
+
+from ordy.graph import SCRIPT
 
 MANIFEST: Final = Path(__file__).resolve().parents[2] / "Cargo.toml"
 """The workspace's manifest, two folders above this file's: the one home of the version."""
@@ -68,6 +72,54 @@ def commit(folder: Path, files: dict[str, str]) -> str:
 def commit_fixture() -> Callable[[Path, dict[str, str]], str]:
     """Returns the function that commits files in a new repository."""
     return commit
+
+
+TEST_PROGRAM: Final = "ORDY_TEST_PROGRAM"
+"""The variable that names the program that the tree built, as the tests' stage gives it."""
+
+
+def installed(site: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Installs in `site`, first on Python's path, a distribution whose program is the tree's.
+
+    Raises:
+        pytest.fail.Exception: no program was named, as where the test runs
+            outside `cargo xtask verify` with no `ORDY_TEST_PROGRAM` given.
+
+    """
+    named = os.environ.get(TEST_PROGRAM)
+    if not named or not Path(named).is_file():
+        pytest.fail(
+            f"`{TEST_PROGRAM}` names no program: run the tests through `cargo xtask verify`, "
+            f"or name a program `ordy` built from this tree in it."
+        )
+    info = site / "ordy-0.0.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: ordy\nVersion: 0.0.0\n")
+    program = Path(os.path.relpath(Path(named).resolve(), site)).as_posix()
+    if Path(program).name != SCRIPT:
+        pytest.fail(f"`{TEST_PROGRAM}` names `{named}`, which is no program named `{SCRIPT}`.")
+    (info / "RECORD").write_text(f"ordy-0.0.0.dist-info/METADATA,,\n{program},,\n")
+    monkeypatch.setattr(sys, "path", [str(site), *sys.path])
+
+
+@pytest.fixture(name="opened")
+def opened_fixture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[dict[str, str]], Path]:
+    """Returns the function that commits files in a repository at the current folder.
+
+    The program installed, for `ordy.Graph.open` and `ordy.grimp`, is the tree's.
+    """
+    installed(tmp_path / "site", monkeypatch)
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    monkeypatch.chdir(repository)
+
+    def opened(texts: dict[str, str]) -> Path:
+        commit(repository, texts)
+        return repository
+
+    return opened
 
 
 def submodule(folder: Path, name: str, files: dict[str, str]) -> None:

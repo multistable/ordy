@@ -4,9 +4,9 @@
 The package builds no graph: `Graph.open` asks the program `ordy`, of the
 package's own version, to profile the folder and write the graph's snapshot
 to a file of the package's own, then reads that file whole and lets it go.
-Nothing that the package gives changes the graph. The extension module that
-reads the file is loaded at the first graph opened, and not as this module is
-imported.
+Nothing that the package gives changes the graph, which the extension module
+asks each question that the package is asked. That module is loaded at the
+first graph opened, and not as this one is imported.
 """
 
 import json
@@ -19,6 +19,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self
 
+from ordy.questions import Chain, Set, refused
 from ordy.refused import Refused, fields
 from ordy.version import VERSION, spelled
 
@@ -185,6 +186,117 @@ class Graph:
         """Returns the graph itself, which never changes, whatever `memo` holds."""
         return self
 
-    def files(self) -> tuple[str, ...]:
-        """Returns the paths of the graph's files, from the repository's top, in their order."""
-        return tuple(self.frozen.files())
+    def files(self, module: str | None = None) -> tuple[str, ...]:
+        """Returns the paths of the graph's files, from the repository's top, in their order.
+
+        Where `module` is given, a dotted name, they are the files whose
+        module name it is: several where several files bear it, and none
+        where no file does, as for a package with no `__init__.py`.
+        """
+        return tuple(self.frozen.files() if module is None else self.frozen.files_of(module))
+
+    def unnamed(self) -> tuple[str, ...]:
+        """Returns the paths of the files that have no module name, in their order.
+
+        No import statement names such a file, as one in a folder
+        `my-scripts`, or one that stands under no root.
+        """
+        return tuple(self.frozen.unnamed())
+
+    def select(self, selector: str) -> Set:
+        """Returns the set that `selector` names, each file and package with how surely.
+
+        `selector` is written as `docs/spec/selector.md` states, its
+        relative paths read from the repository's top.
+
+        Raises:
+            Refused: `invalid_selector`, or `names_nothing`, with the
+                selectors nearest to it in `nearest`.
+
+        """
+        try:
+            return Set.read(self.frozen.select(selector))
+        except ValueError as error:
+            raise refused(error) from None
+
+    # Each is a part of the question, as the command takes it.
+    def why(  # noqa: PLR0913
+        self,
+        start: str,
+        end: str,
+        *,
+        when: str | None = None,
+        avoiding: str | None = None,
+        only: str | None = None,
+        exclude: str | None = None,
+    ) -> Chain:
+        """Returns the chain by which the set `start` reaches the set `end`, as `ordy why` answers.
+
+        Each set is a selector, as `select` takes one. `when` is the point
+        that edges are followed up to, `at-import`, `loaded` or `mentioned`,
+        the last where it is not given; `avoiding` a set that no route
+        steps on; and `only` and `exclude` narrow `end`.
+
+        Raises:
+            Refused: `invalid_point`, or as `select` raises it.
+
+        """
+        try:
+            read = self.frozen.why(
+                start, end, when=when, avoiding=avoiding, only=only, exclude=exclude
+            )
+        except ValueError as error:
+            raise refused(error) from None
+        return Chain.read(read)
+
+    def reach(
+        self,
+        start: str,
+        *,
+        when: str | None = None,
+        avoiding: str | None = None,
+        only: str | None = None,
+        exclude: str | None = None,
+    ) -> Set:
+        """Returns what the set `start` reaches, itself among it, as `ordy reach` answers.
+
+        The keywords are those of `why`; `only` and `exclude` narrow the
+        answer.
+
+        Raises:
+            Refused: as `why` raises it.
+
+        """
+        try:
+            read = self.frozen.reach(
+                start, when=when, avoiding=avoiding, only=only, exclude=exclude
+            )
+        except ValueError as error:
+            raise refused(error) from None
+        return Set.read(read)
+
+    def dependents(
+        self,
+        end: str,
+        *,
+        when: str | None = None,
+        avoiding: str | None = None,
+        only: str | None = None,
+        exclude: str | None = None,
+    ) -> Set:
+        """Returns what reaches the set `end`, itself among it, as `ordy dependents` answers.
+
+        The keywords are those of `why`; `only` and `exclude` narrow the
+        answer.
+
+        Raises:
+            Refused: as `why` raises it.
+
+        """
+        try:
+            read = self.frozen.dependents(
+                end, when=when, avoiding=avoiding, only=only, exclude=exclude
+            )
+        except ValueError as error:
+            raise refused(error) from None
+        return Set.read(read)
