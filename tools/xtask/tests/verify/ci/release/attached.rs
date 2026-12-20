@@ -206,6 +206,8 @@ fn lines(folder: &Path, script: &str) -> Option<Vec<String>> {
 /// there, and those that the paths of the attesting step match.
 ///
 /// Expected behavior:
+/// - the folder of the formats holds one registry, `registry.v1.json`, and
+///   no file of the copy is empty;
 /// - the files put there are one `<format>.schema.json` for each
 ///   `<format>.json` of the folder of schemas, with its bytes, and
 ///   `registry.v1.json`, with the registry's data and not its schema's;
@@ -219,16 +221,22 @@ fn each_schema_and_the_registry_are_attached_as_committed_summed_and_attested() 
     assert!(fs::create_dir_all(copy.join("schemas")).is_ok());
     assert!(fs::create_dir_all(&attached).is_ok());
     let schemas = held(&formats.join("schemas"));
-    let registry = fs::read(formats.join("registry.v1.json")).unwrap_or_default();
+    let mut registries = held(&formats);
+    registries.retain(|name, _| name.starts_with("registry.v"));
+    assert!(registries.keys().eq(["registry.v1.json"]));
+    let mut copied = schemas.values().chain(registries.values());
+    assert!(copied.all(|bytes| !bytes.is_empty()));
     for (name, bytes) in &schemas {
         assert!(fs::write(copy.join("schemas").join(name), bytes).is_ok());
     }
-    assert!(fs::write(copy.join("registry.v1.json"), &registry).is_ok());
+    for (name, bytes) in &registries {
+        assert!(fs::write(copy.join(name), bytes).is_ok());
+    }
     let mut expected: BTreeMap<String, Vec<u8>> = schemas
         .iter()
         .map(|(name, bytes)| (name.replace(".json", ".schema.json"), bytes.clone()))
         .collect();
-    expected.insert("registry.v1.json".to_owned(), registry);
+    expected.extend(registries);
 
     let ended = lines(&root, &script_of_publish(SCHEMAS));
     let put = held(&attached);

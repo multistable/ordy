@@ -138,21 +138,22 @@ fn the_list_may_hold_the_two_sizes_and_no_other_lint_of_the_rules() {
 /// A table that the list may not hold says which of two things is true.
 ///
 /// Scenario: a list read with the roster of `verify`, with a table for
-/// `NAME-004`, which the stage `sizes` produces, for `TEST-005`, which the
-/// stage `source` produces, for `TREE-001` and `TREE-002`, which the stage
+/// `NAME-004`, which the stage `sizes` produces, for `TEST-027`, which the
+/// stages `nextest` and `pytest` produce, for `TEST-005`, which the stage
+/// `source` produces, for `TREE-001` and `TREE-002`, which the stage
 /// `tracked` produces, for `UNSAFE-001` and `LINTS-002`, which the stage
 /// `source` produces, and for `MAP-001`, which no stage that judges the
 /// list produces.
 ///
 /// Expected behavior:
-/// - the first six say which stage produces the lint, that what it finds
+/// - the first seven say which stage or stages produce the lint, that what it finds
 ///   is mended and never tolerated, and the two lints that the list holds;
 ///   their fix is to mend what the lint reports;
 /// - the last says that no stage that judges the list produces it, and the
 ///   two lints that the list holds.
 #[test]
 fn a_table_that_the_list_may_not_hold_says_which_of_two_things_is_true() {
-    let text = "[NAME-004]\n\"a.rs: x\" = \"kept\"\n[TEST-005]\n\"a.rs: x\" = \"kept\"\n[TREE-001]\n\"a.rs\" = \"kept\"\n[TREE-002]\n\"-a.rs\" = \"kept\"\n[UNSAFE-001]\n\"a.rs: x\" = \"kept\"\n[LINTS-002]\n\"a.rs: x\" = \"kept\"\n[MAP-001]\n\"a.rs: x\" = \"kept\"\n";
+    let text = "[NAME-004]\n\"a.rs: x\" = \"kept\"\n[TEST-027]\n\"a.rs: x\" = \"kept\"\n[TEST-005]\n\"a.rs: x\" = \"kept\"\n[TREE-001]\n\"a.rs\" = \"kept\"\n[TREE-002]\n\"-a.rs\" = \"kept\"\n[UNSAFE-001]\n\"a.rs: x\" = \"kept\"\n[LINTS-002]\n\"a.rs: x\" = \"kept\"\n[MAP-001]\n\"a.rs: x\" = \"kept\"\n";
 
     let list = read(text, &PRODUCERS);
 
@@ -167,6 +168,10 @@ fn a_table_that_the_list_may_not_hold_says_which_of_two_things_is_true() {
             (
                 "The stage `sizes` produces `NAME-004`, and what it finds is mended and never tolerated, so the list may not hold it. The list holds `STRUCT-001` and `STRUCT-006` alone.",
                 "Remove the table, and mend what `NAME-004` reports."
+            ),
+            (
+                "The stages `nextest` and `pytest` produce `TEST-027`, and what it finds is mended and never tolerated, so the list may not hold it. The list holds `STRUCT-001` and `STRUCT-006` alone.",
+                "Remove the table, and mend what `TEST-027` reports."
             ),
             (
                 "The stage `source` produces `TEST-005`, and what it finds is mended and never tolerated, so the list may not hold it. The list holds `STRUCT-001` and `STRUCT-006` alone.",

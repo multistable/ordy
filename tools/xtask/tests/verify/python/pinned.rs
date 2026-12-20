@@ -292,6 +292,6 @@ fn a_change_that_touches_no_file_of_the_member_runs_none_of_its_stages() {
     }
     assert_eq!(
         note(&run.err, "pytest"),
-        "note: `pytest` did not run. The change touches nothing under `python/`, no file of the extension module's crate or of the workspace's build, and not the manifest that pins the wheel's builder."
+        "note: `pytest` did not run. The change touches nothing under `python/`, no file of the workspace's build or of a crate that the extension module or the program `ordy` is built from, and not the manifest that pins the wheel's builder."
     );
 }

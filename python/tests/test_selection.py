@@ -13,6 +13,9 @@ import pytest
 Commit = Callable[[Path, dict[str, str]], str]
 """The fixture that commits files in a new repository."""
 
+Ran = Callable[..., None]
+"""The fixture that asserts how a suite that a test ran ended, and names its error."""
+
 OPTION: Final = "--ordy-decision=out/decision.json"
 """The option that names the decision, in a folder that git does not ignore."""
 
@@ -64,7 +67,7 @@ def select(pytester: pytest.Pytester, *words: str) -> tuple[pytest.RunResult, li
 
 
 def test_without_its_option_the_selection_loads_no_extension_module(
-    pytester: pytest.Pytester,
+    pytester: pytest.Pytester, assert_ran: Ran
 ) -> None:
     """Without its option the selection, found by its entry point, does nothing and loads nothing.
 
@@ -86,12 +89,12 @@ def test_without_its_option_the_selection_loads_no_extension_module(
 
     run = pytester.runpytest_subprocess()
 
-    run.assert_outcomes(passed=1)
+    assert_ran(run, passed=1)
     run.stdout.no_fnmatch_line("*= ordy =*")
     assert (pytester.path / "loaded.txt").read_text(encoding="utf-8") == "(True, False)"
 
 
-def test_the_plugin_is_named_ordy(pytester: pytest.Pytester) -> None:
+def test_the_plugin_is_named_ordy(pytester: pytest.Pytester, assert_ran: Ran) -> None:
     """The plugin's name is `ordy`, so that `-p no:ordy` blocks it.
 
     Scenario: a suite is run with `-p no:ordy`, and given the option.
@@ -103,12 +106,12 @@ def test_the_plugin_is_named_ordy(pytester: pytest.Pytester) -> None:
 
     run = pytester.runpytest_inprocess("-p", "no:ordy", OPTION)
 
-    assert run.ret == 4
+    assert_ran(run, 4)
     run.stderr.fnmatch_lines(["*unrecognized arguments: --ordy-decision=out/decision.json*"])
 
 
 def test_a_narrowed_decision_leaves_out_the_test_files_that_it_does_not_owe(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A narrowed decision of the commit leaves out each file that it chose among and does not owe.
 
@@ -130,7 +133,8 @@ def test_a_narrowed_decision_leaves_out_the_test_files_that_it_does_not_owe(
 
     run, passed = select(pytester)
 
-    assert (run.ret, passed) == (0, ["test_a.py"])
+    assert_ran(run, 0, passed=1)
+    assert passed == ["test_a.py"]
     run.stdout.fnmatch_lines(
         [
             "*= ordy =*",
@@ -142,7 +146,7 @@ def test_a_narrowed_decision_leaves_out_the_test_files_that_it_does_not_owe(
 
 
 def test_a_decision_of_everything_runs_every_test_and_says_its_grounds(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A decision of everything runs every test, and says on which grounds.
 
@@ -162,6 +166,7 @@ def test_a_decision_of_everything_runs_every_test_and_says_its_grounds(
 
     run, passed = select(pytester)
 
+    assert_ran(run, passed=3)
     assert passed == sorted(SUITE)
     run.stdout.fnmatch_lines(
         [
@@ -185,7 +190,7 @@ def test_a_decision_of_everything_runs_every_test_and_says_its_grounds(
     ids=["a missing file", "not UTF-8", "not JSON", "an unknown version", "a version as text"],
 )
 def test_a_decision_that_is_not_read_runs_every_test(
-    pytester: pytest.Pytester, commit: Commit, written: bytes | None, said: str
+    pytester: pytest.Pytester, commit: Commit, written: bytes | None, said: str, assert_ran: Ran
 ) -> None:
     """A decision that is not read runs every test, and the run says why, in the reader's words.
 
@@ -204,6 +209,7 @@ def test_a_decision_that_is_not_read_runs_every_test(
 
     run, passed = select(pytester)
 
+    assert_ran(run, passed=3)
     assert passed == sorted(SUITE)
     run.stdout.fnmatch_lines([f"Every test runs, since the decision `out/decision.json` {said}"])
 
@@ -217,7 +223,7 @@ def test_a_decision_that_is_not_read_runs_every_test(
     ids=["through a folder that is not there", "with a last ."],
 )
 def test_a_decision_at_a_path_that_the_system_refuses_is_not_read(
-    pytester: pytest.Pytester, commit: Commit, named: str, said: str
+    pytester: pytest.Pytester, commit: Commit, named: str, said: str, assert_ran: Ran
 ) -> None:
     """A decision named by a path that the system refuses is not read, and every test runs.
 
@@ -234,14 +240,14 @@ def test_a_decision_at_a_path_that_the_system_refuses_is_not_read(
 
     run = pytester.runpytest_inprocess(f"--ordy-decision={named}")
 
-    run.assert_outcomes(passed=3)
+    assert_ran(run, passed=3)
     run.stdout.fnmatch_lines(
         [f"Every test runs, since the decision `{named}` cannot be read: {said}. *"]
     )
 
 
 def test_a_decision_that_does_not_say_its_suite_runs_every_test(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A narrowed decision that does not say which tests it chose among runs every test.
 
@@ -256,6 +262,7 @@ def test_a_decision_that_does_not_say_its_suite_runs_every_test(
 
     run, passed = select(pytester)
 
+    assert_ran(run, passed=3)
     assert passed == sorted(SUITE)
     run.stdout.fnmatch_lines(
         [
@@ -268,7 +275,7 @@ def test_a_decision_that_does_not_say_its_suite_runs_every_test(
 
 
 def test_a_decision_of_another_commit_runs_every_test(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A decision of a commit that is not the one checked out runs every test.
 
@@ -283,6 +290,7 @@ def test_a_decision_of_another_commit_runs_every_test(
 
     run, passed = select(pytester)
 
+    assert_ran(run, passed=3)
     assert passed == sorted(SUITE)
     run.stdout.fnmatch_lines(
         [
@@ -300,7 +308,7 @@ def test_a_decision_of_another_commit_runs_every_test(
     ids=["a tracked file edited", "a file that git does not track or ignore"],
 )
 def test_a_checkout_that_moved_since_a_decision_of_its_commit_runs_every_test(
-    pytester: pytest.Pytester, commit: Commit, path: str, text: str
+    pytester: pytest.Pytester, commit: Commit, path: str, text: str, assert_ran: Ran
 ) -> None:
     """A decision of the commit runs every test where a file differs from the commit now.
 
@@ -316,6 +324,7 @@ def test_a_checkout_that_moved_since_a_decision_of_its_commit_runs_every_test(
 
     run, passed = select(pytester)
 
+    assert_ran(run, passed=3)
     assert passed == sorted(SUITE)
     run.stdout.fnmatch_lines(
         [
@@ -339,7 +348,7 @@ def working(folder: Path, commit: Commit) -> str:
 
 
 def test_a_decision_of_the_working_tree_narrows_while_the_tree_is_as_it_decided(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A decision of the working tree narrows while each path is as it decided.
 
@@ -357,7 +366,8 @@ def test_a_decision_of_the_working_tree_narrows_while_the_tree_is_as_it_decided(
 
     run, passed = select(pytester)
 
-    assert (run.ret, passed) == (0, ["test_a.py"])
+    assert_ran(run, 0, passed=1)
+    assert passed == ["test_a.py"]
 
 
 @pytest.mark.parametrize(
@@ -371,7 +381,7 @@ def test_a_decision_of_the_working_tree_narrows_while_the_tree_is_as_it_decided(
     ids=["an edited file", "a new file", "two", "no digests"],
 )
 def test_a_working_tree_that_moved_since_its_decision_runs_every_test(
-    pytester: pytest.Pytester, commit: Commit, moved: dict[str, str], said: str
+    pytester: pytest.Pytester, commit: Commit, moved: dict[str, str], said: str, assert_ran: Ran
 ) -> None:
     """A decision of the working tree runs every test where the tree moved since, or may have.
 
@@ -392,6 +402,7 @@ def test_a_working_tree_that_moved_since_its_decision_runs_every_test(
 
     run, passed = select(pytester)
 
+    assert_ran(run, passed=3)
     assert passed == sorted(SUITE)
     run.stdout.fnmatch_lines([f"Every test runs, since {said}*"])
 
@@ -402,7 +413,7 @@ def test_a_working_tree_that_moved_since_its_decision_runs_every_test(
     ids=["no repository", "a base that the repository does not hold"],
 )
 def test_a_decision_that_cannot_be_held_to_the_checkout_runs_every_test(
-    pytester: pytest.Pytester, commit: Commit, folder: str, said: str
+    pytester: pytest.Pytester, commit: Commit, folder: str, said: str, assert_ran: Ran
 ) -> None:
     """A decision that cannot be held to a checkout runs every test, and says git's failure.
 
@@ -422,6 +433,7 @@ def test_a_decision_that_cannot_be_held_to_the_checkout_runs_every_test(
 
     run, passed = select(pytester)
 
+    assert_ran(run, passed=3)
     assert passed == sorted(SUITE)
     run.stdout.fnmatch_lines(
         [f"Every test runs, since the decision cannot be held to the checkout: {said}*"]
@@ -429,7 +441,7 @@ def test_a_decision_that_cannot_be_held_to_the_checkout_runs_every_test(
 
 
 def test_a_test_file_that_the_decision_says_nothing_of_runs(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A test file that the decision did not choose among runs.
 
@@ -446,12 +458,13 @@ def test_a_test_file_that_the_decision_says_nothing_of_runs(
 
     run, passed = select(pytester)
 
+    assert_ran(run, passed=2)
     assert passed == ["test_a.py", "test_d.py"]
     run.stdout.fnmatch_lines(["Test files collected that it says nothing of: 1."])
 
 
 def test_a_file_named_on_the_command_line_is_never_left_out(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A test file named on the command line runs, whatever the decision.
 
@@ -468,6 +481,7 @@ def test_a_file_named_on_the_command_line_is_never_left_out(
 
     run, passed = select(pytester, "test_b.py")
 
+    assert_ran(run, passed=1)
     assert passed == ["test_b.py"]
     run.stdout.fnmatch_lines(["Test files that it owes and this run does not collect: test_a.py."])
     run.stdout.no_fnmatch_line("*told pytest to*")
@@ -483,7 +497,7 @@ def test_a_file_named_on_the_command_line_is_never_left_out(
     ids=["testpaths names it", "a pattern of testpaths finds it", "given beside its folder"],
 )
 def test_a_file_is_left_out_unless_it_is_itself_a_path_that_pytest_collects_from(
-    pytester: pytest.Pytester, commit: Commit, words: list[str], ran: list[str]
+    pytester: pytest.Pytester, commit: Commit, words: list[str], ran: list[str], assert_ran: Ran
 ) -> None:
     """A test file that is itself a path that pytest collects from runs, whoever gives the path.
 
@@ -496,7 +510,10 @@ def test_a_file_is_left_out_unless_it_is_itself_a_path_that_pytest_collects_from
     Expected behavior:
     - given by `testpaths`, `tests/test_b.py` runs, though not owed;
     - given beside its folder, it is left out;
-    - the run never says that a conftest or another plugin had it collected.
+    - the run narrows: it counts `tests/test_a.py`, where it collects it, as
+      owed;
+    - it never says that a conftest or another plugin had `tests/test_b.py`
+      collected.
     """
     suite = {f"tests/{name}": text for name, text in SUITE.items()}
     made = commit(pytester.path, {**suite, "pyproject.toml": "[tool.pytest.ini_options]\n"})
@@ -505,12 +522,17 @@ def test_a_file_is_left_out_unless_it_is_itself_a_path_that_pytest_collects_from
 
     run, passed = select(pytester, *words)
 
+    assert_ran(run, passed=len(ran))
     assert passed == ran
+    owed_and_collected = ran.count("tests/test_a.py")
+    run.stdout.fnmatch_lines(
+        [f"Test files collected that the decision `out/decision.json` owes: {owed_and_collected}."]
+    )
     run.stdout.no_fnmatch_line("*told pytest to*")
 
 
 def test_the_files_owed_outside_the_run_are_counted_and_the_first_named(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """The files that the decision owes and the run does not collect are named, ten at most.
 
@@ -529,6 +551,7 @@ def test_the_files_owed_outside_the_run_are_counted_and_the_first_named(
 
     run, passed = select(pytester, "one")
 
+    assert_ran(run, passed=1)
     assert passed == ["one/test_a.py"]
     named = ", ".join(others[:10])
     run.stdout.fnmatch_lines(
@@ -538,7 +561,7 @@ def test_the_files_owed_outside_the_run_are_counted_and_the_first_named(
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
 def test_a_narrowed_decision_that_leaves_no_test_exits_0(
-    pytester: pytest.Pytester, commit: Commit, words: list[str]
+    pytester: pytest.Pytester, commit: Commit, words: list[str], assert_ran: Ran
 ) -> None:
     """A run in which a narrowed decision leaves no test exits 0, where pytest exits 5.
 
@@ -554,7 +577,8 @@ def test_a_narrowed_decision_that_leaves_no_test_exits_0(
 
     run, passed = select(pytester, *words)
 
-    assert (run.ret, passed) == (0, [])
+    assert_ran(run, 0)
+    assert passed == []
     run.stdout.fnmatch_lines(
         [
             (
@@ -568,7 +592,7 @@ def test_a_narrowed_decision_that_leaves_no_test_exits_0(
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
 @pytest.mark.parametrize("chosen", [["-k", "nothing"], ["-m", "slow"]], ids=["-k", "-m"])
 def test_a_narrowed_run_that_an_option_leaves_with_no_test_exits_5(
-    pytester: pytest.Pytester, commit: Commit, chosen: list[str], words: list[str]
+    pytester: pytest.Pytester, commit: Commit, chosen: list[str], words: list[str], assert_ran: Ran
 ) -> None:
     """A narrowed run that `-k` or `-m` leaves with no test exits 5, as pytest does.
 
@@ -585,14 +609,15 @@ def test_a_narrowed_run_that_an_option_leaves_with_no_test_exits_5(
 
     run, passed = select(pytester, *chosen, *words)
 
-    assert (run.ret, passed) == (5, [])
+    assert_ran(run, 5)
+    assert passed == []
     run.stdout.no_fnmatch_line("*owes no test of this run*")
     run.stdout.fnmatch_lines(["Test files that it chose among and does not owe, not collected: 2."])
 
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
 @pytest.mark.parametrize(
-    ("module", "chosen"),
+    "case",
     [
         ("import pytest\n\npytest.importorskip('not_a_module')\n", []),
         ("", []),
@@ -602,7 +627,11 @@ def test_a_narrowed_run_that_an_option_leaves_with_no_test_exits_5(
     ids=["it skips itself as it loads", "it holds none", "`--ignore` drops it", "it is not given"],
 )
 def test_a_run_to_which_no_owed_file_gives_a_test_exits_0_and_says_so(
-    pytester: pytest.Pytester, commit: Commit, module: str, chosen: list[str], words: list[str]
+    pytester: pytest.Pytester,
+    commit: Commit,
+    case: tuple[str, list[str]],
+    words: list[str],
+    assert_ran: Ran,
 ) -> None:
     """A run left with no test says that the decision owes none of it only where it owes none.
 
@@ -618,6 +647,7 @@ def test_a_run_to_which_no_owed_file_gives_a_test_exits_0_and_says_so(
       no file that the decision owes gave it a test;
     - it does not say that the decision owes no test of the run.
     """
+    module, chosen = case
     files = {"one/test_a.py": module}
     files |= {f"two/{name}": text for name, text in SUITE.items() if name != "test_a.py"}
     made = commit(pytester.path, files)
@@ -626,7 +656,8 @@ def test_a_run_to_which_no_owed_file_gives_a_test_exits_0_and_says_so(
 
     run, passed = select(pytester, *chosen, *words)
 
-    assert (run.ret, passed) == (0, [])
+    assert_ran(run, 0)
+    assert passed == []
     run.stdout.fnmatch_lines(
         [
             "Test files that it owes and this run does not collect: one/test_a.py.",
@@ -642,12 +673,16 @@ def test_a_run_to_which_no_owed_file_gives_a_test_exits_0_and_says_so(
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
 @pytest.mark.parametrize(
-    ("given", "status"),
+    "case",
     [("tests/pkg", 5), ("shop", 5), ("tests", 0)],
     ids=["a folder beside files left out", "a folder of no test", "a folder of files left out"],
 )
 def test_a_file_left_out_counts_only_beneath_a_path_that_the_run_is_given(
-    pytester: pytest.Pytester, commit: Commit, given: str, status: int, words: list[str]
+    pytester: pytest.Pytester,
+    commit: Commit,
+    case: tuple[str, int],
+    words: list[str],
+    assert_ran: Ran,
 ) -> None:
     """A run given a folder exits 0 only where the decision left out a file beneath it.
 
@@ -663,14 +698,16 @@ def test_a_file_left_out_counts_only_beneath_a_path_that_the_run_is_given(
       does not say that the decision owes no test of it;
     - given `tests`, it exits with `0`, and says so.
     """
+    given, status = case
     suite = {f"tests/{name}": text for name, text in SUITE.items()}
     made = commit(pytester.path, {**suite, "tests/pkg/__init__.py": "", "shop/__init__.py": ""})
     write(pytester.path, commit=made, suite=sorted(suite), tests=[])
 
     run, passed = select(pytester, given, *words)
 
+    assert_ran(run, status)
     said = "owes no test of this run" in run.stdout.str()
-    assert (run.ret, passed, said) == (status, [], status == 0)
+    assert (passed, said) == ([], status == 0)
 
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
@@ -686,9 +723,9 @@ def test_a_file_left_out_counts_only_beneath_a_path_that_the_run_is_given(
 def test_a_run_given_no_path_counts_a_file_left_out_beneath_what_pytest_collects_from(
     pytester: pytest.Pytester,
     commit: Commit,
-    monkeypatch: pytest.MonkeyPatch,
     case: tuple[str, list[str], int],
     words: list[str],
+    assert_ran: Ran,
 ) -> None:
     """A run given no path exits 0 only where the decision left out a file beneath its paths.
 
@@ -711,22 +748,27 @@ def test_a_run_given_no_path_counts_a_file_left_out_beneath_what_pytest_collects
     made = commit(pytester.path, {**suite, **configuration})
     write(pytester.path, commit=made, suite=sorted(suite), tests=[])
     decision = pytester.path / "out" / "decision.json"
-    monkeypatch.chdir(pytester.path / start)
 
-    run = pytester.runpytest_inprocess(f"--ordy-decision={decision}", *chosen, *words)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.chdir(pytester.path / start)
+        run = pytester.runpytest_inprocess(f"--ordy-decision={decision}", *chosen, *words)
 
-    said = "owes no test of this run" in run.stdout.str()
-    assert (run.ret, said) == (status, status == 0)
+    assert_ran(run, status)
+    assert ("owes no test of this run" in run.stdout.str()) == (status == 0)
 
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
 @pytest.mark.parametrize(
-    ("name", "status"),
+    "case",
     [("shop.tests", 0), ("shop.empty", 5)],
     ids=["a package of files left out", "a package of no test"],
 )
 def test_a_package_that_pyargs_names_stands_for_its_folder(
-    pytester: pytest.Pytester, commit: Commit, name: str, status: int, words: list[str]
+    pytester: pytest.Pytester,
+    commit: Commit,
+    case: tuple[str, int],
+    words: list[str],
+    assert_ran: Ran,
 ) -> None:
     """Under `--pyargs`, a package that Python finds stands for its folder, as pytest finds it.
 
@@ -744,6 +786,7 @@ def test_a_package_that_pyargs_names_stands_for_its_folder(
       owes no test of it;
     - given `shop.empty`, it exits with `5`, as pytest does, and does not.
     """
+    name, status = case
     suite = {
         "shop/test_top.py": "def test_top():\n    pass\n",
         "shop/tests/test_inner.py": "def test_inner():\n    pass\n",
@@ -757,8 +800,9 @@ def test_a_package_that_pyargs_names_stands_for_its_folder(
 
     run, passed = select(pytester, "--pyargs", name, *words)
 
+    assert_ran(run, status)
     said = "owes no test of this run" in run.stdout.str()
-    assert (run.ret, passed, said) == (status, [], status == 0)
+    assert (passed, said) == ([], status == 0)
 
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
@@ -766,7 +810,7 @@ def test_a_package_that_pyargs_names_stands_for_its_folder(
     "rooted", [["-c", "member/pyproject.toml"], ["--rootdir=tests"]], ids=["-c", "--rootdir"]
 )
 def test_a_test_file_outside_the_folder_the_run_is_rooted_in_is_counted_by_its_path(
-    pytester: pytest.Pytester, commit: Commit, rooted: list[str], words: list[str]
+    pytester: pytest.Pytester, commit: Commit, rooted: list[str], words: list[str], assert_ran: Ran
 ) -> None:
     """A test file collected outside the folder that the run is rooted in is counted by its path.
 
@@ -795,7 +839,7 @@ def test_a_test_file_outside_the_folder_the_run_is_rooted_in_is_counted_by_its_p
 
     run, _ = select(pytester, *rooted, *words)
 
-    run.assert_outcomes(passed=2)
+    assert_ran(run, passed=2)
     run.stdout.fnmatch_lines(
         [
             "Test files collected that the decision `out/decision.json` owes: 2.",
@@ -807,7 +851,7 @@ def test_a_test_file_outside_the_folder_the_run_is_rooted_in_is_counted_by_its_p
 
 
 def test_a_worker_that_tells_nothing_keeps_pytest_s_exit(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A run of no test exits 5, as pytest does, where a worker of pytest-xdist told nothing.
 
@@ -830,12 +874,13 @@ def test_a_worker_that_tells_nothing_keeps_pytest_s_exit(
 
     run, passed = select(pytester, "-n", "2")
 
-    assert (run.ret, passed) == (5, [])
+    assert_ran(run, 5)
+    assert passed == []
     run.stdout.no_fnmatch_line("*owes no test of this run*")
 
 
 def test_a_run_of_no_test_from_which_the_decision_left_nothing_out_keeps_pytest_s_exit(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A narrowed run that ends with no test exits 5, as pytest does, where nothing was left out.
 
@@ -852,13 +897,17 @@ def test_a_run_of_no_test_from_which_the_decision_left_nothing_out_keeps_pytest_
 
     run, passed = select(pytester)
 
-    assert (run.ret, passed) == (5, [])
+    assert_ran(run, 5)
+    assert passed == []
     run.stdout.fnmatch_lines(["Test files that it chose among and does not owe, not collected: 0."])
     run.stdout.no_fnmatch_line("*owes no test of this run*")
 
 
 def test_a_decision_named_through_a_link_narrows_as_its_own_path_does(
-    pytester: pytest.Pytester, commit: Commit, tmp_path_factory: pytest.TempPathFactory
+    pytester: pytest.Pytester,
+    commit: Commit,
+    tmp_path_factory: pytest.TempPathFactory,
+    assert_ran: Ran,
 ) -> None:
     """A decision named through a link narrows the run as the same decision named by its path.
 
@@ -883,14 +932,14 @@ def test_a_decision_named_through_a_link_narrows_as_its_own_path_does(
     for named in [str(outside), "links/decision.json", "links/ordy/decision.json"]:
         run = pytester.runpytest_inprocess(f"--ordy-decision={named}")
 
-        run.assert_outcomes(passed=1)
+        assert_ran(run, passed=1)
         run.stdout.fnmatch_lines(
             ["Test files that it chose among and does not owe, not collected: 2."]
         )
 
 
 @pytest.mark.parametrize(
-    ("place", "configuration"),
+    "case",
     [("tests", "pyproject.toml"), ("member", "member/pyproject.toml")],
     ids=["a folder of the top's project", "a project of its own"],
 )
@@ -898,8 +947,8 @@ def test_a_decision_named_through_the_folder_above_narrows_as_one_named_whole(
     pytester: pytest.Pytester,
     commit: Commit,
     monkeypatch: pytest.MonkeyPatch,
-    place: str,
-    configuration: str,
+    case: tuple[str, str],
+    assert_ran: Ran,
 ) -> None:
     """A decision named through `..` narrows the run as the same decision named by its whole path.
 
@@ -913,6 +962,7 @@ def test_a_decision_named_through_the_folder_above_narrows_as_one_named_whole(
     Expected behavior:
     - each run passes one test, and says that it left two files out.
     """
+    place, configuration = case
     files = {f"{place}/{name}": text for name, text in SUITE.items()}
     configured = {configuration: "[tool.pytest.ini_options]\n"}
     made = commit(pytester.path, {**files, **COMPILED, **configured})
@@ -923,13 +973,15 @@ def test_a_decision_named_through_the_folder_above_narrows_as_one_named_whole(
     for named in ["../.ordy/decision.json", str(pytester.path / ".ordy" / "decision.json")]:
         run = pytester.runpytest_inprocess(f"--ordy-decision={named}")
 
-        run.assert_outcomes(passed=1)
+        assert_ran(run, passed=1)
         run.stdout.fnmatch_lines(
             ["Test files that it chose among and does not owe, not collected: 2."]
         )
 
 
-def test_the_option_as_two_words_is_refused(pytester: pytest.Pytester, commit: Commit) -> None:
+def test_the_option_as_two_words_is_refused(
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
+) -> None:
     """The option and its file are one word, since pytest may take a word alone for a path.
 
     Scenario: a fresh decision is named with the option and its file as two words.
@@ -942,11 +994,13 @@ def test_the_option_as_two_words_is_refused(pytester: pytest.Pytester, commit: C
 
     run = pytester.runpytest_inprocess("--ordy-decision", "out/decision.json")
 
-    assert run.ret == 4
+    assert_ran(run, 4)
     run.stderr.fnmatch_lines(["*Write `--ordy-decision=out/decision.json`, one word*"])
 
 
-def test_a_conftest_that_keeps_a_file_wins(pytester: pytest.Pytester, commit: Commit) -> None:
+def test_a_conftest_that_keeps_a_file_wins(
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
+) -> None:
     """A conftest that keeps a file answers before the selection, and the file runs.
 
     Scenario: a conftest keeps `test_b.py`, which the decision chose among
@@ -962,13 +1016,14 @@ def test_a_conftest_that_keeps_a_file_wins(pytester: pytest.Pytester, commit: Co
     made = commit(pytester.path, {**SUITE, **COMPILED, "conftest.py": conftest})
     write(pytester.path, commit=made)
 
-    _, passed = select(pytester)
+    run, passed = select(pytester)
 
+    assert_ran(run, passed=2)
     assert passed == ["test_a.py", "test_b.py"]
 
 
 def test_every_worker_collects_what_the_controller_decided(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """Under pytest-xdist, every worker collects what the controller decided, whatever the file.
 
@@ -993,7 +1048,7 @@ def test_every_worker_collects_what_the_controller_decided(
     spread = pytester.runpytest_inprocess(OPTION, "-rp", "-n", "2")
 
     for run in (alone, spread):
-        run.assert_outcomes(passed=1)
+        assert_ran(run, passed=1)
         run.stdout.fnmatch_lines(["PASSED test_a.py::test_a"])
     rewritten = (pytester.path / "out" / "decision.json").read_text(encoding="utf-8")
     assert '"path": "test_b.py"' in rewritten
@@ -1003,12 +1058,14 @@ SHOP: Final = {f"shop/tests/test_{name}.py": f"def test_{name}():\n    pass\n" f
 """Three test modules of a folder `tests` inside a folder `shop`, each of one test that passes."""
 
 
-@pytest.mark.parametrize(
-    ("words", "processes"), [([], 1), (["-n", "2"], 3)], ids=["one process", "two workers"]
-)
+@pytest.mark.parametrize("spread", [([], 1), (["-n", "2"], 3)], ids=["one process", "two workers"])
 @pytest.mark.parametrize("decision", ["everything", "narrowed"])
 def test_a_package_that_pyargs_names_is_loaded_no_earlier_than_pytest_loads_it(
-    pytester: pytest.Pytester, commit: Commit, decision: str, words: list[str], processes: int
+    pytester: pytest.Pytester,
+    commit: Commit,
+    decision: str,
+    spread: tuple[list[str], int],
+    assert_ran: Ran,
 ) -> None:
     """Under `--pyargs`, the selection loads no package, so that pytest loads it as it collects.
 
@@ -1021,6 +1078,7 @@ def test_a_package_that_pyargs_names_is_loaded_no_earlier_than_pytest_loads_it(
     - no process has loaded `shop` as its session starts;
     - the tests that the decision owes pass.
     """
+    words, processes = spread
     says = (
         "import sys\nfrom pathlib import Path\ndef pytest_sessionstart():\n"
         "    with Path('loaded.txt').open('a') as file:\n"
@@ -1038,9 +1096,9 @@ def test_a_package_that_pyargs_names_is_loaded_no_earlier_than_pytest_loads_it(
 
     run, _ = select(pytester, "--pyargs", "shop.tests", *words)
 
+    assert_ran(run, passed=3 if decision == "everything" else 1)
     loaded = (pytester.path / "loaded.txt").read_text(encoding="utf-8").split()
     assert loaded == ["False"] * processes
-    run.assert_outcomes(passed=3 if decision == "everything" else 1)
 
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
@@ -1057,6 +1115,7 @@ def test_a_name_that_pyargs_gives_stands_for_the_folder_that_pytest_finds(
     commit: Commit,
     case: tuple[str, list[str], str],
     words: list[str],
+    assert_ran: Ran,
 ) -> None:
     """Under `--pyargs`, a package stands for the folder that pytest collects from, however found.
 
@@ -1077,12 +1136,13 @@ def test_a_name_that_pyargs_gives_stands_for_the_folder_that_pytest_finds(
 
     run, passed = select(pytester, "--pyargs", name, *words)
 
-    assert (run.ret, passed) == (0, [])
+    assert_ran(run, 0)
+    assert passed == []
     run.stdout.fnmatch_lines(["Test files that it chose among and does not owe, not collected: 3."])
 
 
 def test_a_decision_of_the_working_tree_is_held_to_the_first_of_its_base_s_commits(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A decision of the working tree is of what differs from the first commit of its base.
 
@@ -1106,12 +1166,13 @@ def test_a_decision_of_the_working_tree_is_held_to_the_first_of_its_base_s_commi
 
     run, passed = select(pytester)
 
-    assert (run.ret, passed) == (0, ["test_a.py"])
+    assert_ran(run, 0, passed=1)
+    assert passed == ["test_a.py"]
 
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
 def test_a_run_says_how_many_files_a_conftest_keeps_that_the_decision_does_not_owe(
-    pytester: pytest.Pytester, commit: Commit, words: list[str]
+    pytester: pytest.Pytester, commit: Commit, words: list[str], assert_ran: Ran
 ) -> None:
     """A run whose conftest keeps files that the decision does not owe says so, and how many.
 
@@ -1131,7 +1192,7 @@ def test_a_run_says_how_many_files_a_conftest_keeps_that_the_decision_does_not_o
 
     run, _ = select(pytester, *words)
 
-    run.assert_outcomes(passed=3)
+    assert_ran(run, passed=3)
     run.stdout.fnmatch_lines(
         [
             "Test files collected that the decision `out/decision.json` owes: 1.",

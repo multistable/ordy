@@ -123,14 +123,18 @@ id = "layers"
 name = "A module of the package imports only the modules below it"
 type = "layers"
 containers = ["ordy"]
-layers = ["recorder | selection", "recording | _child", "grimp", "checkout | graph | uses", "questions", "native | refused", "version"]
+layers = ["recorder | selection", "recording | _child", "grimp", "checkout | graph | uses", "questions", "native | refused | _system", "version"]
 # The extension module, `ordy._native`, is no Python file, so an import of it
 # reads as one of the package, whose `__init__.py` imports `graph` above.
 ignore_imports = ["ordy.native -> ordy"]
 exhaustive = true
 
-# Each test has a time allowance: one that takes 2 seconds is named in the
-# run's list of durations, and one that takes more than 4 fails. The tests
+# A test that takes 2 seconds is named in the run's list of durations. One
+# that takes more than 4 is timed again alone by `cargo xtask verify`, and is
+# a finding where it is past them again, or does not pass there (TEST-027).
+# `timeout`, which the same stage reads to tell a hang, ends only a test
+# that hangs: a minute is fifteen times those 4 seconds, as it is for a test
+# of Rust, so a test that runs that long waits on what never comes. The tests
 # import the package as it is installed, from the wheel that `cargo xtask
 # verify` builds, and never from `src/`: so no path is added here.
 [tool.pytest.ini_options]
@@ -146,6 +150,6 @@ addopts = [
     "--durations=0",
     "--durations-min=2",
 ]
-timeout = 4
+timeout = 60
 xfail_strict = true
 filterwarnings = ["error"]
