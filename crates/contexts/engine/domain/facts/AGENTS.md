@@ -45,7 +45,7 @@ Owns:
 - **folded string**: what a computed string that may name a module may be, after its anchor if any, `Folded` and its `Values`: kept once in each enclosure, at its first place. A **call** (`Call`) of a **callee** (`Callee`) that imports, lists or runs modules holds its argument so, every value kept, at each place.
 - **anchor**: a name that the file's place gives, `Anchor`, which a folded string or a call starts with. An imported module's is the name its import writes, which linking resolves, not the name it reports (`os.path`, not `posixpath`).
 - **fixture**: a `def` that a decorator called `fixture` makes pytest's, with its options as written, `Fixture`; a **request** asks for one, by a parameter, `usefixtures` or `getfixturevalue`, `Request`.
-- **pragma**: a directive to a tool in a comment, `# <tool>: <verb>(<arguments>)`, `Pragma`, which stands where the innermost statement whose lines hold its line stands, `Facts::pragma_within`.
+- **pragma**: a directive to a tool in a comment, `# <tool>: <verb>(<arguments>)`, `Pragma`.
 - **place**: where a thing is written: its line and its column, each counted from 1, the column in Unicode code points, `Place`.
 - **codec**: the bytes that facts are kept in: the version, the seal, then the facts, in postcard's wire format.
 - **seal**: the first 8 bytes of the SHA-256 of runs of bytes one after the other, `seal`, which finds damage and not forgery.

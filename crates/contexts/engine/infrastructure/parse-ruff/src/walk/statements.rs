@@ -4,12 +4,8 @@
 //! expression of each where it is written (`every.rs`).
 
 use std::collections::BTreeMap;
-use std::num::NonZeroU32;
 
-use facts::{
-    Body, Chain, Clause, Defined, Definition, Enclosure, Fixture, Folded, Guard, Import, Literal,
-    Names, Place, Pragma, Request, Within,
-};
+use facts::{Body, Clause, Defined, Guard, Place, Pragma, Within};
 use ruff_python_ast::{
     ExceptHandler, Expr, Stmt, StmtAugAssign, StmtClassDef, StmtFor, StmtFunctionDef, StmtIf,
     StmtMatch, StmtTry, StmtWhile, StmtWith,
@@ -17,6 +13,7 @@ use ruff_python_ast::{
 
 use super::caught::{Handler, handlers};
 use super::every::Look;
+use super::found::Read;
 use super::imports::bound;
 use super::own::Own;
 use super::shape::{Shape, shape, start};
@@ -26,56 +23,6 @@ use super::uses::Step;
 use super::within::main_test;
 use crate::folded::Folds;
 use crate::text::Lines;
-
-/// Holds what a module's statements say: what `facts::Facts` holds after
-/// its header.
-#[derive(Default)]
-pub(crate) struct Read {
-    /// Each body and guard that something of the facts stands in, once.
-    pub(crate) enclosures: Vec<Enclosure>,
-    /// Each definition, in the order written.
-    pub(crate) definitions: Vec<Definition>,
-    /// Each import, in the order written.
-    pub(crate) imports: Vec<Import>,
-    /// Each statement that changes `__lazy_modules__`, in the order written.
-    pub(crate) lazy_modules: Vec<Names>,
-    /// Each statement that changes `__all__`, in the order written.
-    pub(crate) all: Vec<Names>,
-    /// Each string literal that reads as a dotted name, once in each
-    /// innermost enclosure.
-    pub(crate) strings: Vec<Literal>,
-    /// Each chain on a name that an import binds, once in each innermost
-    /// enclosure.
-    pub(crate) chains: Vec<Chain>,
-    /// Each fixture, in the order written.
-    pub(crate) fixtures: Vec<Fixture>,
-    /// Each request of a fixture, in the order written.
-    pub(crate) requests: Vec<Request>,
-    /// Each statement that changes `pytest_plugins`, in the order written.
-    pub(crate) pytest_plugins: Vec<Names>,
-    /// Each directive in a comment, in the order written: read from the
-    /// comments, and not from the statements (`syntax/pragmas.rs`).
-    pub(crate) pragmas: Vec<Pragma>,
-    /// Where each of `pragmas` stands, in their order: the innermost body
-    /// or guard around the innermost statement whose lines hold its line,
-    /// and none at the top level (`within.rs`).
-    pub(crate) pragmas_within: Vec<Option<u32>>,
-    /// Each computed string's kept value, once for each anchor and value
-    /// in each innermost enclosure: folded before the walk (`folded/`).
-    pub(crate) folded: Vec<Folded>,
-    /// Each `try` clause kept as an enclosure that catches an import's
-    /// failure, in the order of their indices, with which failures it
-    /// catches (`caught.rs`).
-    pub(crate) catching: Vec<facts::Catching>,
-    /// Whether the module installs names at load (`installs.rs`).
-    pub(crate) installs: bool,
-    /// Each main guard kept as an enclosure, in the order of their indices
-    /// (`within.rs`).
-    pub(crate) main_guards: Vec<u32>,
-    /// Each call that imports, lists or runs modules by their names, at
-    /// each place, in the order of where they start (`strings.rs`).
-    pub(crate) calls: Vec<facts::Call>,
-}
 
 /// The reading of one module: where it stands, and what it has found.
 pub(super) struct Walk<'a> {
@@ -98,9 +45,6 @@ pub(super) struct Walk<'a> {
     pub(super) loops: usize,
     /// Where the statement being read starts.
     pub(super) statement: usize,
-    /// The line of each pragma of the module, in their order, which is the
-    /// order of the text.
-    pub(super) pragma_lines: Vec<NonZeroU32>,
     /// The imports that wait for the first use of the name that they bind,
     /// by that name: their places in the list of imports.
     pub(super) waiting: BTreeMap<&'a str, Vec<usize>>,
@@ -174,7 +118,6 @@ pub(crate) fn read<'a>(
         idle: 0,
         loops: 0,
         statement: 0,
-        pragma_lines: pragmas.iter().map(|pragma| pragma.place.line).collect(),
         waiting: BTreeMap::new(),
         early: BTreeMap::new(),
         own: Own::default(),
@@ -192,11 +135,7 @@ pub(crate) fn read<'a>(
         kept_folded: Once::default(),
         aliases: Vec::new(),
         attempts: Vec::new(),
-        found: Read {
-            pragmas_within: vec![None; pragmas.len()],
-            pragmas,
-            ..Read::default()
-        },
+        found: Read::holding(pragmas),
     };
     let mut pending = left_out.iter().copied().peekable();
     for statement in statements {

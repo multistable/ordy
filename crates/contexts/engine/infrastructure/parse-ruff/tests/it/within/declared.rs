@@ -16,8 +16,16 @@ use crate::given::{around, class, function, guard, method, read, tried};
 /// outside in, and whether that is a main guard's body.
 const PLACES: [(&str, &[&str], bool); 22] = [
     ("import a  # ordy: loads(x)\n", &[], false),
-    ("class C:\n    import a  # ordy: loads(x)\n", &["class C"], false),
-    ("def f():\n    import a  # ordy: loads(x)\n", &["function f"], false),
+    (
+        "class C:\n    import a  # ordy: loads(x)\n",
+        &["class C"],
+        false,
+    ),
+    (
+        "def f():\n    import a  # ordy: loads(x)\n",
+        &["function f"],
+        false,
+    ),
     (
         "async def f():\n    import a  # ordy: loads(x)\n",
         &["function f"],
@@ -79,9 +87,21 @@ const PLACES: [(&str, &[&str], bool); 22] = [
         &["finally"],
         false,
     ),
-    ("with ctx:\n    import a  # ordy: loads(x)\n", &["with"], false),
-    ("for k in ks:\n    import a  # ordy: loads(x)\n", &["for"], false),
-    ("while w:\n    import a  # ordy: loads(x)\n", &["while"], false),
+    (
+        "with ctx:\n    import a  # ordy: loads(x)\n",
+        &["with"],
+        false,
+    ),
+    (
+        "for k in ks:\n    import a  # ordy: loads(x)\n",
+        &["for"],
+        false,
+    ),
+    (
+        "while w:\n    import a  # ordy: loads(x)\n",
+        &["while"],
+        false,
+    ),
     (
         "match m:\n    case 1:\n        import a  # ordy: loads(x)\n",
         &["match"],

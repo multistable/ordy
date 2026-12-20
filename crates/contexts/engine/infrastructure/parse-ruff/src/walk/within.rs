@@ -79,17 +79,27 @@ impl Walk<'_> {
     /// holds, so a statement inside it gives a pragma on one of its own
     /// lines its own place after it: the innermost statement decides.
     pub(super) fn places(&mut self, statement: &Stmt) {
-        if self.pragma_lines.is_empty() {
+        if self.found.pragmas.is_empty() {
             return;
         }
         let spanned = span(statement);
         let first = self.lines.place(spanned.start).line;
-        let last = self.lines.place(spanned.end.saturating_sub(1).max(spanned.start)).line;
-        let from = self.pragma_lines.partition_point(|line| *line < first);
-        let to = self.pragma_lines.partition_point(|line| *line <= last);
+        let last = self
+            .lines
+            .place(spanned.end.saturating_sub(1).max(spanned.start))
+            .line;
+        let pragmas = &self.found.pragmas;
+        let from = pragmas.partition_point(|pragma| pragma.place.line < first);
+        let to = pragmas.partition_point(|pragma| pragma.place.line <= last);
         if from < to {
             let within = self.stands();
-            for place in self.found.pragmas_within.get_mut(from..to).into_iter().flatten() {
+            for place in self
+                .found
+                .pragmas_within
+                .get_mut(from..to)
+                .into_iter()
+                .flatten()
+            {
                 *place = within;
             }
         }

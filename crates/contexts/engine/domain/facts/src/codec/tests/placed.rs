@@ -158,10 +158,7 @@ fn a_reader_of_minor_6_reads_minor_5_s_bytes_with_every_pragma_at_the_top_level(
     };
     assert_eq!(read[0].as_ref().map(|read| read.pragma_within(0)), Ok(None));
     assert_eq!(read[0], Ok(bare));
-    assert_eq!(
-        read[1],
-        Err(DecodeError::Trailing { minor: 5, bytes: 3 })
-    );
+    assert_eq!(read[1], Err(DecodeError::Trailing { minor: 5, bytes: 3 }));
 }
 
 /// Returns the bytes of `facts` in the wire format, sealed under version

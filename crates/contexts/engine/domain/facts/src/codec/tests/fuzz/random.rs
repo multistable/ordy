@@ -36,8 +36,7 @@ pub(super) const OFFSETS: [u64; 5] = [0, 1, 127, 128, u64::MAX];
 
 /// Small bytes, 0 twenty-nine times in thirty-two: drawn from them, the
 /// bytes after a content id often read as facts, a length as 0 and an index
-/// as one that its sum has, even with the six lists of minor 1 and the lists
-/// of minor 2, minor 3, minor 4, minor 5 and minor 6 to read past minor 0's.
+/// as one that its sum has, even with the lists of minors 1 to 6 to read.
 pub(super) const LOW: [u8; 32] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3,
 ];
@@ -323,9 +322,8 @@ impl Random {
     /// said to catch half the time, every failure or `ModuleNotFoundError`
     /// alone as likely, each of whose `if` branches at the top level is a
     /// main guard half the time, which install names at load half the time,
-    /// and each of whose pragmas is given a place, at the top or in an
-    /// enclosure that the facts hold, whether or not a file whose text was
-    /// not read says something.
+    /// and each of whose calls and pragmas stands as an import does, whether
+    /// or not a file whose text was not read says something.
     fn shaped(&mut self) -> Facts {
         let bytes = self.text();
         let mut facts = Facts {
@@ -405,16 +403,14 @@ impl Random {
                 }
             }
         }
-        self.place_calls(&mut facts);
-        facts.pragmas_within = (0..facts.pragmas.len())
-            .map(|_| self.stands(held))
-            .collect();
+        self.place_calls_and_pragmas(&mut facts);
         facts
     }
 
-    /// Puts each call of `facts` at the top or in an enclosure that they
-    /// hold, and names an import that they hold where it starts with one.
-    fn place_calls(&mut self, facts: &mut Facts) {
+    /// Puts each call and each pragma of `facts` at the top or in an
+    /// enclosure that they hold, and names an import that they hold where a
+    /// call starts with one.
+    fn place_calls_and_pragmas(&mut self, facts: &mut Facts) {
         let held = facts.enclosures.len();
         let imports = facts.imports.len();
         for call in &mut facts.calls {
@@ -427,6 +423,7 @@ impl Random {
                 }
             }
         }
+        facts.pragmas_within = facts.pragmas.iter().map(|_| self.stands(held)).collect();
     }
 
     /// Returns the main guards of facts whose enclosures are `enclosures`:
@@ -461,10 +458,9 @@ impl Random {
     /// first folded string, where it has one, start with an import past
     /// those that the facts hold, or, where its known strings are two or
     /// more, list them in the other order; one in six of the rest says
-    /// that an enclosure past those held catches; and one in five of the
-    /// rest has its first call, where it has one, end on a line before its
-    /// first; and one in four of the rest gives a place to one pragma more
-    /// than it holds. The writer refuses each.
+    /// that an enclosure past those held catches; one in five of the rest
+    /// has its first call, where it has one, end on a line before its first;
+    /// one in four of the rest places a pragma more. The writer refuses each.
     pub(super) fn facts(&mut self) -> Facts {
         let mut facts = self.shaped();
         if not_read(&facts) {

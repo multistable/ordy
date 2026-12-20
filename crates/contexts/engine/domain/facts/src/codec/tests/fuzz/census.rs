@@ -10,8 +10,8 @@
 use std::collections::BTreeSet;
 
 use super::super::catching::catches_astray;
-use super::super::silenced::says_something;
 use super::super::placed::places_astray;
+use super::super::silenced::says_something;
 use super::astray::{anchored_past, calls_astray, out_of_order, stands_nowhere};
 use crate::{
     Anchor, Autouse, Body, Cap, Change, Clause, Defined, Definition, Enclosure, Extent, Facts,
