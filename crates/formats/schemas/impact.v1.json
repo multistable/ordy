@@ -363,6 +363,7 @@
       },
       "then": {
         "required": [
+          "certainty",
           "end",
           "length"
         ]

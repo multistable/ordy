@@ -302,6 +302,7 @@ result:
               - by
           then:
             required:
+              - certainty
               - end
               - length
         Hop:

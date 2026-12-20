@@ -71,7 +71,7 @@ fn test() -> Value {
             "properties": { "by": { "enum": [TestedBy::Reached.name(), TestedBy::Recorded.name()] } },
             "required": ["by"]
         },
-        "then": { "required": ["end", "length"] }
+        "then": { "required": ["certainty", "end", "length"] }
     })
 }
 
