@@ -18,9 +18,10 @@
 //! Two stages hold the first five, over the crates that the change affects:
 //! `sizes` ([`size::Sizes`]) reads one listing of each crate's files and
 //! folders ([`listing`]), and `inheritance` ([`inherit::Inheritance`]) each
-//! crate's manifest. The time allowance is no stage of its own: the test
-//! stage applies it to the report it reads. A function's 80 lines are
-//! Clippy's `too_many_lines`, with its threshold in `clippy.toml`.
+//! crate's manifest. The time allowance is no stage of its own: the stages
+//! `nextest` and `pytest` apply it, each to the report it reads. A function's
+//! 80 lines are Clippy's `too_many_lines`, with its threshold in
+//! `clippy.toml`.
 //!
 //! The last two are of the tracked files, which a third stage, `tracked`
 //! ([`tracked::Tracked`]), judges over the whole tree for any change.

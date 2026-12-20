@@ -16,12 +16,11 @@
 //! is not run again alone, since its time is the bound's and not its own.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use crate::affected;
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
-use crate::junit::{self, Failed, Timed};
+use crate::junit::{Failed, Timed};
 use crate::rewrite;
 use crate::rules::time;
 use crate::stage::{Decision, Kind, Stage};
@@ -31,6 +30,9 @@ use crate::system::{Invocation, Output, System};
 
 /// The profile of `tools/xtask/nextest.toml` that `verify` runs.
 const PROFILE: &str = "verify";
+
+/// The profile of the same file that times a case alone.
+const ALONE: &str = "verify-alone";
 
 /// The type that nextest's report gives the failure of a test that it ended
 /// at the bound of the profile.
@@ -159,59 +161,29 @@ fn failures(
 /// that is not there or cannot be read gives no time; the run's own outcome
 /// says why.
 fn allowance(context: &Context, system: &dyn System, store: &Path, report: &Path) -> Vec<Finding> {
-    let xml = system.read(report).ok();
-    let ended: Vec<Failed> = xml
-        .as_deref()
-        .and_then(|xml| junit::failed(xml).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|case| case.kind == ENDED)
-        .collect();
-    let cases: Vec<Timed> = xml
-        .as_deref()
-        .and_then(|xml| junit::timed(xml).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|case| {
-            !ended
-                .iter()
-                .any(|gone| gone.class == case.class && gone.name == case.name)
-        })
-        .collect();
-    time::judge(
-        &cases,
+    time::allowance(
+        &system.read(report).unwrap_or_default(),
+        |case| case.kind == ENDED,
         |case| alone(context, system, store, case),
         |case| time::place(&case.class, &case.name, context, system),
     )
 }
 
-/// Runs one case alone under the profile [`time::ALONE`], started without
+/// Runs one case alone under the profile [`ALONE`], started without
 /// the variables of [`rewrite`] as every test is, and returns how long it
-/// took; `None` when it could not be run or timed.
-fn alone(context: &Context, system: &dyn System, store: &Path, case: &Timed) -> Option<Duration> {
-    let report = context
-        .target
-        .join("nextest")
-        .join(time::ALONE)
-        .join("junit.xml");
+/// took and how it ended; `None` when it could not be run or timed.
+fn alone(context: &Context, system: &dyn System, store: &Path, case: &Timed) -> Option<Timed> {
+    let report = context.target.join("nextest").join(ALONE).join("junit.xml");
     system.remove(&report).ok()?;
     let package = case.class.split("::").next()?;
     let expression = format!("binary_id(={}) & test(={})", case.class, case.name);
     let selection = ["-p", package, "-E", expression.as_str()];
     system
         .run(&rewrite::without(invocation(
-            context,
-            store,
-            time::ALONE,
-            &selection,
+            context, store, ALONE, &selection,
         )))
         .ok()?;
-    let xml = system.read(&report).ok()?;
-    junit::timed(&xml)
-        .ok()?
-        .into_iter()
-        .find(|timed| timed.class == case.class && timed.name == case.name)
-        .map(|timed| timed.took)
+    time::again(&system.read(&report).ok()?, case)
 }
 
 /// Removes the report of an earlier run, which must never stand in for this
@@ -300,21 +272,14 @@ pub fn finding(case: &Failed, context: &Context) -> Finding {
 /// the test, as [`time::place`] finds it, and with what to read of it.
 #[must_use]
 pub fn ended(case: &Failed, report: &Path, context: &Context, system: &dyn System) -> Finding {
-    let (path, line) = time::place(&case.class, &case.name, context, system);
     let config = Path::new(&context.home).join(affected::NEXTEST_CONFIG);
-    Finding::new(
+    time::ended(
         "nextest",
-        &path,
-        line,
-        &format!(
-            "The test `{}` ran past the time that the profile `{PROFILE}` of `{}` gives a test, and nextest ended it.",
-            case.name,
-            config.display()
-        ),
-        &format!(
-            "Read what it printed in `{}`, and make it end: bound each wait on a program, a file or a lock, and wait on no real time.",
-            relative(&report.to_string_lossy(), &context.root)
-        ),
+        &case.name,
+        &time::place(&case.class, &case.name, context, system),
+        &format!("the profile `{PROFILE}` of `{}`", config.display()),
+        "nextest ended it",
+        &relative(&report.to_string_lossy(), &context.root),
     )
 }
 
@@ -395,6 +360,7 @@ mod tests {
                 name: "a".to_owned(),
                 manifest: "crates/a/Cargo.toml".to_owned(),
                 built: Vec::new(),
+                needs: Vec::new(),
             }],
             pins: Vec::new(),
             home: "tools/xtask".to_owned(),

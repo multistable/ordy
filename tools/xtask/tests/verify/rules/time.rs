@@ -161,7 +161,7 @@ fn a_test_that_nextest_ended_is_found_as_ended_at_its_function_and_not_timed_aga
     );
     let ended = |line: u32, test: &str| {
         format!(
-            "[nextest] crates/mechanisms/hang/src/lib.rs:{line}: The test `{test}` ran past the time that the profile `verify` of `tools/xtask/nextest.toml` gives a test, and nextest ended it. — fix: Read what it printed in `target/nextest/verify/junit.xml`, and make it end: bound each wait on a program, a file or a lock, and wait on no real time."
+            "[nextest] crates/mechanisms/hang/src/lib.rs:{line}: The test `{test}` ran past the time that the profile `verify` of `tools/xtask/nextest.toml` gives a test, and nextest ended it. — fix: Read what `target/nextest/verify/junit.xml` holds of it, and make it end: bound each wait on a program, a file or a lock, and wait on no real time."
         )
     };
     assert_eq!(
@@ -346,4 +346,35 @@ assertion failed: false</failure></testcase></testsuite></testsuites>"#;
         ]
     );
     assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
+}
+
+/// A slow test that does not pass alone is found, however soon it ended there.
+///
+/// Scenario: a test of the tool's crate took 5.21 seconds and passed among
+/// the others; alone it panicked after 0.01, for what it needs is left by
+/// another test.
+///
+/// Expected behavior:
+/// - the one finding is `TEST-027`, at line 6 of the source that declares the
+///   test: it gives the first time and the allowance, and says that the test
+///   failed alone;
+/// - its fix is to make the test pass alone.
+#[test]
+fn a_slow_test_that_does_not_pass_alone_is_found_however_soon_it_ended_there() {
+    let alone = r#"<testsuites><testsuite name="xtask"><testcase name="finding::tests::slow" classname="xtask" time="0.010"><failure message="panicked" type="test failure with exit code 101">thread 'finding::tests::slow' (7) panicked at tools/xtask/src/finding.rs:7:9:
+assertion failed: false</failure></testcase></testsuite></testsuites>"#;
+    let fake = Fake::clean()
+        .with_file(REPORT, &report("5.210"))
+        .with_file(REPORT_ALONE, alone)
+        .with_file(SOURCE.0, SOURCE.1)
+        .answering("--profile verify-alone", exits(100, ""));
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(
+        run.out,
+        [
+            "[TEST-027] tools/xtask/src/finding.rs:6: The test `finding::tests::slow` took 5.21 s, past the 4 s a test may take, and failed when it was run again alone. — fix: Make the test pass alone: one that passes only beside others leans on what they leave, so set up in it what it needs. Then make it faster, where it is still slow."
+        ]
+    );
 }

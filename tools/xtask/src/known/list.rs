@@ -74,12 +74,13 @@ pub const PRODUCERS: [Producer; 1] = [Producer {
 
 /// The lints that a stage of `verify` produces and that the list may not
 /// hold, since what each finds is mended and never tolerated: the lint, and
-/// the stage that produces it.
-pub const MENDED: [(&str, &str); 10] = [
+/// the stage that produces it, one row for each where two do.
+pub const MENDED: [(&str, &str); 11] = [
     ("NAME-004", "sizes"),
     ("STRUCT-009", "sizes"),
     ("LINTS-001", "inheritance"),
     ("TEST-027", "nextest"),
+    ("TEST-027", "pytest"),
     ("TEST-017", "source"),
     ("TEST-005", "source"),
     ("UNSAFE-001", "source"),
@@ -274,11 +275,21 @@ fn unproduced(lint: &str, header: u32, roster: &[Producer]) -> Finding {
     } else {
         format!("The list holds {} alone.", quoted(&lints))
     };
-    if let Some((_, stage)) = MENDED.iter().find(|(mended, _)| *mended == lint) {
+    let stages: Vec<&str> = MENDED
+        .iter()
+        .filter(|(mended, _)| *mended == lint)
+        .map(|(_, stage)| *stage)
+        .collect();
+    if !stages.is_empty() {
+        let produced = if stages.len() == 1 {
+            format!("The stage {} produces", quoted(&stages))
+        } else {
+            format!("The stages {} produce", quoted(&stages))
+        };
         return fault(
             header,
             &format!(
-                "The stage `{stage}` produces `{lint}`, and what it finds is mended and never tolerated, so the list may not hold it. {holds}"
+                "{produced} `{lint}`, and what it finds is mended and never tolerated, so the list may not hold it. {holds}"
             ),
             &format!("Remove the table, and mend what `{lint}` reports."),
         );

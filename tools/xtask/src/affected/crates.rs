@@ -114,6 +114,24 @@ pub fn owner<'a>(packages: &'a [Package], path: &str) -> Option<&'a Package> {
         .map(|(package, _)| package)
 }
 
+/// Returns the crates that the crate `name` is built from: itself, and each
+/// that one of them needs for its build.
+#[must_use]
+pub fn built_from<'a>(packages: &'a [Package], name: &str) -> Vec<&'a Package> {
+    let mut found: Vec<&Package> = Vec::new();
+    let mut asked = vec![name];
+    while let Some(next) = asked.pop() {
+        if found.iter().any(|package| package.name == next) {
+            continue;
+        }
+        if let Some(package) = packages.iter().find(|package| package.name == next) {
+            found.push(package);
+            asked.extend(package.needs.iter().map(String::as_str));
+        }
+    }
+    found
+}
+
 /// Returns cargo's arguments that choose the affected crates: `whole` for the
 /// workspace, else `-p` for each crate. A test stage given them runs every
 /// test of each crate they choose.

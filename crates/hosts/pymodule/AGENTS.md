@@ -10,7 +10,7 @@ A crate of the row `hosts`, whose caller is Python. It depends on the face `pyth
 - **A build that is not on the stable ABI sets `PYO3_CONFIG_FILE` to a file of its own,** since it would read the tree's in silence, and build as for 3.11. `PYO3_PRINT_CONFIG=1` shows what a build read.
 - **`cargo xtask` starts maturin without the tree's `[env]`,** which cargo gives to a program that `cargo run` starts too, so that the wheel is built as maturin builds it by hand. Held by [`wheel.rs`](../../../tools/xtask/tests/verify/python/wheel.rs).
 - **Each crate of PyO3 enters the workspace through this crate and the face `python` alone:** `pyo3`, and the four that it brings. Held by `MAP-006`, from the row of each in [`deny.toml`](../../../deny.toml).
-- **The crate lifts `unsafe_code` nowhere, and has no test in Rust:** it is tested from Python, on the wheel that the stage `pytest` builds and installs whenever it runs: for a change that touches the Python package, this crate, a file of the workspace's build or the manifest that pins maturin, and always in CI.
+- **The crate lifts `unsafe_code` nowhere, and has no test in Rust:** it is tested from Python, on the wheel that the stage `pytest` builds and installs whenever it runs: for a change that touches the Python package, this crate, a crate that this one or the program `ordy` is built from, a file of the workspace's build or the manifest that pins maturin, and always in CI.
 
 ## Commands
 

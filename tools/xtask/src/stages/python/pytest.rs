@@ -31,7 +31,10 @@
 //!
 //! The tests run on the Python of the member's environment, and again on the
 //! oldest that the package supports where the change owes that ([`floor`]),
-//! each run judged alike, and the two held against each other.
+//! each run judged alike, and the two held against each other. Each test's
+//! time is judged on the first of them, as `TEST-027` judges a test of Rust
+//! ([`timed`]): a case past its allowance is run again alone, on that same
+//! Python.
 //!
 //! One run of the stage at a time works in a tree. The stage holds a lock
 //! under the target directory ([`lock_file`]) from before the old report is
@@ -54,7 +57,7 @@ use crate::stages::python::held::Cases;
 use crate::stages::python::printed::{Counts, counts, ran_on};
 use crate::stages::python::selection::{self, Chosen};
 use crate::stages::python::{
-    MEMBER, PROJECT, Said, held, judged, others, starter, uv_run_on, wheel, without_member,
+    MEMBER, PROJECT, Said, held, judged, others, starter, timed, uv_run_on, wheel, without_member,
 };
 use crate::stages::{Tool, at_file};
 use crate::system::{Invocation, Output, System};
@@ -130,13 +133,15 @@ impl Stage for Pytest {
             Change::Known { paths, .. } => paths.iter().any(|changed| {
                 changed.path.starts_with(&format!("{MEMBER}/"))
                     || selection::built_from(&changed.path)
+                    || selection::of_the_engine(context, &changed.path)
             }),
         };
         if wakes {
             Decision::Run
         } else {
             Decision::Skip(context.change.untouched(&format!(
-                "nothing under `{MEMBER}/`, no file of the extension module's crate or of the workspace's build, and not the manifest that pins the wheel's builder"
+                "nothing under `{MEMBER}/`, no file of the workspace's build or of a crate that the extension module or the program `{}` is built from, and not the manifest that pins the wheel's builder",
+                wheel::PROGRAM
             )))
         }
     }
@@ -168,7 +173,7 @@ impl Stage for Pytest {
             }
         };
         let held = held::files(context, system);
-        let chosen = selection::chosen(&context.change, &held);
+        let chosen = selection::chosen(context, &held);
         self.said.say(&format!(
             "{}{} {}",
             built.said(),
@@ -200,10 +205,9 @@ impl Stage for Pytest {
 }
 
 /// Runs the suite `on` one Python, asked for `files`, and returns what it
-/// found: each test of the member's files, `held`, that failed, and each of
-/// `asked` that the run was owed and left out; with the cases of a run that
-/// went through its tests, and none of any other. The report of an earlier
-/// run is removed first, so that it never stands for this one's.
+/// found: each test of the member's files, `held`, that failed or ran too
+/// long, and each of `asked` that the run was owed and left out; with the
+/// cases of a run that went through its tests, and none of any other.
 fn ran(
     context: &Context,
     system: &dyn System,
@@ -212,29 +216,15 @@ fn ran(
     asked: &[String],
     held: &[String],
 ) -> (Outcome, Cases) {
-    let failed = |failure| (Outcome::failed(failure), Cases::new());
     let report = on.report(context);
-    if let Err(why) = system.remove(&report) {
-        let message = format!(
-            "The old report `{}` cannot be removed: {why}",
-            report.display()
-        );
-        return failed(ToolFailure::new(
-            NAME,
-            &message,
-            "Remove the file by hand, and run `cargo xtask verify` again.",
-        ));
-    }
-    let invocation = invocation(context, on, &report, files);
-    let output = match starter(context).launch(system, &invocation) {
-        Ok(output) => output,
-        Err(missing) => return (missing, Cases::new()),
+    let (invocation, output) = match started(context, system, on, &report, files) {
+        Ok(ended) => ended,
+        Err(stopped) => return (stopped, Cases::new()),
     };
-    if let Some(strange) = ran_on(&output.stdout).and_then(|ran| on.elsewhere(context, ran)) {
-        return failed(strange);
-    }
-    let (mut outcome, mut cases) = read_back(system, &report, &output, asked, on);
+    let (mut outcome, mut cases) = read_back(system, &report, &output, asked, held, on);
+    let slow = timed::allowance(context, system, on, &report, held);
     if output.succeeded() {
+        outcome.absorb(slow);
         return (outcome, cases);
     }
     if output.code != Some(TESTS_FAILED) {
@@ -248,20 +238,67 @@ fn ran(
     // failure, judged below.
     match Tool::new(NAME, "").cases(system, &report) {
         Ok(failed) => {
-            findings.extend(failed.iter().map(|case| finding(case, held, on)));
+            let limit = timed::limit(context, system);
+            findings.extend(failed.iter().map(|case| {
+                if timed::is_ended(case, limit) {
+                    timed::ended(context, system, on, held, case)
+                } else {
+                    finding(case, held, on)
+                }
+            }));
         }
         Err(failure) => outcome.failures.push(failure),
     }
     let mut judged = judged(NAME, &invocation, &output, findings);
     judged.failures.extend(outcome.failures);
+    judged.absorb(slow);
     (judged, cases)
 }
 
+/// Runs the suite `on` one Python, asked for `files`, and returns its command
+/// with how it ended; its report goes to `report`, where that of an earlier
+/// run is removed first, so that it never stands for this one's.
+///
+/// # Errors
+///
+/// Returns the failed tool of a run that did not start, and of one that does
+/// not prove its Python: it was on another than it was started for, or it
+/// passed and named none. Nothing that such a run wrote is taken.
+pub(super) fn started(
+    context: &Context,
+    system: &dyn System,
+    on: &On,
+    report: &Path,
+    files: &[String],
+) -> Result<(Invocation, Output), Outcome> {
+    if let Err(why) = system.remove(report) {
+        let message = format!(
+            "The old report `{}` cannot be removed: {why}",
+            report.display()
+        );
+        return Err(Outcome::failed(ToolFailure::new(
+            NAME,
+            &message,
+            "Remove the file by hand, and run `cargo xtask verify` again.",
+        )));
+    }
+    let invocation = suite(context, on, report, files);
+    let output = starter(context).launch(system, &invocation)?;
+    let strange = match ran_on(&output.stdout) {
+        Some(ran) => on.elsewhere(context, ran),
+        None => output.succeeded().then(|| unknown(on, "named no Python")),
+    };
+    strange.map_or(Ok((invocation, output)), |strange| {
+        Err(Outcome::failed(strange))
+    })
+}
+
 /// Returns the command that runs the suite `on` one Python, its report
-/// written to `report`: the test files of `files`, or every test when it
-/// names none. Python does not read modules from the member's folder for it
-/// (`-P`), as it would not for the program `pytest`.
-fn invocation(context: &Context, on: &On, report: &Path, files: &[String]) -> Invocation {
+/// written to `report`: the test files, or the tests by their ids, of
+/// `files`, or every test when it names none. Python does not read modules
+/// from the member's folder for it (`-P`), as it would not for the program
+/// `pytest`.
+fn suite(context: &Context, on: &On, report: &Path, files: &[String]) -> Invocation {
     let report = report.to_string_lossy();
     let mut args = vec![
         "python",
@@ -290,42 +327,29 @@ fn invocation(context: &Context, on: &On, report: &Path, files: &[String]) -> In
 
 /// Returns what the stage finds beside the failed tests of a run: a test
 /// that the run left out by pytest's own count, a test file of `asked`
-/// with no case in the report, and a passing run that names no Python or
-/// cannot be counted; with the cases of the report. Each fix names pytest
-/// run by hand `on` that run's Python.
+/// with no case in the report, and a passing run that cannot be counted; with
+/// the cases that the report gives each of the member's test files, `held`.
+/// Each fix names pytest run by hand `on` that run's Python.
 fn read_back(
     system: &dyn System,
     report: &Path,
     output: &Output,
     asked: &[String],
+    held: &[String],
     on: &On,
 ) -> (Outcome, Cases) {
-    let unknown = |what: &str| {
-        ToolFailure::new(
-            NAME,
-            &format!(
-                "`uv run pytest` {what}{}, so what the member's suite ran is unknown.",
-                on.said()
-            ),
-            &format!(
-                "Run `{}` in `{MEMBER}`, and remove what keeps it from printing the Python that it runs on above its tests and their counts below them, and from writing its report.",
-                on.by_hand("-v")
-            ),
-        )
-    };
     let (mut outcome, mut cases) = (Outcome::default(), Cases::new());
-    if ran_on(&output.stdout).is_none() && output.succeeded() {
-        outcome.failures.push(unknown("named no Python"));
-    }
     let counted = counts(&output.stdout);
     outcome
         .findings
         .extend(counted.and_then(|counted| left_out(counted, on)));
     if counted.is_none() && output.succeeded() {
-        outcome.failures.push(unknown("printed no line of counts"));
+        outcome
+            .failures
+            .push(unknown(on, "printed no line of counts"));
     }
     match system.read(report) {
-        Ok(xml) => match held::reported(&xml) {
+        Ok(xml) => match held::reported(&xml, held) {
             Ok(reported) => {
                 outcome.findings.extend(held::unrun(asked, &reported, on));
                 cases = reported;
@@ -339,10 +363,26 @@ fn read_back(
                 ),
             )),
         },
-        Err(_) if output.succeeded() => outcome.failures.push(unknown("wrote no report")),
+        Err(_) if output.succeeded() => outcome.failures.push(unknown(on, "wrote no report")),
         Err(_) => {}
     }
     (outcome, cases)
+}
+
+/// Returns the failed tool of a run `on` one Python that passed and did
+/// `what`, so that what it ran is unknown.
+fn unknown(on: &On, what: &str) -> ToolFailure {
+    ToolFailure::new(
+        NAME,
+        &format!(
+            "`uv run pytest` {what}{}, so what the member's suite ran is unknown.",
+            on.said()
+        ),
+        &format!(
+            "Run `{}` in `{MEMBER}`, and remove what keeps it from printing the Python that it runs on above its tests and their counts below them, and from writing its report.",
+            on.by_hand("-v")
+        ),
+    )
 }
 
 /// The finding for a run that collected no test; its fix names pytest run
@@ -386,28 +426,34 @@ pub fn left_out(counted: Counts, on: &On) -> Option<Finding> {
     })
 }
 
+/// Returns the line of the test file `file` that the failure of `case` was
+/// raised at: the last of it in the failure's traceback, which names the file
+/// from the member's folder, or by its whole path once a test has changed
+/// folder.
+pub(super) fn raised(case: &Failed, file: &str) -> Option<u32> {
+    case.text.lines().rev().find_map(|line| {
+        let (folder, rest) = line.split_once(file)?;
+        let named = folder.is_empty() || folder.starts_with('/') && folder.ends_with('/');
+        named
+            .then_some(rest)?
+            .strip_prefix(':')?
+            .split_once(':')?
+            .0
+            .parse()
+            .ok()
+    })
+}
+
 /// Returns the finding for one failed test: at the line of its test file
 /// where it failed, else at the file's first line, else at the member's
-/// `pyproject.toml`. The file is the one of `held` that the case's class
-/// names: `tests.test_a` is `tests/test_a.py`, and a class inside it adds
-/// its own name. A file that pytest could not collect is a case with no
-/// class, named for the file. The fix names pytest run by hand `on` that
-/// run's Python, asked for that one test ([`held::id`]).
+/// `pyproject.toml`. The file is the one of `held` that ran it
+/// ([`held::holding`]); a file that pytest could not collect is a case with no
+/// class. The fix names pytest run by hand `on` that run's Python, asked for
+/// that one test ([`held::id`]).
 #[must_use]
 pub fn finding(case: &Failed, held: &[String], on: &On) -> Finding {
     let uncollected = case.class.is_empty();
-    let named = if uncollected { &case.name } else { &case.class };
-    let file = held::holding(named, held);
-    let raised = file.and_then(|file| {
-        case.text.lines().rev().find_map(|line| {
-            line.strip_prefix(file.as_str())?
-                .strip_prefix(':')?
-                .split_once(':')?
-                .0
-                .parse::<u32>()
-                .ok()
-        })
-    });
+    let file = held::holding(&case.class, &case.name, held);
     let path = file.map_or_else(
         || format!("{MEMBER}/{PROJECT}"),
         |file| format!("{MEMBER}/{file}"),
@@ -435,7 +481,7 @@ pub fn finding(case: &Failed, held: &[String], on: &On) -> Finding {
     Finding::new(
         NAME,
         &path,
-        raised.unwrap_or(1),
+        file.and_then(|file| raised(case, file)).unwrap_or(1),
         &message,
         &format!(
             "Run `{}` in `{MEMBER}` to read its output, and correct the test or the code.",

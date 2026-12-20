@@ -10,8 +10,16 @@
 //! `conftest.py`, a folder that the project does not name), and is a
 //! finding that names it.
 //!
+//! A case is one of the test file that ran it, which its class names
+//! ([`holding`]). The report also gives each case a `file`, the one that its
+//! function is written in. It is not read: for a test that a class inherits
+//! from a class of another file, it is that other file.
+//!
 //! Two runs of the suite, each on a Python of its own, run the same cases: a
 //! case that one of them never held is a finding that names it ([`apart`]).
+//!
+//! Not judged: one test that a hook drops from a file whose other tests ran,
+//! on every Python.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -77,6 +85,29 @@ pub fn is_test(path: &str) -> bool {
         .is_some_and(|stem| stem.starts_with("test_") || stem.ends_with("_test"))
 }
 
+/// Returns the module that pytest names the test file at `file` by:
+/// `tests.test_a` for `tests/test_a.py`.
+#[must_use]
+pub fn module(file: &str) -> String {
+    file.trim_end_matches(".py").replace('/', ".")
+}
+
+/// Returns the file of `held` that ran the case `name` of `class`, which the
+/// class names: `tests.test_a` is `tests/test_a.py`, and a class inside it
+/// adds its own name. A file that pytest could not collect is a case with no
+/// class, named for the file.
+#[must_use]
+pub fn holding<'h>(class: &str, name: &str, held: &'h [String]) -> Option<&'h String> {
+    let named = if class.is_empty() { name } else { class };
+    held.iter()
+        .filter(|file| {
+            named
+                .strip_prefix(&module(file))
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        })
+        .max_by_key(|file| file.len())
+}
+
 /// Gathers every file under `folder`. An entry that lists nothing is a file.
 fn walk(system: &dyn System, folder: &Path, files: &mut Vec<std::path::PathBuf>) {
     for entry in system.list(folder) {
@@ -95,27 +126,6 @@ fn walk(system: &dyn System, folder: &Path, files: &mut Vec<std::path::PathBuf>)
     }
 }
 
-/// Returns the module that pytest names the test file at `file` by:
-/// `tests.test_a` for `tests/test_a.py`.
-#[must_use]
-pub fn module(file: &str) -> String {
-    file.trim_end_matches(".py").replace('/', ".")
-}
-
-/// Returns the file of `held` that the class of a case names:
-/// `tests.test_a` is `tests/test_a.py`, and a class inside it adds its own
-/// name.
-#[must_use]
-pub fn holding<'h>(class: &str, held: &'h [String]) -> Option<&'h String> {
-    held.iter()
-        .filter(|file| {
-            class
-                .strip_prefix(&module(file))
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
-        })
-        .max_by_key(|file| file.len())
-}
-
 /// Returns the id that pytest runs the case `name` of `class` by, in the
 /// test file at `file`: the file, each class around the test, and its name,
 /// as `tests/test_a.py::TestB::test_c[1]`.
@@ -125,17 +135,18 @@ pub fn id(file: &str, class: &str, name: &str) -> String {
     format!("{file}{}::{name}", classes.replace('.', "::"))
 }
 
-/// The cases of a report, each by its id, under their file, as pytest writes
-/// it on each `<testcase>`, from the member's folder.
+/// The cases of a report, each by its id, under the test file that ran it,
+/// from the member's folder.
 pub type Cases = BTreeMap<String, BTreeSet<String>>;
 
-/// Returns the cases of the report `xml`.
+/// Returns the cases of the report `xml`, each under the one of `held`, the
+/// member's test files, that ran it. A case of none of them is left out.
 ///
 /// # Errors
 ///
 /// Returns the reader's reason, with its position, when `xml` is not well
 /// formed.
-pub fn reported(xml: &str) -> Result<Cases, String> {
+pub fn reported(xml: &str, held: &[String]) -> Result<Cases, String> {
     let mut reader = Reader::from_str(xml);
     let mut cases = Cases::new();
     loop {
@@ -158,10 +169,11 @@ pub fn reported(xml: &str) -> Result<Cases, String> {
                                 .map(Cow::into_owned)
                         })
                 };
-                if let Some(file) = given("file")? {
-                    let (class, name) = (given("classname")?, given("name")?);
-                    let id = id(&file, &class.unwrap_or_default(), &name.unwrap_or_default());
-                    cases.entry(file).or_default().insert(id);
+                let class = given("classname")?.unwrap_or_default();
+                let name = given("name")?.unwrap_or_default();
+                if let Some(file) = holding(&class, &name, held) {
+                    let id = id(file, &class, &name);
+                    cases.entry(file.clone()).or_default().insert(id);
                 }
             }
             Event::Start(_)
@@ -230,7 +242,7 @@ pub fn apart(newest: &Cases, oldest: &Cases, on: &On) -> Vec<Finding> {
                         there.python()
                     ),
                     &format!(
-                        "Let each of them run on both; a test that is for one version asks for that Python by the fixture `python` of `{MEMBER}/tests/conftest.py`"
+                        "Let each of them run on both; a test that is for one version asks for that Python by the fixture `python` of `{MEMBER}/tests/conftest.py`, and a case whose id holds the version of its Python, or an address, is given an id that every run spells alike"
                     ),
                 )
             })

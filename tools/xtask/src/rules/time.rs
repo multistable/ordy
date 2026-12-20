@@ -1,30 +1,37 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each test's time allowance (`TEST-027`): a test that runs past 4 seconds
-//! is a finding, once it has been timed again alone and is still past them.
+//! Each test's time allowance (`TEST-027`), for a test of Rust and for one of
+//! Python: a test that runs past 4 seconds is a finding, once it has been
+//! timed again alone and is still past them, or did not pass there.
 //!
-//! nextest marks a test slow at 2 seconds and ends one that hangs at a
-//! minute, by the `verify` profile of `tools/xtask/nextest.toml`; it ends
-//! nothing at 4 seconds. The test stage reads every case's time from the
-//! report, runs each case past the allowance alone under the profile
-//! [`ALONE`], and gives this file both times to judge. A run in which no
-//! test is past the allowance starts no second program, and a test that
-//! nextest ended is not timed again: the test stage finds it as ended.
+//! What runs the tests lists a slow one at 2 seconds and ends one that hangs
+//! at a minute: nextest by the `verify` profile of `tools/xtask/nextest.toml`,
+//! and pytest by the settings of `python/pyproject.toml`. Neither ends
+//! anything at 4 seconds. The stage of each reads every case's time from the
+//! report, runs each case past the allowance alone, and gives this file both
+//! times to judge ([`allowance`]). A time taken alone clears a test only where
+//! the test passed alone: one that leans on another ends there before it does
+//! what is slow. A run in which no test is past the allowance starts no second
+//! program, and a test that was ended at the bound is not timed again: it is
+//! found as ended ([`ended`]).
 
 use std::time::Duration;
 
 use crate::context::Context;
 use crate::finding::Finding;
-use crate::junit::Timed;
+use crate::junit::{self, End, Failed, Timed};
 use crate::system::System;
 
 /// The id of a test past its allowance.
 pub const LINT: &str = "TEST-027";
 
+/// What a finding says to do of a test that is slow alone too.
+const FASTER: &str = "Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once.";
+
+/// What a finding says to do of a test that does not pass alone.
+const ALONE: &str = "Make the test pass alone: one that passes only beside others leans on what they leave, so set up in it what it needs. Then make it faster, where it is still slow.";
+
 /// How long a test may run.
 pub const ALLOWED: Duration = Duration::from_secs(4);
-
-/// The profile of `tools/xtask/nextest.toml` that times a case alone.
-pub const ALONE: &str = "verify-alone";
 
 /// Returns the cases that ran past the allowance.
 #[must_use]
@@ -32,36 +39,94 @@ pub fn over(cases: &[Timed]) -> Vec<&Timed> {
     cases.iter().filter(|case| case.took > ALLOWED).collect()
 }
 
-/// Returns a finding for each case past the allowance that is still past it
-/// when `alone` times it again; a case that cannot be timed again keeps its
-/// first time. `place` gives each case's file and line.
+/// Returns a finding for each case past the allowance that, when `alone` runs
+/// it again, is still past it or does not pass, however soon it ended; a case
+/// that cannot be timed again keeps its first time. `place` gives each case's
+/// file and line.
 pub fn judge(
     cases: &[Timed],
-    alone: impl Fn(&Timed) -> Option<Duration>,
+    mut alone: impl FnMut(&Timed) -> Option<Timed>,
     place: impl Fn(&Timed) -> (String, u32),
 ) -> Vec<Finding> {
     over(cases)
         .into_iter()
         .filter_map(|case| {
-            let again = alone(case).unwrap_or(case.took);
-            (again > ALLOWED).then(|| {
-                let (path, line) = place(case);
-                Finding::new(
-                    LINT,
-                    &path,
-                    line,
-                    &format!(
-                        "The test `{}` took {} s, and {} s timed again alone, past the {} s a test may take.",
-                        case.name,
-                        seconds(case.took),
-                        seconds(again),
-                        ALLOWED.as_secs()
+            let (again, end) =
+                alone(case).map_or((case.took, End::Passed), |again| (again.took, again.end));
+            let first = format!("The test `{}` took {} s", case.name, seconds(case.took));
+            let bound = format!("past the {} s a test may take", ALLOWED.as_secs());
+            let unpassed =
+                |ended: &str| format!("{first}, {bound}, and {ended} when it was run again alone.");
+            let (message, fix) = match end {
+                End::Passed if again <= ALLOWED => return None,
+                End::Passed => (
+                    format!(
+                        "{first}, and {} s timed again alone, {bound}.",
+                        seconds(again)
                     ),
-                    "Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once.",
-                )
-            })
+                    FASTER,
+                ),
+                End::Failed => (unpassed("failed"), ALONE),
+                End::Skipped => (unpassed("was skipped"), ALONE),
+            };
+            let (path, line) = place(case);
+            Some(Finding::new(LINT, &path, line, &message, fix))
         })
         .collect()
+}
+
+/// Returns the findings of [`judge`] on the report `xml`: on each of its
+/// cases, save one that `bound` says was ended at its runner's bound. A
+/// report that cannot be read gives no time; the run's own outcome says why.
+pub fn allowance(
+    xml: &str,
+    bound: impl Fn(&Failed) -> bool,
+    alone: impl FnMut(&Timed) -> Option<Timed>,
+    place: impl Fn(&Timed) -> (String, u32),
+) -> Vec<Finding> {
+    let mut ended = junit::failed(xml).unwrap_or_default();
+    ended.retain(bound);
+    let mut cases = junit::timed(xml).unwrap_or_default();
+    cases.retain(|case| {
+        !ended
+            .iter()
+            .any(|gone| gone.class == case.class && gone.name == case.name)
+    });
+    judge(&cases, alone, place)
+}
+
+/// Returns how long `case` ran, and how it ended, by the report `xml` of a run
+/// of it alone; `None` when the report does not time it.
+#[must_use]
+pub fn again(xml: &str, case: &Timed) -> Option<Timed> {
+    junit::timed(xml)
+        .ok()?
+        .into_iter()
+        .find(|timed| timed.class == case.class && timed.name == case.name)
+}
+
+/// Returns the finding of the stage `stage`, at `place`, for the test `name`
+/// that its runner ended at its bound, which `setting` gives a test: `by`
+/// says which runner did, as `nextest ended it`. `report` is the file that
+/// holds what the run kept of it.
+#[must_use]
+pub fn ended(
+    stage: &str,
+    name: &str,
+    place: &(String, u32),
+    setting: &str,
+    by: &str,
+    report: &str,
+) -> Finding {
+    Finding::new(
+        stage,
+        &place.0,
+        place.1,
+        &format!("The test `{name}` ran past the time that {setting} gives a test, and {by}."),
+        &format!(
+            "Read what `{report}` holds of it, and make it end: bound each wait on a program, a file or a lock, and wait on no real time."
+        ),
+    )
 }
 
 /// A duration in seconds, to two places.
@@ -88,15 +153,24 @@ pub fn place(class: &str, name: &str, context: &Context, system: &dyn System) ->
     let (function, mods) = name
         .rsplit_once("::")
         .map_or((name, ""), |(mods, function)| (function, mods));
-    let declared = format!("fn {function}(");
-    candidates(folder, binary, mods)
-        .into_iter()
-        .find_map(|path| {
-            let text = system.read(&context.root.join(&path)).ok()?;
-            let index = text.lines().position(|line| line.contains(&declared))?;
-            Some((path, u32::try_from(index + 1).unwrap_or(u32::MAX)))
-        })
+    let files = candidates(folder, binary, mods);
+    declared(files, &format!("fn {function}("), context, system)
         .unwrap_or_else(|| (manifest.to_owned(), 1))
+}
+
+/// Returns the first of `files`, each from the root, that holds a line with
+/// `declaration`, with the first such line; `None` when none holds one.
+pub fn declared(
+    files: impl IntoIterator<Item = String>,
+    declaration: &str,
+    context: &Context,
+    system: &dyn System,
+) -> Option<(String, u32)> {
+    files.into_iter().find_map(|path| {
+        let text = system.read(&context.root.join(&path)).ok()?;
+        let index = text.lines().position(|line| line.contains(declaration))?;
+        Some((path, u32::try_from(index + 1).unwrap_or(u32::MAX)))
+    })
 }
 
 /// The files that may hold a test of `mods`, deepest first: a test's own
@@ -131,7 +205,7 @@ fn candidates(folder: &str, binary: Option<&str>, mods: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{candidates, judge, over};
-    use crate::junit::Timed;
+    use crate::junit::{End, Timed};
     use std::time::Duration;
 
     fn case(name: &str, millis: u64) -> Timed {
@@ -139,6 +213,7 @@ mod tests {
             class: "xtask".to_owned(),
             name: name.to_owned(),
             took: Duration::from_millis(millis),
+            end: End::Passed,
         }
     }
 
@@ -174,8 +249,8 @@ mod tests {
         let alone = |timed: &Timed| {
             again.borrow_mut().push(timed.name.clone());
             match timed.name.as_str() {
-                "slow" => Some(Duration::from_millis(5020)),
-                _ => Some(Duration::from_millis(4000)),
+                "slow" => Some(case("slow", 5020)),
+                _ => Some(case("busy", 4000)),
             }
         };
 
