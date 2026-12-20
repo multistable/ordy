@@ -283,6 +283,27 @@ def test_a_run_that_is_cut_short_is_not_recorded(
     assert earlier.read_text(encoding="utf-8") == "earlier"
 
 
+def test_a_run_that_goes_on_past_a_file_that_fails_as_it_is_collected_is_recorded(
+    pytester: pytest.Pytester, commit: Commit
+) -> None:
+    """A run that goes on past a file that fails as it is collected records the other modules.
+
+    Scenario: beside a module whose test passes, a file fails as it is
+    collected, under `--continue-on-collection-errors`.
+
+    Expected behavior:
+    - the recording is whole, and names the module whose test passed;
+    - the run says that the file that failed is left out.
+    """
+    commit(pytester.path, {"test_a.py": PASSES, "test_b.py": "import missing\n"})
+
+    run = record(pytester, "--continue-on-collection-errors")
+    head, tests, _ = read(pytester.path)
+
+    assert (head["whole"], tests) == (True, ["test_a.py"])
+    run.stdout.fnmatch_lines(["Left out*: test_b.py."])
+
+
 def test_a_module_that_did_not_run_whole_is_left_out(
     pytester: pytest.Pytester, commit: Commit
 ) -> None:
@@ -653,13 +674,37 @@ open("shop/data.txt").read()
 """
 """A script that a shell runs first, which reads a file, and then runs it again by Python."""
 
+SHIM = """\
+#!/bin/sh
+cat shop/data.txt
+PATH="$(dirname "$PY"):$PATH"
+export PATH
+exec python3 "$@"
+"""
+"""A `python3` that a shell runs first, as a manager of Pythons installs one: it reads a file, puts
+the Python's own folder first on the path, and runs the Python in its place."""
+
+ENTER = """\
+import os
+import sys
+
+if not os.environ.get("ENTERED"):
+    open("shop/data.txt").close()
+    os.environ["ENTERED"] = "1"
+    os.execv(os.environ["PY"], [os.environ["PY"], *sys.argv])
+"""
+"""A script that reads a file, then runs itself in its own place by the environment's Python."""
+
 CHILDREN: Final = {
     "shop/__init__.py": "",
     "shop/cli.py": CLI,
     "shop/data.txt": "1\n",
     "shop/poly": POLY,
+    "shop/tool": "#!/usr/bin/env python3\nopen('shop/data.txt').close()\n",
+    "shop/enter.py": ENTER,
+    "shims/python3": SHIM,
 }
-"""A repository whose module a test runs in a child interpreter, and a script that it runs."""
+"""A repository whose module a test runs in a child interpreter, and the scripts that it runs."""
 
 
 def starting(python: Path, body: str) -> str:
@@ -711,6 +756,16 @@ def test_what_a_python_child_uses_is_credited_to_the_test_that_started_it(
             "os.chmod('shop/poly', 0o755)\n"
             "subprocess.run(['shop/poly'], check=True, env={**os.environ, 'PY': PYTHON})"
         ),
+        (
+            "os.chmod('shop/tool', 0o755)\nos.chmod('shims/python3', 0o755)\n"
+            "path = os.path.abspath('shims') + os.pathsep + os.environ['PATH']\n"
+            "environment = {**os.environ, 'PY': PYTHON, 'PATH': path}\n"
+            "subprocess.run(['shop/tool'], check=True, env=environment)"
+        ),
+        (
+            "words = [os.path.realpath(PYTHON), 'shop/enter.py']\n"
+            "subprocess.run(words, check=True, env={**os.environ, 'PY': PYTHON})"
+        ),
     ],
     ids=[
         "-S",
@@ -719,6 +774,8 @@ def test_what_a_python_child_uses_is_credited_to_the_test_that_started_it(
         "a shell that runs Python",
         "a fork",
         "a script whose first line names a shell",
+        "a script whose first line finds a shell's script",
+        "a Python that does not hear, and then one that does",
     ],
 )
 def test_a_child_that_is_not_heard_leaves_its_starter_wide(
@@ -730,9 +787,11 @@ def test_a_child_that_is_not_heard_leaves_its_starter_wide(
     start-up files are installed: Python with `-S`, which reads no
     site-packages; Python with an environment that names no recording; a
     program other than Python; a shell, which runs Python in its own place
-    after what it did itself; a fork; and a script that a shell runs first,
+    after what it did itself; a fork; a script that a shell runs first,
     as its first line says, and that then runs itself by Python, with the
-    same words.
+    same words; a script whose first line finds, by `env`, a shell's script
+    that runs Python so; and a Python outside the environment, whose script
+    runs itself so by the environment's.
 
     Expected behavior:
     - the test listed the whole tree.

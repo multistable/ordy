@@ -35,10 +35,11 @@ class Checkout:
 
         Git refuses to be asked of a path beyond a link, or inside a repository
         within this one, since it takes each for one entry: such a path is
-        answered by the entry that it stands under. Git is asked nothing where
-        there is nothing to ask.
+        answered by the entry that it stands under. A name that git reads as a
+        pattern, as `:!a`, is a path where `./` stands before it. Git is asked
+        nothing where there is nothing to ask.
         """
-        under = {path: self._entry(path) for path in paths}
+        under = {path: f"./{self._entry(path)}" for path in paths}
         if not under:
             return frozenset()
         asked = "\0".join(sorted(set(under.values())))
@@ -70,7 +71,8 @@ class Checkout:
         """
         above = (str(folder) for folder in PurePosixPath(path).parents)
         entry = next((folder for folder in above if folder in self.files), path)
-        real = Path(self.top, path).resolve()
+        # `Path.resolve` raises on Python 3.11 and 3.12 where a link leads back to itself.
+        real = Path(os.path.realpath(Path(self.top, path)))
         if not real.is_relative_to(self.top):
             return frozenset({entry})
         return frozenset({entry, real.relative_to(self.top).as_posix()})
