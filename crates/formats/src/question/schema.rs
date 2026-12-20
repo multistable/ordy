@@ -10,13 +10,13 @@ use super::chain::CHAIN_VERSION;
 use super::members::SET_VERSION;
 use crate::profile::revision_schema;
 use crate::record::hop_schema;
-use crate::{Edge, HopWord, LISTED, PROGRAM};
+use crate::{Edge, HopWord, PROGRAM};
 
-/// The committed JSON Schema of `why`'s result, version 0, as its file holds it.
-pub const CHAIN_SCHEMA: &str = include_str!("../../schemas/chain.v0.json");
+/// The committed JSON Schema of `why`'s result, version 1, as its file holds it.
+pub const CHAIN_SCHEMA: &str = include_str!("../../schemas/chain.v1.json");
 
-/// The committed JSON Schema of `reach`'s and `dependents`' result, version 0, as its file holds it.
-pub const SET_SCHEMA: &str = include_str!("../../schemas/set.v0.json");
+/// The committed JSON Schema of `reach`'s and `dependents`' result, version 1, as its file holds it.
+pub const SET_SCHEMA: &str = include_str!("../../schemas/set.v1.json");
 
 /// The dialect that the schemas are written in.
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -45,7 +45,7 @@ pub fn chain_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("chain.v{CHAIN_VERSION}"),
         "title": "Chain",
-        "description": "What `why` returns: what wrote it, which state of the files it read, the canonical forms of the two sets asked and of the set avoided, the point, and the witness from the first set to the second where there is one. Version 0.",
+        "description": "What `why` returns: what wrote it, which state of the files it read, the canonical forms of the two sets asked and of the set avoided, the point, and the witness from the first set to the second where there is one. Version 1.",
         "type": "object",
         "properties": {
             "format_version": { "const": CHAIN_VERSION },
@@ -55,7 +55,7 @@ pub fn chain_schema() -> Value {
             "to": text(),
             "when": text(),
             "avoiding": text(),
-            "chain": { "$ref": "#/$defs/Witness" }
+            "witness": { "$ref": "#/$defs/Witness" }
         },
         "required": ["format_version", "producer", "revision", "from", "to", "when"],
         "$defs": {
@@ -77,19 +77,18 @@ pub fn chain_schema() -> Value {
     })
 }
 
-/// Returns the schema of a list of members, each under `key` with its certainty.
+/// Returns the schema of a list of members, each under `key` with its certainty. It holds the list to no number, since how many a list names is its producer's choice.
 fn members(described: &str, key: &str) -> Value {
     json!({
         "description": described,
         "type": "object",
         "properties": {
-            "count": { "type": "integer", "minimum": 0, "maximum": LISTED },
+            "count": { "type": "integer", "minimum": 0 },
             "total": { "type": "integer", "minimum": 0 },
             "certain": { "type": "integer", "minimum": 0 },
             "truncated": { "type": "boolean" },
             "members": {
                 "type": "array",
-                "maxItems": LISTED,
                 "items": {
                     "type": "object",
                     "properties": { key: text(), "certainty": certainty() },
@@ -108,7 +107,7 @@ pub fn set_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("set.v{SET_VERSION}"),
         "title": "Set",
-        "description": "What `reach` and `dependents` return: what wrote it, which state of the files it read, the canonical form of the set answered, the point, and the set's files and external packages, each with whether a chain of certain edges joins it. Version 0.",
+        "description": "What `reach` and `dependents` return: what wrote it, which state of the files it read, the canonical form of the set answered, the point, and the set's files and external packages, each with whether a chain of certain edges joins it. Version 1.",
         "type": "object",
         "properties": {
             "format_version": { "const": SET_VERSION },

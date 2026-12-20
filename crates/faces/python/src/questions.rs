@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The answers of a graph's questions, as Python reads them: each a tuple of the published words, which the package names as the fields of its own types; and a question refused, as the program's refusal.
 
-use formats::{Edge, Proof};
+use formats::Edge;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use run::{Chain, Counted, Members, Refused};
@@ -29,8 +29,8 @@ pub(crate) type Why = (String, String, String, Option<String>, Option<Witness>);
 /// Returns `chain` as Python reads it.
 pub(crate) fn why(chain: Chain) -> Why {
     let witness = chain.witness.as_ref().map(|witness| {
-        let proof = Proof::from(witness);
-        let hops = proof.hops.into_iter().map(|hop| {
+        let witness = formats::Witness::from(witness);
+        let hops = witness.hops.into_iter().map(|hop| {
             (
                 hop.file,
                 hop.line,
@@ -41,10 +41,10 @@ pub(crate) fn why(chain: Chain) -> Why {
             )
         });
         (
-            proof.certainty.name(),
-            proof.weakest.map(formats::HopWord::name),
-            proof.start,
-            proof.end,
+            witness.certainty.name(),
+            witness.weakest.map(formats::HopWord::name),
+            witness.start,
+            witness.end,
             hops.collect(),
         )
     });

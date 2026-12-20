@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""The answers of a graph's questions: the chain of `why`, and the set of the other three.
+"""The answers of a graph's questions: the witness of `why`, and the set of the other three.
 
 Each answer holds the fields of the result that the question's command
 prints, under their names, as `docs/spec/python.md` states: frozen, its
@@ -59,7 +59,7 @@ class Hop:
 
 @dataclass(frozen=True, slots=True)
 class Witness:
-    """The chain that proves that one set reaches another, and what holds of it whole."""
+    """The witness that one set reaches another: its chain of hops, and what holds of it whole."""
 
     certainty: Certainty
     """`certain` where every hop shows a certain edge, and `possible` otherwise."""
@@ -79,7 +79,11 @@ class Witness:
 
 @dataclass(frozen=True, slots=True)
 class Chain:
-    """What `Graph.why` answers: what was asked, as canonical selectors, and the witness."""
+    """What `Graph.why` answers: what was asked, as canonical selectors, and the witness.
+
+    It is always true, as any answer is: where no route joins the two sets,
+    its `witness` is `None`.
+    """
 
     from_: str
     """The first set, the result's `from`, a word that Python keeps for itself."""

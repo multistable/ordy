@@ -106,12 +106,12 @@ fn chain(chain: &Chain, version: &str) -> formats::Chain {
         to: chain.to.clone(),
         when: chain.when.clone(),
         avoiding: chain.avoiding.clone(),
-        chain: chain.witness.as_ref().map(formats::Proof::from),
+        witness: chain.witness.as_ref().map(formats::Witness::from),
     }
 }
 
 /// The witness in the published language.
-impl From<&Witness> for formats::Proof {
+impl From<&Witness> for formats::Witness {
     fn from(witness: &Witness) -> Self {
         Self {
             certainty: edge(witness.sure),

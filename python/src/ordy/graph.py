@@ -230,12 +230,13 @@ class Graph:
         only: str | None = None,
         exclude: str | None = None,
     ) -> Chain:
-        """Returns the chain by which the set `start` reaches the set `end`, as `ordy why` answers.
+        """Returns the witness that the set `start` reaches the set `end`, as `ordy why` answers.
 
         Each set is a selector, as `select` takes one. `when` is the point
         that edges are followed up to, `at-import`, `loaded` or `mentioned`,
         the last where it is not given; `avoiding` a set that no route
-        steps on; and `only` and `exclude` narrow `end`.
+        steps on; and `only` and `exclude` narrow `end`. Where no route joins
+        the two, the answer's `witness` is `None`.
 
         Raises:
             Refused: `invalid_point`, or as `select` raises it.

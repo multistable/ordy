@@ -72,12 +72,13 @@ fn total(output: &Output) -> Option<u64> {
         .and_then(|total| total.as_u64())
 }
 
-/// Returns the files that the hops of the chain of the result of `output` reach, in its order.
+/// Returns the files that the hops of the witness of the result of `output` reach, in its order.
 fn reached(output: &Output) -> Vec<String> {
     let value = output.value();
-    let chain = value.get("result").and_then(|result| result.get("chain"));
-    chain
-        .and_then(|chain| chain.get("hops"))
+    let result = value.get("result");
+    let witness = result.and_then(|result| result.get("witness"));
+    witness
+        .and_then(|witness| witness.get("hops"))
         .and_then(|hops| hops.as_array())
         .into_iter()
         .flatten()

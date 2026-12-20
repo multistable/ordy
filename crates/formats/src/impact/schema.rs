@@ -70,7 +70,7 @@ fn test() -> Value {
     })
 }
 
-/// Returns the schema of a hop of a chain: a hop of `chain.v0`, save that
+/// Returns the schema of a hop of a chain: a hop of `chain.v1`, save that
 /// its `when` stands only where its edge has a hop word, as every edge of a
 /// graph does (4.2 of `docs/spec/impact.md`).
 fn hop() -> Value {

@@ -581,7 +581,7 @@ def test_a_question_is_answered_as_its_command_answers_it(opened: Opened, asking
     """A question of a graph is answered field for field as its command answers it.
 
     Scenario: on the store, each question is asked of the graph and of the
-    program: chains certain and possible, of each hop word, with a hop that
+    program: witnesses certain and possible, of each hop word, with a hop that
     keeps no line, of no hop and of none; and sets with each option.
 
     Expected behavior:
@@ -594,9 +594,6 @@ def test_a_question_is_answered_as_its_command_answers_it(opened: Opened, asking
     result = cast("dict[str, dict[str, object]]", asked(asking)["result"])
     for writer in ("format_version", "producer", "revision"):
         del result[writer]
-    if "chain" in result:
-        # Version 0 of the chain names its witness `chain`.
-        result["witness"] = result.pop("chain")
     for sort in ("files", "packages"):
         if sort in result:
             # How a line cuts its list, which an answer does not.

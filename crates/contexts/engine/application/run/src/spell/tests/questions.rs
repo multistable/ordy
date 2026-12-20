@@ -59,7 +59,7 @@ fn a_chain_is_spelled_with_its_hops_and_what_its_sets_name() {
     let answered = why(&engine, &Asked::here(), &asking("a.py"), AT).unwrap();
 
     assert_eq!(
-        answered.answer.value()["chain"].to_string(),
+        answered.answer.value()["witness"].to_string(),
         r#"{"certainty":"possible","weakest":"later","start":"a.py","end":"b.py","hops":[{"file":"a.py","imports":"b.py","edge":"possible","when":"later","mechanism":"parent package"}]}"#
     );
     assert_eq!(answered.found, found);
