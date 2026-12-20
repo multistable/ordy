@@ -34,7 +34,7 @@
 //! with `--against`, where a change touches the folder, against the folder
 //! as the commit that the change is measured from holds it, once the base
 //! holds at `releases` anything but names that open with `.`, each schema
-//! of it whose format the newest release publishes ([`before::held`]);
+//! of it whose format the newest release publishes (`before::held`);
 //! `gen` gives it the same folder with `--base`, so that a schema that a
 //! branch reworks is judged against the base's and never against its own
 //! earlier change.

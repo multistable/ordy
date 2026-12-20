@@ -14,7 +14,7 @@
 //! reader of it exists, as before the first release none of any format
 //! does, and its schema may change in any way. The newest release is that
 //! of the newest entry under `releases/` whose tag stands in the clone
-//! ([`newest`]), as the stage `released` judges the goldens against it;
+//! (`newest`), as the stage `released` judges the goldens against it;
 //! what it publishes is the format that each schema of the folder states,
 //! as its tag holds it. Where the tree holds no release entry, which
 //! formats a release published is not known, and every schema of the base
@@ -386,7 +386,7 @@ pub enum Against {
 
 /// Returns what `gen` judges the schemas of `folder` against: the folder as
 /// the commit that the change is measured from holds it, each schema of a
-/// format that the newest release publishes ([`held`]), as the stage
+/// format that the newest release publishes (`held`), as the stage
 /// `schemas` judges a change, where the change is known, its base holds a
 /// release and that commit holds such a file in the folder; else nothing,
 /// and why.

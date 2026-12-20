@@ -10,7 +10,7 @@
 //!
 //! The stage reads every file of that folder from git, writes under the
 //! target directory each whose format the newest release publishes
-//! ([`before::held`]), and runs the generator as `gen` does, with
+//! (`before::held`), and runs the generator as `gen` does, with
 //! `--against <the folder before the change> <the folder>`. A format is
 //! held from the release that publishes it: one that the newest release
 //! does not publish, as a next version that no release has published yet,
