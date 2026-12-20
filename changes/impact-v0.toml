@@ -2,4 +2,4 @@
 kind = "removed"
 breaks = true
 surfaces = ["impact.v0"]
-text = "`impact.v0` is removed: `ordy impact` returns `impact.v1`, which holds version 0's fields under the version `1`, but for `working`, which it holds only where the head is the working tree."
+text = "`impact.v0` is removed: `ordy impact` returns `impact.v1`, which holds version 0's fields under the version `1`, but for `working`, which it holds only where the head is the working tree, and for the `start` of a test of `tests` and of a cause of `causes`, which is `end`, and a test's `hops`, which is `length`."

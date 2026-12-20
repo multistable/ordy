@@ -151,7 +151,7 @@ fn the_tests_of_the_case_of_a_selection_are_its_first_layer_s() {
         "grounds.0.by",
         "grounds.1.by",
         "grounds.2",
-        "tests.tests.2.hops",
+        "tests.tests.2.length",
     ];
     let said = held(recorded, &fields).unwrap();
     let words = ["\"r1\"", "1", "\"input\"", "\"ceiling\"", "nothing", "3"];
@@ -218,7 +218,7 @@ fn a_recording_of_version_0_is_read_the_same_with_one_note_on_standard_error() {
     let fields = [
         "recording.name",
         "recording.unmodelled",
-        "tests.tests.2.hops",
+        "tests.tests.2.length",
     ];
     assert_eq!(held(&of_own, &fields).unwrap(), ["\"r1\"", "1", "3"]);
     let all = ["recording", "decision", "grounds", "tests", "causes"];

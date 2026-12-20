@@ -137,9 +137,9 @@ pub enum ReachableBy {
         /// `Certain` where each hop of the chain is.
         certainty: Edge,
         /// The path of the file that the chain ends at.
-        start: String,
+        end: String,
         /// How many hops the chain has.
-        hops: u64,
+        length: u64,
         /// The chain, where the test was asked about.
         chain: Option<Vec<Link>>,
     },
@@ -149,9 +149,9 @@ pub enum ReachableBy {
         /// `Certain` where each hop of the chain is.
         certainty: Edge,
         /// The path that the chain ends at.
-        start: String,
+        end: String,
         /// How many hops the chain has.
-        hops: u64,
+        length: u64,
         /// The chain, where the test was asked about.
         chain: Option<Vec<Link>>,
     },
@@ -200,7 +200,7 @@ impl Link {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pull {
     /// The path of the file.
-    pub start: String,
+    pub end: String,
     /// How many tests it pulls.
     pub tests: u64,
 }
@@ -238,14 +238,14 @@ impl Reachable {
             }
             ReachableBy::Reached {
                 certainty,
-                start,
-                hops,
+                end,
+                length,
                 chain,
             }
             | ReachableBy::Recorded {
                 certainty,
-                start,
-                hops,
+                end,
+                length,
                 chain,
             } => {
                 let by = match &self.by {
@@ -257,8 +257,8 @@ impl Reachable {
                 };
                 fields.insert("by".to_owned(), json!(by.name()));
                 fields.insert("certainty".to_owned(), json!(certainty.name()));
-                fields.insert("start".to_owned(), json!(start));
-                fields.insert("hops".to_owned(), json!(hops));
+                fields.insert("end".to_owned(), json!(end));
+                fields.insert("length".to_owned(), json!(length));
                 if let Some(chain) = chain {
                     let chain = chain.iter().map(Link::value).collect();
                     fields.insert("chain".to_owned(), Value::Array(chain));
@@ -302,7 +302,7 @@ impl Impact {
     ///         by: ReachableBy::Changed,
     ///         says: "The change touches `test_a.py`.".to_owned(),
     ///     }]),
-    ///     causes: Shown::of(vec![Pull { start: "test_a.py".to_owned(), tests: 1 }]),
+    ///     causes: Shown::of(vec![Pull { end: "test_a.py".to_owned(), tests: 1 }]),
     ///     untested: Shown::of(Vec::new()),
     /// };
     ///
@@ -331,7 +331,7 @@ impl Impact {
             "suite": { "total": self.suite.total, "owed": self.suite.owed },
             "tests": shown_value(&self.tests, "tests", Reachable::value),
             "causes": shown_value(&self.causes, "causes", |pull| {
-                json!({ "start": pull.start, "tests": pull.tests })
+                json!({ "end": pull.end, "tests": pull.tests })
             }),
             "untested": shown_value(&self.untested, "files", |file| json!(file)),
         });

@@ -21,8 +21,8 @@ fn reached(path: &str, chain: Option<Vec<Hop>>) -> Reachable {
         path: path.to_owned(),
         by: ReachableBy::Reached {
             certainty: Edge::Possible,
-            start: "shop/rates.py".to_owned(),
-            hops: 1,
+            end: "shop/rates.py".to_owned(),
+            length: 1,
             chain: chain.map(|hops| hops.into_iter().map(Link::Edge).collect()),
         },
         says: "It may reach it.".to_owned(),
@@ -47,7 +47,7 @@ fn result(grounds: Vec<Ground>, tests: Vec<Reachable>) -> Impact {
         suite: Suite { total: 40, owed },
         tests: Shown::of(tests),
         causes: Shown::of(vec![Pull {
-            start: "shop/rates.py".to_owned(),
+            end: "shop/rates.py".to_owned(),
             tests: owed,
         }]),
         untested: Shown::of(vec!["shop/alone.py".to_owned()]),
@@ -63,13 +63,13 @@ fn unrecorded() -> Ground {
     }
 }
 
-/// A result holds a test's `certainty`, `start` and `hops` where a chain joins it, its `chain` where it was asked about, and a ground's `paths` where it is about files, each absent otherwise.
+/// A result holds a test's `certainty`, `end` and `length` where a chain joins it, its `chain` where it was asked about, and a ground's `paths` where it is about files, each absent otherwise.
 ///
 /// Scenario: a result with the ground of no recording and that of one file not read whole, whose tests are one that the change touches, one reached, and one reached with its chain of one hop that keeps no line.
 ///
 /// Expected behavior:
 /// - the first ground holds `by`, `says` and `fix` alone, and the second `paths` too, counted;
-/// - the first test holds `path`, `by` and `says` alone; the second its certainty, its start and its hops, and no `chain`; the third its chain, whose hop holds no `line`;
+/// - the first test holds `path`, `by` and `says` alone; the second its certainty, its end and its length, and no `chain`; the third its chain, whose hop holds no `line`;
 /// - the decision is `everything`, and the result meets the committed schema.
 #[test]
 fn a_result_holds_each_part_where_it_is_given() {
@@ -118,16 +118,16 @@ fn a_result_holds_each_part_where_it_is_given() {
                 "path": "tests/test_b.py",
                 "by": "reached",
                 "certainty": "possible",
-                "start": "shop/rates.py",
-                "hops": 1,
+                "end": "shop/rates.py",
+                "length": 1,
                 "says": "It may reach it."
             },
             {
                 "path": "tests/test_c.py",
                 "by": "reached",
                 "certainty": "possible",
-                "start": "shop/rates.py",
-                "hops": 1,
+                "end": "shop/rates.py",
+                "length": 1,
                 "chain": [{
                     "file": "tests/test_c.py",
                     "imports": "shop/rates.py",
@@ -283,13 +283,13 @@ fn a_reader_takes_a_list_of_any_length_and_a_hop_with_no_hop_word() {
     assert!(!valid(&unknown), "{unknown}");
 }
 
-/// A result holds a ground where its decision is `everything` and need hold none otherwise, and a cause need not be a file: a reader of this version takes a decision that a later one adds with no ground, as an `enum` that grows, and a cause with no `start`.
+/// A result holds a ground where its decision is `everything` and need hold none otherwise, and a cause need not be a file: a reader of this version takes a decision that a later one adds with no ground, as an `enum` that grows, and a cause with no `end`.
 ///
-/// Scenario: a valid result, and three made of it: one whose grounds are none; one whose decision is `narrowed`, as a later version may write, with no ground; and one whose cause holds no `start`. The first two are read against the committed schema with `narrowed` added to its decisions.
+/// Scenario: a valid result, and three made of it: one whose grounds are none; one whose decision is `narrowed`, as a later version may write, with no ground; and one whose cause holds no `end`. The first two are read against the committed schema with `narrowed` added to its decisions.
 ///
 /// Expected behavior:
 /// - against that schema, the one whose grounds are none, its decision `everything`, is refused, and the narrowed one with no ground is taken;
-/// - the one whose cause holds no `start` meets the committed schema.
+/// - the one whose cause holds no `end` meets the committed schema.
 #[test]
 fn a_ground_is_owed_where_the_decision_is_everything_and_a_cause_need_be_no_file() {
     let whole = result(vec![unrecorded()], vec![reached("tests/test_b.py", None)]).value();
@@ -311,7 +311,7 @@ fn a_ground_is_owed_where_the_decision_is_everything_and_a_cause_need_be_no_file
     });
     let fileless = planted(&|value| {
         if let Some(cause) = value["causes"]["causes"][0].as_object_mut() {
-            cause.remove("start");
+            cause.remove("end");
         }
     });
 
@@ -345,8 +345,8 @@ fn a_narrowed_result_names_its_recording_and_a_recorded_hop_holds_no_line_or_hop
         path: "tests/test_rates.py".to_owned(),
         by: ReachableBy::Recorded {
             certainty: Edge::Certain,
-            start: "shop/rates.yaml".to_owned(),
-            hops: 2,
+            end: "shop/rates.yaml".to_owned(),
+            length: 2,
             chain: Some(vec![Link::Edge(edge), used]),
         },
         says: "It opens it.".to_owned(),
