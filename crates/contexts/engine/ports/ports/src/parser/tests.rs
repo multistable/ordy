@@ -41,6 +41,7 @@ fn saying(extractor: u32, parse: ParseStatus) -> Facts {
         installs: false,
         main_guards: Vec::new(),
         calls: Vec::new(),
+        pragmas_within: Vec::new(),
     }
 }
 

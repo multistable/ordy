@@ -117,6 +117,7 @@ fn unfolded() -> Facts {
         installs: false,
         main_guards: Vec::new(),
         calls: Vec::new(),
+        pragmas_within: Vec::new(),
     }
 }
 
@@ -221,7 +222,7 @@ fn folded_strings() -> Vec<u8> {
 /// Expected behavior:
 /// - the module holds 138 bytes;
 /// - minor 2's bytes, the version 2.2, the seal, the fields of minor 0 and the lists of minor 1, then the three folded strings, as written out below, 184 of them, read as the facts, their lists of minor 3, minor 4 and minor 5 empty;
-/// - the facts are written as the same fields under version 2.5, then four bytes, for the empty lists of minor 3, minor 4 and minor 5 and for a file that installs nothing, sealed: 188 bytes;
+/// - the facts are written as the same fields under version 2.6, then five bytes, for the empty lists of minor 3, minor 4, minor 5 and minor 6 and for a file that installs nothing, sealed: 189 bytes;
 /// - they read back as the facts that wrote them.
 #[test]
 fn minor_2_appends_the_folded_strings_after_the_whole_of_minor_1_s_lists() {
@@ -236,9 +237,9 @@ fn minor_2_appends_the_folded_strings_after_the_whole_of_minor_1_s_lists() {
     assert_eq!(Facts::decode(&minor_2), Ok(facts.clone()));
     assert_eq!(
         encoded,
-        sealed(&[0x02, 0x05], &joined(&[&lists, &[0x00; 4]]))
+        sealed(&[0x02, 0x06], &joined(&[&lists, &[0x00; 5]]))
     );
-    assert_eq!(encoded.len(), 188);
+    assert_eq!(encoded.len(), 189);
     assert_eq!(Facts::decode(&encoded), Ok(facts));
 }
 
@@ -269,10 +270,10 @@ fn a_reader_of_minor_2_reads_minor_1_s_bytes_with_the_folded_strings_empty() {
 }
 
 /// Returns the bytes of `facts` in the wire format, sealed under version
-/// 2.5, with no check: what the crate's own writer writes of no facts that
+/// 2.6, with no check: what the crate's own writer writes of no facts that
 /// do not hold together.
 fn unchecked(facts: &Facts) -> Vec<u8> {
-    sealed(&[0x02, 0x05], &postcard::to_allocvec(facts).unwrap())
+    sealed(&[0x02, 0x06], &postcard::to_allocvec(facts).unwrap())
 }
 
 /// Returns the members that the writer and the reader refuse, each with

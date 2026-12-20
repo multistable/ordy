@@ -329,6 +329,7 @@ fn a_call_whose_name_is_not_worked_out_is_unresolved_unless_a_declaration_says_w
         import(None, known(&["pkg.0001_initial"]), 14),
     ];
     facts.pragmas = vec![pragma("ordy", "loads", &["pkg.a"], 8)];
+    facts.pragmas_within = vec![None];
 
     let found = built(&facts, &[]).unresolved_calls();
 

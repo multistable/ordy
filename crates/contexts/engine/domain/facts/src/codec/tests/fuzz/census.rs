@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 
 use super::super::catching::catches_astray;
+use super::super::placed::places_astray;
 use super::super::silenced::says_something;
 use super::astray::{anchored_past, calls_astray, out_of_order, stands_nowhere};
 use crate::{
@@ -377,6 +378,9 @@ pub(super) fn census(drawn: &[Facts]) -> Vec<String> {
         if calls_astray(facts) {
             seen.saw("a call that ends before it starts");
         }
+        if places_astray(facts) {
+            seen.saw("a place of a pragma astray");
+        }
         seen.list(&facts.definitions, "some definitions");
         seen.list(&facts.imports, "some imports");
         seen.list(&facts.lazy_modules, "some lazy modules");
@@ -391,6 +395,7 @@ pub(super) fn census(drawn: &[Facts]) -> Vec<String> {
         seen.list(&facts.catching, "some clauses that catch");
         seen.list(&facts.main_guards, "some main guards");
         seen.list(&facts.calls, "some calls");
+        seen.list(&facts.pragmas_within, "some places of pragmas");
         for call in &facts.calls {
             seen.saw(&format!("callee {:?}", call.callee));
             seen.saw(if call.called.is_some() {

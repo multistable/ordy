@@ -52,6 +52,7 @@ fn holding(imports: &[(&str, u32)]) -> Facts {
         installs: false,
         main_guards: Vec::new(),
         calls: Vec::new(),
+        pragmas_within: Vec::new(),
     }
 }
 

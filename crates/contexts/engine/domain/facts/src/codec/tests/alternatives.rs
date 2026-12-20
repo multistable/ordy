@@ -368,7 +368,7 @@ const fn anchor(anchor: Anchor) -> u8 {
 /// Scenario: every alternative of `Values` and `Anchor` is encoded alone, and its first byte is read beside the index that this file's matches give it.
 ///
 /// Expected behavior:
-/// - the version that writes them is 2.5;
+/// - the version that writes them is 2.6;
 /// - `Values` writes 0 and 1, and `Anchor` 0 to 2, each its match's index.
 #[test]
 fn every_alternative_of_minor_2_s_sums_is_written_as_its_index() {
@@ -385,7 +385,7 @@ fn every_alternative_of_minor_2_s_sums_is_written_as_its_index() {
     seen.extend(valueses.iter().map(|value| (written(value), values(value))));
     seen.extend(anchors.map(|value| (written(&value), anchor(value))));
 
-    assert_eq!((VERSION.major, VERSION.minor), (2, 5));
+    assert_eq!((VERSION.major, VERSION.minor), (2, 6));
     let indices: Vec<u8> = seen.iter().map(|(_, index)| *index).collect();
     assert_eq!(indices, [0, 1, 0, 1, 2]);
     for (wrote, index) in &seen {
@@ -414,7 +414,7 @@ const fn callee(callee: Callee) -> u8 {
 /// Scenario: every alternative of `Callee` is encoded alone, and its first byte is read beside the index that this file's match gives it.
 ///
 /// Expected behavior:
-/// - the version that writes them is 2.5;
+/// - the version that writes them is 2.6;
 /// - `Callee` writes 0 to 9, each its match's index.
 #[test]
 fn every_alternative_of_minor_5_s_sum_is_written_as_its_index() {
@@ -433,7 +433,7 @@ fn every_alternative_of_minor_5_s_sum_is_written_as_its_index() {
 
     let seen = callees.map(|value| (written(&value), callee(value)));
 
-    assert_eq!((VERSION.major, VERSION.minor), (2, 5));
+    assert_eq!((VERSION.major, VERSION.minor), (2, 6));
     assert_eq!(seen.map(|(_, index)| index), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     for (wrote, index) in &seen {
         assert_eq!(wrote, index);

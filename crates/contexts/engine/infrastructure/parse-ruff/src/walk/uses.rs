@@ -18,10 +18,10 @@
 
 use ruff_python_ast::{
     ArgOrKeyword, Arguments, Comprehension, Expr, ExprContext, FStringPartRef,
-    InterpolatedStringElement, InterpolatedStringElements, Parameters, Pattern,
+    InterpolatedStringElement, InterpolatedStringElements, Parameters, Pattern, StmtAugAssign,
 };
 
-use super::shape::bound;
+use super::shape::{Shape, bound, shape};
 use super::statements::Walk;
 
 /// One step of reading the uses of an expression.
@@ -80,6 +80,21 @@ impl<'a> Walk<'a> {
         if let Some(expression) = expression {
             self.loaded(expression);
         }
+    }
+
+    /// Reads an augmented assignment, which reads its target before it
+    /// binds it: a name that it augments is used there.
+    pub(super) fn augmented(&mut self, assign: &'a StmtAugAssign) {
+        self.binds(&assign.target);
+        if self.idle == 0 {
+            if let Shape::Name(name) = shape(&assign.target) {
+                self.used(name.id.as_str(), name.range.start().to_usize());
+            } else {
+                self.loaded(&assign.target);
+            }
+            self.loaded(&assign.value);
+        }
+        self.augments(assign);
     }
 
     /// Reads the uses in the default values of `parameters`, which run

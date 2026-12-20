@@ -18,7 +18,8 @@ fn inferred(folder: &str) -> Root {
 
 /// Returns the published profile of the current folder, for which an engine in memory holds a profile with `roots`.
 fn published(roots: Roots) -> formats::Profile {
-    let held = Profile::working(Files::default(), Vec::new(), Unread::default()).with_roots(roots);
+    let held = Profile::working([0; 32], Files::default(), Vec::new(), Unread::default())
+        .with_roots(roots);
     let engine = InMemory::new().with_profile(".", held);
     profile(&engine, &Asked::here(), AT).unwrap()
 }
@@ -198,8 +199,8 @@ fn the_two_totals_of_the_standard_library_count_the_packages_past_the_hundredth(
     let others = (0..100).map(|at| (format!("p{at:03}"), 2));
     let library = ["json", "os", "sys"].map(|name| (name.to_owned(), 1));
     let imports = Imports::new(203, others.chain(library), 0, 0).with_standard_library(3);
-    let held =
-        Profile::working(Files::default(), Vec::new(), Unread::default()).with_imports(imports);
+    let held = Profile::working([0; 32], Files::default(), Vec::new(), Unread::default())
+        .with_imports(imports);
     let engine = InMemory::new().with_profile(".", held);
 
     let spelled = profile(&engine, &Asked::here(), AT).unwrap().value();

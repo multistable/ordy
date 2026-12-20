@@ -342,8 +342,9 @@ fn calls(
 /// what each call that names modules asks for (`called`);
 /// each at the hop word of where it stands, read as a statement's is,
 /// with no lazy import (2.6), and on its line; and each name that a
-/// declaration of loads lists, at import and on the line of its `#`; and
-/// the calls that are unresolved (`calls`).
+/// declaration of loads lists, at the hop word of where the declaration
+/// stands, read so, and on the line of its `#`; and the calls that are
+/// unresolved (`calls`).
 pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
     let mut asks = Asks::default();
     let loads = |within: Option<u32>| {
@@ -394,13 +395,15 @@ pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
         }
     }
     calls(facts, named, &loads, &mut asks);
-    for pragma in facts.pragmas.iter().filter(|pragma| pragma.tool == TOOL) {
+    let ordy = facts.pragmas.iter().zip(&facts.pragmas_within);
+    for (pragma, within) in ordy.filter(|(pragma, _)| pragma.tool == TOOL) {
         let line = Some(pragma.place.line);
         if pragma.verb == LOADS {
+            let loads = loads(*within);
             let declared = pragma.arguments.iter().map(|argument| Ask {
                 name: argument.clone(),
                 by: By::Declared,
-                loads: Loads::AtImport,
+                loads,
                 line,
             });
             asks.names.extend(declared);

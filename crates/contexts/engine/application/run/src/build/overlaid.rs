@@ -450,7 +450,7 @@ fn said_of(
         });
         unresolved.extend(calls);
     }
-    unresolved.sort_unstable_by(|one, two| (&one.file, one.line).cmp(&(&two.file, two.line)));
+    unresolved.sort_unstable();
     let mut contents = said.contents.clone();
     contents.retain(|path, _| path.text().is_none_or(|path| !removed.contains(path)));
     for (path, facts) in &fresh {

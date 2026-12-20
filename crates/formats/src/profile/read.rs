@@ -13,6 +13,7 @@ use super::parts::roots;
 use super::result::{
     Cycles, Files, LeftOut, PROFILE_VERSION, Possible, Profile, Revision, Unread, WHEN,
 };
+use super::unresolved;
 use crate::PROGRAM;
 use crate::version::reads_as;
 
@@ -250,7 +251,8 @@ fn stand_among(lists: &[&Listed], files: u128) -> bool {
 /// and their largest is a list of the graph's files. The files at paths
 /// through links are files of the graph, and so no more than it holds;
 /// and each name that several files bear is borne by two of them at
-/// least, a file bearing one name at most. What was left out, the roots,
+/// least, a file bearing one name at most. The tests that reach a call's
+/// file are test files of the graph. What was left out, the roots,
 /// and each project's `pyproject.toml`, are no files of the graph, and
 /// are held to no count of files.
 fn coherent(profile: Profile) -> Result<Profile, ProfileError> {
@@ -303,6 +305,17 @@ fn coherent(profile: Profile) -> Result<Profile, ProfileError> {
             "no more files at paths through links than `files.source` and `files.test` together",
         ));
     }
+    if profile
+        .unresolved
+        .items()
+        .iter()
+        .any(|call| call.tests > profile.files.test)
+    {
+        return Err(refuse(
+            "unresolved",
+            "calls each reached by no more tests than `files.test` counts",
+        ));
+    }
     if u128::from(profile.imports.several.names) * 2 > files {
         return Err(refuse(
             "imports.several.names",
@@ -327,8 +340,9 @@ impl Profile {
     /// page's order, that is missing or does not hold what the page gives
     /// it:
     ///
-    /// - a producer of another form, and a revision that names no state
-    ///   or both;
+    /// - a producer of another form, a revision that names no state or
+    ///   both, and a digest that is not 64 hexadecimal digits in small
+    ///   letters;
     /// - a count that is not written in its plain spelling;
     /// - a list that does not name exactly its first items, and a list of
     ///   files whose paths do not stand each once and in their order;
@@ -365,7 +379,10 @@ impl Profile {
     /// - links left out out of the order of their paths, a path twice, a
     ///   `why` of another word, and a `cut_at_bound` that is absent, is
     ///   no boolean or contradicts the links that the list names (2.14
-    ///   there).
+    ///   there);
+    /// - calls not worked out out of the order of their paths, then of
+    ///   their lines, then of what is called, a call twice, an empty path
+    ///   or callee, and a line of 0 (2.17 there).
     ///
     /// And last, once each field is read, for what does not hold across
     /// them: cycles of either kind that do not fit the source files, a
@@ -373,8 +390,10 @@ impl Profile {
     /// of a largest cycle, of the files not admitted or of the capped
     /// files whose `total`, with the paths that the other such lists name
     /// and that it provably lacks, is more than the graph holds files;
-    /// more files at paths through links than the graph holds; and more
-    /// names that several files bear than half the files (2.15 there).
+    /// more files at paths through links than the graph holds; a call not
+    /// worked out that more tests reach than the graph holds test files;
+    /// and more names that several files bear than half the files (2.15
+    /// and 2.17 there).
     pub fn read(result: &Value) -> Result<Self, ProfileError> {
         let fields = result.as_object().ok_or(ProfileError::NotAnObject)?;
         let version = fields.get("format_version");
@@ -385,6 +404,7 @@ impl Profile {
         }
         let producer = producer(fields)?;
         let revision = revision(fields)?;
+        let digest = unresolved::digest(fields)?;
         let files = object(fields, "files", "files")?;
         let files = Files {
             source: count(files, "source", "files.source")?,
@@ -407,14 +427,17 @@ impl Profile {
             capped,
             left_out,
         };
+        let unresolved = unresolved::unresolved(object(fields, "unresolved", "unresolved")?)?;
         coherent(Self {
             producer,
             revision,
+            digest,
             files,
             roots,
             imports,
             cycles,
             unread,
+            unresolved,
         })
     }
 }

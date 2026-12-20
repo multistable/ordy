@@ -82,7 +82,7 @@ fn a_profile_holds_its_cycles_the_largest_first_and_then_by_their_files_paths() 
         cycle(&["z.py", "y.py", "x.py"]),
     ];
 
-    let profile = Profile::working(Files::default(), cycles, Unread::default());
+    let profile = Profile::working([0; 32], Files::default(), cycles, Unread::default());
 
     assert_eq!(
         profile.cycles(),
@@ -112,6 +112,7 @@ fn what_was_not_read_holds_each_list_by_path_and_each_path_once() {
 
     let profile = Profile::fixed(
         "r1",
+        [0; 32],
         Files {
             source: 5,
             test: 2,

@@ -20,7 +20,7 @@ __doc__ = __doc__ or "PYTEST_DONT_REWRITE"
 # any name, so that they report a name that the package does not have.
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from ordy.graph import Graph
+    from ordy.graph import Graph, Unresolved, UnresolvedCall
     from ordy.questions import Chain, File, Hop, Members, Package, Set, Witness
     from ordy.refused import Refused
 
@@ -35,6 +35,8 @@ __all__ = [
     "Package",
     "Refused",
     "Set",
+    "Unresolved",
+    "UnresolvedCall",
     "Witness",
     "__version__",
 ]
@@ -51,11 +53,11 @@ if not TYPE_CHECKING:
             AttributeError: the package has no such name.
 
         """
-        if name == "Graph":
+        if name in {"Graph", "Unresolved", "UnresolvedCall"}:
             # The graph's module is loaded at its first use, and not as the package is.
-            from ordy.graph import Graph  # noqa: PLC0415
+            from ordy import graph  # noqa: PLC0415
 
-            return Graph
+            return getattr(graph, name)
         if name == "Refused":
             # The refusal's module is loaded at its first use, and not as the package is.
             from ordy.refused import Refused  # noqa: PLC0415

@@ -46,7 +46,7 @@ type Part = (&'static str, fn(&mut Facts, Item));
 /// The parts of a file's facts that linking reads, each by its name, with
 /// what adds one item to it, `A` or `B` as asked; so that two facts given
 /// one item each in one part hold as many items there and differ in it.
-const PARTS: [Part; 16] = [
+const PARTS: [Part; 17] = [
     ("enclosures", |facts, item| {
         facts.enclosures.push(Enclosure {
             within: Within::Guard(match item {
@@ -154,6 +154,12 @@ const PARTS: [Part; 16] = [
             within: None,
         });
     }),
+    ("places of pragmas", |facts, item| {
+        facts.pragmas_within.push(match item {
+            Item::A => None,
+            Item::B => Some(0),
+        });
+    }),
 ];
 
 /// Returns the name that `item` names.
@@ -216,7 +222,7 @@ fn frozen(drawn: &Written, files: &[(String, Facts)]) -> Option<Vec<u8>> {
 /// Expected behavior:
 /// - the codebase with every header changed freezes to the bytes that it froze to before;
 /// - `read_alike` holds of each file's facts and those with the other header;
-/// - for each of the 16 parts, it holds of each file's facts given `A` there and those given `A` with the other header, and does not hold of those given `A` and those given `B`;
+/// - for each of the 17 parts, it holds of each file's facts given `A` there and those given `A` with the other header, and does not hold of those given `A` and those given `B`;
 /// - the draws link at least 1,500 files.
 #[test]
 fn linking_reads_no_part_of_a_file_s_header() {

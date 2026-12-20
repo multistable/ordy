@@ -21,6 +21,7 @@ const NO_CACHE: Option<&MemoryCache> = None;
 
 mod beside;
 mod cache;
+mod digest;
 mod dropped;
 mod environments;
 mod founding;
@@ -66,6 +67,7 @@ fn blank() -> Facts {
         installs: false,
         main_guards: Vec::new(),
         calls: Vec::new(),
+        pragmas_within: Vec::new(),
     }
 }
 
