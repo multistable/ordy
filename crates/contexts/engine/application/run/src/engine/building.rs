@@ -18,7 +18,7 @@ use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::drafted::Draft;
 use crate::flat::{Frozen, Unfrozen};
-use crate::impact::{Asking, Impacted, Unimpacted};
+use crate::impact::{Asking, Impacting};
 use crate::migrated::{Migrated, Text, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{
@@ -492,7 +492,7 @@ where
         self.judged(asked, base, named)
     }
 
-    fn impact(&self, asked: &Asked, asking: &Asking<'_>) -> Result<Impacted, Unimpacted> {
+    fn impacting(&self, asked: &Asked, asking: &Asking<'_>) -> Impacting {
         self.impacted(asked, asking)
     }
 }

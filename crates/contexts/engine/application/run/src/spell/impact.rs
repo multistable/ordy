@@ -3,6 +3,7 @@
 
 use formats::{
     Ground, GroundBy, Link, PROGRAM, Pull, Reachable, ReachableBy, Refusal, Shown, Suite, echo,
+    quoted,
 };
 
 use super::native::base;
@@ -10,7 +11,9 @@ use super::question::{edge, hop};
 use super::refused::{Refused, quoting};
 use super::written::Written;
 use crate::engine::{Asked, Engine};
-use crate::impact::{self, Asking, End, Impacted, Input, Owed, Owing, Unimpacted, Unrecorded};
+use crate::impact::{
+    self, Asking, Deprecation, End, Impacted, Impacting, Input, Owed, Owing, Unimpacted, Unrecorded,
+};
 use crate::question::Sure;
 
 /// The option that names the one test asked about.
@@ -27,8 +30,7 @@ const NOTHING: &str = "Nothing is to mend: run every test.";
 
 /// What a face is handed of the tests that a change owes: the result in the
 /// published language, the files that `--out` writes where they were asked
-/// for, the file that a next action may ask about, and the notes for
-/// standard error.
+/// for, and the file that a next action may ask about.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reaching {
     /// The result.
@@ -39,32 +41,28 @@ pub struct Reaching {
     /// The file that pulls the most tests, of the causes that the head holds
     /// and that are no test, where one is.
     pub standing: Option<String>,
-    /// Each note for standard error, never part of the result, each one
-    /// line: one where the recording read states a deprecated version of its
-    /// format, which names the release that removes it (1.4 of
-    /// `docs/spec/output.md`, 6.4 of `docs/spec/impact.md`).
-    pub notes: Vec<String>,
 }
 
-/// Returns the notes for standard error of what `impacted` read: one where
-/// its recording's file states a deprecated version, naming the release
-/// that removes it, and none else.
-fn notes(impacted: &Impacted) -> Vec<String> {
-    let read = impacted.recording.as_ref();
-    let noted = read.and_then(|read| Some((&read.name, read.deprecated.as_ref()?)));
-    noted
-        .map(|(name, deprecated)| {
-            let ports::Deprecated {
-                version,
-                removed_in,
-            } = deprecated;
-            format!(
-                "note: the recording `{name}` is of version {version} of its format, `recording.v{version}`, which is deprecated and which {removed_in} removes. Write it at version {}, whose fields are the same.",
-                formats::RECORDING_VERSION
-            )
-        })
-        .into_iter()
-        .collect()
+/// Returns the notes for standard error of a run that read the recording
+/// `deprecation`, whatever its outcome: one, which names the version that its
+/// file states and the release that removes it, where the run read one of a
+/// deprecated version, and none else (1.4 of `docs/spec/output.md`, 6.4 of
+/// `docs/spec/impact.md`). The recording's name is written as the line
+/// writes a caller's text, [`quoted`], so that the note is one line and
+/// steers no terminal whatever the name holds.
+fn notes(deprecation: Option<&Deprecation>) -> Vec<String> {
+    let noted = |deprecation: &Deprecation| {
+        let ports::Deprecated {
+            version,
+            removed_in,
+        } = &deprecation.version;
+        let name = quoted(&deprecation.recording);
+        format!(
+            "note: the recording {name} is of version {version} of its format, `recording.v{version}`, which is deprecated and which {removed_in} removes. Write it at version {}, whose fields are the same.",
+            formats::RECORDING_VERSION
+        )
+    };
+    deprecation.map(noted).into_iter().collect()
 }
 
 /// Returns `count` as the published language writes a number.
@@ -398,11 +396,11 @@ fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
 /// of the history's remote, as the program at `version` writes it: with
 /// what the recording that it names shows, with the chain of the test at the
 /// path that it writes, where it gives one, and, where it asks for chains,
-/// the decision's record and the list of tests to run (`docs/spec/impact.md`).
+/// the decision's record and the list of tests to run (`docs/spec/impact.md`);
+/// beside it, whatever the outcome, the notes for standard error of what
+/// the run read, as [`notes`] gives them.
 ///
-/// # Errors
-///
-/// The refusal, in the published language: `invalid_selector`, where `test`
+/// The outcome is refused, in the published language, as: `invalid_selector`, where `test`
 /// writes no one path; those of [`native`](crate::native()) that the folder,
 /// the head, the base, the configuration and a graph give; `names_nothing`,
 /// where no test stands at that path; and `outside_suite`, where one stands
@@ -414,13 +412,15 @@ pub fn impact(
     asked: &Asked,
     asking: &Asking<'_>,
     version: &str,
-) -> Result<Reaching, Box<Refused>> {
-    engine
-        .impact(asked, asking)
+) -> (Result<Reaching, Box<Refused>>, Vec<String>) {
+    let Impacting {
+        outcome,
+        deprecation,
+    } = engine.impacting(asked, asking);
+    let reaching = outcome
         .map(|impacted| Reaching {
             impact: spelled(&impacted, version),
             decided: asking.chained.then(|| Written::of(&impacted, version)),
-            notes: notes(&impacted),
             standing: impacted.standing,
         })
         .map_err(|unimpacted| {
@@ -429,5 +429,6 @@ pub fn impact(
                 test: test.map(|test| test.to_string()),
                 ..refused(asked.folder(), unimpacted)
             })
-        })
+        });
+    (reaching, notes(deprecation.as_ref()))
 }

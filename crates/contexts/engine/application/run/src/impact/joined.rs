@@ -8,14 +8,14 @@ use impact::{
     Chains, Change, Policy, Reason, Recording, Selection, Staged, Start, Step, Touches, passes,
     select,
 };
-use ports::Deprecated;
 
 use crate::build::Said;
 use crate::question::{hop, sure};
 use crate::resolve::Resolved;
 
 use super::answer::{
-    Cause, End, Ground, Impacted, Input, Link, Owed, Owing, RecordingRead, Unimpacted, Unrecorded,
+    Cause, Deprecation, End, Ground, Impacted, Input, Link, Owed, Owing, RecordingRead, Unimpacted,
+    Unrecorded,
 };
 use super::asked;
 
@@ -31,8 +31,8 @@ pub(crate) type Against<'base, 'head> = (Alignment<'base, 'head>, BTreeSet<Strin
 pub(crate) struct Given {
     /// The recording, where one was given and reads.
     pub(crate) read: Option<Recording>,
-    /// The deprecated version that its file states, where it states one.
-    pub(crate) deprecated: Option<Deprecated>,
+    /// The recording, where its file states a deprecated version.
+    pub(crate) deprecation: Option<Deprecation>,
     /// Why no recording explains the change, where none does.
     pub(crate) unrecorded: Option<Unrecorded>,
 }
@@ -269,17 +269,12 @@ fn owed(
         .collect()
 }
 
-/// Returns what an answer names of the recording `read`, where one was read: its name and commit, the deprecated version that its file states where it states one, and `unmodelled`, its count of loads that no edge explains, where it explains the change.
-fn named(
-    read: Option<Recording>,
-    deprecated: Option<Deprecated>,
-    unmodelled: Option<usize>,
-) -> Option<RecordingRead> {
+/// Returns what an answer names of the recording `read`, where one was read: its name and commit, and `unmodelled`, its count of loads that no edge explains, where it explains the change.
+fn named(read: Option<Recording>, unmodelled: Option<usize>) -> Option<RecordingRead> {
     read.map(|recording| RecordingRead {
         name: recording.recorded().name.clone(),
         commit: recording.recorded().revision.clone(),
         unmodelled,
-        deprecated,
     })
 }
 
@@ -313,9 +308,7 @@ pub(crate) fn impacted(
         .collect();
     let explains = recording.explains();
     let Given {
-        read,
-        deprecated,
-        unrecorded,
+        read, unrecorded, ..
     } = recording;
     let explaining = read.as_ref().filter(|_| explains);
     let loads_any: BTreeSet<&str> = unread
@@ -367,7 +360,7 @@ pub(crate) fn impacted(
         base: resolved.base,
         changed: every.into_iter().collect(),
         digests: None,
-        recording: named(read, deprecated, explains.then_some(unmodelled)),
+        recording: named(read, explains.then_some(unmodelled)),
         grounds,
         suite: suite.into_iter().collect(),
         tests,

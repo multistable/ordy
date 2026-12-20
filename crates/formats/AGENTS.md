@@ -53,6 +53,7 @@ Owns:
 - **impact**: `Impact`, what `impact` returns.
 - **digest**: in a published record, the SHA-256 of a changed path's bytes as the head's answer read them, written as 64 lowercase hexadecimal digits; facts' content id, spelled for the record.
 - **echo**: a caller's text as an output carries it, `echo`: whole up to `ECHO`, else cut there with `…`.
+- **quoted**: a caller's text as the line writes it, for a text written beside the line, `quoted`: echoed, quoted as JSON quotes a string, each steering character escaped.
 - **listed**: the files of a part of a profile, `Listed`: how many in all, and the first `LISTED`, 100.
 - **bounded**: the items other than files of a part of a profile, `Bounded`: how many in all, and the first `LISTED`, in its maker's order.
 

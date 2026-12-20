@@ -32,6 +32,15 @@ fn held(printed: &Output, paths: &[&str]) -> Result<Vec<String>, String> {
     Ok(paths.iter().map(at).collect())
 }
 
+/// Returns the reason of the refusal that `printed` carries, where it carries one.
+fn refusal(printed: &Output) -> Option<String> {
+    let output = formats::Output::read(&String::from_utf8_lossy(&printed.stdout)).ok()?;
+    match output.outcome() {
+        Outcome::Refusal { refusal, .. } => Some(refusal.reason().to_string()),
+        Outcome::Result { .. } => None,
+    }
+}
+
 /// Returns the path of each test that the result of `printed` names, with its `by`, one space apart.
 fn tests(printed: &Output) -> Vec<String> {
     let word = |place: usize, key: &str| {
@@ -160,13 +169,14 @@ fn the_tests_of_the_case_of_a_selection_are_its_first_layer_s() {
     );
 }
 
-/// A recording of version 0 is read as the same recording as one of version 1, and the program writes one note on standard error, which names the version as deprecated and the release that removes it; of version 1 it writes nothing there.
+/// A recording of version 0 is read as the same recording as one of version 1, and the program writes one note on standard error, which names the version as deprecated and the release that removes it, whether it answers or refuses; of version 1 it writes nothing there.
 ///
-/// Scenario: the case's second layer is made, its history with `git` and its tree as the working tree; `ordy impact --recording` is given the case's recording, `run.jsonl`, of version 1, and the same recording written at version 0 in a folder outside the tree.
+/// Scenario: the case's second layer is made, its history with `git` and its tree as the working tree; `ordy impact --recording` is given the case's recording, `run.jsonl`, of version 1, and the same recording written at version 0 in a folder outside the tree; and each again with `--test tests/test_none.py`, which names no test.
 ///
 /// Expected behavior:
-/// - each run exits `0`; the first names the recording `r1`, by which `tests/test_cart.py` is owed, three hops, with the one load that no edge explains, and the second's recording, decision, grounds, tests and causes are the first's;
-/// - standard error is empty for version 1, and holds one note alone for version 0, which says that `r1` is of version 0, `recording.v0`, which is deprecated and which 0.2.0 removes.
+/// - the first two runs exit `0`; the first names the recording `r1`, by which `tests/test_cart.py` is owed, three hops, with the one load that no edge explains, and the second's recording, decision, grounds, tests and causes are the first's;
+/// - the last two are refused alike, `names_nothing`, with status `6`;
+/// - standard error is empty for version 1, and holds one note alone for version 0, the same whether it answers or refuses, which says that `"r1"` is of version 0, `recording.v0`, which is deprecated and which 0.2.0 removes.
 #[test]
 fn a_recording_of_version_0_is_read_the_same_with_one_note_on_standard_error() {
     let second = block(CASE, "toml layer-2");
@@ -179,12 +189,27 @@ fn a_recording_of_version_0_is_read_the_same_with_one_note_on_standard_error() {
     let older = written.replacen("\"format_version\":1", "\"format_version\":0", 1);
     let older = placed(&home, "run0.jsonl", &older).unwrap();
     let variables = [("HOME", home.as_path())];
-    let asked = |recording: &OsStr| {
+    let asked = |recording: &OsStr, more: &[&str]| {
         let words = [OsStr::new("impact"), OsStr::new("--recording"), recording];
-        ran(env!("CARGO_BIN_EXE_ordy"), &words, &folder, &variables).unwrap()
+        let words = words.into_iter().chain(more.iter().map(OsStr::new));
+        ran(
+            env!("CARGO_BIN_EXE_ordy"),
+            &words.collect::<Vec<_>>(),
+            &folder,
+            &variables,
+        )
+        .unwrap()
     };
+    let no_test = ["--test", "tests/test_none.py"];
 
-    let (of_own, of_older) = (asked(OsStr::new("run.jsonl")), asked(older.as_os_str()));
+    let (of_own, of_older) = (
+        asked(OsStr::new("run.jsonl"), &[]),
+        asked(older.as_os_str(), &[]),
+    );
+    let refused = (
+        asked(OsStr::new("run.jsonl"), &no_test),
+        asked(older.as_os_str(), &no_test),
+    );
 
     assert!(made.iter().all(|made| *made), "{made:?}");
     let codes = (of_own.status.code(), of_older.status.code());
@@ -198,10 +223,15 @@ fn a_recording_of_version_0_is_read_the_same_with_one_note_on_standard_error() {
     assert_eq!(held(&of_own, &fields).unwrap(), ["\"r1\"", "1", "3"]);
     let all = ["recording", "decision", "grounds", "tests", "causes"];
     assert_eq!(held(&of_older, &all).unwrap(), held(&of_own, &all).unwrap());
-    assert_eq!(String::from_utf8_lossy(&of_own.stderr), "");
+    let reason = |printed: &Output| (printed.status.code(), refusal(printed));
+    let reasons = (reason(&refused.0), reason(&refused.1));
+    let names_nothing = (Some(6), Some("names_nothing".to_owned()));
+    assert_eq!(reasons, (names_nothing.clone(), names_nothing));
+    let note = "note: the recording \"r1\" is of version 0 of its format, `recording.v0`, which is deprecated and which 0.2.0 removes. Write it at version 1, whose fields are the same.\n";
+    let errors = [&of_own, &of_older, &refused.0, &refused.1].map(|printed| printed.stderr.clone());
     assert_eq!(
-        String::from_utf8_lossy(&of_older.stderr),
-        "note: the recording `r1` is of version 0 of its format, `recording.v0`, which is deprecated and which 0.2.0 removes. Write it at version 1, whose fields are the same.\n"
+        errors,
+        [b"".to_vec(), note.into(), b"".to_vec(), note.into()]
     );
 }
 

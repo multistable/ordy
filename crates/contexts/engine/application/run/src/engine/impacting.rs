@@ -15,7 +15,9 @@ use super::asked::Asked;
 use super::building::{Building, through};
 use crate::Because;
 use crate::check::{self, Unjudged};
-use crate::impact::{self, Asking, Given, Impacted, Unimpacted, Unrecorded};
+use crate::impact::{
+    self, Asking, Deprecation, Given, Impacted, Impacting, Unimpacted, Unrecorded,
+};
 use crate::question::Unanswered;
 use crate::resolve::{self, Side, Unresolved, refused, unbuilt};
 
@@ -38,13 +40,26 @@ where
     /// revision that `asking` names, or of the default branch of the
     /// history's remote where it names none; with what `asking` asks beside.
     ///
-    /// # Errors
-    ///
-    /// Those of [`Engine::impact`](super::Engine::impact).
-    pub(super) fn impacted(
+    /// The outcome is that of [`Engine::impact`](super::Engine::impact),
+    /// beside the recording read where its file states a deprecated version,
+    /// whatever the outcome.
+    pub(super) fn impacted(&self, asked: &Asked, asking: &Asking<'_>) -> Impacting {
+        let mut deprecation = None;
+        let outcome = self.impacted_noting(asked, asking, &mut deprecation);
+        Impacting {
+            outcome,
+            deprecation,
+        }
+    }
+
+    /// Returns the outcome of [`Building::impacted`], and sets `deprecation`
+    /// where the run reads a recording whose file states a deprecated
+    /// version, before any refusal met after that read.
+    fn impacted_noting(
         &self,
         asked: &Asked,
         asking: &Asking<'_>,
+        deprecation: &mut Option<Deprecation>,
     ) -> Result<Impacted, Unimpacted> {
         let test = asking.test.map(impact::path).transpose()?;
         let folder = asked.folder();
@@ -53,23 +68,29 @@ where
         if let Some(at) = asked.revision() {
             let history = trees.history(Path::new(folder)).map_err(&head)?;
             let tree = history.tree(at).map_err(&head)?;
-            return self.impacted_on(asked, (&tree, &history), asking, test.as_ref());
+            let asking = (asking, test.as_ref(), deprecation);
+            return self.impacted_on(asked, (&tree, &history), asking);
         }
         let tree = trees.working_tree(Path::new(folder)).map_err(&head)?;
         let history = trees.history(Path::new(folder)).map_err(&head)?;
-        self.impacted_on(asked, (&tree, &history), asking, test.as_ref())
+        self.impacted_on(
+            asked,
+            (&tree, &history),
+            (asking, test.as_ref(), deprecation),
+        )
     }
 
     /// Returns the tests of [`Building::impacted`], whose head is `tree`, in
     /// the repository whose history is `history`; with the digest of each
     /// changed file that it holds, where it is the working tree and the
-    /// answer is made for a decision's record.
+    /// answer is made for a decision's record; `test` is the one asked
+    /// about, where one is, and `deprecation` is set as
+    /// [`Building::impacted_noting`] says.
     fn impacted_on<T: Tree + Sync>(
         &self,
         asked: &Asked,
         (tree, history): (&T, &W::History),
-        asking: &Asking<'_>,
-        test: Option<&Selector>,
+        (asking, test, deprecation): (&Asking<'_>, Option<&Selector>, &mut Option<Deprecation>),
     ) -> Result<Impacted, Unimpacted> {
         let folder = asked.folder();
         let entries = self.entries_of(folder, tree).map_err(unbuilt(Side::Head))?;
@@ -97,6 +118,7 @@ where
         let (file, kept) = recorded_file(folder, asking.recording, &policy);
         let bound = policy.fresh_for.unwrap_or(::impact::FRESH_FOR);
         let recording = self.recording_of(tree, history, (file.as_deref(), bound), commits);
+        deprecation.clone_from(&recording.deprecation);
         // The folders of each side matter only to a use that a recording shows.
         let here = recording.explains().then(|| folders(&entries));
         let mut moved = None;
@@ -193,12 +215,13 @@ where
     }
 
     /// Returns the recording that the file at `file` holds, where it is
-    /// given and reads, with why it explains nothing, where it does not:
-    /// it is of part of the suite, or not fresh for each of `bases` in the
+    /// given and reads, with why it explains nothing, where it does not: it
+    /// is of part of the suite, or not fresh for each of `bases` in the
     /// history `history`, its commit a full commit id, each base or an
     /// ancestor of it, and each base made at most `bound` seconds after it,
-    /// both as the history records them. Kept beside the facts
-    /// of `tree`'s place, by its file's stamp and the reader's number.
+    /// both as the history records them; and with its deprecation, where its
+    /// file states a deprecated version. Kept beside the facts of `tree`'s
+    /// place, by its file's stamp and the reader's number.
     fn recording_of(
         &self,
         tree: &impl Tree,
@@ -215,12 +238,15 @@ where
                 deprecated,
             }) => Given {
                 unrecorded: fresh_for(&recording, history, (bases, bound)).err(),
+                deprecation: deprecated.map(|version| Deprecation {
+                    recording: recording.recorded().name.clone(),
+                    version,
+                }),
                 read: Some(recording),
-                deprecated,
             },
             Err(unrecorded) => Given {
                 read: None,
-                deprecated: None,
+                deprecation: None,
                 unrecorded: Some(unrecorded),
             },
         }

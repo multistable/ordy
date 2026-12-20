@@ -51,9 +51,34 @@ pub struct RecordingRead {
     /// How many loads that it shows, of a file of the graph by a test or a
     /// folder, no static edge explains, where it explains the change.
     pub unmodelled: Option<usize>,
-    /// The deprecated version that its file states, where it states one,
-    /// which the answer never holds and a note on standard error names.
-    pub deprecated: Option<Deprecated>,
+}
+
+/// A recording that a run read whose file states a deprecated version of its format: what a note on standard error names, whatever the run's outcome (6.4 of `docs/spec/impact.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Deprecation {
+    /// The name that its maker gives it.
+    pub recording: String,
+    /// The version that its file states, and the release that removes it.
+    pub version: Deprecated,
+}
+
+/// What a run gives of a change: the tests that it owes, or why it has none, and the recording read of a deprecated version, where the run read one, before or after it was refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Impacting {
+    /// The tests that the change owes, or why it has none.
+    pub outcome: Result<Impacted, Unimpacted>,
+    /// The recording read, where its file states a deprecated version.
+    pub deprecation: Option<Deprecation>,
+}
+
+impl From<Result<Impacted, Unimpacted>> for Impacting {
+    /// Returns the outcome, of a run that read no recording of a deprecated version.
+    fn from(outcome: Result<Impacted, Unimpacted>) -> Self {
+        Self {
+            outcome,
+            deprecation: None,
+        }
+    }
 }
 
 /// The tests that a change owes: the head's commit and whether its working

@@ -9,7 +9,7 @@ use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::drafted::Draft;
 use crate::flat::{Frozen, Unfrozen};
-use crate::impact::{Asking, Impacted, Unimpacted};
+use crate::impact::{Asking, Impacted, Impacting, Unimpacted};
 use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{Chain, Members, Question, Unanswered, Unasked};
@@ -43,7 +43,7 @@ pub struct InMemory {
     freezings: BTreeMap<(String, String), Result<Frozen, Unfrozen>>,
     drafts: BTreeMap<String, Result<Draft, Unmigrated>>,
     judged: BTreeMap<Judging, Result<Judged, Unjudged>>,
-    impacted: BTreeMap<(Judging, Option<String>), Result<Impacted, Unimpacted>>,
+    impacted: BTreeMap<(Judging, Option<String>), Impacting>,
 }
 
 /// What a check in the native reading is asked of: the folder, the head's
@@ -100,13 +100,26 @@ impl InMemory {
     /// `answer`.
     #[must_use]
     pub fn with_impact(
-        mut self,
+        self,
         folder: impl Into<String>,
         (at, base, test): (Option<&str>, Option<&str>, Option<&str>),
         answer: Result<Impacted, Unimpacted>,
     ) -> Self {
+        self.with_impacting(folder, (at, base, test), answer.into())
+    }
+
+    /// Returns the engine, which answers as [`InMemory::with_impact`] says
+    /// with `impacting`'s outcome, beside the recording of a deprecated
+    /// version that it names, where it names one.
+    #[must_use]
+    pub fn with_impacting(
+        mut self,
+        folder: impl Into<String>,
+        (at, base, test): (Option<&str>, Option<&str>, Option<&str>),
+        impacting: Impacting,
+    ) -> Self {
         let asked = (judging(&folder.into(), at, base), test.map(str::to_owned));
-        self.impacted.insert(asked, answer);
+        self.impacted.insert(asked, impacting);
         self
     }
 
@@ -325,14 +338,13 @@ impl Engine for InMemory {
             .unwrap_or_else(|| Err(Unresolved::of(self.unanswered(asked), Side::Head).into()))
     }
 
-    fn impact(&self, asked: &Asked, asking: &Asking<'_>) -> Result<Impacted, Unimpacted> {
+    fn impacting(&self, asked: &Asked, asking: &Asking<'_>) -> Impacting {
         let key = (
             judging(asked.folder(), asked.revision(), asking.base),
             asking.test.map(str::to_owned),
         );
-        self.impacted
-            .get(&key)
-            .cloned()
-            .unwrap_or_else(|| Err(Unresolved::of(self.unanswered(asked), Side::Head).into()))
+        self.impacted.get(&key).cloned().unwrap_or_else(|| {
+            Err(Unresolved::of(self.unanswered(asked), Side::Head).into()).into()
+        })
     }
 }
