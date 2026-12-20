@@ -7,16 +7,20 @@ written for grimp catches it, and by an `except ordy.Refused`, which reads
 its reason and its code.
 """
 
+import os
 import pickle
+import subprocess
 from collections.abc import Callable
+from importlib import metadata
 from pathlib import Path
+from typing import Final
 
 import pytest
 
 import ordy
 import ordy.grimp
 from ordy.grimp import ImportGraph, Module, build_graph
-from ordy.grimp._refusals import Unanswered
+from ordy.grimp._refusals import REASONS, Unanswered
 from ordy.grimp.exceptions import (
     InvalidImportExpression,
     InvalidModuleExpression,
@@ -30,6 +34,9 @@ Drawn = Callable[..., ImportGraph]
 
 Opened = Callable[[dict[str, str]], Path]
 """Commits files in the repository that the current folder is the top of (`conftest.py`)."""
+
+Python = Callable[[str], Path]
+"""Gives the Python of a version, where the wheel is installed (`conftest.py`)."""
 
 Asked = Callable[[ImportGraph], object]
 """A query asked of a graph."""
@@ -193,6 +200,76 @@ def test_a_value_refused_is_a_value_error_and_an_ordy_refusal(
     _, refused = caught(asked, ValueError)
 
     assert (refused.reason, refused.code) == (reason, code)
+
+
+OLDEST: Final = metadata.metadata("ordy-api")["Requires-Python"].removeprefix(">=")
+"""The oldest Python that the package supports, as its wheel states it."""
+
+THERE: Final = """\
+import ordy
+from ordy.grimp import Module, build_graph, roots, unbuilt
+from ordy.grimp import exceptions as of
+
+
+def asked(grimps, ask, *given):
+    try:
+        ask(*given)
+    except grimps as error:
+        assert isinstance(error, ordy.Refused), repr(error)
+        print(error.reason)
+
+
+graph = build_graph("pkg", include_external_packages=True, cache_dir=None)
+layers = graph.find_illegal_dependencies_for_layers
+asked(of.ModuleNotPresent, graph.find_children, "nothing")
+asked(ValueError, graph.find_shortest_chain, "nothing", "pkg.a")
+asked(ValueError, graph.find_children, "ext")
+asked(ValueError, graph.find_shortest_chains, "pkg", "pkg.a")
+asked(of.NoSuchContainer, layers, ["a"], {"nothing"})
+asked(ValueError, layers, ["a", "a"])
+asked(of.InvalidModuleExpression, graph.find_matching_modules, "pkg..")
+asked(of.InvalidImportExpression, graph.find_matching_direct_imports, "pkg")
+asked(ValueError, getattr, Module("pkg"), "parent")
+asked(ValueError, roots, {"roots": {"used": {"truncated": True, "roots": []}}})
+asked(ValueError, lambda: build_graph("nothere", cache_dir=None))
+for reason in ("not_a_package", "inside_package"):
+    asked(of.NotATopLevelModule, unbuilt, ValueError(reason, "pkg"))
+asked(ValueError, unbuilt, ValueError("unbuilt_module_graph", "no graph"))
+"""
+"""Asks each condition refused, and prints the reason of each that grimp's class catches."""
+
+
+def test_each_refusal_is_grimp_s_exception_and_ordy_s_on_the_oldest_python(
+    opened: Opened, python: Python, tmp_path: Path
+) -> None:
+    """On the oldest Python that the package supports, each condition raises as on this one.
+
+    Scenario: that Python, as the wheel names it, with the wheel installed,
+    builds the graph of a tree where `pkg.a` imports `pkg.b` and the
+    external package `ext`, and asks each condition refused: of the graph,
+    of a value, of a package that is not there, and of the extension
+    module's words for a module, for a package inside another and for
+    modules that make no graph.
+
+    Expected behavior:
+    - an `except` of grimp's class catches each, which is an `ordy.Refused`;
+    - the reasons are all those that `ordy.grimp` has.
+    """
+    repository = opened(
+        {"pkg/__init__.py": "", "pkg/a.py": "import pkg.b\nimport ext\n", "pkg/b.py": ""}
+    )
+
+    # The interpreter is one of the suite's own, and the code this file's.
+    ran = subprocess.run(  # noqa: S603
+        [python(OLDEST), "-P", "-c", THERE],
+        capture_output=True,
+        check=False,
+        cwd=repository,
+        encoding="utf-8",
+        env={**os.environ, "PYTHONPATH": str(tmp_path / "site")},
+    )
+
+    assert (ran.stderr, set(ran.stdout.split())) == ("", set(REASONS))
 
 
 UNANSWERED: list[str] = [
