@@ -237,7 +237,7 @@ def test_a_run_that_is_cut_short_is_not_recorded(
 
 
 def test_a_run_that_goes_on_past_a_file_that_fails_as_it_is_collected_is_recorded(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A run that goes on past a file that fails as it is collected records the other modules.
 
@@ -251,6 +251,7 @@ def test_a_run_that_goes_on_past_a_file_that_fails_as_it_is_collected_is_recorde
     commit(pytester.path, {"test_a.py": PASSES, "test_b.py": "import missing\n"})
 
     run = record(pytester, "--continue-on-collection-errors")
+    assert_ran(run, passed=1, errors=1)
     head, tests, _ = read(pytester.path)
 
     assert (head["whole"], tests) == (True, ["test_a.py"])

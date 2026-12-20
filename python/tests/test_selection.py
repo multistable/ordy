@@ -497,7 +497,7 @@ def test_a_file_named_on_the_command_line_is_never_left_out(
     ids=["testpaths names it", "a pattern of testpaths finds it", "given beside its folder"],
 )
 def test_a_file_is_left_out_unless_it_is_itself_a_path_that_pytest_collects_from(
-    pytester: pytest.Pytester, commit: Commit, words: list[str], ran: list[str]
+    pytester: pytest.Pytester, commit: Commit, words: list[str], ran: list[str], assert_ran: Ran
 ) -> None:
     """A test file that is itself a path that pytest collects from runs, whoever gives the path.
 
@@ -519,6 +519,7 @@ def test_a_file_is_left_out_unless_it_is_itself_a_path_that_pytest_collects_from
 
     run, passed = select(pytester, *words)
 
+    assert_ran(run, passed=len(ran))
     assert passed == ran
     run.stdout.no_fnmatch_line("*told pytest to*")
 
@@ -994,12 +995,14 @@ SHOP: Final = {f"shop/tests/test_{name}.py": f"def test_{name}():\n    pass\n" f
 """Three test modules of a folder `tests` inside a folder `shop`, each of one test that passes."""
 
 
-@pytest.mark.parametrize(
-    ("words", "processes"), [([], 1), (["-n", "2"], 3)], ids=["one process", "two workers"]
-)
+@pytest.mark.parametrize("spread", [([], 1), (["-n", "2"], 3)], ids=["one process", "two workers"])
 @pytest.mark.parametrize("decision", ["everything", "narrowed"])
 def test_a_package_that_pyargs_names_is_loaded_no_earlier_than_pytest_loads_it(
-    pytester: pytest.Pytester, commit: Commit, decision: str, words: list[str], processes: int
+    pytester: pytest.Pytester,
+    commit: Commit,
+    decision: str,
+    spread: tuple[list[str], int],
+    assert_ran: Ran,
 ) -> None:
     """Under `--pyargs`, the selection loads no package, so that pytest loads it as it collects.
 
@@ -1012,6 +1015,7 @@ def test_a_package_that_pyargs_names_is_loaded_no_earlier_than_pytest_loads_it(
     - no process has loaded `shop` as its session starts;
     - the tests that the decision owes pass.
     """
+    words, processes = spread
     says = (
         "import sys\nfrom pathlib import Path\ndef pytest_sessionstart():\n"
         "    with Path('loaded.txt').open('a') as file:\n"
@@ -1029,9 +1033,9 @@ def test_a_package_that_pyargs_names_is_loaded_no_earlier_than_pytest_loads_it(
 
     run, _ = select(pytester, "--pyargs", "shop.tests", *words)
 
+    assert_ran(run, passed=3 if decision == "everything" else 1)
     loaded = (pytester.path / "loaded.txt").read_text(encoding="utf-8").split()
     assert loaded == ["False"] * processes
-    run.assert_outcomes(passed=3 if decision == "everything" else 1)
 
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
@@ -1048,6 +1052,7 @@ def test_a_name_that_pyargs_gives_stands_for_the_folder_that_pytest_finds(
     commit: Commit,
     case: tuple[str, list[str], str],
     words: list[str],
+    assert_ran: Ran,
 ) -> None:
     """Under `--pyargs`, a package stands for the folder that pytest collects from, however found.
 
@@ -1068,12 +1073,13 @@ def test_a_name_that_pyargs_gives_stands_for_the_folder_that_pytest_finds(
 
     run, passed = select(pytester, "--pyargs", name, *words)
 
-    assert (run.ret, passed) == (0, [])
+    assert_ran(run, 0)
+    assert passed == []
     run.stdout.fnmatch_lines(["Test files that it chose among and does not owe, not collected: 3."])
 
 
 def test_a_decision_of_the_working_tree_is_held_to_the_first_of_its_base_s_commits(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A decision of the working tree is of what differs from the first commit of its base.
 
@@ -1097,12 +1103,13 @@ def test_a_decision_of_the_working_tree_is_held_to_the_first_of_its_base_s_commi
 
     run, passed = select(pytester)
 
-    assert (run.ret, passed) == (0, ["test_a.py"])
+    assert_ran(run, 0, passed=1)
+    assert passed == ["test_a.py"]
 
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
 def test_a_run_says_how_many_files_a_conftest_keeps_that_the_decision_does_not_owe(
-    pytester: pytest.Pytester, commit: Commit, words: list[str]
+    pytester: pytest.Pytester, commit: Commit, words: list[str], assert_ran: Ran
 ) -> None:
     """A run whose conftest keeps files that the decision does not owe says so, and how many.
 
@@ -1122,7 +1129,7 @@ def test_a_run_says_how_many_files_a_conftest_keeps_that_the_decision_does_not_o
 
     run, _ = select(pytester, *words)
 
-    run.assert_outcomes(passed=3)
+    assert_ran(run, passed=3)
     run.stdout.fnmatch_lines(
         [
             "Test files collected that the decision `out/decision.json` owes: 1.",
