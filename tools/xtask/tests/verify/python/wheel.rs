@@ -16,7 +16,7 @@ use xtask::stages::python::pytest::Pytest;
 
 use crate::fake::{Answer, Fake, PYTEST_REPORT, exits, heads, metadata, run, tool_lines};
 use crate::python::disk::Disk;
-use crate::python::{WHEEL, asked, member, note, planted, replayed};
+use crate::python::{SUITE, WHEEL, asked, member, note, planted, replayed};
 
 /// What the tests' stage adds to its note when it built no wheel.
 const NOT_BUILT: &str = "It ran no test: the wheel of the Python package was not built.";
@@ -60,7 +60,7 @@ fn the_stage_compiles_the_crate_builds_the_wheel_installs_it_and_runs_the_tests_
         "uvx --from maturin==1.16.0 maturin build --target-dir /r/target/xtask/maturin --out /r/target/xtask/wheels/python",
         "uv run --locked python --version",
         "uv pip install --no-deps --no-index --reinstall --target /r/target/xtask/site/python /r/target/xtask/wheels/python/ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl",
-        "uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir . tests/test_one.py",
+        "uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir . tests/test_one.py",
     ];
     let started = fake.lines("");
     let places: Vec<Option<usize>> = ["lock /r/target/xtask/locks/python.lock 600s"]
@@ -85,11 +85,11 @@ fn the_stage_compiles_the_crate_builds_the_wheel_installs_it_and_runs_the_tests_
     assert_eq!(fake.found("maturin build", "PYO3_CONFIG_FILE"), [None]);
     assert!(fake.removed("/r/target/xtask/site/python"));
     assert_eq!(
-        fake.found("uv run --locked pytest", "PYTHONPATH"),
+        fake.found(SUITE, "PYTHONPATH"),
         [Some("/r/target/xtask/site/python".to_owned())]
     );
     assert_eq!(
-        fake.found("uv run --locked pytest", "ORDY_TEST_PROGRAM"),
+        fake.found(SUITE, "ORDY_TEST_PROGRAM"),
         [Some(format!(
             "/r/target/xtask/program/debug/ordy{}",
             std::env::consts::EXE_SUFFIX
@@ -97,7 +97,7 @@ fn the_stage_compiles_the_crate_builds_the_wheel_installs_it_and_runs_the_tests_
     );
     assert_eq!(
         note(&run.err, "pytest"),
-        "note: `pytest` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s). It built `ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl` in 0.00 s, and ran the tests on it as installed. It ran `tests/test_one.py`: each is a test file that the change touches, or the mirror of a source file that it touches."
+        "note: `pytest` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s). It built `ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl` in 0.00 s, and ran the tests on it as installed. It ran them on Python 3.15.2, the oldest that the package supports. It ran `tests/test_one.py`: each is a test file that the change touches, or the mirror of a source file that it touches."
     );
 }
 
@@ -130,7 +130,7 @@ fn what_an_earlier_run_left_is_gone_before_this_run_builds_and_before_it_install
     let context = Context::load(&fake).expect("the fake answers cargo metadata");
     let disk = Disk::new(fake)
         .leaving("maturin build", WHEEL)
-        .leaving("uv run --locked pytest", PYTEST_REPORT.0);
+        .leaving(SUITE, PYTEST_REPORT.0);
 
     let outcome = Pytest::default().run(&context, &disk);
 
@@ -190,9 +190,9 @@ fn a_change_to_what_the_extension_module_is_built_from_wakes_the_tests_alone_and
         }
         assert!(fake.ran("maturin build"), "{path}");
         assert_eq!(
-            fake.lines("uv run --locked pytest"),
+            fake.lines(SUITE),
             [
-                "uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir ."
+                "uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir ."
             ],
             "{path}"
         );
@@ -224,9 +224,9 @@ fn a_change_to_the_manifest_that_pins_the_wheel_s_builder_wakes_the_tests_and_ru
 
     assert!(fake.ran("maturin build"));
     assert_eq!(
-        fake.lines("uv run --locked pytest"),
+        fake.lines(SUITE),
         [
-            "uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir ."
+            "uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir ."
         ]
     );
     assert!(
@@ -273,7 +273,7 @@ fn stopped(fake: &Fake) -> (Exit, Vec<String>, bool, String) {
             .iter()
             .map(|line| (*line).to_owned())
             .collect(),
-        fake.ran("uv run --locked pytest"),
+        fake.ran(SUITE),
         note(&run.err, "pytest").to_owned(),
     )
 }
@@ -382,14 +382,14 @@ fn with_no_pin_for_maturin_the_stage_builds_nothing_and_says_which_pin_to_add() 
 /// An error in the extension module's crate is a finding at its line, and no failed tool.
 ///
 /// Scenario: a constant that names a value that is not there is added at
-/// line 23 of the crate's `src/lib.rs`, and the tests alone are run.
+/// line 56 of the crate's `src/native.rs`, and the tests alone are run.
 ///
 /// Expected behavior:
 /// - the run prints and exits as the real run did: with findings;
 /// - the tools that it says failed are those that the real run said failed;
 /// - each tool is started once, as the real run started it;
 /// - the run prints one finding, under the compiler's code `E0425`, at
-///   line 23 of the file, and exits 1;
+///   line 56 of the file, and exits 1;
 /// - no tool failed, and neither maturin nor pytest was started.
 #[test]
 fn an_error_in_the_extension_module_s_crate_is_a_finding_at_its_line_and_no_failed_tool() {
@@ -404,11 +404,11 @@ fn an_error_in_the_extension_module_s_crate_is_a_finding_at_its_line_and_no_fail
     assert_eq!(asked(&case), case.commands);
     assert_eq!(
         heads(&run.out),
-        ["[E0425] crates/hosts/pymodule/src/lib.rs:23"]
+        ["[E0425] crates/hosts/pymodule/src/native.rs:56"]
     );
     assert_eq!(case.exit, 1);
     assert_eq!(case.failed, Vec::<String>::new());
-    assert!(!case.fake.ran("maturin build") && !case.fake.ran("uv run --locked pytest"));
+    assert!(!case.fake.ran("maturin build") && !case.fake.ran(SUITE));
     assert!(
         note(&run.err, "pytest").ends_with(NOT_BUILT),
         "{:?}",
@@ -418,9 +418,9 @@ fn an_error_in_the_extension_module_s_crate_is_a_finding_at_its_line_and_no_fail
 
 /// A change to the extension module's crate that the Python package refuses fails the tests that load it.
 ///
-/// Scenario: the crate's one function is made to return `9.9.9` where it
-/// returned the workspace's version, a change to line 14 of its
-/// `src/lib.rs` alone, and the tests alone are run.
+/// Scenario: the crate's function `version` is made to return `9.9.9` where
+/// it returned the workspace's version, a change to line 12 of its
+/// `src/native.rs` alone, and the tests alone are run.
 ///
 /// Expected behavior:
 /// - the run prints and exits as the real run did: with findings;
@@ -449,14 +449,14 @@ fn a_change_to_the_extension_module_s_crate_that_the_package_refuses_fails_the_t
         heads(&run.out),
         [
             "[pytest] python/tests/test_distribution.py:1",
-            "[pytest] python/tests/test_native.py:11",
-            "[pytest] python/tests/test_version.py:9",
+            "[pytest] python/tests/test_native.py:18",
+            "[pytest] python/tests/test_version.py:10",
         ]
     );
     assert_eq!(case.exit, 1);
     assert!(
         note(&run.err, "pytest").ends_with(
-            "It ran every test of `python/`: the change touches `crates/hosts/pymodule/src/lib.rs`, a file of the extension module's crate or of the workspace's build."
+            "It ran every test of `python/`: the change touches `crates/hosts/pymodule/src/native.rs`, a file of the extension module's crate or of the workspace's build."
         ),
         "{:?}", run.err
     );
@@ -495,5 +495,5 @@ fn a_project_that_maturin_cannot_build_is_a_failed_tool_never_a_pass() {
         "{:?}",
         case.failed
     );
-    assert!(!case.fake.ran("uv run --locked pytest"));
+    assert!(!case.fake.ran(SUITE));
 }

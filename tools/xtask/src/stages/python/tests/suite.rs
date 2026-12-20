@@ -4,15 +4,24 @@
 
 use std::path::Path;
 
-use super::given::{change, context, lines, owned};
+use super::given::{built, change, context, lines, owned};
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::changed::Change;
 use crate::junit::Failed;
+use crate::stages::python::floor::On;
 use crate::stages::python::held::{is_test, reported, unrun};
-use crate::stages::python::pytest::{Counts, counts, finding, left_out};
+use crate::stages::python::printed::{Counts, counts};
+use crate::stages::python::pytest::{finding, left_out};
 use crate::stages::python::selection::{Chosen, chosen, mirror};
-use crate::stages::python::wheel::site;
+use crate::stages::python::wheel::Built;
 use crate::stages::python::{from_root, judged};
 use crate::system::{Invocation, Output};
+
+/// A run on the environment's own Python, of what the stage built.
+fn newest(built: &Built) -> On<'_> {
+    On { built, floor: None }
+}
 
 /// A file is a test file by its name, as pytest takes it.
 ///
@@ -47,36 +56,41 @@ fn a_file_is_a_test_file_by_its_name_as_pytest_takes_it() {
 /// of is a finding.
 ///
 /// Scenario: the report holds a case of `tests/test_version.py`, as an
-/// empty tag; a case of `tests/test_c.py`, with a failure inside; and a case
-/// that names no file. The run was asked for `tests/test_version.py` and
+/// empty tag; a case of two classes in `tests/test_c.py`, with a failure
+/// inside; and a case that names no file. The run was asked for `tests/test_version.py` and
 /// for `tests/a/test_b.py`.
 ///
 /// Expected behavior:
-/// - the report's files are `tests/test_c.py` and `tests/test_version.py`;
+/// - the report's cases are the test of each of the two files, by the id that
+///   pytest runs it by, with the class around it;
 /// - `tests/a/test_b.py` is one finding, at its first line;
 /// - a report that is not well formed is refused with the reader's reason.
 #[test]
 fn a_test_file_asked_for_with_no_case_in_the_report_is_a_finding() {
-    let xml = r#"<testsuites><testsuite name="pytest"><testcase classname="tests.test_version" name="test_a" file="tests/test_version.py" line="11" /><testcase classname="tests.test_c" name="test_b" file="tests/test_c.py" line="25"><failure message="m">text</failure></testcase><testcase classname="x" name="no_file" /></testsuite></testsuites>"#;
+    let xml = r#"<testsuites><testsuite name="pytest"><testcase classname="tests.test_version" name="test_a" file="tests/test_version.py" line="11" /><testcase classname="tests.test_c.TestD.TestE" name="test_b[1]" file="tests/test_c.py" line="25"><failure message="m">text</failure></testcase><testcase classname="x" name="no_file" /></testsuite></testsuites>"#;
     let asked = owned(&["tests/a/test_b.py", "tests/test_version.py"]);
 
+    let cases = reported(xml).expect("the report is well formed");
+    let named = |file: &str, id: &str| (file.to_owned(), BTreeSet::from([id.to_owned()]));
     assert_eq!(
-        reported(xml).map(|files| files.into_iter().collect::<Vec<_>>()),
-        Ok(owned(&["tests/test_c.py", "tests/test_version.py"]))
-    );
-    assert_eq!(
-        unrun(&asked, xml, &site(&context())).map(|found| lines(&found)),
-        Ok(vec![
-            "[pytest] python/tests/a/test_b.py:1: The member holds the test file `tests/a/test_b.py`, and the run ran no test of it. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest tests/a/test_b.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`.".to_owned()
+        cases,
+        BTreeMap::from([
+            named(
+                "tests/test_c.py",
+                "tests/test_c.py::TestD::TestE::test_b[1]"
+            ),
+            named("tests/test_version.py", "tests/test_version.py::test_a"),
         ])
     );
+    assert_eq!(
+        lines(&unrun(&asked, &cases, &newest(&built()))),
+        [
+            "[pytest] python/tests/a/test_b.py:1: The member holds the test file `tests/a/test_b.py`, and the run ran no test of it. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest tests/a/test_b.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`."
+        ]
+    );
     assert!(
-        unrun(
-            &asked,
-            "<testsuites><testcase></testsuites>",
-            &site(&context())
-        )
-        .is_err_and(|why| why.starts_with("the report is not well formed at byte "))
+        reported("<testsuites><testcase></testsuites>")
+            .is_err_and(|why| why.starts_with("the report is not well formed at byte "))
     );
 }
 
@@ -271,7 +285,7 @@ fn a_run_that_left_a_test_out_is_a_finding_at_the_project() {
     };
 
     assert_eq!(
-        left_out(counted(457, 1, 2, 2), &site(&context()))
+        left_out(counted(457, 1, 2, 2), &newest(&built()))
             .map(|found| found.to_string())
             .as_deref(),
         Some(
@@ -284,13 +298,13 @@ fn a_run_that_left_a_test_out_is_a_finding_at_the_project() {
         counted(9, 0, 0, 1),
     ] {
         assert!(
-            left_out(one, &site(&context())).is_some_and(|found| found
+            left_out(one, &newest(&built())).is_some_and(|found| found
                 .message
                 .starts_with("The member's suite ran 8 of the 9 test(s) it collected: ")),
             "{one:?}"
         );
     }
-    assert_eq!(left_out(counted(9, 0, 0, 0), &site(&context())), None);
+    assert_eq!(left_out(counted(9, 0, 0, 0), &newest(&built())), None);
 }
 
 /// A failed test is a finding at the line of its file where it failed.
@@ -305,7 +319,8 @@ fn a_run_that_left_a_test_out_is_a_finding_at_the_project() {
 /// Expected behavior:
 /// - the first is found at line 66 of its file, with the first line of
 ///   what it said and the command that runs it alone;
-/// - the second is found at the first line of the second file;
+/// - the second is found at the first line of the second file, and its
+///   command names the class;
 /// - the third is found at the first line of `python/pyproject.toml`;
 /// - a case whose class two files' names open is found in the file that
 ///   names it whole;
@@ -338,14 +353,14 @@ fn a_failed_test_is_a_finding_at_the_line_of_its_file_where_it_failed() {
     );
 
     assert_eq!(
-        finding(&failed, &held, &site(&context())).to_string(),
+        finding(&failed, &held, &newest(&built())).to_string(),
         "[pytest] python/tests/test_version.py:66: The test `test_planted_fails` failed: assert (1, 2, 3) == (1, 2, 4). — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py::test_planted_fails'` in `python` to read its output, and correct the test or the code."
     );
     assert_eq!(
-        finding(&in_class, &held, &site(&context())).to_string(),
-        "[pytest] python/tests/a/test_version.py:1: The test `test_inner` failed. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/a/test_version.py::test_inner'` in `python` to read its output, and correct the test or the code."
+        finding(&in_class, &held, &newest(&built())).to_string(),
+        "[pytest] python/tests/a/test_version.py:1: The test `test_inner` failed. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/a/test_version.py::TestGroup::test_inner'` in `python` to read its output, and correct the test or the code."
     );
-    let found = finding(&unheld, &held, &site(&context()));
+    let found = finding(&unheld, &held, &newest(&built()));
     assert_eq!(
         (found.path.as_str(), found.line),
         ("python/pyproject.toml", 1)
@@ -354,7 +369,7 @@ fn a_failed_test_is_a_finding_at_the_line_of_its_file_where_it_failed() {
     let inner = finding(
         &case("tests.test_a.test_b", "test_inner", "", ""),
         &nested,
-        &site(&context()),
+        &newest(&built()),
     );
     assert_eq!(inner.path, "python/tests/test_a/test_b.py");
     let uncollected = case(
@@ -364,11 +379,11 @@ fn a_failed_test_is_a_finding_at_the_line_of_its_file_where_it_failed() {
         "E   SyntaxError",
     );
     assert_eq!(
-        finding(&uncollected, &held, &site(&context())).to_string(),
+        finding(&uncollected, &held, &newest(&built())).to_string(),
         "[pytest] python/tests/test_version.py:1: The tests of `tests.test_version` could not be collected: collection failure. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py'` in `python` to read its output, and correct the test or the code."
     );
     assert_eq!(
-        finding(&late, &held, &site(&context())).to_string(),
+        finding(&late, &held, &newest(&built())).to_string(),
         "[pytest] python/tests/test_version.py:79: The test `test_planted_sleeps` failed: Failed: Timeout (>4.0s) from pytest-timeout. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py::test_planted_sleeps'` in `python` to read its output, and correct the test or the code."
     );
 }

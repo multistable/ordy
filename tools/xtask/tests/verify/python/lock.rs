@@ -14,7 +14,7 @@ use xtask::stages::python::pytest::Pytest;
 
 use crate::fake::{PYTEST_REPORT, run, tool_lines};
 use crate::python::disk::Disk;
-use crate::python::{WHEEL, member, note};
+use crate::python::{SUITE, WHEEL, member, note};
 
 /// The lock's file on the fake tree.
 const LOCK: &str = "/r/target/xtask/locks/python.lock";
@@ -38,7 +38,7 @@ fn a_run_waits_its_turn_for_the_lock_and_holds_it_until_its_tests_have_run() {
     let context = Context::load(&fake).expect("the fake answers cargo metadata");
     let disk = Disk::new(fake)
         .leaving("maturin build", WHEEL)
-        .leaving("uv run --locked pytest", PYTEST_REPORT.0)
+        .leaving(SUITE, PYTEST_REPORT.0)
         .with_the_lock_kept_for(Duration::from_secs(600));
 
     let outcome = Pytest::default().run(&context, &disk);
@@ -54,7 +54,7 @@ fn a_run_waits_its_turn_for_the_lock_and_holds_it_until_its_tests_have_run() {
     );
     let tested = events
         .iter()
-        .position(|event| event.starts_with("ran uv run --locked pytest"));
+        .position(|event| event.starts_with(&format!("ran {SUITE}")));
     assert!(
         tested.is_some_and(|place| place + 1 < events.len()),
         "{events:?}"
@@ -123,7 +123,7 @@ fn a_lock_that_cannot_be_taken_is_a_failed_tool_and_no_test_is_started() {
             "tool `pytest` failed: The lock `/r/target/xtask/locks/python.lock` could not be taken: Permission denied. — fix: Make its folder writable, and run `cargo xtask verify` again."
         ]
     );
-    assert!(!fake.ran("maturin build") && !fake.ran("uv run --locked pytest"));
+    assert!(!fake.ran("maturin build") && !fake.ran(SUITE));
     assert!(
         note(&run.err, "pytest").ends_with("It ran no test: it did not have the stage's lock."),
         "{:?}",
