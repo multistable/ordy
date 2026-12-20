@@ -22,6 +22,9 @@ const FIX: &str = "Make the test faster: pass the clock in as a parameter, wait 
 /// What it says to do of a test that does not pass alone.
 const FIX_ALONE: &str = "Make the test pass alone: one that passes only beside others leans on what they leave, so set up in it what it needs. Then make it faster, where it is still slow.";
 
+/// What a finding says to do of a test that gives no time alone.
+const UNTIMED: &str = "Run the test alone to read why it gives no time there, as one that ends its runner's process gives none. Make it pass alone, and then faster, where it is still slow.";
+
 /// What the stage starts to time a test alone, before the test's id.
 const ALONE: &str = "uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python-alone.xml -c pyproject.toml --rootdir .";
 
@@ -285,8 +288,8 @@ fn a_run_with_no_python_test_past_its_allowance_starts_no_second_program() {
 /// is removed; this run alone writes none.
 ///
 /// Expected behavior:
-/// - the earlier report is not read: the test keeps its first time, and is
-///   found with it twice.
+/// - the earlier report is not read: the test is found with its first time,
+///   and with the sentence that there is none of it alone.
 #[test]
 fn the_report_of_an_earlier_python_run_alone_never_stands_in_for_this_one_s() {
     let fake = timed(&passed("5.210"), Some(&passed("0.900")));
@@ -301,7 +304,7 @@ fn the_report_of_an_earlier_python_run_alone_never_stands_in_for_this_one_s() {
     assert_eq!(
         found,
         [format!(
-            "[TEST-027] python/tests/test_one.py:4: The test `test_one[a::b]` took 5.21 s, and 5.21 s timed again alone, past the 4 s a test may take. — fix: {FIX}"
+            "[TEST-027] python/tests/test_one.py:4: The test `test_one[a::b]` took 5.21 s, past the 4 s a test may take, and no time of it alone could be taken. — fix: {UNTIMED}"
         )]
     );
 }
@@ -315,8 +318,8 @@ fn the_report_of_an_earlier_python_run_alone_never_stands_in_for_this_one_s() {
 /// Expected behavior:
 /// - each gives the one failed tool that the suite's own run gives for it:
 ///   which Python ran and which was to run, or that what ran is unknown;
-/// - the 0.90 is not taken: the test keeps its first time, and is found with
-///   it.
+/// - the 0.90 is not taken: the test is found with its first time, and with
+///   the sentence that there is none of it alone.
 #[test]
 fn a_python_test_timed_alone_on_another_python_is_a_failed_tool_and_keeps_its_first_time() {
     let elsewhere = "tool `pytest` failed: `uv run pytest` ran on Python 3.14.10, and was started for Python 3.15.2, so what the member's suite does there is unknown.";
@@ -339,7 +342,7 @@ fn a_python_test_timed_alone_on_another_python_is_a_failed_tool_and_keeps_its_fi
         assert_eq!(
             run.out,
             [format!(
-                "[TEST-027] python/tests/test_one.py:4: The test `test_one[a::b]` took 5.21 s, and 5.21 s timed again alone, past the 4 s a test may take. — fix: {FIX}"
+                "[TEST-027] python/tests/test_one.py:4: The test `test_one[a::b]` took 5.21 s, past the 4 s a test may take, and no time of it alone could be taken. — fix: {UNTIMED}"
             )]
         );
     }

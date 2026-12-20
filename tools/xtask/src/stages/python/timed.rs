@@ -14,11 +14,14 @@
 //! the suite was run, and that run proves its Python as the suite's does, so
 //! that its time is never another Python's.
 //!
-//! A test that never ends is ended by pytest-timeout, at the bound that the
-//! member's `pyproject.toml` gives it ([`limit`]); its failure then holds
-//! [`ENDED`], it took that time, and its finding says so, at the line that it
-//! was stopped at. A failure that holds the same words and took less is none
-//! of the limit's, and is given as any other is.
+//! A test that waits for ever is ended by pytest-timeout, at the bound that
+//! the member's `pyproject.toml` gives it ([`limit`]), unless it has failed
+//! already: pytest-timeout withdraws its timer at a test's first failure, so
+//! one that fails and then waits, as a fixture's stop may, is ended by nothing
+//! here, and in CI by the job's own limit. The failure of a test that it ended
+//! holds [`ENDED`], it took that time, and its finding says so, at the line
+//! that it was stopped at. A failure that holds the same words and took less
+//! is none of the limit's, and is given as any other is.
 
 use std::path::Path;
 use std::time::Duration;
@@ -70,7 +73,7 @@ pub fn is_ended(case: &Failed, limit: Option<Duration>) -> bool {
 /// past its allowance, timed again alone, save one that pytest-timeout
 /// ended; none for a run `on` the floor. `held` is the member's test files. A
 /// run of a test alone that did not start, or does not prove its Python, is a
-/// failed tool beside them, and the test keeps its first time.
+/// failed tool beside them, and the test is found with its first time.
 pub fn allowance(
     context: &Context,
     system: &dyn System,

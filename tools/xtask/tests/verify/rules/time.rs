@@ -29,6 +29,9 @@ const ALONE: &str = "--profile verify-alone --tool-config-file xtask:/r/tools/xt
 
 const FIX: &str = "Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once.";
 
+/// What a finding says to do of a test that gives no time alone.
+const UNTIMED: &str = "Run the test alone to read why it gives no time there, as one that ends its runner's process gives none. Make it pass alone, and then faster, where it is still slow.";
+
 /// Where nextest writes the report of every test, and of a test alone.
 const REPORT: &str = "/r/target/nextest/verify/junit.xml";
 const REPORT_ALONE: &str = "/r/target/nextest/verify-alone/junit.xml";
@@ -203,7 +206,7 @@ fn a_run_with_no_test_past_its_allowance_starts_no_second_program() {
 ///
 /// Expected behavior:
 /// - the one finding is `TEST-027` at line 1 of the tool's manifest, with
-///   4.00 seconds for both times.
+///   4.00 seconds, and with the sentence that there is no time of it alone.
 #[test]
 fn a_test_that_cannot_be_timed_again_keeps_its_first_time_at_its_crate_s_manifest() {
     let fake = Fake::clean().with_file(REPORT, &report("4.001"));
@@ -214,7 +217,7 @@ fn a_test_that_cannot_be_timed_again_keeps_its_first_time_at_its_crate_s_manifes
     assert_eq!(
         run.out,
         [format!(
-            "[TEST-027] tools/xtask/Cargo.toml:1: The test `finding::tests::slow` took 4.00 s, and 4.00 s timed again alone, past the 4 s a test may take. — fix: {FIX}"
+            "[TEST-027] tools/xtask/Cargo.toml:1: The test `finding::tests::slow` took 4.00 s, past the 4 s a test may take, and no time of it alone could be taken. — fix: {UNTIMED}"
         )]
     );
 }
@@ -243,7 +246,7 @@ fn the_report_of_an_earlier_run_alone_never_stands_in_for_this_one_s() {
     assert_eq!(
         found,
         [format!(
-            "[TEST-027] tools/xtask/src/finding.rs:6: The test `finding::tests::slow` took 5.21 s, and 5.21 s timed again alone, past the 4 s a test may take. — fix: {FIX}"
+            "[TEST-027] tools/xtask/src/finding.rs:6: The test `finding::tests::slow` took 5.21 s, past the 4 s a test may take, and no time of it alone could be taken. — fix: {UNTIMED}"
         )]
     );
 }
