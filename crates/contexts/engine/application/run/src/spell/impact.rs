@@ -398,7 +398,8 @@ fn refused(folder: &str, unimpacted: Unimpacted) -> Refused {
 /// path that it writes, where it gives one, and, where it asks for chains,
 /// the decision's record and the list of tests to run (`docs/spec/impact.md`);
 /// beside it, whatever the outcome, the notes for standard error of what
-/// the run read, as [`notes`] gives them.
+/// the run read: one where the recording is of a deprecated version
+/// (section 6.4 of `docs/spec/impact.md`).
 ///
 /// The outcome is refused, in the published language, as: `invalid_selector`, where `test`
 /// writes no one path; those of [`native`](crate::native()) that the folder,
