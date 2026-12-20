@@ -119,7 +119,7 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
 ///   are stable, and the other twenty-two are in preview.
 #[test]
 fn the_committed_table_holds_the_twenty_nine_surfaces_of_the_tree_each_with_its_tier_and_its_files()
- {
+{
     let rows: Vec<(String, Tier, Vec<String>)> = table()
         .expect("the committed table reads")
         .rows
