@@ -54,6 +54,8 @@ A surface is a part of what is covered that the tree holds and that a committed 
 - **stable**: what this page states holds for it;
 - **preview**: it may change or go in any release.
 
+The format of a run's record, of a decision's and of a recording each has a **datasheet**, at the head of [`spec/record.md`](spec/record.md) and of section 6 of [`spec/impact.md`](spec/impact.md): who owns the format, its grain, which is what one record stands for, where its fields are stated, its caveats and its freshness, each naming the statements that it rests on.
+
 A stable surface is promised from the first release that is no alpha on, and a beta or a release candidate is a release for this purpose: whatever is published has readers. An alpha promises less, as "Pre-releases" says. Before a first release, an alpha among them, no reader exists: no change to a surface's file is judged against its base as a break, and the file under `changes/` that records it states `breaks = false`.
 
 | Surface | What it is | Files | Tier |
