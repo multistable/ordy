@@ -154,7 +154,7 @@ fn unresolved() -> Value {
         "required": ["path", "line", "called", "tests"]
     });
     bounded(
-        "The calls whose names their files do not work out: how many are named, how many there are, and the first of them in the order of their paths, then of their lines, each with how many tests reach its file.",
+        "The calls whose names their files do not work out: how many are named, how many there are, and the first of them in the order of their paths, then of their lines, then of what is called, each with how many tests reach its file.",
         "calls",
         &call,
     )

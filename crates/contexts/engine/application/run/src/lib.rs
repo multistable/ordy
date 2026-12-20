@@ -31,7 +31,7 @@
 //! use ordy_run::{Asked, Cycle, Files, InMemory, Profile, Unread, profile};
 //!
 //! let cycle = Cycle::of(["b.py".to_owned(), "a.py".to_owned()]).ok_or("two files make a cycle")?;
-//! let held = Profile::working(Files { source: 3, test: 1, through_links: 0 }, vec![cycle], Unread::default());
+//! let held = Profile::working([0; 32], Files { source: 3, test: 1, through_links: 0 }, vec![cycle], Unread::default());
 //! let engine = InMemory::new().with_profile(Asked::HERE, held);
 //!
 //! let spelled = profile(&engine, &Asked::here(), "0.1.0").map_err(|refused| refused.refusal.reason().to_owned())?;

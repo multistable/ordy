@@ -100,6 +100,7 @@ fn here() -> Profile {
     let imports = Imports::new(3, [("requests".to_owned(), 2), ("os".to_owned(), 1)], 2, 2)
         .with_standard_library(1);
     Profile::working(
+        [0x5d; 32],
         Files {
             source: 6,
             test: 1,
@@ -108,10 +109,9 @@ fn here() -> Profile {
         cycles,
         unread,
     )
-    .with_digest([0x5d; 32])
     .with_roots(roots)
     .with_imports(imports)
-    .with_unresolved([opened()])
+    .with_unresolved(vec![opened()])
 }
 
 /// Returns the call of [`here`] whose name its file does not work out: on line 9 of `src/billing/totals.py`, reached by the one test file.
@@ -131,7 +131,7 @@ pub(crate) fn program() -> Tree {
         .with_profile(".", here())
         .with_profile(
             "/work/shop",
-            Profile::working(Files::default(), Vec::new(), Unread::default()),
+            Profile::working([0; 32], Files::default(), Vec::new(), Unread::default()),
         )
         .with_unanswered(
             "/tmp",

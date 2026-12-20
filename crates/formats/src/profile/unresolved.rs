@@ -16,7 +16,7 @@ pub struct UnresolvedCall {
     /// The path of the file that writes the call.
     pub path: String,
     /// The line that the call starts on: 1 or more.
-    pub line: u32,
+    pub line: u64,
     /// What is called, as written.
     pub called: String,
     /// How many tests reach the file: those that every change that leaves the file alone owes for the call (12.2 of `docs/spec/profile.md`).
@@ -42,11 +42,7 @@ pub(super) fn unresolved(
     let calls = bounded(part, "calls", UNRESOLVED, |call| {
         Some(UnresolvedCall {
             path: text(call, "path")?,
-            line: call
-                .get("line")?
-                .as_u64()
-                .and_then(|line| u32::try_from(line).ok())
-                .filter(|line| *line >= 1)?,
+            line: call.get("line")?.as_u64().filter(|line| *line >= 1)?,
             called: text(call, "called")?,
             tests: call.get("tests")?.as_u64()?,
         })

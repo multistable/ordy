@@ -201,7 +201,7 @@ fn example() -> Judged {
         new: vec![finding],
         owed: Vec::new(),
         paid: Vec::new(),
-        profile: Profile::working(files, cycles, Unread::default()).with_roots(roots),
+        profile: Profile::working([0; 32], files, cycles, Unread::default()).with_roots(roots),
         contracts: false,
     }
 }

@@ -49,6 +49,7 @@ const REFUSING: [(Reason, &str); 17] = [
 /// use run::{Asked, Files, InMemory, Profile, Unread};
 ///
 /// let held = Profile::working(
+///     [0; 32],
 ///     Files { source: 2, test: 1, through_links: 0 },
 ///     Vec::new(),
 ///     Unread::default(),

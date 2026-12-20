@@ -36,7 +36,7 @@ fn what_stands_through_links_and_each_link_left_out_are_spelled_with_their_count
         test: 2,
         through_links: 3,
     };
-    let held = Profile::working(files, Vec::new(), unread)
+    let held = Profile::working([0; 32], files, Vec::new(), unread)
         .with_imports(Imports::new(0, Vec::new(), 0, 0).with_several(2));
     let engine = InMemory::new().with_profile(".", held);
 
@@ -85,7 +85,8 @@ fn a_pyproject_toml_at_a_path_through_a_link_is_spelled_with_where_the_tree_list
         entry(Some("pyproject.toml"), Vec::new(), Some(link())),
         entry(None, vec![top], None),
     ]);
-    let held = Profile::working(Files::default(), Vec::new(), Unread::default()).with_roots(roots);
+    let held = Profile::working([0; 32], Files::default(), Vec::new(), Unread::default())
+        .with_roots(roots);
     let engine = InMemory::new().with_profile(".", held);
 
     let value = profile(&engine, &Asked::here(), AT).unwrap().value();

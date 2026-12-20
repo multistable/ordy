@@ -16,12 +16,12 @@ fn call(path: &str, line: u64, called: &str, tests: u64) -> Value {
 
 /// The digest is written after the revision and the calls not worked out last, each call with its path, its line, what is called and its tests, and the profile reads back as it was written.
 ///
-/// Scenario: the example's profile is given two calls of one file, on lines 3 and 12, the second reached by the example's one test file, and a third of a later file. It is written as its value, held to the committed schema, and read.
+/// Scenario: the example's profile is given two calls of one file, on lines 3 and 12, the second reached by the example's one test file, and a third of a later file on line 4294967296, one past the largest number of 32 bits. It is written as its value, held to the committed schema, and read.
 ///
 /// Expected behavior:
 /// - the profile's keys are in the page's order, `digest` after `revision` and `unresolved` last;
 /// - `unresolved` is exactly the value below: `count`, `total`, `truncated`, and under `calls` each call's `path`, `line`, `called` and `tests`;
-/// - the value meets the committed schema, and reads back as the profile that was written.
+/// - the value meets the committed schema, and reads back as the profile that was written, its last line whole.
 #[test]
 fn the_digest_and_each_call_not_worked_out_are_written_in_the_page_s_order_and_read_back() {
     let made = |path: &str, line, called: &str, tests| UnresolvedCall {
@@ -34,7 +34,7 @@ fn the_digest_and_each_call_not_worked_out_are_written_in_the_page_s_order_and_r
     profile.unresolved = Bounded::of(vec![
         made("billing/totals.py", 3, "patch", 0),
         made("billing/totals.py", 12, "importlib.import_module", 1),
-        made("legacy/old.py", 1, "python", 0),
+        made("legacy/old.py", 1 << 32, "python", 0),
     ]);
 
     let value = profile.value();
@@ -57,7 +57,7 @@ fn the_digest_and_each_call_not_worked_out_are_written_in_the_page_s_order_and_r
     );
     assert_eq!(
         value["unresolved"].to_string(),
-        r#"{"count":3,"total":3,"truncated":false,"calls":[{"path":"billing/totals.py","line":3,"called":"patch","tests":0},{"path":"billing/totals.py","line":12,"called":"importlib.import_module","tests":1},{"path":"legacy/old.py","line":1,"called":"python","tests":0}]}"#
+        r#"{"count":3,"total":3,"truncated":false,"calls":[{"path":"billing/totals.py","line":3,"called":"patch","tests":0},{"path":"billing/totals.py","line":12,"called":"importlib.import_module","tests":1},{"path":"legacy/old.py","line":4294967296,"called":"python","tests":0}]}"#
     );
     assert!(meets(&value));
     assert_eq!(Profile::read(&value), Ok(profile));

@@ -22,6 +22,7 @@ fn paths(names: &[&str]) -> Vec<String> {
 /// Returns a profile of `source` source files and nothing else, so that the folder a line asked of is told by the count.
 fn of(source: u64) -> Profile {
     Profile::working(
+        [0; 32],
         Files {
             source,
             test: 0,
@@ -45,6 +46,7 @@ fn counted() -> Profile {
     ];
     let unread = Unread::new(paths(&["legacy/old.py"]), Vec::new());
     Profile::working(
+        [0; 32],
         Files {
             source: 6,
             test: 1,

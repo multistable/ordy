@@ -113,7 +113,7 @@ class Unresolved:
     """How many such calls the graph holds."""
 
     calls: tuple[UnresolvedCall, ...]
-    """The first 100 of them at most, in the order of their paths, then of their lines."""
+    """The first 100 at most, by path, then line, then what is called, as the profile lists them."""
 
 
 def read_digest(result: Mapping[str, object]) -> str | None:
@@ -226,8 +226,8 @@ class Graph:
     digest: str
     """The graph's digest, as `ordy profile` gives it: one exactly where two graphs are one."""
 
-    listed: Unresolved
-    """The calls whose names their files do not work out, as the profile lists them."""
+    _unresolved: Unresolved
+    """The calls whose names their files do not work out, which `unresolved` returns."""
 
     @classmethod
     def open(cls, folder: str | os.PathLike[str] = ".", *, at: str | None = None) -> Self:
@@ -255,10 +255,10 @@ class Graph:
         Each is a call that loads a module by a name that its file does not
         work out, with how many tests reach the file, which every change
         that leaves the file alone owes. The list names the first 100 at
-        most, in the order of their paths, then of their lines, and says how
-        many there are.
+        most, in the order of their paths, then of their lines, then of what
+        is called, and says how many there are.
         """
-        return self.listed
+        return self._unresolved
 
     def __copy__(self) -> Self:
         """Returns the graph itself, which never changes."""

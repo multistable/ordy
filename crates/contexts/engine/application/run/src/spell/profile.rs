@@ -174,7 +174,7 @@ pub(super) fn spelled(profile: &Profile, version: &str) -> formats::Profile {
 fn unresolved(call: &UnresolvedCall) -> formats::UnresolvedCall {
     formats::UnresolvedCall {
         path: call.path.clone(),
-        line: call.line.get(),
+        line: u64::from(call.line.get()),
         called: call.called.clone(),
         tests: call.tests,
     }

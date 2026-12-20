@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The profile of a frozen graph: its digest, its files of each kind and how many stand at paths through links, the roots it was read under with the stated roots dropped, what was passed over and each project with its own roots, what its statements name outside it and the names that several files bear, its cycles at import of both certainties, and what the codebase as read did not read whole, with each call whose name it did not work out.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use encoded::Writer;
 use facts::ContentId;
@@ -243,8 +243,7 @@ pub(crate) fn profiled(
     } else {
         unread
     };
-    Profile::of(revision, files, certain, unread)
-        .with_digest(digest(snapshot, read))
+    Profile::of(revision, digest(snapshot, read), files, certain, unread)
         .with_roots(roots(read, linked))
         .with_imports(imports)
         .with_possible(possible)
@@ -254,18 +253,17 @@ pub(crate) fn profiled(
 /// Returns the digest of the graph that `snapshot` freezes, with what the
 /// codebase as `read` keeps beside it: the SHA-256 of the snapshot's own
 /// SHA-256, then of each call whose name its file does not work out, its
-/// file, its line and what is called, in that order whatever order the
-/// codebase as read keeps them in, and of the files not admitted and the
-/// capped ones, each list after how many it holds. A snapshot is the same
-/// bytes for one graph, so two trees that have one graph, with the same
-/// calls not worked out and the same files not read whole, have one
-/// digest, and any other two have two (11.1 of `docs/spec/profile.md`).
+/// file, its line and what is called, in the order that the codebase as
+/// read keeps them in, and of the files not admitted and the capped ones,
+/// each list after how many it holds. A snapshot is the same bytes for one
+/// graph, so two trees that have one graph, with the same calls not worked
+/// out and the same files not read whole, have one digest, and any other
+/// two have two (11.1 of `docs/spec/profile.md`).
 fn digest(snapshot: &Snapshot, read: &Said) -> [u8; 32] {
-    let calls: BTreeSet<_> = read.unresolved.iter().collect();
     let mut material = Writer::default();
     material.extend(ContentId::of(snapshot.as_bytes()).bytes());
-    material.count(calls.len());
-    for call in calls {
+    material.count(read.unresolved.len());
+    for call in &read.unresolved {
         material.run(call.file.as_bytes());
         material.u32(call.line.get());
         material.run(call.called.as_bytes());
@@ -280,28 +278,26 @@ fn digest(snapshot: &Snapshot, read: &Said) -> [u8; 32] {
 }
 
 /// Returns each call of the codebase as `read` whose name its file does not
-/// work out, with how many tests of `graph` reach its file, each file's
-/// tests counted once for all its calls (12.2 of `docs/spec/profile.md`).
+/// work out, in the order that it keeps them in, with how many tests of
+/// `graph` reach its file, each file's tests counted once for all its calls
+/// (12.2 of `docs/spec/profile.md`).
 fn unresolved(graph: &Graph<'_, Head>, read: &Said) -> Vec<UnresolvedCall> {
-    let files: Vec<&str> = read
-        .unresolved
-        .iter()
-        .map(|call| call.file.as_str())
-        .collect::<BTreeSet<&str>>()
-        .into_iter()
-        .collect();
-    let pulled = impact::pulled(graph, &files);
-    read.unresolved
-        .iter()
-        .map(|call| UnresolvedCall {
-            path: call.file.clone(),
-            line: call.line,
-            called: call.called.clone(),
-            tests: files
-                .binary_search(&call.file.as_str())
-                .ok()
-                .and_then(|place| pulled.get(place).copied())
-                .unwrap_or(0),
+    let mut by_path: BTreeMap<&str, Vec<&graph::UnresolvedCall>> = BTreeMap::new();
+    for call in &read.unresolved {
+        by_path.entry(call.file.as_str()).or_default().push(call);
+    }
+    let paths: Vec<&str> = by_path.keys().copied().collect();
+    let pulled = impact::pulled(graph, &paths);
+    by_path
+        .into_values()
+        .zip(pulled)
+        .flat_map(|(calls, tests)| {
+            calls.into_iter().map(move |call| UnresolvedCall {
+                path: call.file.clone(),
+                line: call.line,
+                called: call.called.clone(),
+                tests,
+            })
         })
         .collect()
 }

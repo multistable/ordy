@@ -56,7 +56,7 @@ result:
         unread:
           $ref: #/$defs/Unread
         unresolved:
-          description: The calls whose names their files do not work out: how many are named, how many there are, and the first of them in the order of their paths, then of their lines, each with how many tests reach its file.
+          description: The calls whose names their files do not work out: how many are named, how many there are, and the first of them in the order of their paths, then of their lines, then of what is called, each with how many tests reach its file.
           type: object
           properties:
             count:

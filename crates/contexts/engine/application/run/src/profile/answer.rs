@@ -206,27 +206,39 @@ fn largest_first(mut cycles: Vec<Cycle>) -> Vec<Cycle> {
 }
 
 impl Profile {
-    /// Returns the profile of a graph read from the files as they stand in a folder, which holds `files`, with `cycles` and what is `unread`.
+    /// Returns the profile of a graph read from the files as they stand in a folder, whose digest is `digest`, which holds `files`, with `cycles` and what is `unread`.
     #[must_use]
-    pub fn working(files: Files, cycles: Vec<Cycle>, unread: Unread) -> Self {
-        Self::of(Revision::Working, files, cycles, unread)
+    pub fn working(digest: [u8; 32], files: Files, cycles: Vec<Cycle>, unread: Unread) -> Self {
+        Self::of(Revision::Working, digest, files, cycles, unread)
     }
 
-    /// Returns the profile of a graph read from the files of the revision that a history holds under `id`, which holds `files`, with `cycles` and what is `unread`.
+    /// Returns the profile of a graph read from the files of the revision that a history holds under `id`, whose digest is `digest`, which holds `files`, with `cycles` and what is `unread`.
     #[must_use]
-    pub fn fixed(id: impl Into<String>, files: Files, cycles: Vec<Cycle>, unread: Unread) -> Self {
-        Self::of(Revision::Fixed(id.into()), files, cycles, unread)
+    pub fn fixed(
+        id: impl Into<String>,
+        digest: [u8; 32],
+        files: Files,
+        cycles: Vec<Cycle>,
+        unread: Unread,
+    ) -> Self {
+        Self::of(Revision::Fixed(id.into()), digest, files, cycles, unread)
     }
 
-    /// Returns the profile of a graph read from the files at `revision`, which holds `files`, with `cycles` and what is `unread`.
+    /// Returns the profile of a graph read from the files at `revision`, whose digest is `digest`, which holds `files`, with `cycles` and what is `unread`.
     ///
     /// The cycles are kept each once, the largest first, and cycles of one
     /// size in the order of their files' paths, whatever order they are
     /// given in.
-    pub(crate) fn of(revision: Revision, files: Files, cycles: Vec<Cycle>, unread: Unread) -> Self {
+    pub(crate) fn of(
+        revision: Revision,
+        digest: [u8; 32],
+        files: Files,
+        cycles: Vec<Cycle>,
+        unread: Unread,
+    ) -> Self {
         Self {
             revision,
-            digest: [0; 32],
+            digest,
             files,
             roots: Roots::default(),
             imports: Imports::default(),
@@ -237,20 +249,10 @@ impl Profile {
         }
     }
 
-    /// Returns the profile with `digest` as the graph's digest: the SHA-256 of what one graph alone gives (2.89 of `docs/spec/graph.md`).
+    /// Returns the profile with `unresolved` as the calls whose names their files do not work out, kept in the order given: whoever makes them owes the order of their paths, then of their lines, then of what is called, each once.
     #[must_use]
-    pub fn with_digest(self, digest: [u8; 32]) -> Self {
-        Self { digest, ..self }
-    }
-
-    /// Returns the profile with `unresolved` as the calls whose names their files do not work out, each once, in the order of their paths, then of their lines, then of what is called.
-    #[must_use]
-    pub fn with_unresolved(self, unresolved: impl IntoIterator<Item = UnresolvedCall>) -> Self {
-        let unresolved: BTreeSet<UnresolvedCall> = unresolved.into_iter().collect();
-        Self {
-            unresolved: unresolved.into_iter().collect(),
-            ..self
-        }
+    pub fn with_unresolved(self, unresolved: Vec<UnresolvedCall>) -> Self {
+        Self { unresolved, ..self }
     }
 
     /// Returns the profile with `roots` as the roots that the graph was read under, and the projects passed over.
