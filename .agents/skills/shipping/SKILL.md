@@ -38,7 +38,7 @@ Follow these steps, and never a harness's own command to ship in their place: su
    - A hook that fails is mended, and the commit made again: no option skips one.
    - Read the message back with `git log -1 --format=%B`. Every line of it is public, and a line that your machine added is yours to take out before the push.
 3. **Have the change read, before the first push.** [The reads](#the-reads) gives the order.
-4. **Take in `main`.** `git fetch origin`, then `git merge origin/main` where `origin/main` holds a commit that the branch does not. A pushed branch is never rebased, and a push is never forced. Run `cargo xtask gen` and `cargo xtask verify` on the merged tree. [`REVIEW.md`](../../../REVIEW.md) says which merge needs no reviewer and how it is recorded; any other is read as a fix is.
+4. **Take in `main`.** `git fetch origin`, then `git -c core.attributesFile=/dev/null merge origin/main` (no merge driver of the machine's, so that a conflict shows as plain git and GitHub see it) where `origin/main` holds a commit that the branch does not. A pushed branch is never rebased, and a push is never forced. Run `cargo xtask gen` and `cargo xtask verify` on the merged tree. [`REVIEW.md`](../../../REVIEW.md) says which merge needs no reviewer and how it is recorded; any other is read as a fix is.
 5. **Push the branch,** by its name:
 
    ```sh
