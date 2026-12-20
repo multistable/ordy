@@ -84,6 +84,45 @@ fn a_graph_opened_again_answers_each_question_from_the_top() {
     );
 }
 
+/// A graph opened again lists every member of an answer, however many, where an engine's answer lists the first alone.
+///
+/// Scenario: `app.py` imports 150 files, `m000.py` to `m149.py`; what it reaches, what reaches `m149.py`, and the set of every file are asked of the graph opened.
+///
+/// Expected behavior:
+/// - what it reaches, and the set, list all 151 files, the last `m149.py`, and count as many;
+/// - what reaches `m149.py` is `app.py` and it.
+#[test]
+fn a_graph_opened_again_lists_every_member_of_a_long_answer() {
+    let mut builder = Builder::default();
+    builder.file("app.py", Kind::Source);
+    for at in 0..150 {
+        let file = format!("m{at:03}.py");
+        builder.file(&file, Kind::Source);
+        builder.edge(
+            "app.py",
+            &file,
+            Certainty::Certain,
+            Loads::AtImport,
+            "import statement",
+            NonZeroU32::new(1),
+        );
+    }
+    let graph = Opened::read(builder.freeze().unwrap().into_bytes()).unwrap();
+
+    let reach = graph.reach(&asking("app.py", None)).unwrap().files;
+    let every = graph.select("**/*.py").unwrap().files;
+    let dependents = graph.dependents(&asking("m149.py", None)).unwrap().files;
+
+    for files in [&reach, &every] {
+        let last = files.listed.last().map(|(path, _)| path.as_str());
+        assert_eq!(
+            (files.listed.len(), files.total, last),
+            (151, 151, Some("m149.py"))
+        );
+    }
+    assert_eq!(dependents.listed.len(), 2);
+}
+
 /// A question refused of a graph opened again is its command's refusal, naming its part as the command does, and a selector asked by itself `<selector>`.
 ///
 /// Scenario: of the graph opened, whose one file of `shop` is `shop/cart.py`: `shop/crat.py` is given to `select`, as the second set of `why`, to `reach` and to `dependents`; `reach(` to `select`; and the point `soon` to `why`.

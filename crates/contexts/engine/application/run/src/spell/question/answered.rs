@@ -64,6 +64,13 @@ pub(in crate::spell) const fn edge(sure: Sure) -> Edge {
     }
 }
 
+/// How surely, as a format writes it, for a face that names a member's.
+impl From<Sure> for Edge {
+    fn from(sure: Sure) -> Self {
+        edge(sure)
+    }
+}
+
 /// Returns a hop word, as a format writes it.
 const fn word(word: HopWord) -> Word {
     match word {
@@ -116,30 +123,33 @@ impl From<&Witness> for formats::Proof {
     }
 }
 
-/// The members that an answer lists by name are as many as a published
+/// The members that an engine's answer lists are as many as a published
 /// list names.
 const _: () = assert!(Counted::FIRST == formats::LISTED);
 
-/// The members of one sort, listed and counted, in the published language.
-impl From<&Counted> for formats::Members {
-    fn from(members: &Counted) -> Self {
-        let listed = members.first.iter().map(|(name, sure)| Member {
-            name: name.clone(),
-            certainty: edge(*sure),
-        });
-        Self::counted(listed.collect(), members.total, members.certain)
-    }
-}
-
 /// Returns `members` in the published language, as the program at `version` wrote it.
 fn selection(members: &Members, version: &str) -> Selection {
+    let listed = |members: &Counted| {
+        formats::Members::counted(
+            members
+                .listed
+                .iter()
+                .map(|(name, sure)| Member {
+                    name: name.clone(),
+                    certainty: edge(*sure),
+                })
+                .collect(),
+            members.total,
+            members.certain,
+        )
+    };
     Selection {
         producer: producer(version),
         revision: Revision::Working,
         selector: members.selector.clone(),
         when: members.when.clone(),
-        files: (&members.files).into(),
-        packages: (&members.packages).into(),
+        files: listed(&members.files),
+        packages: listed(&members.packages),
     }
 }
 

@@ -586,16 +586,21 @@ def test_a_question_is_answered_as_its_command_answers_it(opened: Opened, asking
 
     Expected behavior:
     - the answer holds the result's fields, each under its name, but for the
-      three that say what wrote a line and of which files.
+      three that say what wrote a line and of which files, and the two that
+      say how a line cut a list.
     """
     opened(STORE)
     leaf, sets, parts = asking
-    result = cast("dict[str, object]", asked(asking)["result"])
+    result = cast("dict[str, dict[str, object]]", asked(asking)["result"])
     for writer in ("format_version", "producer", "revision"):
         del result[writer]
     if "chain" in result:
         # Version 0 of the chain names its witness `chain`.
         result["witness"] = result.pop("chain")
+    for sort in ("files", "packages"):
+        if sort in result:
+            # How a line cuts its list, which an answer does not.
+            del result[sort]["count"], result[sort]["truncated"]
 
     answer = getattr(Graph.open(), leaf)(*sets, **parts)
 
@@ -659,10 +664,8 @@ def test_reach_and_dependents_answer_a_set_each_member_with_how_surely(opened: O
     assert reach == Set(
         selector="reach(//store/cart.py)",
         when="mentioned",
-        files=Members(count=2, total=2, certain=1, truncated=False, members=files),
-        packages=Members(
-            count=1, total=1, certain=1, truncated=False, members=(Package("httpx", "certain"),)
-        ),
+        files=Members(total=2, certain=1, members=files),
+        packages=Members(total=1, certain=1, members=(Package("httpx", "certain"),)),
     )
     assert tests.selector == "dependents(//store/gift.py) intersect kind:test"
     assert tests.files.members == (
@@ -707,29 +710,31 @@ def test_select_answers_the_set_that_a_selector_names(opened: Opened) -> None:
     assert (missing.files.total, missing.packages.total) == (0, 0)
 
 
-def test_a_set_of_more_than_a_hundred_files_lists_the_first_and_counts_them_all(
-    opened: Opened,
-) -> None:
-    """A set lists its first 100 files, says that it is cut, and counts every one.
+def test_a_set_of_more_than_a_hundred_files_lists_every_one(opened: Opened) -> None:
+    """A set lists every member of it, where the command's line lists the first 100.
 
-    Scenario: `app.py` imports 101 modules; what it reaches is asked, and so
-    is every file.
+    Scenario: `app.py` imports 101 modules; what it reaches is asked of the
+    graph and of the program, and so is the set of every file.
 
     Expected behavior:
-    - the reach counts 102 files, all certain, lists 100, and is truncated;
-    - `files` gives all 102.
+    - the line lists 100 of 102 files, and they are the first of the answer's;
+    - the answer lists all 102, each certain, and counts as many;
+    - the set selected is the same.
     """
     modules = [f"m{number:03}" for number in range(101)]
     texts = {f"{module}.py": "" for module in modules}
     opened({**texts, "app.py": "".join(f"import {module}\n" for module in modules)})
+    result = cast("dict[str, dict[str, object]]", asked(("reach", ("app.py",), {}))["result"])
+    line = result["files"]
     graph = Graph.open()
 
     reach = graph.reach("app.py").files
 
-    assert (reach.count, reach.total, reach.certain, reach.truncated) == (100, 102, 102, True)
-    assert reach.members[0] == File("app.py", "certain")
-    assert reach.members[-1] == File("m098.py", "certain")
-    assert len(graph.files()) == 102
+    assert (line["count"], line["total"], line["truncated"]) == (100, 102, True)
+    assert spelled(reach.members[:100]) == line["members"]
+    assert (reach.total, reach.certain) == (102, 102)
+    assert reach.members == tuple(File(path, "certain") for path in graph.files())
+    assert graph.select("**/*.py").files == reach
 
 
 REFUSED: Final[list[tuple[Asking, str, str]]] = [

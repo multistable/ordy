@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The answers of a graph's questions, as Python reads them: each a tuple of the published words, which the package names as the fields of its own types; and a question refused, as the program's refusal.
 
-use formats::{Members as Listed, Proof};
+use formats::{Edge, Proof};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use run::{Chain, Members, Refused};
+use run::{Chain, Counted, Members, Refused};
 
 /// A hop, as Python reads it: the file that it leaves, its line, what it
 /// imports, the certainty of its edge, its hop word and its mechanism.
@@ -52,9 +52,8 @@ pub(crate) fn why(chain: Chain) -> Why {
 }
 
 /// The members of one sort, as Python reads them: how many there are, how
-/// many are certain, whether the list names fewer, and the list, each member
-/// with its certainty.
-type Sort = (usize, usize, bool, Vec<(String, &'static str)>);
+/// many are certain, and every one, with its certainty.
+type Sort = (usize, usize, Vec<(String, &'static str)>);
 
 /// A set, as Python reads it: its canonical form, its point, its files and
 /// its external packages.
@@ -62,16 +61,13 @@ pub(crate) type Set = (String, String, Sort, Sort);
 
 /// Returns `members` as Python reads them.
 pub(crate) fn set(members: Members) -> Set {
-    let sort = |listed: Listed| {
-        let named = listed
-            .listed()
-            .iter()
-            .map(|member| (member.name.clone(), member.certainty.name()))
-            .collect();
-        (listed.total(), listed.certain(), listed.truncated(), named)
+    let sort = |counted: Counted| {
+        let listed = counted.listed.into_iter();
+        let named = listed.map(|(name, sure)| (name, Edge::from(sure).name()));
+        (counted.total, counted.certain, named.collect())
     };
-    let files = sort(Listed::from(&members.files));
-    let packages = sort(Listed::from(&members.packages));
+    let files = sort(members.files);
+    let packages = sort(members.packages);
     (members.selector, members.when, files, packages)
 }
 

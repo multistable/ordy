@@ -2,7 +2,7 @@
 //! The questions asked of a graph opened again: each answered as its command answers it, in the engine's own words, whose parts this crate spells in the published language, or refused as its command refuses it (section 7 of `docs/spec/python.md`).
 
 use crate::opened::Opened;
-use crate::question::{Chain, Members, Question, Read, Unasked, reached, selected, why};
+use crate::question::{Chain, Counted, Members, Question, Read, Unasked, reached, selected, why};
 use graph::{Direction, Graph, Head};
 
 use super::answered::{Of, refused};
@@ -53,26 +53,26 @@ impl Opened {
     }
 
     /// Returns what the set of `question` reaches, as `ordy reach` answers
-    /// it from the top of the graph's files.
+    /// it from the top of the graph's files, every member listed.
     ///
     /// # Errors
     ///
     /// Those of [`Opened::why`].
     pub fn reach(&self, question: &Question) -> Result<Members, Box<Refused>> {
         self.asked(Of::Reach, question, |graph, read| {
-            reached(graph, read, Direction::Reach)
+            reached(graph, read, Direction::Reach, Counted::EVERY)
         })
     }
 
     /// Returns what reaches the set of `question`, as `ordy dependents`
-    /// answers it from the top of the graph's files.
+    /// answers it from the top of the graph's files, every member listed.
     ///
     /// # Errors
     ///
     /// Those of [`Opened::why`].
     pub fn dependents(&self, question: &Question) -> Result<Members, Box<Refused>> {
         self.asked(Of::Dependents, question, |graph, read| {
-            reached(graph, read, Direction::Dependents)
+            reached(graph, read, Direction::Dependents, Counted::EVERY)
         })
     }
 }

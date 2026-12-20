@@ -17,7 +17,7 @@ fn asked_select(selector: &str) -> Result<Members, Unasked> {
 
 /// Returns each file, then each package, that `members` lists, with how surely.
 fn surely(members: Members) -> Vec<(String, Sure)> {
-    [members.files.first, members.packages.first].concat()
+    [members.files.listed, members.packages.listed].concat()
 }
 
 /// A selector asked by itself names every member of its strict reading, each certain where its lenient reading names it too.

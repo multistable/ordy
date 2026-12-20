@@ -413,6 +413,7 @@ pub(crate) fn reached(
     graph: &Graph<'_, Head>,
     read: &Read,
     direction: Direction,
+    most: usize,
 ) -> Result<Members, Unasked> {
     let on = On::of(graph, read);
     let asked = on.named(&read.asked, Part::Asked, Place::Kept)?;
@@ -428,6 +429,7 @@ pub(crate) fn reached(
     let dropped_packages: BTreeSet<_> = dropped.externals().collect();
     let files = counted(
         &all.files,
+        most,
         |file| {
             kept.as_ref()
                 .is_none_or(|kept| kept.holds_file(graph, file))
@@ -437,6 +439,7 @@ pub(crate) fn reached(
     );
     let packages = counted(
         &all.externals,
+        most,
         |package| {
             kept_packages
                 .as_ref()
@@ -471,10 +474,11 @@ pub(crate) fn reached(
 }
 
 /// Returns the members of `all` that `kept` keeps, in their order,
-/// counted, each of the first [`Counted::FIRST`] named by `name`, so that
+/// counted, each of the first `most` listed and named by `name`, so that
 /// no name is written for a member past them.
 pub(super) fn counted<T: Copy>(
     all: &[(T, Certainty)],
+    most: usize,
     kept: impl Fn(T) -> bool,
     name: impl Fn(T) -> String,
 ) -> Counted {
@@ -484,8 +488,8 @@ pub(super) fn counted<T: Copy>(
         if certainty == Certainty::Certain {
             counted.certain += 1;
         }
-        if counted.first.len() < Counted::FIRST {
-            counted.first.push((name(member), sure(certainty)));
+        if counted.listed.len() < most {
+            counted.listed.push((name(member), sure(certainty)));
         }
     }
     counted

@@ -138,12 +138,14 @@ pub struct Members {
 }
 
 /// The members of one sort that an answer lists: how many there are, how
-/// many are certain, and the first of them, each with how surely, so that
-/// a name is written for a member listed alone.
+/// many are certain, and those listed, each with how surely, so that a
+/// name is written for a member listed alone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Counted {
-    /// The first members, at most [`Counted::FIRST`], in their order.
-    pub first: Vec<(String, Sure)>,
+    /// The members listed, in their order: the first, at most
+    /// [`Counted::FIRST`], in an engine's answer, which a line writes, and
+    /// every one in that of a graph opened again.
+    pub listed: Vec<(String, Sure)>,
     /// How many members there are.
     pub total: usize,
     /// How many of them are certain.
@@ -151,9 +153,13 @@ pub struct Counted {
 }
 
 impl Counted {
-    /// How many members an answer lists by name, at most: as many as a
+    /// How many members an engine's answer lists, at most: as many as a
     /// published list names, which the spelling holds equal at build.
     pub const FIRST: usize = 100;
+
+    /// How many members the answer of a graph opened again lists, at most:
+    /// all, since no line is written of it.
+    pub(crate) const EVERY: usize = usize::MAX;
 
     /// Returns every member of `all`, in its order, counted, the first
     /// [`Counted::FIRST`] kept.
@@ -164,10 +170,10 @@ impl Counted {
             .iter()
             .filter(|(_, sure)| *sure == Sure::Certain)
             .count();
-        let mut first = all;
-        first.truncate(Self::FIRST);
+        let mut listed = all;
+        listed.truncate(Self::FIRST);
         Self {
-            first,
+            listed,
             total,
             certain,
         }

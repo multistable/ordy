@@ -57,20 +57,18 @@ def test_a_chain_is_read_field_by_field_with_its_witness() -> None:
 def test_a_set_is_read_with_its_files_and_packages_counted() -> None:
     """What a set gives is read with each sort of member counted, listed and named as its own.
 
-    Scenario: a set of three files, two certain, of which two are listed,
-    and of one package.
+    Scenario: a set of three files, two of them certain, and of one package.
 
     Expected behavior:
-    - the files count two, of three, two certain, and say that they are cut;
-      each is a `File` of its path;
-    - the packages count one, and it is a `Package` of its name.
+    - the files are three, two certain, each a `File` of its path;
+    - the packages are one, a `Package` of its name.
     """
     read = Set.read(
         (
             "//a",
             "mentioned",
-            (3, 2, True, [("a/b.py", "certain"), ("a/c.py", "possible")]),
-            (1, 1, False, [("httpx", "certain")]),
+            (3, 2, [("a/b.py", "certain"), ("a/c.py", "possible"), ("a/d.py", "certain")]),
+            (1, 1, [("httpx", "certain")]),
         )
     )
 
@@ -78,15 +76,15 @@ def test_a_set_is_read_with_its_files_and_packages_counted() -> None:
         selector="//a",
         when="mentioned",
         files=Members(
-            count=2,
             total=3,
             certain=2,
-            truncated=True,
-            members=(File("a/b.py", "certain"), File("a/c.py", "possible")),
+            members=(
+                File("a/b.py", "certain"),
+                File("a/c.py", "possible"),
+                File("a/d.py", "certain"),
+            ),
         ),
-        packages=Members(
-            count=1, total=1, certain=1, truncated=False, members=(Package("httpx", "certain"),)
-        ),
+        packages=Members(total=1, certain=1, members=(Package("httpx", "certain"),)),
     )
 
 
@@ -102,8 +100,8 @@ def test_no_attribute_of_an_answer_may_be_set() -> None:
     hop = Hop("a.py", 1, "b.py", "certain", "at import", "import statement")
     chain = Chain("//a.py", "//b.py", "mentioned", None, None)
     file = File("a.py", "certain")
-    none = Members[Package](0, 0, 0, truncated=False, members=())
-    named = Set("//a.py", "mentioned", Members(1, 1, 1, truncated=False, members=(file,)), none)
+    none = Members[Package](total=0, certain=0, members=())
+    named = Set("//a.py", "mentioned", Members(total=1, certain=1, members=(file,)), none)
 
     for part, field in ((chain, "witness"), (hop, "line"), (named, "selector"), (file, "path")):
         with pytest.raises(dataclasses.FrozenInstanceError):

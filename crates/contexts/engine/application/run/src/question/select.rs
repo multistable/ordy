@@ -5,13 +5,13 @@ use std::collections::BTreeSet;
 
 use graph::{Certainty, Graph, Head, Node};
 
-use super::answer::{Found, Members};
+use super::answer::{Counted, Found, Members};
 use super::ask::{On, Place, counted, given, named, one_file};
 use super::asked::{Part, Unasked};
 use super::read::{Read, spelled};
 
 /// Returns every file and package that the set asked of `read` names on
-/// `graph` at its strict reading, as a selector asked outside a rule is
+/// `graph` at its strict reading, each listed, as a selector asked outside a rule is
 /// read (3.9 of `docs/spec/selector.md`), each certain where the set's
 /// lenient reading names it too, and possible otherwise, as a breach is
 /// (5.1 and 5.3 of `docs/spec/rules.md`).
@@ -43,9 +43,15 @@ pub(crate) fn selected(graph: &Graph<'_, Head>, read: &Read) -> Result<Members, 
     Ok(Members {
         selector: read.asked.to_string(),
         when: spelled(read.point).to_owned(),
-        files: counted(&files, |_| true, |file| named(graph, Node::File(file))),
+        files: counted(
+            &files,
+            Counted::EVERY,
+            |_| true,
+            |file| named(graph, Node::File(file)),
+        ),
         packages: counted(
             &packages,
+            Counted::EVERY,
             |_| true,
             |package| graph.external_name(package).unwrap_or_default().to_owned(),
         ),

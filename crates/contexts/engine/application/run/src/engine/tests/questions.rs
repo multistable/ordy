@@ -73,7 +73,7 @@ fn a_question_asked_from_inside_the_repository_reads_its_paths_from_there() {
 
     let files: Vec<&str> = reach
         .files
-        .first
+        .listed
         .iter()
         .map(|(path, _)| path.as_str())
         .collect();

@@ -63,7 +63,7 @@ The package `ordy`, which the distribution `ordy-api` installs, opens the graph 
 1. A graph answers the questions of the program's commands as the commands answer them of the same files: `Graph.why(start, end)` as `ordy why <start> --to <end>`, `Graph.reach(start)` as `ordy reach <start>`, and `Graph.dependents(end)` as `ordy dependents <end>` (sections 2 and 3 of [`questions.md`](questions.md)). Each takes `when`, `avoiding`, `only` and `exclude` by keyword alone, as the command takes the option of that name; `None`, the default, is an option not given.
 2. Each set is given as a selector (section 8 of [`selector.md`](selector.md)), its relative paths read from the repository's top, whatever the current folder is.
 3. `Graph.select(selector)` returns the set that a selector names, as one asked outside a rule is read (3.9 of [`selector.md`](selector.md)). A member is `certain` where the selector's lenient reading names it too, and `possible` where its strict reading alone does, as a breach is (5.1 and 5.3 of [`rules.md`](rules.md)). The `selector` of the answer is the canonical form of the one given, and its `when` is `mentioned`, the point of each call in it that gives none. A missing name (1.16 of [`selector.md`](selector.md)) is no file and no package, and is not listed.
-4. An answer holds the fields of its command's result, under their names, but for the three that say what wrote a line and of which files, `format_version`, `producer` and `revision`: the graph's own `revision` says that (1.6). A field that the result leaves out is `None`, a list is a tuple, and no attribute may be set.
+4. An answer holds the fields of its command's result, under their names, but for the three that say what wrote a line and of which files, `format_version`, `producer` and `revision`: the graph's own `revision` says that (1.6). A field that the result leaves out is `None`, a list is a tuple, and no attribute may be set. Where no route joins the two sets of `why`, its `witness` is `None`: an answer itself is always true, so whoever asks that there be none asks `graph.why(start, end).witness is None`.
 
 | Class | Given by | Fields |
 |---|---|---|
@@ -71,11 +71,11 @@ The package `ordy`, which the distribution `ordy-api` installs, opens the graph 
 | `ordy.Witness` | a chain with a witness | `certainty`; `weakest`; `start`; `end`; `hops`, each an `ordy.Hop` |
 | `ordy.Hop` | a witness | `file`; `line`; `imports`; `edge`; `when`; `mechanism` |
 | `ordy.Set` | `select`, `reach` and `dependents` | `selector`; `when`; `files` and `packages`, each an `ordy.Members` |
-| `ordy.Members` | a set | `count`; `total`; `certain`; `truncated`; `members`, each an `ordy.File` or an `ordy.Package` |
+| `ordy.Members` | a set | `total`; `certain`; `members`, each an `ordy.File` or an `ordy.Package` |
 | `ordy.File` | the members of `files` | `path`; `certainty` |
 | `ordy.Package` | the members of `packages` | `name`; `certainty` |
 
-5. `members` lists the first members of each sort, as many as the command names (3.3 of [`questions.md`](questions.md)), 100 at most today: `total` and `certain` count them all, and `truncated` is `True` where `members` lists fewer. A caller holds the list to no number.
+5. `members` lists every member of its sort, in the order in which the command lists the first of them (3.3 of [`questions.md`](questions.md)): the command's bound is a printed line's. So `total` is how many `members` lists, `certain` how many of those are certain, and an `ordy.Members` has neither the `count` nor the `truncated` of the result, which say how a line was cut.
 6. A question refused raises `ordy.Refused` with the reason, the code, the message, the details and the fix of the command's line: `invalid_point`, `invalid_selector` or `names_nothing`, in that order (section 4 of [`questions.md`](questions.md)). Its `details["option"]` names the part as the command's template writes it: `<from>` for `start`, `--to` for the `end` of `why`, `<to>` for that of `dependents`, the option of a keyword, as `--only`, and `<selector>` for what `select` is given. After `names_nothing`, `nearest` holds the sets that the command's next actions offer in place of the one refused, the nearest first, and none where they offer none (5.5 of [`questions.md`](questions.md)).
 7. A text that holds a lone surrogate, which no file's path and no line holds, raises `UnicodeEncodeError`, and a value that is no text `TypeError`, as Python's own functions raise them.
 8. `Graph.files(module)` returns the paths of the files that bear the module name `module` (1.10 and 1.11 of [`graph.md`](graph.md)), in their order: several where several files bear it, and none where no file does, as for a package with no file. `Graph.unnamed()` returns those of the files that have no module name, since no import statement names them, as `0001_initial.py`, a file of a folder `my-scripts`, or one that stands under no root. So each file of a graph bears one module name or is unnamed. The graph of section 6 may hold an unnamed file all the same, as a module of the name that its path reads as, `migrations.0001_initial`, since grimp's finder asks no more of a name.
@@ -91,7 +91,7 @@ In a repository whose `app.py` imports `shop.cart` on its line 1, `shop/cart.py`
 >>> [file.path for file in graph.dependents("shop/cart.py", exclude="shop").files.members]
 ['app.py', 'my-scripts/run.py']
 >>> graph.select("**/cart.py").files
-Members(count=1, total=1, certain=1, truncated=False, members=(File(path='shop/cart.py', certainty='certain'),))
+Members(total=1, certain=1, members=(File(path='shop/cart.py', certainty='certain'),))
 >>> graph.files("shop.cart"), graph.unnamed()
 (('shop/cart.py',), ('my-scripts/run.py',))
 >>> try:
@@ -120,7 +120,7 @@ names_nothing //shop/cart.py
 | 7.1, 7.4 | `python/tests/test_graph.py`, for each question with each keyword, its answer held field for field to the line that the program prints of it, and for a chain, a reach and dependents written out; `python/tests/test_questions.py`, for each class read field by field, no attribute of which may be set; `crates/contexts/engine/application/run/src/spell/tests/opened.rs`, for each question in the engine's own words |
 | 7.2 | `python/tests/test_graph.py`, for a graph opened from a folder below its top |
 | 7.3 | `python/tests/test_graph.py`, for a folder less a file, a reach, a set less a possible reach, and the missing names; `crates/contexts/engine/application/run/src/question/tests/selected.rs`, for the same two readings and a name that names nothing |
-| 7.5 | `python/tests/test_graph.py`, for a reach of 102 files |
+| 7.5 | `python/tests/test_graph.py`, for a reach and a set of 102 files; `crates/contexts/engine/application/run/src/spell/tests/opened.rs`, for 151 |
 | 7.6 | `python/tests/test_graph.py`, for each reason and each part, its refusal held to the program's line and its nearest sets to that line's next actions, and for `select`; `crates/contexts/engine/application/run/src/spell/tests/opened.rs`, for each question's name of its part |
 | 7.7 | `python/tests/test_graph.py`, for a lone surrogate as a set and as a keyword, and a number; `python/tests/test_questions.py`, for an error that states no refusal, raised again |
 | 7.8 | `python/tests/test_graph.py`, for a module of two projects, a package with no file and a file with no name; `crates/contexts/engine/application/run/src/opened/tests.rs`, for a name that gives a file of another name |

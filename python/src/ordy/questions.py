@@ -3,7 +3,8 @@
 
 Each answer holds the fields of the result that the question's command
 prints, under their names, as `docs/spec/python.md` states: frozen, its
-lists tuples, and a field that the result leaves out `None`.
+lists tuples, a field that the result leaves out `None`, and every member of
+a set, where the command's line lists the first.
 """
 
 from dataclasses import dataclass
@@ -26,12 +27,8 @@ WitnessRead: TypeAlias = tuple[Certainty, HopWord | None, str, str, list[HopRead
 ChainRead: TypeAlias = tuple[str, str, str, str | None, WitnessRead | None]
 """What `why` answers, as the extension module gives it: the fields of `Chain`, in their order."""
 
-MembersRead: TypeAlias = tuple[int, int, bool, list[tuple[str, Certainty]]]
-"""The members of one sort, as the extension module gives them.
-
-They are how many there are, how many are certain, whether the list names
-fewer, and the list, each member's path or name with its certainty.
-"""
+MembersRead: TypeAlias = tuple[int, int, list[tuple[str, Certainty]]]
+"""The members of one sort, as the extension module gives them: the fields of `Members`."""
 
 SetRead: TypeAlias = tuple[str, str, MembersRead, MembersRead]
 """A set, as the extension module gives it: the fields of `Set`, in their order."""
@@ -138,29 +135,22 @@ Member = TypeVar("Member", File, Package)
 
 @dataclass(frozen=True, slots=True)
 class Members(Generic[Member]):
-    """The members of one sort of a set, counted, and the first of them listed."""
-
-    count: int
-    """How many members `members` lists."""
+    """The members of one sort of a set, all of them, and how many are certain."""
 
     total: int
     """How many members there are."""
 
     certain: int
-    """How many of them, listed or not, are certain."""
-
-    truncated: bool
-    """Whether `members` lists fewer than there are."""
+    """How many of them are certain."""
 
     members: tuple[Member, ...]
-    """The first members, in the order of their paths or names."""
+    """Every member, in the order of their paths or names."""
 
     @classmethod
     def read(cls, read: MembersRead, sort: type[Member]) -> "Members[Member]":
         """Returns the members `read`, as the extension module gives them, each a `sort`."""
-        total, certain, truncated, listed = read
-        members = tuple(sort(name, certainty) for name, certainty in listed)
-        return cls(len(members), total, certain, truncated, members)
+        total, certain, listed = read
+        return cls(total, certain, tuple(sort(name, certainty) for name, certainty in listed))
 
 
 @dataclass(frozen=True, slots=True)

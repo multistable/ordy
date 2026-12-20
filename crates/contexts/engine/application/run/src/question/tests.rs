@@ -88,6 +88,7 @@ fn asked_reached(question: &Question, direction: Direction) -> Result<Members, U
         &Graph::<Head>::of(&snapshot),
         &Read::of(question, "", &Graph::of(&nothing()))?,
         direction,
+        Counted::FIRST,
     )
 }
 
