@@ -4,7 +4,9 @@
 use jsonschema::validator_for;
 use serde_json::{Value, json};
 
-use crate::{RuleFile, RuleKey, RuleValue, breaks, published};
+use crate::{
+    CONFIGURATION_SCHEMA, LOCAL_FILE_SCHEMA, RuleFile, RuleKey, RuleValue, breaks, published,
+};
 
 /// Returns the key `name`, which its table must hold where `required`, and which holds `holds`.
 fn key(name: &'static str, required: &str, holds: RuleValue) -> RuleKey {
@@ -36,7 +38,15 @@ fn texts() -> RuleValue {
     ])
 }
 
-/// Returns the keys of the committed file: a text, a word of two, a limit, a list of texts or one, a share, and tables under names.
+/// Returns a table whose keys, each a text that it may leave out, are `names`.
+fn points(names: &[&'static str]) -> RuleValue {
+    let keys = names
+        .iter()
+        .map(|name| key(name, "optional", RuleValue::Text));
+    RuleValue::Table(keys.collect())
+}
+
+/// Returns the keys of the committed file: a text, a word of two, a limit, a list of texts or one, a share, a table of two points, and tables under names.
 fn committed() -> Vec<RuleKey> {
     let named = vec![key("open", "optional", RuleValue::Flag)];
     vec![
@@ -45,6 +55,7 @@ fn committed() -> Vec<RuleKey> {
         key("most", "optional", RuleValue::From(1)),
         key("from", "optional", texts()),
         key("share", "optional", RuleValue::Share(0.5)),
+        key("when", "optional", points(&["layers", "levels"])),
         key(
             "templates",
             "optional",
@@ -195,8 +206,119 @@ fn a_rule_file_s_schema_that_refuses_a_file_that_met_it_breaks_at_the_place() {
     ];
 
     for (now, file, how) in cases {
-        assert_eq!(told(&now).first().map(String::as_str), Some(how), "{now}");
+        assert_eq!(told(&now), [how], "{now}");
         let met = (meets(&rules(committed()), &file), meets(&now, &file));
         assert_eq!(met, (true, false), "{how}");
     }
+}
+
+/// A table that comes to take another shape beside it is no break, and what no longer takes it is told of the table alone.
+///
+/// Scenario: against the committed schema, whose `when` is a table of `layers` and `levels`, stand in turn a `when` of a flag or that table, of that table or a list of such tables, and of a text or that table with a key more; then a `when` of a flag or a table of `layers` alone, one of a flag or a table of neither key that must hold two others, and one of a flag or a text.
+///
+/// Expected behavior:
+/// - the first three are no break;
+/// - the fourth is the one break that the table no longer takes `levels`;
+/// - of the fifth, what is told is what its table no longer takes and now requires, and nothing of the flag;
+/// - the last is the one break that `when` no longer takes a table, and names no key of it.
+#[test]
+fn a_table_that_takes_another_shape_beside_it_is_held_by_the_alternative_that_is_a_table() {
+    let both = || points(&["layers", "levels"]);
+    let or = |one, other| with("when", RuleValue::AnyOf(vec![one, other]));
+    let others = vec![
+        key("from", "required", RuleValue::Text),
+        key("to", "required", RuleValue::Text),
+    ];
+
+    let wider = [
+        or(RuleValue::Flag, both()),
+        or(both(), RuleValue::List(Box::new(both()))),
+        or(RuleValue::Text, points(&["layers", "levels", "units"])),
+    ];
+    let one = told(&or(RuleValue::Flag, points(&["layers"])));
+    let two = told(&or(RuleValue::Flag, RuleValue::Table(others)));
+    let none = told(&or(RuleValue::Flag, RuleValue::Text));
+
+    let at = "`#/properties/when`";
+    assert_eq!(
+        wider.each_ref().map(told),
+        [const { Vec::<String>::new() }; 3]
+    );
+    assert_eq!(one, [format!("{at} no longer takes the key `levels`")]);
+    assert_eq!(
+        two,
+        [
+            format!("{at} no longer takes the key `layers`"),
+            format!("{at} no longer takes the key `levels`"),
+            format!("{at} requires `from`"),
+            format!("{at} requires `to`"),
+        ]
+    );
+    assert_eq!(none, [format!("{at} no longer takes `object`")]);
+}
+
+/// Puts in `found` the place of each table and each list of `schema`, as a JSON Pointer, and of those within it, under `at`.
+fn places(schema: &Value, at: &str, found: &mut Vec<String>) {
+    if schema["type"] == "object" || schema["type"] == "array" {
+        found.push(at.to_owned());
+    }
+    match schema {
+        Value::Object(keywords) => {
+            for (keyword, stated) in keywords {
+                places(stated, &format!("{at}/{keyword}"), found);
+            }
+        }
+        Value::Array(items) => {
+            for (place, item) in items.iter().enumerate() {
+                places(item, &format!("{at}/{place}"), found);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
+}
+
+/// Every table and every list of `ordy.toml` may come to take a flag or a text beside it, and is held to what it took then too.
+///
+/// Scenario: at each place of the two committed schemas of a rule file that is a table or a list, the top apart, stands in turn a flag, a text or what stood there; and, where it is a table of keys, a flag or the table without its first key.
+///
+/// Expected behavior:
+/// - the first is no break at any of the places, more than fifty;
+/// - the second is one break at each, which names the key.
+#[test]
+fn every_table_and_list_of_a_rule_file_may_take_another_shape_beside_it() {
+    let judged = |was: &Value, now: Value| {
+        let folder = |schema: Value| [("rules.v1.json".to_owned(), schema)];
+        published(&folder(was.clone()), &folder(now), &[])
+    };
+    let mut judged_places = 0;
+    for text in [CONFIGURATION_SCHEMA, LOCAL_FILE_SCHEMA] {
+        let was: Value = serde_json::from_str(text).unwrap();
+        let mut found = Vec::new();
+        places(&was, "", &mut found);
+        for at in found.iter().filter(|at| !at.is_empty()) {
+            let beside = |stood: Value| {
+                let mut now = was.clone();
+                let others = json!([{ "type": "boolean" }, { "type": "string" }, stood]);
+                *now.pointer_mut(at).unwrap() = json!({ "anyOf": others });
+                now
+            };
+            let mut stood = was.pointer(at).unwrap().clone();
+
+            assert_eq!(judged(&was, beside(stood.clone())), [], "{at}");
+            judged_places += 1;
+
+            let Some(keys) = stood["properties"].as_object_mut() else {
+                continue;
+            };
+            let first = keys.keys().next().unwrap().clone();
+            keys.remove(&first);
+            let told = judged(&was, beside(stood));
+            let [(_, how)] = told.as_slice() else {
+                panic!("{at}: {told:?}");
+            };
+            let lost = format!(" no longer takes the key `{first}`");
+            assert!(how.ends_with(&lost), "{at}: {how}");
+        }
+    }
+    assert!(judged_places > 50, "{judged_places}");
 }

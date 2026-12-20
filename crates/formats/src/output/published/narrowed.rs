@@ -7,13 +7,19 @@
 //! [`narrowed`] walks the same schemas the other way, and finds, at each
 //! place, named as a JSON Pointer from `#`:
 //!
-//! - a name of `properties` removed, since such a schema closes its tables;
+//! - a name of `properties` removed, where the new table does not leave
+//!   itself open to it;
 //! - a name added to `required`;
 //! - a value of an `enum`, or a `type`, taken no more;
 //! - a `minLength`, a `minItems` or a `minimum` raised, or a `maximum`
 //!   lowered;
-//! - an alternative of `anyOf` that no alternative admits any more: each is
-//!   told against the one that refuses the least of it;
+//! - where the type is another, that alone, and nothing of what stood under
+//!   it;
+//! - an alternative of `anyOf`, or a schema that gains other shapes beside
+//!   its own, that no alternative admits any more: it is told against the
+//!   one of its own type that refuses the least of it, so that a table that
+//!   may be a list too, or a flag, is held by the alternative that is a
+//!   table;
 //! - every other keyword but the words, a `pattern` among them, added or
 //!   changed, since what it admits cannot be compared in general.
 //!
@@ -48,6 +54,9 @@ fn narrowed_at(at: &str, was: &Value, now: &Value) -> Vec<String> {
         let each = alternatives.iter();
         return each.flat_map(|was| narrowed_at(at, was, now)).collect();
     }
+    if apart(was, now) {
+        return refused(at, old.get("type"), new.get("type"));
+    }
     let mut found = taken(at, old, new);
     for (keyword, stated) in new {
         match (keyword.as_str(), old.get(keyword)) {
@@ -65,10 +74,7 @@ fn narrowed_at(at: &str, was: &Value, now: &Value) -> Vec<String> {
                 found.extend(more.map(|name| format!("`{at}` requires {}", told(name))));
             }
             ("enum" | "type", Some(kept)) => {
-                let gone = values(kept)
-                    .iter()
-                    .filter(|value| !admits(values(stated), value));
-                found.extend(gone.map(|value| format!("`{at}` no longer takes {}", told(value))));
+                found.extend(refused(at, Some(kept), Some(stated)));
             }
             ("minLength" | "minItems" | "minimum", Some(kept))
                 if stated.as_f64() <= kept.as_f64() => {}
@@ -81,8 +87,32 @@ fn narrowed_at(at: &str, was: &Value, now: &Value) -> Vec<String> {
     found
 }
 
-/// Returns each name of `properties` of `was` that `now` does not list, at the place `at`, and what is narrowed of each that it does.
+/// Returns whether `was` and `now` each state a type, and no value is of both.
+fn apart(was: &Value, now: &Value) -> bool {
+    match (was.get("type"), now.get("type")) {
+        (Some(was), Some(now)) => !values(was).iter().any(|name| admits(values(now), name)),
+        (None, _) | (_, None) => false,
+    }
+}
+
+/// Returns each value of `was`, an `enum` or a `type`, that `now` takes no more, at the place `at`; none where either is not stated.
+fn refused(at: &str, was: Option<&Value>, now: Option<&Value>) -> Vec<String> {
+    let (Some(was), Some(now)) = (was, now) else {
+        return Vec::new();
+    };
+    let gone = values(was)
+        .iter()
+        .filter(|value| !admits(values(now), value));
+    gone.map(|value| format!("`{at}` no longer takes {}", told(value)))
+        .collect()
+}
+
+/// Returns each name of `properties` of `was` that `now` neither lists nor leaves its table open to, at the place `at`, and what is narrowed of each that it lists.
 fn taken(at: &str, was: &Map<String, Value>, now: &Map<String, Value>) -> Vec<String> {
+    let open = matches!(
+        now.get("additionalProperties"),
+        None | Some(Value::Bool(true))
+    );
     let listed = |schema: &Map<String, Value>| match schema.get("properties") {
         Some(Value::Object(names)) => names.clone(),
         _ => Map::new(),
@@ -92,18 +122,25 @@ fn taken(at: &str, was: &Map<String, Value>, now: &Map<String, Value>) -> Vec<St
         .iter()
         .flat_map(|(name, schema)| match names.get(name) {
             Some(now) => narrowed_at(&format!("{at}/properties/{name}"), schema, now),
+            None if open => Vec::new(),
             None => vec![format!("`{at}` no longer takes the key `{name}`")],
         })
         .collect()
 }
 
-/// Returns what of each alternative of `was`, or of `was` itself where it has none, no alternative of `now` admits: what the one that refuses the least of it refuses, the first of those that refuse as little.
+/// Returns what of each alternative of `was`, or of `was` itself where it has none, no alternative of `now` admits: what the one that refuses the least of it refuses, the first of those that refuse as little, among those of its type, or among them all where none is.
 fn alternatives(at: &str, was: &Value, now: &Value) -> Vec<String> {
     let itself = std::slice::from_ref(was);
     let old = was.get("anyOf").map_or(itself, values);
     old.iter()
         .flat_map(|was| {
-            let each = values(now).iter().map(|now| narrowed_at(at, was, now));
+            let alike: Vec<&Value> = values(now).iter().filter(|now| !apart(was, now)).collect();
+            let held = if alike.is_empty() {
+                values(now).iter().collect()
+            } else {
+                alike
+            };
+            let each = held.into_iter().map(|now| narrowed_at(at, was, now));
             each.min_by_key(Vec::len).unwrap_or_default()
         })
         .collect()
