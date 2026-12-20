@@ -10,6 +10,7 @@ mod init;
 mod local;
 mod migrate;
 mod native;
+mod opened;
 mod profile;
 mod question;
 mod refused;

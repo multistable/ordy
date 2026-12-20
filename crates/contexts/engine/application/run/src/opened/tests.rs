@@ -27,6 +27,41 @@ fn a_snapshot_s_bytes_open_again_as_the_graph_frozen() {
     assert_eq!(opened.files(), ["app.py", "lib/core.py"]);
 }
 
+/// A module name gives the files that bear it, in the order of their paths, and a file that bears none is unnamed.
+///
+/// Scenario: in a graph, `two/tool.py` and `one/tool.py`, given in that order, bear the name `tool`, `space/inner.py` the name `space.inner`, and `my-scripts/run.py` and `0001_initial.py` none; `space` is a package with no file, and `space.tool` gives `one/tool.py`, whose name is another.
+///
+/// Expected behavior:
+/// - `tool` gives both files, `one/tool.py` first, and `space.inner` gives its one;
+/// - `space`, `space.tool`, a name that the graph does not hold and the empty one give none;
+/// - `0001_initial.py` and `my-scripts/run.py` are unnamed, in that order.
+#[test]
+fn a_module_name_gives_its_files_and_a_file_that_bears_none_is_unnamed() {
+    let mut builder = Builder::default();
+    for (path, module) in [
+        ("two/tool.py", Some("tool")),
+        ("one/tool.py", Some("tool")),
+        ("space/inner.py", Some("space.inner")),
+        ("my-scripts/run.py", None),
+        ("0001_initial.py", None),
+    ] {
+        builder.file(path, Kind::Source);
+        if let Some(module) = module {
+            builder.module(path, module);
+        }
+    }
+    builder.package("space");
+    builder.gives("space.tool", "one/tool.py");
+    let opened = Opened::read(builder.freeze().unwrap().into_bytes()).unwrap();
+
+    assert_eq!(opened.files_of("tool"), ["one/tool.py", "two/tool.py"]);
+    assert_eq!(opened.files_of("space.inner"), ["space/inner.py"]);
+    for none in ["space", "space.tool", "my-scripts.run", ""] {
+        assert_eq!(opened.files_of(none), [""; 0], "{none:?}");
+    }
+    assert_eq!(opened.unnamed(), ["0001_initial.py", "my-scripts/run.py"]);
+}
+
 /// Bytes that are no snapshot, a snapshot of another major, and one damaged each open no graph, and say which.
 ///
 /// Scenario: a line of JSON, the bytes of the snapshot with the first byte of its major raised, and the bytes with their last byte changed are each opened.

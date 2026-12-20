@@ -36,7 +36,7 @@ pub(crate) const fn word(loads: Loads) -> HopWord {
 
 /// Returns the name of `node` on `graph`: a file's path from the top, or
 /// `ext:` and a package's dotted name.
-fn named<R: Role>(graph: &Graph<'_, R>, node: Node<R>) -> String {
+pub(super) fn named<R: Role>(graph: &Graph<'_, R>, node: Node<R>) -> String {
     match node {
         Node::File(file) => graph.path(file).unwrap_or_default().to_owned(),
         Node::External(package) => {
@@ -145,7 +145,7 @@ fn one(graph: &Graph<'_, Head>, set: &Set<Head>) -> Option<String> {
 
 /// Returns the one file that `set` names on `graph`, written `//` and its
 /// path, where it names one file and nothing else.
-fn one_file(graph: &Graph<'_, Head>, set: &Set<Head>) -> Option<String> {
+pub(super) fn one_file(graph: &Graph<'_, Head>, set: &Set<Head>) -> Option<String> {
     one(graph, set).filter(|node| node.starts_with("//"))
 }
 
@@ -154,7 +154,7 @@ fn one_file(graph: &Graph<'_, Head>, set: &Set<Head>) -> Option<String> {
 /// or where it is turned from, as a set to avoid and `--exclude` are, read
 /// on the certain graph (3.9 of `docs/spec/selector.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Place {
+pub(super) enum Place {
     /// Kept.
     Kept,
     /// Turned from.
@@ -162,7 +162,7 @@ enum Place {
 }
 
 /// The graph that a question is asked of, with what its walk follows.
-struct On<'g, 'bytes> {
+pub(super) struct On<'g, 'bytes> {
     /// The graph.
     graph: &'g Graph<'bytes, Head>,
     /// What the question's own walk follows: every edge up to its point.
@@ -179,7 +179,7 @@ struct On<'g, 'bytes> {
 
 impl<'g, 'bytes> On<'g, 'bytes> {
     /// Returns the graph `graph`, asked what `read` asks.
-    fn of(graph: &'g Graph<'bytes, Head>, read: &Read) -> Self {
+    pub(super) fn of(graph: &'g Graph<'bytes, Head>, read: &Read) -> Self {
         Self {
             graph,
             followed: Followed::up_to(read.point),
@@ -204,7 +204,7 @@ impl<'g, 'bytes> On<'g, 'bytes> {
 
     /// Returns the set that `selector` names at `place`; an empty set
     /// where it is bound to a member in hand, which [`Read`] refuses first.
-    fn set(&self, selector: &Selector, place: Place) -> Set<Head> {
+    pub(super) fn set(&self, selector: &Selector, place: Place) -> Set<Head> {
         let signs = match place {
             Place::Kept => strict(&self.within),
             Place::Turned => strict(&self.within).flipped(),
@@ -276,7 +276,12 @@ impl<'g, 'bytes> On<'g, 'bytes> {
     /// nothing of the graph, for the first such name (4.5), offering none
     /// in its place where a set of another part holds such a name too, so
     /// that no offer is refused again (5.5).
-    fn named(&self, selector: &Selector, part: Part, place: Place) -> Result<Set<Head>, Unasked> {
+    pub(super) fn named(
+        &self,
+        selector: &Selector,
+        part: Part,
+        place: Place,
+    ) -> Result<Set<Head>, Unasked> {
         let Some(name) = self.unnamed(selector) else {
             return Ok(self.set(selector, place));
         };
@@ -315,7 +320,7 @@ impl<'g, 'bytes> On<'g, 'bytes> {
 }
 
 /// Returns the parts beside its sets that `read` was asked with.
-fn given(read: &Read) -> Given {
+pub(super) fn given(read: &Read) -> Given {
     Given {
         when: read.when.map(|when| spelled(when).to_owned()),
         avoiding: read.avoiding.as_ref().map(Selector::to_string),
@@ -468,7 +473,7 @@ pub(crate) fn reached(
 /// Returns the members of `all` that `kept` keeps, in their order,
 /// counted, each of the first [`Counted::FIRST`] named by `name`, so that
 /// no name is written for a member past them.
-fn counted<T: Copy>(
+pub(super) fn counted<T: Copy>(
     all: &[(T, Certainty)],
     kept: impl Fn(T) -> bool,
     name: impl Fn(T) -> String,

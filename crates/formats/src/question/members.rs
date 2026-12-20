@@ -95,6 +95,12 @@ impl Members {
         self.certain
     }
 
+    /// Returns whether the list names fewer members than there are.
+    #[must_use]
+    pub const fn truncated(&self) -> bool {
+        self.total > self.listed.len()
+    }
+
     /// Returns the list as a JSON value: its counts, and its members listed, each under `key` with its certainty.
     fn value(&self, key: &str) -> Value {
         let shown: Vec<Value> = self
@@ -106,7 +112,7 @@ impl Members {
             "count": shown.len(),
             "total": self.total,
             "certain": self.certain,
-            "truncated": self.total > shown.len(),
+            "truncated": self.truncated(),
             "members": shown,
         })
     }

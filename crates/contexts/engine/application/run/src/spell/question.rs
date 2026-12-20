@@ -5,7 +5,7 @@ use formats::{Edge, HopWord as Word, Member, PROGRAM, Refusal, Revision, Selecti
 
 use crate::engine::{Asked, Engine};
 use crate::question::{
-    Chain, Counted, Found, Hop, HopWord, Members, Part, Question, Sure, Unasked,
+    Chain, Counted, Found, Hop, HopWord, Members, Part, Question, Sure, Unasked, Witness,
 };
 
 use super::refused::{Refused, quoting};
@@ -23,7 +23,9 @@ pub struct Answered<T> {
 
 /// Names the question spelled, which names its parts in its own way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Of {
+pub(super) enum Of {
+    /// `select`, asked of a graph opened again alone.
+    Select,
     /// `why`.
     Why,
     /// `reach`.
@@ -34,11 +36,12 @@ enum Of {
 
 impl Of {
     /// Returns `part` as the published refusal names it: the set asked of
-    /// as `<from>`, or `<to>` for `dependents`, and every other part by its
-    /// option.
+    /// as `<from>`, as `<to>` for `dependents` or as `<selector>` for
+    /// `select`, and every other part by its option.
     const fn part(self, part: Part) -> &'static str {
         match part {
             Part::Asked => match self {
+                Self::Select => "<selector>",
                 Self::Why | Self::Reach => "<from>",
                 Self::Dependents => "<to>",
             },
@@ -96,13 +99,20 @@ fn chain(chain: &Chain, version: &str) -> formats::Chain {
         to: chain.to.clone(),
         when: chain.when.clone(),
         avoiding: chain.avoiding.clone(),
-        chain: chain.witness.as_ref().map(|witness| formats::Proof {
+        chain: chain.witness.as_ref().map(formats::Proof::from),
+    }
+}
+
+/// The witness in the published language.
+impl From<&Witness> for formats::Proof {
+    fn from(witness: &Witness) -> Self {
+        Self {
             certainty: edge(witness.sure),
             weakest: witness.weakest.map(word),
             start: witness.start.clone(),
             end: witness.end.clone(),
             hops: witness.hops.iter().map(hop).collect(),
-        }),
+        }
     }
 }
 
@@ -110,36 +120,33 @@ fn chain(chain: &Chain, version: &str) -> formats::Chain {
 /// list names.
 const _: () = assert!(Counted::FIRST == formats::LISTED);
 
+/// The members of one sort, listed and counted, in the published language.
+impl From<&Counted> for formats::Members {
+    fn from(members: &Counted) -> Self {
+        let listed = members.first.iter().map(|(name, sure)| Member {
+            name: name.clone(),
+            certainty: edge(*sure),
+        });
+        Self::counted(listed.collect(), members.total, members.certain)
+    }
+}
+
 /// Returns `members` in the published language, as the program at `version` wrote it.
 fn selection(members: &Members, version: &str) -> Selection {
-    let listed = |members: &Counted| {
-        formats::Members::counted(
-            members
-                .first
-                .iter()
-                .map(|(name, sure)| Member {
-                    name: name.clone(),
-                    certainty: edge(*sure),
-                })
-                .collect(),
-            members.total,
-            members.certain,
-        )
-    };
     Selection {
         producer: producer(version),
         revision: Revision::Working,
         selector: members.selector.clone(),
         when: members.when.clone(),
-        files: listed(&members.files),
-        packages: listed(&members.packages),
+        files: (&members.files).into(),
+        packages: (&members.packages).into(),
     }
 }
 
 /// Returns the refusal of the question `of` asked from `folder`, as
 /// `unasked` says why it is not answered, each text of the caller's that
 /// it carries cut as an output cuts one, and the program's own words whole.
-fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
+pub(super) fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
     let (refusal, nearest, posed) = match unasked {
         Unasked::Unanswered(unanswered) => return Box::new(Refused::of(folder, unanswered)),
         Unasked::NoPoint { value } => (
