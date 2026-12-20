@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use graph::{Builder, Certainty, Kind, Loads};
 
 use crate::Opened;
-use crate::question::Question;
+use crate::question::{Counted, Question, Sure};
 use crate::spell::refused::Refused;
 
 /// Returns a graph opened again: `app.py` imports `shop/cart.py`, surely at import, on its line 2.
@@ -84,43 +84,54 @@ fn a_graph_opened_again_answers_each_question_from_the_top() {
     );
 }
 
-/// A graph opened again lists every member of an answer, however many, where an engine's answer lists the first alone.
+/// A graph opened again lists every member of an answer, files and packages, however many.
 ///
-/// Scenario: `app.py` imports 150 files, `m000.py` to `m149.py`; what it reaches, what reaches `m149.py`, and the set of every file are asked of the graph opened.
+/// Scenario: `app.py` imports 150 files, `m000.py` to `m149.py`, each of which imports `base.py` and a package of its own, `p000` to `p149`; what `app.py` reaches, what reaches `base.py`, and the set `reach(app.py)` are asked of the graph opened.
 ///
 /// Expected behavior:
-/// - what it reaches, and the set, list all 151 files, the last `m149.py`, and count as many;
-/// - what reaches `m149.py` is `app.py` and it.
+/// - each answer lists all 152 files, the first `app.py` and the last `m149.py`, and counts as many;
+/// - the reach and the set list all 150 packages, the last `p149`, and count as many; nothing that reaches `base.py` is a package.
 #[test]
 fn a_graph_opened_again_lists_every_member_of_a_long_answer() {
     let mut builder = Builder::default();
     builder.file("app.py", Kind::Source);
+    builder.file("base.py", Kind::Source);
+    let import = |from: &str, to: &str, builder: &mut Builder| {
+        let (surely, load) = (Certainty::Certain, Loads::AtImport);
+        let line = NonZeroU32::new(1);
+        builder.edge(from, to, surely, load, "import statement", line);
+    };
     for at in 0..150 {
         let file = format!("m{at:03}.py");
         builder.file(&file, Kind::Source);
-        builder.edge(
-            "app.py",
-            &file,
-            Certainty::Certain,
-            Loads::AtImport,
-            "import statement",
-            NonZeroU32::new(1),
-        );
+        import("app.py", &file, &mut builder);
+        import(&file, "base.py", &mut builder);
+        let package = format!("p{at:03}");
+        builder.external(&file, &package, Loads::AtImport, NonZeroU32::new(2));
     }
     let graph = Opened::read(builder.freeze().unwrap().into_bytes()).unwrap();
 
-    let reach = graph.reach(&asking("app.py", None)).unwrap().files;
-    let every = graph.select("**/*.py").unwrap().files;
-    let dependents = graph.dependents(&asking("m149.py", None)).unwrap().files;
+    let reach = graph.reach(&asking("app.py", None)).unwrap();
+    let dependents = graph.dependents(&asking("base.py", None)).unwrap();
+    let set = graph.select("reach(app.py)").unwrap();
 
-    for files in [&reach, &every] {
-        let last = files.listed.last().map(|(path, _)| path.as_str());
-        assert_eq!(
-            (files.listed.len(), files.total, last),
-            (151, 151, Some("m149.py"))
-        );
+    let ends = |counted: &Counted| {
+        let name = |member: Option<&(String, Sure)>| member.map(|(name, _)| name.clone());
+        assert_eq!(counted.listed.len(), counted.total);
+        (
+            counted.total,
+            name(counted.listed.first()),
+            name(counted.listed.last()),
+        )
+    };
+    let files = (152, Some("app.py".into()), Some("m149.py".into()));
+    let packages = (150, Some("p000".into()), Some("p149".into()));
+    for answer in [&reach, &set] {
+        assert_eq!(ends(&answer.files), files);
+        assert_eq!(ends(&answer.packages), packages);
     }
-    assert_eq!(dependents.listed.len(), 2);
+    assert_eq!(ends(&dependents.files), files);
+    assert_eq!(ends(&dependents.packages), (0, None, None));
 }
 
 /// A question refused of a graph opened again is its command's refusal, naming its part as the command does, and a selector asked by itself `<selector>`.
