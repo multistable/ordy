@@ -7,6 +7,10 @@ use impact::Group;
 use super::keys::texts;
 use crate::impact::{DAY, HOUR, LONGEST, PolicyRow, SHARE, STANDS, Takes};
 
+/// The form of a text that holds a character which is no white space, each
+/// that Unicode says is one named: readers of a schema differ on `\S`.
+const WRITTEN: &str = r"[^\t-\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]";
+
 /// Returns the keys of the policy, or of an entry of one of its lists, that
 /// `rows` gives.
 pub(super) fn policy(rows: &[PolicyRow]) -> Vec<RuleKey> {
@@ -24,7 +28,7 @@ pub(super) fn policy(rows: &[PolicyRow]) -> Vec<RuleKey> {
 fn taken(takes: Takes) -> RuleValue {
     match takes {
         Takes::Text => RuleValue::Text,
-        Takes::Why => RuleValue::Formed(r"\S".to_owned(), Vec::new()),
+        Takes::Why => RuleValue::Formed(WRITTEN.to_owned(), Vec::new()),
         Takes::Share => RuleValue::Share(SHARE),
         Takes::Span => RuleValue::Formed(span(LONGEST), Vec::new()),
         Takes::Groups => {

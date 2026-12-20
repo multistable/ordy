@@ -208,7 +208,7 @@ fn standing(json: &Json, above: &str) -> BTreeSet<String> {
     }
 }
 
-/// Returns `json` with one thing of it changed, at a place drawn among its values and those beneath them: a value made one of another shape or an empty one, a key taken away, or a key that no table holds put in. The table `impact`, whose entries stand deepest, is the place once in two of where it stands, and a text is a blank or an empty one as often.
+/// Returns `json` with one thing of it changed, at a place drawn among its values and those beneath them: a value made one of another shape or an empty one, a key taken away, or a key that no table holds put in. The table `impact`, whose entries stand deepest, is the place once in two of where it stands, and a text becomes as often an empty one, a blank, or U+0085 or U+FEFF, which readers of a schema do not read alike.
 fn spoiled(random: &mut Random, json: &Json) -> Json {
     let deeper = !random.one_in(6);
     if let Some(held) = json.as_object().filter(|held| deeper && !held.is_empty()) {
@@ -238,7 +238,7 @@ fn spoiled(random: &mut Random, json: &Json) -> Json {
         return Json::Array(items);
     }
     if json.is_string() && random.one_in(2) {
-        return json!(if random.one_in(2) { " " } else { "" });
+        return json!(random.pick(&["", " ", "\u{85}", "\u{feff}"]));
     }
     let others = [
         json!(null),
