@@ -41,6 +41,7 @@ fn a_test_s_strings_and_declarations_are_read_through_the_basedirs() {
         literal("shared.data", 4, None),
     ];
     test.pragmas = vec![pragma("ordy", "loads", &["helpers", "helpers.nothing"], 5)];
+    test.pragmas_within = vec![None];
     test.folded = vec![folded(None, open("plugins."), 6)];
     let mut app = nothing();
     app.strings = vec![literal("helpers.make", 1, None)];

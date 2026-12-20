@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The hop word of a file's declarations: that of where each stands, as an import statement on its line has it (2.73 of `docs/spec/graph.md`).
+//! The hop word of a file's declarations: that of where each stands (2.73 of `docs/spec/graph.md`), and so that of an import statement written on its line.
 
 use facts::{Body, Enclosure, Guard, Import, Imported, Within};
 
 use super::{at, edge, edges_in, edges_of, nothing, pragma};
 use crate::{Certainty, Loads};
 
-/// A declaration's edges have the hop word of where it stands, read as a statement's is: later in a function's body or in a main guard, for types only under an `if TYPE_CHECKING:`, and at import at the top level and where the facts give it no place.
+/// A declaration's edges have the hop word of where it stands, read as a statement's is: later in a function's body or in a main guard, for types only under an `if TYPE_CHECKING:`, and at import at the top level.
 ///
-/// Scenario: `app.py` holds `# ordy: loads(pkg.models)` on line 6 in a function's body, `# ordy: loads(pkg.plugins.a)` on line 8 under an `if TYPE_CHECKING:`, `# ordy: loads(pkg.plugins.deep.b)` on line 10 in a main guard, `# ordy: loads(other)` on line 12 at the top level, and `# ordy: loads(pkg.models)` again on line 14, which the facts' places do not reach; the edges from `app.py` are read.
+/// Scenario: `app.py` holds `# ordy: loads(pkg.models)` on line 6 in a function's body, `# ordy: loads(pkg.plugins.a)` on line 8 under an `if TYPE_CHECKING:`, `# ordy: loads(pkg.plugins.deep.b)` on line 10 in a main guard, `# ordy: loads(other)` on line 12 and `# ordy: loads(pkg.models)` again on line 14, both at the top level; the edges from `app.py` are read.
 ///
 /// Expected behavior:
 /// - `pkg/models.py` and `pkg/__init__.py` have an edge later on line 6, and one at import on line 14;
@@ -43,7 +43,7 @@ fn a_declaration_s_edges_have_the_hop_word_of_where_it_stands() {
         pragma("ordy", "loads", &["other"], 12),
         pragma("ordy", "loads", &["pkg.models"], 14),
     ];
-    app.pragmas_within = vec![Some(0), Some(1), Some(2), None];
+    app.pragmas_within = vec![Some(0), Some(1), Some(2), None, None];
 
     let edges = edges_of(&app, &[], "app.py");
 

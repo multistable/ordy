@@ -30,8 +30,8 @@ const NO_CLAUSE: &str = "a clause said to catch an import's failure is not a `tr
 const NO_MAIN: &str = "a main guard is not a branch of an `if` at the module's top level that the facts hold, or the main guards are not each once and in order";
 
 /// What is said of a pragma given a place in an enclosure that the facts do
-/// not hold, or of more places than pragmas.
-const NO_PLACE: &str = "a pragma stands in an enclosure that the facts do not hold, or a place is given to a pragma that the facts do not hold";
+/// not hold, or of places that are not one for each pragma.
+const NO_PLACE: &str = "a pragma stands in an enclosure that the facts do not hold, or the places of pragmas are not one for each pragma";
 
 /// Returns what `facts` say that cannot be, and nothing where they hold
 /// together: a file whose text was not read says nothing; whatever stands
@@ -41,9 +41,9 @@ const NO_PLACE: &str = "a pragma stands in an enclosure that the facts do not ho
 /// in order, as a call does; each clause that catches is a `try` clause
 /// that they hold, each once and in order; each main guard is a branch of
 /// an `if` at the module's top level that they hold, each once and in
-/// order; each place of a pragma is that of a pragma that they hold, in an
-/// enclosure that they hold; and each call ends on its first line or after
-/// it, in the order of where the calls start.
+/// order; each pragma has one place, in an enclosure that they hold; and
+/// each call ends on its first line or after it, in the order of where the
+/// calls start.
 pub(super) fn incoherent(facts: &Facts) -> Option<&'static str> {
     let read_nothing = match facts.header.parse {
         ParseStatus::NotUtf8 { .. } | ParseStatus::Encoded { .. } => true,
@@ -120,14 +120,14 @@ fn guards_hold(facts: &Facts) -> bool {
     guards && facts.main_guards.is_sorted_by(|one, next| one < next)
 }
 
-/// Returns whether each place of a pragma of `facts` is that of a pragma
-/// that they hold, in an enclosure that they hold.
+/// Returns whether each pragma of `facts` has one place, in an enclosure
+/// that they hold.
 fn places_hold(facts: &Facts) -> bool {
     let all = facts.enclosures.len();
     let held = |within: Option<u32>| {
         within.is_none_or(|index| usize::try_from(index).is_ok_and(|index| index < all))
     };
-    facts.pragmas_within.len() <= facts.pragmas.len()
+    facts.pragmas_within.len() == facts.pragmas.len()
         && facts.pragmas_within.iter().all(|within| held(*within))
 }
 

@@ -251,6 +251,7 @@ pub(super) fn fuller(drawn: &Written, rng: &mut Rng) -> Vec<(String, Facts)> {
                 arguments: vec![module.clone()],
                 place: at(904),
             });
+            facts.pragmas_within.push(None);
         }
         let (callee, value) = match (rng.usize(0..6), rng.choice(&spelled)) {
             (0, Some(module)) => (Callee::ImportModule, Values::Known(vec![module.clone()])),

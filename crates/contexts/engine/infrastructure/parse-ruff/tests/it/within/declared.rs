@@ -150,8 +150,10 @@ const PLACES: [(&str, &[In], bool); 22] = [
 /// Returns, for each pragma of `facts`, what it stands in, from the outside
 /// in.
 fn placed(facts: &Facts) -> Vec<Vec<Within>> {
-    (0..facts.pragmas.len())
-        .map(|index| around(facts, facts.pragma_within(index)))
+    facts
+        .pragmas_within
+        .iter()
+        .map(|within| around(facts, *within))
         .collect()
 }
 
@@ -168,7 +170,7 @@ fn a_directive_on_an_import_s_line_stands_where_the_import_stands() {
     for (source, expected, main) in PLACES {
         let facts = read(source);
         let import = facts.imports.last().unwrap();
-        let within = facts.pragma_within(0);
+        let within = facts.pragmas_within[0];
 
         assert_eq!(facts.pragmas.len(), 1, "{source}");
         assert_eq!(within, import.within, "{source}");
@@ -210,5 +212,5 @@ fn a_directive_stands_where_the_innermost_statement_that_holds_its_line_stands()
             top(),
         ]
     );
-    assert_eq!(facts.pragma_within(8), None);
+    assert_eq!(facts.pragmas_within[8], None);
 }

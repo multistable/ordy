@@ -124,8 +124,8 @@ pub(super) fn written() -> Facts {
     }
 }
 
-/// Returns [`CONFTEST`]'s facts: what minor 0 holds, and each list of
-/// minor 1.
+/// Returns [`CONFTEST`]'s facts: what minor 0 holds, each list of minor 1,
+/// and the place of its pragma, at the top level.
 pub(super) fn conftest() -> Facts {
     Facts {
         strings: vec![
@@ -202,6 +202,7 @@ pub(super) fn conftest() -> Facts {
             arguments: vec![owned("app.config"), owned("app.store")],
             place: at(9, 45),
         }],
+        pragmas_within: vec![None],
         ..written()
     }
 }

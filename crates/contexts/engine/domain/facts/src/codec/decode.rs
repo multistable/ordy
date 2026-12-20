@@ -151,7 +151,12 @@ impl Facts {
         } else {
             postcard::take_from_bytes::<Minor6>(after).map_err(malformed)?
         };
-        let facts = joined((minor0, minor1, minor2), (minor3, minor4, minor5, minor6));
+        let mut facts = joined((minor0, minor1, minor2), (minor3, minor4, minor5, minor6));
+        if minor < 6 {
+            // The bytes of an earlier minor place no pragma: each stands at
+            // the top level.
+            facts.pragmas_within = vec![None; facts.pragmas.len()];
+        }
         let later = minor > VERSION.minor;
         if !later && !after.is_empty() {
             return Err(DecodeError::Trailing {

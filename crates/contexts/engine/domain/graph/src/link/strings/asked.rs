@@ -395,11 +395,11 @@ pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
         }
     }
     calls(facts, named, &loads, &mut asks);
-    let ordy = facts.pragmas.iter().enumerate();
-    for (index, pragma) in ordy.filter(|(_, pragma)| pragma.tool == TOOL) {
+    let ordy = facts.pragmas.iter().zip(&facts.pragmas_within);
+    for (pragma, within) in ordy.filter(|(pragma, _)| pragma.tool == TOOL) {
         let line = Some(pragma.place.line);
         if pragma.verb == LOADS {
-            let loads = loads(facts.pragma_within(index));
+            let loads = loads(*within);
             let declared = pragma.arguments.iter().map(|argument| Ask {
                 name: argument.clone(),
                 by: By::Declared,

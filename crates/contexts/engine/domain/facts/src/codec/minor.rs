@@ -83,7 +83,8 @@ pub(super) struct Minor5 {
 }
 
 /// Holds what minor 6 appends after minor 5's list, in the order of
-/// [`Facts`]: empty in the bytes of an earlier minor, which do not write it.
+/// [`Facts`]: empty in the bytes of an earlier minor, which do not write it,
+/// and whose reader places each pragma at the top level.
 #[derive(Default, Deserialize)]
 pub(super) struct Minor6 {
     /// Where each pragma stands.

@@ -32,8 +32,9 @@ use super::within::{Body, Catching, Clause, Enclosure, Guard, Raised, Within};
 /// appends, `catching` the one that minor 3 appends, `main_guards` the
 /// one that minor 4 appends, `calls` the one that minor 5 appends, and
 /// `pragmas_within` the one that minor 6 appends: facts read from the
-/// bytes of an earlier minor hold none of what a later one appends, and are
-/// not [`Facts::whole`] for an extractor that reads them.
+/// bytes of an earlier minor hold none of what a later one appends, but a
+/// place at the top level for each pragma, and are not [`Facts::whole`] for
+/// an extractor that reads them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Facts {
     /// What read the file, which bytes, and how far.
@@ -102,9 +103,8 @@ pub struct Facts {
     /// a definition or an import names its own; none where that statement
     /// stands at the module's top level, or where no statement holds the
     /// line. A statement's lines run from its first to its last, the body
-    /// of a `class`, a `def` or a block among them. A pragma that the list
-    /// does not reach, as none does in the bytes of an earlier minor,
-    /// stands at the top level.
+    /// of a `class`, a `def` or a block among them. A pragma read from the
+    /// bytes of an earlier minor stands at the top level.
     pub pragmas_within: Vec<Option<u32>>,
 }
 
@@ -313,59 +313,6 @@ impl Facts {
             at = held.and_then(|enclosure| enclosure.inside.filter(|inside| *inside < index));
         }
         false
-    }
-
-    /// Returns the innermost enclosure of the pragma at `index` among
-    /// [`Facts::pragmas`], as [`Facts::pragmas_within`] holds it, and none
-    /// at the top level: for a pragma that the list does not reach too.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use std::num::NonZeroU32;
-    ///
-    /// use ordy_facts::{Body, ContentId, Enclosure, Extractor, Facts, Header, ParseStatus, Place, Pragma, Within};
-    ///
-    /// let pragma = Pragma {
-    ///     tool: "ordy".to_owned(),
-    ///     verb: "loads".to_owned(),
-    ///     arguments: vec!["a.b".to_owned()],
-    ///     place: Place { line: NonZeroU32::MIN, column: NonZeroU32::MIN },
-    /// };
-    /// let function = Within::Body(Body::Function { name: "run".to_owned() });
-    /// let facts = Facts {
-    ///     header: Header {
-    ///         extractor: Extractor::new(1),
-    ///         content: ContentId::of(b""),
-    ///         parse: ParseStatus::Valid,
-    ///         caps: Vec::new(),
-    ///     },
-    ///     enclosures: vec![Enclosure { within: function, inside: None }],
-    ///     definitions: Vec::new(),
-    ///     imports: Vec::new(),
-    ///     lazy_modules: Vec::new(),
-    ///     all: Vec::new(),
-    ///     strings: Vec::new(),
-    ///     chains: Vec::new(),
-    ///     fixtures: Vec::new(),
-    ///     requests: Vec::new(),
-    ///     pytest_plugins: Vec::new(),
-    ///     pragmas: vec![pragma.clone(), pragma.clone(), pragma],
-    ///     folded: Vec::new(),
-    ///     catching: Vec::new(),
-    ///     installs: false,
-    ///     main_guards: Vec::new(),
-    ///     calls: Vec::new(),
-    ///     pragmas_within: vec![Some(0), None],
-    /// };
-    ///
-    /// assert_eq!(facts.pragma_within(0), Some(0));
-    /// assert_eq!(facts.pragma_within(1), None);
-    /// assert_eq!(facts.pragma_within(2), None);
-    /// ```
-    #[must_use]
-    pub fn pragma_within(&self, index: usize) -> Option<u32> {
-        self.pragmas_within.get(index).copied().flatten()
     }
 
     /// Returns whether the facts are the whole of what `extractor` reads of

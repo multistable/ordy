@@ -169,6 +169,7 @@ fn a_child_pytest_gives_edges_to_the_tests_that_its_paths_name() {
         program(Callee::Pytest, known(&["tests/gone.py"]), 5),
     ];
     app.pragmas = vec![pragma("ordy", "loads", &["tests.gone"], 5)];
+    app.pragmas_within = vec![None];
 
     let edges = edges_in(&paths, &app, &[], "app.py");
     let found = built_of(&paths, &app, &[]).unresolved_calls();

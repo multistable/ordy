@@ -422,6 +422,7 @@ fn a_declaration_gives_certain_edges_and_its_names_that_name_nothing_are_kept() 
         pragma("other", "loads", &["pkg.models"], 8),
         pragma("ordy", "load", &["pkg.models"], 9),
     ];
+    app.pragmas_within = vec![None; 3];
 
     let builder = built(&app, &[]);
     let declarations = builder.declarations();

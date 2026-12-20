@@ -2,7 +2,7 @@
 //! What minor 1 appends: its bytes written out by hand from postcard's wire
 //! format, as `golden.rs` writes minor 0's, kept as minor 1's golden, which
 //! the reader reads and the writer writes under minor 6 with the empty lists
-//! that minor 2, minor 3, minor 4, minor 5 and minor 6 append; minor 0's bytes of the same file
+//! that minor 2, minor 3, minor 4 and minor 5 append and the place of the pragma that minor 6 appends; minor 0's bytes of the same file
 //! read with each list of minor 1 empty; and the one check of coherence over
 //! what the lists of minor 1 hold. The seal is the first 8 bytes of the
 //! SHA-256 of the version and of every byte after the seal, as Python's
@@ -143,8 +143,8 @@ pub(super) fn requests_to_pragmas() -> Vec<u8> {
 ///
 /// Expected behavior:
 /// - the module holds 335 bytes;
-/// - minor 1's bytes, the version 2.1, the seal, minor 0's fields, then the strings, the chains, the fixtures, the requests, the plugin list and the pragmas, as written out below, 452 of them, read as the facts, their lists of minor 2, minor 3, minor 4 and minor 5 empty;
-/// - the facts are written as the same fields under version 2.6, then six bytes, for the empty lists of minor 2, minor 3, minor 4, minor 5 and minor 6 and for a file that installs nothing, sealed: 458 bytes;
+/// - minor 1's bytes, the version 2.1, the seal, minor 0's fields, then the strings, the chains, the fixtures, the requests, the plugin list and the pragmas, as written out below, 452 of them, read as the facts, their lists of minor 2, minor 3, minor 4 and minor 5 empty and their pragma at the top level;
+/// - the facts are written as the same fields under version 2.6, then five bytes, for the empty lists of minor 2, minor 3, minor 4 and minor 5 and for a file that installs nothing, and two for the one place, at the top level, that minor 6 appends, sealed: 459 bytes;
 /// - they read back as the facts that wrote them.
 #[test]
 fn minor_1_appends_its_six_lists_after_the_whole_of_minor_0_s_fields() {
@@ -159,9 +159,9 @@ fn minor_1_appends_its_six_lists_after_the_whole_of_minor_0_s_fields() {
     assert_eq!(Facts::decode(&minor_1), Ok(facts.clone()));
     assert_eq!(
         encoded,
-        sealed(&[0x02, 0x06], &joined(&[&lists, &[0x00; 6]]))
+        sealed(&[0x02, 0x06], &joined(&[&lists, &[0x00; 5], &[0x01, 0x00]]))
     );
-    assert_eq!(encoded.len(), 458);
+    assert_eq!(encoded.len(), 459);
     assert_eq!(Facts::decode(&encoded), Ok(facts));
 }
 

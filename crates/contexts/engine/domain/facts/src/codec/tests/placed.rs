@@ -28,8 +28,9 @@ const PLACED_SEAL: &str = "865e2baf853c4a6a";
 const SAYS_NOTHING: &str = "a file whose text was not read says nothing, and these facts hold an enclosure, a definition, an import, a name list, a cap, a string, a chain, a fixture, a request, a pragma, a folded string, a clause that catches, names installed at load, a main guard or a call";
 
 /// What the writer and the reader say of a pragma given a place in an
-/// enclosure that the facts do not hold, or of more places than pragmas.
-const NO_PLACE: &str = "a pragma stands in an enclosure that the facts do not hold, or a place is given to a pragma that the facts do not hold";
+/// enclosure that the facts do not hold, or of places that are not one for
+/// each pragma.
+const NO_PLACE: &str = "a pragma stands in an enclosure that the facts do not hold, or the places of pragmas are not one for each pragma";
 
 /// Returns [`PLACED`]'s declaration: the tool `ordy`, the verb `loads` and
 /// the one argument `a.b`, at line 2, column 12.
@@ -130,16 +131,15 @@ fn minor_6_appends_where_each_pragma_stands_after_the_whole_of_minor_5_s_list() 
     assert_eq!(PLACED.len(), 42);
     assert_eq!(encoded, expected);
     assert_eq!(encoded.len(), 90);
-    assert_eq!(read.as_ref().map(|read| read.pragma_within(0)), Ok(Some(0)));
     assert_eq!(read, Ok(facts));
 }
 
-/// A reader of minor 6 reads the bytes of minor 5 with the list that minor 6 appends empty, so that every pragma stands at the top level.
+/// A reader of minor 6 reads the bytes of minor 5 with one place at the top level for each pragma.
 ///
 /// Scenario: the fields of a module's facts through minor 5 are sealed under version 2.5 and read; then the same bytes with the place after them, sealed under version 2.5.
 ///
 /// Expected behavior:
-/// - the first, 87 bytes, reads as the facts with no place, whose one pragma stands at the top level;
+/// - the first, 87 bytes, reads as the facts whose one pragma stands at the top level;
 /// - the second is refused as `Trailing`, minor 5, 3 bytes: minor 5 writes no list of minor 6, so a reader never takes one from its bytes.
 #[test]
 fn a_reader_of_minor_6_reads_minor_5_s_bytes_with_every_pragma_at_the_top_level() {
@@ -152,12 +152,11 @@ fn a_reader_of_minor_6_reads_minor_5_s_bytes_with_every_pragma_at_the_top_level(
     let read = [&earlier, &mislabelled].map(|bytes| Facts::decode(bytes));
 
     assert_eq!(earlier.len(), 87);
-    let bare = Facts {
-        pragmas_within: Vec::new(),
+    let top_level = Facts {
+        pragmas_within: vec![None],
         ..placed()
     };
-    assert_eq!(read[0].as_ref().map(|read| read.pragma_within(0)), Ok(None));
-    assert_eq!(read[0], Ok(bare));
+    assert_eq!(read[0], Ok(top_level));
     assert_eq!(read[1], Err(DecodeError::Trailing { minor: 5, bytes: 3 }));
 }
 
@@ -171,8 +170,8 @@ fn unchecked(facts: &Facts) -> Vec<u8> {
 /// Returns the members that the writer and the reader refuse, each with
 /// the words that they refuse it in: facts of a file that is not UTF-8
 /// that give a place; a pragma in an enclosure that the facts do not hold;
-/// and more places than pragmas.
-fn refused() -> [(Facts, &'static str); 3] {
+/// more places than pragmas; and fewer.
+fn refused() -> [(Facts, &'static str); 4] {
     let not_utf_8 = Facts {
         pragmas_within: vec![None],
         ..latin()
@@ -185,26 +184,32 @@ fn refused() -> [(Facts, &'static str); 3] {
         pragmas_within: vec![Some(0), None],
         ..placed()
     };
+    let fewer = Facts {
+        pragmas: vec![declaring(), declaring()],
+        ..placed()
+    };
     [
         (not_utf_8, SAYS_NOTHING),
         (nowhere, NO_PLACE),
         (more, NO_PLACE),
+        (fewer, NO_PLACE),
     ]
 }
 
 /// A place that the facts cannot hold is refused by the writer and the reader alike, in the words of the one check that they share.
 ///
-/// Scenario: each member of [`refused`] is encoded, and its bytes, written with no check and sealed under version 2.6, are read; then the facts with two pragmas and one place, which the second does not reach, are encoded and read back.
+/// Scenario: each member of [`refused`] is encoded, and its bytes, written with no check and sealed under version 2.6, are read; then facts with two pragmas, the first in enclosure 0 and the second at the top level, are encoded and read back.
 ///
 /// Expected behavior:
 /// - the writer refuses each member as `Incoherent`, in its words;
 /// - the reader refuses each member's bytes as `Incoherent`, in the same words;
-/// - the facts that hold together are written and read back as they are, their first pragma in enclosure 0 and their second at the top level.
+/// - the facts that hold together are written and read back as they are.
 #[test]
 fn a_place_that_the_facts_cannot_hold_is_refused() {
     let members = refused();
     let holding = Facts {
         pragmas: vec![declaring(), declaring()],
+        pragmas_within: vec![Some(0), None],
         ..placed()
     };
 
@@ -223,20 +228,16 @@ fn a_place_that_the_facts_cannot_hold_is_refused() {
         assert_eq!(wrote, &Err(EncodeError::Incoherent(said)), "{said}");
         assert_eq!(read, &Err(DecodeError::Incoherent(said)), "{said}");
     }
-    assert_eq!(
-        [holding.pragma_within(0), holding.pragma_within(1)],
-        [Some(0), None]
-    );
     assert_eq!(kept, Ok(Ok(holding)));
 }
 
 /// Returns whether a place of a pragma of `facts` is in an enclosure that
-/// they do not hold, or they give more places than pragmas: the tests' own
-/// reading, which calls nothing of the codec.
+/// they do not hold, or their places are not one for each pragma: the
+/// tests' own reading, which calls nothing of the codec.
 pub(super) fn places_astray(facts: &Facts) -> bool {
     let all = facts.enclosures.len();
     let past = |within: &Option<u32>| {
         within.is_some_and(|index| usize::try_from(index).map_or(true, |index| index >= all))
     };
-    facts.pragmas_within.len() > facts.pragmas.len() || facts.pragmas_within.iter().any(past)
+    facts.pragmas_within.len() != facts.pragmas.len() || facts.pragmas_within.iter().any(past)
 }

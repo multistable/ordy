@@ -232,9 +232,9 @@ fn strings(path: &str, facts: &Facts, lines: &mut BTreeSet<&'static str>) {
         };
         lines.extend(after);
     }
-    for (index, pragma) in facts.pragmas.iter().enumerate() {
+    for (pragma, within) in facts.pragmas.iter().zip(&facts.pragmas_within) {
         if pragma.tool == "ordy" && pragma.verb == "loads" {
-            lines.insert(match facts.pragma_within(index) {
+            lines.insert(match within {
                 None => "a declaration of loads",
                 Some(_) => "a declaration of loads in a body or a guard",
             });

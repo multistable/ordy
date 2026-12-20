@@ -95,14 +95,8 @@ impl Walk<'_> {
         let to = pragmas.partition_point(|pragma| pragma.place.line <= last);
         if from < to {
             let within = self.stands();
-            for place in self
-                .found
-                .pragmas_within
-                .get_mut(from..to)
-                .into_iter()
-                .flatten()
-            {
-                *place = within;
+            if let Some(places) = self.found.pragmas_within.get_mut(from..to) {
+                places.fill(within);
             }
         }
     }
