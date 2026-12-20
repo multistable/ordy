@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Reads the failed cases of a `JUnit` report, as nextest writes it, and how
-//! long each case ran, with `quick-xml`'s reader of events.
+//! long each case ran and how it ended, with `quick-xml`'s reader of events.
 //!
 //! A case is a `<testcase>`; it failed when it holds a `<failure>` or an
 //! `<error>`, whose `message`, `type` and text, CDATA and references
@@ -28,6 +28,8 @@ pub struct Failed {
     pub kind: String,
     /// The failure's text: the output or the traceback.
     pub text: String,
+    /// How long the case ran, where the report gives it ([`Timed::took`]).
+    pub took: Option<Duration>,
 }
 
 /// Where the reader stands inside a case.
@@ -110,6 +112,7 @@ fn case(tag: &BytesStart<'_>) -> Result<Failed, String> {
     Ok(Failed {
         class: attribute(tag, "classname")?.unwrap_or_default(),
         name: attribute(tag, "name")?.unwrap_or_default(),
+        took: took(tag)?,
         ..Failed::default()
     })
 }
@@ -135,7 +138,29 @@ fn attribute(tag: &BytesStart<'_>, name: &str) -> Result<Option<String>, String>
         .transpose()
 }
 
-/// Holds how long one case of a report ran.
+/// The time of the case that `tag` opens: none where the report gives none,
+/// or one that is not a number of seconds.
+fn took(tag: &BytesStart<'_>) -> Result<Option<Duration>, String> {
+    Ok(attribute(tag, "time")?
+        .and_then(|time| time.parse::<f64>().ok())
+        .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok()))
+}
+
+/// Names how a case of a report ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum End {
+    /// It passed: the report holds nothing against it.
+    #[default]
+    Passed,
+    /// It failed, or what it needs did: it holds a `<failure>` or an
+    /// `<error>`.
+    Failed,
+    /// It was skipped, or failed as it was expected to: it holds a
+    /// `<skipped>`.
+    Skipped,
+}
+
+/// Holds how long one case of a report ran, and how it ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Timed {
     /// The case's `classname`: nextest's binary.
@@ -144,9 +169,11 @@ pub struct Timed {
     pub name: String,
     /// The case's `time`, which the report gives in seconds.
     pub took: Duration,
+    /// How the case ended.
+    pub end: End,
 }
 
-/// Returns every case of `xml` that gives its time, failed or passed. A time
+/// Returns every case of `xml` that gives its time, however it ended. A time
 /// that is not a number of seconds is as if the report had given none.
 ///
 /// # Errors
@@ -156,6 +183,8 @@ pub struct Timed {
 pub fn timed(xml: &str) -> Result<Vec<Timed>, String> {
     let mut reader = Reader::from_str(xml);
     let mut found = Vec::new();
+    // The case that the reader stands in, where it gives its time.
+    let mut inside: Option<Timed> = None;
     loop {
         let event = reader.read_event().map_err(|error| {
             format!(
@@ -163,27 +192,45 @@ pub fn timed(xml: &str) -> Result<Vec<Timed>, String> {
                 reader.error_position()
             )
         })?;
-        if let Event::Eof = event {
-            return Ok(found);
-        }
-        // Every event but a case's tag carries no case's time.
-        let (Event::Start(tag) | Event::Empty(tag)) = event else {
-            continue;
-        };
-        if !is(&tag, "testcase") {
-            continue;
-        }
-        let took = attribute(&tag, "time")?
-            .and_then(|time| time.parse::<f64>().ok())
-            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok());
-        if let Some(took) = took {
-            found.push(Timed {
-                class: attribute(&tag, "classname")?.unwrap_or_default(),
-                name: attribute(&tag, "name")?.unwrap_or_default(),
-                took,
-            });
+        match event {
+            Event::Eof => return Ok(found),
+            Event::Empty(tag) if is(&tag, "testcase") => found.extend(timed_case(&tag)?),
+            Event::Start(tag) if is(&tag, "testcase") => inside = timed_case(&tag)?,
+            Event::Start(tag) | Event::Empty(tag) => {
+                if let Some(case) = &mut inside {
+                    if is_failure(&tag) {
+                        case.end = End::Failed;
+                    } else if is(&tag, "skipped") {
+                        case.end = End::Skipped;
+                    }
+                }
+            }
+            Event::End(tag) if tag.name().as_ref() == "testcase" => found.extend(inside.take()),
+            // None of the rest carries a case's time, or how it ended.
+            Event::End(_)
+            | Event::Text(_)
+            | Event::CData(_)
+            | Event::Comment(_)
+            | Event::Decl(_)
+            | Event::PI(_)
+            | Event::DocType(_)
+            | Event::GeneralRef(_) => {}
         }
     }
+}
+
+/// The case that `tag` opens, passed until it holds what says otherwise;
+/// none where the report gives it no time.
+fn timed_case(tag: &BytesStart<'_>) -> Result<Option<Timed>, String> {
+    let Some(took) = took(tag)? else {
+        return Ok(None);
+    };
+    Ok(Some(Timed {
+        class: attribute(tag, "classname")?.unwrap_or_default(),
+        name: attribute(tag, "name")?.unwrap_or_default(),
+        took,
+        end: End::Passed,
+    }))
 }
 
 /// The text of a reference in a failure's text: one of XML's five named
@@ -204,7 +251,7 @@ fn resolve(reference: &BytesRef<'_>) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{failed, timed};
+    use super::{End, failed, timed};
     use std::time::Duration;
 
     /// The report that nextest 0.9.152 wrote for a crate with two failing
@@ -258,7 +305,8 @@ test tests::fails ... FAILED
     /// Expected behavior:
     /// - the failed cases are two, in the report's order: `outer` of the binary `a::outer`, then `tests::fails` of the binary `a`;
     /// - the message of the second is `thread 'tests::fails' (17917391) panicked at a/src/lib.rs:27:9`, its apostrophes read from their references;
-    /// - the text of the second opens with that line and a colon, and goes on ``assertion `left == right` failed: one and one``.
+    /// - the text of the second opens with that line and a colon, and goes on ``assertion `left == right` failed: one and one``;
+    /// - each took 0.011 seconds.
     #[test]
     fn nextest_s_report_gives_each_failed_case_with_its_message_and_text() {
         let cases = failed(NEXTEST).expect("the report is well formed");
@@ -273,6 +321,10 @@ test tests::fails ... FAILED
             "thread 'tests::fails' (17917391) panicked at a/src/lib.rs:27:9"
         );
         assert!(cases[1].text.starts_with("thread 'tests::fails' (17917391) panicked at a/src/lib.rs:27:9:\nassertion `left == right` failed: one and one\n"));
+        assert_eq!(
+            [cases[0].took, cases[1].took],
+            [Some(Duration::from_millis(11)); 2]
+        );
     }
 
     /// A case that nextest ended gives its failure's type, and no message.
@@ -355,6 +407,39 @@ running 1 test
                 ("a::outer", "outer", Duration::from_millis(11)),
                 ("a", "tests::fails", Duration::from_millis(11)),
                 ("a", "tests::passes", Duration::from_millis(13)),
+            ]
+        );
+    }
+
+    /// A timed case says how it ended, whatever stands beside it.
+    ///
+    /// Scenario: a report as pytest writes it, in which every case but the
+    /// second gives its time. In turn, a case holds only what it printed; the
+    /// second, which gives none, a `<failure>`; the third nothing; the fourth
+    /// a `<failure>`; the fifth an `<error>` with no text; and the last a
+    /// `<skipped>`.
+    ///
+    /// Expected behavior:
+    /// - the five that give their time come in the report's order: the first
+    ///   and the third passed, the next two failed and the last was skipped.
+    #[test]
+    fn a_timed_case_says_how_it_ended_whatever_stands_beside_it() {
+        let xml = r#"<testsuite><testcase name="printed" time="1"><system-out>x</system-out></testcase><testcase name="untimed"><failure message="m">t</failure></testcase><testcase name="bare" time="1" /><testcase name="failed" time="1"><failure message="m">t</failure></testcase><testcase name="broke" time="1"><error message="m"/></testcase><testcase name="skipped" time="1"><skipped type="pytest.skip" message="m">t</skipped></testcase></testsuite>"#;
+
+        let cases = timed(xml).expect("the report is well formed");
+
+        let ends: Vec<(&str, End)> = cases
+            .iter()
+            .map(|case| (case.name.as_str(), case.end))
+            .collect();
+        assert_eq!(
+            ends,
+            [
+                ("printed", End::Passed),
+                ("bare", End::Passed),
+                ("failed", End::Failed),
+                ("broke", End::Failed),
+                ("skipped", End::Skipped),
             ]
         );
     }

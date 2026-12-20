@@ -77,7 +77,7 @@ fn a_finding_of_a_run_on_the_oldest_python_names_it_and_its_fix_runs_pytest_ther
     assert_eq!(on(None).said(), "");
     assert_eq!(
         on(None).by_hand("-q"),
-        "PYTHONPATH='/r/target/xtask/site/python' uv run pytest -q"
+        "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest -q"
     );
     assert_eq!(
         on(Some("3.11")).said(),
@@ -85,7 +85,7 @@ fn a_finding_of_a_run_on_the_oldest_python_names_it_and_its_fix_runs_pytest_ther
     );
     assert_eq!(
         on(Some("3.11")).by_hand("-q"),
-        "PYTHONPATH='/r/target/xtask/site/python' uv run --isolated --python 3.11 pytest -q"
+        "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run --isolated --python 3.11 pytest -q"
     );
 }
 

@@ -203,9 +203,16 @@ Held by `disallowed_methods`, whose list is in [`clippy.toml`](../../../../clipp
 
 **A test runs 4 seconds at most,** so that the suite stays fast, and a slow test is found in the change that brings it.
 
-In Rust, a test past 4 seconds is timed again alone before it is a finding, so that a busy machine fails none. Held by `TEST-027`, which the stage `nextest` applies: `four_seconds_fit_and_a_millisecond_more_does_not`, in [`tools/xtask/src/rules/time.rs`](../../../../tools/xtask/src/rules/time.rs), and `a_test_past_its_allowance_alone_too_is_found_at_its_function`, in [`tools/xtask/tests/verify/rules/time.rs`](../../../../tools/xtask/tests/verify/rules/time.rs).
+In Rust and in Python, a test past 4 seconds is timed again alone before it is a finding, so that a busy machine fails none; one that does not pass alone is a finding too, since a test leans on no other; and one that runs a minute is ended, and found as one that does not end. Held by `TEST-027`, which the stage `nextest` applies to a test of Rust and the stage `pytest` to one of Python: `four_seconds_fit_and_a_millisecond_more_does_not`, in [`tools/xtask/src/rules/time.rs`](../../../../tools/xtask/src/rules/time.rs), `a_test_past_its_allowance_alone_too_is_found_at_its_function` and `a_slow_test_that_does_not_pass_alone_is_found_however_soon_it_ended_there`, in [`tools/xtask/tests/verify/rules/time.rs`](../../../../tools/xtask/tests/verify/rules/time.rs), and `a_python_test_past_its_allowance_alone_too_is_found_at_its_function`, in [`tools/xtask/tests/verify/python/timed.rs`](../../../../tools/xtask/tests/verify/python/timed.rs).
 
-In Python, a test past 4 seconds is stopped, and fails; one of `python/tests/test_recorder.py`, which starts about ten programs, has a minute, by its `pytestmark`, so that a busy machine fails none. Held by `timeout` of [`python/pyproject.toml`](../../../../python/pyproject.toml), through the stage `pytest`: `a_test_past_its_time_fails_and_is_a_finding_at_the_line_it_was_stopped`, in [`tools/xtask/tests/verify/python.rs`](../../../../tools/xtask/tests/verify/python.rs).
+## The same cases on each Python
+
+**A Python test runs on the environment's Python and on the oldest that the package supports, and both hold the same cases,** so that what an older Python refuses is red before its release.
+
+- **A test that is for one version asks for that Python** by the fixture `python` of [`python/tests/conftest.py`](../../../../python/tests/conftest.py); it does not stand under a condition on `sys.version_info`.
+- **A case with parameters has an id that every run spells alike:** none that holds the version of its Python, or an address, as the text of a plain object does.
+
+Held by the stage `pytest`, which compares the two runs: `a_test_that_one_python_alone_holds_is_a_finding_that_names_it`, in [`tools/xtask/tests/verify/python/both.rs`](../../../../tools/xtask/tests/verify/python/both.rs).
 
 ## Seen to fail
 

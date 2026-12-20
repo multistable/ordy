@@ -24,6 +24,9 @@ pub struct Package {
     pub manifest: String,
     /// What cargo builds for it, each with its source.
     pub built: Vec<Built>,
+    /// The packages that its build needs, by name: each dependency of the
+    /// crate and of its build script, and none that its tests alone need.
+    pub needs: Vec<String>,
 }
 
 /// Holds one thing that cargo builds for a crate, as `cargo metadata` gives
@@ -116,11 +119,11 @@ impl Context {
                         .to_owned(),
                 );
             }
-            let built = read_built(member, &root);
             packages.push(Package {
                 name,
                 manifest,
-                built,
+                built: read_built(member, &root),
+                needs: read_needs(member),
             });
         }
         let home = home.ok_or("no member named `xtask`")?;
@@ -209,6 +212,18 @@ fn read_built(member: &Value, root: &Path) -> Vec<Built> {
                 source: plain(&relative(&text_at(target, "src_path").ok()?, root)),
             })
         })
+        .collect()
+}
+
+/// Returns the packages that a member's build needs, by name: each of its
+/// dependencies but those of its tests, which cargo calls `dev`.
+fn read_needs(member: &Value) -> Vec<String> {
+    let dependencies = member.get("dependencies").and_then(Value::as_array);
+    dependencies
+        .into_iter()
+        .flatten()
+        .filter(|one| one.get("kind").and_then(Value::as_str) != Some("dev"))
+        .filter_map(|one| text_at(one, "name").ok())
         .collect()
 }
 
