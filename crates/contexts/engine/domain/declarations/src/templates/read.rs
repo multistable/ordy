@@ -8,7 +8,7 @@ use crate::fault::{Reason, Templated};
 use crate::keys::Keyed;
 use crate::places::matched_code;
 use crate::units::{Mechanisms, Units, Words, keys};
-use crate::values::{At, Faults};
+use crate::values::{At, Faults, is_part};
 
 use super::given::{Given, given};
 use super::tighter::loosened;
@@ -171,8 +171,7 @@ fn declared<'d>(faults: &mut Faults, top: At<'d>) -> Vec<Declared<'d>> {
     let mut declared = Vec::new();
     for entry in &table.entries {
         let name = entry.key.as_str();
-        let part = |each: char| each.is_ascii_lowercase() || each.is_ascii_digit() || each == '-';
-        if name.is_empty() || name.starts_with('-') || !name.chars().all(part) {
+        if !is_part(name) {
             let name = name.to_owned();
             faults.push(Reason::Template(Templated::Name { name }).at(entry.line));
         }

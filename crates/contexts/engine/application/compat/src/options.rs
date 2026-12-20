@@ -20,9 +20,10 @@ pub(crate) enum Raw {
     One(String),
     /// A list of texts, in their order.
     Many(Vec<String>),
-    /// A number, a date or a time of a TOML file, as the file writes it:
-    /// one text, save to a field of a whole number, which reads it as
-    /// Python's `int` reads the value that `tomllib` gives.
+    /// A number, a date or a time of a TOML file, a whole number in base
+    /// ten and any other as the file writes it: one text, save to a field of
+    /// a whole number, which reads it as Python's `int` reads the value that
+    /// `tomllib` gives.
     Number(String),
     /// A value that is neither, as a table within a contract's table: no
     /// option reads it.
@@ -64,7 +65,7 @@ impl Raw {
 
     /// Returns the value as import-linter's TOML reader gives it: a
     /// boolean as Python writes it, `True` or `False`, a list as a list of
-    /// texts, and anything else as the file writes it.
+    /// texts, and anything else as the port gives it.
     fn of_toml(value: &Value) -> Self {
         match value {
             Value::List(items) => Self::Many(items.iter().filter_map(Self::text).collect()),

@@ -7,14 +7,28 @@ use crate::document::{Entry, Table, Value};
 use crate::fault::{Fault, Reason, Templated};
 use crate::keys::Keyed;
 
+/// The form of a rule's id and of a template's name, as a regular
+/// expression.
+pub const PART: &str = "^[a-z0-9][a-z0-9-]*$";
+
 /// The ids that a later version gives to the rules of a unit.
-const RESERVED: [&str; 4] = ["reads", "publishes", "layers", "levels"];
+pub const RESERVED: [&str; 4] = ["reads", "publishes", "layers", "levels"];
 
 /// The value of `mode` and of `possible` that refuses nothing.
 const REPORT: &str = "report";
 
 /// The value of `mode` and of `possible` that refuses a change.
 const HOLD: &str = "hold";
+
+/// The values of `mode` and of `possible`.
+pub(crate) const MODES: &[&str] = &[REPORT, HOLD];
+
+/// Returns whether `text` is one part of lower-case letters, digits and
+/// `-`, which opens with none of the last: the form [`PART`].
+pub(crate) fn is_part(text: &str) -> bool {
+    let part = |each: char| each.is_ascii_lowercase() || each.is_ascii_digit() || each == '-';
+    !text.is_empty() && !text.starts_with('-') && text.chars().all(part)
+}
 
 /// A table of a configuration: which it is, the template that holds it,
 /// where one does, its place among the tables of its name, from 1, and what
@@ -297,7 +311,7 @@ impl Faults {
     /// Returns whether `key`, `mode` or `possible`, says `hold`.
     pub(crate) fn holds(&mut self, key: &Key<'_>) -> Option<bool> {
         let text = self.text(key)?;
-        self.one_of(key, (key.entry.line, text), &[REPORT, HOLD])
+        self.one_of(key, (key.entry.line, text), MODES)
             .map(|said| said == HOLD)
     }
 
@@ -305,9 +319,8 @@ impl Faults {
     /// letters, digits and `-`, which opens with none of the last.
     pub(crate) fn id<'d>(&mut self, key: &Key<'d>) -> Option<&'d str> {
         let text = self.text(key)?;
-        let part = |each: char| each.is_ascii_lowercase() || each.is_ascii_digit() || each == '-';
         let id = text.to_owned();
-        let reason = if text.is_empty() || text.starts_with('-') || !text.chars().all(part) {
+        let reason = if !is_part(text) {
             Reason::Id { id }
         } else if RESERVED.contains(&text) {
             Reason::Reserved { id }

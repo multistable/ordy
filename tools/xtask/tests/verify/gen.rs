@@ -31,6 +31,10 @@ const RUN: &str = "cargo run --quiet --message-format json -p formats --example 
 const FORMATS: &str =
     "cargo run --quiet --message-format json -p ordy-formats --example schemas --";
 
+/// The run of the generator of the rule files' schemas, as `gen` starts it, before its mode.
+const RULE_FILES: &str =
+    "cargo run --quiet --message-format json -p ordy-cli --example rule-files --";
+
 /// The run of the hubs' generator, as `gen` starts it, before its mode.
 const HUBS: &str = "cargo run --quiet --message-format json -p xtask --example hubs --";
 
@@ -39,13 +43,13 @@ const CHANGELOG: &str = "cargo run --quiet --message-format json -p xtask --exam
 
 /// `gen` runs each generator of the repository, and says what became of it.
 ///
-/// Scenario: `gen` and `gen --check` each run on a machine where the generator of `ordy-formats` and the two examples of `xtask`, the hubs' generator and the changelog's, find every file as they write it.
+/// Scenario: `gen` and `gen --check` each run on a machine where the generators of `ordy-formats` and of `ordy-cli` and the two examples of `xtask`, the hubs' generator and the changelog's, find every file as they write it.
 ///
 /// Expected behavior:
 /// - each exits clean and prints no finding;
 /// - `gen` starts each generator with no mode, and each one's note says that it wrote nothing; that of `ordy-formats`, which judges a folder, first says that it judged no schema, since the machine is outside git and no base is known;
 /// - `gen --check` starts each with `--check`, and the notes say nothing of writing;
-/// - each closes with the note that three generators ran, after one note for each, in the list's order, the two of `xtask` each named with its example.
+/// - each closes with the note that four generators ran, after one note for each, in the list's order, the two of `xtask` each named with its example.
 #[test]
 fn gen_runs_each_generator_of_the_repository_and_says_what_became_of_it() {
     let ran = |name: &str| {
@@ -56,6 +60,7 @@ fn gen_runs_each_generator_of_the_repository_and_says_what_became_of_it() {
     for (line, wrote, checks) in [("gen", wrote, false), ("gen --check", "", true)] {
         let fake = Fake::clean()
             .answering(FORMATS, exits(0, ""))
+            .answering(RULE_FILES, exits(0, ""))
             .answering(HUBS, exits(0, ""))
             .answering(CHANGELOG, exits(0, ""));
 
@@ -67,15 +72,20 @@ fn gen_runs_each_generator_of_the_repository_and_says_what_became_of_it() {
             run.err,
             [
                 format!("{}{unjudged}{wrote}", ran("ordy-formats")),
+                format!("{}{wrote}", ran("ordy-cli")),
                 format!("{}{wrote}", ran("xtask hubs")),
                 format!("{}{wrote}", ran("xtask changelog")),
-                "note: `gen` ran 3 generator(s) in 0.00 s.".to_owned()
+                "note: `gen` ran 4 generator(s) in 0.00 s.".to_owned()
             ]
         );
-        assert!(fake.ran(FORMATS) && fake.ran(HUBS) && fake.ran(CHANGELOG));
+        assert!(
+            [FORMATS, RULE_FILES, HUBS, CHANGELOG]
+                .iter()
+                .all(|line| fake.ran(line))
+        );
         assert_eq!(
             fake.lines("--check").len(),
-            if checks { 3 } else { 0 },
+            if checks { 4 } else { 0 },
             "{line}"
         );
     }
@@ -108,7 +118,7 @@ fn a_stale_hub_is_gen_s_finding_and_gen_names_each_hub_it_wrote() {
     );
     assert_eq!(written.exit, Exit::Clean);
     assert_eq!(
-        written.err.get(1).map(String::as_str),
+        written.err.get(2).map(String::as_str),
         Some(
             "note: `xtask hubs` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s). It wrote `crates/AGENTS.md`."
         )

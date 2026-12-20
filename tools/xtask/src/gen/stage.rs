@@ -13,7 +13,8 @@
 //! `--against <the folder before the change> <the folder>`. The generator
 //! pairs the schemas of the two folders by the format that each states, its
 //! `$id`, wherever it stands, and each `break` line that it prints is
-//! `OUT-003` at the file, with the generator's mend: a format published
+//! `OUT-003` at the file, with the generator's mend, and each `refuse` line
+//! one with that of the keys of `ordy.toml`: a format published
 //! before the change that the change no longer publishes is one too, at
 //! the file that stated it; a format that only the change publishes, as a
 //! next version beside the one before, is held to nothing. A format whose

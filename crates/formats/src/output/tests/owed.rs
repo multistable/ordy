@@ -4,8 +4,8 @@
 use serde_json::{Map, Value, json};
 
 use crate::{
-    Before, DESCRIPTION_SCHEMA, Generated, OUTPUT_SCHEMA, Owed, REGISTRY, REGISTRY_SCHEMA,
-    generated, output_schema, owed,
+    Before, CONFIGURATION_SCHEMA, DESCRIPTION_SCHEMA, Generated, OUTPUT_SCHEMA, Owed, REGISTRY,
+    REGISTRY_SCHEMA, generated, output_schema, owed,
 };
 
 /// Returns the generated file of the schema of an output, its schema changed by `plant`.
@@ -157,16 +157,19 @@ fn a_schema_that_a_branch_reworks_is_judged_against_the_base_and_not_its_own_ear
 
 /// A format that the base publishes and the code no longer states is a break, unless the change retires it.
 ///
-/// Scenario: the code states the schema of an output alone, as committed, and is judged against the base's schemas of an output and of a description: with no format retired, then with `description.v1` retired.
+/// Scenario: the code states the schema of an output alone, as committed, and is judged against the base's schemas of an output and of a description, and of a configuration, which another crate's generator gives: with no format retired, then with `description.v1` retired.
 ///
 /// Expected behavior:
 /// - with none retired, what is owed is one break, at `schemas/description.v1.json`: the format `description.v1` is no longer published;
-/// - with `description.v1` retired, nothing is owed.
+/// - with `description.v1` retired, nothing is owed;
+/// - the configuration's is told in neither: a change to it is judged from the folder itself ([`crate::narrowings`]).
 #[test]
 fn a_format_that_the_code_no_longer_states_breaks_unless_the_change_retires_it() {
     let output = generated().remove(0);
     let files = || vec![(output.clone(), Some(OUTPUT_SCHEMA.to_owned()))];
-    let schemas = base();
+    let mut schemas = base();
+    let configuration = serde_json::from_str(CONFIGURATION_SCHEMA).unwrap();
+    schemas.push(("configuration.v1.json".to_owned(), configuration));
     let retired = ["description.v1".to_owned()];
 
     let kept = owed(

@@ -1,0 +1,498 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "local-file.v1",
+  "title": "A local file",
+  "description": "What an `ordy.toml` in a folder beneath a codebase's top declares of the unit whose folder it stands in, as `docs/spec/documents.md` of ordy states it, whose sections, and the pages beside it, the meaning of each key names. A file that meets this schema may still be refused: section 10 of that page lists what no schema states.",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "description": "a whole number: the version of this format, `1`; `0`, the version before it, is read as `1` is",
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "reads": {
+      "description": "as a `[[units]]`'s: a set, or an array of them, read from the file's folder: more of what its unit may name outside it",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      ]
+    },
+    "publishes": {
+      "description": "as a `[[units]]`'s: sets and tables of `path` and `to`, read from the file's folder: more of what of its unit outsiders may name",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "description": "a set, read from the unit's folder: what of the unit those of `to` alone may name",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "to": {
+                    "description": "a set, or an array of them, read from the unit's folder: the units or folders that may name it",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "minItems": 1
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "path",
+                  "to"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "minItems": 1
+        }
+      ]
+    },
+    "forbid": {
+      "description": "an array of tables, each with the keys of a `[[forbid]]` (section 3), its sets and its `universe` read from the file's folder: a rule of its unit",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "the rule's id (3.2)",
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "not": {
+              "enum": [
+                "reads",
+                "publishes",
+                "layers",
+                "levels"
+              ]
+            }
+          },
+          "from": {
+            "description": "a set (section 4): its members",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "to": {
+            "description": "a set: the second set, which no member may load, or name",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "avoiding": {
+            "description": "a set: the set to avoid (1.32 of `rules.md`)",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "direct": {
+            "description": "`true` or `false`: whether the rule judges what its members name, and not what they load (1.13 of `rules.md`)",
+            "type": "boolean"
+          },
+          "when": {
+            "description": "`at-import`, `loaded` or `mentioned`: the point up to which the rule follows the edges (1.9 of `rules.md`)",
+            "enum": [
+              "at-import",
+              "loaded",
+              "mentioned"
+            ]
+          },
+          "mechanisms": {
+            "description": "an array of the labels of the mechanisms that the rule follows (2.7 of `graph.md`): `import statement`, `parent package`, `conftest`, `string`, `declared`, `basedir`, `discovery` and `child program`",
+            "type": "array",
+            "items": {
+              "enum": [
+                "import statement",
+                "parent package",
+                "conftest",
+                "string",
+                "declared",
+                "basedir",
+                "discovery",
+                "child program"
+              ]
+            },
+            "minItems": 1
+          },
+          "tests": {
+            "description": "`true` or `false`: whether the rule judges the test files too (1.11 of `rules.md`)",
+            "type": "boolean"
+          },
+          "universe": {
+            "description": "a set: the universe that the rule names (1.18 of `rules.md`)",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "mode": {
+            "description": "`hold` or `report`: whether a new breach that is certain refuses the change (12.6 of `rules.md`)",
+            "enum": [
+              "report",
+              "hold"
+            ]
+          },
+          "possible": {
+            "description": "`report` or `hold`: whether a new breach that is possible refuses it too",
+            "enum": [
+              "report",
+              "hold"
+            ]
+          },
+          "why": {
+            "description": "a text: why the rule holds",
+            "type": "string",
+            "minLength": 1
+          },
+          "fix": {
+            "description": "a text: what to do with a breach",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "acyclic": {
+      "description": "an array of tables, each with the keys of an `[[acyclic]]`, as `forbid`",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "the rule's id (3.2)",
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "not": {
+              "enum": [
+                "reads",
+                "publishes",
+                "layers",
+                "levels"
+              ]
+            }
+          },
+          "members": {
+            "description": "a set: its members",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "avoiding": {
+            "description": "a set: the set to avoid (1.32 of `rules.md`)",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "when": {
+            "description": "`at-import`, `loaded` or `mentioned`: the point up to which the rule follows the edges (1.9 of `rules.md`)",
+            "enum": [
+              "at-import",
+              "loaded",
+              "mentioned"
+            ]
+          },
+          "mechanisms": {
+            "description": "an array of the labels of the mechanisms that the rule follows (2.7 of `graph.md`): `import statement`, `parent package`, `conftest`, `string`, `declared`, `basedir`, `discovery` and `child program`",
+            "type": "array",
+            "items": {
+              "enum": [
+                "import statement",
+                "parent package",
+                "conftest",
+                "string",
+                "declared",
+                "basedir",
+                "discovery",
+                "child program"
+              ]
+            },
+            "minItems": 1
+          },
+          "tests": {
+            "description": "`true` or `false`: whether the rule judges the test files too (1.11 of `rules.md`)",
+            "type": "boolean"
+          },
+          "universe": {
+            "description": "a set: the universe that the rule names (1.18 of `rules.md`)",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "mode": {
+            "description": "`hold` or `report`: whether a new breach that is certain refuses the change (12.6 of `rules.md`)",
+            "enum": [
+              "report",
+              "hold"
+            ]
+          },
+          "possible": {
+            "description": "`report` or `hold`: whether a new breach that is possible refuses it too",
+            "enum": [
+              "report",
+              "hold"
+            ]
+          },
+          "why": {
+            "description": "a text: why the rule holds",
+            "type": "string",
+            "minLength": 1
+          },
+          "fix": {
+            "description": "a text: what to do with a breach",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "members"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "exceptions": {
+      "description": "an array of tables, each with the keys of section 9, its ends read from the file's folder",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "description": "a text: the id of the rule that it sets aside, in the root the rule's whole id, and in a local file its id after the name of the file's unit and `/`, as `names-no-http` or `layers/domain`",
+            "type": "string",
+            "minLength": 1
+          },
+          "from": {
+            "description": "a set (section 4), read from the file's folder: the first end, the files that an import or a breach starts from",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "to": {
+            "description": "a set, read from the file's folder: the second end, the files, external packages and missing names that an import or a breach ends at",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "why": {
+            "description": "a text: why",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "rule",
+          "from",
+          "to",
+          "why"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "accept": {
+      "description": "an array of tables, each with the keys of section 9, as `exceptions`",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "description": "a text: the id of the rule that it sets aside, in the root the rule's whole id, and in a local file its id after the name of the file's unit and `/`, as `names-no-http` or `layers/domain`",
+            "type": "string",
+            "minLength": 1
+          },
+          "from": {
+            "description": "a set (section 4), read from the file's folder: the first end, the files that an import or a breach starts from",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "to": {
+            "description": "a set, read from the file's folder: the second end, the files, external packages and missing names that an import or a breach ends at",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "why": {
+            "description": "a text: why",
+            "type": "string",
+            "minLength": 1
+          },
+          "owner": {
+            "description": "a text: who owes the breaches that it takes on",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "rule",
+          "from",
+          "to",
+          "why",
+          "owner"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

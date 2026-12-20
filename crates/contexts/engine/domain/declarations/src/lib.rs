@@ -2,7 +2,7 @@
 //! What rule files declare: their keys, closed, and their reading into rules, with no file access.
 //!
 //! `document.rs` holds a [`Table`] as a file's reader gives it: each
-//! [`Entry`] with its line, and its [`Value`]. `keys.rs` holds the closed
+//! [`Entry`] with its line, and its [`Value`]. `keys/` holds the closed
 //! set of keys of each table, [`Keyed`], and the nearest of them to a key
 //! that is none. [`read`] reads a document into [`Declarations`]: the rules
 //! of its `[[forbid]]` and `[[acyclic]]`, each a
@@ -87,12 +87,13 @@ pub use document::{Entry, Table, Value};
 pub use drafted::{drafted, held};
 pub use fault::{Fault, QUOTED, Reason, Templated, quoted, unwritten};
 pub use grants::weighed;
-pub use keys::Keyed;
+pub use keys::{Holds, KeyRow, Keyed};
 pub use local::{Beside, Held, Local, Within, folder_of, read_local, within};
-pub use read::{Declarations, VERSION, read};
+pub use read::{Declarations, READ, VERSION, read};
 pub use resolve::{
     Attached, Emptied, Found, Granted, Grants, Of, Refused, Resolved, Says, Unit, resolve,
 };
 pub use templates::{Given, Inherited, Instances, Judges, Limits, Sets, Template};
 pub use units::{Level, Mechanisms, PublishedTo, Units, Words};
+pub use values::{PART, RESERVED};
 pub use why::Why;

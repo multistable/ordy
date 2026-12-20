@@ -115,7 +115,7 @@ fn local(random: &mut Random) -> Table {
         entries.push(("reeds", text("..")));
     }
     if random.one_in(40) {
-        entries.push(("format_version", Value::Whole(1)));
+        entries.push(("format_version", Value::Whole(2)));
     }
     table(entries)
 }

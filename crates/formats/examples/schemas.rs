@@ -17,12 +17,14 @@
 //! a change against its base; each `--retired <format>` after them names a
 //! format whose removal the change declares. It prints on standard output
 //! one line for each file, `wrote <path>` or `stale <path>`, or one line for
-//! each break, `break <path>: <how>`, each path from the folder it runs in,
-//! or as `--against` was given it, and exits 1 when it printed `stale` or
-//! `break`. A command line that it does not take, a word that is not Unicode
-//! among them, a file that it cannot read or write, or a schema that is not
-//! JSON in a folder that it is given, is one line on standard error and
-//! exit 2.
+//! each break: `break <path>: <how>` for a reader of what ordy prints, and,
+//! under `--against`, `refuse <path>: <how>` for a file that a person wrote
+//! and ordy reads. Each path is from the folder it runs in, or as
+//! `--against` was given it. It exits 1 when it printed `stale`, `break` or
+//! `refuse`. A command line that it does not take, a word that is not
+//! Unicode among them, a file that it cannot read or write, or a schema that
+//! is not JSON in a folder that it is given, is one line on standard error
+//! and exit 2.
 
 use std::io::Write as _;
 use std::path::Path;
@@ -41,24 +43,26 @@ enum Mode {
 
 /// Judges the formats that the schemas of the folder `changed` publish
 /// against those of the folder `committed`, each format of `retired` one
-/// whose removal the change declares, puts a `break <changed>/<name>:
-/// <how>` line in `lines` for each break, and returns the exit.
+/// whose removal the change declares, puts a line in `lines` for each
+/// break, `break <changed>/<name>: <how>` where a reader of what ordy
+/// prints is broken and `refuse <changed>/<name>: <how>` where a file that
+/// a person wrote may be refused, and returns the exit.
 fn against(
     (committed, changed): (&str, &str),
     retired: &[String],
     lines: &mut Vec<String>,
 ) -> Result<ExitCode, Box<dyn std::error::Error>> {
-    let breaks = ordy_formats::published(
-        &ordy_formats::schemas(Path::new(committed))?,
-        &ordy_formats::schemas(Path::new(changed))?,
-        retired,
-    );
-    lines.extend(
-        breaks
-            .iter()
-            .map(|(name, how)| format!("break {changed}/{name}: {how}")),
-    );
-    Ok(if breaks.is_empty() {
+    let was = ordy_formats::schemas(Path::new(committed))?;
+    let now = ordy_formats::schemas(Path::new(changed))?;
+    let told = [
+        ("break", ordy_formats::published(&was, &now, retired)),
+        ("refuse", ordy_formats::narrowings(&was, &now, retired)),
+    ];
+    for (word, found) in &told {
+        let found = found.iter();
+        lines.extend(found.map(|(name, how)| format!("{word} {changed}/{name}: {how}")));
+    }
+    Ok(if told.iter().all(|(_, found)| found.is_empty()) {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

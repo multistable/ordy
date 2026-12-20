@@ -210,7 +210,7 @@ fn each_fault_is_refused_with_what_the_file_holds_and_what_to_write() {
     };
 
     let refused = [
-        top(&[("format_version", Value::Whole(1))]),
+        top(&[("format_version", Value::Whole(2))]),
         top(&[("forbid", Value::Table(Table::default()))]),
         top(&[("forbid", Value::List(vec![(3, Value::Table(no_from))]))]),
         top(&[("acyclic", twice)]),
@@ -229,7 +229,7 @@ fn each_fault_is_refused_with_what_the_file_holds_and_what_to_write() {
     assert_eq!(
         refused,
         [
-            "Line 1: The file states `format_version = 1`, and this version reads `0`.",
+            "Line 1: The file states `format_version = 2`, and this version reads `1`, and `0` as it reads `1`.",
             "Line 1: `forbid` is a table. It holds an array of tables, each written with its name in two pairs of brackets.",
             "Line 3: `[[forbid]]` states no `from`, which it must hold.",
             "Line 8: The id `one` is the one of the rule at line 4 too. Give each rule an id of its own.",

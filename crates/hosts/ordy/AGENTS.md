@@ -1,5 +1,5 @@
 The program `ordy`: it composes the command tree with the process's command line and variables, writes the one output, and holds no logic.
-A crate of the row `hosts`. It depends on `cli`, `run`, `parse-ruff`, `project-files`, `tree-git` and `cache-disk` of the workspace, and in its tests on `formats` and `toml`. Examples `history` and `migrated` are the tree's own, as its row says.
+A crate of the row `hosts`. It depends on `cli`, `run`, `parse-ruff`, `project-files`, `tree-git` and `cache-disk` of the workspace, and in its tests on `formats`, `jsonschema`, `serde_json` and `toml`. Examples `history` and `migrated` are the tree's own, as its row says.
 
 ## Rules
 
@@ -9,7 +9,7 @@ A crate of the row `hosts`. It depends on `cli`, `run`, `parse-ruff`, `project-f
 ## Commands
 
 ```sh
-cargo nextest run -p ordy  # the process: its streams, its exit status and its answers
+cargo nextest run -p ordy  # its streams, exits and answers
 ```
 
 ## Pointers

@@ -135,17 +135,11 @@ fn python_int(digits: &str) -> Option<i64> {
 }
 
 /// Returns the whole number that Python's `int` makes of the TOML number
-/// `written`, as the file writes it: an integer, in base 10, 16, 8 or 2,
-/// as itself, and a float that is finite cut toward zero; none for a
-/// float that is not, or a date or a time.
+/// `written`, as the port gives it: an integer, in base ten, as itself, and
+/// a float that is finite cut toward zero; none for a float that is not, or
+/// a date or a time.
 fn toml_int(written: &str) -> Option<i64> {
     let digits = written.replace('_', "");
-    let based = [("0x", 16), ("0o", 8), ("0b", 2)]
-        .into_iter()
-        .find_map(|(prefix, base)| Some((digits.strip_prefix(prefix)?, base)));
-    if let Some((rest, base)) = based {
-        return i64::from_str_radix(rest, base).ok();
-    }
     if let Some(number) = python_int(&digits) {
         return Some(number);
     }

@@ -5,10 +5,10 @@ use rules::Place;
 
 use crate::aside::{Aside, asides};
 use crate::document::Table;
-use crate::fault::{Fault, Reason};
+use crate::fault::Fault;
 use crate::keys::Keyed;
 use crate::published::{PublishedTo, published};
-use crate::read::{VERSION, held};
+use crate::read::{held, versioned};
 use crate::templates::{Given, given};
 use crate::units::read_lined;
 use crate::values::{At, Faults};
@@ -81,11 +81,7 @@ pub fn read_local(document: &Table, file: &str) -> Result<Local, Fault> {
     };
     held(&mut faults, at);
     let key = |key| at.key(key);
-    if let Some(stated) = key("format_version").and_then(|key| faults.whole(&key))
-        && stated != VERSION
-    {
-        faults.add(key("format_version"), Reason::Version { stated });
-    }
+    versioned(&mut faults, at);
     let reads = key("reads").map_or_else(Vec::new, |key| read_lined(&mut faults, &key, &homes));
     let (publishes, publishes_to) = key("publishes").map_or_else(Default::default, |key| {
         published(&mut faults, &key, at, &homes)

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use toml::de::{DeTable, DeValue};
+use toml::de::{DeInteger, DeTable, DeValue};
 
 /// A value of a project's file, as its tables give it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,12 +40,18 @@ fn valued(value: &DeValue<'_>) -> Value {
     }
 }
 
+/// Returns `number` in base ten, whatever base the file writes it in, as a whole number of a rule's table is read; or, past 128 bits, as the file writes it.
+fn whole(number: &DeInteger<'_>) -> String {
+    i128::from_str_radix(number.as_str(), number.radix())
+        .map_or_else(|_| number.to_string(), |read| read.to_string())
+}
+
 /// Returns `value` as a value of a tool's table.
 fn tool_value(value: &DeValue<'_>) -> ports::Value {
     match value {
         DeValue::String(text) => ports::Value::Text(text.to_string()),
         DeValue::Boolean(boolean) => ports::Value::Boolean(*boolean),
-        DeValue::Integer(number) => ports::Value::Written(number.to_string()),
+        DeValue::Integer(number) => ports::Value::Written(whole(number)),
         DeValue::Float(number) => ports::Value::Written(number.to_string()),
         DeValue::Datetime(when) => ports::Value::Written(when.to_string()),
         DeValue::Array(items) => ports::Value::List(

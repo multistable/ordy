@@ -1695,6 +1695,7 @@ dependencies = [
 name = "ordy"
 version = "0.1.0-alpha.8"
 dependencies = [
+ "jsonschema",
  "ordy-cache-disk",
  "ordy-cli",
  "ordy-formats",
@@ -1703,6 +1704,7 @@ dependencies = [
  "ordy-recordings-files",
  "ordy-run",
  "ordy-tree-git",
+ "serde_json",
  "toml",
 ]
 
@@ -1905,6 +1907,7 @@ dependencies = [
 name = "ordy-run"
 version = "0.0.9"
 dependencies = [
+ "jsonschema",
  "ordy-compat",
  "ordy-declarations",
  "ordy-encoded",
@@ -1912,6 +1915,7 @@ dependencies = [
  "ordy-formats",
  "ordy-graph",
  "ordy-impact",
+ "ordy-model",
  "ordy-parse-ruff",
  "ordy-ports",
  "ordy-ports-suite",
@@ -1919,6 +1923,7 @@ dependencies = [
  "ordy-spelling",
  "peak_alloc",
  "rayon",
+ "serde_json",
 ]
 
 [[package]]
