@@ -217,7 +217,17 @@ class PackageDependency:
 
 
 def why(error: ValueError) -> tuple[str, object]:
-    """Returns why the extension module's graph gave no answer: its word, and what it is about."""
+    """Returns why the extension module's graph gave no answer: its word, and what it is about.
+
+    Raises:
+        ValueError: `error` itself, where it says none, as the
+            `UnicodeEncodeError` of a name that holds a lone surrogate, which
+            grimp raises too.
+
+    """
+    # A name that does not encode raises a class of its own, and the graph `ValueError` itself.
+    if type(error) is not ValueError:
+        raise error
     word, about = error.args
     return str(word), about
 
@@ -619,6 +629,12 @@ def roots(result: Mapping[str, object]) -> list[str]:
     return [str((fields(entry) or {}).get("folder", "")) for entry in entries]
 
 
+def unknown(package: object) -> Unanswered:
+    """Returns grimp's error where the repository's roots hold no root package `package`."""
+    message = f"Could not find package '{package}' in your Python path."
+    return Unanswered(message, reason=UNKNOWN_PACKAGE, details={"package": package})
+
+
 def unbuilt(error: ValueError) -> NoReturn:
     """Raises grimp's error where the extension module builds no graph, for the refusal `error`.
 
@@ -636,8 +652,7 @@ def unbuilt(error: ValueError) -> NoReturn:
         message = f"'{about}' is not a top-level package: the package above it is a regular one."
         raise NotATopLevelModule(reason=word, message=message, details=details) from None
     if word == UNKNOWN_PACKAGE:
-        message = f"Could not find package '{about}' in your Python path."
-        raise Unanswered(message, reason=word, details=details) from None
+        raise unknown(about) from None
     if word == UNBUILT_MODULE_GRAPH:
         raise Unanswered(str(about), reason=word) from None
     raise error
@@ -660,13 +675,14 @@ def build_graph(
     `exclude_type_checking_imports`, an import made only for type checking
     is left out. `cache_dir` names the folder that the program keeps its
     graphs in, as `ORDY_CACHE_DIR` does, a relative one from the current
-    folder; `None` keeps none past the call, and `""` is the program's own.
+    folder; `None` keeps none past the call, and `""`, as any other value
+    that Python reads as false, is the program's own.
 
     Raises:
         NotATopLevelModule: a package is a module, or stands in a regular
             package, as grimp raises it.
         ValueError: a package is not found on the roots, in grimp's words.
-        TypeError: `cache_dir` is no `str`, as a `Path` is.
+        TypeError: `cache_dir` is another value that is no `str`, as a `Path` is.
         Refused: the program's refusal, as `ordy.Graph.open` raises it.
 
     """
@@ -675,16 +691,19 @@ def build_graph(
     if cache_dir is None:
         with tempfile.TemporaryDirectory(prefix="ordy-cache-") as room:
             frozen, result = profiled(".", cache=room)
-    elif isinstance(cache_dir, str):
-        frozen, result = profiled(".", cache=str(Path(cache_dir).absolute()) if cache_dir else None)
-    elif cache_dir is NotSupplied:
+    elif cache_dir is NotSupplied or not cache_dir:
         frozen, result = profiled(".")
+    elif isinstance(cache_dir, str):
+        frozen, result = profiled(".", cache=str(Path(cache_dir).absolute()))
     else:
         message = f"cache_dir must be a str, not {type(cache_dir).__name__}."
         raise TypeError(message)
     folders = roots(result)
     try:
         held = frozen.modules(folders, packages, options)
+    except UnicodeEncodeError as error:
+        # No file's path holds a lone surrogate, so no root holds a package so named.
+        raise unknown(error.object) from None
     except ValueError as error:
         unbuilt(error)
     return ImportGraph(held)

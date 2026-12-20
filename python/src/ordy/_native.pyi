@@ -4,6 +4,8 @@
 
 from os import PathLike
 
+from ordy.questions import ChainRead, SetRead
+
 # The version of the workspace that the module was built from.
 def version() -> str: ...
 
@@ -11,6 +13,46 @@ def version() -> str: ...
 class Graph:
     # The paths of the graph's files, in the order of their paths.
     def files(self) -> list[str]: ...
+    # The paths of the files that bear the module name, in their order.
+    def files_of(self, module: str) -> list[str]: ...
+    # The paths of the files that have no module name, in their order.
+    def unnamed(self) -> list[str]: ...
+    # The set that the selector names. A question refused, here and below,
+    # raises `ValueError(reason, code, message, details, fix, nearest)`, the
+    # program's refusal, `details` each name with its text and `nearest` the
+    # sets offered in place of one of whose names names nothing.
+    def select(self, selector: str) -> SetRead: ...
+    # What `ordy why` answers from the set `start` to the set `end`.
+    def why(
+        self,
+        start: str,
+        end: str,
+        *,
+        when: str | None,
+        avoiding: str | None,
+        only: str | None,
+        exclude: str | None,
+    ) -> ChainRead: ...
+    # What `ordy reach` answers of the set `start`.
+    def reach(
+        self,
+        start: str,
+        *,
+        when: str | None,
+        avoiding: str | None,
+        only: str | None,
+        exclude: str | None,
+    ) -> SetRead: ...
+    # What `ordy dependents` answers of the set `end`.
+    def dependents(
+        self,
+        end: str,
+        *,
+        when: str | None,
+        avoiding: str | None,
+        only: str | None,
+        exclude: str | None,
+    ) -> SetRead: ...
     # grimp's graph of the modules of the root packages `packages`, found on
     # the path of the folders `folders`, in their order; `options` holds
     # whether it includes external packages and whether it excludes the

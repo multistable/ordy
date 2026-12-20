@@ -94,11 +94,12 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
 ///   stated by the goldens of the JSON output; the line, and what
 ///   `describe` returns, each stated by its schema; the registry, stated by
 ///   its data and the data's schema; the record, stated by its schema; the
-///   Python package, stated by the file that gives its names; the plugin
+///   Python package, stated by the files that give its names, its graph,
+///   its answers and its refusal; the plugin
 ///   of pytest that records a run, stated by its module and its two
 ///   start-up files, and the one that runs the tests that a decision owes,
-///   stated by its module; grimp's graph of modules, stated by its module
-///   and that of its exceptions; what
+///   stated by its module; grimp's graph of modules, stated by its module,
+///   that of its exceptions and that of their reasons; what
 ///   `profile` returns, stated by its schema; the command `ordy profile`,
 ///   stated by the goldens of its JSON output; what `why` returns, and
 ///   what `reach` and `dependents` return, each stated by its schema; and
@@ -165,7 +166,16 @@ fn the_committed_table_holds_the_thirty_surfaces_of_the_tree_each_with_its_tier_
                 Tier::Stable,
                 "crates/formats/schemas/record.v1.json"
             ),
-            row("import ordy", Tier::Preview, "python/src/ordy/__init__.py"),
+            (
+                "import ordy".to_owned(),
+                Tier::Preview,
+                vec![
+                    "python/src/ordy/__init__.py".to_owned(),
+                    "python/src/ordy/graph.py".to_owned(),
+                    "python/src/ordy/questions.py".to_owned(),
+                    "python/src/ordy/refused.py".to_owned(),
+                ],
+            ),
             (
                 "ordy.recorder".to_owned(),
                 Tier::Preview,

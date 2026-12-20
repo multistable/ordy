@@ -44,7 +44,7 @@ fn written_out(text: &str) -> Vec<String> {
 
 /// Returns the paths that `listed` names.
 pub(super) fn paths(listed: &Counted) -> Vec<String> {
-    listed.first.iter().map(|(path, _)| path.clone()).collect()
+    listed.listed.iter().map(|(path, _)| path.clone()).collect()
 }
 
 /// A set to avoid, a set kept and a set dropped that name nothing are refused by their parts, with the nearest files or packages, as a set asked of is.
@@ -278,13 +278,14 @@ fn a_long_answer_counts_every_member_and_names_the_first_alone() {
         &Graph::<Head>::of(&snapshot),
         &Read::of(&asking("app.py", None), "", &Graph::of(&empty)).unwrap(),
         Direction::Reach,
+        Counted::FIRST,
     )
     .unwrap();
 
     assert_eq!((members.files.total, members.files.certain), (151, 151));
-    assert_eq!(members.files.first.len(), 100);
+    assert_eq!(members.files.listed.len(), 100);
     assert_eq!(
-        (members.files.first.first(), members.files.first.last()),
+        (members.files.listed.first(), members.files.listed.last()),
         (
             Some(&("app.py".to_owned(), Sure::Certain)),
             Some(&("m098.py".to_owned(), Sure::Certain))

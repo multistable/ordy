@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A frozen graph opened again from the bytes of its snapshot, to be read and never changed: what a reader outside a run is handed, as the Python package is (`docs/spec/python.md`), and grimp's graph of its modules, which the compatible reading builds (section 7 of `docs/spec/compat.md`).
+//! A frozen graph opened again from the bytes of its snapshot, to be read and never changed: what a reader outside a run is handed, as the Python package is (`docs/spec/python.md`), its files by their module names, and grimp's graph of its modules, which the compatible reading builds (section 7 of `docs/spec/compat.md`).
 
 use compat::{Externals, ModuleGraph, TypeChecking, Unbuilt};
-use graph::{Graph, Head, OpenError, Snapshot};
+use graph::{FileId, Graph, Head, OpenError, Snapshot};
 
 /// A frozen graph opened from the bytes of its snapshot.
 ///
@@ -58,9 +58,41 @@ impl Opened {
     /// compared byte by byte.
     #[must_use]
     pub fn files(&self) -> Vec<String> {
-        let graph: Graph<'_, Head> = Graph::of(&self.snapshot);
-        graph
-            .files()
+        self.paths(self.graph().files())
+    }
+
+    /// Returns the paths of the files that bear the module name `module`,
+    /// in the order of their paths: several where several files bear it, and
+    /// none where no file does, as for a package with no file (1.10 and 1.11
+    /// of `docs/spec/graph.md`).
+    #[must_use]
+    pub fn files_of(&self, module: &str) -> Vec<String> {
+        let graph = self.graph();
+        let given = graph.files_of(graph.gives(module));
+        self.paths(
+            given
+                .into_iter()
+                .filter(|file| graph.module(*file) == Some(module)),
+        )
+    }
+
+    /// Returns the paths of the files that have no module name, in the order
+    /// of their paths (1.10 of `docs/spec/graph.md`).
+    #[must_use]
+    pub fn unnamed(&self) -> Vec<String> {
+        let graph = self.graph();
+        self.paths(graph.files().filter(|file| graph.module(*file).is_none()))
+    }
+
+    /// Returns the graph, read where it lies.
+    pub(crate) fn graph(&self) -> Graph<'_, Head> {
+        Graph::of(&self.snapshot)
+    }
+
+    /// Returns the paths of `files`, files of the graph, in their order.
+    fn paths(&self, files: impl Iterator<Item = FileId<Head>>) -> Vec<String> {
+        let graph = self.graph();
+        files
             .filter_map(|file| graph.path(file).map(str::to_owned))
             .collect()
     }
@@ -80,8 +112,7 @@ impl Opened {
         packages: &[String],
         options: (Externals, TypeChecking),
     ) -> Result<ModuleGraph, Unbuilt> {
-        let graph: Graph<'_, Head> = Graph::of(&self.snapshot);
-        ModuleGraph::of(&graph, folders, packages, options)
+        ModuleGraph::of(&self.graph(), folders, packages, options)
     }
 }
 

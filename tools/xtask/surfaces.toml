@@ -44,13 +44,15 @@ name = "record.v1"
 tier = "stable"
 files = ["crates/formats/schemas/record.v1.json"]
 
-# The names that the Python package gives a caller. The modules beside this
-# file are not the surface's own: a surface in preview holds its files, and
-# not its folder.
+# The names that the Python package gives a caller, with the graph's methods
+# and their parameters, the fields of each answer and those of a refusal, as
+# sections 1 to 3 and 7 of `docs/spec/python.md` state them. The other modules
+# beside these are not the surface's own: a surface in preview holds its
+# files, and not its folder.
 [[surface]]
 name = "import ordy"
 tier = "preview"
-files = ["python/src/ordy/__init__.py"]
+files = ["python/src/ordy/__init__.py", "python/src/ordy/graph.py", "python/src/ordy/questions.py", "python/src/ordy/refused.py"]
 
 # The plugin of pytest that records a run, in preview: the module that pytest
 # loads and its option, and the start-up files that hear a child with their

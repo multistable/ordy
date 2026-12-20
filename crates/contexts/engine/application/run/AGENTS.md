@@ -1,5 +1,5 @@
 A run: it builds the graph asked, applies the domain's decisions, and spells the answers in the published language.
-A crate of the engine's `application`, whose manifest names what it depends on. It holds four questions, `check` and `impact`, with the engines `Building`, from the outside, and `InMemory`, for tests.
+A crate of the engine's `application`. It holds the questions, `check` and `impact`, with the engines `Building`, from the outside, and `InMemory`, for tests.
 
 ## Rules
 
@@ -15,11 +15,11 @@ A crate of the engine's `application`, whose manifest names what it depends on. 
 - **The answer is the same whatever the tree's cache holds, and whether it can be read or written,** so a cache changes a run's cost alone; a fixed revision is built as any tree, its graph kept by the id of its files, and a written head never kept. Held by `src/build/tests/cache.rs`, `src/engine/tests/kept.rs`, `revisions.rs`, `src/impact/tests/written.rs`, `whole.rs` and the host's `cache.rs`, `cache/`.
 - **The build reads a tree as `read_listed` says: through its links by `read_through` alone, each file's bytes once, or as hashed for the key, let go once its facts are made, and what is left out in `Said`,** so that what was not read is named and never counted as nothing. Held by `src/build/tests.rs`, `src/build/tests/through.rs` and `a_run_lets_each_file_s_bytes_go_once_its_facts_are_made`.
 - **The key's reading ends at the first file whose bytes are not its row's, and the build reads the rest once,** as `key::contents` says, so that no changed file is held. Held by `src/build/kept/tests/hashed.rs`.
-- **The parser that the host composes, `parse_ruff::Ruff`, is held to the suite's check that a parser reads by content alone from these tests, and its stack by its own unit test,** since `parse-ruff`'s own tests may not take `ports-suite` while it holds a bench (MAP-012). Held by `tests/it/parser.rs` and `the_parser_states_the_stack_that_it_parses_on`.
+- **The parser that the host composes, `parse_ruff::Ruff`, is held here to the suite's check that a parser reads by content alone, and its stack by its own unit test,** since `parse-ruff`'s tests may not take `ports-suite` while it holds a bench (MAP-012). Held by `tests/it/parser.rs` and `the_parser_states_the_stack_that_it_parses_on`.
 - **`InMemory` answers what a test gave it and composes nothing,** so that a face's tests state what the engine answers: a folder given no answer is not there. Held by `src/engine/tests.rs`.
-- **A question is answered as `docs/spec/questions.md` states, over the possible graph, its refusals among it.** Held by `src/question/tests.rs` and `src/engine/tests/questions.rs`.
+- **A question is answered as `docs/spec/questions.md` states, over the possible graph, its refusals among it, of a graph opened again too.** Held by `src/question/tests.rs`, `src/engine/tests/questions.rs` and `src/spell/tests/opened.rs`.
 - **A native check is judged as `docs/spec/check.md` states, and an impact as `docs/spec/impact.md` does, each change resolved in `src/resolve/`.** Held by `src/check/tests/`, `src/impact/tests/` and the host's `checked.rs` and `stated/`.
-- **The modules depend in one direction: `because`, then `opened`, `profile`, `question` and `compatible`, then `build`, then `resolve`, then `check` and `impact`, then `engine`, then `spell`.** Held by nothing yet.
+- **The modules depend in one direction: `because`; `opened`, `profile`, `question` and `compatible`; `build`; `resolve`; `check` and `impact`; `engine`; `spell`.** Held by nothing yet.
 
 ## Language
 
@@ -29,16 +29,16 @@ Owns:
 - **asked**: the graph that a question is asked of, `Asked`: of the files under a folder, the current one where none is named, now or at a revision.
 - **engine**: what answers a question in the engine's own words, `Engine`.
 - **unanswered**: why the folder asked of gives no graph, `Unanswered`.
-- **question**: what `why`, `reach` and `dependents` ask, in the engine's own words, `Question`, each of its sets named by `Part`.
+- **question**: what `why`, `reach`, `dependents` and `select` ask, `Question`, each of its sets named by `Part`.
 - **checked**: `Checked` and `Judged`, a check's answer in each reading; `Unchecked` and `Unjudged`, why none.
 - **impacted**: `Impacted`, what `impact` answers, or `Unimpacted`; `Reaching` and `Written`, what a face is handed.
 - **unresolved**: why a change has no head or no base, `Unresolved`.
 - **unasked**: why a question has no answer, `Unasked`: its folder's `Unanswered`, a word that reads as nothing, or a name that names nothing.
 - **witness**: the chain that `why` answers, `Witness`, of `Hop`s, and how surely, `Sure`.
-- **members**: what `reach` and `dependents` answer, `Members`, each with how surely.
+- **members**: what `reach`, `dependents` and `select` answer, `Members`, each with how surely.
 - **refused**: a question that is not answered, as a face is handed it, `Refused`: the refusal, and the folder that a next action may name.
 - **found**: what a next action may name, no word of the caller's: `found` of `Refused`, a repository's top as the system gives it, every link resolved; and the one file or package that a question's set names, `Found`.
-- **counted**: the members of one sort that an answer lists, `Counted`: how many, how many certain, and the first 100 by name.
+- **counted**: the members of one sort that an answer lists, `Counted`: how many, how many certain, and by name the first 100, or all of a graph opened again.
 - **posed**: a question as the program wrote it, `Posed`: its sets' canonical forms and its other parts, `Given`, which an action asking it again carries.
 - **building**: the engine that builds the graph asked from the outside, `Building`.
 - **written head**: a revision's head written from its one merge base where its **layer of names**, its names asked sealed (`Layer`), answers the change; else **linked whole**. `heads_had` counts `written`, `taken`, `linked whole`, `not one base`, `change unread` or a `Whole`.
@@ -61,7 +61,7 @@ Never says: a supplier's name; a word of a face, such as command line, option or
 
 ```sh
 cargo nextest run -p ordy-run  # the crate's tests
-cargo test --doc -p ordy-run  # the example in the documentation
+cargo test --doc -p ordy-run  # the documented example
 ```
 
 ## Pointers

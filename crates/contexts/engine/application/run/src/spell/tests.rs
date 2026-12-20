@@ -17,6 +17,7 @@ mod freeze;
 mod init;
 mod links;
 mod migrate;
+mod opened;
 mod projects;
 mod questions;
 mod rule_file;

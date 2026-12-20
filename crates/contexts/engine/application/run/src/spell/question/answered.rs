@@ -5,10 +5,10 @@ use formats::{Edge, HopWord as Word, Member, PROGRAM, Refusal, Revision, Selecti
 
 use crate::engine::{Asked, Engine};
 use crate::question::{
-    Chain, Counted, Found, Hop, HopWord, Members, Part, Question, Sure, Unasked,
+    Chain, Counted, Found, Hop, HopWord, Members, Part, Question, Sure, Unasked, Witness,
 };
 
-use super::refused::{Refused, quoting};
+use crate::spell::refused::{Refused, quoting};
 
 /// What a face is handed for a question that is answered: the answer in
 /// the published language, and what its sets name where each is one node,
@@ -23,7 +23,9 @@ pub struct Answered<T> {
 
 /// Names the question spelled, which names its parts in its own way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Of {
+pub(super) enum Of {
+    /// `select`, asked of a graph opened again alone.
+    Select,
     /// `why`.
     Why,
     /// `reach`.
@@ -34,11 +36,12 @@ enum Of {
 
 impl Of {
     /// Returns `part` as the published refusal names it: the set asked of
-    /// as `<from>`, or `<to>` for `dependents`, and every other part by its
-    /// option.
+    /// as `<from>`, as `<to>` for `dependents` or as `<selector>` for
+    /// `select`, and every other part by its option.
     const fn part(self, part: Part) -> &'static str {
         match part {
             Part::Asked => match self {
+                Self::Select => "<selector>",
                 Self::Why | Self::Reach => "<from>",
                 Self::Dependents => "<to>",
             },
@@ -54,10 +57,17 @@ impl Of {
 const WHEN: &str = "--when";
 
 /// Returns how surely, as a format writes it.
-pub(super) const fn edge(sure: Sure) -> Edge {
+pub(in crate::spell) const fn edge(sure: Sure) -> Edge {
     match sure {
         Sure::Certain => Edge::Certain,
         Sure::Possible => Edge::Possible,
+    }
+}
+
+/// How surely, as a format writes it, for a face that names a member's.
+impl From<Sure> for Edge {
+    fn from(sure: Sure) -> Self {
+        edge(sure)
     }
 }
 
@@ -71,7 +81,7 @@ const fn word(word: HopWord) -> Word {
 }
 
 /// Returns `hop` in the published language.
-pub(super) fn hop(hop: &Hop) -> formats::Hop {
+pub(in crate::spell) fn hop(hop: &Hop) -> formats::Hop {
     formats::Hop {
         file: hop.file.clone(),
         line: hop.line.map(u64::from),
@@ -96,17 +106,24 @@ fn chain(chain: &Chain, version: &str) -> formats::Chain {
         to: chain.to.clone(),
         when: chain.when.clone(),
         avoiding: chain.avoiding.clone(),
-        witness: chain.witness.as_ref().map(|witness| formats::Witness {
+        witness: chain.witness.as_ref().map(formats::Witness::from),
+    }
+}
+
+/// The witness in the published language.
+impl From<&Witness> for formats::Witness {
+    fn from(witness: &Witness) -> Self {
+        Self {
             certainty: edge(witness.sure),
             weakest: witness.weakest.map(word),
             start: witness.start.clone(),
             end: witness.end.clone(),
             hops: witness.hops.iter().map(hop).collect(),
-        }),
+        }
     }
 }
 
-/// The members that an answer lists by name are as many as a published
+/// The members that an engine's answer lists are as many as a published
 /// list names.
 const _: () = assert!(Counted::FIRST == formats::LISTED);
 
@@ -115,7 +132,7 @@ fn selection(members: &Members, version: &str) -> Selection {
     let listed = |members: &Counted| {
         formats::Members::counted(
             members
-                .first
+                .listed
                 .iter()
                 .map(|(name, sure)| Member {
                     name: name.clone(),
@@ -139,7 +156,7 @@ fn selection(members: &Members, version: &str) -> Selection {
 /// Returns the refusal of the question `of` asked from `folder`, as
 /// `unasked` says why it is not answered, each text of the caller's that
 /// it carries cut as an output cuts one, and the program's own words whole.
-fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
+pub(super) fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
     let (refusal, nearest, posed) = match unasked {
         Unasked::Unanswered(unanswered) => return Box::new(Refused::of(folder, unanswered)),
         Unasked::NoPoint { value } => (
