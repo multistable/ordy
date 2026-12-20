@@ -1,4 +1,4 @@
-The Python member: the typed package `ordy` and its `ordy.grimp`, a project of its own.
+The Python member, its own project: the typed `ordy` and `ordy.grimp`.
 A member outside the workspace. It holds the package's version, the extension module that it loads, the graph it opens, grimp's graph of modules and two plugins of pytest, and no logic that a crate of `crates/` could hold.
 
 ## Rules

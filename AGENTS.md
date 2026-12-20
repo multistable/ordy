@@ -24,7 +24,7 @@ This is the root hub. Read it first; the hub nearest the file you change adds to
 <!-- begin generated map -->
 - [`crates/`](crates/AGENTS.md): the Rust workspace: every crate of the product, in the folder of its row.
 - [`docs/`](docs/AGENTS.md): the one copy of the public prose: the specification and the project's policies.
-- [`python/`](python/AGENTS.md): the Python member: the typed package `ordy` and its `ordy.grimp`, a project of its own.
+- [`python/`](python/AGENTS.md): the Python member, its own project: the typed `ordy` and `ordy.grimp`.
 - [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask` judges changes, `model` reads pages, `replay` compares answers.
 - [`upstream/`](upstream/AGENTS.md): the published tests of grimp and import-linter, each at a pinned commit, and the ledger that accounts for every one of their test functions.
 <!-- end generated map -->
