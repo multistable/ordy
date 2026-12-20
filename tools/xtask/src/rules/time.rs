@@ -5,14 +5,14 @@
 //!
 //! What runs the tests lists a slow one at 2 seconds and ends one that hangs
 //! at a minute: nextest by the `verify` profile of `tools/xtask/nextest.toml`,
-//! and pytest by the settings of `python/pyproject.toml`. Neither ends
-//! anything at 4 seconds. The stage of each reads every case's time from the
-//! report, runs each case past the allowance alone, and gives this file both
-//! times to judge ([`allowance`]). A time taken alone clears a test only where
-//! the test passed alone: one that leans on another ends there before it does
-//! what is slow. A run in which no test is past the allowance starts no second
-//! program, and a test that was ended at the bound is not timed again: it is
-//! found as ended ([`ended`]).
+//! and pytest by the settings of `python/pyproject.toml`, unless the test has
+//! failed already. Neither ends anything at 4 seconds. The stage of each reads
+//! every case's time from the report, runs each case past the allowance alone,
+//! and gives this file both times to judge ([`allowance`]). A time taken alone
+//! clears a test only where the test passed alone: one that leans on another
+//! ends there before it does what is slow. A run in which no test is past the
+//! allowance starts no second program, and a test that was ended at the bound
+//! is not timed again: it is found as ended ([`ended`]).
 
 use std::time::Duration;
 
@@ -30,6 +30,9 @@ const FASTER: &str = "Make the test faster: pass the clock in as a parameter, wa
 /// What a finding says to do of a test that does not pass alone.
 const ALONE: &str = "Make the test pass alone: one that passes only beside others leans on what they leave, so set up in it what it needs. Then make it faster, where it is still slow.";
 
+/// What a finding says to do of a test that gives no time alone.
+const UNTIMED: &str = "Run the test alone to read why it gives no time there, as one that ends its runner's process gives none. Make it pass alone, and then faster, where it is still slow.";
+
 /// How long a test may run.
 pub const ALLOWED: Duration = Duration::from_secs(4);
 
@@ -40,9 +43,9 @@ pub fn over(cases: &[Timed]) -> Vec<&Timed> {
 }
 
 /// Returns a finding for each case past the allowance that, when `alone` runs
-/// it again, is still past it or does not pass, however soon it ended; a case
-/// that cannot be timed again keeps its first time. `place` gives each case's
-/// file and line.
+/// it again, is still past it, does not pass, however soon it ended, or gives
+/// no time, as a case that ends its runner's process does. `place` gives each
+/// case's file and line.
 pub fn judge(
     cases: &[Timed],
     mut alone: impl FnMut(&Timed) -> Option<Timed>,
@@ -51,23 +54,25 @@ pub fn judge(
     over(cases)
         .into_iter()
         .filter_map(|case| {
-            let (again, end) =
-                alone(case).map_or((case.took, End::Passed), |again| (again.took, again.end));
             let first = format!("The test `{}` took {} s", case.name, seconds(case.took));
             let bound = format!("past the {} s a test may take", ALLOWED.as_secs());
             let unpassed =
                 |ended: &str| format!("{first}, {bound}, and {ended} when it was run again alone.");
-            let (message, fix) = match end {
-                End::Passed if again <= ALLOWED => return None,
-                End::Passed => (
+            let (message, fix) = match alone(case).map(|again| (again.took, again.end)) {
+                Some((again, End::Passed)) if again <= ALLOWED => return None,
+                Some((again, End::Passed)) => (
                     format!(
                         "{first}, and {} s timed again alone, {bound}.",
                         seconds(again)
                     ),
                     FASTER,
                 ),
-                End::Failed => (unpassed("failed"), ALONE),
-                End::Skipped => (unpassed("was skipped"), ALONE),
+                Some((_, End::Failed)) => (unpassed("failed"), ALONE),
+                Some((_, End::Skipped)) => (unpassed("was skipped"), ALONE),
+                None => (
+                    format!("{first}, {bound}, and no time of it alone could be taken."),
+                    UNTIMED,
+                ),
             };
             let (path, line) = place(case);
             Some(Finding::new(LINT, &path, line, &message, fix))
@@ -268,12 +273,14 @@ mod tests {
         assert_eq!(*again.borrow(), ["slow", "busy"]);
     }
 
-    /// A test that cannot be timed again keeps its first time.
+    /// A test that cannot be timed again keeps its first time, and is said to have no other.
     ///
     /// Scenario: one case took 4.20 seconds, and the run alone gives no time.
     ///
     /// Expected behavior:
-    /// - it is found, and its message gives 4.20 seconds for both times.
+    /// - it is found, and its message gives 4.20 seconds once, and says that
+    ///   there is no time of it alone;
+    /// - its fix is to run it alone and read why.
     #[test]
     fn a_test_that_cannot_be_timed_again_keeps_its_first_time() {
         let found = judge(&[case("slow", 4200)], |_| None, |_| (String::new(), 1));
@@ -281,7 +288,12 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(
             found[0].message,
-            "The test `slow` took 4.20 s, and 4.20 s timed again alone, past the 4 s a test may take."
+            "The test `slow` took 4.20 s, past the 4 s a test may take, and no time of it alone could be taken."
+        );
+        assert!(
+            found[0].fix.starts_with("Run the test alone to read why"),
+            "{}",
+            found[0].fix
         );
     }
 
