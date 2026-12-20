@@ -13,16 +13,18 @@ mod native;
 mod profile;
 mod question;
 mod refused;
+mod written;
 
 #[cfg(test)]
 mod tests;
 
 pub use compatible::check;
 pub use freeze::{Freezing, freeze};
-pub use impact::{Reaching, Written, impact};
+pub use impact::{Reaching, impact};
 pub use init::{Drafting, init};
 pub use migrate::{Migrating, migrate};
 pub use native::{Native, native};
 pub use profile::{profile, snapshot};
 pub use question::{Answered, dependents, reach, why};
 pub use refused::Refused;
+pub use written::Written;
