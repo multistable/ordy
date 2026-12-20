@@ -205,6 +205,15 @@ Held by `disallowed_methods`, whose list is in [`clippy.toml`](../../../../clipp
 
 In Rust and in Python, a test past 4 seconds is timed again alone before it is a finding, so that a busy machine fails none; and one that runs a minute is ended, and found as one that does not end. Held by `TEST-027`, which the stage `nextest` applies to a test of Rust and the stage `pytest` to one of Python: `four_seconds_fit_and_a_millisecond_more_does_not`, in [`tools/xtask/src/rules/time.rs`](../../../../tools/xtask/src/rules/time.rs), `a_test_past_its_allowance_alone_too_is_found_at_its_function`, in [`tools/xtask/tests/verify/rules/time.rs`](../../../../tools/xtask/tests/verify/rules/time.rs), and `a_python_test_past_its_allowance_alone_too_is_found_at_its_function`, in [`tools/xtask/tests/verify/python/timed.rs`](../../../../tools/xtask/tests/verify/python/timed.rs).
 
+## The same cases on each Python
+
+**A Python test runs on the environment's Python and on the oldest that the package supports, and both hold the same cases,** so that what an older Python refuses is red before its release.
+
+- **A test that is for one version asks for that Python** by the fixture `python` of [`python/tests/conftest.py`](../../../../python/tests/conftest.py); it does not stand under a condition on `sys.version_info`.
+- **A case with parameters has an id that every run spells alike:** none that holds the version of its Python, or an address, as the text of a plain object does.
+
+Held by the stage `pytest`, which compares the two runs: `a_test_that_one_python_alone_holds_is_a_finding_that_names_it`, in [`tools/xtask/tests/verify/python/both.rs`](../../../../tools/xtask/tests/verify/python/both.rs).
+
 ## Seen to fail
 
 **A test is seen to fail before it is trusted.** Write it before the code that makes it pass, or break that code in one line and run it. For a fix, the test fails on the code as it was, and the pull request says so under Verification.
