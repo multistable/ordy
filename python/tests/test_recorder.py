@@ -707,6 +707,64 @@ CHILDREN: Final = {
 """A repository whose module a test runs in a child interpreter, and the scripts that it runs."""
 
 
+STARTER = """\
+import subprocess
+
+
+def use():
+    subprocess.run(["sh", "-c", ":"], check=True)
+"""
+"""A module of the repository that starts a program other than Python."""
+
+ASTRAY = """\
+import os
+import tempfile
+
+
+def use():
+    back = os.getcwd()
+    gone = tempfile.mkdtemp()
+    os.chdir(gone)
+    os.rmdir(gone)
+    os.path.exists("a.txt")
+    os.chdir(back)
+"""
+"""A module of the repository that asks for a relative path while the current folder is gone."""
+
+
+@pytest.mark.parametrize("module", [STARTER, ASTRAY], ids=["a program", "a relative path"])
+def test_a_run_names_each_file_that_counts_as_having_used_every_file(
+    pytester: pytest.Pytester, commit: Commit, module: str
+) -> None:
+    """A run says at its end which files count as having used every file, and for what.
+
+    Scenario: a test calls a module of the repository, which starts a program
+    that is not heard, or asks for a relative path while the current folder is
+    gone, and starts none.
+
+    Expected behavior:
+    - the test and the module listed the whole tree;
+    - the run names the module, and each of the two things that count so.
+    """
+    test = "from shop import far\n\n\ndef test_a():\n    far.use()\n"
+    commit(pytester.path, {"shop/__init__.py": "", "shop/far.py": module, "test_a.py": test})
+
+    run = record(pytester)
+    _, _, uses = read(pytester.path)
+
+    assert_ran(run, passed=1)
+    assert uses["**"] == {"listed": ["shop/far.py", "test_a.py"]}
+    run.stdout.fnmatch_lines(
+        [
+            (
+                "These count as having used every file, since each started a program or a process "
+                "that is not heard, or used a relative path while the current folder was gone, so "
+                "every change owes each test that reaches one of them: shop/far.py."
+            )
+        ]
+    )
+
+
 def starting(python: Path, body: str) -> str:
     """Returns a test module whose one test runs `body`, with `PYTHON` naming `python`."""
     lines = "".join(f"    {line}\n" for line in body.splitlines())

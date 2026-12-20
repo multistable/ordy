@@ -849,6 +849,36 @@ def test_a_child_is_heard_where_the_first_file_on_the_path_that_may_run_is_the_o
         assert ("a.txt" in uses.made["opened"], uses.starters) == (False, {TEST})
 
 
+@pytest.mark.parametrize("script", ["", "run"], ids=["the Python itself", "a script"])
+def test_a_child_is_heard_from_a_whole_folder_while_the_current_folder_is_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: str
+) -> None:
+    """A child given a whole folder to begin in is heard, though its starter's folder is gone.
+
+    Scenario: the current folder is removed. Under a test, the Python is
+    started, and then a script whose first line names the Python, each by its
+    whole path and in the top, named by its whole path too. The child's file
+    says that the Python ran it.
+
+    Expected behavior:
+    - the child is heard: the test and the child's file opened `a.txt`.
+    """
+    (tmp_path / "run").write_text(f"#!{sys.executable}\n", encoding="utf-8")
+    (tmp_path / "run").chmod(0o755)
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    monkeypatch.chdir(gone)
+    gone.rmdir()
+    words = [str(tmp_path / script)] if script else WORDS
+
+    uses, pid = started(tmp_path, words, lambda words: run(words, tmp_path))
+    argv = [sys.executable, *words] if script else words
+    wrote(tmp_path, pid, {"argv": argv, "executable": sys.executable}, WHOLE)
+    uses.fold()
+
+    assert (uses.made["opened"]["a.txt"], uses.starters) == ({TEST, ("file", "a.py")}, set())
+
+
 def test_a_program_is_looked_for_from_the_folder_that_it_begins_in(tmp_path: Path) -> None:
     """A program named by a relative path is the one that it leads to from the child's folder.
 

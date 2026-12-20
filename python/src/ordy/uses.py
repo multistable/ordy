@@ -754,7 +754,10 @@ def _program(words: object, files: object, folder: object, variables: object) ->
     begins, since what runs in it may change each.
     """
     try:
-        here = system.path.join(system.getcwd(), "" if folder is None else _text(folder))
+        here = "" if folder is None else _text(folder)
+        if not system.path.isabs(here):
+            # Asked for here alone, since the system may name none.
+            here = system.path.join(system.getcwd(), here)
         tried = [system.path.join(here, _text(file)) for file in _items(files)]
         place = next((place for place, file in enumerate(tried) if _may_run(file)), None)
         rest = tuple(map(_text, _items(words)))[1:]
