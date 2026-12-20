@@ -35,6 +35,7 @@ mod revisions;
 /// Returns a profile of `source` source files and nothing else.
 fn of(source: u64) -> Profile {
     Profile::working(
+        [0; 32],
         Files {
             source,
             test: 0,

@@ -31,7 +31,7 @@ result:
       $schema: https://json-schema.org/draft/2020-12/schema
       $id: profile.v1
       title: Profile
-      description: What `profile` returns: what wrote it, which state of the files it read, how many files of each kind a codebase's graph holds, the roots it was read under with the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import with the largest of them and those that only possible edges close, and what of the tree was not read whole. Version 1.
+      description: What `profile` returns: what wrote it, which state of the files it read, the graph's digest, how many files of each kind a codebase's graph holds, the roots it was read under with the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import with the largest of them and those that only possible edges close, what of the tree was not read whole, and the calls whose names their files do not work out. Version 1.
       type: object
       properties:
         format_version:
@@ -41,6 +41,10 @@ result:
           pattern: ^ordy [^ ]+$
         revision:
           $ref: #/$defs/Revision
+        digest:
+          description: The graph's digest: one for two profiles by one producer exactly where they have one graph, with the same calls not worked out and the same files not read whole.
+          type: string
+          pattern: ^[0-9a-f]{64}$
         files:
           $ref: #/$defs/Files
         roots:
@@ -51,15 +55,58 @@ result:
           $ref: #/$defs/Cycles
         unread:
           $ref: #/$defs/Unread
+        unresolved:
+          description: The calls whose names their files do not work out: how many are named, how many there are, and the first of them in the order of their paths, then of their lines, then of what is called, each with how many tests reach its file.
+          type: object
+          properties:
+            count:
+              type: integer
+              minimum: 0
+              maximum: 100
+            total:
+              type: integer
+              minimum: 0
+            truncated:
+              type: boolean
+            calls:
+              type: array
+              items:
+                type: object
+                properties:
+                  path:
+                    type: string
+                    minLength: 1
+                  line:
+                    type: integer
+                    minimum: 1
+                  called:
+                    type: string
+                    minLength: 1
+                  tests:
+                    type: integer
+                    minimum: 0
+                required:
+                  - path
+                  - line
+                  - called
+                  - tests
+              maxItems: 100
+          required:
+            - count
+            - total
+            - truncated
+            - calls
       required:
         - format_version
         - producer
         - revision
+        - digest
         - files
         - roots
         - imports
         - cycles
         - unread
+        - unresolved
       $defs:
         Revision:
           description: Which state of the files was read, under the one key that names it: a revision that a history holds, by its id, or the files as they stand in a folder.

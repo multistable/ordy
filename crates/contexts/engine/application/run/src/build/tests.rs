@@ -21,6 +21,7 @@ const NO_CACHE: Option<&MemoryCache> = None;
 
 mod beside;
 mod cache;
+mod digest;
 mod dropped;
 mod environments;
 mod founding;

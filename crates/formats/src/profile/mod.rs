@@ -6,7 +6,8 @@
 //! [`projects`] its list by project, [`held`] what holds across the lists
 //! of a part, [`links`] the links that are left out, [`listed`] the files
 //! or items that a part names, no more than a bound of them, [`read`] how
-//! a profile is read, and [`schema`] its committed schema.
+//! a profile is read, [`unresolved`] the calls whose names their files do
+//! not work out and the graph's digest, and [`schema`] its committed schema.
 
 mod held;
 mod imports;
@@ -17,6 +18,7 @@ mod projects;
 mod read;
 mod result;
 mod schema;
+mod unresolved;
 
 #[cfg(test)]
 mod tests;
@@ -34,3 +36,4 @@ pub use result::{
 };
 pub(crate) use schema::revision_schema;
 pub use schema::{PROFILE_SCHEMA, profile_schema};
+pub use unresolved::UnresolvedCall;

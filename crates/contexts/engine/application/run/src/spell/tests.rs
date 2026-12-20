@@ -101,6 +101,7 @@ fn a_profile_is_spelled_with_its_counts_its_cycles_the_largest_and_what_was_not_
         "z.py".to_owned(),
     ])];
     let held = Profile::working(
+        [0; 32],
         Files {
             source: 6,
             test: 1,
@@ -118,7 +119,7 @@ fn a_profile_is_spelled_with_its_counts_its_cycles_the_largest_and_what_was_not_
 
     assert_eq!(
         spelled.value().to_string(),
-        r#"{"format_version":1,"producer":"ordy 1.2.3","revision":{"working":{}},"files":{"source":6,"test":1,"through_links":0},"roots":{"used":{"count":2,"total":2,"truncated":false,"roots":[{"folder":"src","source":"stated","file":"pyproject.toml"},{"folder":"tools","source":"inferred"}]},"dropped":{"count":2,"total":2,"truncated":false,"roots":[{"folder":"lib/gone","file":"pyproject.toml"},{"folder":"lib","file":"pyproject.toml","judged":"lib/pkg"}]},"passed_over":{"count":2,"total":2,"truncated":false,"projects":[{"file":"lib/pyproject.toml","why":"form","detail":"the build backend `maturin` is not read"},{"file":"tools/pyproject.toml","why":"invalid","detail":"no TOML"}]},"by_project":{"count":0,"total":0,"truncated":false,"projects":[]}},"imports":{"external":{"statements":5,"packages":{"count":2,"total":2,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false},{"name":"os","statements":2,"standard_library":true}]},"standard_library":{"packages":1,"statements":2}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":2,"largest":{"count":3,"total":3,"truncated":false,"files":["billing/invoice.py","billing/ledger.py","billing/totals.py"]},"possible":{"count":1,"largest":{"count":3,"total":3,"truncated":false,"files":["w.py","y.py","z.py"]}}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy/old.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":1,"total":1,"truncated":false,"files":["vendor/lib"]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":1,"total":1,"truncated":false,"files":["odd\\xff.py"]}},"cut_at_bound":false}}"#
+        r#"{"format_version":1,"producer":"ordy 1.2.3","revision":{"working":{}},"digest":"0000000000000000000000000000000000000000000000000000000000000000","files":{"source":6,"test":1,"through_links":0},"roots":{"used":{"count":2,"total":2,"truncated":false,"roots":[{"folder":"src","source":"stated","file":"pyproject.toml"},{"folder":"tools","source":"inferred"}]},"dropped":{"count":2,"total":2,"truncated":false,"roots":[{"folder":"lib/gone","file":"pyproject.toml"},{"folder":"lib","file":"pyproject.toml","judged":"lib/pkg"}]},"passed_over":{"count":2,"total":2,"truncated":false,"projects":[{"file":"lib/pyproject.toml","why":"form","detail":"the build backend `maturin` is not read"},{"file":"tools/pyproject.toml","why":"invalid","detail":"no TOML"}]},"by_project":{"count":0,"total":0,"truncated":false,"projects":[]}},"imports":{"external":{"statements":5,"packages":{"count":2,"total":2,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false},{"name":"os","statements":2,"standard_library":true}]},"standard_library":{"packages":1,"statements":2}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":2,"largest":{"count":3,"total":3,"truncated":false,"files":["billing/invoice.py","billing/ledger.py","billing/totals.py"]},"possible":{"count":1,"largest":{"count":3,"total":3,"truncated":false,"files":["w.py","y.py","z.py"]}}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy/old.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":1,"total":1,"truncated":false,"files":["vendor/lib"]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":1,"total":1,"truncated":false,"files":["odd\\xff.py"]}},"cut_at_bound":false},"unresolved":{"count":0,"total":0,"truncated":false,"calls":[]}}"#
     );
 }
 
@@ -131,6 +132,7 @@ fn a_profile_is_spelled_with_its_counts_its_cycles_the_largest_and_what_was_not_
 #[test]
 fn a_profile_with_no_cycle_is_spelled_with_a_count_of_0_and_no_largest() {
     let held = Profile::working(
+        [0; 32],
         Files {
             source: 2,
             test: 0,
@@ -145,7 +147,7 @@ fn a_profile_with_no_cycle_is_spelled_with_a_count_of_0_and_no_largest() {
 
     assert_eq!(
         spelled.value().to_string(),
-        r#"{"format_version":1,"producer":"ordy 1.2.3","revision":{"working":{}},"files":{"source":2,"test":0,"through_links":0},"roots":{"used":{"count":0,"total":0,"truncated":false,"roots":[]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":0,"total":0,"truncated":false,"projects":[]}},"imports":{"external":{"statements":0,"packages":{"count":0,"total":0,"truncated":false,"names":[]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":0,"names":0},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":0,"total":0,"truncated":false,"files":[]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":0,"total":0,"truncated":false,"links":[]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false}}"#
+        r#"{"format_version":1,"producer":"ordy 1.2.3","revision":{"working":{}},"digest":"0000000000000000000000000000000000000000000000000000000000000000","files":{"source":2,"test":0,"through_links":0},"roots":{"used":{"count":0,"total":0,"truncated":false,"roots":[]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":0,"total":0,"truncated":false,"projects":[]}},"imports":{"external":{"statements":0,"packages":{"count":0,"total":0,"truncated":false,"names":[]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":0,"names":0},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":0,"total":0,"truncated":false,"files":[]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":0,"total":0,"truncated":false,"links":[]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false},"unresolved":{"count":0,"total":0,"truncated":false,"calls":[]}}"#
     );
 }
 
@@ -161,6 +163,7 @@ fn a_profile_with_no_cycle_is_spelled_with_a_count_of_0_and_no_largest() {
 fn a_list_names_its_first_100_files_and_is_truncated_only_when_it_counts_more() {
     let unread = Unread::new(numbered("n", 100), numbered("k", 150));
     let held = Profile::working(
+        [0; 32],
         Files {
             source: 400,
             test: 0,
@@ -238,7 +241,13 @@ fn the_folder_of_a_refusal_is_carried_no_longer_than_its_first_128_characters() 
 /// - the producer is `ordy 0.9.0` the first time, and `ordy 1.2.3` the second.
 #[test]
 fn a_profile_of_a_fixed_revision_is_spelled_with_its_id_and_the_producer_with_the_version_given() {
-    let held = Profile::fixed("3f3e5f9", Files::default(), Vec::new(), Unread::default());
+    let held = Profile::fixed(
+        "3f3e5f9",
+        [0; 32],
+        Files::default(),
+        Vec::new(),
+        Unread::default(),
+    );
     let engine = InMemory::new().with_profile(".", held);
 
     let earlier = profile(&engine, &Asked::here(), "0.9.0").unwrap();
@@ -407,7 +416,7 @@ fn what_an_engine_says_beside_the_folder_is_carried_no_longer_than_128_character
         )
         .with_profile(
             "p",
-            Profile::working(Files::default(), Vec::new(), Unread::default()).with_roots(
+            Profile::working([0; 32], Files::default(), Vec::new(), Unread::default()).with_roots(
                 Roots::new(
                     Vec::new(),
                     [Passed {
