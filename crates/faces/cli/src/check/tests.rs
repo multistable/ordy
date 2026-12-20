@@ -88,7 +88,7 @@ fn judged(commit: &str, judgement: Judgement) -> Judged {
         new: Vec::new(),
         owed: Vec::new(),
         paid: Vec::new(),
-        profile: Profile::working(Files::default(), Vec::new(), Unread::default()),
+        profile: Profile::working([0; 32], Files::default(), Vec::new(), Unread::default()),
         contracts: false,
     }
 }

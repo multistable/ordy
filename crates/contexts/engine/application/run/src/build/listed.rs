@@ -344,7 +344,7 @@ pub(crate) struct Said {
     pub(crate) capped: Vec<String>,
     /// The paths of the files that install names (2.62 of `docs/spec/graph.md`), in the order of the paths.
     pub(crate) installers: Vec<String>,
-    /// Each call that loads a module whose name its file does not work out (2.86 of `docs/spec/graph.md`), in the order of the paths, then of the lines.
+    /// Each call that loads a module whose name its file does not work out (2.86 of `docs/spec/graph.md`), each once, in the order of the paths, then of the lines, then of what is called.
     pub(crate) unresolved: Vec<UnresolvedCall>,
     /// The content id of the bytes of each file that linking reads, by the path at which the tree lists it.
     pub(crate) contents: BTreeMap<TreePath, [u8; 32]>,

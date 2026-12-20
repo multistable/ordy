@@ -31,13 +31,13 @@
 //! use ordy_run::{Asked, Cycle, Files, InMemory, Profile, Unread, profile};
 //!
 //! let cycle = Cycle::of(["b.py".to_owned(), "a.py".to_owned()]).ok_or("two files make a cycle")?;
-//! let held = Profile::working(Files { source: 3, test: 1, through_links: 0 }, vec![cycle], Unread::default());
+//! let held = Profile::working([0; 32], Files { source: 3, test: 1, through_links: 0 }, vec![cycle], Unread::default());
 //! let engine = InMemory::new().with_profile(Asked::HERE, held);
 //!
 //! let spelled = profile(&engine, &Asked::here(), "0.1.0").map_err(|refused| refused.refusal.reason().to_owned())?;
 //! assert_eq!(
 //!     spelled.value().to_string(),
-//!     r#"{"format_version":1,"producer":"ordy 0.1.0","revision":{"working":{}},"files":{"source":3,"test":1,"through_links":0},"roots":{"used":{"count":0,"total":0,"truncated":false,"roots":[]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":0,"total":0,"truncated":false,"projects":[]}},"imports":{"external":{"statements":0,"packages":{"count":0,"total":0,"truncated":false,"names":[]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":0,"names":0},"several":{"names":0}},"cycles":{"when":"at-import","count":1,"largest":{"count":2,"total":2,"truncated":false,"files":["a.py","b.py"]},"possible":{"count":0}},"unread":{"not_admitted":{"count":0,"total":0,"truncated":false,"files":[]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":0,"total":0,"truncated":false,"links":[]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false}}"#
+//!     r#"{"format_version":1,"producer":"ordy 0.1.0","revision":{"working":{}},"digest":"0000000000000000000000000000000000000000000000000000000000000000","files":{"source":3,"test":1,"through_links":0},"roots":{"used":{"count":0,"total":0,"truncated":false,"roots":[]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":0,"total":0,"truncated":false,"projects":[]}},"imports":{"external":{"statements":0,"packages":{"count":0,"total":0,"truncated":false,"names":[]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":0,"names":0},"several":{"names":0}},"cycles":{"when":"at-import","count":1,"largest":{"count":2,"total":2,"truncated":false,"files":["a.py","b.py"]},"possible":{"count":0}},"unread":{"not_admitted":{"count":0,"total":0,"truncated":false,"files":[]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":0,"total":0,"truncated":false,"links":[]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false},"unresolved":{"count":0,"total":0,"truncated":false,"calls":[]}}"#
 //! );
 //!
 //! let refused = profile(&engine, &Asked::at("nope"), "0.1.0").err().ok_or("no folder is there")?;
@@ -75,7 +75,7 @@ pub use migrated::{How, Migrated, Text, Unmigrated};
 pub use opened::{Opened, Unopened};
 pub use profile::{
     Cycle, Dropped, Files, Imports, LeftOut, NotThrough, Package, Passed, Profile, Project, Root,
-    Roots, Source, Unread, Why,
+    Roots, Source, Unread, UnresolvedCall, Why,
 };
 pub use question::{
     Chain, Counted, Found, Given, Hop, HopWord, Members, Part, Posed, Question, Sure, Unasked,

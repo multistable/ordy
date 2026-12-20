@@ -32,7 +32,7 @@ fn judged(finding: Finding) -> Judged {
         new: vec![finding],
         owed: Vec::new(),
         paid: Vec::new(),
-        profile: Profile::working(Files::default(), Vec::new(), Unread::default()),
+        profile: Profile::working([0; 32], Files::default(), Vec::new(), Unread::default()),
         contracts: false,
     }
 }

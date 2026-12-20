@@ -5,7 +5,8 @@
 //! passed over and each project with its own roots, and what the
 //! statements name outside the graph; and
 //! `answer.rs` the profile with the revision that it was read from, its
-//! counts of files and what was not read whole, and how a profile counts.
+//! digest, its counts of files, what was not read whole and the calls whose
+//! names it did not work out, and how a profile counts.
 //! Each holds its own order, so that no profile depends on the order that
 //! it was made in.
 
@@ -17,6 +18,6 @@ mod found;
 mod tests;
 
 pub(crate) use answer::counted;
-pub use answer::{Files, LeftOut, NotThrough, Profile, Unread};
+pub use answer::{Files, LeftOut, NotThrough, Profile, Unread, UnresolvedCall};
 pub use cycle::Cycle;
 pub use found::{Dropped, Imports, Package, Passed, Project, Root, Roots, Source, Why};

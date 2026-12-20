@@ -113,8 +113,8 @@ pub use output::{
 pub use profile::{
     Bounded, Cycles, DroppedRoot, External, Files, Imports, LISTED, LeftLink, LeftOut, Listed,
     Missing, NotThrough, PROFILE_SCHEMA, PROFILE_VERSION, Package, PassedOver, Possible, Profile,
-    ProfileError, Project, Revision, RootSource, Roots, Several, StandardLibrary, Unread, UsedRoot,
-    WHEN, Why, profile_schema,
+    ProfileError, Project, Revision, RootSource, Roots, Several, StandardLibrary, Unread,
+    UnresolvedCall, UsedRoot, WHEN, Why, profile_schema,
 };
 pub use question::{
     CHAIN_SCHEMA, CHAIN_VERSION, Chain, Member, Members, SET_SCHEMA, SET_VERSION, Selection,
