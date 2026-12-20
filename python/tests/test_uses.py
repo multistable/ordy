@@ -7,6 +7,7 @@ import inspect
 import json
 import multiprocessing
 import os
+import shlex
 import sqlite3
 import subprocess
 import sys
@@ -431,10 +432,11 @@ def wrote(folder: Path, pid: int, head: dict[str, object], end: dict[str, object
     """Writes what the child `pid` would write, under `folder`: that its `a.py` opened `a.txt`.
 
     `head` is what its first line says, with no file loaded before it heard
-    where it names none, and `end` is its last line. Returns the file.
+    and this process's path of programs where it names none, and `end` is its
+    last line. Returns the file.
     """
-    before: dict[str, object] = {"before": []}
-    lines = [before | head, {"use": "opened", "path": "a.txt", "files": ["a.py"]}, end]
+    began: dict[str, object] = {"before": [], "search": os.environ["PATH"]}
+    lines = [began | head, {"use": "opened", "path": "a.txt", "files": ["a.py"]}, end]
     file = folder / "children" / f"{pid}.jsonl"
     file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
     return file
@@ -511,10 +513,14 @@ def test_a_child_is_heard_where_it_ran_python_first_as_asked_and_wrote_whole(
         (("#!{python}", "found", "{script}"), True),
         (("#!{python}", "found", "{script} more"), False),
         (("#!{python} -I", "found", "-I {script}"), True),
+        (("#!{python} -I -B", "found", "-I -B {script}"), True),
+        (("#!{python} -I -B", "found", "'-I -B' {script}"), True),
+        (("#!{python} -S", "found", "{script}"), False),
         (("#!/bin/sh", "found", "{script}"), False),
         (("#!/usr/bin/env python3", "found", "{script}"), True),
         (("#!/usr/bin/env python3", "empty:found", "{script}"), True),
         (("#!/usr/bin/env python3", "shims:found", "{script}"), False),
+        (("#!/usr/bin/env python3", "plain:found", "{script}"), True),
         (("#!/usr/bin/env -S python3", "found", "{script}"), False),
         (("#!/usr/bin/env python3", "empty", "{script}"), False),
     ],
@@ -522,10 +528,14 @@ def test_a_child_is_heard_where_it_ran_python_first_as_asked_and_wrote_whole(
         "the Python that ran",
         "the Python that ran, given a word more",
         "the Python that ran, given an option",
+        "the Python that ran, given two options",
+        "the Python that ran, given two options as one word",
+        "the Python that ran, and ran itself again without its option",
         "a shell",
         "env, and a name that finds the Python",
         "env, and a name that a later folder holds",
         "env, and a name that finds a shell's script first",
+        "env, and a name that finds a file that may not run first",
         "env, given an option",
         "env, and a name that finds nothing",
     ],
@@ -540,15 +550,17 @@ def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
     """A script that a child ran is heard where its first line names the Python that ran.
 
     Scenario: under a test, a script beneath the top is started by its own
-    name, with a path of three folders: `found`, where `python3` is the
-    Python, `empty`, and `shims`, where it is a shell's script. Then each of
-    the two is gone, and the child's file says that the Python ran the script
-    with those words. The script's first line names that Python by its path,
-    with those words, with one more, and with an option that the line gives
-    it first; a shell; `env` and `python3`, where
-    the path finds the Python, finds it past an empty folder, and finds the
-    shell's script before it; `env` given an option first; and `env` and
-    `python3`, where the path finds nothing.
+    name, with a path of the folders `found`, where `python3` is the Python,
+    `empty`, `shims`, where it is a shell's script, and `plain`, where it may
+    not run. Then both scripts are gone, and the child's file says that the
+    Python ran the script with those words. The script's first line names that
+    Python by its path, with those words, with one more, with an option that
+    the line gives it first, with two, which one system gives as one word and
+    another as two, and with `-S`, which the Python of the child was not
+    given; a shell; `env` and `python3`, where the path finds the Python,
+    finds it past an empty folder, finds the shell's script before it, and
+    finds before it a file that may not run; `env` given an option first; and
+    `env` and `python3`, where the path finds nothing.
 
     Expected behavior:
     - where it is heard, the test and the child's file opened `a.txt`, and
@@ -557,8 +569,9 @@ def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
     - where it is not, the test is a starter, and no file was opened.
     """
     first, search, given = case
-    for name in ("found", "empty", "shims"):
+    for name in ("found", "empty", "shims", "plain"):
         (tmp_path / name).mkdir()
+    (tmp_path / "plain" / "python3").write_text("#!/bin/sh\n", encoding="utf-8")
     ran = tmp_path / "found" / "python3"
     ran.symlink_to(sys.executable)
     shim = tmp_path / "shims" / "python3"
@@ -572,7 +585,7 @@ def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
     uses, pid = started(tmp_path, [str(script)])
     script.unlink()
     shim.unlink()
-    argv = [str(ran), *given.format(script=script).split()]
+    argv = [str(ran), *shlex.split(given.format(script=script))]
     wrote(tmp_path, pid, {"argv": argv, "executable": str(ran)}, WHOLE)
 
     uses.fold()
@@ -632,8 +645,103 @@ def test_a_name_that_a_script_gives_env_is_found_on_the_path_that_the_process_is
     monkeypatch.setenv("PATH", str(tmp_path) if own else holds)
     given = {**os.environ, "PATH": holds} if own else None
     uses, pid = started(tmp_path, [str(script)], lambda words: start(words, given))
-    wrote(tmp_path, pid, {"argv": [str(ran), str(script)], "executable": str(ran)}, WHOLE)
+    ended: dict[str, object] = {"argv": [str(ran), str(script)], "executable": str(ran)}
+    wrote(tmp_path, pid, ended | {"search": holds}, WHOLE)
 
+    uses.fold()
+
+    assert (uses.made["opened"]["a.txt"], uses.starters) == ({TEST, ("file", "a.py")}, set())
+
+
+@pytest.mark.parametrize(
+    ("case", "heard"),
+    [
+        (("shims:found", "found", "mapping"), False),
+        (("found", "shims:found", "mapping"), True),
+        (("shims:found", "found", "putenv"), False),
+    ],
+    ids=[
+        "another mapping, and a shell's script that only the process finds",
+        "another mapping, and a shell's script that only the mapping finds",
+        "`os.putenv`, and a shell's script that only the process finds",
+    ],
+)
+def test_env_looks_on_the_path_that_the_process_got_and_not_on_the_one_that_python_sees(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: tuple[str, str, str], *, heard: bool
+) -> None:
+    """A script of `env` is heard by the path that its process got, where Python sees another.
+
+    Scenario: under a test, a script whose first line names `env` and
+    `python3` is started with none of its own variables. The folder `found`
+    holds the Python, and `shims` a shell's script of its name, which may run
+    it. The process gets a path that is not the one of `os.environ`: where a
+    test put another mapping in its place, and where it set the path by
+    `os.putenv`, which that mapping does not see. Then the child's file says
+    that the Python ran the script, and names the path that it got.
+
+    Expected behavior:
+    - where the process finds the shell's script first, the test is a
+      starter, and `a.txt` has no use;
+    - where it finds the Python first, the test and the child's file opened
+      `a.txt`.
+    """
+    given, seen, by = case
+    for name in ("found", "shims"):
+        (tmp_path / name).mkdir()
+    ran = tmp_path / "found" / "python3"
+    ran.symlink_to(sys.executable)
+    script = tmp_path / "run"
+    for file, first in (
+        (tmp_path / "shims" / "python3", "#!/bin/sh"),
+        (script, "#!/usr/bin/env python3"),
+    ):
+        file.write_text(first + "\n", encoding="utf-8")
+        file.chmod(0o755)
+    got, shown = (
+        os.pathsep.join(str(tmp_path / name) for name in names.split(":"))
+        for names in (given, seen)
+    )
+    if by == "putenv":
+        monkeypatch.setenv("PATH", shown)
+        os.putenv("PATH", got)
+    else:
+        monkeypatch.setenv("PATH", got)
+        monkeypatch.setattr(os, "environ", {"PATH": shown})
+
+    uses, pid = started(tmp_path, [str(script)])
+    ended: dict[str, object] = {"argv": [str(ran), str(script)], "executable": str(ran)}
+    wrote(tmp_path, pid, ended | {"search": got}, WHOLE)
+    uses.fold()
+
+    assert ("a.txt" in uses.made["opened"], uses.starters) == (heard, set() if heard else {TEST})
+
+
+@pytest.mark.parametrize("first", ["#!found/python3", "#!/usr/bin/env found/python3"])
+def test_a_path_that_a_first_line_names_is_one_from_the_folder_that_the_script_begins_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first: str
+) -> None:
+    """A relative path in a script's first line leads from the folder that its process begins in.
+
+    Scenario: under a test, a script is started in the folder `in`, named by
+    a relative path. Its first line names `found/python3`, itself and by
+    `env`: a path that leads to the Python from that folder alone. The
+    current folder is another once the script has ended, and the child's file
+    says that the Python ran it.
+
+    Expected behavior:
+    - the child is heard: the test and the child's file opened `a.txt`.
+    """
+    folder = tmp_path / "in"
+    (folder / "found").mkdir(parents=True)
+    ran = folder / "found" / "python3"
+    ran.symlink_to(sys.executable)
+    (folder / "run").write_text(first + "\n", encoding="utf-8")
+    (folder / "run").chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+
+    uses, pid = started(tmp_path, ["./run"], lambda words: run(words, Path("in")))
+    monkeypatch.chdir(tmp_path / "children")
+    wrote(tmp_path, pid, {"argv": [str(ran), "./run"], "executable": str(ran)}, WHOLE)
     uses.fold()
 
     assert (uses.made["opened"]["a.txt"], uses.starters) == ({TEST, ("file", "a.py")}, set())
@@ -887,19 +995,54 @@ def test_a_path_that_holds_a_null_character_is_no_use(tmp_path: Path) -> None:
     assert by_path(uses) == {}
 
 
-def test_a_path_that_the_system_cannot_name_is_no_use(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A path that the system cannot name is no use and no fault, and the uses are heard on.
+def test_a_path_that_the_system_cannot_name_is_no_use(tmp_path: Path) -> None:
+    """A path that no file can have is no use and no fault, and the uses are heard on.
 
     Scenario: under a test, a path outside the folder that holds a lone
-    surrogate, which no file system's text does, is asked whether it is there;
-    then, while the current folder is gone, a file is asked for and opened by
-    a relative path, and that folder is listed; and then a file beneath the
-    top is opened.
+    surrogate, which no file system's text does, is asked whether it is
+    there; and then a file beneath the top is opened.
 
     Expected behavior:
-    - none of the first is there, and none has a use;
+    - the first is not there, and has no use;
+    - the second was opened.
+    """
+    top = tmp_path / "top"
+    top.mkdir()
+    (top / "a.txt").touch()
+
+    with heard(top) as uses:
+        there = (tmp_path / "a\ud800").exists()
+        (top / "a.txt").read_text(encoding="utf-8")
+
+    assert there is False
+    assert by_path(uses) == {"a.txt": {"opened": {TEST}}}
+
+
+@pytest.mark.parametrize(
+    "use",
+    [
+        lambda: Path("../top/a.txt").read_text(encoding="utf-8"),
+        lambda: Path("../top/a.txt").exists(),
+        lambda: os.listdir("../top"),  # noqa: PTH208
+        lambda: exec(compile("", "../top/a.py", "exec")),  # noqa: S102
+        # The shell on the path is the one that the test runs.
+        lambda: subprocess.run(["sh", "-c", ":"], check=True),  # noqa: S607
+    ],
+    ids=["opened", "checked", "listed", "loaded", "a program"],
+)
+def test_who_uses_a_relative_path_while_the_current_folder_is_gone_is_a_starter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, use: Callable[[], object]
+) -> None:
+    """A relative path may lead to any file while the current folder is gone, and is every file's.
+
+    Scenario: the current folder is removed, beside the top. Under a test, a
+    path that leads from it into the top, as the system still finds it, is
+    opened, asked for, listed, and run as a module's code; and a program is
+    started. Then a file beneath the top is opened by its whole path.
+
+    Expected behavior:
+    - nothing is raised into the test, and no fault is kept;
+    - the test is a starter, which is credited with every file;
     - the last was opened.
     """
     top, gone = tmp_path / "top", tmp_path / "gone"
@@ -910,14 +1053,44 @@ def test_a_path_that_the_system_cannot_name_is_no_use(
     gone.rmdir()
 
     with heard(top) as uses:
-        there = [(tmp_path / "a\ud800").exists(), Path("settings.toml").exists()]
-        with pytest.raises(FileNotFoundError):
-            Path("settings.toml").read_text(encoding="utf-8")
-        there += [bool(list(Path().iterdir()))]
+        use()
         (top / "a.txt").read_text(encoding="utf-8")
+    uses.fold()
 
-    assert there == [False, False, False]
+    assert uses.starters == {TEST}
     assert by_path(uses) == {"a.txt": {"opened": {TEST}}}
+
+
+def test_a_path_is_told_whatever_a_test_put_in_the_place_of_the_functions_of_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A use is credited by its own path where a test replaced the functions that tell of paths.
+
+    Scenario: a link outside the top leads to a file of it. Under a test,
+    `os.getcwd`, `os.readlink`, `os.path.abspath` and `os.path.realpath` are
+    replaced by functions that name a folder elsewhere; and one file is
+    opened by a relative path, and the other through the link.
+
+    Expected behavior:
+    - the test opened both.
+    """
+    top = tmp_path / "top"
+    top.mkdir()
+    (top / "a.txt").touch()
+    (top / "b.txt").touch()
+    (tmp_path / "link").symlink_to("top", target_is_directory=True)
+    monkeypatch.chdir(top)
+
+    def elsewhere(*_: object, **__: object) -> str:
+        return "/elsewhere"
+
+    with heard(top) as uses, monkeypatch.context() as patch:
+        for name in ("os.getcwd", "os.readlink", "os.path.abspath", "os.path.realpath"):
+            patch.setattr(name, elsewhere)
+        Path("a.txt").read_text(encoding="utf-8")
+        (tmp_path / "link" / "b.txt").read_text(encoding="utf-8")
+
+    assert by_path(uses) == {"a.txt": {"opened": {TEST}}, "b.txt": {"opened": {TEST}}}
 
 
 def test_a_path_that_leads_into_the_folder_by_a_link_is_one_beneath_it(tmp_path: Path) -> None:

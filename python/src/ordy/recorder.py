@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """The plugin that records a run of pytest for `ordy impact`: `pytest -p ordy.recorder`."""
 
-import os
 import shutil
 import tempfile
 from collections import defaultdict
@@ -13,6 +12,7 @@ from typing import Final
 import pytest
 
 from ordy import _child, checkout, recording
+from ordy._system import system
 from ordy.uses import Uses
 
 OPTION: Final = "--ordy-recording"
@@ -73,7 +73,7 @@ class Recorder:
         self.uses = uses
         self.target = target
         self.children = children
-        self.before = os.environ.get(_child.VARIABLE)
+        self.before = system.environ.get(_child.VARIABLE)
         """The variable of the children as the run found it, which it is again once the run ends."""
         self.collected: defaultdict[str, set[str]] = defaultdict(set)
         self.ran: defaultdict[str, set[str]] = defaultdict(set)
@@ -84,15 +84,15 @@ class Recorder:
     def hear(self) -> None:
         """Hears each use from now on, and each child interpreter's, which the variable asks for."""
         self.uses.start()
-        os.environ[_child.VARIABLE] = self.children
+        system.environ[_child.VARIABLE] = self.children
 
     def stop(self) -> None:
         """Hears nothing from now on, and asks no child to hear: the variable is as it was found."""
         self.uses.stop()
         if self.before is None:
-            os.environ.pop(_child.VARIABLE, None)
+            system.environ.pop(_child.VARIABLE, None)
         else:
-            os.environ[_child.VARIABLE] = self.before
+            system.environ[_child.VARIABLE] = self.before
 
     def end(self) -> None:
         """Stops, and leaves no folder of its own: however the run ended, its configuration too."""

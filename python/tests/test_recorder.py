@@ -993,6 +993,88 @@ def test_a_script_whose_first_line_names_the_python_is_heard(
     assert "**" not in uses
 
 
+REPLACING: Final = """\
+import builtins
+import inspect
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from threading import get_ident
+
+
+def test_a(monkeypatch):
+    os.chmod("shop/tool", 0o755)
+    calls, thread = [], get_ident()
+
+    def counts(name, function):
+        def counted(*args, **kwargs):
+            if get_ident() == thread:
+                calls.append(name)
+            return function(*args, **kwargs)
+
+        return counted
+
+    with monkeypatch.context() as patch:
+        for holder in (os, os.path, json, threading, time, pathlib.PurePath, pathlib.Path):
+            for name, value in list(vars(holder).items()):
+                if inspect.isbuiltin(value) or inspect.isfunction(value):
+                    if not name.startswith("_"):
+                        patch.setattr(holder, name, counts(f"{holder.__name__}.{name}", value))
+        patch.setattr(builtins, "open", counts("open", open))
+        patch.setattr(sys, "_getframe", counts("sys._getframe", lambda *_: None))
+        patch.setattr(os, "environ", {})
+        text = Path("shop/conf.txt").read_text()
+        subprocess.run(["shop/tool"], check=True)
+    assert text == "2\\n"
+    Path("calls.json").write_text(json.dumps(calls))
+"""
+"""A test that counts each call of each function of Python's that it can put another in place of,
+while it reads a file and runs a script of `env`."""
+
+
+def test_the_recorder_calls_nothing_that_a_test_replaced(
+    pytester: pytest.Pytester, commit: Commit, python: Python, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A test that replaces Python's functions sees the calls that it sees unrecorded.
+
+    Scenario: a test puts a function that counts its calls in the place of
+    `open` and of each public function of `os`, `os.path`, `json`,
+    `threading`, `time` and `pathlib`'s paths; one that gives no frame in the
+    place of `sys._getframe`; and an empty mapping in the place of
+    `os.environ`. Then it reads a file by a relative path, and runs a script
+    whose first line names `env` and `python3`, a Python where the start-up
+    files are installed. The suite is run recorded, and then unrecorded.
+
+    Expected behavior:
+    - both runs pass, and count the same calls in the same order, the read of
+      the file among them;
+    - the test opened the file that it read, and, with the script, the one
+      that the script read;
+    - no line lists the whole tree.
+    """
+    monkeypatch.setenv("PATH", f"{python('3.15').parent}{os.pathsep}{os.environ['PATH']}")
+    commit(pytester.path, CHILDREN | {"shop/conf.txt": "2\n", "test_a.py": REPLACING})
+    counted = pytester.path / "calls.json"
+
+    # Recorded first: a tree is refused once the test lets its script be run.
+    assert_ran(record(pytester), passed=1)
+    recorded = json.loads(counted.read_text(encoding="utf-8"))
+    assert_ran(pytester.runpytest_inprocess(), passed=1)
+    unrecorded = json.loads(counted.read_text(encoding="utf-8"))
+    _, _, uses = read(pytester.path)
+
+    assert recorded == unrecorded
+    assert "Path.read_text" in unrecorded
+    assert uses["shop/conf.txt"] == {"opened": ["test_a.py"]}
+    assert uses["shop/data.txt"] == {"opened": ["shop/tool", "test_a.py"]}
+    assert "**" not in uses
+
+
 def wrapped() -> tuple[object, ...]:
     """Returns each function of Python's that the recorder wraps while it records."""
     return (

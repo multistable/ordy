@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy.recorder"]
+text = "The recorder calls no function that a test put in the place of one of Python's, as of `open`, `os.getcwd` or `pathlib.Path.unlink`, so that a test that counts the calls of its own sees no more of them than in a run that is not recorded, and what it answers neither moves what is recorded nor ends the run with no recording."

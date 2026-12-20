@@ -25,6 +25,12 @@ VARIABLE: "Final" = "ORDY_RECORDER_CHILDREN"
 TOP: "Final" = "top"
 """The file of that folder that holds the top of the repository, so that a child runs no git."""
 
+OPEN: "Final" = open
+"""`open` as Python made it: what this interpreter runs may put a function of its own there."""
+
+PID: "Final" = os.getpid
+"""`os.getpid` as Python made it, which says too whether a fork made this process."""
+
 HEARD: "list[Uses]" = []
 """What this interpreter hears, once it hears: site runs a `.pth` file's line twice in a venv."""
 
@@ -38,7 +44,7 @@ def start() -> None:
     from ordy.uses import Uses  # noqa: PLC0415
 
     try:
-        # Read by `os`, which this module has: so is each file of the folder.
+        # Read by `os`, which this module has.
         with open(os.path.join(folder, TOP), encoding="utf-8") as file:  # noqa: PTH118, PTH123
             top = file.read()
     except OSError:
@@ -47,39 +53,39 @@ def start() -> None:
     uses = Uses(top, folder)
     uses.start()
     HEARD.append(uses)
-    pid = os.getpid()
-    atexit.register(_end, uses, folder, pid)
+    pid = PID()
+    written = os.path.join(folder, f"{pid}.jsonl")  # noqa: PTH118
+    atexit.register(_end, uses, written, pid)
 
     def replaced(event: str, _: tuple[object, ...]) -> None:
-        if event == "os.exec" and os.getpid() == pid:
-            _replaced(folder, pid)
+        if event == "os.exec" and PID() == pid:
+            _replaced(written)
 
     sys.addaudithook(replaced)
 
 
-def _replaced(folder: str, pid: int) -> None:
-    """Leaves the file of this process made and not whole, as another program takes its place.
+def _replaced(written: str) -> None:
+    """Leaves `written`, this process's file, made and not whole, as another program replaces it.
 
     What this interpreter used is lost with it, and what takes its place,
     Python too, finds the file made and writes nothing: so the process is
     not heard whole, whatever the next program does.
     """
     try:
-        # Read by `os`, which this module has: so is each file of the folder.
-        with open(os.path.join(folder, f"{pid}.jsonl"), "x", encoding="utf-8"):  # noqa: PTH118, PTH123
+        with OPEN(written, "x", encoding="utf-8"):
             pass
     except OSError:
         # A file made already says the same.
         return
 
 
-def _end(uses: "Uses", folder: str, pid: int) -> None:
-    """Writes what this interpreter used, with what its own children wrote, where it ends whole.
+def _end(uses: "Uses", written: str, pid: int) -> None:
+    """Writes to `written` what this interpreter used, with its children's uses, if it ends whole.
 
     A process that a fork of it made runs this too, and writes nothing: what
     it used before it was forked, it does not know.
     """
-    if os.getpid() != pid:
+    if PID() != pid:
         return
     uses.stop()
     uses.fold()
@@ -87,7 +93,7 @@ def _end(uses: "Uses", folder: str, pid: int) -> None:
         return
     try:
         # Made anew, never added to: a file that another process of this id left stays.
-        with open(os.path.join(folder, f"{pid}.jsonl"), "x", encoding="utf-8") as file:  # noqa: PTH118, PTH123
+        with OPEN(written, "x", encoding="utf-8") as file:
             file.writelines(uses.lines())
     except OSError:
         # A recording that ended took its folder with it: nobody reads this.
