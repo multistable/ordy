@@ -1031,7 +1031,9 @@ def test_a_path_that_the_system_cannot_name_is_no_use(tmp_path: Path) -> None:
     [
         lambda: Path("../top/a.txt").read_text(encoding="utf-8"),
         lambda: Path("../top/a.txt").exists(),
+        # A test lists a folder so too, and not by `pathlib` alone.
         lambda: os.listdir("../top"),  # noqa: PTH208
+        # The code is the test's own, an empty module's.
         lambda: exec(compile("", "../top/a.py", "exec")),  # noqa: S102
         # The shell on the path is the one that the test runs.
         lambda: subprocess.run(["sh", "-c", ":"], check=True),  # noqa: S607

@@ -54,6 +54,7 @@ def start() -> None:
     uses.start()
     HEARD.append(uses)
     pid = PID()
+    # Joined by `os`, which this module has.
     written = os.path.join(folder, f"{pid}.jsonl")  # noqa: PTH118
     atexit.register(_end, uses, written, pid)
 

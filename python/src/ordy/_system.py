@@ -57,6 +57,6 @@ a mapping that a test puts in its place changes nothing of what the child gets."
 OPEN: Final = open
 """`open` as Python made it."""
 
+# Python names it as its own, and no public function gives a frame further up.
 FRAME: Final = sys._getframe  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
-"""`sys._getframe` as Python made it, which Python names as its own: no public function gives a
-frame further up than its caller's."""
+"""`sys._getframe` as Python made it."""
