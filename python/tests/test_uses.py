@@ -923,12 +923,15 @@ def test_a_module_that_a_child_loaded_before_it_heard_is_one_loaded_before(tmp_p
     assert uses.before == {"b.py"}
 
 
-def test_a_process_is_asked_whether_it_lives_and_never_reaped(tmp_path: Path) -> None:
+def test_a_process_is_asked_whether_it_lives_and_never_reaped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A process that was started lives, to the recorder, until whoever started it reaps it.
 
     Scenario: under a test, a program is started, and waited for until it
     ends without being reaped; the uses are asked whether a process lives,
-    before and after the program is reaped.
+    before and after the program is reaped, while `os.kill` is a function
+    that a test put there, which finds no process.
 
     Expected behavior:
     - it lives while it stands unreaped, and the asking reaps nothing: its
@@ -943,6 +946,11 @@ def test_a_process_is_asked_whether_it_lives_and_never_reaped(tmp_path: Path) ->
     with process.stdout:
         process.stdout.read()
     time.sleep(0.1)
+
+    def kill(*_: object) -> None:
+        raise ProcessLookupError
+
+    monkeypatch.setattr(os, "kill", kill)
 
     lived = uses.lives()
     status = process.wait()
