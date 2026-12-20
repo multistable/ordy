@@ -6,9 +6,12 @@
 //! Four steps, each under the target directory, so that nothing lands in
 //! the tree. The extension module's crate is compiled by cargo first, so
 //! that an error in it is a finding at its line, as Clippy's would be.
-//! cargo then builds the program `ordy`, in the tree's own target
-//! directory, so that a test that opens a graph runs the program of the
-//! tree and never one installed elsewhere ([`TEST_PROGRAM`]).
+//! cargo then builds the program `ordy`, so that a test that opens a graph
+//! runs the program of the tree and never one installed elsewhere
+//! ([`TEST_PROGRAM`]), in a target directory of its own: in the tree's, a
+//! stage that runs at the same time builds the workspace, which gives some
+//! of the program's dependencies other features, and so puts another
+//! program where the tests start theirs.
 //! maturin then builds the wheel, at the version pinned in this crate's
 //! manifest, through `uvx`, so that nothing is installed; the wheels of an
 //! earlier build are removed first, so that one never stands for this
@@ -39,6 +42,10 @@ pub const PACKAGE: &str = "ordy-pymodule";
 
 /// The program's crate and its one program, as cargo names them.
 pub const PROGRAM: &str = "ordy";
+
+/// The folder under the tool's own, in the target directory, that cargo
+/// builds the program `ordy` in for the member's tests.
+const PROGRAM_TARGET: &str = "program";
 
 /// The variable that names, to the member's tests, the program `ordy` that
 /// the stage built from the tree, which a test that opens a graph records
@@ -123,10 +130,19 @@ impl Built {
 pub fn installed(context: &Context, system: &dyn System) -> Result<Built, Outcome> {
     let started = system.now();
     compiled(context, system, &["check", "--package", PACKAGE])?;
+    let target = context.scratch(PROGRAM_TARGET);
     compiled(
         context,
         system,
-        &["build", "--package", PROGRAM, "--bin", PROGRAM],
+        &[
+            "build",
+            "--package",
+            PROGRAM,
+            "--bin",
+            PROGRAM,
+            "--target-dir",
+            &target.to_string_lossy(),
+        ],
     )?;
     let wheel = build(context, system)?;
     let site = install(context, system, &wheel)?;
@@ -140,12 +156,12 @@ pub fn installed(context: &Context, system: &dyn System) -> Result<Built, Outcom
     })
 }
 
-/// Returns the program `ordy` that `cargo build` makes in the tree's target
-/// directory, in its profile for development.
+/// Returns the program `ordy` that `cargo build` makes in the stage's own
+/// target directory for it, in its profile for development.
 #[must_use]
 pub fn program(context: &Context) -> PathBuf {
     context
-        .target
+        .scratch(PROGRAM_TARGET)
         .join("debug")
         .join(format!("{PROGRAM}{}", std::env::consts::EXE_SUFFIX))
 }

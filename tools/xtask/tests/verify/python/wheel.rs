@@ -29,7 +29,7 @@ const NOT_BUILT: &str = "It ran no test: the wheel of the Python package was not
 ///
 /// Expected behavior:
 /// - cargo compiles the extension module's crate at the root, then builds
-///   the program `ordy` there, maturin builds at its pin in the member's
+///   the program `ordy` there, in a target directory of its own, maturin builds at its pin in the member's
 ///   folder, in a target directory of its own, with the wheel written under the target directory, uv
 ///   installs that wheel alone into a folder under the target directory
 ///   for the member's environment, and pytest runs last, each command
@@ -56,7 +56,7 @@ fn the_stage_compiles_the_crate_builds_the_wheel_installs_it_and_runs_the_tests_
     assert_eq!((run.exit, run.out), (Exit::Clean, Vec::new()));
     let steps = [
         "cargo check --package ordy-pymodule --message-format json",
-        "cargo build --package ordy --bin ordy --message-format json",
+        "cargo build --package ordy --bin ordy --target-dir /r/target/xtask/program --message-format json",
         "uvx --from maturin==1.16.0 maturin build --target-dir /r/target/xtask/maturin --out /r/target/xtask/wheels/python",
         "uv run --locked python --version",
         "uv pip install --no-deps --no-index --reinstall --target /r/target/xtask/site/python /r/target/xtask/wheels/python/ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl",
@@ -91,7 +91,7 @@ fn the_stage_compiles_the_crate_builds_the_wheel_installs_it_and_runs_the_tests_
     assert_eq!(
         fake.found("uv run --locked pytest", "ORDY_TEST_PROGRAM"),
         [Some(format!(
-            "/r/target/debug/ordy{}",
+            "/r/target/xtask/program/debug/ordy{}",
             std::env::consts::EXE_SUFFIX
         ))]
     );

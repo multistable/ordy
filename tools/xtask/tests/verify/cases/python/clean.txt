@@ -42,7 +42,7 @@ A module of the package imports only the modules below it KEPT
 Contracts: 1 kept, 0 broken.
 === cargo check --package ordy-pymodule --message-format json: exit 0
 {"reason":"build-finished","success":true}
-=== cargo build --package ordy --bin ordy --message-format json: exit 0
+=== cargo build --package ordy --bin ordy --target-dir /r/target/xtask/program --message-format json: exit 0
 {"reason":"build-finished","success":true}
 === uvx --from maturin==1.16.0 maturin build --target-dir /r/target/xtask/maturin --out /r/target/xtask/wheels/python: exit 0
 === stderr
