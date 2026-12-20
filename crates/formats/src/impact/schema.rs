@@ -10,7 +10,7 @@ use super::result::{EVERYTHING, IMPACT_VERSION, NARROWED};
 use crate::record::{base_schema, hop_schema, shown_schema};
 use crate::{Edge, PROGRAM, TestedBy, UnnarrowedBy};
 
-/// The committed JSON Schema of `impact`'s result, version 0, as its file holds it.
+/// The committed JSON Schema of `impact`'s result, version 1, as its file holds it.
 pub const IMPACT_SCHEMA: &str = include_str!("../../schemas/impact.v1.json");
 
 /// The dialect that the schema is written in.

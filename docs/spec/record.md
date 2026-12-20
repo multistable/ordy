@@ -1,6 +1,6 @@
 # The record
 
-What a run leaves for a program to read: the run's record, with the record of each rule that it judged and of each finding, and the record of a decision, section 9. This page states version 1 of a run's record and version 0 of a decision's, in the words of [`rules.md`](rules.md) and [`graph.md`](graph.md). `check` writes a run's record as its result ([`check.md`](check.md)), and `impact` a decision's record where `--out` asks (1.6 of [`impact.md`](impact.md)). Section 12 names what holds each statement.
+What a run leaves for a program to read: the run's record, with the record of each rule that it judged and of each finding, and the record of a decision, section 9. This page states version 1 of a run's record and version 1 of a decision's, in the words of [`rules.md`](rules.md) and [`graph.md`](graph.md). `check` writes a run's record as its result ([`check.md`](check.md)), and `impact` a decision's record where `--out` asks (1.6 of [`impact.md`](impact.md)). Section 12 names what holds each statement.
 
 ## 1. A record
 
