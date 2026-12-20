@@ -1,5 +1,5 @@
 Recordings of what tests read, read from files in their published form.
-An adapter of the engine's `infrastructure`, and the one crate that reads a recording's file. It holds `RecordingFiles`, which implements the trait `Recordings` of `ports`: a file's stamp as the system says it, and the file read whole and read as `recording.v0` by the published reader of `formats`, into the impact's own recording. Its words are the engine's, in [the context's hub](../../AGENTS.md).
+An adapter of the engine's `infrastructure`, and the one crate that reads a recording's file. It holds `RecordingFiles`, which implements the trait `Recordings` of `ports`: a file's stamp as the system says it, and the file read whole and read as `recording.v1`, or `recording.v0`, deprecated, by the published reader of `formats`, into the impact's own recording. Its words are the engine's, in [the context's hub](../../AGENTS.md).
 
 ## Rules
 

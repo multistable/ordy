@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Which tests a change can reach, asked of the engine that builds each graph over the in-memory forms of the ports and Ruff's parser: `kinds.rs`, a change of each kind; `chains.rs`, the file that a chain ends at and the chain of one test; `many.rs`, a change that thousands of tests reach by long chains; `bases.rs`, the head, the base, several merge bases and graphs that an earlier run kept; `refused.rs`, each refusal and which comes first; `unread.rs`, the files that the head does not read whole; `recorded.rs`, a recording given, fresh or not, and the grounds of a default input and of the run; `policy.rs`, the repository's policy of selection, with `policed.rs` what its reading refuses and the bar it keeps, and `moved.rs` a change to it and the recording's file that it names; `written.rs`, the head of a range written from its base, and `whole.rs`, linked whole where its base does not answer the change; `digests.rs`, the digests of a working tree's changed files.
+//! Which tests a change can reach, asked of the engine that builds each graph over the in-memory forms of the ports and Ruff's parser: `kinds.rs`, a change of each kind; `chains.rs`, the file that a chain ends at and the chain of one test; `many.rs`, a change that thousands of tests reach by long chains; `bases.rs`, the head, the base, several merge bases and graphs that an earlier run kept; `refused.rs`, each refusal and which comes first; `unread.rs`, the files that the head does not read whole; `recorded.rs`, a recording given, fresh or not, and the grounds of a default input and of the run, with `deprecated.rs` one of a deprecated version; `policy.rs`, the repository's policy of selection, with `policed.rs` what its reading refuses and the bar it keeps, and `moved.rs` a change to it and the recording's file that it names; `written.rs`, the head of a range written from its base, and `whole.rs`, linked whole where its base does not answer the change; `digests.rs`, the digests of a working tree's changed files.
 
 use ports::MemoryProjects;
 
@@ -10,6 +10,7 @@ use crate::question::Sure;
 
 mod bases;
 mod chains;
+mod deprecated;
 mod digests;
 mod kinds;
 mod many;

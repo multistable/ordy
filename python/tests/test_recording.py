@@ -64,7 +64,7 @@ def test_uses_are_written_by_their_path_with_the_places_of_their_actors(
     made = str(head.pop("commit"))
 
     assert head == {
-        "format_version": 0,
+        "format_version": 1,
         "producer": f"ordy.recorder {VERSION}",
         "name": f"the run at {made[:12]}",
         "whole": True,

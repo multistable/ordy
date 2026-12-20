@@ -6,7 +6,7 @@ use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::drafted::Draft;
 use crate::flat::{Frozen, Unfrozen};
-use crate::impact::{Asking, Impacted, Unimpacted};
+use crate::impact::{Asking, Impacted, Impacting, Unimpacted};
 use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{Chain, Members, Question, Unanswered, Unasked};
@@ -175,5 +175,13 @@ pub trait Engine: Send + Sync {
     /// no test module of the head stands at that path; and
     /// [`Unimpacted::OutsideSuite`], where the policy's `suite` leaves out
     /// the one that stands there: in this order.
-    fn impact(&self, asked: &Asked, asking: &Asking<'_>) -> Result<Impacted, Unimpacted>;
+    fn impact(&self, asked: &Asked, asking: &Asking<'_>) -> Result<Impacted, Unimpacted> {
+        self.impacting(asked, asking).outcome
+    }
+
+    /// Returns what [`Engine::impact`] returns, as the outcome, beside the
+    /// recording that the run read where its file states a deprecated
+    /// version, whatever the outcome: a refusal met after the recording was
+    /// read carries it as an answer does, and one met before carries none.
+    fn impacting(&self, asked: &Asked, asking: &Asking<'_>) -> Impacting;
 }

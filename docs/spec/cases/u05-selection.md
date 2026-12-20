@@ -82,7 +82,7 @@ waits_for = ["output.md 6.1", "selector.md 5"]
 "shop/rates.py" = "RATE = 2\n"
 "shop/prices.yaml" = "coffee: 3\n"
 "uv.lock" = "version = 1\n"
-"run.jsonl" = "{\"format_version\":0,\"producer\":\"example-recorder 1.0.0\",\"name\":\"r1\",\"commit\":\"<commit>\",\"whole\":true,\"actors\":[{\"file\":\"shop/prices.py\"},{\"test\":\"tests/test_rates.py\"},{\"test\":\"tests/api/test_api.py\"},{\"test\":\"tests/test_cart.py\"},{\"test\":\"tests/test_ledger.py\"}]}\n{\"path\":\"shop/ledger.py\",\"loaded\":[1]}\n{\"path\":\"shop/prices.yaml\",\"opened\":[0]}\n"
+"run.jsonl" = "{\"format_version\":1,\"producer\":\"example-recorder 1.0.0\",\"name\":\"r1\",\"commit\":\"<commit>\",\"whole\":true,\"actors\":[{\"file\":\"shop/prices.py\"},{\"test\":\"tests/test_rates.py\"},{\"test\":\"tests/api/test_api.py\"},{\"test\":\"tests/test_cart.py\"},{\"test\":\"tests/test_ledger.py\"}]}\n{\"path\":\"shop/ledger.py\",\"loaded\":[1]}\n{\"path\":\"shop/prices.yaml\",\"opened\":[0]}\n"
 
 [history]
 remote = "origin"

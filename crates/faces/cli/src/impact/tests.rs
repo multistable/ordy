@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use ::run::impacted::{
-    BaseAsked, Cause, End, Ground, Impacted, Owed, Owing, Unimpacted, Unrecorded, Unresolved,
+    BaseAsked, Cause, Deprecated, Deprecation, End, Ground, Impacted, Impacting, Owed, Owing,
+    Unimpacted, Unrecorded, Unresolved,
 };
 use ::run::{InMemory, Sure};
 use formats::Outcome;
@@ -350,6 +351,72 @@ fn an_action_that_asks_impact_again_is_not_offered_where_the_line_gives_a_record
         offered(&told(&unbased, "impact")),
         ["ordy impact --base origin/main"]
     );
+}
+
+/// A recording of a deprecated version is said in one note for standard error, whatever the outcome, which names the version and the release that removes it, and nowhere in the line; a run that read none of a deprecated version gives no note.
+///
+/// Scenario: a stand-in answers the current folder's change, given `--recording run.jsonl`, with the recording `r7` read, whose file states version 0, deprecated, which 0.2.0 removes; another gives the same answer and no deprecation; a third refuses `--test tests/test_z.py` as no test, beside the same deprecation; a fourth refuses it so beside none; and a fifth answers beside the deprecation of a recording whose name holds a line feed and a terminal's escape sequence.
+///
+/// Expected behavior:
+/// - the first answer holds one note, which says that `"r7"` is of version 0, `recording.v0`, which is deprecated and which 0.2.0 removes, and to write it at version 1;
+/// - its line is the second's, byte for byte, and holds neither `deprecated` nor `0.2.0`;
+/// - the first refusal holds the same note, and its line is the second refusal's, byte for byte;
+/// - the second answer and the second refusal hold no note;
+/// - the fifth note is one line, the name quoted as the line writes a text, with no line feed or escape character raw.
+#[test]
+fn a_recording_of_a_deprecated_version_is_said_in_one_note_whatever_the_outcome() {
+    let deprecation = |name: &str| Deprecation {
+        recording: name.to_owned(),
+        version: Deprecated {
+            version: 0,
+            removed_in: "0.2.0".to_owned(),
+        },
+    };
+    let no_test = Unimpacted::NoTest {
+        selector: "//tests/test_z.py".to_owned(),
+        nearest: vec!["tests/test_a.py".to_owned()],
+    };
+    let ran = |outcome: Result<Impacted, Unimpacted>, name: Option<&str>| {
+        let test = outcome.is_err().then_some("tests/test_z.py");
+        let impacting = Impacting {
+            outcome,
+            deprecation: name.map(deprecation),
+        };
+        let engine = InMemory::new().with_impacting(".", (None, None, test), impacting);
+        let words = test.map_or(String::new(), |test| format!(" --test {test}"));
+        told(&engine, &format!("impact --recording run.jsonl{words}"))
+    };
+    let answered = || Ok(reaching("c2", "shop/rates.py", None));
+
+    let (old, own) = (ran(answered(), Some("r7")), ran(answered(), None));
+    let (old_refused, own_refused) = (
+        ran(Err(no_test.clone()), Some("r7")),
+        ran(Err(no_test), None),
+    );
+    let crafted = ran(answered(), Some("a\nb \u{1b}[31mRED\u{1b}[0m"));
+
+    let note = "note: the recording \"r7\" is of version 0 of its format, `recording.v0`, which is deprecated and which 0.2.0 removes. Write it at version 1, whose fields are the same.";
+    assert_eq!(
+        (old.notes(), old_refused.notes()),
+        (&[note.to_owned()][..], &[note.to_owned()][..])
+    );
+    let line = old.output().line();
+    assert_eq!(line, own.output().line());
+    assert!(
+        !line.contains("deprecated") && !line.contains("0.2.0"),
+        "{line}"
+    );
+    assert_eq!(old_refused.output().line(), own_refused.output().line());
+    let empty: [String; 0] = [];
+    assert_eq!((own.notes(), own_refused.notes()), (&empty[..], &empty[..]));
+    let [crafted] = crafted.notes() else {
+        panic!("{:?}", crafted.notes());
+    };
+    assert!(
+        crafted.starts_with(r#"note: the recording "a\nb \u001b[31mRED\u001b[0m" is of"#),
+        "{crafted}"
+    );
+    assert!(!crafted.contains(['\n', '\u{1b}']), "{crafted}");
 }
 
 /// After `no_default_base`, the change asked against a branch asks about the same test as the line, written as the program found it, and is offered on the same terms as any action that asks `impact` again.

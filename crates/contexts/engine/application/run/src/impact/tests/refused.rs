@@ -85,7 +85,7 @@ fn a_test_that_is_no_path_or_no_test_is_refused() {
             &Asking::of(None, Some(test)),
             "0.0.1",
         );
-        let refused = *refused.unwrap_err();
+        let refused = *refused.0.unwrap_err();
         let details = refused.refusal.details();
         let detail = |key: &str| {
             details
@@ -244,7 +244,7 @@ fn a_test_that_the_suite_leaves_out_is_refused_with_the_suite_and_the_tests_of_i
             nearest: nearest.clone(),
         }
     );
-    let spelled = *spelled.unwrap_err();
+    let spelled = *spelled.0.unwrap_err();
     let details = spelled.refusal.details();
     let detail = |key: &str| details.get(key).and_then(|value| value.as_str());
     assert_eq!(

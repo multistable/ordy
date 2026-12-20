@@ -19,12 +19,13 @@ pub enum Stream {
     Error,
 }
 
-/// The answer to a command line: the one output, and the form that the caller asked for.
+/// The answer to a command line: the one output, the form that the caller asked for, and each note for standard error.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answered {
     output: Output,
     form: Form,
     failed: Option<ExitClass>,
+    notes: Vec<String>,
 }
 
 impl Answered {
@@ -38,6 +39,12 @@ impl Answered {
     #[must_use]
     pub const fn form(&self) -> Form {
         self.form
+    }
+
+    /// Returns each note for standard error, one line each with no line feed, which no output holds and no exit follows (1.4 of `docs/spec/output.md`): none, but where the leaf wrote one, as `impact` does of a recording of a deprecated version.
+    #[must_use]
+    pub fn notes(&self) -> &[String] {
+        &self.notes
     }
 
     /// Returns the text to write: the one line and its line feed, or the rendering for a person.
@@ -121,23 +128,26 @@ fn called(tree: &Tree, line: &Line<'_>, setting: Option<&str>, version: &str) ->
                 output: Output::new(command, outcome, Vec::new()),
                 form: form(None),
                 failed: None,
+                notes: Vec::new(),
             }
         }
         Ok(set) if line.asks == Asks::Version => Answered {
             output: versioned(version),
             form: form(set),
             failed: None,
+            notes: Vec::new(),
         },
         Ok(set) => {
-            let (outcome, next_actions) = if described {
-                describe::run(tree, args)
+            let ((outcome, next_actions), notes) = if described {
+                (describe::run(tree, args), Vec::new())
             } else if let Some(refusal) = line.misused.clone() {
                 let path = line.command.leaf().path.as_str();
                 let outcome = Outcome::Refusal {
                     args: Some(args),
                     refusal,
                 };
-                (outcome, vec![Tree::describing(path), Tree::listing()])
+                let next = vec![Tree::describing(path), Tree::listing()];
+                ((outcome, next), Vec::new())
             } else {
                 let asking = Asking {
                     tree,
@@ -152,6 +162,7 @@ fn called(tree: &Tree, line: &Line<'_>, setting: Option<&str>, version: &str) ->
                 output: Output::new(command, outcome, next_actions),
                 form: form(set),
                 failed,
+                notes,
             }
         }
     }
@@ -184,6 +195,7 @@ fn untold<W: AsRef<OsStr>>(
         output: Output::new(command, outcome, vec![Tree::listing()]),
         form,
         failed: None,
+        notes: Vec::new(),
     }
 }
 
@@ -242,6 +254,7 @@ pub fn answer<W: AsRef<OsStr>>(
                 output: Output::new(command, outcome, next_actions),
                 form,
                 failed: None,
+                notes: Vec::new(),
             }
         }
     }

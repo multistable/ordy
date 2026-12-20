@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""A recording of a run, as the format `recording.v0` writes it for `ordy impact`."""
+"""A recording of a run, as the format `recording.v1` writes it for `ordy impact`."""
 
 import json
 from collections import defaultdict
@@ -11,7 +11,7 @@ from ordy.checkout import Checkout
 from ordy.uses import RUN, Actor, Use, Uses
 from ordy.version import VERSION
 
-FORMAT_VERSION: Final = 0
+FORMAT_VERSION: Final = 1
 """The version of the format that these lines are in."""
 
 EVERY: Final = "**"

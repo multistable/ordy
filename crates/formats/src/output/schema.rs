@@ -11,11 +11,12 @@
 use serde_json::{Value, json};
 
 use crate::{
-    CHAIN_VERSION, COMPATIBLE_VERSION, Code, DECISION_VERSION, DRAFT_VERSION, Effect, ExitClass,
-    FORMAT_VERSION, FROZEN_VERSION, IMPACT_VERSION, MIGRATION_VERSION, PROFILE_VERSION, PROGRAM,
-    RECORD_VERSION, RECORDING_VERSION, Reason, SET_VERSION, chain_schema, compatible_schema,
-    decision_schema, draft_schema, frozen_schema, impact_schema, migration_schema, profile_schema,
-    record_schema, recording_schema, set_schema,
+    CHAIN_VERSION, COMPATIBLE_VERSION, Code, DECISION_VERSION, DEPRECATED_RECORDING_VERSION,
+    DRAFT_VERSION, Effect, ExitClass, FORMAT_VERSION, FROZEN_VERSION, IMPACT_VERSION,
+    MIGRATION_VERSION, PROFILE_VERSION, PROGRAM, RECORD_VERSION, RECORDING_VERSION, Reason,
+    SET_VERSION, chain_schema, compatible_schema, decision_schema, deprecated_recording_schema,
+    draft_schema, frozen_schema, impact_schema, migration_schema, profile_schema, record_schema,
+    recording_schema, set_schema,
 };
 
 /// The committed JSON Schema of an output, version 1, as its file holds it.
@@ -80,6 +81,12 @@ pub fn generated() -> Vec<Generated> {
             "schemas/recording",
             RECORDING_VERSION,
             recording_schema(),
+            true,
+        ),
+        (
+            "schemas/recording",
+            DEPRECATED_RECORDING_VERSION,
+            deprecated_recording_schema(),
             true,
         ),
         (

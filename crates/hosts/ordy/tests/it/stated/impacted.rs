@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The tests that a change can reach, asked of repositories that `git` made: the case `docs/spec/cases/u05-selection.md`, whose tests are its first layer's; and one change asked with the cache empty and warm, of the working tree and of the history alone.
+//! The tests that a change can reach, asked of repositories that `git` made: the case `docs/spec/cases/u05-selection.md`, whose tests are its first layer's, and its recording given at version 0, deprecated; and one change asked with the cache empty and warm, of the working tree and of the history alone.
 
+use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Output;
 
@@ -29,6 +30,15 @@ fn held(printed: &Output, paths: &[&str]) -> Result<Vec<String>, String> {
         found.map_or_else(|| "nothing".to_owned(), ToString::to_string)
     };
     Ok(paths.iter().map(at).collect())
+}
+
+/// Returns the reason of the refusal that `printed` carries, where it carries one.
+fn refusal(printed: &Output) -> Option<String> {
+    let output = formats::Output::read(&String::from_utf8_lossy(&printed.stdout)).ok()?;
+    match output.outcome() {
+        Outcome::Refusal { refusal, .. } => Some(refusal.reason().to_string()),
+        Outcome::Result { .. } => None,
+    }
 }
 
 /// Returns the path of each test that the result of `printed` names, with its `by`, one space apart.
@@ -156,6 +166,72 @@ fn the_tests_of_the_case_of_a_selection_are_its_first_layer_s() {
             "1",
             r#"[{"file":"tests/api/test_api.py","imports":"tests/api/conftest.py","edge":"certain","when":"at import","mechanism":"conftest"}]"#
         ]
+    );
+}
+
+/// A recording of version 0 is read as the same recording as one of version 1, and the program writes one note on standard error, which names the version as deprecated and the release that removes it, whether it answers or refuses; of version 1 it writes nothing there.
+///
+/// Scenario: the case's second layer is made, its history with `git` and its tree as the working tree; `ordy impact --recording` is given the case's recording, `run.jsonl`, of version 1, and the same recording written at version 0 in a folder outside the tree; and each again with `--test tests/test_none.py`, which names no test.
+///
+/// Expected behavior:
+/// - the first two runs exit `0`; the first names the recording `r1`, by which `tests/test_cart.py` is owed, three hops, with the one load that no edge explains, and the second's recording, decision, grounds, tests and causes are the first's;
+/// - the last two are refused alike, `names_nothing`, with status `6`;
+/// - standard error is empty for version 1, and holds one note alone for version 0, the same whether it answers or refuses, which says that `"r1"` is of version 0, `recording.v0`, which is deprecated and which 0.2.0 removes.
+#[test]
+fn a_recording_of_version_0_is_read_the_same_with_one_note_on_standard_error() {
+    let second = block(CASE, "toml layer-2");
+    let second = DeTable::parse(&second).unwrap();
+    let layer = second.get_ref();
+    let history = at(layer, "history").unwrap().as_table().unwrap();
+    let (folder, home) = fresh("selection-deprecated").unwrap();
+    let made = made((&folder, &home), history, at(layer, "tree").unwrap()).unwrap();
+    let written = std::fs::read_to_string(folder.join("run.jsonl")).unwrap();
+    let older = written.replacen("\"format_version\":1", "\"format_version\":0", 1);
+    let older = placed(&home, "run0.jsonl", &older).unwrap();
+    let variables = [("HOME", home.as_path())];
+    let asked = |recording: &OsStr, more: &[&str]| {
+        let words = [OsStr::new("impact"), OsStr::new("--recording"), recording];
+        let words = words.into_iter().chain(more.iter().map(OsStr::new));
+        ran(
+            env!("CARGO_BIN_EXE_ordy"),
+            &words.collect::<Vec<_>>(),
+            &folder,
+            &variables,
+        )
+        .unwrap()
+    };
+    let no_test = ["--test", "tests/test_none.py"];
+
+    let (of_own, of_older) = (
+        asked(OsStr::new("run.jsonl"), &[]),
+        asked(older.as_os_str(), &[]),
+    );
+    let refused = (
+        asked(OsStr::new("run.jsonl"), &no_test),
+        asked(older.as_os_str(), &no_test),
+    );
+
+    assert!(made.iter().all(|made| *made), "{made:?}");
+    let codes = (of_own.status.code(), of_older.status.code());
+    assert_eq!(codes, (Some(0), Some(0)));
+    assert!(tests(&of_own).contains(&"tests/test_cart.py recorded".to_owned()));
+    let fields = [
+        "recording.name",
+        "recording.unmodelled",
+        "tests.tests.2.hops",
+    ];
+    assert_eq!(held(&of_own, &fields).unwrap(), ["\"r1\"", "1", "3"]);
+    let all = ["recording", "decision", "grounds", "tests", "causes"];
+    assert_eq!(held(&of_older, &all).unwrap(), held(&of_own, &all).unwrap());
+    let reason = |printed: &Output| (printed.status.code(), refusal(printed));
+    let reasons = (reason(&refused.0), reason(&refused.1));
+    let names_nothing = (Some(6), Some("names_nothing".to_owned()));
+    assert_eq!(reasons, (names_nothing.clone(), names_nothing));
+    let note = "note: the recording \"r1\" is of version 0 of its format, `recording.v0`, which is deprecated and which 0.2.0 removes. Write it at version 1, whose fields are the same.\n";
+    let errors = [&of_own, &of_older, &refused.0, &refused.1].map(|printed| printed.stderr.clone());
+    assert_eq!(
+        errors,
+        [b"".to_vec(), note.into(), b"".to_vec(), note.into()]
     );
 }
 
