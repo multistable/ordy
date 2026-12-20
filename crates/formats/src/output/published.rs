@@ -5,7 +5,8 @@
 //! the name of its file without `.json`, as a schema written before it
 //! stated an `$id` is named, wherever it stands. Each format of the
 //! committed folder is judged against every new schema that states it, by
-//! [`crate::breaks`]; an `$id` dropped where the file's name gives the same
+//! [`crate::breaks`], or, where it is that of a file that a person writes,
+//! by `published/narrowed.rs`; an `$id` dropped where the file's name gives the same
 //! format is no break. A format that the committed schemas publish and the
 //! new ones do not is a break, since a reader of it loses it, unless its
 //! removal is declared; a format that only the new ones publish, as a next
@@ -33,11 +34,15 @@
 //! judged against nothing: a new version is not the older reader's, so it is
 //! no break.
 
+mod narrowed;
+
 use std::path::Path;
 
 use serde_json::Value;
 
 use crate::output::breaks::opened;
+use crate::output::published::narrowed::narrowed;
+pub(crate) use crate::output::published::narrowed::written;
 use crate::{FORMAT_VERSION, breaks};
 
 /// Returns each schema of the folder at `folder`, by its file's name, in
@@ -84,9 +89,13 @@ fn stem(path: &str) -> &str {
 }
 
 /// Returns how `now`, the schema of the file at `path`, breaks a reader of
-/// `was`, as [`crate::breaks`] judges them, save that an `$id` that `now`
+/// `was`, as [`crate::breaks`] judges them, or a file written to `was`, as
+/// [`narrowed`] does, save that an `$id` that `now`
 /// drops is no break where the file's name gives the format that it named.
 pub(crate) fn judged(path: &str, was: &Value, now: &Value) -> Vec<String> {
+    if written(was) {
+        return narrowed(was, now);
+    }
     match (was.get("$id").and_then(Value::as_str), now.get("$id")) {
         (Some(format), None) if format == stem(path) => {
             let mut was = was.clone();

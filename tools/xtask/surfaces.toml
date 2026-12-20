@@ -228,3 +228,12 @@ files = ["crates/formats/schemas/draft.v0.json"]
 name = "ordy init"
 tier = "preview"
 files = ["crates/faces/cli/tests/it/goldens/init/json/*.json"]
+
+# The file in which an adopter declares the rules, made stable at version 1:
+# the configuration at the top and a local file beneath it, whose tops hold
+# different keys and which so have a schema each, as section 10 of
+# `docs/spec/documents.md` states them.
+[[surface]]
+name = "ordy.toml"
+tier = "stable"
+files = ["crates/formats/schemas/configuration.v1.json", "crates/formats/schemas/local-file.v1.json"]

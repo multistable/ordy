@@ -83,5 +83,5 @@ pub use question::{
 };
 pub use spell::{
     Answered, Drafting, Freezing, Migrating, Native, Reaching, Refused, Written, check, dependents,
-    freeze, impact, init, migrate, native, profile, reach, snapshot, why,
+    freeze, impact, init, migrate, native, profile, reach, rule_files, snapshot, why,
 };

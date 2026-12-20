@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The spelling of the question `profile`: the published profile, the bound of each list, and the refusal; `projects.rs`, the list by project and the two totals of the standard library; `questions.rs`, the questions `why`, `reach` and `dependents`; `checks.rs`, a check in its native reading; `init.rs`, a draft and its refusals; `migrate.rs`, a migration and its refusals; `freeze.rs`, a freezing and its refusals; `elsewhere.rs`, the folder of a refusal, never the engine's.
+//! The spelling of the question `profile`: the published profile, the bound of each list, and the refusal; `projects.rs`, the list by project and the two totals of the standard library; `questions.rs`, the questions `why`, `reach` and `dependents`; `checks.rs`, a check in its native reading; `init.rs`, a draft and its refusals; `migrate.rs`, a migration and its refusals; `freeze.rs`, a freezing and its refusals; `rule_file.rs`, the schemas of the two rule files; `elsewhere.rs`, the folder of a refusal, never the engine's.
 
 use formats::{Code, Reason};
 
@@ -19,6 +19,7 @@ mod links;
 mod migrate;
 mod projects;
 mod questions;
+mod rule_file;
 
 /// The version of the program in these tests: a stand-in, since the host gives the real one.
 pub(super) const AT: &str = "1.2.3";

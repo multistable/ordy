@@ -24,7 +24,7 @@
 //! | Id | What it holds |
 //! |---|---|
 //! | `[gen]` | a generated file is what its generator writes from the sources as they stand |
-//! | `OUT-003` | an output only grows: a generator refuses a change that an older reader could not read, and each golden output meets the schemas of the newest release |
+//! | `OUT-003` | an output only grows: a generator refuses a change that an older reader could not read, and each golden output meets the schemas of the newest release; and the schema of a file that a person writes takes all that the one before the change took |
 //!
 //! `gen` runs every generator, and a crate's own test holds each committed
 //! file to what its generator writes. The one stage of `verify` that reads

@@ -42,6 +42,7 @@ pub use quoting::Quoting;
 pub use read::ReadError;
 pub use reason::Reason;
 pub use refusal::Refusal;
+pub(crate) use schema::DIALECT;
 pub use schema::{
     Before, DESCRIPTION_SCHEMA, Generated, OUTPUT_SCHEMA, Owed, REGISTRY, REGISTRY_SCHEMA,
     description_schema, generated, output_schema, owed, registry, registry_schema,

@@ -13,7 +13,7 @@ ordy lets you write your architecture down as rules, and checks every change aga
 Say prices should never touch the database. You write that in `ordy.toml`:
 
 ```toml
-format_version = 0
+format_version = 1
 
 [[forbid]]
 id = "prices-stay-pure"

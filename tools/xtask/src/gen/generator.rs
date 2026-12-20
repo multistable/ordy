@@ -38,6 +38,12 @@ pub const GENERATORS: &[Generator] = &[
         judges: Some("crates/formats/schemas/"),
     },
     Generator {
+        package: "ordy-cli",
+        example: "rule-files",
+        mend: "Run `cargo xtask gen`, which writes the schema of each `ordy.toml` from the keys that the engine reads, and commit what it writes",
+        judges: None,
+    },
+    Generator {
         package: "xtask",
         example: "hubs",
         mend: "Run `cargo xtask gen`, which writes each hub's first line and map from the parts under it, and commit what it writes",

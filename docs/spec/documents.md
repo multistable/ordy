@@ -1,6 +1,6 @@
 # The configuration
 
-What a codebase declares of itself in its configuration: the file that holds it, the tables and the keys that it may hold, what each key holds, and what is refused of it. The rules that it declares are those of section 12 of [`rules.md`](rules.md); its table `impact`, the repository's policy of selection, is that of section 7 of [`impact.md`](impact.md), read beside them; [`check.md`](check.md) says where `check` looks for it and how it refuses; and [`migrate.md`](migrate.md) how import-linter's contracts are written as one. Section 7 names what holds each statement.
+What a codebase declares of itself in its configuration: the file that holds it, the tables and the keys that it may hold, what each key holds, and what is refused of it. The rules that it declares are those of section 12 of [`rules.md`](rules.md); its table `impact`, the repository's policy of selection, is that of section 7 of [`impact.md`](impact.md), read beside them; [`check.md`](check.md) says where `check` looks for it and how it refuses; [`migrate.md`](migrate.md) how import-linter's contracts are written as one; and [`versioning.md`](../versioning.md) what a version of ordy promises of it. Section 7 names what holds each statement.
 
 ## 1. Where it stands
 
@@ -11,7 +11,7 @@ What a codebase declares of itself in its configuration: the file that holds it,
 A configuration:
 
 ```toml
-format_version = 0
+format_version = 1
 
 [[forbid]]
 id = "domain-loads-no-client"
@@ -48,7 +48,7 @@ The configuration's top:
 
 | Key | Holds | Left out |
 |---|---|---|
-| `format_version` | a whole number: the version of this format, `0` | it is `0` |
+| `format_version` | a whole number: the version of this format, `1`; `0`, the version before it, is read as `1` is | it is `1` |
 | `decline` | an array of the ids of default rules that the check does not judge (12.8 of [`rules.md`](rules.md)) | no default rule is declined |
 | `forbid` | an array of tables, one for each forbid | none is declared |
 | `acyclic` | an array of tables, one for each acyclic rule | none is declared |
@@ -134,7 +134,7 @@ A configuration with a fault is refused before any graph is asked, and no rule o
 | an exception that holds `mark`, which marks itself (9.3) | `invalid_configuration` |
 | an end of an exception or an accept, `from` or `to`, named by a set that follows edges or names `self` or `siblings(self)`, and a `from` that names an external package or missing names (9.2) | `invalid_configuration` |
 | a rule with `mode = "report"` and `possible = "hold"`, which would refuse a possible breach and let a certain one through | `invalid_configuration` |
-| a `format_version` other than `0` | `invalid_configuration` |
+| a `format_version` other than `0` and `1` | `invalid_configuration` |
 | a `match` that is no path or glob, a `name` with more `*` than its match, a layer, or a path of `exhaustive.except`, that is no path inside its unit, and a text of `reads`, `publishes`, a `path` or a `to` of `publishes`, or `exhaustive.except` that writes no selector from the shallowest unit that a path of the match may name, each part with a `*` standing for one part and `**` for none | `invalid_configuration` |
 | two rules of one id that units of other names make, a name holding a `/`, a layer being a path or a template giving the rule, and a local file's rule of the id of a rule that its unit's template gives, found on the head's paths (13.9 and 15.3 of [`rules.md`](rules.md)) | `invalid_configuration` |
 | a layer, or a level's name, written twice in its key | `invalid_configuration` |
@@ -155,7 +155,7 @@ A configuration with a fault is refused before any graph is asked, and no rule o
 
 | Key | Holds | Left out |
 |---|---|---|
-| `format_version` | as the root's (section 3) | it is `0` |
+| `format_version` | a whole number: the version of this format, `1`; `0`, the version before it, is read as `1` is | it is `1` |
 | `reads` | as a `[[units]]`'s: a set, or an array of them, read from the file's folder: more of what its unit may name outside it | it adds nothing |
 | `publishes` | as a `[[units]]`'s: sets and tables of `path` and `to`, read from the file's folder: more of what of its unit outsiders may name | it adds nothing |
 | `forbid` | an array of tables, each with the keys of a `[[forbid]]` (section 3), its sets and its `universe` read from the file's folder: a rule of its unit | none is declared |
@@ -205,6 +205,15 @@ why = "The old fetch moves behind the client next."
 owner = "billing"
 ```
 
+## 10. The schemas
+
+1. Each of the two files has a **schema**, in JSON Schema, for a program that reads TOML into JSON's values and judges a file as it is written: [`configuration.v1.json`](../../crates/formats/schemas/configuration.v1.json) for the configuration, the whole of `ordy.toml` or what `[tool.ordy]` holds, and [`local-file.v1.json`](../../crates/formats/schemas/local-file.v1.json) for a local file. The number in its name is the `format_version` that it states. A schema states each key of its file and of every table there, with the meaning that this page, or [`impact.md`](impact.md), gives it, what the key holds, and which keys a table must hold, and it closes each table.
+2. Both are written from the keys that the program reads, so that a key is in both or in neither. A configuration, or a local file, that the program reads meets its schema. One does not meet it that the program refuses for a key that its table does not hold, the `mark` of an exception and a key of the root alone among them, or one that the table lacks; for a value of another shape, a word or a number that its key does not take, an array or a text that is empty where it may not be, a blank `why` of `impact`, or a name or an id that is no one part or is kept for a later version; or for its `format_version`.
+3. A file that meets its schema may still be refused, or told a finding, for what no schema of it states:
+   - what a text writes: the grammar of a selector, a path, a glob, a layer or a unit's name, a set that a `universe`, an end or the `to` of `publishes` may not be, and whatever of these names nothing on the head;
+   - what one key says beside another: two rules of one id; a layer or a level written twice; a rule with both `tests` and `universe`; `possible = "hold"` under `mode = "report"`; a `name` with more `*` than its `match`; a `template` that names none, one that no `[[units]]` applies, and a key that loosens or replaces its template's; and `up` beside `as = "package"` in `impact`;
+   - what JSON does not write as TOML does: a date or a time, which JSON has no value for and a program may give as a text; whether a whole number is written with a point, as `1.0`, which a key of a whole number refuses; one of more than 64 bits; and one written in another base than ten, as `0x1`, which `impact` refuses.
+
 ## 6. What is not promised
 
 - The words of a refusal's `why`.
@@ -227,3 +236,7 @@ owner = "billing"
 | 5.2 | `crates/contexts/engine/domain/declarations/tests/it/held.rs`, where each broken configuration is refused for its first unknown key, else for a fault that the model finds on its first faulty line, as the model's `refusing` finds it; `crates/contexts/engine/domain/declarations/tests/it/refused.rs`, for an unknown key refused before faults of earlier lines; `crates/hosts/ordy/tests/it/checked/declared/refused.rs`, for an unknown key of a rule and one of `impact`, each where it comes first, by the program |
 | section 3's `exceptions` and `accept`, 8.2's, 9.1, 9.2, and section 5's rows of an end and of `mark` and 9.3's refusal of `mark` | `crates/contexts/engine/domain/declarations/tests/it/held/local.rs`, where drawn exceptions and accepts of the root and of local files are read, or refused at the line of a fault, as the reference model reads them, `tools/ordy-model/src/declarations/aside.rs`; `crates/contexts/engine/domain/declarations/tests/it/asides.rs`, `an_exception_and_an_accept_are_read_with_their_ends_from_their_file_s_folder` and `each_fault_of_an_exception_or_an_accept_is_refused_with_what_to_write`; `crates/contexts/engine/domain/declarations/tests/it/refused.rs`, for `exceptions` and `accept` as keys of the top, each the nearest of a key spelled near it |
 | 9.3 | `crates/contexts/engine/domain/declarations/tests/it/asides.rs`, `each_fault_of_an_exception_or_an_accept_is_refused_with_what_to_write`, for an exception marked `debt`, told the `[[accept]]` to write, and one marked `design`; `crates/contexts/engine/application/run/src/check/tests/units/standing.rs`, for a standing accept and a new one; `crates/contexts/engine/application/run/src/check/tests/units/debt.rs`, for debt grown under a standing accept and taken on by a new one; `crates/contexts/engine/application/run/src/check/tests/units/matching.rs`, for an exception that matches nothing and one into a missing name |
+| the version of section 3 and of 8.2 | `tools/ordy-model/src/declarations/tests.rs`, `version_0_and_no_version_are_read_as_version_1_and_another_is_refused`; `crates/hosts/ordy/tests/it/checked/declared/schemas.rs`, `a_rule_file_of_version_0_and_of_none_is_read_as_one_of_version_1`, for the configuration and a local file, by the program |
+| 10.1 | `crates/contexts/engine/application/run/src/spell/tests/rule_file.rs`: `each_committed_schema_of_a_rule_file_is_what_the_code_states`, and `each_key_of_the_schemas_says_what_its_page_says_of_it`, which reads the tables of sections 3, 8 and 9 and that of 7.3 of [`impact.md`](impact.md) |
+| 10.2 | `crates/contexts/engine/application/run/src/spell/tests/rule_file/agreed.rs`, on the files that the reference model draws and on files drawn from the keys, whole and changed at one place; `crates/hosts/ordy/tests/it/checked/declared/schemas.rs`, for each file that a page or a case shows, and each that `ordy init` and `ordy rules migrate` write |
+| 10.3 | `crates/contexts/engine/application/run/src/spell/tests/rule_file/agreed.rs`, where a file drawn from the keys is refused for what the first two lists name alone; `crates/hosts/ordy/tests/it/checked/declared/schemas.rs`, `a_value_that_json_does_not_write_as_toml_does_is_where_a_schema_and_the_program_part`, for the third |

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["ordy.toml"]
+text = "`ordy.toml` is made stable at version 1: `format_version = 1` is read exactly as `0` is, a file that states none is of version 1, and another version is refused naming both. Two schemas, `configuration.v1.json` for the configuration at the top and `local-file.v1.json` for a local file, state every key with its meaning and what it holds, written from the keys that the program reads, so that an editor can judge a file as it is written; section 10 of `docs/spec/documents.md` lists what they cannot say. From 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."

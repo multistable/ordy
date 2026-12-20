@@ -4,7 +4,8 @@
 /// What a key holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Holds {
-    /// The version of the format, a whole number: 0.
+    /// The version of the format, a whole number: 1, or 0, which is read as
+    /// 1 is.
     Version,
     /// A boolean.
     Flag,

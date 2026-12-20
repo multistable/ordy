@@ -44,6 +44,10 @@
 //! contracts that it made and each rule left out, widened or narrowed, a
 //! [`ListedRule`]; it carries its own [`FROZEN_VERSION`], its schema is
 //! [`FROZEN_SCHEMA`], and section 7 of `docs/spec/migrate.md` states it.
+//! A [`RuleFile`] states the file that a person writes, as the crate that
+//! reads its keys gives it; its schema is [`CONFIGURATION_SCHEMA`] for a
+//! configuration and [`LOCAL_FILE_SCHEMA`] for a local file, and section 10
+//! of `docs/spec/documents.md` states them.
 //! `docs/spec/output.md` states what a reader may rely on, and [`breaks`]
 //! names each change to a schema that an older reader could not read.
 //!
@@ -76,6 +80,7 @@ mod profile;
 mod question;
 mod record;
 mod recording;
+mod rule_file;
 mod version;
 
 pub use compatible::{
@@ -127,3 +132,4 @@ pub use recording::{
     DEPRECATED_RECORDING_VERSION, RECORDING_SCHEMA, RECORDING_VERSION, Ran, Recording,
     RecordingError, Use, Used, deprecated_recording_schema, recording_schema,
 };
+pub use rule_file::{CONFIGURATION_SCHEMA, LOCAL_FILE_SCHEMA, RuleFile, RuleKey, RuleValue};

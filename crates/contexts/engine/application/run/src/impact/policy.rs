@@ -8,36 +8,17 @@ use graph::{Graph, Head, Selector};
 use impact::{Declared, Group, Owes, Paths, Policy, Stand, StandsFor};
 use ports::{Tool, Value};
 
-use spelling::distance;
-
 use crate::Because;
 use crate::check::Unjudged;
 use crate::question::strict;
 
-/// The keys of the table `impact`.
-const KEYS: [&str; 9] = [
-    "suite",
-    "ceiling",
-    "fresh_for",
-    "recording",
-    "decline",
-    "everything",
-    "owes",
-    "stands_for",
-    "inert",
-];
-
-/// The keys of an entry of each list of the table `impact`.
-const ENTRIES: [(&str, &[&str]); 4] = [
-    ("everything", &["change", "why"]),
-    ("owes", &["change", "tests", "why"]),
-    ("stands_for", &["change", "as", "up", "why"]),
-    ("inert", &["change", "why"]),
-];
-
 /// The longest that `fresh_for` may state, in seconds: 72 hours, which a
 /// policy may shorten and never lengthen.
-const LONGEST: i64 = impact::FRESH_FOR;
+pub(crate) const LONGEST: i64 = impact::FRESH_FOR;
+
+/// What `as` of an entry of `stands_for` says that its paths stand for: the
+/// package that holds one, and a folder above it.
+pub(crate) const STANDS: [&str; 2] = ["package", "folder"];
 
 /// What reads a policy: the configuration's file, and the empty graph that
 /// a selector naming the member in hand is refused on.
@@ -46,142 +27,6 @@ struct Reading<'a> {
     file: &'a str,
     /// A graph of nothing.
     empty: &'a Graph<'a, Head>,
-}
-
-/// One step of a key's path, as [`ports::Projects::paths`] writes one: its
-/// name, read from its quotes where it is quoted, and the place of a table
-/// of a list, counted from 1, where it is one.
-struct Step {
-    /// The key's name.
-    name: String,
-    /// The place of a table of the list that the key holds, where it is one.
-    place: Option<usize>,
-}
-
-/// Returns the first step of `rest`, a path that [`ports::Projects::paths`]
-/// writes or what follows a step of one, with what follows it; none where
-/// it writes none.
-fn step(rest: &str) -> Option<(Step, &str)> {
-    let (name, after) = if let Some(quoted) = rest.strip_prefix('"') {
-        let mut name = String::new();
-        let mut chars = quoted.char_indices();
-        let end = loop {
-            match chars.next()? {
-                (_, '\\') => name.push(chars.next()?.1),
-                (at, '"') => break at + 1,
-                (_, other) => name.push(other),
-            }
-        };
-        (name, quoted.get(end..)?)
-    } else {
-        let end = rest.find(['.', '[']).unwrap_or(rest.len());
-        (rest.get(..end)?.to_owned(), rest.get(end..)?)
-    };
-    let Some(counted) = after.strip_prefix('[') else {
-        return Some((Step { name, place: None }, after));
-    };
-    let (number, after) = counted.split_once(']')?;
-    let place = Some(number.parse().ok()?);
-    Some((Step { name, place }, after))
-}
-
-/// Returns the steps of `path`, a path that [`ports::Projects::paths`]
-/// writes; none where it writes none.
-fn steps(path: &str) -> Option<Vec<Step>> {
-    let mut steps = Vec::new();
-    let mut rest = path;
-    loop {
-        let (step, after) = step(rest)?;
-        steps.push(step);
-        let Some(next) = after.strip_prefix('.') else {
-            return after.is_empty().then_some(steps);
-        };
-        rest = next;
-    }
-}
-
-/// Returns the keys that the last step of `steps`, a key's path beneath the
-/// table `impact`, may be, where they are known, with the path above it as
-/// a known key's path is written: the table's own for a key of it, and an
-/// entry's for a key of an entry of a list; none for a key deeper, whose
-/// value is refused as its key's.
-fn known(steps: &[Step]) -> Option<(&'static [&'static str], String)> {
-    match steps {
-        [_] => Some((&KEYS, "impact".to_owned())),
-        [list, _] => {
-            let place = list.place?;
-            let keys = ENTRIES.iter().find(|(name, _)| *name == list.name)?.1;
-            Some((keys, format!("impact.{}[{place}]", list.name)))
-        }
-        _ => None,
-    }
-}
-
-/// The key of a configuration that holds the policy.
-pub(crate) const KEY: &str = "impact";
-
-/// Returns the line at which `document`, the configuration's table, writes
-/// the key at `steps` beneath its table `impact`: the line of the deepest
-/// key of them that it holds, or the table's own where it holds none.
-fn written_at(document: &declarations::Table, steps: &[Step]) -> u32 {
-    let Some(entry) = document.entry(KEY) else {
-        return document.line;
-    };
-    let mut line = entry.line;
-    let mut value = &entry.value;
-    for step in steps {
-        let declarations::Value::Table(table) = value else {
-            return line;
-        };
-        let Some(entry) = table.entry(&step.name) else {
-            return line;
-        };
-        line = entry.line;
-        value = &entry.value;
-        if let Some(place) = step.place {
-            let declarations::Value::List(items) = value else {
-                return line;
-            };
-            let Some((at, item)) = place.checked_sub(1).and_then(|at| items.get(at)) else {
-                return line;
-            };
-            line = *at;
-            value = item;
-        }
-    }
-    line
-}
-
-/// Returns the refusal of the first key of `paths`, the keys beneath the
-/// table `impact` in the order that they come in, each named apart from its
-/// path, that this version does not know, with the known key nearest to it
-/// and its line in `document`, the configuration's table; none where it
-/// knows each.
-pub(crate) fn unknown(
-    file: &str,
-    paths: &[String],
-    document: &declarations::Table,
-) -> Option<Unjudged> {
-    for path in paths {
-        let Some(steps) = steps(path) else {
-            continue;
-        };
-        let Some(((keys, above), last)) = known(&steps).zip(steps.last()) else {
-            continue;
-        };
-        if keys.contains(&last.name.as_str()) {
-            continue;
-        }
-        let nearest = keys.iter().min_by_key(|key| distance(&last.name, key));
-        let nearest = nearest.map_or_else(String::new, |key| format!("{above}.{key}"));
-        return Some(Unjudged::UnknownKey {
-            file: file.to_owned(),
-            key: format!("{KEY}.{path}"),
-            nearest,
-            line: written_at(document, &steps),
-        });
-    }
-    None
 }
 
 impl Reading<'_> {
@@ -334,10 +179,11 @@ impl Reading<'_> {
             ),
             Some(_) => return Err(self.invalid(&format!("{at}.up"), "is no whole number from 1")),
         };
+        let [package, folder] = STANDS;
         let stands = match (self.text(table, at, "as")?, up) {
-            (Some("package"), None) => Stand::Package,
-            (Some("folder"), up) => Stand::Folder(up.unwrap_or(1)),
-            (Some("package"), Some(_)) => {
+            (Some(text), None) if text == package => Stand::Package,
+            (Some(text), up) if text == folder => Stand::Folder(up.unwrap_or(1)),
+            (Some(text), Some(_)) if text == package => {
                 return Err(self.invalid(&format!("{at}.up"), "is given beside `as = \"package\"`"));
             }
             _ => return Err(self.invalid(&format!("{at}.as"), "is neither `package` nor `folder`")),
@@ -349,6 +195,9 @@ impl Reading<'_> {
         })
     }
 }
+
+/// The most that a ceiling may state: one half.
+pub(crate) const SHARE: f64 = 0.5;
 
 /// The finest share that a ceiling is read to: a billionth.
 const FINEST: u64 = 1_000_000_000;
@@ -363,7 +212,7 @@ const FINEST: u64 = 1_000_000_000;
 )]
 fn share(written: &str) -> Option<(usize, usize)> {
     let number: f64 = written.replace('_', "").parse().ok()?;
-    if !(0.0..=0.5).contains(&number) {
+    if !(0.0..=SHARE).contains(&number) {
         return None;
     }
     let above = (number * 1e9).round() as u64;
@@ -385,12 +234,18 @@ const fn gcd(mut one: u64, mut other: u64) -> u64 {
     one
 }
 
+/// The seconds of an hour.
+pub(crate) const HOUR: i64 = 60 * 60;
+
+/// The seconds of a day.
+pub(crate) const DAY: i64 = 24 * HOUR;
+
 /// Returns the seconds that `written`, a whole number of hours followed by
 /// `h` or of days followed by `d`, its digits alone, states.
 fn span(written: &str) -> Option<i64> {
     let (number, each) = match written.strip_suffix('h') {
-        Some(hours) => (hours, 60 * 60),
-        None => (written.strip_suffix('d')?, 24 * 60 * 60),
+        Some(hours) => (hours, HOUR),
+        None => (written.strip_suffix('d')?, DAY),
     };
     if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
