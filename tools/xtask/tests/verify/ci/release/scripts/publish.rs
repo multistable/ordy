@@ -21,14 +21,20 @@ if [ "$found" != 2 ]; then
   echo "::error title=release::the tag v$version stands, or the repository could not be asked (git ls-remote ended with $found): a version number is never used twice"
   exit 1
 fi
-mkdir -p release-pypi release-github
+mkdir -p release-pypi release-api release-github
 for system in linux linux-arm macos-arm64 macos-x86_64 windows; do
   find "release-in/$system" -maxdepth 1 -type f \( -name "ordy-$py-py3-none-*.whl" -o -name "ordy-$py.tar.gz" \) -exec cp {} release-pypi/ \;
+  find "release-in/$system" -maxdepth 1 -type f \( -name "ordy_api-$py-*.whl" -o -name "ordy_api-$py.tar.gz" \) -exec cp {} release-api/ \;
   find "release-in/$system" -maxdepth 1 -type f \( -name 'ordy-*.tar.xz' -o -name 'ordy-*.zip' \) -exec cp {} release-github/ \;
 done
 wheels=$(find release-pypi -name '*.whl' | grep -c . || true)
 if [ "$wheels" != 8 ] || [ ! -f "release-pypi/ordy-$py.tar.gz" ]; then
   echo "::error title=release::the distribution ordy at $py is $wheels wheels and $(find release-pypi -name '*.tar.gz' | grep -c . || true) source distribution, where it is the eight wheels of its targets and its one"
+  exit 1
+fi
+wheels=$(find release-api -name '*.whl' | grep -c . || true)
+if [ "$wheels" != 9 ] || [ ! -f "release-api/ordy_api-$py.tar.gz" ]; then
+  echo "::error title=release::the distribution ordy-api at $py is $wheels wheels and $(find release-api -name '*.tar.gz' | grep -c . || true) source distribution, where it is the eight wheels of its targets, the one for free-threaded CPython 3.15, and its one"
   exit 1
 fi
 archives=$(find release-github -type f | sort)
@@ -45,7 +51,7 @@ for archive in $archives; do
   fi
 done
 printf '%s\n' "$version" > "$RUNNER_TEMP/version"
-ls -l release-pypi release-github
+ls -l release-pypi release-api release-github
 "#;
 
 /// The script of the step "Refuse a commit that did not add the release entry of its version".
@@ -127,7 +133,12 @@ ls -l release-github
 pub(in crate::ci::release) const SAY_HOW_TO_FINISH_AN_UPLOAD_THAT_STOPPED: &str = r#"set -euo pipefail
 version=$(cat "$RUNNER_TEMP/version")
 py="${version%-alpha.*}a${version##*-alpha.}"
-echo "::error title=release::the upload of ordy $py to Python's package index stopped. Where the index holds no file of $py, run this job again. Where it holds one, $py is spent, and no run can finish the release, since the index refuses a file that it holds: within a day, while the run keeps its artefacts, finish it by hand, the files that the index lacks from the artefacts of the jobs that built them, then the GitHub release v$version, a pre-release, from the artefact release-github, which holds every file that it attaches; or fix forward with the next alpha, and yank $py on the index."
+way="within a day, while the run keeps its artefacts, finish it by hand, the files that the index lacks from the artefacts of the jobs that built them, then the GitHub release v$version, a pre-release, from the artefact release-github, which holds every file that it attaches; or fix forward with the next alpha, and yank $py on the index"
+if [ "$UPLOADED" = success ]; then
+  echo "::error title=release::ordy $py is on Python's package index, and the upload of ordy-api $py after it stopped, as it does where the index holds no trusted publisher for ordy-api, or refuses the name: pip install ordy-api finds no $py, and no GitHub release was made. $py is spent, and no run can finish the release, since the index refuses a file that it holds: $way. By hand, ordy-api's files go up with a token of the owner's account on the index, which makes the project where it does not stand yet."
+else
+  echo "::error title=release::the upload of ordy $py to Python's package index stopped, and ordy-api's was not tried. Where the index holds no file of $py, run this job again. Where it holds one, $py is spent, and no run can finish the release, since the index refuses a file that it holds: $way."
+fi
 exit 1
 "#;
 
@@ -136,7 +147,7 @@ pub(in crate::ci::release) const MAKE_THE_GITHUB_RELEASE_A_PRE_RELEASE_AND_ITS_T
 version=$(cat "$RUNNER_TEMP/version")
 py="${version%-alpha.*}a${version##*-alpha.}"
 spent() {
-  echo "::error title=release::$1 Python's package index holds ordy $py, so $py is spent, and no run can finish the release, since the index refuses a file that it holds: within a day, while the run keeps its artefacts, $2; or fix forward with the next alpha, and yank $py on the index."
+  echo "::error title=release::$1 Python's package index holds ordy $py and ordy-api $py, so $py is spent, and no run can finish the release, since the index refuses a file that it holds: within a day, while the run keeps its artefacts, $2; or fix forward with the next alpha, and yank $py on the index."
   exit 1
 }
 gh release create "v$version" release-github/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease \
@@ -148,6 +159,6 @@ gh release edit "v$version" --repo "$GITHUB_REPOSITORY" --draft=false ||
 {
   echo "## ordy $version, published"
   echo
-  echo "The distribution ordy went to Python's package index, and the GitHub release v$version, a pre-release, holds the program's archives, its release entry as JSON, the formats' schemas, the registry, their checksums and their attestation. Its tag, made last, names $GITHUB_SHA."
+  echo "The distributions ordy and ordy-api went to Python's package index, and the GitHub release v$version, a pre-release, holds the program's archives, its release entry as JSON, the formats' schemas, the registry, their checksums and their attestation. Its tag, made last, names $GITHUB_SHA."
 } >> "$GITHUB_STEP_SUMMARY"
 "###;

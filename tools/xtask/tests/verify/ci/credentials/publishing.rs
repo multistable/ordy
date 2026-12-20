@@ -64,7 +64,7 @@ const STATUS: [&str; 4] = ["always", "cancelled", "success", "failure"];
 /// workflow admits another.
 const ON_A_STOPPED_UPLOAD: (&str, &str) = (
     "Say how to finish an upload that stopped",
-    "${{ failure() && steps.upload.outcome == 'failure' }}",
+    "${{ failure() && (steps.upload.outcome == 'failure' || steps.upload-api.outcome == 'failure') }}",
 );
 
 /// Returns whether `condition` calls a status function, in any case, with

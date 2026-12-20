@@ -199,8 +199,9 @@ fn each_plain_spelling_of_an_upload_is_found() {
 /// one that cancels the run in progress; a concurrency given to the job
 /// `installers`; the condition of the step that says how to finish an
 /// upload that stopped given to a step of `installers`; the attestation
-/// with a key beside its subjects; and the upload with its attestations
-/// turned off, and with the files that the index holds skipped.
+/// with a key beside its subjects; the upload with its attestations
+/// turned off, and `ordy`'s and `ordy-api`'s each with the files that the
+/// index holds skipped.
 ///
 /// Expected behavior:
 /// - each text that a fault replaces stands once in the committed workflow;
@@ -221,7 +222,7 @@ fn what_the_publishing_job_alone_holds_is_found_changed_or_elsewhere() {
 /// the upload on `always()` and the attestation on `!cancelled()`; the
 /// job's condition, and the condition of the step that says how to finish
 /// an upload, on the step that makes the GitHub release; and that step's
-/// own condition taken away.
+/// own condition taken away; and `ordy-api`'s upload before `ordy`'s.
 ///
 /// Expected behavior:
 /// - each text that a fault replaces stands once in the committed workflow;

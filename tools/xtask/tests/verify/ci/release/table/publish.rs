@@ -15,7 +15,7 @@ use crate::ci::release::scripts::publish::{
 use crate::ci::table::Step;
 
 /// Every step of the job `publish`, in the workflow's order.
-pub(super) const STEPS: [Step; 17] = [
+pub(super) const STEPS: [Step; 18] = [
     Step {
         job: "publish",
         name: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -156,7 +156,7 @@ pub(super) const STEPS: [Step; 17] = [
             ),
             (
                 "with.subject-path",
-                "release-pypi/*\nrelease-github/ordy-*.tar.xz\nrelease-github/ordy-*.zip\nrelease-github/ordy-*.release.json\nrelease-github/*.schema.json\nrelease-github/registry.v1.json\n",
+                "release-pypi/*\nrelease-api/*\nrelease-github/ordy-*.tar.xz\nrelease-github/ordy-*.zip\nrelease-github/ordy-*.release.json\nrelease-github/*.schema.json\nrelease-github/registry.v1.json\n",
             ),
         ],
         run: None,
@@ -199,11 +199,28 @@ pub(super) const STEPS: [Step; 17] = [
     },
     Step {
         job: "publish",
+        name: "Upload the distribution ordy-api to Python's package index, by trusted publishing",
+        keys: &[
+            ("id", "upload-api"),
+            (
+                "uses",
+                "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086",
+            ),
+            ("with.attestations", "true"),
+            ("with.packages-dir", "release-api/"),
+        ],
+        run: None,
+    },
+    Step {
+        job: "publish",
         name: "Say how to finish an upload that stopped",
-        keys: &[(
-            "if",
-            "${{ failure() && steps.upload.outcome == 'failure' }}",
-        )],
+        keys: &[
+            ("env.UPLOADED", "${{ steps.upload.outcome }}"),
+            (
+                "if",
+                "${{ failure() && (steps.upload.outcome == 'failure' || steps.upload-api.outcome == 'failure') }}",
+            ),
+        ],
         run: Some(SAY_HOW_TO_FINISH_AN_UPLOAD_THAT_STOPPED),
     },
     Step {

@@ -163,7 +163,7 @@ pub(super) const REST: [(&str, &str); 106] = [
     ("on.workflow_dispatch.inputs.publish.default", "false"),
     (
         "on.workflow_dispatch.inputs.publish.description",
-        "Publish the alpha that the commit states, after the approval of the environment release: ordy to Python's package index, then the GitHub release and its tag. A run on main alone may; unticked, the run is a dry run.",
+        "Publish the alpha that the commit states, after the approval of the environment release: ordy and then ordy-api to Python's package index, then the GitHub release and its tag. A run on main alone may; unticked, the run is a dry run.",
     ),
     ("on.workflow_dispatch.inputs.publish.type", "boolean"),
     ("permissions", "{}"),
