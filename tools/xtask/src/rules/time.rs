@@ -8,11 +8,11 @@
 //! and pytest by the settings of `python/pyproject.toml`, unless the test has
 //! failed already. Neither ends anything at 4 seconds. The stage of each reads
 //! every case's time from the report, runs each case past the allowance alone,
-//! and gives this file both times to judge ([`allowance`]). A time taken alone clears a test only where
-//! the test passed alone: one that leans on another ends there before it does
-//! what is slow. A run in which no test is past the allowance starts no second
-//! program, and a test that was ended at the bound is not timed again: it is
-//! found as ended ([`ended`]).
+//! and gives this file both times to judge ([`allowance`]). A time taken alone
+//! clears a test only where the test passed alone: one that leans on another
+//! ends there before it does what is slow. A run in which no test is past the
+//! allowance starts no second program, and a test that was ended at the bound
+//! is not timed again: it is found as ended ([`ended`]).
 
 use std::time::Duration;
 
