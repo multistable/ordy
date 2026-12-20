@@ -14,7 +14,8 @@ use crate::question::{hop, sure};
 use crate::resolve::Resolved;
 
 use super::answer::{
-    Cause, End, Ground, Impacted, Input, Link, Owed, Owing, RecordingRead, Unimpacted, Unrecorded,
+    Cause, Deprecation, End, Ground, Impacted, Input, Link, Owed, Owing, RecordingRead, Unimpacted,
+    Unrecorded,
 };
 use super::asked;
 
@@ -30,6 +31,8 @@ pub(crate) type Against<'base, 'head> = (Alignment<'base, 'head>, BTreeSet<Strin
 pub(crate) struct Given {
     /// The recording, where one was given and reads.
     pub(crate) read: Option<Recording>,
+    /// The recording, where its file states a deprecated version.
+    pub(crate) deprecation: Option<Deprecation>,
     /// Why no recording explains the change, where none does.
     pub(crate) unrecorded: Option<Unrecorded>,
 }
@@ -266,6 +269,15 @@ fn owed(
         .collect()
 }
 
+/// Returns what an answer names of the recording `read`, where one was read: its name and commit, and `unmodelled`, its count of loads that no edge explains, where it explains the change.
+fn named(read: Option<Recording>, unmodelled: Option<usize>) -> Option<RecordingRead> {
+    read.map(|recording| RecordingRead {
+        name: recording.recorded().name.clone(),
+        commit: recording.recorded().revision.clone(),
+        unmodelled,
+    })
+}
+
 /// Returns the tests that the change of `head` against each of `bases`
 /// owes, with what `said` says of the head's codebase: each file of it not
 /// read whole that the change leaves alone is one that may load any file,
@@ -295,7 +307,9 @@ pub(crate) fn impacted(
         .map(String::as_str)
         .collect();
     let explains = recording.explains();
-    let Given { read, unrecorded } = recording;
+    let Given {
+        read, unrecorded, ..
+    } = recording;
     let explaining = read.as_ref().filter(|_| explains);
     let loads_any: BTreeSet<&str> = unread
         .iter()
@@ -346,11 +360,7 @@ pub(crate) fn impacted(
         base: resolved.base,
         changed: every.into_iter().collect(),
         digests: None,
-        recording: read.map(|recording| RecordingRead {
-            name: recording.recorded().name.clone(),
-            commit: recording.recorded().revision.clone(),
-            unmodelled: explains.then_some(unmodelled),
-        }),
+        recording: named(read, explains.then_some(unmodelled)),
         grounds,
         suite: suite.into_iter().collect(),
         tests,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The reader of recordings' files: a file's stamp as the system says it, and its bytes read as `recording.v0` into the impact's recording.
+//! The reader of recordings' files: a file's stamp as the system says it, and its bytes read as `recording.v1`, or `recording.v0`, deprecated, into the impact's recording.
 
 use std::fs::Metadata;
 use std::io::ErrorKind;
@@ -7,10 +7,14 @@ use std::path::Path;
 
 use formats::RecordingError;
 use impact::{Actor, Ran, Recorded, Recording, Use};
-use ports::{Recordings, RecordingsError, Stamp};
+use ports::{Deprecated, RecordingFile, Recordings, RecordingsError, Stamp};
 
 /// The number of this reader, raised whenever what it gives of a file may change: what a run keeps a recording under, beside the file's stamp.
-pub const READER: u32 = 1;
+///
+/// It is 2 since the reader gives the deprecated version that a file
+/// states, which a run never keeps: a recording of version 0 that reader 1
+/// kept is not taken, so that each run that reads one says so.
+pub const READER: u32 = 2;
 
 /// Reads recordings from files on the machine, in their published form.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -25,7 +29,7 @@ impl Recordings for RecordingFiles {
             .map(Stamp::of)
     }
 
-    fn read(&self, file: &Path) -> Result<Recording, RecordingsError> {
+    fn read(&self, file: &Path) -> Result<RecordingFile, RecordingsError> {
         let refused = |said: String| RecordingsError::Refused {
             file: file.to_path_buf(),
             said,
@@ -38,7 +42,7 @@ impl Recordings for RecordingFiles {
         }
         let bytes = std::fs::read(file).map_err(|error| failed(file, &error))?;
         formats::Recording::read(&bytes)
-            .map(recording)
+            .map(file_of)
             .map_err(|error| match error {
                 RecordingError::UnknownVersion(found) => RecordingsError::UnknownVersion {
                     file: file.to_path_buf(),
@@ -73,6 +77,18 @@ fn failed(file: &Path, error: &std::io::Error) -> RecordingsError {
             file: file.to_path_buf(),
             said: error.to_string(),
         }
+    }
+}
+
+/// Returns what the published reader read: the impact's own recording, with the version that the file states where it is deprecated, and the release that removes it.
+fn file_of(read: formats::Recording) -> RecordingFile {
+    let deprecated = (read.version == formats::DEPRECATED_RECORDING_VERSION).then(|| Deprecated {
+        version: read.version,
+        removed_in: formats::DEPRECATED_RECORDING_REMOVED_IN.to_owned(),
+    });
+    RecordingFile {
+        recording: recording(read),
+        deprecated,
     }
 }
 

@@ -6,7 +6,9 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
-use super::recorded::{Actor, RECORDING_VERSION, Ran, Recording, Use, Used};
+use super::recorded::{
+    Actor, DEPRECATED_RECORDING_VERSION, RECORDING_VERSION, Ran, Recording, Use, Used,
+};
 use crate::DEPTH;
 use crate::depth::levels;
 use crate::version::reads_as;
@@ -35,7 +37,7 @@ pub enum RecordingError {
         /// The line, counted from 1.
         line: usize,
     },
-    /// The first line's `format_version` is not the one this reader reads; it holds what the line gave, as JSON, or `nothing`.
+    /// The first line's `format_version` is neither of the two that this reader reads; it holds what the line gave, as JSON, or `nothing`.
     UnknownVersion(String),
     /// A field is missing, or does not hold what the format gives it.
     Field {
@@ -77,7 +79,7 @@ impl fmt::Display for RecordingError {
             ),
             Self::UnknownVersion(found) => write!(
                 formatter,
-                "The recording states `format_version` {found}, and this reader reads version {RECORDING_VERSION}. Read the recording with a reader of its own version."
+                "The recording states `format_version` {found}, and this reader reads version {RECORDING_VERSION}, and version {DEPRECATED_RECORDING_VERSION}, deprecated. Read the recording with a reader of its own version."
             ),
             Self::Field {
                 line,
@@ -115,10 +117,11 @@ const ACTOR: &str = "an object that holds one key: `test` or `file`, with a file
 const PLACES: &str = "a list of whole numbers";
 
 impl Recording {
-    /// Reads `bytes` as a recording, version 0.
+    /// Reads `bytes` as a recording, version 1, or version 0, whose fields are the same.
     ///
     /// Each line is read as section 6 of `docs/spec/impact.md` says: its
     /// depth first, then, of the first line, the version, then each field.
+    /// A recording of either version reads as the same [`Recording`].
     /// A last line that holds nothing is no line. The paths are returned in
     /// their order, and each use's places in theirs.
     ///
@@ -126,7 +129,7 @@ impl Recording {
     ///
     /// A [`RecordingError`] for the first thing that is not read, line by
     /// line: bytes that are not UTF-8, no line, a line too deep, not JSON
-    /// or no object, another version, a field that is missing or holds
+    /// or no object, a version of neither, a field that is missing or holds
     /// what the format does not give it, and a line that does not hold
     /// together with the others.
     pub fn read(bytes: &[u8]) -> Result<Self, RecordingError> {
@@ -141,13 +144,15 @@ impl Recording {
             .filter(|_| !text.is_empty())
             .ok_or(RecordingError::Empty)?;
         let fields = object(number, first)?;
-        if !reads_as(fields.get("format_version"), RECORDING_VERSION) {
-            let found = fields
-                .get("format_version")
-                .map_or_else(|| "nothing".to_owned(), Value::to_string);
+        let stated = fields.get("format_version");
+        let Some(version) = [RECORDING_VERSION, DEPRECATED_RECORDING_VERSION]
+            .into_iter()
+            .find(|version| reads_as(stated, *version))
+        else {
+            let found = stated.map_or_else(|| "nothing".to_owned(), Value::to_string);
             return Err(RecordingError::UnknownVersion(found));
-        }
-        let mut recording = head(number, &fields)?;
+        };
+        let mut recording = head(number, &fields, version)?;
         let mut paths = BTreeMap::new();
         for (number, line) in lines {
             let used = used(number, &object(number, line)?, recording.actors.len())?;
@@ -203,8 +208,12 @@ fn text(value: Option<&Value>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Returns what the first line, line `line`, says was recorded, with no path yet.
-fn head(line: usize, fields: &Map<String, Value>) -> Result<Recording, RecordingError> {
+/// Returns what the first line, line `line`, of the version `version`, says was recorded, with no path yet.
+fn head(
+    line: usize,
+    fields: &Map<String, Value>,
+    version: u32,
+) -> Result<Recording, RecordingError> {
     let named = |key: &'static str| text(fields.get(key)).ok_or(refuse(line, key, TEXT));
     let ran = match fields.get("whole") {
         Some(Value::Bool(true)) => Ran::Whole,
@@ -219,6 +228,7 @@ fn head(line: usize, fields: &Map<String, Value>) -> Result<Recording, Recording
         .map(|value| actor(value).ok_or(refuse(line, "actors", ACTOR)))
         .collect::<Result<_, _>>()?;
     Ok(Recording {
+        version,
         producer: named("producer")?,
         name: named("name")?,
         commit: named("commit")?,

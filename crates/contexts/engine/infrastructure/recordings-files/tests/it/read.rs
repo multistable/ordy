@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 
 use impact::{Actor, Ran, Recorded, Recording};
 use ordy_recordings_files::{READER, RecordingFiles};
-use ports::{Recordings, RecordingsError};
+use ports::{Deprecated, RecordingFile, Recordings, RecordingsError};
 
 use crate::fresh;
 
 /// A recording of part of a run with one actor of each key, whose paths are each used in one way.
 const RECORDING: &str = concat!(
-    r#"{"format_version":0,"producer":"example-recorder 1.0.0","name":"r7","commit":"9a0b","whole":false,"actors":[{"test":"tests/test_a.py"},{"folder":"tests"},{"run":true},{"file":"shop/files.py"}]}"#,
+    r#"{"format_version":1,"producer":"example-recorder 1.0.0","name":"r7","commit":"9a0b","whole":false,"actors":[{"test":"tests/test_a.py"},{"folder":"tests"},{"run":true},{"file":"shop/files.py"}]}"#,
     "\n",
     r#"{"path":"shop/prices.yaml","opened":[0,3],"checked":[1]}"#,
     "\n",
@@ -32,17 +32,20 @@ fn written(folder: &Path, name: &str, bytes: &[u8]) -> std::path::PathBuf {
     file
 }
 
-/// A file of a recording is read into the impact's own recording, each actor, use and path as the file states it.
+/// A file of a recording is read into the impact's own recording, each actor, use and path as the file states it, and a file of version 0 into the same recording, said to be of a deprecated version.
 ///
-/// Scenario: a file holds a recording of part of a run, `r7` at `9a0b`, whose actors are a test, a folder, the run and a file, and whose three paths are opened and checked, loaded, and listed.
+/// Scenario: a file holds a recording of part of a run, `r7` at `9a0b`, whose actors are a test, a folder, the run and a file, and whose three paths are opened and checked, loaded, and listed; a second file holds the same recording at version 0.
 ///
 /// Expected behavior:
-/// - it is read as the recording made of the same parts: the name, the commit as its revision, a part of the suite, the four actors, and each path with its places;
-/// - the reader's number is `READER`, 1.
+/// - the first is read as the recording made of the same parts: the name, the commit as its revision, a part of the suite, the four actors, and each path with its places; and as of no deprecated version;
+/// - the second is read as the same recording, of the deprecated version 0, which 0.2.0 removes;
+/// - the reader's number is `READER`, 2.
 #[test]
 fn a_file_is_read_into_the_impact_s_recording_as_it_states() {
     let made = fresh("read");
     let file = written(made.path(), "r.jsonl", RECORDING.as_bytes());
+    let older = RECORDING.replacen("\"format_version\":1", "\"format_version\":0", 1);
+    let older = written(made.path(), "r0.jsonl", older.as_bytes());
     let recorded = Recorded {
         name: "r7".to_owned(),
         revision: "9a0b".to_owned(),
@@ -69,20 +72,30 @@ fn a_file_is_read_into_the_impact_s_recording_as_it_states() {
         ],
     );
 
-    let read = RecordingFiles.read(&file);
+    let (read, read_older) = (RecordingFiles.read(&file), RecordingFiles.read(&older));
 
-    assert_eq!(read, Ok(expected));
-    assert_eq!((RecordingFiles.reader(), READER), (1, 1));
+    assert_eq!(read, Ok(RecordingFile::from(expected.clone())));
+    assert_eq!(
+        read_older,
+        Ok(RecordingFile {
+            recording: expected,
+            deprecated: Some(Deprecated {
+                version: 0,
+                removed_in: "0.2.0".to_owned()
+            })
+        })
+    );
+    assert_eq!((RecordingFiles.reader(), READER), (2, 2));
 }
 
 /// Each reason that a file is not read as a recording is said apart: no file, no regular file, another version, and bytes that do not read.
 ///
-/// Scenario: the reader is asked for a path where nothing stands, for a path beneath a file, for a folder, for a file whose first line states version 1, and for files that are not JSON and not UTF-8.
+/// Scenario: the reader is asked for a path where nothing stands, for a path beneath a file, for a folder, for a file whose first line states version 2, and for files that are not JSON and not UTF-8.
 ///
 /// Expected behavior:
 /// - nothing there and beneath a file are each absent, with no stamp;
 /// - the folder is refused, as no file, with no stamp;
-/// - version 1 is of an unknown version, which states `1`;
+/// - version 2 is of an unknown version, which states `2`;
 /// - the file that is not JSON is not read, with the reader's words for line 1; the one that is not UTF-8 is not read, as such.
 #[test]
 fn each_reason_that_a_file_is_not_read_is_said_apart() {
@@ -92,9 +105,9 @@ fn each_reason_that_a_file_is_not_read_is_said_apart() {
     let beneath = written(&folder, "plain", b"x").join("r.jsonl");
     let version = written(
         &folder,
-        "v1.jsonl",
+        "v2.jsonl",
         RECORDING
-            .replacen("\"format_version\":0", "\"format_version\":1", 1)
+            .replacen("\"format_version\":1", "\"format_version\":2", 1)
             .as_bytes(),
     );
     let not_json = written(&folder, "bad.jsonl", b"{\"format_version\":");
@@ -122,13 +135,13 @@ fn each_reason_that_a_file_is_not_read_is_said_apart() {
         RecordingFiles.read(&version),
         Err(RecordingsError::UnknownVersion {
             file: version.clone(),
-            found: "1".to_owned()
+            found: "2".to_owned()
         })
     );
     assert!(said(&not_json).starts_with("Line 1 of the recording is not JSON: "));
     assert_eq!(
         said(&not_text),
-        "The recording is not UTF-8. Give the reader a recording of version 0."
+        "The recording is not UTF-8. Give the reader a recording of version 1."
     );
 }
 

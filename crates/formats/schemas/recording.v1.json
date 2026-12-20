@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "recording.v1",
+  "title": "Recording",
+  "description": "A line of a recording of a run: the first says what was recorded and who acted, each later one what a path was used for and by whom. Version 1.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Head"
+    },
+    {
+      "$ref": "#/$defs/Path"
+    }
+  ],
+  "$defs": {
+    "Head": {
+      "description": "The first line: the run that was recorded, and its actors.",
+      "type": "object",
+      "properties": {
+        "format_version": {
+          "const": 1
+        },
+        "producer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "whole": {
+          "type": "boolean"
+        },
+        "actors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Actor"
+          }
+        }
+      },
+      "required": [
+        "format_version",
+        "producer",
+        "name",
+        "commit",
+        "whole",
+        "actors"
+      ]
+    },
+    "Actor": {
+      "description": "Who made a use: a test, a folder being collected, a file of the codebase, or the run as a whole.",
+      "anyOf": [
+        {
+          "description": "A test, by its path.",
+          "type": "object",
+          "properties": {
+            "test": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?:\\*\\*|\\.|(?:[^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+)(?:/(?:[^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+))*)$",
+              "not": {
+                "enum": [
+                  "**",
+                  "."
+                ]
+              }
+            }
+          },
+          "required": [
+            "test"
+          ]
+        },
+        {
+          "description": "A folder whose tests were being collected, by its path, or `.` for the top.",
+          "type": "object",
+          "properties": {
+            "folder": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?:\\*\\*|\\.|(?:[^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+)(?:/(?:[^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+))*)$",
+              "not": {
+                "enum": [
+                  "**"
+                ]
+              }
+            }
+          },
+          "required": [
+            "folder"
+          ]
+        },
+        {
+          "description": "A file of the codebase, by its path.",
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?:\\*\\*|\\.|(?:[^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+)(?:/(?:[^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+))*)$",
+              "not": {
+                "enum": [
+                  "**",
+                  "."
+                ]
+              }
+            }
+          },
+          "required": [
+            "file"
+          ]
+        },
+        {
+          "description": "The run as a whole.",
+          "type": "object",
+          "properties": {
+            "run": {
+              "const": true
+            }
+          },
+          "required": [
+            "run"
+          ]
+        }
+      ]
+    },
+    "Path": {
+      "description": "A path from the top, `.` for the top folder or `**` for the whole tree, and for each use the places among the actors of those that made it.",
+      "type": "object",
+      "properties": {
+        "opened": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "loaded": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "listed": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "checked": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:\\*\\*|\\.|(?:[^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+)(?:/(?:[^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+))*)$"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  }
+}

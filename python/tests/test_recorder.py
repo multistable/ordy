@@ -66,7 +66,7 @@ def test_a_run_writes_a_recording_of_its_commit(pytester: pytest.Pytester, commi
     and run in a process of its own, as a person runs one.
 
     Expected behavior:
-    - the first line states version `0`, the commit's full id and a whole run;
+    - the first line states version `1`, the commit's full id and a whole run;
     - it names the one test module, which opened the data file;
     - the run says how many test modules it recorded.
     """
@@ -76,7 +76,7 @@ def test_a_run_writes_a_recording_of_its_commit(pytester: pytest.Pytester, commi
     run = pytester.runpytest_subprocess(*OPTIONS)
     head, tests, uses = read(pytester.path)
 
-    assert (head["format_version"], head["commit"], head["whole"]) == (0, made, True)
+    assert (head["format_version"], head["commit"], head["whole"]) == (1, made, True)
     assert tests == ["test_a.py"]
     assert uses == {"data.txt": {"opened": ["test_a.py"]}}
     run.assert_outcomes(passed=1)

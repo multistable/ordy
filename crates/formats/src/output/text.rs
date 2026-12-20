@@ -3,6 +3,10 @@
 
 use std::fmt::Write as _;
 
+use serde_json::Value;
+
+use super::bound::echo;
+
 /// Returns whether `character` is one that JSON lets stand raw in a string and the line escapes all the same: one that could end a line for some reader or steer a terminal.
 const fn steers(character: char) -> bool {
     matches!(
@@ -39,6 +43,18 @@ fn escaping(text: &str, escaped: impl Fn(char) -> bool) -> String {
 /// not change.
 pub(crate) fn shield(line: &str) -> String {
     escaping(line, steers)
+}
+
+/// Returns `text` as the line writes a caller's text: cut as [`echo`] cuts it, quoted as JSON quotes a string, each control character escaped, and each character that the line escapes written as its escape, so that it stands on one line and steers no terminal wherever it is written.
+///
+/// # Examples
+///
+/// ```
+/// assert_eq!(ordy_formats::quoted("a\nb\u{1b}[2J"), "\"a\\nb\\u001b[2J\"");
+/// ```
+#[must_use]
+pub fn quoted(text: &str) -> String {
+    shield(&Value::String(echo(text)).to_string())
 }
 
 /// Returns `text` as a rendering shows it: each control character, and each character that the line escapes, written as `\u` and four lower-case hexadecimal digits.

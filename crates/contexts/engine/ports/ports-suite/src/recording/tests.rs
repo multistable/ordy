@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::path::Path;
 
 use impact::{Ran, Recorded, Recording};
-use ports::{Recordings, RecordingsError, Stamp};
+use ports::{RecordingFile, Recordings, RecordingsError, Stamp};
 
 use super::assert_reads_each_file_as_it_stands;
 
@@ -68,7 +68,7 @@ impl Recordings for Planted {
         })
     }
 
-    fn read(&self, file: &Path) -> Result<Recording, RecordingsError> {
+    fn read(&self, file: &Path) -> Result<RecordingFile, RecordingsError> {
         if file != Path::new("r.jsonl") {
             return Err(RecordingsError::Absent {
                 file: file.to_path_buf(),
@@ -92,7 +92,7 @@ impl Recordings for Planted {
             ran: Ran::Whole,
             actors: Vec::new(),
         };
-        Ok(Recording::new(recorded, []))
+        Ok(Recording::new(recorded, []).into())
     }
 
     fn reader(&self) -> u32 {

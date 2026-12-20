@@ -60,7 +60,7 @@ pub use project::{
     Beside, Lists, MemoryProjects, NoDocument, Projects, Reading, StatedRoot, Tool, Value,
     key_written,
 };
-pub use recording::{MemoryRecordings, Recordings, RecordingsError};
+pub use recording::{Deprecated, MemoryRecordings, RecordingFile, Recordings, RecordingsError};
 
 pub use tree::{
     Carried, Changes, DefaultBase, Entry, Ignoring, LeftOut, MemoryFolders, MemoryRevisions,
