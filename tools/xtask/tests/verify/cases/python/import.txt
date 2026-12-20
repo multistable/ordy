@@ -55,6 +55,8 @@ ordy.version is not allowed to import ordy.planted:
 
 === cargo check --package ordy-pymodule --message-format json: exit 0
 {"reason":"build-finished","success":true}
+=== cargo build --package ordy --bin ordy --target-dir /r/target/xtask/program --message-format json: exit 0
+{"reason":"build-finished","success":true}
 === uvx --from maturin==1.16.0 maturin build --target-dir /r/target/xtask/maturin --out /r/target/xtask/wheels/python: exit 0
 === stderr
 🍹 Building a mixed python/rust project

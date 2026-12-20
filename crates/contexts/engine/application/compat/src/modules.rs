@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The graph's files by their module names, as import-linter names modules: each file by its dotted name, each package by its folder, a namespace package's among them, and each external package by its name; and the module expressions read against them, each name split once for the run (3.5 and 3.6 of `docs/spec/compat.md`).
 
-mod names;
+pub(crate) mod names;
 
 #[cfg(test)]
 mod tests;

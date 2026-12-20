@@ -16,7 +16,7 @@ struct Node {
 /// below the part before it, the root before every first part, and each
 /// name ending at the node of its last part.
 #[derive(Debug)]
-pub(super) struct Names {
+pub(crate) struct Names {
     /// The names, in the order of their bytes, each once.
     listed: Vec<String>,
     /// The tree's nodes, the root first.
@@ -25,7 +25,7 @@ pub(super) struct Names {
 
 impl Names {
     /// Returns `names`, each split once.
-    pub(super) fn of(names: impl IntoIterator<Item = String>) -> Self {
+    pub(crate) fn of(names: impl IntoIterator<Item = String>) -> Self {
         let mut listed: Vec<String> = names.into_iter().collect();
         listed.sort();
         listed.dedup();
@@ -57,7 +57,7 @@ impl Names {
     }
 
     /// Returns the name at `place`.
-    pub(super) fn get(&self, place: usize) -> Option<&str> {
+    pub(crate) fn get(&self, place: usize) -> Option<&str> {
         self.listed.get(place).map(String::as_str)
     }
 
@@ -72,7 +72,7 @@ impl Names {
     /// order: `*` one part, `**` one part or more, and any other part
     /// itself. Each node is reached at each part of the pattern once at
     /// most, so that a pattern costs the nodes that its parts reach.
-    pub(super) fn matching(&self, pattern: &[&str]) -> BTreeSet<usize> {
+    pub(crate) fn matching(&self, pattern: &[&str]) -> BTreeSet<usize> {
         // Before a pattern's first `**`, a node's depth is the part that it
         // is reached at, and after its one `**`, one way leads there; only a
         // second can reach one node at one part twice, and is kept from it.

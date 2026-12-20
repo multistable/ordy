@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use graph::{Builder, Certainty, Fails, Graph, Head, Kind, Loads, Snapshot};
-use ordy_compat::{Externals, ModuleGraph, Scope, TypeChecking, Unqueried};
+use ordy_compat::{Externals, ModuleGraph, Scope, TypeChecking, Unbuilt, Unqueried};
 
 /// Returns the graph of a codebase whose package `shop` stands in `src`,
 /// beside a module `tools`, with two files whose names grimp's finder
@@ -94,8 +94,59 @@ fn the_module_graph_holds_the_modules_that_the_finder_names_in_the_root_packages
         Ok(("shop shop.cart".to_owned(), Ok("shop".to_owned())))
     );
     assert_eq!(
-        missing.err(),
-        Some("Could not find package 'nothing' in your Python path.".to_owned())
+        missing.err().map(|unbuilt| (unbuilt.to_string(), unbuilt)),
+        Some((
+            "Could not find package 'nothing' in your Python path.".to_owned(),
+            Unbuilt::Missing("nothing".to_owned())
+        ))
+    );
+}
+
+/// A root package that is a module, or that stands inside a regular package, builds no graph, each refused by its cause: in import-linter's words, or the program's where import-linter has none.
+///
+/// Scenario: the module `tools` and the package `shop.sub`, which stands inside the regular package `shop`, each named as the root package.
+///
+/// Expected behavior:
+/// - `tools` is refused as a module;
+/// - `shop.sub` as a package inside a regular one.
+#[test]
+fn a_root_package_that_is_a_module_or_stands_in_a_regular_package_builds_no_graph() {
+    let mut builder = Builder::default();
+    for (path, module) in [
+        ("src/shop/__init__.py", "shop"),
+        ("src/shop/sub/__init__.py", "shop.sub"),
+        ("src/tools.py", "tools"),
+    ] {
+        builder.file(path, Kind::Source);
+        builder.module(path, module);
+    }
+    let snapshot = Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap();
+    let graph = Graph::<Head>::of(&snapshot);
+    let refused = |root: &str| {
+        ModuleGraph::of(
+            &graph,
+            &["src".to_owned()],
+            &[root.to_owned()],
+            (Externals::Left, TypeChecking::Kept),
+        )
+        .err()
+        .map(|unbuilt| (unbuilt.to_string(), unbuilt))
+    };
+
+    assert_eq!(
+        refused("tools"),
+        Some((
+            "'tools' is a module, not a package. root_packages should only contain packages (directories with __init__.py), not individual .py files.".to_owned(),
+            Unbuilt::Module("tools".to_owned())
+        ))
+    );
+    assert_eq!(
+        refused("shop.sub"),
+        Some((
+            "'shop.sub' is not a top level package: the package above it is a regular one."
+                .to_owned(),
+            Unbuilt::Inside("shop.sub".to_owned())
+        ))
     );
 }
 

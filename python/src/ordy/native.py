@@ -15,10 +15,13 @@ module.
 from ordy import _native  # pyright: ignore[reportMissingModuleSource]
 from ordy.version import VERSION, spelled
 
-__all__ = ["Decision", "Graph", "agree", "built", "decision", "graph"]
+__all__ = ["Decision", "Graph", "ModuleGraph", "agree", "built", "decision", "graph"]
 
 Graph = _native.Graph
 """A frozen graph, as the extension module holds it."""
+
+ModuleGraph = _native.ModuleGraph
+"""grimp's graph of a graph's modules, as the extension module holds it."""
 
 graph = _native.graph
 """Returns the graph that a snapshot's file holds, or raises `ValueError` with why not."""

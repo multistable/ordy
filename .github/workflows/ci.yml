@@ -341,17 +341,19 @@ jobs:
           cargo xtask verify --all --base "$AGAINST"
 
       # What the stages wrote under the build folder is no part of a build,
-      # but for one folder: the one that maturin builds the wheel's crates
+      # but for two folders: the one that maturin builds the wheel's crates
       # in, under another configuration of PyO3 than the tree's, so that a
-      # run that inherits it does not build PyO3 a second time. Everything
-      # else of the stages goes, since a run must not inherit it: the wheel
-      # as installed, the lock, every report, and `tmp`, where the tests
-      # write their own files.
+      # run that inherits it does not build PyO3 a second time; and the one
+      # that the tests' stage builds the program `ordy` in, apart from the
+      # workspace's build, so that a run that inherits it does not build the
+      # program from nothing. Everything else of the stages goes, since a
+      # run must not inherit it: the wheel as installed, the lock, every
+      # report, and `tmp`, where the tests write their own files.
       - name: Clear what the stages wrote
         run: |
           set -euo pipefail
           if [ -d target/xtask ]; then
-            find target/xtask -mindepth 1 -maxdepth 1 ! -name maturin -exec rm -rf -- {} +
+            find target/xtask -mindepth 1 -maxdepth 1 ! -name maturin ! -name program -exec rm -rf -- {} +
           fi
           rm -rf target/nextest target/doc target/tmp
 
