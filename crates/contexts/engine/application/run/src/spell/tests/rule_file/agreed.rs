@@ -111,7 +111,7 @@ fn a_drawn_rule_file_meets_its_schema_where_the_engine_takes_its_shape() {
 /// Returns a text for the key `key`: the name of the one template that is drawn, or one of a few words that write a path and a name alike.
 fn word(random: &mut Random, key: &str) -> Json {
     let words: &[&str] = match key {
-        "template" => &["base"],
+        "template" => &["b"],
         "fresh_for" => &["24h", "3d", "072h", "0d"],
         _ => &["shop", "web", "store", "legacy"],
     };
@@ -137,11 +137,12 @@ fn whole(random: &mut Random, holds: &RuleValue, key: &str) -> Json {
         RuleValue::From(least) => json!(least + i64::from(random.one_in(2))),
         RuleValue::Share(most) => json!(if random.one_in(2) { *most } else { 0.05 }),
         RuleValue::OneOf(texts) => json!(random.pick(texts)),
+        RuleValue::Formed(..) if key == "id" && random.one_in(8) => json!("r"),
         RuleValue::Formed(..) if key == "id" => json!(format!("rule-{}", random.below(1000))),
         RuleValue::Text | RuleValue::Formed(..) => word(random, key),
         RuleValue::List(item) | RuleValue::SomeOf(item) => json!([whole(random, item, key)]),
         RuleValue::Table(keys) => table(random, keys),
-        RuleValue::Named(_, keys) => json!({ "base": table(random, keys) }),
+        RuleValue::Named(_, keys) => json!({ "b": table(random, keys) }),
         RuleValue::AnyOf(values) => {
             let holds = random.pick(values).unwrap();
             whole(random, holds, key)
@@ -149,7 +150,7 @@ fn whole(random: &mut Random, holds: &RuleValue, key: &str) -> Json {
     }
 }
 
-/// Returns `drawn`, the top of a file, with each `[[units]]` and its template as a file that is read has them: `base` applied where it is declared, and no `template` where it is not.
+/// Returns `drawn`, the top of a file, with each `[[units]]` and its template as a file that is read has them: `b` applied where it is declared, and no `template` where it is not.
 fn settled(drawn: Json) -> Json {
     let Json::Object(mut top) = drawn else {
         return drawn;
@@ -163,7 +164,7 @@ fn settled(drawn: Json) -> Json {
             });
         }
         _ if declared => {
-            let unit = json!({ "match": "shop", "template": "base" });
+            let unit = json!({ "match": "shop", "template": "b" });
             top.insert("units".to_owned(), json!([unit]));
         }
         _ => {}
@@ -184,7 +185,7 @@ fn paths(keys: &[RuleKey], above: &str) -> BTreeSet<String> {
     found
 }
 
-/// Returns the path of each key of `json` and of each table beneath it, under `above`, as [`paths`] writes one: neither a list's places nor the name of the template `base` is a step.
+/// Returns the path of each key of `json` and of each table beneath it, under `above`, as [`paths`] writes one: neither a list's places nor the name of the template `b` is a step.
 fn standing(json: &Json, above: &str) -> BTreeSet<String> {
     match json {
         Json::Array(items) => items
@@ -194,7 +195,7 @@ fn standing(json: &Json, above: &str) -> BTreeSet<String> {
         Json::Object(held) => {
             let mut found = BTreeSet::new();
             for (key, value) in held {
-                if key == "base" {
+                if key == "b" {
                     found.extend(standing(value, above));
                 } else {
                     let path = format!("{above}{key}");
@@ -208,7 +209,7 @@ fn standing(json: &Json, above: &str) -> BTreeSet<String> {
     }
 }
 
-/// Returns `json` with one thing of it changed, at a place drawn among its values and those beneath them: a value made one of another shape or an empty one, a key taken away, or a key that no table holds put in. The table `impact`, whose entries stand deepest, is the place once in two of where it stands, and a text becomes as often an empty one, a blank, or U+0085 or U+FEFF, which readers of a schema do not read alike.
+/// Returns `json` with one thing of it changed, at a place drawn among its values and those beneath them: a value made one of another shape or an empty one, a key taken away, or a key that no table holds put in. The table `impact`, whose entries stand deepest, is the place once in two of where it stands, and a text becomes as often an empty one or a blank.
 fn spoiled(random: &mut Random, json: &Json) -> Json {
     let deeper = !random.one_in(6);
     if let Some(held) = json.as_object().filter(|held| deeper && !held.is_empty()) {
@@ -238,7 +239,7 @@ fn spoiled(random: &mut Random, json: &Json) -> Json {
         return Json::Array(items);
     }
     if json.is_string() && random.one_in(2) {
-        return json!(random.pick(&["", " ", "\u{85}", "\u{feff}"]));
+        return json!(if random.one_in(2) { " " } else { "" });
     }
     let others = [
         json!(null),
@@ -309,4 +310,48 @@ fn a_rule_file_drawn_from_the_keys_is_taken_and_refused_by_both_alike() {
         assert_eq!(unread, Vec::<&String>::new(), "{outside:?}");
         assert!(changed[0] > 100 && changed[1] > 1000, "{changed:?}");
     }
+}
+
+/// A `why` of `impact` made of one character is refused by both where Unicode says that the character is white space, and by neither where it does not.
+///
+/// Scenario: an entry of `inert` gives as its `why` each character that Unicode says is white space, the one before and the one after each, and U+180E, U+200B and U+FEFF, which some readers of a pattern take for white space; each file is judged by the schema of a configuration and read by the engine.
+///
+/// Expected behavior:
+/// - white space is twenty-five characters, and each is refused for its shape and does not meet the schema;
+/// - a file of any other is read, and meets it.
+#[test]
+fn a_why_of_one_character_is_blank_to_both_where_unicode_says_that_it_is_white_space() {
+    let [root, _] = rule_files();
+    let validator = validator(&root);
+    let white: BTreeSet<char> = (char::MIN..=char::MAX)
+        .filter(|each| each.is_whitespace())
+        .collect();
+    let beside = |each: &char| {
+        let code = u32::from(*each);
+        [code - 1, code, code + 1]
+            .into_iter()
+            .filter_map(char::from_u32)
+    };
+    let tried: BTreeSet<char> = white
+        .iter()
+        .flat_map(beside)
+        .chain(['\u{180e}', '\u{200b}', '\u{feff}'])
+        .collect();
+
+    let mut blank = BTreeSet::new();
+    for each in tried {
+        let file =
+            json!({ "impact": { "inert": [{ "change": "docs", "why": each.to_string() }] } });
+        let said = configuration(file.as_object().unwrap());
+        assert_eq!(
+            said == Said::Read,
+            validator.is_valid(&file),
+            "{each:?}: {said:?}"
+        );
+        if matches!(said, Said::Shape(_)) {
+            blank.insert(each);
+        }
+    }
+
+    assert_eq!((white.len(), &blank), (25, &white));
 }
