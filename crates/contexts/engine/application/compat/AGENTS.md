@@ -38,7 +38,7 @@ Owns:
 - **narrowed**: of a freezing, a rule written so that the flat file refuses less than the rule does, `Listing::Narrowed`.
 - **normal form**: a contract file read as compat reads it, with each name and each comment dropped, each default made explicit and each set as a set, `Normalized`, on which a round trip compares a file with its migration frozen back.
 - **folded**: a contract's native verdict, read from the rules and units that it was migrated to and from every finding that refuses the check, `Folded`.
-- **module graph**: grimp's read-only graph of the module table's modules and imports, `ModuleGraph`, or why a query of it has no answer, `Unqueried` (section 7 of the page).
+- **module graph**: grimp's read-only graph of the module table's modules and imports, `ModuleGraph`, why none is built, `Unbuilt`, or why a query of it has no answer, `Unqueried` (section 7 of the page).
 
 Reads from below: rule, forbid, subject, grain, universe, avoiding, cut, breach, identity, proof, chain, exception, accept, as [`rules`](../../domain/rules/AGENTS.md) defines them; document, unit and local file, as [`declarations`](../../domain/declarations/AGENTS.md) reads them; graph, view, file, external package, edge, point, follows and spread (`Spread`, `InTurn`), as [`graph`](../../domain/graph/AGENTS.md) does; a tool's table, `Tool`, from `ports`.
 

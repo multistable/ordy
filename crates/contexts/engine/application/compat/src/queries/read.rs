@@ -8,7 +8,7 @@ use graph::{
     Certainty, Followed, Graph, Head, IMPORT_STATEMENT, Loads, Node, Point, Role, Snapshot,
 };
 
-use crate::table::{Reader, Table, built, selves};
+use crate::table::{Reader, Table, Unbuilt, built, selves};
 
 /// Whether grimp's graph holds a squashed module for each external
 /// package that an import reaches, as `include_external_packages` asks.
@@ -43,6 +43,8 @@ pub enum Unqueried {
     NoContainer(String),
     /// The modules that more than one layer names, in the order of their names.
     TwoLayers(Vec<String>),
+    /// An expression of another form than grimp's.
+    InvalidExpression(String),
 }
 
 /// grimp 3.20's graph of a codebase's modules, read and never changed: each
@@ -125,15 +127,15 @@ impl ModuleGraph {
     ///
     /// # Errors
     ///
-    /// Why grimp finds no graph, in its words or import-linter's: a root
-    /// package that is a module, one not found on the path, or one inside
-    /// a regular package.
+    /// Why grimp builds no graph: a root package that is a module, one not
+    /// found on the path, or one inside a regular package; or modules that
+    /// make no graph, a fault of the program.
     pub fn of<R: Role>(
         graph: &Graph<'_, R>,
         folders: &[String],
         packages: &[String],
         (externals, typing): (Externals, TypeChecking),
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Unbuilt> {
         let table = Table::of(graph, folders, packages)?;
         let reader = Reader {
             table: &table,
@@ -145,7 +147,8 @@ impl ModuleGraph {
             TypeChecking::Excluded => Point::Loaded,
         };
         let selves = selves(graph, &reader);
-        Ok(Self::reading(built(graph, &reader)?, point, &selves))
+        let built = built(graph, &reader).map_err(Unbuilt::Unfrozen)?;
+        Ok(Self::reading(built, point, &selves))
     }
 
     /// Returns the graph that `snapshot` holds, whose files are grimp's

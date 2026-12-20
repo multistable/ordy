@@ -119,7 +119,7 @@ cargo xtask verify --all --base "$AGAINST"
 /// The script of the step "Clear what the stages wrote".
 pub(super) const CLEAR_WHAT_THE_STAGES_WROTE: &str = r"set -euo pipefail
 if [ -d target/xtask ]; then
-  find target/xtask -mindepth 1 -maxdepth 1 ! -name maturin -exec rm -rf -- {} +
+  find target/xtask -mindepth 1 -maxdepth 1 ! -name maturin ! -name program -exec rm -rf -- {} +
 fi
 rm -rf target/nextest target/doc target/tmp
 ";

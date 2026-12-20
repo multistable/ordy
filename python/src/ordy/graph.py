@@ -31,6 +31,9 @@ PROGRAM: Final = "ordy"
 SCRIPT: Final = f"{PROGRAM}.exe" if os.name == "nt" else PROGRAM
 """The name of the program's file, as its distribution installs it on this system."""
 
+CACHE: Final = "ORDY_CACHE_DIR"
+"""The variable that names the folder that the program keeps its graphs in."""
+
 
 def program() -> str:
     """Returns the program `ordy` that the package runs, by its whole path.
@@ -84,6 +87,63 @@ def revision(result: Mapping[str, object]) -> str | None:
     return found if isinstance(found, str) else None
 
 
+def profiled(
+    folder: str | os.PathLike[str],
+    at: str | None = None,
+    cache: str | os.PathLike[str] | None = None,
+) -> "tuple[native.Graph, Mapping[str, object]]":
+    """Returns the graph of the files of the repository at `folder`, and the profile of them.
+
+    The program profiles `folder`, at `at` where it is given, and writes the
+    graph's snapshot to a file of the call's own, which is read whole and
+    removed before this returns. Where `cache` is given, it is the folder
+    that the program keeps its graphs in for this run, as `ORDY_CACHE_DIR`
+    names one; else the program's own.
+
+    Raises:
+        Refused: the program's refusal, with its reason, as `no_repository`
+            or `no_such_revision`; or `no_program`, `no_answer`,
+            `other_version` or `invalid_snapshot`, the package's own.
+
+    """
+    ordy = program()
+    environment = None if cache is None else {**os.environ, CACHE: os.fspath(cache)}
+    with tempfile.TemporaryDirectory(prefix="ordy-graph-") as room:
+        file = Path(room) / "snapshot"
+        revision_words = [] if at is None else ["--at", at]
+        words = [ordy, "profile", os.fspath(folder), *revision_words, "--snapshot", str(file)]
+        # The words are the program found above and the caller's own folder and revision.
+        ran = subprocess.run(  # noqa: S603
+            words,
+            capture_output=True,
+            check=False,
+            encoding="utf-8",
+            errors="replace",
+            env=environment,
+        )
+        said = ran.stderr.strip().rpartition("\n")[2]
+        line = answered(ran.stdout, ran.returncode, said)
+        if line.get("ok") is not True:
+            raise Refused.of(line, status=ran.returncode, said=said)
+        result = fields(line.get("result"))
+        if result is None:
+            raise Refused.no_answer(ran.returncode, said)
+        producer = str(result.get("producer", ""))
+        if spelled(producer.removeprefix(f"{PROGRAM} ")) != VERSION:
+            raise Refused.other_version(producer)
+        # The extension module's loader, imported at the first graph opened.
+        from ordy import native  # noqa: PLC0415
+
+        try:
+            frozen = native.graph(file)
+        except ValueError as error:
+            why, message = error.args
+            raise Refused.invalid_snapshot(str(why), str(message)) from error
+        except OSError:
+            raise Refused.no_answer(ran.returncode, said) from None
+    return frozen, result
+
+
 @dataclass(frozen=True, slots=True)
 class Graph:
     """A frozen graph of a repository's files, read-only.
@@ -114,35 +174,7 @@ class Graph:
                 `other_version` or `invalid_snapshot`, the package's own.
 
         """
-        ordy = program()
-        with tempfile.TemporaryDirectory(prefix="ordy-graph-") as room:
-            file = Path(room) / "snapshot"
-            revision_words = [] if at is None else ["--at", at]
-            words = [ordy, "profile", os.fspath(folder), *revision_words, "--snapshot", str(file)]
-            # The words are the program found above and the caller's own folder and revision.
-            ran = subprocess.run(  # noqa: S603
-                words, capture_output=True, check=False, encoding="utf-8", errors="replace"
-            )
-            said = ran.stderr.strip().rpartition("\n")[2]
-            line = answered(ran.stdout, ran.returncode, said)
-            if line.get("ok") is not True:
-                raise Refused.of(line, status=ran.returncode, said=said)
-            result = fields(line.get("result"))
-            if result is None:
-                raise Refused.no_answer(ran.returncode, said)
-            producer = str(result.get("producer", ""))
-            if spelled(producer.removeprefix(f"{PROGRAM} ")) != VERSION:
-                raise Refused.other_version(producer)
-            # The extension module's loader, imported at the first graph opened.
-            from ordy import native  # noqa: PLC0415
-
-            try:
-                frozen = native.graph(file)
-            except ValueError as error:
-                why, message = error.args
-                raise Refused.invalid_snapshot(str(why), str(message)) from error
-            except OSError:
-                raise Refused.no_answer(ran.returncode, said) from None
+        frozen, result = profiled(folder, at)
         return cls(frozen, revision(result))
 
     def __copy__(self) -> Self:

@@ -154,6 +154,7 @@ fn maturin_is_asked_at_its_pin_and_the_stage_says_which_wheel_it_built() {
     let built = Built {
         site: PathBuf::from("/r/target/xtask/site/python"),
         wheel: "ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl".to_owned(),
+        program: PathBuf::from("/r/target/xtask/program/debug/ordy"),
         took: Duration::from_millis(1234),
     };
 

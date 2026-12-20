@@ -10,6 +10,7 @@ mod resolve;
 mod tests;
 
 pub(crate) use built::{built, selves};
+pub use finder::Unbuilt;
 pub(crate) use finder::{Table, walked};
 pub use packages::Packages;
 pub(crate) use resolve::Reader;

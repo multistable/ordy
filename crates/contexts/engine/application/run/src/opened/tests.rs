@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A graph opened again from the bytes of its snapshot: its files read back, and the bytes that open none, each with why.
 
-use compat::{Externals, Scope, TypeChecking};
+use compat::{Externals, Scope, TypeChecking, Unbuilt};
 use graph::{Builder, Certainty, Kind, Loads};
 
 use super::{Opened, Unopened};
@@ -121,8 +121,5 @@ fn an_opened_graph_gives_grimp_s_graph_of_the_root_packages_modules() {
             Ok("lib.util".to_owned())
         ))
     );
-    assert_eq!(
-        missing.err(),
-        Some("Could not find package 'nothing' in your Python path.".to_owned())
-    );
+    assert_eq!(missing.err(), Some(Unbuilt::Missing("nothing".to_owned())));
 }
