@@ -63,7 +63,7 @@ def _spoken(checkout: Checkout, uses: Uses, tests: AbstractSet[str]) -> Made:
         for path, by in paths.items():
             actors = {actor for actor in by if actor[0] != "test" or actor[1] in tests}
             if actors and _writable(path):
-                for entry in checkout.held(path):
+                for entry in filter(_writable, checkout.held(path)):
                     made[entry][use] |= actors
     unknown = {path for path in made if path != "." and path not in checkout.files}
     for path in checkout.ignored(unknown):

@@ -76,6 +76,26 @@ def test_the_ignored_paths_are_those_that_git_is_told_to_ignore(
     assert read.ignored([]) == frozenset()
 
 
+def test_a_name_that_git_reads_as_more_than_a_path_is_answered_as_any_other(
+    tmp_path: Path, commit: Commit
+) -> None:
+    """A path that git reads as a pattern, where it is given bare, is a path as any other.
+
+    Scenario: a repository ignores each file whose name ends in `.log`, and is
+    asked of names that open as git's patterns do: `:!`, which excludes,
+    `:(some)`, a word that git does not know, and `:` alone. Git refuses the
+    first two, given as they are, and exits with 128.
+
+    Expected behavior:
+    - those that end in `.log` are ignored, and nothing else.
+    """
+    commit(tmp_path, {".gitignore": "*.log\n"})
+    read = checkout.read(str(tmp_path))
+    ignored = {":!a.log", ":(some)a.log", ":a.log"}
+
+    assert read.ignored([":!a.txt", ":(some)a.txt", ":a.txt", *ignored]) == ignored
+
+
 def test_a_path_through_a_link_is_held_by_the_link_and_by_its_file(
     tmp_path: Path, commit: Commit
 ) -> None:
@@ -83,18 +103,19 @@ def test_a_path_through_a_link_is_held_by_the_link_and_by_its_file(
 
     Scenario: a repository tracks a link to a folder of its own and a link to
     a folder outside it; each is asked of a file reached through it, and then
-    a plain file and the top are.
+    a plain file and the top are, and a link that leads to itself.
 
     Expected behavior:
     - through the first link, the link and the file that it leads to;
     - through the second, the link alone;
-    - the plain file is held by itself, and the top by itself.
+    - the plain file is held by itself, as are the top and the last link.
     """
     top = tmp_path / "top"
     (tmp_path / "far").mkdir()
     (top / "near").mkdir(parents=True)
     (top / "inner").symlink_to("near", target_is_directory=True)
     (top / "outer").symlink_to(tmp_path / "far", target_is_directory=True)
+    (top / "round").symlink_to("round")
     commit(top, {"near/a.txt": ""})
     read = checkout.read(str(top))
 
@@ -102,6 +123,7 @@ def test_a_path_through_a_link_is_held_by_the_link_and_by_its_file(
     assert read.held("outer/a.txt") == {"outer"}
     assert read.held("near/a.txt") == {"near/a.txt"}
     assert read.held(".") == {"."}
+    assert read.held("round") == {"round"}
 
 
 def test_a_path_that_git_takes_for_part_of_an_entry_is_answered_by_that_entry(

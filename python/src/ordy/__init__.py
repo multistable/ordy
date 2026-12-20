@@ -11,6 +11,9 @@ one imported before it started, as Python 3.15 and later import the package
 at each start, by `ordy-recorder.start`.
 """
 
+# `-OO` keeps no docstring, and pytest reads its word there.
+__doc__ = __doc__ or "PYTEST_DONT_REWRITE"
+
 # A name that type checkers read as true, and Python as false: the names
 # below are declared to them, and loaded by `__getattr__` at runtime, with no
 # import of `typing`. They never see `__getattr__`, which would answer for

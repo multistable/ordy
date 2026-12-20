@@ -11,8 +11,8 @@ use super::unanswered::Unanswered;
 /// that writes a selector, or a point, where it is given.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Question {
-    /// The set asked of: the first set of `why` and of `reach`, the set of
-    /// `dependents`.
+    /// The set asked of: the first set of `why`, and the one set of `reach`,
+    /// of `dependents` and of `select`.
     pub asked: String,
     /// The second set of `why`.
     pub to: Option<String>,
