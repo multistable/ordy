@@ -19,7 +19,7 @@ The package `ordy`, which the distribution `ordy-api` installs, opens the graph 
 
 ## 3. Refusals
 
-1. `ordy.Refused` is an exception that carries `reason`, `code`, `message`, `details` and `fix`, as a refusal of the program's line carries them (section 5 of [`output.md`](output.md)), and `nearest`, the selectors to give in place of one of whose names names nothing (7.6), empty for every other refusal; as text, it is its reason and its message; and pickled, it is read back whole. A fix is written for whoever runs the command: a next action that it speaks of is a set of `nearest` here, and the quotes that it asks for a shell are no part of a text of Python's.
+1. `ordy.Refused` is an exception that carries `reason`, `code`, `message`, `details` and `fix`, as a refusal of the program's line carries them (section 5 of [`output.md`](output.md)), and `nearest`, the selectors to give in place of one of whose names names nothing (7.6), empty for every other refusal; as text, it is its reason and its message; and pickled, it is read back whole.
 2. The package's own reasons, beside the program's:
 
 | Reason | Code | When | Details |

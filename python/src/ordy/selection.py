@@ -228,7 +228,7 @@ class Selection:
         return ([self.narrowing.told()] if self.narrowing is not None else []) + self.told
 
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
-        """Says what the run left out; a run that its decision alone left with no test exits 0."""
+        """Says what the run left out; one with no test exits 0 where `_emptied` allows it."""
         if not isinstance(self.decided, Decided):
             self.said.append(f"Every test runs, since {self.decided}")
             return
@@ -254,9 +254,14 @@ class Selection:
             )
         if exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED and self._emptied():
             session.exitstatus = pytest.ExitCode.OK
+            # An owed file may yield no test, or stand outside what the run is given.
+            why = (
+                "No file that the decision owes gave this run a test"
+                if outside
+                else "The decision owes no test of this run"
+            )
             self.said.append(
-                "The decision owes no test of this run, so the run exits 0, where pytest exits 5 "
-                "for a run with no test."
+                f"{why}, so the run exits 0, where pytest exits 5 for a run with no test."
             )
 
     def _emptied(self) -> bool:

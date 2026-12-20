@@ -230,9 +230,10 @@ class Recorder:
         starters = sorted(path or "the run" for kind, path in self.uses.starters if kind != "test")
         if starters:
             self.said.append(
-                "These count as having used every file, since each started a program or a process "
-                "that is not heard, or used a relative path while the current folder was gone, so "
-                f"every change owes each test that reaches one of them: {_named(starters)}."
+                "These count as having used every file, since each, or a child that it ran, "
+                "started or tried to start a program or a process that is not heard, or used a "
+                "relative path while the system did not name the current folder, so every change "
+                f"owes each test that reaches one of them: {_named(starters)}."
             )
 
     def pytest_terminal_summary(self, terminalreporter: "pytest.TerminalReporter") -> None:
