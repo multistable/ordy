@@ -2,4 +2,4 @@
 kind = "changed"
 breaks = false
 surfaces = ["import ordy", "ordy dependents", "ordy impact", "ordy reach", "ordy why", "registry.v1"]
-text = "The fixes of `invalid_selector` and `names_nothing` read the same to whoever runs the command and to whoever catches `ordy.Refused` in Python: one asks for quotes on a command line alone, and the other speaks of the nearest names that the refusal offers, where it spoke of the command's next actions."
+text = "The fixes of `invalid_point`, `invalid_selector` and `names_nothing` read the same to whoever runs the command and to whoever catches `ordy.Refused` in Python: the first names no option of the command, the second asks for quotes on a command line alone, and the third speaks of the nearest names that the refusal offers, where it spoke of the command's next actions."

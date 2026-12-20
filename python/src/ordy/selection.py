@@ -228,7 +228,7 @@ class Selection:
         return ([self.narrowing.told()] if self.narrowing is not None else []) + self.told
 
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
-        """Says what the run left out; a run that its decision alone left with no test exits 0."""
+        """Says what the run left out; one with no test exits 0 where `_emptied` allows it."""
         if not isinstance(self.decided, Decided):
             self.said.append(f"Every test runs, since {self.decided}")
             return

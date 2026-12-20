@@ -207,7 +207,7 @@
       "name": "invalid_point",
       "code": "invalid_input",
       "message": "The value of `--when` is no point.",
-      "fix": "Give `at-import`, `loaded` or `mentioned`, or leave `--when` out.",
+      "fix": "Give `at-import`, `loaded` or `mentioned`, or leave the point out.",
       "details": {
         "option": "The option, `--when`.",
         "value": "The value, as it was given."

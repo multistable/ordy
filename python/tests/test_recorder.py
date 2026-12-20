@@ -674,6 +674,18 @@ def use():
 """
 """A module of the repository that starts a program other than Python."""
 
+PROBES = """\
+import subprocess
+
+
+def use():
+    try:
+        subprocess.run(["./no-such-tool"], check=True)
+    except FileNotFoundError:
+        pass
+"""
+"""A module of the repository that looks for a program by starting it, and finds none."""
+
 ASTRAY = """\
 import os
 import tempfile
@@ -690,19 +702,23 @@ def use():
 """A module of the repository that asks for a relative path while the current folder is gone."""
 
 
-@pytest.mark.parametrize("module", [STARTER, ASTRAY], ids=["a program", "a relative path"])
+@pytest.mark.parametrize(
+    "module",
+    [STARTER, PROBES, ASTRAY],
+    ids=["a program", "a program that is not there", "a relative path"],
+)
 def test_a_run_names_each_file_that_counts_as_having_used_every_file(
     pytester: pytest.Pytester, commit: Commit, module: str, assert_ran: Ran
 ) -> None:
     """A run says at its end which files count as having used every file, and for what.
 
     Scenario: a test calls a module of the repository, which starts a program
-    that is not heard, or asks for a relative path while the current folder is
-    gone, and starts none.
+    that is not heard, or tries to start one that is not there, or asks for a
+    relative path while the current folder is gone, and starts none.
 
     Expected behavior:
     - the test and the module listed the whole tree;
-    - the run names the module, and each of the two things that count so.
+    - the run names the module, and each of the things that count so.
     """
     test = "from shop import far\n\n\ndef test_a():\n    far.use()\n"
     commit(pytester.path, {"shop/__init__.py": "", "shop/far.py": module, "test_a.py": test})
@@ -716,9 +732,9 @@ def test_a_run_names_each_file_that_counts_as_having_used_every_file(
         [
             (
                 "These count as having used every file, since each, or a child that it ran, "
-                "started a program or a process that is not heard, or used a relative path while "
-                "the system did not name the current folder, so every change owes each test that "
-                "reaches one of them: shop/far.py."
+                "started or tried to start a program or a process that is not heard, or used a "
+                "relative path while the system did not name the current folder, so every change "
+                "owes each test that reaches one of them: shop/far.py."
             )
         ]
     )
@@ -728,6 +744,33 @@ def starting(python: Path, body: str) -> str:
     """Returns a test module whose one test runs `body`, with `PYTHON` naming `python`."""
     lines = "".join(f"    {line}\n" for line in body.splitlines())
     return f"import os\nimport subprocess\n\nPYTHON = {str(python)!r}\n\n\ndef test_a():\n{lines}"
+
+
+def test_a_run_names_a_test_module_for_what_a_child_did_and_not_for_what_its_own_test_did(
+    pytester: pytest.Pytester, commit: Commit, python: Python, assert_ran: Ran
+) -> None:
+    """The run's last line names a test module for what it did in a child, not in its own test.
+
+    Scenario: the test of `test_a.py` starts a shell, in pytest's process; the
+    test of `test_b.py` runs its own module by a Python where the start-up
+    files are installed, and the module starts a shell there.
+
+    Expected behavior:
+    - both tests listed the whole tree, and so did `test_b.py` as a file;
+    - the run names `test_b.py` alone among the files that count so.
+    """
+    shell = 'subprocess.run(["sh", "-c", ":"], check=True)\n'
+    own = f"import subprocess\n\n\ndef test_a():\n    {shell}"
+    child = starting(python("3.15"), "subprocess.run([PYTHON, __file__], check=True)")
+    again = f'{child}\n\nif __name__ == "__main__":\n    {shell}'
+    commit(pytester.path, {"test_a.py": own, "test_b.py": again})
+
+    run = record(pytester)
+
+    assert_ran(run, passed=2)
+    _, _, uses = read(pytester.path)
+    assert uses["**"] == {"listed": ["test_b.py", "test_a.py", "test_b.py"]}
+    run.stdout.fnmatch_lines(["These count as having used every file, *of them: test_b.py."])
 
 
 @pytest.mark.parametrize("version", ["3.11", "3.15"])

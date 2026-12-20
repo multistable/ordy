@@ -371,7 +371,7 @@ impl Reason {
                 "Give the part that `option` names, as the command's template writes it."
             }
             Self::InvalidPoint => {
-                "Give `at-import`, `loaded` or `mentioned`, or leave `--when` out."
+                "Give `at-import`, `loaded` or `mentioned`, or leave the point out."
             }
             Self::InvalidSelector => {
                 "Write the selector as the specification's written form says, mending it at the byte `at`; on a command line, quote it where it holds a space or a `*`."
