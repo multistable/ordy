@@ -147,8 +147,6 @@ addopts = [
     # The plugins are run as a user runs them, by a pytest of their own.
     "-p",
     "pytester",
-    "-n",
-    "auto",
     "--durations=0",
     "--durations-min=2",
 ]
