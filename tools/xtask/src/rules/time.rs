@@ -1,26 +1,34 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Each test's time allowance (`TEST-027`), for a test of Rust and for one of
 //! Python: a test that runs past 4 seconds is a finding, once it has been
-//! timed again alone and is still past them.
+//! timed again alone and is still past them, or did not pass there.
 //!
 //! What runs the tests lists a slow one at 2 seconds and ends one that hangs
 //! at a minute: nextest by the `verify` profile of `tools/xtask/nextest.toml`,
 //! and pytest by the settings of `python/pyproject.toml`. Neither ends
 //! anything at 4 seconds. The stage of each reads every case's time from the
 //! report, runs each case past the allowance alone, and gives this file both
-//! times to judge ([`allowance`]). A run in which no test is past the
-//! allowance starts no second program, and a test that was ended at the bound
-//! is not timed again: it is found as ended ([`ended`]).
+//! times to judge ([`allowance`]). A time taken alone clears a test only where
+//! the test passed alone: one that leans on another ends there before it does
+//! what is slow. A run in which no test is past the allowance starts no second
+//! program, and a test that was ended at the bound is not timed again: it is
+//! found as ended ([`ended`]).
 
 use std::time::Duration;
 
 use crate::context::Context;
 use crate::finding::Finding;
-use crate::junit::{self, Failed, Timed};
+use crate::junit::{self, End, Failed, Timed};
 use crate::system::System;
 
 /// The id of a test past its allowance.
 pub const LINT: &str = "TEST-027";
+
+/// What a finding says to do of a test that is slow alone too.
+const FASTER: &str = "Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once.";
+
+/// What a finding says to do of a test that does not pass alone.
+const ALONE: &str = "Make the test pass alone: one that passes only beside others leans on what they leave, so set up in it what it needs. Then make it faster, where it is still slow.";
 
 /// How long a test may run.
 pub const ALLOWED: Duration = Duration::from_secs(4);
@@ -31,34 +39,38 @@ pub fn over(cases: &[Timed]) -> Vec<&Timed> {
     cases.iter().filter(|case| case.took > ALLOWED).collect()
 }
 
-/// Returns a finding for each case past the allowance that is still past it
-/// when `alone` times it again; a case that cannot be timed again keeps its
-/// first time. `place` gives each case's file and line.
+/// Returns a finding for each case past the allowance that, when `alone` runs
+/// it again, is still past it or does not pass, however soon it ended; a case
+/// that cannot be timed again keeps its first time. `place` gives each case's
+/// file and line.
 pub fn judge(
     cases: &[Timed],
-    mut alone: impl FnMut(&Timed) -> Option<Duration>,
+    mut alone: impl FnMut(&Timed) -> Option<Timed>,
     place: impl Fn(&Timed) -> (String, u32),
 ) -> Vec<Finding> {
     over(cases)
         .into_iter()
         .filter_map(|case| {
-            let again = alone(case).unwrap_or(case.took);
-            (again > ALLOWED).then(|| {
-                let (path, line) = place(case);
-                Finding::new(
-                    LINT,
-                    &path,
-                    line,
-                    &format!(
-                        "The test `{}` took {} s, and {} s timed again alone, past the {} s a test may take.",
-                        case.name,
-                        seconds(case.took),
-                        seconds(again),
-                        ALLOWED.as_secs()
+            let (again, end) =
+                alone(case).map_or((case.took, End::Passed), |again| (again.took, again.end));
+            let first = format!("The test `{}` took {} s", case.name, seconds(case.took));
+            let bound = format!("past the {} s a test may take", ALLOWED.as_secs());
+            let unpassed =
+                |ended: &str| format!("{first}, {bound}, and {ended} when it was run again alone.");
+            let (message, fix) = match end {
+                End::Passed if again <= ALLOWED => return None,
+                End::Passed => (
+                    format!(
+                        "{first}, and {} s timed again alone, {bound}.",
+                        seconds(again)
                     ),
-                    "Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once.",
-                )
-            })
+                    FASTER,
+                ),
+                End::Failed => (unpassed("failed"), ALONE),
+                End::Skipped => (unpassed("was skipped"), ALONE),
+            };
+            let (path, line) = place(case);
+            Some(Finding::new(LINT, &path, line, &message, fix))
         })
         .collect()
 }
@@ -69,7 +81,7 @@ pub fn judge(
 pub fn allowance(
     xml: &str,
     bound: impl Fn(&Failed) -> bool,
-    alone: impl FnMut(&Timed) -> Option<Duration>,
+    alone: impl FnMut(&Timed) -> Option<Timed>,
     place: impl Fn(&Timed) -> (String, u32),
 ) -> Vec<Finding> {
     let mut ended = junit::failed(xml).unwrap_or_default();
@@ -83,15 +95,14 @@ pub fn allowance(
     judge(&cases, alone, place)
 }
 
-/// Returns how long `case` ran by the report `xml` of a run of it alone;
-/// `None` when the report does not time it.
+/// Returns how long `case` ran, and how it ended, by the report `xml` of a run
+/// of it alone; `None` when the report does not time it.
 #[must_use]
-pub fn again(xml: &str, case: &Timed) -> Option<Duration> {
+pub fn again(xml: &str, case: &Timed) -> Option<Timed> {
     junit::timed(xml)
         .ok()?
         .into_iter()
         .find(|timed| timed.class == case.class && timed.name == case.name)
-        .map(|timed| timed.took)
 }
 
 /// Returns the finding of the stage `stage`, at `place`, for the test `name`
@@ -194,7 +205,7 @@ fn candidates(folder: &str, binary: Option<&str>, mods: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{candidates, judge, over};
-    use crate::junit::Timed;
+    use crate::junit::{End, Timed};
     use std::time::Duration;
 
     fn case(name: &str, millis: u64) -> Timed {
@@ -202,6 +213,7 @@ mod tests {
             class: "xtask".to_owned(),
             name: name.to_owned(),
             took: Duration::from_millis(millis),
+            end: End::Passed,
         }
     }
 
@@ -237,8 +249,8 @@ mod tests {
         let alone = |timed: &Timed| {
             again.borrow_mut().push(timed.name.clone());
             match timed.name.as_str() {
-                "slow" => Some(Duration::from_millis(5020)),
-                _ => Some(Duration::from_millis(4000)),
+                "slow" => Some(case("slow", 5020)),
+                _ => Some(case("busy", 4000)),
             }
         };
 

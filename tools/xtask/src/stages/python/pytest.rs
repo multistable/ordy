@@ -238,8 +238,9 @@ fn ran(
     // failure, judged below.
     match Tool::new(NAME, "").cases(system, &report) {
         Ok(failed) => {
+            let limit = timed::limit(context, system);
             findings.extend(failed.iter().map(|case| {
-                if timed::is_ended(case) {
+                if timed::is_ended(case, limit) {
                     timed::ended(context, system, on, held, case)
                 } else {
                     finding(case, held, on)

@@ -3,18 +3,29 @@
 //! [`crate::rules::time`] holds the rule and its words, and this file what
 //! pytest needs for it.
 //!
-//! pytest's report gives each case its time, that of its fixtures with its
-//! own. A test's time is judged on the environment's own Python, and not on
-//! the floor as well: a case past the allowance is run again alone, by its
-//! id, as the suite was run, and that run proves its Python as the suite's
-//! does, so that its time is never another Python's. A test that never ends
-//! is ended by pytest-timeout, at the bound that the member's
-//! `pyproject.toml` gives it; its failure then holds [`ENDED`], and its
-//! finding says so, at the line that it was stopped at.
+//! pytest's report gives each case the time of its fixtures with its own. It
+//! charges the stop of a fixture that tests share to the last test of the
+//! fixture's scope, whether or not that one used it. It charges a subtest
+//! twice, since it adds the subtest's time to that of the test that holds it,
+//! where that time already is.
+//!
+//! A test's time is judged on the environment's own Python, and not on the
+//! floor as well: a case past the allowance is run again alone, by its id, as
+//! the suite was run, and that run proves its Python as the suite's does, so
+//! that its time is never another Python's.
+//!
+//! A test that never ends is ended by pytest-timeout, at the bound that the
+//! member's `pyproject.toml` gives it ([`limit`]); its failure then holds
+//! [`ENDED`], it took that time, and its finding says so, at the line that it
+//! was stopped at. A failure that holds the same words and took less is none
+//! of the limit's, and is given as any other is.
 
 use std::path::Path;
 use std::time::Duration;
 
+use toml::de::{DeFloat, DeInteger, DeTable};
+
+use crate::changelog::release::program::value_at;
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, relative};
 use crate::junit::{Failed, Timed};
@@ -28,11 +39,31 @@ use crate::system::System;
 /// of a test says whose own suite it ended.
 pub const ENDED: &str = " from pytest-timeout.";
 
-/// Returns whether pytest-timeout ended the test of `case`, or the suite
-/// that the test ran.
+/// Returns how long the member's project lets a test run before pytest-timeout
+/// ends it: pytest's `timeout`; nothing where it states no number there.
 #[must_use]
-pub fn is_ended(case: &Failed) -> bool {
+pub fn limit(context: &Context, system: &dyn System) -> Option<Duration> {
+    let text = system.read(&context.root.join(MEMBER).join(PROJECT)).ok()?;
+    let document = DeTable::parse(&text).ok()?;
+    let keys = ["tool", "pytest", "ini_options", "timeout"];
+    let stated = value_at(document.get_ref(), &keys)?.get_ref();
+    let whole = stated.as_integer().map(DeInteger::as_str);
+    let seconds = whole.or_else(|| stated.as_float().map(DeFloat::as_str))?;
+    Duration::try_from_secs_f64(seconds.parse().ok()?).ok()
+}
+
+/// Returns whether pytest-timeout ended the test of `case`, or the suite
+/// that the test ran, at the member's `limit`: the failure holds the words of
+/// pytest-timeout, and the case took that long. It took less where pytest
+/// raised again the failure that it keeps of a shared fixture, and where the
+/// test gave its own suite a limit of its own.
+#[must_use]
+pub fn is_ended(case: &Failed, limit: Option<Duration>) -> bool {
     case.message.contains(ENDED)
+        && case
+            .took
+            .zip(limit)
+            .is_some_and(|(took, limit)| took >= limit)
 }
 
 /// Returns the findings of `TEST-027` on the report at `report`: each test
@@ -51,9 +82,10 @@ pub fn allowance(
         return Outcome::default();
     }
     let mut failures = Vec::new();
+    let limit = limit(context, system);
     let findings = time::allowance(
         &system.read(report).unwrap_or_default(),
-        is_ended,
+        |case| is_ended(case, limit),
         |case| {
             alone(context, system, on, held, case).unwrap_or_else(|stopped| {
                 failures.extend(stopped.failures);
@@ -90,8 +122,9 @@ pub fn ended(
     )
 }
 
-/// Runs one case alone, as the suite was run, and returns how long it took;
-/// `None` when no test file holds it, or the run's report does not time it.
+/// Runs one case alone, as the suite was run, and returns how long it took and
+/// how it ended; `None` when no test file holds it, or the run's report does
+/// not time it.
 ///
 /// # Errors
 ///
@@ -103,7 +136,7 @@ fn alone(
     on: &On,
     held: &[String],
     case: &Timed,
-) -> Result<Option<Duration>, Outcome> {
+) -> Result<Option<Timed>, Outcome> {
     let Some(file) = held::holding(&case.class, &case.name, held) else {
         return Ok(None);
     };

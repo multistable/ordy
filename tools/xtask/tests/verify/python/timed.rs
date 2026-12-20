@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A Python test's time, which the stage `pytest` judges as a test of Rust's
-//! is judged (`TEST-027`): three recorded runs, of a test that is slow alone
-//! too, of one that is slow only among others and of one that never ends;
-//! and, on reports written here, what the stage starts when it times a test
-//! again, and what it makes of a case that says little.
+//! is judged (`TEST-027`): four recorded runs, of a test that is slow alone
+//! too, of one that is slow only among others, of one that passes only beside
+//! another and of one that never ends; and, on reports written here, what the
+//! stage starts when it times a test again, and what it makes of a case that
+//! says little. What tells a test that never ends is held by `limited.rs`.
 
 use xtask::context::Context;
 use xtask::finding::Exit;
@@ -17,6 +18,9 @@ use crate::fake::{Fake, PYTEST_REPORT, exits, heads, run, tool_lines};
 
 /// What each finding of the rule says to do.
 const FIX: &str = "Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once.";
+
+/// What it says to do of a test that does not pass alone.
+const FIX_ALONE: &str = "Make the test pass alone: one that passes only beside others leans on what they leave, so set up in it what it needs. Then make it faster, where it is still slow.";
 
 /// What the stage starts to time a test alone, before the test's id.
 const ALONE: &str = "uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python-alone.xml -c pyproject.toml --rootdir .";
@@ -42,18 +46,27 @@ fn passed(seconds: &str) -> String {
     )
 }
 
+/// A report in which the case took `seconds` and holds `held`, as pytest
+/// writes a case that did not pass.
+fn holding(seconds: &str, held: &str) -> String {
+    format!(
+        r#"<testsuites><testsuite><testcase {CASE} time="{seconds}">{held}</testcase></testsuite></testsuites>"#
+    )
+}
+
 /// A report in which the case took `seconds` and failed with `message`,
 /// raised at line 5 of its file.
-fn failed(seconds: &str, message: &str) -> String {
-    format!(
-        r#"<testsuites><testsuite><testcase {CASE} time="{seconds}"><failure message="{message}">tests/test_one.py:5: Failed</failure></testcase></testsuite></testsuites>"#
+pub(super) fn failed(seconds: &str, message: &str) -> String {
+    holding(
+        seconds,
+        &format!(r#"<failure message="{message}">tests/test_one.py:5: Failed</failure>"#),
     )
 }
 
 /// The member's machine, with the source of its test and pytest's two
 /// reports: of every test, and of the test alone, which a run writes nothing
 /// of where it is `None`.
-fn timed(report: &str, alone: Option<&str>) -> Fake {
+pub(super) fn timed(report: &str, alone: Option<&str>) -> Fake {
     let fake = member()
         .with_file(SOURCE.0, SOURCE.1)
         .with_file(PYTEST_REPORT.0, report);
@@ -127,6 +140,42 @@ fn a_python_test_past_its_allowance_that_fits_alone_is_no_finding() {
         case.fake.lines("python-alone.xml"),
         [format!(
             "{ALONE} tests/test_planted.py::test_planted_waits_for_others"
+        )]
+    );
+}
+
+/// A slow test that passes only after another is found, though it fails at once alone.
+///
+/// Scenario: a test file of two tests is added; one adds one to a list that
+/// the file keeps, and one sleeps for five seconds where the list holds
+/// something, and fails at once where it holds nothing.
+///
+/// Expected behavior:
+/// - the run prints and exits as the real run did: with findings;
+/// - the tools that it says failed are those that the real run said failed;
+/// - each tool is started as the real run started it, pytest once for the
+///   slow test alone;
+/// - the one finding is `TEST-027`, at line 21, which declares the slow test,
+///   with its first time, and says that it failed alone.
+#[test]
+fn a_slow_python_test_that_passes_only_after_another_is_found_though_it_fails_at_once_alone() {
+    let case = planted(include_str!("../cases/python/leaning.txt"));
+
+    let run = replayed(&case);
+
+    assert_eq!(run.out, case.printed);
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(run.exit.code(), case.exit);
+    assert_eq!(tool_lines(&run.err), case.failed);
+    assert_eq!(asked(&case), case.commands);
+    assert_eq!(
+        case.fake.lines("python-alone.xml"),
+        [format!("{ALONE} tests/test_planted.py::test_planted_leans")]
+    );
+    assert_eq!(
+        run.out,
+        [format!(
+            "[TEST-027] python/tests/test_planted.py:21: The test `test_planted_leans` took 5.00 s, past the 4 s a test may take, and failed when it was run again alone. — fix: {FIX_ALONE}"
         )]
     );
 }
@@ -293,6 +342,55 @@ fn a_python_test_timed_alone_on_another_python_is_a_failed_tool_and_keeps_its_fi
                 "[TEST-027] python/tests/test_one.py:4: The test `test_one[a::b]` took 5.21 s, and 5.21 s timed again alone, past the 4 s a test may take. — fix: {FIX}"
             )]
         );
+    }
+}
+
+/// A slow test that does not pass alone is found, however soon it ended there.
+///
+/// Scenario: a test took 5.21 seconds and passed beside the others. In turn,
+/// its run alone, by the report that pytest writes of one that leans on
+/// another, failed at once; failed as its fixture was made; and was skipped,
+/// which leaves pytest clean.
+///
+/// Expected behavior:
+/// - each is the one finding, at line 4, which declares the test: it gives
+///   the first time and the allowance, and says how the run alone ended;
+/// - its fix is to make the test pass alone;
+/// - no tool failed.
+#[test]
+fn a_slow_python_test_that_does_not_pass_alone_is_found_however_soon_it_ended_there() {
+    for (held, code, counted, ended) in [
+        (
+            r#"<failure message="assert []">tests/test_one.py:5: AssertionError</failure>"#,
+            1,
+            "1 failed in 0.01s",
+            "failed",
+        ),
+        (
+            r#"<error message="failed on setup with &quot;IndexError: list index out of range&quot;">tests/test_one.py:5: IndexError</error>"#,
+            1,
+            "1 error in 0.01s",
+            "failed",
+        ),
+        (
+            r#"<skipped type="pytest.skip" message="nothing is left">tests/test_one.py:5: nothing is left</skipped>"#,
+            0,
+            "1 skipped in 0.01s",
+            "was skipped",
+        ),
+    ] {
+        let fake = timed(&passed("5.210"), Some(&holding("0.000", held)))
+            .answering("python-alone.xml", exits(code, &said("3.15.2", counted)));
+
+        let run = run("verify --tests", &fake);
+
+        assert_eq!(
+            run.out,
+            [format!(
+                "[TEST-027] python/tests/test_one.py:4: The test `test_one[a::b]` took 5.21 s, past the 4 s a test may take, and {ended} when it was run again alone. — fix: {FIX_ALONE}"
+            )]
+        );
+        assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
     }
 }
 

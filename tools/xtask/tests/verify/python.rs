@@ -13,6 +13,7 @@ mod disk;
 mod floor;
 mod hidden;
 mod licences;
+mod limited;
 mod lock;
 mod pin;
 mod pinned;
@@ -49,7 +50,7 @@ pub(crate) fn said(version: &str, counted: &str) -> String {
 }
 
 /// The clean machine with a whole Python member: its project, which supports
-/// no Python older than the environment's, one test file, the wheel that
+/// no Python older than the environment's and gives a test a minute, one test file, the wheel that
 /// maturin builds of it, and pytest's answer and report for that file's one
 /// test.
 pub(crate) fn member() -> Fake {
@@ -57,7 +58,7 @@ pub(crate) fn member() -> Fake {
         .holding(HUBS)
         .with_file(
             "/r/python/pyproject.toml",
-            "[project]\nrequires-python = \">=3.15\"\n",
+            "[project]\nrequires-python = \">=3.15\"\n[tool.pytest.ini_options]\ntimeout = 60\n",
         )
         .with_file("/r/python/tests/test_one.py", "")
         .with_file(WHEEL, "")

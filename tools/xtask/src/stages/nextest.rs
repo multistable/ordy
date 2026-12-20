@@ -16,7 +16,6 @@
 //! is not run again alone, since its time is the bound's and not its own.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use crate::affected;
 use crate::context::Context;
@@ -172,8 +171,8 @@ fn allowance(context: &Context, system: &dyn System, store: &Path, report: &Path
 
 /// Runs one case alone under the profile [`ALONE`], started without
 /// the variables of [`rewrite`] as every test is, and returns how long it
-/// took; `None` when it could not be run or timed.
-fn alone(context: &Context, system: &dyn System, store: &Path, case: &Timed) -> Option<Duration> {
+/// took and how it ended; `None` when it could not be run or timed.
+fn alone(context: &Context, system: &dyn System, store: &Path, case: &Timed) -> Option<Timed> {
     let report = context.target.join("nextest").join(ALONE).join("junit.xml");
     system.remove(&report).ok()?;
     let package = case.class.split("::").next()?;

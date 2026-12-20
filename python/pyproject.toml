@@ -131,7 +131,8 @@ exhaustive = true
 
 # A test that takes 2 seconds is named in the run's list of durations. One
 # that takes more than 4 is timed again alone by `cargo xtask verify`, and is
-# a finding where it is past them again (TEST-027). `timeout` ends only a test
+# a finding where it is past them again, or does not pass there (TEST-027).
+# `timeout`, which the same stage reads to tell a hang, ends only a test
 # that hangs: a minute is fifteen times those 4 seconds, as it is for a test
 # of Rust, so a test that runs that long waits on what never comes. The tests
 # import the package as it is installed, from the wheel that `cargo xtask

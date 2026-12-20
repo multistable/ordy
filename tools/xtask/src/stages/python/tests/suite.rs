@@ -231,8 +231,8 @@ fn a_run_that_left_a_test_out_is_a_finding_at_the_project() {
 /// `tests/a/test_version.py`. Five cases failed: a test of the first file,
 /// whose traceback ends at line 66 of it; a test of a class in the second
 /// file, with no traceback; a case of a file that the member does not hold;
-/// a test that pytest-timeout stopped; and the first file as a whole, which
-/// pytest could not collect.
+/// a test that ran a suite of its own, which its own limit of a second
+/// stopped; and the first file as a whole, which pytest could not collect.
 ///
 /// Expected behavior:
 /// - the first is found at line 66 of its file, with the first line of
@@ -242,7 +242,7 @@ fn a_run_that_left_a_test_out_is_a_finding_at_the_project() {
 /// - the third is found at the first line of `python/pyproject.toml`;
 /// - a case whose class two files' names open is found in the file that
 ///   names it whole;
-/// - the fourth says that it passed its time;
+/// - the fourth says what the suite that it ran said, at its own line;
 /// - the fifth is found at the first line of the file, and says that its
 ///   tests could not be collected.
 #[test]
@@ -263,11 +263,11 @@ fn a_failed_test_is_a_finding_at_the_line_of_its_file_where_it_failed() {
     );
     let in_class = case("tests.a.test_version.TestGroup", "test_inner", "", "");
     let unheld = case("tests.test_gone", "test_x", "collection failure", "");
-    let late = case(
+    let limited = case(
         "tests.test_version",
-        "test_planted_sleeps",
-        "Failed: Timeout (>4.0s) from pytest-timeout.",
-        ">       time.sleep(6)\nE       Failed: Timeout (>4.0s) from pytest-timeout.\n\ntests/test_version.py:79: Failed",
+        "test_planted_runs_a_suite",
+        "Failed: The inner suite ended with 1: Failed: Timeout (>1.0s) from pytest-timeout.\nit counted 1 failed, and was to count 1 passed",
+        ">       assert_ran(run, passed=1)\nE       Failed: The inner suite ended with 1: Failed: Timeout (>1.0s) from pytest-timeout.\n\ntests/test_version.py:79: Failed",
     );
 
     assert_eq!(
@@ -301,8 +301,8 @@ fn a_failed_test_is_a_finding_at_the_line_of_its_file_where_it_failed() {
         "[pytest] python/tests/test_version.py:1: The tests of `tests.test_version` could not be collected: collection failure. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py'` in `python` to read its output, and correct the test or the code."
     );
     assert_eq!(
-        finding(&late, &held, &newest(&built())).to_string(),
-        "[pytest] python/tests/test_version.py:79: The test `test_planted_sleeps` failed: Failed: Timeout (>4.0s) from pytest-timeout. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py::test_planted_sleeps'` in `python` to read its output, and correct the test or the code."
+        finding(&limited, &held, &newest(&built())).to_string(),
+        "[pytest] python/tests/test_version.py:79: The test `test_planted_runs_a_suite` failed: Failed: The inner suite ended with 1: Failed: Timeout (>1.0s) from pytest-timeout. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py::test_planted_runs_a_suite'` in `python` to read its output, and correct the test or the code."
     );
 }
 
@@ -408,8 +408,8 @@ fn a_failure_is_found_at_its_line_where_its_traceback_names_the_file_by_its_whol
         class: "tests.a.test_b".to_owned(),
         name: "test_c".to_owned(),
         message: "TypeError".to_owned(),
-        kind: String::new(),
         text: text.to_owned(),
+        ..Failed::default()
     };
     let moved = failed(
         "\n/home/one two/python/tests/a/test_b.py:209: \n_ _ _\n\n/home/one/site/ordy/graph.py:5: TypeError",

@@ -21,13 +21,16 @@ pub(super) const REPORT: &str = "/r/target/xtask/pytest/python-3.11.xml";
 const NEWEST: &str = "uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir .";
 const OLDEST: &str = "uv run --locked --python 3.11 python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python-3.11.xml -c pyproject.toml --rootdir .";
 
-/// The member's machine, whose project states `requires`, whose environment
-/// has Python 3.15.2, and on which the tests pass on both Pythons.
+/// The member's machine, whose project states `requires` and gives a test a
+/// minute, whose environment has Python 3.15.2, and on which the tests pass on
+/// both Pythons.
 pub(super) fn stating(requires: &str) -> Fake {
     member()
         .with_file(
             "/r/python/pyproject.toml",
-            &format!("[project]\nrequires-python = {requires}\n"),
+            &format!(
+                "[project]\nrequires-python = {requires}\n[tool.pytest.ini_options]\ntimeout = 60\n"
+            ),
         )
         .with_file(REPORT, PYTEST_REPORT.1)
         .answering(
