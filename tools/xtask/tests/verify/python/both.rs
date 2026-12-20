@@ -125,8 +125,40 @@ fn a_test_that_one_python_alone_holds_is_a_finding_that_names_it() {
     assert_eq!(
         run.out,
         [
-            "[pytest] python/tests/test_planted.py:1: The suite ran `tests/test_planted.py::test_planted_on_newer_pythons` on Python 3.14.10 and not on Python 3.11. — fix: Let each of them run on both; a test that is for one version asks for that Python by the fixture `python` of `python/tests/conftest.py`."
+            "[pytest] python/tests/test_planted.py:1: The suite ran `tests/test_planted.py::test_planted_on_newer_pythons` on Python 3.14.10 and not on Python 3.11. — fix: Let each of them run on both; a test that is for one version asks for that Python by the fixture `python` of `python/tests/conftest.py`, and a case whose id holds the version of its Python, or an address, is given an id that every run spells alike."
         ]
+    );
+}
+
+/// A test that a class inherits from another file's is a case of the test file that ran it.
+///
+/// Scenario: a test file is added with two classes, the second of them under
+/// `if sys.version_info >= (3, 12):`, and each inherits its one test from a
+/// class of another file, which pytest's report names for both. Both runs
+/// pass.
+///
+/// Expected behavior:
+/// - the run prints and exits as the real run did: with findings;
+/// - the tools that it says failed are those that the real run said failed;
+/// - each tool is started as the real run started it;
+/// - the one finding is at the test file, and names the second class's test:
+///   the newer Python alone ran it.
+#[test]
+fn a_test_inherited_from_another_file_is_a_case_of_the_test_file_that_ran_it() {
+    let case = planted(include_str!("../cases/python/inherited.txt"));
+
+    let run = replayed(&case);
+
+    assert_eq!(run.out, case.printed);
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(run.exit.code(), case.exit);
+    assert_eq!(tool_lines(&run.err), case.failed);
+    assert_eq!(asked(&case), case.commands);
+    assert_eq!(heads(&run.out), ["[pytest] python/tests/test_planted.py:1"]);
+    assert!(
+        run.out[0].contains(": The suite ran `tests/test_planted.py::TestOnNewerPythons::test_planted_is_inherited` on Python 3.14.10 and not on Python 3.11."),
+        "{:?}",
+        run.out
     );
 }
 

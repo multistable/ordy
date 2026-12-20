@@ -77,7 +77,7 @@ pub fn ended(
     case: &Failed,
 ) -> Finding {
     let (path, declared) = place(&case.class, &case.name, held, context, system);
-    let line = held::holding(&case.class, held)
+    let line = held::holding(&case.class, &case.name, held)
         .and_then(|file| raised(case, file))
         .unwrap_or(declared);
     time::ended(
@@ -104,7 +104,7 @@ fn alone(
     held: &[String],
     case: &Timed,
 ) -> Result<Option<Duration>, Outcome> {
-    let Some(file) = held::holding(&case.class, held) else {
+    let Some(file) = held::holding(&case.class, &case.name, held) else {
         return Ok(None);
     };
     let report = context.scratch(NAME).join(format!("{MEMBER}-alone.xml"));
@@ -126,7 +126,7 @@ fn place(
     context: &Context,
     system: &dyn System,
 ) -> (String, u32) {
-    let Some(file) = held::holding(class, held) else {
+    let Some(file) = held::holding(class, name, held) else {
         return (format!("{MEMBER}/{PROJECT}"), 1);
     };
     let path = format!("{MEMBER}/{file}");

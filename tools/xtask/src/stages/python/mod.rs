@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The Python member, `python/`: the five stages that judge it, and what
-//! they share.
+//! The five stages that judge the Python member, `python/`.
 //!
 //! Each stage runs one tool through `uv run --locked` in the member's
 //! folder, so that the member's lock file is the tool's pin and `uv` alone

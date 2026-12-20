@@ -238,7 +238,7 @@ fn an_oldest_python_not_stated_in_the_one_form_that_is_read_is_a_failed_tool_and
 fn whatever_keeps_a_test_from_running_on_the_oldest_python_alone_names_it() {
     const ON: &str = "on Python 3.11, the oldest that the package supports";
     const BY_HAND: &str = "Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run --isolated --python 3.11 pytest";
-    let uncollected = r#"<testsuites><testsuite><testcase classname="" name="tests.test_one"><error message="collection failure">tests/test_one.py:2: in &lt;module&gt;</error></testcase></testsuite></testsuites>"#;
+    let uncollected = r#"<testsuites><testsuite><testcase classname="" name="tests.test_one" file="tests/test_one.py"><error message="collection failure">tests/test_one.py:2: in &lt;module&gt;</error></testcase></testsuite></testsuites>"#;
     let cases = [
         (
             exits(0, &said("3.11.18", "1 skipped in 0.01s")),
@@ -250,12 +250,9 @@ fn whatever_keeps_a_test_from_running_on_the_oldest_python_alone_names_it() {
         (
             exits(2, &said("3.11.18", "1 error in 0.01s")),
             uncollected,
-            vec![
-                format!("the run {ON} ran no test of it"),
-                format!(
-                    "The tests of `tests.test_one` could not be collected {ON}: collection failure"
-                ),
-            ],
+            vec![format!(
+                "The tests of `tests.test_one` could not be collected {ON}: collection failure"
+            )],
         ),
         (
             exits(5, &said("3.11.18", "no tests ran in 0.01s")),

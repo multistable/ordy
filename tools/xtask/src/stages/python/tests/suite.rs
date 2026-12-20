@@ -4,93 +4,13 @@
 
 use std::path::Path;
 
-use super::given::{built, changing, context, lines, owned};
+use super::given::{built, changing, context, lines, newest, owned};
 use crate::junit::Failed;
-use crate::stages::python::floor::On;
-use crate::stages::python::held::{is_test, reported, unrun};
 use crate::stages::python::printed::{Counts, counts};
 use crate::stages::python::pytest::{finding, left_out};
 use crate::stages::python::selection::{Chosen, chosen, mirror};
-use crate::stages::python::wheel::Built;
 use crate::stages::python::{from_root, judged};
 use crate::system::{Invocation, Output};
-use std::collections::{BTreeMap, BTreeSet};
-
-/// A run on the environment's own Python, of what the stage built.
-fn newest(built: &Built) -> On<'_> {
-    On { built, floor: None }
-}
-
-/// A file is a test file by its name, as pytest takes it.
-///
-/// Scenario: eight paths are asked: two that pytest collects by name, one
-/// in a folder, and five that it does not.
-///
-/// Expected behavior:
-/// - `test_*.py` and `*_test.py` are test files, in any folder;
-/// - a `conftest.py`, a name with no underscore after `test`, a plural
-///   `_tests`, a file that is no Python and a package's `__init__.py` are not.
-#[test]
-fn a_file_is_a_test_file_by_its_name_as_pytest_takes_it() {
-    for path in [
-        "tests/test_version.py",
-        "version_test.py",
-        "tests/a/b/test_c.py",
-    ] {
-        assert!(is_test(path), "{path}");
-    }
-    for path in [
-        "tests/conftest.py",
-        "tests/testversion.py",
-        "tests/version_tests.py",
-        "tests/test_version.txt",
-        "tests/__init__.py",
-    ] {
-        assert!(!is_test(path), "{path}");
-    }
-}
-
-/// A test file that the run was asked for and that the report holds no case
-/// of is a finding.
-///
-/// Scenario: the report holds a case of `tests/test_version.py`, as an
-/// empty tag; a case of two classes in `tests/test_c.py`, with a failure
-/// inside; and a case that names no file. The run was asked for `tests/test_version.py` and
-/// for `tests/a/test_b.py`.
-///
-/// Expected behavior:
-/// - the report's cases are the test of each of the two files, by the id that
-///   pytest runs it by, with the class around it;
-/// - `tests/a/test_b.py` is one finding, at its first line;
-/// - a report that is not well formed is refused with the reader's reason.
-#[test]
-fn a_test_file_asked_for_with_no_case_in_the_report_is_a_finding() {
-    let xml = r#"<testsuites><testsuite name="pytest"><testcase classname="tests.test_version" name="test_a" file="tests/test_version.py" line="11" /><testcase classname="tests.test_c.TestD.TestE" name="test_b[1]" file="tests/test_c.py" line="25"><failure message="m">text</failure></testcase><testcase classname="x" name="no_file" /></testsuite></testsuites>"#;
-    let asked = owned(&["tests/a/test_b.py", "tests/test_version.py"]);
-
-    let cases = reported(xml).expect("the report is well formed");
-    let named = |file: &str, id: &str| (file.to_owned(), BTreeSet::from([id.to_owned()]));
-    assert_eq!(
-        cases,
-        BTreeMap::from([
-            named(
-                "tests/test_c.py",
-                "tests/test_c.py::TestD::TestE::test_b[1]"
-            ),
-            named("tests/test_version.py", "tests/test_version.py::test_a"),
-        ])
-    );
-    assert_eq!(
-        lines(&unrun(&asked, &cases, &newest(&built()))),
-        [
-            "[pytest] python/tests/a/test_b.py:1: The member holds the test file `tests/a/test_b.py`, and the run ran no test of it. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest tests/a/test_b.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`."
-        ]
-    );
-    assert!(
-        reported("<testsuites><testcase></testsuites>")
-            .is_err_and(|why| why.starts_with("the report is not well formed at byte "))
-    );
-}
 
 /// A source file's mirror is the test file at the same place under `tests/`.
 ///

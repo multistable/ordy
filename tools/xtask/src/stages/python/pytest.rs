@@ -221,7 +221,7 @@ fn ran(
         Ok(ended) => ended,
         Err(stopped) => return (stopped, Cases::new()),
     };
-    let (mut outcome, mut cases) = read_back(system, &report, &output, asked, on);
+    let (mut outcome, mut cases) = read_back(system, &report, &output, asked, held, on);
     let slow = timed::allowance(context, system, on, &report, held);
     if output.succeeded() {
         outcome.absorb(slow);
@@ -327,13 +327,14 @@ fn suite(context: &Context, on: &On, report: &Path, files: &[String]) -> Invocat
 /// Returns what the stage finds beside the failed tests of a run: a test
 /// that the run left out by pytest's own count, a test file of `asked`
 /// with no case in the report, and a passing run that cannot be counted; with
-/// the cases of the report. Each fix names pytest run by hand `on` that run's
-/// Python.
+/// the cases that the report gives each of the member's test files, `held`.
+/// Each fix names pytest run by hand `on` that run's Python.
 fn read_back(
     system: &dyn System,
     report: &Path,
     output: &Output,
     asked: &[String],
+    held: &[String],
     on: &On,
 ) -> (Outcome, Cases) {
     let (mut outcome, mut cases) = (Outcome::default(), Cases::new());
@@ -347,7 +348,7 @@ fn read_back(
             .push(unknown(on, "printed no line of counts"));
     }
     match system.read(report) {
-        Ok(xml) => match held::reported(&xml) {
+        Ok(xml) => match held::reported(&xml, held) {
             Ok(reported) => {
                 outcome.findings.extend(held::unrun(asked, &reported, on));
                 cases = reported;
@@ -444,15 +445,14 @@ pub(super) fn raised(case: &Failed, file: &str) -> Option<u32> {
 
 /// Returns the finding for one failed test: at the line of its test file
 /// where it failed, else at the file's first line, else at the member's
-/// `pyproject.toml`. The file is the one of `held` that the case's class
-/// names ([`held::holding`]). A file that pytest could not collect is a case
-/// with no class, named for the file. The fix names pytest run by hand `on`
-/// that run's Python, asked for that one test ([`held::id`]).
+/// `pyproject.toml`. The file is the one of `held` that ran it
+/// ([`held::holding`]); a file that pytest could not collect is a case with no
+/// class. The fix names pytest run by hand `on` that run's Python, asked for
+/// that one test ([`held::id`]).
 #[must_use]
 pub fn finding(case: &Failed, held: &[String], on: &On) -> Finding {
     let uncollected = case.class.is_empty();
-    let named = if uncollected { &case.name } else { &case.class };
-    let file = held::holding(named, held);
+    let file = held::holding(&case.class, &case.name, held);
     let path = file.map_or_else(
         || format!("{MEMBER}/{PROJECT}"),
         |file| format!("{MEMBER}/{file}"),

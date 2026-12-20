@@ -133,17 +133,17 @@ fn a_change_to_what_the_wheel_is_built_from_asks_for_every_test() {
 /// A change to a crate that the extension module or the program is built from wakes the stage, and runs the tests of the engine alone.
 ///
 /// Scenario: the member holds a port, the tests of a graph's questions, and
-/// the mirror of `version.py`. The
-/// program is built from its own crate, from `cli`, which it needs, and from
-/// `graph`, which the build script of `cli` needs and the extension module
-/// too; `suite` is needed by the module's tests alone. Each file is the one
-/// changed path of a change: a source file of the three crates, and the
-/// manifest of one; then a test of `graph`, its page, a source file of
+/// the mirror of `version.py`. The program is built from its own crate, from
+/// `cli`, which it needs, and from `graph`, which the build script of `cli`
+/// needs; the extension module from its own and from `handles`; and `suite`
+/// is needed by the module's tests alone. Each file is the one changed path
+/// of a change: a source file of `ordy`, `cli`, `graph` and `handles`, and
+/// the manifest of one; then a test of `graph`, its page, a source file of
 /// `suite` and one of the tool, which needs `graph` and is needed by none.
 /// Last, a change touches `graph`'s source and `version.py`.
 ///
 /// Expected behavior:
-/// - the stage runs for each of the first four, and is asked for the first
+/// - the stage runs for each of the first five, and is asked for the first
 ///   two files;
 /// - it runs for none of the last four;
 /// - the last change asks for the mirror beside them, and its sentence names
@@ -162,6 +162,7 @@ fn a_change_to_a_crate_of_the_engine_wakes_the_stage_and_runs_the_tests_of_the_e
         "crates/faces/cli/src/lib.rs",
         "crates/graph/src/lib.rs",
         "crates/graph/Cargo.toml",
+        "crates/handles/src/lib.rs",
     ] {
         let context = changing(&[(path, false)]);
 
