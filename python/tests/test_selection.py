@@ -957,18 +957,17 @@ def test_a_package_that_pyargs_names_is_loaded_no_earlier_than_pytest_loads_it(
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
 @pytest.mark.parametrize(
-    ("packages", "options"),
+    "case",
     [
-        ([], 'pythonpath = ["."]\nconsider_namespace_packages = true\n'),
-        (["shop/__init__.py", "shop/tests/__init__.py"], 'pythonpath = ["shop/.."]\n'),
+        ("shop.tests", [], 'pythonpath = ["."]\nconsider_namespace_packages = true\n'),
+        ("shop", ["shop/__init__.py", "shop/tests/__init__.py"], 'pythonpath = ["shop/.."]\n'),
     ],
     ids=["a package with no `__init__.py`", "a package found through `..`"],
 )
 def test_a_name_that_pyargs_gives_stands_for_the_folder_that_pytest_finds(
     pytester: pytest.Pytester,
     commit: Commit,
-    packages: list[str],
-    options: str,
+    case: tuple[str, list[str], str],
     words: list[str],
 ) -> None:
     """Under `--pyargs`, a package stands for the folder that pytest collects from, however found.
@@ -976,18 +975,19 @@ def test_a_name_that_pyargs_gives_stands_for_the_folder_that_pytest_finds(
     Scenario: the decision chose among the three modules of `shop.tests`, and
     owes none. The run is given `--pyargs shop.tests`, where neither folder
     holds an `__init__.py` and pytest is told to consider such packages, and
-    where Python's path names the top as `shop/..`; in one process and over
-    two workers of pytest-xdist.
+    `--pyargs shop`, the package above, where Python's path names the top as
+    `shop/..`; in one process and over two workers of pytest-xdist.
 
     Expected behavior:
     - no test runs, and the run exits with `0`, as one given the folder does;
     - it counts the three files left out.
     """
+    name, packages, options = case
     configuration = {"pyproject.toml": f"[tool.pytest.ini_options]\n{options}"}
     made = commit(pytester.path, {**SHOP, **dict.fromkeys(packages, ""), **configuration})
     write(pytester.path, commit=made, suite=sorted(SHOP), tests=[])
 
-    run, passed = select(pytester, "--pyargs", "shop.tests", *words)
+    run, passed = select(pytester, "--pyargs", name, *words)
 
     assert (run.ret, passed) == (0, [])
     run.stdout.fnmatch_lines(["Test files that it chose among and does not owe, not collected: 3."])
