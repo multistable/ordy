@@ -30,7 +30,7 @@ use std::time::Duration;
 use crate::context::Context;
 use crate::finding::{Outcome, ToolFailure};
 use crate::stages::cargo_messages::{Levels, compiler_findings};
-use crate::stages::python::{MEMBER, judged, starter, uv_run};
+use crate::stages::python::{MEMBER, environment, judged, starter, unswayed, uv_run};
 use crate::stages::{CARGO_INSTALL, Tool, cargo};
 use crate::system::{Invocation, System};
 
@@ -83,12 +83,13 @@ pub fn site(context: &Context) -> PathBuf {
 /// Returns the command that runs pytest by hand on the wheel as the stage
 /// last installed it into `site`, with `arguments` after `pytest`. A fix of
 /// the tests' stage names it, so that the command finds the package where
-/// the tests found it. The folder is one word of a shell, whatever its name
-/// holds.
+/// the tests found it; `python` holds what chooses another Python than the
+/// environment's, if any. The folder is one word of a shell, whatever its
+/// name holds.
 #[must_use]
-pub fn by_hand(site: &Path, arguments: &str) -> String {
+pub fn by_hand(site: &Path, python: &str, arguments: &str) -> String {
     let folder = site.to_string_lossy().replace('\'', "'\\''");
-    format!("PYTHONPATH='{folder}' uv run pytest {arguments}")
+    format!("PYTHONPATH='{folder}' uv run {python}pytest {arguments}")
 }
 
 /// Holds a wheel that was built and installed.
@@ -99,6 +100,9 @@ pub struct Built {
     pub site: PathBuf,
     /// The wheel's file name.
     pub wheel: String,
+    /// The version of the Python that the member's environment has: the one
+    /// that uv took, of those the package supports, as it made it.
+    pub python: String,
     /// The program `ordy` that cargo built from the tree.
     pub program: PathBuf,
     /// How long the three steps took.
@@ -145,9 +149,10 @@ pub fn installed(context: &Context, system: &dyn System) -> Result<Built, Outcom
         ],
     )?;
     let wheel = build(context, system)?;
-    let site = install(context, system, &wheel)?;
+    let (site, python) = install(context, system, &wheel)?;
     Ok(Built {
         site,
+        python,
         wheel: wheel
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
@@ -204,7 +209,7 @@ fn build(context: &Context, system: &dyn System) -> Result<PathBuf, Outcome> {
     }
     let requirement = package(version);
     let target = context.scratch(NAME);
-    let invocation = Invocation::new(
+    let invocation = unswayed(Invocation::new(
         "uvx",
         &[
             "--from",
@@ -217,7 +222,7 @@ fn build(context: &Context, system: &dyn System) -> Result<PathBuf, Outcome> {
             &out.to_string_lossy(),
         ],
         &context.root.join(MEMBER),
-    )
+    ))
     .without_env(CONFIG);
     let output = starter(context).launch(system, &invocation)?;
     if !output.succeeded() {
@@ -240,8 +245,12 @@ fn build(context: &Context, system: &dyn System) -> Result<PathBuf, Outcome> {
 
 /// Installs the wheel into a folder of its own under the target directory,
 /// emptied first, with none of the distributions that it requires, and
-/// returns the folder.
-fn install(context: &Context, system: &dyn System, wheel: &Path) -> Result<PathBuf, Outcome> {
+/// returns the folder, with the version of the environment's Python.
+fn install(
+    context: &Context,
+    system: &dyn System,
+    wheel: &Path,
+) -> Result<(PathBuf, String), Outcome> {
     // The member's environment gives the interpreter that the wheel is
     // installed for, so it must be there first.
     let ready = uv_run(context, &["python", "--version"]);
@@ -249,6 +258,11 @@ fn install(context: &Context, system: &dyn System, wheel: &Path) -> Result<PathB
     if !output.succeeded() {
         return Err(judged("uv", &ready, &output, Vec::new()));
     }
+    let python = output
+        .stdout
+        .trim()
+        .trim_start_matches("Python ")
+        .to_owned();
     let folder = site(context);
     // What an earlier run installed goes first: uv replaces a distribution
     // of the same name alone, and one of another name would stay, with its
@@ -263,8 +277,7 @@ fn install(context: &Context, system: &dyn System, wheel: &Path) -> Result<PathB
             "Remove the folder by hand, and run `cargo xtask verify` again.",
         ))
     })?;
-    let environment = context.scratch("venv").join(MEMBER);
-    let invocation = Invocation::new(
+    let invocation = unswayed(Invocation::new(
         "uv",
         &[
             "pip",
@@ -277,11 +290,11 @@ fn install(context: &Context, system: &dyn System, wheel: &Path) -> Result<PathB
             &wheel.to_string_lossy(),
         ],
         &context.root.join(MEMBER),
-    )
-    .with_env("VIRTUAL_ENV", &environment.to_string_lossy());
+    ))
+    .with_env("VIRTUAL_ENV", &environment(context, None).to_string_lossy());
     let output = starter(context).launch(system, &invocation)?;
     if !output.succeeded() {
         return Err(judged("uv", &invocation, &output, Vec::new()));
     }
-    Ok(folder)
+    Ok((folder, python))
 }

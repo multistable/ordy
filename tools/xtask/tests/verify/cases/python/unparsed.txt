@@ -1,28 +1,35 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# A function whose parameters do not parse, `def broken(:`, is added at line 27 of
-# python/src/ordy/version.py. Recorded from real runs, the clone's folder written /r, cargo's target directory /r/target and uv's cache /uv-cache.
+# A function whose parameters do not parse, `def broken(:`, is added at line 65
+# of python/src/ordy/native.py. Recorded from real runs on a machine whose
+# newest Python of uv's is 3.14, over the member with its tests cut to those of
+# its version, its extension module and its distribution. Of what `verify`
+# printed, what it said of the member is kept. The clone's folder is written /r,
+# cargo's target directory /r/target, uv's cache /uv-cache and its Pythons
+# /uv-python. The messages of cargo are cut to its last where it passed, a
+# report to what says nothing of the machine, the project to the key that names
+# the oldest Python, and every other file of the member to its name.
 === changed
-M\0python/src/ordy/version.py\0
+M\0python/src/ordy/native.py\0
 === untracked
 
 === verify: exit 1
-[import-linter] python/src/ordy/version.py:27: The file does not parse, so import-linter read no contract. It stopped at: `def broken(:`. — fix: Correct the code at that line; the stages `ruff` and `pyright` say what is wrong with it.
-[invalid-syntax] python/src/ordy/version.py:27: Expected `)`, found newline. — fix: Correct the code as the message says; `uv run ruff rule invalid-syntax` in `python` explains it.
-[invalid-syntax] python/src/ordy/version.py:27: Expected a parameter or the end of the parameter list. — fix: Correct the code as the message says; `uv run ruff rule invalid-syntax` in `python` explains it.
-[pyright] python/src/ordy/version.py:27: "(" was not closed. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
-[pyright] python/src/ordy/version.py:27: Expected parameter name. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
-[pyright] python/src/ordy/version.py:27: Position-only parameter separator not allowed as first parameter. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
-[ruff-format] python/src/ordy/version.py:27: The file does not parse: Expected a parameter or the end of the parameter list. — fix: Correct the code at that line as the message says; `uv run ruff format --diff` in `python` prints the whole of it.
-[pyright] python/src/ordy/version.py:28: Expected expression. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
-[pyright] python/src/ordy/version.py:29: Expected ":". — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
-[pyright] python/src/ordy/version.py:29: Expected expression. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
-[pyright] python/src/ordy/version.py:29: Statements must be separated by newlines or semicolons. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
-[pytest] python/tests/test_version.py:9: The tests of `tests.test_version` could not be collected: collection failure. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py'` in `python` to read its output, and correct the test or the code.
+[import-linter] python/src/ordy/native.py:65: The file does not parse, so import-linter read no contract. It stopped at: `def broken(:`. — fix: Correct the code at that line; the stages `ruff` and `pyright` say what is wrong with it.
+[invalid-syntax] python/src/ordy/native.py:65: Expected `)`, found newline. — fix: Correct the code as the message says; `uv run ruff rule invalid-syntax` in `python` explains it.
+[invalid-syntax] python/src/ordy/native.py:65: Expected a parameter or the end of the parameter list. — fix: Correct the code as the message says; `uv run ruff rule invalid-syntax` in `python` explains it.
+[pyright] python/src/ordy/native.py:65: "(" was not closed. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
+[pyright] python/src/ordy/native.py:65: Expected parameter name. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
+[pyright] python/src/ordy/native.py:65: Position-only parameter separator not allowed as first parameter. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
+[ruff-format] python/src/ordy/native.py:65: The file does not parse: Expected a parameter or the end of the parameter list. — fix: Correct the code at that line as the message says; `uv run ruff format --diff` in `python` prints the whole of it.
+[pyright] python/src/ordy/native.py:66: Expected expression. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
+[pyright] python/src/ordy/native.py:67: Expected ":". — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
+[pyright] python/src/ordy/native.py:67: Expected expression. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
+[pyright] python/src/ordy/native.py:67: Statements must be separated by newlines or semicolons. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
+[pytest] python/tests/test_native.py:18: The tests of `tests.test_native` could not be collected: collection failure. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_native.py'` in `python` to read its output, and correct the test or the code.
 === failed
 === uv run --locked ruff format --diff --config pyproject.toml --cache-dir /r/target/xtask/ruff: exit 2
 === stderr
-error: Failed to parse src/ordy/version.py:27:12: Expected a parameter or the end of the parameter list
-7 files already formatted
+error: Failed to parse src/ordy/native.py:65:12: Expected a parameter or the end of the parameter list
+20 files already formatted
 === uv run --locked ruff check --config pyproject.toml --cache-dir /r/target/xtask/ruff --output-format json: exit 1
 [
   {
@@ -30,13 +37,13 @@ error: Failed to parse src/ordy/version.py:27:12: Expected a parameter or the en
     "code": "invalid-syntax",
     "end_location": {
       "column": 13,
-      "row": 27
+      "row": 65
     },
-    "filename": "/r/python/src/ordy/version.py",
+    "filename": "/r/python/src/ordy/native.py",
     "fix": null,
     "location": {
       "column": 12,
-      "row": 27
+      "row": 65
     },
     "message": "Expected a parameter or the end of the parameter list",
     "name": "invalid-syntax",
@@ -49,13 +56,13 @@ error: Failed to parse src/ordy/version.py:27:12: Expected a parameter or the en
     "code": "invalid-syntax",
     "end_location": {
       "column": 1,
-      "row": 28
+      "row": 66
     },
-    "filename": "/r/python/src/ordy/version.py",
+    "filename": "/r/python/src/ordy/native.py",
     "fix": null,
     "location": {
       "column": 13,
-      "row": 27
+      "row": 65
     },
     "message": "Expected `)`, found newline",
     "name": "invalid-syntax",
@@ -67,125 +74,125 @@ error: Failed to parse src/ordy/version.py:27:12: Expected a parameter or the en
 === uv run --locked pyright --project pyproject.toml --outputjson: exit 1
 {
     "version": "1.1.414",
-    "time": "1795220221284",
+    "time": "1797750923944",
     "generalDiagnostics": [
         {
-            "file": "/r/python/src/ordy/version.py",
+            "file": "/r/python/src/ordy/native.py",
             "severity": "error",
             "message": "\"(\" was not closed",
             "range": {
                 "start": {
-                    "line": 26,
+                    "line": 64,
                     "character": 10
                 },
                 "end": {
-                    "line": 26,
+                    "line": 64,
                     "character": 11
                 }
             }
         },
         {
-            "file": "/r/python/src/ordy/version.py",
+            "file": "/r/python/src/ordy/native.py",
             "severity": "error",
             "message": "Expected parameter name",
             "range": {
                 "start": {
-                    "line": 26,
+                    "line": 64,
                     "character": 11
                 },
                 "end": {
-                    "line": 26,
+                    "line": 64,
                     "character": 12
                 }
             }
         },
         {
-            "file": "/r/python/src/ordy/version.py",
+            "file": "/r/python/src/ordy/native.py",
             "severity": "error",
             "message": "Position-only parameter separator not allowed as first parameter",
             "range": {
                 "start": {
-                    "line": 26,
+                    "line": 64,
                     "character": 11
                 },
                 "end": {
-                    "line": 27,
+                    "line": 65,
                     "character": 10
                 }
             }
         },
         {
-            "file": "/r/python/src/ordy/version.py",
+            "file": "/r/python/src/ordy/native.py",
             "severity": "error",
             "message": "Expected expression",
             "range": {
                 "start": {
-                    "line": 27,
+                    "line": 65,
                     "character": 4
                 },
                 "end": {
-                    "line": 27,
+                    "line": 65,
                     "character": 10
                 }
             }
         },
         {
-            "file": "/r/python/src/ordy/version.py",
+            "file": "/r/python/src/ordy/native.py",
             "severity": "error",
             "message": "Expected \":\"",
             "range": {
                 "start": {
-                    "line": 28,
+                    "line": 66,
                     "character": 0
                 },
                 "end": {
-                    "line": 28,
+                    "line": 66,
                     "character": 0
                 }
             }
         },
         {
-            "file": "/r/python/src/ordy/version.py",
+            "file": "/r/python/src/ordy/native.py",
             "severity": "error",
             "message": "Expected expression",
             "range": {
                 "start": {
-                    "line": 28,
+                    "line": 66,
                     "character": 0
                 },
                 "end": {
-                    "line": 28,
+                    "line": 66,
                     "character": 0
                 }
             }
         },
         {
-            "file": "/r/python/src/ordy/version.py",
+            "file": "/r/python/src/ordy/native.py",
             "severity": "error",
             "message": "Statements must be separated by newlines or semicolons",
             "range": {
                 "start": {
-                    "line": 28,
+                    "line": 66,
                     "character": 0
                 },
                 "end": {
-                    "line": 28,
+                    "line": 66,
                     "character": 0
                 }
             }
         }
     ],
     "summary": {
-        "filesAnalyzed": 7,
+        "filesAnalyzed": 20,
         "errorCount": 7,
         "warningCount": 0,
         "informationCount": 0,
-        "timeInSec": 0.585
+        "timeInSec": 1.439
     }
 }
 
 === uv run --locked lint-imports pyproject.toml --no-cache --no-logo: exit 1
-Syntax error in /r/python/src/ordy/version.py, line 27: def broken(:
+Syntax error in /r/python/src/ordy/native.py, line 65: def broken(:
 === cargo check --package ordy-pymodule --message-format json: exit 0
 {"reason":"build-finished","success":true}
 === cargo build --package ordy --bin ordy --target-dir /r/target/xtask/program --message-format json: exit 0
@@ -193,82 +200,208 @@ Syntax error in /r/python/src/ordy/version.py, line 27: def broken(:
 === uvx --from maturin==1.16.0 maturin build --target-dir /r/target/xtask/maturin --out /r/target/xtask/wheels/python: exit 0
 === stderr
 🍹 Building a mixed python/rust project
-🐍 Found CPython 3.15 at /uv-cache/archive-v0/fqwZz1WsDaBR0KTm/bin/python3
+🐍 Found CPython 3.14 at /uv-cache/archive-v0/eF4HQhNhD07lHz4D/bin/python3
 🔗 Found pyo3 bindings with abi3-py3.11 support
 💻 Using `MACOSX_DEPLOYMENT_TARGET=11.0` for aarch64-apple-darwin by default
-    Blocking waiting for file lock on package cache
-    Blocking waiting for file lock on package cache
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
-📦 Built wheel for abi3 Python ≥ 3.11 to /r/target/xtask/wheels/python/ordy_api-0.1.0-cp311-abi3-macosx_11_0_arm64.whl
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+📦 Including files matching "ordy-recorder.pth"
+📦 Including files matching "ordy-recorder.start"
+📦 Built wheel for abi3 Python ≥ 3.11 to /r/target/xtask/wheels/python/ordy_api-0.1.0a8-cp311-abi3-macosx_11_0_arm64.whl
 === uv run --locked python --version: exit 0
-Python 3.15.2
-=== uv pip install --no-deps --no-index --reinstall --target /r/target/xtask/site/python /r/target/xtask/wheels/python/ordy_api-0.1.0-cp311-abi3-macosx_11_0_arm64.whl: exit 0
+Python 3.14.10
+=== uv pip install --no-deps --no-index --reinstall --target /r/target/xtask/site/python /r/target/xtask/wheels/python/ordy_api-0.1.0a8-cp311-abi3-macosx_11_0_arm64.whl: exit 0
 === stderr
-Using CPython 3.15.2 interpreter at: /r/target/xtask/venv/python/bin/python
+Using CPython 3.14.10 interpreter at: /r/target/xtask/venv/python/bin/python
 Resolved 1 package in 1ms
-Prepared 1 package in 7ms
+Prepared 1 package in 32ms
 Installed 1 package in 2ms
- + ordy-api==0.1.0 (from file:///r/target/xtask/wheels/python/ordy_api-0.1.0-cp311-abi3-macosx_11_0_arm64.whl)
-=== uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir . tests/test_version.py: exit 2
+ + ordy-api==0.1.0a8 (from file:///r/target/xtask/wheels/python/ordy_api-0.1.0a8-cp311-abi3-macosx_11_0_arm64.whl)
+=== uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir . tests/test_native.py: exit 2
+============================= test session starts ==============================
+platform darwin -- Python 3.14.10, pytest-9.2.0, pluggy-1.7.0
+rootdir: /r/python
+configfile: pyproject.toml
+plugins: ordy-api-0.1.0a8, timeout-2.4.0, xdist-3.9.0
+timeout: 4.0s
+timeout method: signal
+timeout func_only: False
+collected 0 items / 1 error
 
 ==================================== ERRORS ====================================
-____________________ ERROR collecting tests/test_version.py ____________________
-/r/target/xtask/venv/python/lib/python3.15/site-packages/_pytest/python.py:528: in importtestmodule
+____________________ ERROR collecting tests/test_native.py _____________________
+../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/python.py:528: in importtestmodule
     mod = import_path(
-/r/target/xtask/venv/python/lib/python3.15/site-packages/_pytest/pathlib.py:616: in import_path
+../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/pathlib.py:616: in import_path
     mod = _import_module_using_spec(module_name, path, insert_modules=True)
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/r/target/xtask/venv/python/lib/python3.15/site-packages/_pytest/pathlib.py:759: in _import_module_using_spec
+../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/pathlib.py:759: in _import_module_using_spec
     spec.loader.exec_module(mod)  # type: ignore[union-attr]
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/r/target/xtask/venv/python/lib/python3.15/site-packages/_pytest/assertion/rewrite.py:185: in exec_module
+../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/assertion/rewrite.py:185: in exec_module
     exec(co, module.__dict__)
-tests/test_version.py:9: in <module>
-    import ordy
-/r/target/xtask/site/python/ordy/__init__.py:6: in <module>
-    from ordy.native import agree, built
-/r/target/xtask/site/python/ordy/native.py:7: in <module>
-    from ordy.version import VERSION
-E     File "/r/target/xtask/site/python/ordy/version.py", line 27
+tests/test_native.py:18: in <module>
+    from ordy import native
+<frozen importlib._bootstrap>:1371: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1342: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:938: in _load_unlocked
+    ???
+../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/assertion/rewrite.py:176: in exec_module
+    source_hash, co = _rewrite_test(fn, self.config)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/assertion/rewrite.py:339: in _rewrite_test
+    tree = ast.parse(source, filename=strfn)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/uv-python/cpython-3.14.10-macos-aarch64-none/lib/python3.14/ast.py:46: in parse
+    return compile(source, filename, mode, flags,
+E     File "/r/target/xtask/site/python/ordy/native.py", line 65
 E       def broken(:
 E                  ^
 E   SyntaxError: invalid syntax
+- generated xml file: /r/target/xtask/pytest/python.xml -
 =========================== short test summary info ============================
-ERROR tests/test_version.py
+ERROR tests/test_native.py
 !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
-1 error in 0.25s
-=== report
-<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="0" skipped="0" tests="1" time="0.252"><testcase classname="" name="tests.test_version" file="tests/test_version.py" time="0.000"><error message="collection failure">/r/target/xtask/venv/python/lib/python3.15/site-packages/_pytest/python.py:528: in importtestmodule
+=============================== 1 error in 1.07s ===============================
+=== uv run --locked --python 3.11 python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python-3.11.xml -c pyproject.toml --rootdir . tests/test_native.py: exit 2
+============================= test session starts ==============================
+platform darwin -- Python 3.11.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /r/python
+configfile: pyproject.toml
+plugins: ordy-api-0.1.0a8, timeout-2.4.0, xdist-3.9.0
+timeout: 4.0s
+timeout method: signal
+timeout func_only: False
+collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+____________________ ERROR collecting tests/test_native.py _____________________
+../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/python.py:528: in importtestmodule
     mod = import_path(
-/r/target/xtask/venv/python/lib/python3.15/site-packages/_pytest/pathlib.py:616: in import_path
+../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/pathlib.py:616: in import_path
     mod = _import_module_using_spec(module_name, path, insert_modules=True)
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/r/target/xtask/venv/python/lib/python3.15/site-packages/_pytest/pathlib.py:759: in _import_module_using_spec
+../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/pathlib.py:759: in _import_module_using_spec
     spec.loader.exec_module(mod)  # type: ignore[union-attr]
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/r/target/xtask/venv/python/lib/python3.15/site-packages/_pytest/assertion/rewrite.py:185: in exec_module
+../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/assertion/rewrite.py:185: in exec_module
     exec(co, module.__dict__)
-tests/test_version.py:9: in &lt;module&gt;
-    import ordy
-/r/target/xtask/site/python/ordy/__init__.py:6: in &lt;module&gt;
-    from ordy.native import agree, built
-/r/target/xtask/site/python/ordy/native.py:7: in &lt;module&gt;
-    from ordy.version import VERSION
-E     File "/r/target/xtask/site/python/ordy/version.py", line 27
+tests/test_native.py:18: in <module>
+    from ordy import native
+<frozen importlib._bootstrap>:1176: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1147: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:690: in _load_unlocked
+    ???
+../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/assertion/rewrite.py:176: in exec_module
+    source_hash, co = _rewrite_test(fn, self.config)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/assertion/rewrite.py:339: in _rewrite_test
+    tree = ast.parse(source, filename=strfn)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/uv-python/cpython-3.11.18-macos-aarch64-none/lib/python3.11/ast.py:50: in parse
+    return compile(source, filename, mode, flags,
+E     File "/r/target/xtask/site/python/ordy/native.py", line 65
+E       def broken(:
+E                  ^
+E   SyntaxError: invalid syntax
+- generated xml file: /r/target/xtask/pytest/python-3.11.xml -
+=========================== short test summary info ============================
+ERROR tests/test_native.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.07s ===============================
+=== report
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="0" skipped="0" tests="1" time="1.071"><testcase classname="" name="tests.test_native" file="tests/test_native.py" time="0.000"><error message="collection failure">../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/python.py:528: in importtestmodule
+    mod = import_path(
+../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/pathlib.py:616: in import_path
+    mod = _import_module_using_spec(module_name, path, insert_modules=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/pathlib.py:759: in _import_module_using_spec
+    spec.loader.exec_module(mod)  # type: ignore[union-attr]
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/assertion/rewrite.py:185: in exec_module
+    exec(co, module.__dict__)
+tests/test_native.py:18: in &lt;module&gt;
+    from ordy import native
+&lt;frozen importlib._bootstrap&gt;:1371: in _find_and_load
+    ???
+&lt;frozen importlib._bootstrap&gt;:1342: in _find_and_load_unlocked
+    ???
+&lt;frozen importlib._bootstrap&gt;:938: in _load_unlocked
+    ???
+../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/assertion/rewrite.py:176: in exec_module
+    source_hash, co = _rewrite_test(fn, self.config)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../target/xtask/venv/python/lib/python3.14/site-packages/_pytest/assertion/rewrite.py:339: in _rewrite_test
+    tree = ast.parse(source, filename=strfn)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/uv-python/cpython-3.14.10-macos-aarch64-none/lib/python3.14/ast.py:46: in parse
+    return compile(source, filename, mode, flags,
+E     File "/r/target/xtask/site/python/ordy/native.py", line 65
 E       def broken(:
 E                  ^
 E   SyntaxError: invalid syntax</error></testcase></testsuite></testsuites>
-=== file target/xtask/wheels/python/ordy_api-0.1.0-cp311-abi3-macosx_11_0_arm64.whl
+=== report python-3.11
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="0" skipped="0" tests="1" time="0.070"><testcase classname="" name="tests.test_native" file="tests/test_native.py" time="0.000"><error message="collection failure">../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/python.py:528: in importtestmodule
+    mod = import_path(
+../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/pathlib.py:616: in import_path
+    mod = _import_module_using_spec(module_name, path, insert_modules=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/pathlib.py:759: in _import_module_using_spec
+    spec.loader.exec_module(mod)  # type: ignore[union-attr]
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/assertion/rewrite.py:185: in exec_module
+    exec(co, module.__dict__)
+tests/test_native.py:18: in &lt;module&gt;
+    from ordy import native
+&lt;frozen importlib._bootstrap&gt;:1176: in _find_and_load
+    ???
+&lt;frozen importlib._bootstrap&gt;:1147: in _find_and_load_unlocked
+    ???
+&lt;frozen importlib._bootstrap&gt;:690: in _load_unlocked
+    ???
+../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/assertion/rewrite.py:176: in exec_module
+    source_hash, co = _rewrite_test(fn, self.config)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../target/xtask/venv/python-3.11/lib/python3.11/site-packages/_pytest/assertion/rewrite.py:339: in _rewrite_test
+    tree = ast.parse(source, filename=strfn)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/uv-python/cpython-3.11.18-macos-aarch64-none/lib/python3.11/ast.py:50: in parse
+    return compile(source, filename, mode, flags,
+E     File "/r/target/xtask/site/python/ordy/native.py", line 65
+E       def broken(:
+E                  ^
+E   SyntaxError: invalid syntax</error></testcase></testsuite></testsuites>
+=== file target/xtask/wheels/python/ordy_api-0.1.0a8-cp311-abi3-macosx_11_0_arm64.whl
 === file python/AGENTS.md
 === file python/LICENSE-APACHE
 === file python/LICENSE-MIT
 === file python/NOTICE
 === file python/pyproject.toml
+[project]
+requires-python = ">=3.11"
+=== file python/src/ordy-recorder.pth
+=== file python/src/ordy-recorder.start
 === file python/src/ordy/__init__.py
+=== file python/src/ordy/_child.py
 === file python/src/ordy/_native.pyi
+=== file python/src/ordy/checkout.py
+=== file python/src/ordy/graph.py
+=== file python/src/ordy/grimp/__init__.py
+=== file python/src/ordy/grimp/_refusals.py
+=== file python/src/ordy/grimp/exceptions.py
 === file python/src/ordy/native.py
 === file python/src/ordy/py.typed
+=== file python/src/ordy/questions.py
+=== file python/src/ordy/recorder.py
+=== file python/src/ordy/recording.py
+=== file python/src/ordy/refused.py
+=== file python/src/ordy/selection.py
+=== file python/src/ordy/uses.py
 === file python/src/ordy/version.py
+=== file python/tests/conftest.py
 === file python/tests/test_distribution.py
 === file python/tests/test_native.py
 === file python/tests/test_version.py
