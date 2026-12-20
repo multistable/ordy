@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Self
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from ordy.questions import Chain, Set, refused
 from ordy.refused import Refused, fields
@@ -88,6 +88,65 @@ def revision(result: Mapping[str, object]) -> str | None:
     return found if isinstance(found, str) else None
 
 
+@dataclass(frozen=True, slots=True)
+class UnresolvedCall:
+    """A call that loads a module whose name its file does not work out, as the profile names it."""
+
+    path: str
+    """The path of the file that writes the call, from the repository's top."""
+
+    line: int
+    """The line that the call starts on."""
+
+    called: str
+    """What is called, as written."""
+
+    tests: int
+    """How many tests reach the file: every change that leaves the file alone owes them."""
+
+
+@dataclass(frozen=True, slots=True)
+class Unresolved:
+    """The calls whose names their files do not work out, as the profile lists them."""
+
+    total: int
+    """How many such calls the graph holds."""
+
+    calls: tuple[UnresolvedCall, ...]
+    """The first 100 of them at most, in the order of their paths, then of their lines."""
+
+
+def read_digest(result: Mapping[str, object]) -> str | None:
+    """Returns the digest of the graph that `result`, a profile, counts; none where it has none."""
+    found = result.get("digest")
+    return found if isinstance(found, str) else None
+
+
+def read_unresolved(result: Mapping[str, object]) -> Unresolved | None:
+    """Returns the calls that `result`, a profile, lists as not worked out.
+
+    None where it lists none as its format writes them.
+    """
+    listed = fields(result.get("unresolved")) or {}
+    total, calls = listed.get("total"), listed.get("calls")
+    if not isinstance(total, int) or not isinstance(calls, list):
+        return None
+    read: list[UnresolvedCall] = []
+    for each in cast("list[object]", calls):
+        call = fields(each) or {}
+        path, line = call.get("path"), call.get("line")
+        called, tests = call.get("called"), call.get("tests")
+        if not (
+            isinstance(path, str)
+            and isinstance(line, int)
+            and isinstance(called, str)
+            and isinstance(tests, int)
+        ):
+            return None
+        read.append(UnresolvedCall(path, line, called, tests))
+    return Unresolved(total, tuple(read))
+
+
 def profiled(
     folder: str | os.PathLike[str],
     at: str | None = None,
@@ -97,7 +156,8 @@ def profiled(
 
     The program profiles `folder`, at `at` where it is given, and writes the
     graph's snapshot to a file of the call's own, which is read whole and
-    removed before this returns. Where `cache` is given, it is the folder
+    removed before this returns. A profile that gives no digest, or no list
+    of the calls not worked out, is no answer. Where `cache` is given, it is the folder
     that the program keeps its graphs in for this run, as `ORDY_CACHE_DIR`
     names one; else the program's own.
 
@@ -132,6 +192,8 @@ def profiled(
         producer = str(result.get("producer", ""))
         if spelled(producer.removeprefix(f"{PROGRAM} ")) != VERSION:
             raise Refused.other_version(producer)
+        if read_digest(result) is None or read_unresolved(result) is None:
+            raise Refused.no_answer(ran.returncode, said)
         # The extension module's loader, imported at the first graph opened.
         from ordy import native  # noqa: PLC0415
 
@@ -161,6 +223,12 @@ class Graph:
     revision: str | None
     """The id of the revision whose files were read, or `None` for the files as they stood."""
 
+    digest: str
+    """The graph's digest, as `ordy profile` gives it: one exactly where two graphs are one."""
+
+    listed: Unresolved
+    """The calls whose names their files do not work out, as the profile lists them."""
+
     @classmethod
     def open(cls, folder: str | os.PathLike[str] = ".", *, at: str | None = None) -> Self:
         """Returns the graph of the files of the repository at `folder`, as they stand or at `at`.
@@ -176,7 +244,21 @@ class Graph:
 
         """
         frozen, result = profiled(folder, at)
-        return cls(frozen, revision(result))
+        # `profiled` refuses a profile that gives either as no answer.
+        found = cast("str", read_digest(result))
+        listed = cast("Unresolved", read_unresolved(result))
+        return cls(frozen, revision(result), found, listed)
+
+    def unresolved(self) -> Unresolved:
+        """Returns the calls whose names their files do not work out, as the profile lists them.
+
+        Each is a call that loads a module by a name that its file does not
+        work out, with how many tests reach the file, which every change
+        that leaves the file alone owes. The list names the first 100 at
+        most, in the order of their paths, then of their lines, and says how
+        many there are.
+        """
+        return self.listed
 
     def __copy__(self) -> Self:
         """Returns the graph itself, which never changes."""

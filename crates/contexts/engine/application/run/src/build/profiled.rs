@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The profile of a frozen graph: its files of each kind and how many stand at paths through links, the roots it was read under with the stated roots dropped, what was passed over and each project with its own roots, what its statements name outside it and the names that several files bear, its cycles at import of both certainties, and what the codebase as read did not read whole.
+//! The profile of a frozen graph: its digest, its files of each kind and how many stand at paths through links, the roots it was read under with the stated roots dropped, what was passed over and each project with its own roots, what its statements name outside it and the names that several files bear, its cycles at import of both certainties, and what the codebase as read did not read whole, with each call whose name it did not work out.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use encoded::Writer;
+use facts::ContentId;
 use graph::{
     Certainty, Followed, Found, Graph, Head, IMPORT_STATEMENT, Kind, Point, Rooted, Snapshot,
     StatedRoot,
@@ -13,8 +15,8 @@ use super::link::Linked;
 use super::listed::Said;
 use super::read::Stated;
 use crate::profile::{
-    Cycle, Dropped, Files, Imports, Passed, Profile, Project, Root, Roots, Source, Unread, Why,
-    counted,
+    Cycle, Dropped, Files, Imports, Passed, Profile, Project, Root, Roots, Source, Unread,
+    UnresolvedCall, Why, counted,
 };
 
 /// Returns the cycles of `graph` read at `certainty`: the components of the source files, followed up to `at-import` and of the edges by an import statement alone, of two files or more (4.1 of `docs/spec/profile.md`).
@@ -202,7 +204,10 @@ fn roots(read: &Said, linked: &Linked) -> Roots {
 /// those that are capped, what the tree holds and the codebase leaves
 /// out, and whether the reading of the tree's links is cut at the bound.
 /// The files at paths through links are counted from the codebase as
-/// read, each of which is a file of the graph.
+/// read, each of which is a file of the graph. Its digest is that of the
+/// graph with what the codebase as read keeps beside it, and each call
+/// whose name its file does not work out is given with how many tests
+/// reach its file.
 pub(crate) fn profiled(
     snapshot: &Snapshot,
     read: &Said,
@@ -239,7 +244,64 @@ pub(crate) fn profiled(
         unread
     };
     Profile::of(revision, files, certain, unread)
+        .with_digest(digest(snapshot, read))
         .with_roots(roots(read, linked))
         .with_imports(imports)
         .with_possible(possible)
+        .with_unresolved(unresolved(&graph, read))
+}
+
+/// Returns the digest of the graph that `snapshot` freezes, with what the
+/// codebase as `read` keeps beside it: the SHA-256 of the snapshot's own
+/// SHA-256, then of each call whose name its file does not work out, its
+/// file, its line and what is called, in that order whatever order the
+/// codebase as read keeps them in, and of the files not admitted and the
+/// capped ones, each list after how many it holds. A snapshot is the same
+/// bytes for one graph, so two trees that have one graph, with the same
+/// calls not worked out and the same files not read whole, have one
+/// digest, and any other two have two (11.1 of `docs/spec/profile.md`).
+fn digest(snapshot: &Snapshot, read: &Said) -> [u8; 32] {
+    let calls: BTreeSet<_> = read.unresolved.iter().collect();
+    let mut material = Writer::default();
+    material.extend(ContentId::of(snapshot.as_bytes()).bytes());
+    material.count(calls.len());
+    for call in calls {
+        material.run(call.file.as_bytes());
+        material.u32(call.line.get());
+        material.run(call.called.as_bytes());
+    }
+    for files in [&read.not_admitted, &read.capped] {
+        material.count(files.len());
+        for path in files {
+            material.run(path.as_bytes());
+        }
+    }
+    *ContentId::of(material.bytes()).bytes()
+}
+
+/// Returns each call of the codebase as `read` whose name its file does not
+/// work out, with how many tests of `graph` reach its file, each file's
+/// tests counted once for all its calls (12.2 of `docs/spec/profile.md`).
+fn unresolved(graph: &Graph<'_, Head>, read: &Said) -> Vec<UnresolvedCall> {
+    let files: Vec<&str> = read
+        .unresolved
+        .iter()
+        .map(|call| call.file.as_str())
+        .collect::<BTreeSet<&str>>()
+        .into_iter()
+        .collect();
+    let pulled = impact::pulled(graph, &files);
+    read.unresolved
+        .iter()
+        .map(|call| UnresolvedCall {
+            path: call.file.clone(),
+            line: call.line,
+            called: call.called.clone(),
+            tests: files
+                .binary_search(&call.file.as_str())
+                .ok()
+                .and_then(|place| pulled.get(place).copied())
+                .unwrap_or(0),
+        })
+        .collect()
 }

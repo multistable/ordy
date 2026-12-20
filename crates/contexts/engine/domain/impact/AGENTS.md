@@ -19,6 +19,7 @@ Owns:
 - **change**: two graphs aligned, the files touched and those that may load any file, `Change`.
 - **differing**: a file that the change leaves alone and whose edges differ, a start as a touched one is.
 - **owing**: why one test is owed, `Reason`: changed; reached, or recorded, with how surely, in how many hops and from which start; unrecorded; or stage, by an entry's `why`.
+- **pulled**: how many tests reach a file that may load any file, which every change that leaves it alone owes, `pulled`.
 - **step**: a hop of a chain with the graph that holds it, `Step`.
 - **selected**: the tests that a head owes against its bases, with the causes and the untested files, `Selection`, each chain kept or left as `Chains` says.
 - **recording**: what one recorded run of the suite was seen to use, at one revision, asked by path, `Recording`, with what was recorded, `Recorded`.

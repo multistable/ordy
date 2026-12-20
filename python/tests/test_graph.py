@@ -31,7 +31,19 @@ from typing import Final, cast
 
 import pytest
 
-from ordy import Chain, File, Graph, Hop, Members, Package, Refused, Set, Witness
+from ordy import (
+    Chain,
+    File,
+    Graph,
+    Hop,
+    Members,
+    Package,
+    Refused,
+    Set,
+    Unresolved,
+    UnresolvedCall,
+    Witness,
+)
 from ordy.graph import SCRIPT, program
 
 SHOP: Final = base64.b64decode(
@@ -104,9 +116,26 @@ def recorded(monkeypatch: pytest.MonkeyPatch, site: Path, script: Path | None) -
     monkeypatch.setattr(sys, "path", [str(site), *sys.path])
 
 
+DIGEST: Final = "5d" * 32
+"""The digest that the stand-in's profiles give."""
+
+CALL: Final = {"path": "app.py", "line": 3, "called": "importlib.import_module", "tests": 0}
+"""The one call not worked out that the stand-in's profiles list."""
+
+
 def profiled(version: str, revision: object) -> dict[str, object]:
-    """Returns the line of a profile that the program at `version` printed of `revision`."""
-    result = {"format_version": 1, "producer": f"ordy {version}", "revision": revision}
+    """Returns the line of a profile that the program at `version` printed of `revision`.
+
+    It gives its digest and its one call not worked out.
+    """
+    unresolved = {"count": 1, "total": 1, "truncated": False, "calls": [CALL]}
+    result = {
+        "format_version": 1,
+        "producer": f"ordy {version}",
+        "revision": revision,
+        "digest": DIGEST,
+        "unresolved": unresolved,
+    }
     return {"format_version": 1, "ok": True, "command": "ordy profile", "result": result}
 
 
@@ -135,6 +164,54 @@ def test_a_graph_opens_from_the_snapshot_that_the_program_writes(
     assert words[:3] == ["profile", "shop", "--snapshot"]
     assert len(words) == 4
     assert not Path(words[3]).exists()
+
+
+def test_a_graph_gives_the_profile_s_digest_and_its_calls_not_worked_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workspace_version: str
+) -> None:
+    """A graph gives the digest and the calls not worked out that its profile gives.
+
+    Scenario: the stand-in answers a profile whose digest is `5d` 32 times
+    and that lists one call of `importlib.import_module`, on line 3 of
+    `app.py`, which no test reaches; the graph is opened.
+
+    Expected behavior:
+    - `digest` is that text;
+    - `unresolved()` holds a total of 1 and that call, with its four fields.
+    """
+    stand_in(tmp_path / "bin", profiled(workspace_version, {"working": {}}), SHOP)
+    recorded(monkeypatch, tmp_path / "site", tmp_path / "bin" / SCRIPT)
+
+    graph = Graph.open()
+
+    assert graph.digest == DIGEST
+    call = UnresolvedCall("app.py", 3, "importlib.import_module", 0)
+    assert graph.unresolved() == Unresolved(1, (call,))
+
+
+@pytest.mark.parametrize("left_out", ["digest", "unresolved"])
+def test_a_profile_without_its_digest_or_its_calls_is_no_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workspace_version: str, left_out: str
+) -> None:
+    """A profile that gives no digest, or no list of the calls not worked out, is no answer.
+
+    Scenario: the stand-in answers a profile of the workspace's version
+    without its `digest`, and then without its `unresolved`, writes the
+    shop's snapshot and exits `0`; the graph is opened.
+
+    Expected behavior:
+    - each is refused `no_answer`, with the exit `0`.
+    """
+    line = profiled(workspace_version, {"working": {}})
+    del cast("dict[str, object]", line["result"])[left_out]
+    stand_in(tmp_path / "bin", line, SHOP)
+    recorded(monkeypatch, tmp_path / "site", tmp_path / "bin" / SCRIPT)
+
+    with pytest.raises(Refused) as refused:
+        Graph.open()
+
+    assert refused.value.reason == "no_answer"
+    assert refused.value.details["status"] == 0
 
 
 def test_a_graph_at_a_revision_is_asked_at_it_and_says_it(
@@ -602,6 +679,41 @@ def test_a_question_is_answered_as_its_command_answers_it(opened: Opened, asking
     answer = getattr(Graph.open(), leaf)(*sets, **parts)
 
     assert spelled(answer) == result
+
+
+def test_the_digest_and_the_calls_not_worked_out_are_those_of_the_program_s_profile(
+    opened: Opened,
+) -> None:
+    """A repository's graph gives the digest and the calls not worked out of the program's profile.
+
+    Scenario: the store, with `store/plugins.py`, which loads a module by a
+    name that it makes as it runs, and a test that loads it, is committed;
+    the graph is opened as the files stand and at `HEAD`, and the program
+    profiles the current folder.
+
+    Expected behavior:
+    - both graphs give the digest of the program's line;
+    - `unresolved()` holds the line's one call, reached by its one test.
+    """
+    plugins = "import importlib\n\nloaded = importlib.import_module(name())\n"
+    opened(
+        {**STORE, "store/plugins.py": plugins, "tests/test_plugins.py": "import store.plugins\n"}
+    )
+    # The program is the tree's own, and each word the test's.
+    ran = subprocess.run(  # noqa: S603
+        [program(), "profile"], capture_output=True, check=False, encoding="utf-8"
+    )
+    result = cast("dict[str, object]", json.loads(ran.stdout)["result"])
+
+    graph, at_head = Graph.open(), Graph.open(at="HEAD")
+
+    assert graph.digest == at_head.digest == result["digest"]
+    call = UnresolvedCall("store/plugins.py", 3, "importlib.import_module", 1)
+    assert graph.unresolved() == Unresolved(1, (call,))
+    assert (
+        spelled(graph.unresolved().calls)
+        == cast("dict[str, object]", result["unresolved"])["calls"]
+    )
 
 
 def test_why_answers_the_chain_hop_by_hop(opened: Opened) -> None:

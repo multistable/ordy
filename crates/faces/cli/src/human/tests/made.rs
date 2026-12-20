@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The profiles that the rendering's tests make: one of a few files, what was not read whole, a package, two roots with a root dropped and a project passed over, and a profile with one of each part.
 
-/// Returns a profile that `ordy 1.2.3` wrote of the files as they stand: `source` source files and `test` test files, read under the top, inferred, with no project passed over and no statement naming anything outside the graph, with `cycles` cycles whose largest holds `largest` and none that only possible edges close, and what is `unread`.
+/// Returns a profile that `ordy 1.2.3` wrote of the files as they stand: `source` source files and `test` test files, read under the top, inferred, with no project passed over and no statement naming anything outside the graph, with `cycles` cycles whose largest holds `largest` and none that only possible edges close, what is `unread`, and no call whose name its file does not work out.
 pub(super) fn profile(
     (source, test): (u64, u64),
     cycles: u64,
@@ -11,6 +11,7 @@ pub(super) fn profile(
     formats::Profile {
         producer: "ordy 1.2.3".to_owned(),
         revision: formats::Revision::Working,
+        digest: "0".repeat(64),
         files: formats::Files {
             source,
             test,
@@ -43,6 +44,7 @@ pub(super) fn profile(
             },
         },
         unread,
+        unresolved: formats::Bounded::of(Vec::new()),
     }
 }
 

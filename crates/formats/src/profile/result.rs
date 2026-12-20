@@ -7,6 +7,7 @@ use super::imports::Imports;
 use super::links::{self, LeftLink};
 use super::listed::{Bounded, Listed};
 use super::parts::Roots;
+use super::unresolved::{self, UnresolvedCall};
 
 /// The version of the profile's format, which every profile carries as `format_version`.
 ///
@@ -45,7 +46,7 @@ impl Revision {
     }
 }
 
-/// What `profile` returns: what wrote it and which state of the files it read, how many files of each kind the graph holds, the roots it was read under with the stated roots dropped, the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import, and what was not read whole.
+/// What `profile` returns: what wrote it, which state of the files it read and the graph's digest, how many files of each kind the graph holds, the roots it was read under with the stated roots dropped, the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import, what was not read whole, and the calls whose names their files do not work out.
 ///
 /// # Examples
 ///
@@ -53,7 +54,7 @@ impl Revision {
 /// use ordy_formats::{
 ///     Bounded, Cycles, External, Files, Imports, LeftLink, LeftOut, Listed, Missing, NotThrough,
 ///     Package, Possible, Profile, Project, Revision, RootSource, Roots, Several, StandardLibrary,
-///     Unread, UsedRoot,
+///     Unread, UnresolvedCall, UsedRoot,
 /// };
 ///
 /// let top = UsedRoot { folder: ".".to_owned(), source: RootSource::Inferred };
@@ -61,6 +62,7 @@ impl Revision {
 /// let profile = Profile {
 ///     producer: "ordy 0.1.0".to_owned(),
 ///     revision: Revision::Working,
+///     digest: "ab".repeat(32),
 ///     files: Files { source: 2, test: 1, through_links: 0 },
 ///     roots: Roots {
 ///         used: Bounded::of(vec![top.clone()]),
@@ -94,11 +96,17 @@ impl Revision {
 ///         },
 ///         cut_at_bound: false,
 ///     },
+///     unresolved: Bounded::of(vec![UnresolvedCall {
+///         path: "plugins.py".to_owned(),
+///         line: 4,
+///         called: "importlib.import_module".to_owned(),
+///         tests: 1,
+///     }]),
 /// };
 ///
 /// assert_eq!(
 ///     profile.value().to_string(),
-///     r#"{"format_version":1,"producer":"ordy 0.1.0","revision":{"working":{}},"files":{"source":2,"test":1,"through_links":0},"roots":{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":1,"total":1,"truncated":false,"projects":[{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]}}]}},"imports":{"external":{"statements":3,"packages":{"count":1,"total":1,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false}]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false}}"#
+///     r#"{"format_version":1,"producer":"ordy 0.1.0","revision":{"working":{}},"digest":"abababababababababababababababababababababababababababababababab","files":{"source":2,"test":1,"through_links":0},"roots":{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":1,"total":1,"truncated":false,"projects":[{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]}}]}},"imports":{"external":{"statements":3,"packages":{"count":1,"total":1,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false}]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false},"unresolved":{"count":1,"total":1,"truncated":false,"calls":[{"path":"plugins.py","line":4,"called":"importlib.import_module","tests":1}]}}"#
 /// );
 /// assert_eq!(Profile::read(&profile.value()), Ok(profile));
 /// ```
@@ -108,6 +116,8 @@ pub struct Profile {
     pub producer: String,
     /// Which state of the files was read.
     pub revision: Revision,
+    /// The graph's digest, as 64 hexadecimal digits in small letters: one for two profiles by one producer exactly where they have one graph, with the same calls not worked out and the same files not read whole (section 11 of `docs/spec/profile.md`).
+    pub digest: String,
     /// How many files of each kind the graph holds.
     pub files: Files,
     /// The roots that the graph was read under, and the projects passed over.
@@ -118,6 +128,8 @@ pub struct Profile {
     pub cycles: Cycles,
     /// What of the tree was not read whole, so that no count is taken for more than it is.
     pub unread: Unread,
+    /// The calls whose names their files do not work out, each with how many tests reach its file (section 12 of `docs/spec/profile.md`).
+    pub unresolved: Bounded<UnresolvedCall>,
 }
 
 /// How many files of each kind a graph holds, and how many of them stand at paths through links.
@@ -221,6 +233,7 @@ impl Profile {
         fields.insert("format_version".to_owned(), json!(PROFILE_VERSION));
         fields.insert("producer".to_owned(), json!(self.producer));
         fields.insert("revision".to_owned(), self.revision.value());
+        fields.insert("digest".to_owned(), json!(self.digest));
         fields.insert(
             "files".to_owned(),
             json!({
@@ -233,6 +246,7 @@ impl Profile {
         fields.insert("imports".to_owned(), self.imports.value());
         fields.insert("cycles".to_owned(), self.cycles.value());
         fields.insert("unread".to_owned(), Value::Object(unread));
+        fields.insert("unresolved".to_owned(), unresolved::value(&self.unresolved));
         Value::Object(fields)
     }
 }

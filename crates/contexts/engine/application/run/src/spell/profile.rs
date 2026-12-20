@@ -6,10 +6,11 @@ use formats::{
     PassedOver, Possible, Project, RootSource, Roots, Several, StandardLibrary, UsedRoot, echo,
 };
 
+use facts::ContentId;
 use ports::Revision;
 
 use crate::engine::{Asked, Engine};
-use crate::profile::{Dropped, NotThrough, Profile, Root, Source, Why, counted};
+use crate::profile::{Dropped, NotThrough, Profile, Root, Source, UnresolvedCall, Why, counted};
 
 use super::refused::Refused;
 
@@ -132,6 +133,7 @@ pub(super) fn spelled(profile: &Profile, version: &str) -> formats::Profile {
             Revision::Fixed(id) => formats::Revision::Fixed { id: id.clone() },
             Revision::Working => formats::Revision::Working,
         },
+        digest: ContentId::from_digest(*profile.digest()).to_string(),
         files: formats::Files {
             source: profile.files().source,
             test: profile.files().test,
@@ -164,6 +166,17 @@ pub(super) fn spelled(profile: &Profile, version: &str) -> formats::Profile {
             },
             cut_at_bound: unread.cut_at_bound(),
         },
+        unresolved: Bounded::of(profile.unresolved().iter().map(unresolved).collect()),
+    }
+}
+
+/// Returns `call` as the published profile writes a call whose name its file does not work out.
+fn unresolved(call: &UnresolvedCall) -> formats::UnresolvedCall {
+    formats::UnresolvedCall {
+        path: call.path.clone(),
+        line: call.line.get(),
+        called: call.called.clone(),
+        tests: call.tests,
     }
 }
 

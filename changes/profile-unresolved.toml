@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["profile.v1", "ordy profile", "import ordy"]
+text = "A profile lists under `unresolved` each call whose name its file does not work out, with its path, its line, what is called and how many tests reach its file, which every change that leaves the file alone owes for it (12.2 of `profile.md`), the first 100 in the order of their paths and lines; the reader refuses calls out of that order, and `Graph.unresolved()` gives the list in Python."

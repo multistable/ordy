@@ -137,6 +137,29 @@ fn left_link() -> Value {
     })
 }
 
+/// Returns the schema of the graph's digest: 64 hexadecimal digits in small letters.
+fn digest() -> Value {
+    json!({
+        "description": "The graph's digest: one for two profiles by one producer exactly where they have one graph, with the same calls not worked out and the same files not read whole.",
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+    })
+}
+
+/// Returns the schema of the calls whose names their files do not work out: a list of calls, each with the path of its file, its line, what is called, and how many tests reach its file.
+fn unresolved() -> Value {
+    let call = json!({
+        "type": "object",
+        "properties": { "path": text(), "line": from(1), "called": text(), "tests": from(0) },
+        "required": ["path", "line", "called", "tests"]
+    });
+    bounded(
+        "The calls whose names their files do not work out: how many are named, how many there are, and the first of them in the order of their paths, then of their lines, each with how many tests reach its file.",
+        "calls",
+        &call,
+    )
+}
+
 /// Returns the schema of a project of the list by project: its file, its own roots, those that it dropped, and why it was passed over, with the words that every `why` calls for.
 fn project() -> Value {
     json!({
@@ -291,19 +314,21 @@ pub fn profile_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("profile.v{PROFILE_VERSION}"),
         "title": "Profile",
-        "description": format!("What `profile` returns: what wrote it, which state of the files it read, how many files of each kind a codebase's graph holds, the roots it was read under with the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import with the largest of them and those that only possible edges close, and what of the tree was not read whole. Version {PROFILE_VERSION}."),
+        "description": format!("What `profile` returns: what wrote it, which state of the files it read, the graph's digest, how many files of each kind a codebase's graph holds, the roots it was read under with the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import with the largest of them and those that only possible edges close, what of the tree was not read whole, and the calls whose names their files do not work out. Version {PROFILE_VERSION}."),
         "type": "object",
         "properties": {
             "format_version": { "const": PROFILE_VERSION },
             "producer": { "type": "string", "pattern": format!("^{PROGRAM} [^ ]+$") },
             "revision": { "$ref": "#/$defs/Revision" },
+            "digest": digest(),
             "files": { "$ref": "#/$defs/Files" },
             "roots": { "$ref": "#/$defs/Roots" },
             "imports": { "$ref": "#/$defs/Imports" },
             "cycles": { "$ref": "#/$defs/Cycles" },
-            "unread": { "$ref": "#/$defs/Unread" }
+            "unread": { "$ref": "#/$defs/Unread" },
+            "unresolved": unresolved()
         },
-        "required": ["format_version", "producer", "revision", "files", "roots", "imports", "cycles", "unread"],
+        "required": ["format_version", "producer", "revision", "digest", "files", "roots", "imports", "cycles", "unread", "unresolved"],
         "$defs": {
             "Revision": revision_schema(),
             "Files": {

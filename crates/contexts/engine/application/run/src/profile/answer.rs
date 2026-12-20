@@ -2,6 +2,7 @@
 //! The profile of a graph, with how many files of each kind it holds, the roots it was read under, what its statements name outside it, its cycles, and what was not read whole.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
 
 use ports::Revision;
 
@@ -165,16 +166,31 @@ impl Unread {
     }
 }
 
-/// Holds the profile of a graph: which state of the files it was read from, how many files of each kind it holds, the roots it was read under, what its statements name outside it, its cycles, the largest first, those that only possible edges close, and what was not read whole.
+/// Holds a call that loads a module whose name its file does not work out (2.86 of `docs/spec/graph.md`), with how many tests reach its file.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct UnresolvedCall {
+    /// The path of the file that writes the call.
+    pub path: String,
+    /// The line that the call starts on.
+    pub line: NonZeroU32,
+    /// What is called, as written.
+    pub called: String,
+    /// How many tests reach the file: those that every change that leaves it alone owes for the call.
+    pub tests: u64,
+}
+
+/// Holds the profile of a graph: which state of the files it was read from, its digest, how many files of each kind it holds, the roots it was read under, what its statements name outside it, its cycles, the largest first, those that only possible edges close, what was not read whole, and the calls whose names it did not work out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Profile {
     revision: Revision,
+    digest: [u8; 32],
     files: Files,
     roots: Roots,
     imports: Imports,
     cycles: Vec<Cycle>,
     possible: Vec<Cycle>,
     unread: Unread,
+    unresolved: Vec<UnresolvedCall>,
 }
 
 /// Returns `cycles` each once, the largest first, and cycles of one size in the order of their files' paths.
@@ -210,12 +226,30 @@ impl Profile {
     pub(crate) fn of(revision: Revision, files: Files, cycles: Vec<Cycle>, unread: Unread) -> Self {
         Self {
             revision,
+            digest: [0; 32],
             files,
             roots: Roots::default(),
             imports: Imports::default(),
             cycles: largest_first(cycles),
             possible: Vec::new(),
             unread,
+            unresolved: Vec::new(),
+        }
+    }
+
+    /// Returns the profile with `digest` as the graph's digest: the SHA-256 of what one graph alone gives (2.89 of `docs/spec/graph.md`).
+    #[must_use]
+    pub fn with_digest(self, digest: [u8; 32]) -> Self {
+        Self { digest, ..self }
+    }
+
+    /// Returns the profile with `unresolved` as the calls whose names their files do not work out, each once, in the order of their paths, then of their lines, then of what is called.
+    #[must_use]
+    pub fn with_unresolved(self, unresolved: impl IntoIterator<Item = UnresolvedCall>) -> Self {
+        let unresolved: BTreeSet<UnresolvedCall> = unresolved.into_iter().collect();
+        Self {
+            unresolved: unresolved.into_iter().collect(),
+            ..self
         }
     }
 
@@ -243,6 +277,18 @@ impl Profile {
     /// Returns which state of the files the graph was read from, in the context's own word for it.
     pub(crate) const fn revision(&self) -> &Revision {
         &self.revision
+    }
+
+    /// Returns the graph's digest: the 32 bytes of its SHA-256.
+    #[must_use]
+    pub const fn digest(&self) -> &[u8; 32] {
+        &self.digest
+    }
+
+    /// Returns the calls whose names their files do not work out, each with how many tests reach its file, in the order of their paths, then of their lines, then of what is called.
+    #[must_use]
+    pub fn unresolved(&self) -> &[UnresolvedCall] {
+        &self.unresolved
     }
 
     /// Returns how many files of each kind the graph holds.

@@ -6,6 +6,7 @@
 //! `goldens/profile/human/<case>.txt` the rendering, written again only on
 //! purpose, with `GOLDENS=overwrite`.
 
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -13,7 +14,7 @@ use formats::{OUTPUT_SCHEMA, Outcome};
 use ordy_cli::{Form, Stream, Tree, answer, tree};
 use run::{
     Cycle, Dropped, Files, Imports, InMemory, LeftOut, Passed, Profile, Project, Root, Roots,
-    Source, Unanswered, Unread, Why,
+    Source, Unanswered, Unread, UnresolvedCall, Why,
 };
 use serde_json::Value;
 
@@ -30,7 +31,7 @@ fn paths(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
-/// Returns the profile of the current folder: 6 source files and 1 test file; the root `src`, which the top's `pyproject.toml` states beside `plugins`, which holds no file and is dropped, and `tools`, inferred for the project `tools`, passed over for a form that is not read; 3 statements into `requests` and `os`, the second of the standard library, and 2 statements writing 2 missing imports; a cycle of three files and one of two, each under `src`; one file under `src` that the grammar does not admit; and the link `venv` left out.
+/// Returns the profile of the current folder: 6 source files and 1 test file; the root `src`, which the top's `pyproject.toml` states beside `plugins`, which holds no file and is dropped, and `tools`, inferred for the project `tools`, passed over for a form that is not read; 3 statements into `requests` and `os`, the second of the standard library, and 2 statements writing 2 missing imports; a cycle of three files and one of two, each under `src`; one file under `src` that the grammar does not admit; the link `venv` left out; and one call on line 9 of `src/billing/totals.py` whose name its file does not work out, which the test file reaches.
 fn here() -> Profile {
     let cycles: Vec<Cycle> = [
         Cycle::of(paths(&["src/w.py", "src/x.py"])),
@@ -107,8 +108,20 @@ fn here() -> Profile {
         cycles,
         unread,
     )
+    .with_digest([0x5d; 32])
     .with_roots(roots)
     .with_imports(imports)
+    .with_unresolved([opened()])
+}
+
+/// Returns the call of [`here`] whose name its file does not work out: on line 9 of `src/billing/totals.py`, reached by the one test file.
+fn opened() -> UnresolvedCall {
+    UnresolvedCall {
+        path: "src/billing/totals.py".to_owned(),
+        line: NonZeroU32::MIN.saturating_add(8),
+        called: "importlib.import_module".to_owned(),
+        tests: 1,
+    }
 }
 
 /// Returns the program's tree over a stand-in that holds the current folder, read as its files stand, with the profile that [`here`] gives, and `/work/shop`, with nothing in it. The leaf's examples name the current folder alone, and its refusing lines none of the two, so that each runs as written over the real engine on the tree that the host's tests prepare; `/work/shop` is named by the next action after `inside_repository` alone, which the census runs over this stand-in, and the real engine refuses it on that tree, which holds no such folder. It answers each folder that a refusal of `profile` names: `/tmp` is in no repository, `shop/billing` lies inside the repository whose top is `/work/shop`, `shop.git` has no working tree, `locked` cannot be read, and `odd` gives no graph; and the refusals of a revision, as [`at_revisions`] says. It answers the questions that [`crate::questions::planted`] holds, the checks that [`crate::check::planted`] holds, the changes that [`crate::impact::planted`] holds, the migrations that [`crate::migrate::planted`] holds, the drafts that [`crate::init::planted`] holds and the freezings that [`crate::freeze::planted`] holds.

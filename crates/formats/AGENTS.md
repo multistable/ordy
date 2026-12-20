@@ -50,14 +50,14 @@ Owns:
 - **selection**: what `reach` and `dependents` return, `Selection`.
 - **member**: one file or package of the answer of `reach` or `dependents`, with its certainty: `certain` where a chain of certain edges joins it.
 - **impact**: `Impact`, what `impact` returns.
-- **digest**: in a published record, the SHA-256 of a changed path's bytes as the head's answer read them, written as 64 lowercase hexadecimal digits; facts' content id, spelled for the record.
+- **digest**: a SHA-256 as 64 lowercase hexadecimal digits, facts' content id spelled: in a record, of a changed path's bytes as the head's answer read them; in a profile, of its graph.
 - **echo**: a caller's text as an output carries it, `echo`: whole up to `ECHO`, else cut there with `…`.
 - **listed**: the files of a part of a profile, `Listed`: how many in all, and the first `LISTED`, 100.
 - **bounded**: the items other than files of a part of a profile, `Bounded`: how many in all, and the first `LISTED`, in its maker's order.
 
 Reads from below: nothing.
 
-Reads from the specification: rule, breach, chain, verdict, state, mode, finding, base, cause, paid and a missing import left undecided, each as [`docs/spec/rules.md`](../../docs/spec/rules.md) and [`docs/spec/record.md`](../../docs/spec/record.md) define it, and decision, narrowed, everything, recording, a test's record, ground and ceiling as that page's section 9 does; profile, revision, cycle, size, not admitted, cap, capped and of the standard library, each as [`docs/spec/profile.md`](../../docs/spec/profile.md) defines it; left out, nested tree, environment, a link read through or left out at a path, a path through a link, cut at the bound, project, stated root, judged, invalid, passed over, dropped, missing import, witness (`Witness`), point and hop word (`HopWord`), each as [`docs/spec/graph.md`](../../docs/spec/graph.md) defines it; actor, and the uses opened, loaded, listed and checked, as section 6 of [`docs/spec/impact.md`](../../docs/spec/impact.md) defines them; and draft, as [`init.md`](../../docs/spec/init.md) does.
+Reads from the specification: rule, breach, chain, verdict, state, mode, finding, base, cause, paid and a missing import left undecided, each as [`docs/spec/rules.md`](../../docs/spec/rules.md) and [`docs/spec/record.md`](../../docs/spec/record.md) define it, and decision, narrowed, everything, recording, a test's record, ground and ceiling as that page's section 9 does; profile, revision, unresolved, cycle, size, not admitted, cap, capped and of the standard library, each as [`docs/spec/profile.md`](../../docs/spec/profile.md) defines it; left out, nested tree, environment, a link read through or left out at a path, a path through a link, cut at the bound, project, stated root, judged, invalid, passed over, dropped, missing import, witness (`Witness`), point and hop word (`HopWord`), each as [`docs/spec/graph.md`](../../docs/spec/graph.md) defines it; actor, and the uses opened, loaded, listed and checked, as section 6 of [`docs/spec/impact.md`](../../docs/spec/impact.md) defines them; and draft, as [`init.md`](../../docs/spec/init.md) does.
 
 Never says: a word of the engine's own that no page states, such as door or debt, since this crate spells answers and knows no graph; envelope, for the output.
 

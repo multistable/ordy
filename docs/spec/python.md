@@ -16,6 +16,9 @@ The package `ordy`, which the distribution `ordy-api` installs, opens the graph 
 1. `Graph.files()` returns the paths of the graph's files, from the repository's top, in the order of their paths compared byte by byte, as a tuple; given a module name, those of that module alone (7.8).
 2. No attribute of a graph may be set, nor of the graph that the extension module holds for it, and no method changes either: setting one raises `AttributeError`, as `dataclasses.FrozenInstanceError` for the package's graph.
 3. `copy.copy` and `copy.deepcopy` of a graph return the graph itself.
+4. `Graph.digest` is the profile's `digest`: one text for two graphs exactly where they are one graph, with the same calls not worked out and the same files not read whole (section 11 of [`profile.md`](profile.md)).
+5. `Graph.unresolved()` returns the profile's `unresolved` (section 12 of [`profile.md`](profile.md)) as an `ordy.Unresolved`: its `total`, how many calls the graph holds whose names their files do not work out, and its `calls`, a tuple of the first 100 at most, in the profile's order, each an `ordy.UnresolvedCall` of its `path`, `line`, `called` and `tests`.
+6. A profile that gives no `digest` as a text, or no `unresolved` with a whole `total` and calls of those four fields, is no answer, and is refused `no_answer` (1.3).
 
 ## 3. Refusals
 
@@ -33,6 +36,7 @@ The package `ordy`, which the distribution `ordy-api` installs, opens the graph 
 
 - Anything of this page, from one release to the next: the package is in preview.
 - That a graph holds the files as they stand when it is read: it holds them as they stood when it was opened (1.6).
+- The calls not worked out past the first 100: `Graph.unresolved()` lists those that the profile lists, and says how many there are (2.5).
 - The time that opening takes: the program reads the whole working tree and builds its graph, or takes the one that its cache keeps, as `profile` does.
 - What a program of another version answers to `--snapshot`: one that does not know the option refuses it, and that refusal is raised as it stands (1.3).
 - Which of the chains equally short `ordy.grimp` gives, from one release to the next: one that grimp may give, the same on every call of one build (6.7).
@@ -112,6 +116,7 @@ names_nothing //shop/cart.py
 | 1.5 | `python/tests/test_graph.py`, for each of the three, and an answer that wrote no file; `crates/contexts/engine/application/run/src/opened/tests.rs`, for the same bytes in the engine's own words |
 | 2.1 | `python/tests/test_graph.py`; `crates/hosts/ordy/tests/it/profile/snapshot.rs`, for the file that the program writes, opened by the reader that the extension module composes |
 | 2.2, 2.3 | `python/tests/test_graph.py` |
+| 2.4 to 2.6 | `python/tests/test_graph.py`, for the digest and a call given as the profile gives them, a profile without its digest refused, and a repository's graph, whose digest and calls are those of the program's own line |
 | 3.2 | `python/tests/test_graph.py`, for each reason; `python/tests/test_refused.py`, for the codes and the fix of `no_program` and `other_version` |
 | 6.1, 6.4 of the parameters, 6.6 | `python/tests/grimp/test_face.py`, for each name, each reading method's parameters and defaults, and `build_graph`'s; each method that changes a graph absent, and an attribute set; `python/tests/grimp/test_copy.py`, for each copy |
 | 6.2, 6.3 | `python/tests/grimp/test_build_and_use_graph.py`, grimp's own test package committed and built, with the imports for type checking kept and excluded; `python/tests/grimp/test_face.py`, for a package that the tree does not hold, a list of roots cut short, a relative `cache_dir`, `None` and none given, one that reads as false, and one that is no `str`; `python/tests/grimp/test_refusals.py`, for a root package that is a module, inside a regular package or not held, at the top or below another; `crates/contexts/engine/application/compat/tests/it/queries/table.rs`, for 7.1 to 7.3 of `compat.md` |
