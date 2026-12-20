@@ -4,12 +4,13 @@
 The workspace's version, read from its one home; a repository of their own;
 the program that `cargo xtask verify` built from the tree and names in
 `ORDY_TEST_PROGRAM`, installed as a distribution `ordy`; a fresh interpreter,
-on the path of the one that runs them; and a Python of a given version, in an
-environment where the wheel is installed.
+on the path of the one that runs them; how a suite that a test ran ended; and
+a Python of a given version, in an environment where the wheel is installed.
 """
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -161,6 +162,54 @@ def fresh(code: str, folder: Path) -> str:
 def fresh_fixture() -> Callable[[str, Path], str]:
     """Returns the function that runs code in a fresh interpreter."""
     return fresh
+
+
+def cause(run: pytest.RunResult) -> str:
+    """Returns the line of a run's output that says why it ended as it did, or nothing.
+
+    That is the first error of its tests, and of a module that does not
+    compile what Python says is wrong in it; else the last error of pytest's
+    own, and else the first line of what it refused to run on.
+    """
+    printed = [*run.outlines, *run.errlines]
+    raised = [line.removeprefix("E").strip() for line in printed if line.startswith("E  ")]
+    # Python shows the lines that do not compile before it says what is wrong.
+    if raised and raised[0].startswith('File "'):
+        raised = [line for line in raised if re.match(r"\w+Error: ", line)]
+    ended = [line for line in printed if "error: " in line or "INTERNALERROR> " in line]
+    refused = [line for line in printed if line.startswith("ERROR: ")]
+    return next(iter([*raised[:1], *ended[-1:], *refused[:1]]), "")
+
+
+def assert_ran(run: pytest.RunResult, status: int | None = None, **outcomes: int) -> None:
+    """Asserts how a suite that a test ran ended: with `outcomes`, as pytest counts them.
+
+    Given `status`, asserts that the run exited with it, and its counts only
+    where some are given. Else the test fails, and the first line of its
+    failure, the one that `verify` shows, holds the suite's own error
+    (`cause`), or, where it names none, what was counted. The test's own
+    output holds the rest.
+    """
+    unlike = "" if status in (None, run.ret) else f"it was to end with {status}"
+    if not unlike and (status is None or outcomes):
+        try:
+            run.assert_outcomes(**outcomes)
+        except AssertionError:
+            counted, owed = (
+                ", ".join(f"{count} {word}" for word, count in found.items()) or "no test"
+                for found in (run.parseoutcomes(), outcomes)
+            )
+            unlike = f"it counted {counted}, and was to count {owed}"
+        except ValueError:
+            unlike = "it printed no line of counts"
+    if unlike:
+        pytest.fail(f"The inner suite ended with {run.ret:d}: {cause(run) or unlike}\n{unlike}")
+
+
+@pytest.fixture(name="assert_ran")
+def assert_ran_fixture() -> Callable[..., None]:
+    """Returns the function that asserts how a suite that a test ran ended."""
+    return assert_ran
 
 
 def environment(version: str, folder: Path, environ: dict[str, str]) -> Path:

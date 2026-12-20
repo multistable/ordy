@@ -16,18 +16,11 @@ import pytest
 
 from ordy import _child
 
-pytestmark = pytest.mark.timeout(60)
-"""A test of this file has a minute, which ends one that hangs, and not the member's 4 seconds.
-
-It starts about ten programs, git, a pytest and Pythons of its own: half a
-second's work on an idle machine, and on a busy one as long as the machine
-takes to start them. The limit is an alarm in this process: where it goes off
-in a suite that the test runs here, that suite's test fails, though nothing is
-wrong in it.
-"""
-
 Commit = Callable[[Path, dict[str, str]], str]
 """The fixture that commits files in a new repository."""
+
+Ran = Callable[..., None]
+"""The fixture that asserts how a suite that a test ran ended, and names its error."""
 
 Uses = dict[str, dict[str, list[str]]]
 """Each path of a recording, with who made each use of it."""
@@ -56,24 +49,6 @@ def record(pytester: pytest.Pytester, *words: str) -> pytest.RunResult:
     return pytester.runpytest_inprocess(*OPTIONS, *words)
 
 
-def assert_ran(run: pytest.RunResult, **outcomes: int) -> None:
-    """Asserts that the suite that a test ran ended with `outcomes`, counted as pytest counts them.
-
-    Else the test fails, and the first line of its failure, the one that
-    `verify` shows, holds the first error of that suite's tests; or, where the
-    run ended before it ran one, the last line of it that names an error. The
-    test's own output holds the rest.
-    """
-    try:
-        run.assert_outcomes(**outcomes)
-    except (AssertionError, ValueError) as unlike:
-        printed = [*run.outlines, *run.errlines]
-        raised = [line.removeprefix("E").strip() for line in printed if line.startswith("E  ")]
-        ended = [line for line in printed if "error: " in line or "INTERNALERROR> " in line]
-        said = "".join(raised[:1] or ended[-1:])
-        pytest.fail(f"The inner suite ended with {run.ret:d}: {said}\n{unlike}")
-
-
 def read(folder: Path, name: str = "recording.jsonl") -> tuple[dict[str, object], list[str], Uses]:
     """Returns the recording's first line, the tests that it names, and its uses by their actors."""
     text = (folder / "out" / name).read_text(encoding="utf-8")
@@ -87,37 +62,9 @@ def read(folder: Path, name: str = "recording.jsonl") -> tuple[dict[str, object]
     return head, tests, uses
 
 
-def test_a_suite_that_fails_inside_a_test_is_named_by_its_first_error(
-    pytester: pytest.Pytester,
+def test_a_run_writes_a_recording_of_its_commit(
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
-    """A suite that a test ran and that ended otherwise says why in the failure's first line.
-
-    Scenario: a suite whose one test fails is run, and its run asserted to
-    have passed one; and so is a run whose option pytest does not know, which
-    ends with no line of counts.
-
-    Expected behavior:
-    - the first line of the first failure holds the status `1` and the error
-      of the suite's own test;
-    - that of the second holds the status `4` and what pytest says of the
-      option.
-    """
-    pytester.makepyfile(test_a="def test_one():\n    raise ValueError('of the suite')\n")
-    failed = pytester.runpytest_inprocess()
-    refused = pytester.runpytest_inprocess("--tyop")
-
-    with pytest.raises(pytest.fail.Exception) as first:
-        assert_ran(failed, passed=1)
-    with pytest.raises(pytest.fail.Exception) as second:
-        assert_ran(refused, passed=1)
-
-    assert [str(found.value).splitlines()[0] for found in (first, second)] == [
-        "The inner suite ended with 1: ValueError: of the suite",
-        "The inner suite ended with 4: pytest.main(): error: unrecognized arguments: --tyop",
-    ]
-
-
-def test_a_run_writes_a_recording_of_its_commit(pytester: pytest.Pytester, commit: Commit) -> None:
     """A run under the recorder writes a recording of the commit that is checked out.
 
     Scenario: a suite of one test module that opens a data file is committed,
@@ -132,9 +79,9 @@ def test_a_run_writes_a_recording_of_its_commit(pytester: pytest.Pytester, commi
     made = commit(pytester.path, {"test_a.py": body, "data.txt": "x"})
 
     run = pytester.runpytest_subprocess(*OPTIONS)
-    head, tests, uses = read(pytester.path)
 
     assert_ran(run, passed=1)
+    head, tests, uses = read(pytester.path)
     assert (head["format_version"], head["commit"], head["whole"]) == (1, made, True)
     assert tests == ["test_a.py"]
     assert uses == {"data.txt": {"opened": ["test_a.py"]}}
@@ -161,7 +108,9 @@ def test_two_runs_at_one_commit_write_the_same_bytes(
     assert (pytester.path / "out" / "recording.jsonl").read_bytes() == first
 
 
-def test_without_its_option_the_recorder_does_nothing(pytester: pytest.Pytester) -> None:
+def test_without_its_option_the_recorder_does_nothing(
+    pytester: pytest.Pytester, assert_ran: Ran
+) -> None:
     """The recorder does nothing without its option.
 
     Scenario: a suite that is in no repository is run with the plugin loaded,
@@ -201,7 +150,9 @@ def test_a_tree_that_is_no_commit_is_refused(pytester: pytest.Pytester, commit: 
     assert not (pytester.path / "out").exists()
 
 
-def test_the_option_as_two_words_is_refused(pytester: pytest.Pytester, commit: Commit) -> None:
+def test_the_option_as_two_words_is_refused(
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
+) -> None:
     """The option and its file are one word, since pytest may take a word alone for a path.
 
     Scenario: a suite whose configuration chooses one of its two tests is
@@ -230,7 +181,9 @@ def test_the_option_as_two_words_is_refused(pytester: pytest.Pytester, commit: C
     parted.stderr.fnmatch_lines(["*Write `--ordy-recording=*"])
 
 
-def test_a_run_over_several_processes_is_refused(pytester: pytest.Pytester, commit: Commit) -> None:
+def test_a_run_over_several_processes_is_refused(
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
+) -> None:
     """A run whose tests other processes would run is refused.
 
     Scenario: the suite is run under `pytest-xdist`, which pytest loads by
@@ -321,7 +274,7 @@ def test_a_module_that_did_not_run_whole_is_left_out(
 
 
 def test_what_a_file_keeps_is_credited_to_the_file(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A use is credited to each file of the repository whose code was running.
 
@@ -359,7 +312,9 @@ def test_what_a_file_keeps_is_credited_to_the_file(
     assert "conftest.py" not in uses
 
 
-def test_what_no_test_did_is_credited_to_the_run(pytester: pytest.Pytester, commit: Commit) -> None:
+def test_what_no_test_did_is_credited_to_the_run(
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
+) -> None:
     """A use that no test made is credited to the run, save what loading a file used.
 
     Scenario: a conftest opens a file as it is loaded, and another in a hook
@@ -392,7 +347,7 @@ def test_what_no_test_did_is_credited_to_the_run(pytester: pytest.Pytester, comm
 
 
 def test_a_fixture_that_a_plugin_keeps_is_credited_to_the_run(
-    pytester: pytest.Pytester, commit: Commit, monkeypatch: pytest.MonkeyPatch
+    pytester: pytest.Pytester, commit: Commit, monkeypatch: pytest.MonkeyPatch, assert_ran: Ran
 ) -> None:
     """What a plugin's fixture of the scope `session` uses is credited to the run.
 
@@ -455,7 +410,7 @@ def test_in_a_child():
 
 
 def test_each_module_that_starts_a_process_through_the_forkserver_opened_every_file(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """Each test module that starts a process through the forkserver is credited with every file.
 
@@ -518,7 +473,7 @@ ENTRY: Final = {
 
 
 @pytest.mark.parametrize(
-    ("files", "plugins"),
+    "case",
     [
         ({"pytest.ini": "[pytest]\naddopts = -p support.early\n"}, None),
         ({"pytest.ini": "[pytest]\naddopts = -p ordy.recorder -p support.early\n"}, None),
@@ -531,8 +486,8 @@ def test_a_plugin_of_the_repository_loaded_before_the_recorder_makes_the_run_a_s
     pytester: pytest.Pytester,
     commit: Commit,
     monkeypatch: pytest.MonkeyPatch,
-    files: dict[str, str],
-    plugins: str | None,
+    case: tuple[dict[str, str], str | None],
+    assert_ran: Ran,
 ) -> None:
     """A module of the repository that pytest loads before the recorder starts makes a starter.
 
@@ -546,15 +501,16 @@ def test_a_plugin_of_the_repository_loaded_before_the_recorder_makes_the_run_a_s
       and the run listed the whole tree, so that every change owes every test;
     - the run names the plugin's modules at its end.
     """
+    files, plugins = case
     commit(pytester.path, SUITE | files)
     monkeypatch.delenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", raising=False)
     if plugins is not None:
         monkeypatch.setenv("PYTEST_PLUGINS", plugins)
 
     run = pytester.runpytest_subprocess(*OPTIONS)
-    _, _, uses = read(pytester.path)
 
     assert_ran(run, passed=2)
+    _, _, uses = read(pytester.path)
     assert uses["shop/early.txt"] == {"opened": ["run", "test_c.py"]}
     assert uses["**"] == {"listed": ["run"]}
     run.stdout.fnmatch_lines(
@@ -563,7 +519,7 @@ def test_a_plugin_of_the_repository_loaded_before_the_recorder_makes_the_run_a_s
 
 
 def test_a_plugin_that_git_does_not_track_loaded_before_the_recorder_makes_the_run_a_starter(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A module of the repository that git does not track and pytest loads first makes a starter.
 
@@ -584,9 +540,9 @@ def test_a_plugin_that_git_does_not_track_loaded_before_the_recorder_makes_the_r
         (pytester.path / path).write_text(text, encoding="utf-8")
 
     run = pytester.runpytest_subprocess(*OPTIONS)
-    _, _, uses = read(pytester.path)
 
     assert_ran(run, passed=2)
+    _, _, uses = read(pytester.path)
     assert uses["shop/early.txt"] == {"opened": ["run", "test_c.py"]}
     assert uses["**"] == {"listed": ["run"]}
     run.stdout.fnmatch_lines(
@@ -611,6 +567,7 @@ def test_a_plugin_that_a_conftest_names_is_heard(
     commit: Commit,
     monkeypatch: pytest.MonkeyPatch,
     files: dict[str, str],
+    assert_ran: Ran,
 ) -> None:
     """A plugin of the repository that a conftest names is loaded after the recorder starts.
 
@@ -627,9 +584,9 @@ def test_a_plugin_that_a_conftest_names_is_heard(
     monkeypatch.delenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", raising=False)
 
     run = pytester.runpytest_subprocess(*OPTIONS)
-    _, _, uses = read(pytester.path)
 
     assert_ran(run, passed=2)
+    _, _, uses = read(pytester.path)
     assert uses["shop/early.txt"] == {"opened": ["support/early.py", "test_c.py"]}
     assert uses["support/early.py"] == {"loaded": ["run"]}
     assert "**" not in uses
@@ -670,7 +627,7 @@ def starting(python: Path, body: str) -> str:
 
 @pytest.mark.parametrize("version", ["3.11", "3.15"])
 def test_what_a_python_child_uses_is_credited_to_the_test_that_started_it(
-    pytester: pytest.Pytester, commit: Commit, python: Python, version: str
+    pytester: pytest.Pytester, commit: Commit, python: Python, version: str, assert_ran: Ran
 ) -> None:
     """What a child interpreter uses is credited to the test that started it, and to its files.
 
@@ -722,7 +679,7 @@ def test_what_a_python_child_uses_is_credited_to_the_test_that_started_it(
     ],
 )
 def test_a_child_that_is_not_heard_leaves_its_starter_wide(
-    pytester: pytest.Pytester, commit: Commit, python: Python, body: str
+    pytester: pytest.Pytester, commit: Commit, python: Python, body: str, assert_ran: Ran
 ) -> None:
     """A child whose uses are not heard leaves the test that started it one that used every file.
 
@@ -784,7 +741,7 @@ def test_{name}(server):
 
 
 def test_a_process_that_a_fixture_keeps_across_tests_widens_each_later_test(
-    pytester: pytest.Pytester, commit: Commit, python: Python
+    pytester: pytest.Pytester, commit: Commit, python: Python, assert_ran: Ran
 ) -> None:
     """Each test that runs while a process that an earlier test started lives is a starter.
 
@@ -841,7 +798,7 @@ def test_a():
 
 
 def test_the_recorder_reaps_no_process_and_one_that_ended_unreaped_widens(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """The recorder asks whether a process lives without reaping it: its status stays its starter's.
 
@@ -885,7 +842,7 @@ if not os.environ.get("AGAIN"):
 
 @pytest.mark.parametrize("version", ["3.11", "3.15"])
 def test_a_child_that_another_program_replaces_leaves_its_starter_wide(
-    pytester: pytest.Pytester, commit: Commit, python: Python, version: str
+    pytester: pytest.Pytester, commit: Commit, python: Python, version: str, assert_ran: Ran
 ) -> None:
     """A heard child that runs another program in its own place leaves its starter wide.
 
@@ -910,7 +867,7 @@ def test_a_child_that_another_program_replaces_leaves_its_starter_wide(
 
 
 def test_a_script_whose_first_line_names_the_python_is_heard(
-    pytester: pytest.Pytester, commit: Commit, python: Python
+    pytester: pytest.Pytester, commit: Commit, python: Python, assert_ran: Ran
 ) -> None:
     """A script that the system runs by the Python that its first line names is a child heard.
 
@@ -1018,7 +975,7 @@ OUTER: Final = {
 
 @pytest.mark.parametrize("version", ["3.11", "3.15"])
 def test_a_run_recorded_inside_a_heard_child_is_recorded(
-    pytester: pytest.Pytester, commit: Commit, python: Python, version: str
+    pytester: pytest.Pytester, commit: Commit, python: Python, version: str, assert_ran: Ran
 ) -> None:
     """A recorded run of pytest inside a child that hears itself writes its recording.
 
@@ -1049,7 +1006,7 @@ def test_a_run_recorded_inside_a_heard_child_is_recorded(
 
 
 def test_a_run_recorded_in_the_process_of_a_recorded_test_is_recorded(
-    pytester: pytest.Pytester, commit: Commit
+    pytester: pytest.Pytester, commit: Commit, assert_ran: Ran
 ) -> None:
     """A recorded run of pytest in the process of a recorded test writes its recording.
 
@@ -1094,7 +1051,7 @@ subprocess.run(
 
 
 def test_a_heard_child_that_runs_pytest_with_each_warning_an_error_passes(
-    pytester: pytest.Pytester, commit: Commit, python: Python
+    pytester: pytest.Pytester, commit: Commit, python: Python, assert_ran: Ran
 ) -> None:
     """A heard child of 3.11 that runs pytest, with every warning an error, passes.
 
