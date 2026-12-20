@@ -19,6 +19,9 @@ OPTION: Final = "--ordy-decision=out/decision.json"
 SUITE: Final = {f"test_{name}.py": f"def test_{name}():\n    pass\n" for name in "abc"}
 """Three test modules, each of whose one test passes and is named after it."""
 
+COMPILED: Final = {".gitignore": "__pycache__/\n"}
+"""What has git ignore the files that Python compiles, where a run writes one before it decides."""
+
 PASSED: Final = re.compile(r"^(\S+?)::\S+ PASSED")
 """A line of a verbose run that names a test that passed."""
 
@@ -734,7 +737,7 @@ def test_a_worker_that_tells_nothing_keeps_pytest_s_exit(
         "    if getattr(config, 'workerinput', {}).get('workerid') == 'gw0':\n"
         "        config.workeroutput.pop('ordy_selection')\n"
     )
-    made = commit(pytester.path, {**SUITE, "conftest.py": drop})
+    made = commit(pytester.path, {**SUITE, **COMPILED, "conftest.py": drop})
     write(pytester.path, commit=made, tests=[])
 
     run, passed = select(pytester, "-n", "2")
@@ -780,7 +783,7 @@ def test_a_decision_named_through_a_link_narrows_as_its_own_path_does(
     Expected behavior:
     - each run passes one test, and says that it left two files out.
     """
-    made = commit(pytester.path, {**SUITE, ".gitignore": "links/\n"})
+    made = commit(pytester.path, {**SUITE, ".gitignore": "links/\n__pycache__/\n"})
     write(pytester.path, ".ordy", commit=made)
     (pytester.path / ".ordy" / "tests.txt").write_text("test_a.py\n", encoding="utf-8")
     outside = tmp_path_factory.mktemp("outside") / "decision.json"
@@ -823,7 +826,8 @@ def test_a_decision_named_through_the_folder_above_narrows_as_one_named_whole(
     - each run passes one test, and says that it left two files out.
     """
     files = {f"{place}/{name}": text for name, text in SUITE.items()}
-    made = commit(pytester.path, {**files, configuration: "[tool.pytest.ini_options]\n"})
+    configured = {configuration: "[tool.pytest.ini_options]\n"}
+    made = commit(pytester.path, {**files, **COMPILED, **configured})
     owed = [{"path": f"{place}/test_a.py", "by": "reached", "says": "It may reach the change."}]
     write(pytester.path, ".ordy", commit=made, suite=sorted(files), tests=owed)
     monkeypatch.chdir(pytester.path / place)
@@ -867,7 +871,7 @@ def test_a_conftest_that_keeps_a_file_wins(pytester: pytest.Pytester, commit: Co
         "def pytest_ignore_collect(collection_path):\n"
         "    return False if collection_path.name == 'test_b.py' else None\n"
     )
-    made = commit(pytester.path, {**SUITE, "conftest.py": conftest})
+    made = commit(pytester.path, {**SUITE, **COMPILED, "conftest.py": conftest})
     write(pytester.path, commit=made)
 
     _, passed = select(pytester)
@@ -894,7 +898,7 @@ def test_every_worker_collects_what_the_controller_decided(
         '        owed = file.read_text().replace(\'"path": "test_a.py\', \'"path": "test_b.py\')\n'
         "        file.write_text(owed)\n"
     )
-    made = commit(pytester.path, {**SUITE, "conftest.py": rewrite})
+    made = commit(pytester.path, {**SUITE, **COMPILED, "conftest.py": rewrite})
     write(pytester.path, commit=made)
 
     alone = pytester.runpytest_inprocess(OPTION, "-rp", "-n", "0")
@@ -905,3 +909,113 @@ def test_every_worker_collects_what_the_controller_decided(
         run.stdout.fnmatch_lines(["PASSED test_a.py::test_a"])
     rewritten = (pytester.path / "out" / "decision.json").read_text(encoding="utf-8")
     assert '"path": "test_b.py"' in rewritten
+
+
+SHOP: Final = {f"shop/tests/test_{name}.py": f"def test_{name}():\n    pass\n" for name in "abc"}
+"""Three test modules of a folder `tests` inside a folder `shop`, each of one test that passes."""
+
+
+@pytest.mark.parametrize(
+    ("words", "processes"), [([], 1), (["-n", "2"], 3)], ids=["one process", "two workers"]
+)
+@pytest.mark.parametrize("decision", ["everything", "narrowed"])
+def test_a_package_that_pyargs_names_is_loaded_no_earlier_than_pytest_loads_it(
+    pytester: pytest.Pytester, commit: Commit, decision: str, words: list[str], processes: int
+) -> None:
+    """Under `--pyargs`, the selection loads no package, so that pytest loads it as it collects.
+
+    Scenario: the run is given `--pyargs shop.tests`, under a decision that
+    owes every test and under one that owes `test_a.py` of three; a conftest
+    writes, as the session starts in each process, whether `shop` is loaded.
+    The run is in one process and over two workers of pytest-xdist.
+
+    Expected behavior:
+    - no process has loaded `shop` as its session starts;
+    - the tests that the decision owes pass.
+    """
+    says = (
+        "import sys\nfrom pathlib import Path\ndef pytest_sessionstart():\n"
+        "    with Path('loaded.txt').open('a') as file:\n"
+        "        print('shop' in sys.modules, file=file)\n"
+    )
+    packages = {"shop/__init__.py": "", "shop/tests/__init__.py": "", "conftest.py": says}
+    configuration = {"pyproject.toml": '[tool.pytest.ini_options]\npythonpath = ["."]\n'}
+    made = commit(pytester.path, {**SHOP, **COMPILED, **packages, **configuration})
+    suite = sorted(SHOP)
+    if decision == "narrowed":
+        owed = [{"path": suite[0], "by": "reached", "says": "It may reach the change."}]
+        write(pytester.path, commit=made, suite=suite, tests=owed)
+    else:
+        write(pytester.path, commit=made, suite=suite, decision=decision, tests=None, grounds=[])
+
+    run, _ = select(pytester, "--pyargs", "shop.tests", *words)
+
+    loaded = (pytester.path / "loaded.txt").read_text(encoding="utf-8").split()
+    assert loaded == ["False"] * processes
+    run.assert_outcomes(passed=3 if decision == "everything" else 1)
+
+
+@pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
+@pytest.mark.parametrize(
+    ("packages", "options"),
+    [
+        ([], 'pythonpath = ["."]\nconsider_namespace_packages = true\n'),
+        (["shop/__init__.py", "shop/tests/__init__.py"], 'pythonpath = ["shop/.."]\n'),
+    ],
+    ids=["a package with no `__init__.py`", "a package found through `..`"],
+)
+def test_a_name_that_pyargs_gives_stands_for_the_folder_that_pytest_finds(
+    pytester: pytest.Pytester,
+    commit: Commit,
+    packages: list[str],
+    options: str,
+    words: list[str],
+) -> None:
+    """Under `--pyargs`, a package stands for the folder that pytest collects from, however found.
+
+    Scenario: the decision chose among the three modules of `shop.tests`, and
+    owes none. The run is given `--pyargs shop.tests`, where neither folder
+    holds an `__init__.py` and pytest is told to consider such packages, and
+    where Python's path names the top as `shop/..`; in one process and over
+    two workers of pytest-xdist.
+
+    Expected behavior:
+    - no test runs, and the run exits with `0`, as one given the folder does;
+    - it counts the three files left out.
+    """
+    configuration = {"pyproject.toml": f"[tool.pytest.ini_options]\n{options}"}
+    made = commit(pytester.path, {**SHOP, **dict.fromkeys(packages, ""), **configuration})
+    write(pytester.path, commit=made, suite=sorted(SHOP), tests=[])
+
+    run, passed = select(pytester, "--pyargs", "shop.tests", *words)
+
+    assert (run.ret, passed) == (0, [])
+    run.stdout.fnmatch_lines(["Test files that it chose among and does not owe, not collected: 3."])
+
+
+def test_a_decision_of_the_working_tree_is_held_to_the_first_of_its_base_s_commits(
+    pytester: pytest.Pytester, commit: Commit
+) -> None:
+    """A decision of the working tree is of what differs from the first commit of its base.
+
+    Scenario: a second commit adds `new.py` to the first, and `shop.py` is
+    edited in the tree; the decision names `shop.py` changed, with its
+    digest, and its base holds the second commit and then the first, from
+    which `new.py` differs too, as a history with two merge bases has it.
+
+    Expected behavior:
+    - `test_a.py` alone runs.
+    """
+    first = commit(pytester.path, {**SUITE, "shop.py": "x = 1\n"})
+    second = commit(pytester.path, {"new.py": ""})
+    (pytester.path / "shop.py").write_text("x = 2\n", encoding="utf-8")
+    digests = {"shop.py": hashlib.sha256(b"x = 2\n").hexdigest()}
+    write(pytester.path, base=second, commit=second, working=True, digests=digests)
+    decision = pytester.path / "out" / "decision.json"
+    record = json.loads(decision.read_text(encoding="utf-8"))
+    record["base"]["commits"] = [second, first]
+    decision.write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    run, passed = select(pytester)
+
+    assert (run.ret, passed) == (0, ["test_a.py"])
