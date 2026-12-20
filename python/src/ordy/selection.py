@@ -98,13 +98,15 @@ class Told(TypedDict):
     """What a process collected under the decision.
 
     The files that it left out beneath the paths that pytest collects from,
-    the tests deselected, and the test files collected, each by its path from
-    the top.
+    the tests deselected, the test files collected, and those of them that the
+    decision would leave out and a conftest or another plugin kept, each by
+    its path from the top.
     """
 
     left: int
     deselected: int
     collected: list[str]
+    kept: list[str]
 
 
 class Node(Protocol):
@@ -124,6 +126,7 @@ class Narrowing:
         self.left: set[str] = set()
         self.deselected = 0
         self.collected: set[str] = set()
+        self.kept: set[str] = set()
 
     def pytest_sessionstart(self, session: pytest.Session) -> None:
         """Keeps the session, which knows the paths that it collects from once it has read them."""
@@ -149,8 +152,13 @@ class Narrowing:
         """Keeps the test files that this process collected, each by its path from the top."""
         for item in session.items:
             found = beneath(self.top, str(item.path))
-            if found is not None:
-                self.collected.add(found)
+            if found is None:
+                continue
+            self.collected.add(found)
+            # Pytest asks nobody of a file that the run was given by name, and of
+            # any other it asks this plugin last: so another answered for it.
+            if found in self.out and not session.isinitpath(item.path):
+                self.kept.add(found)
 
     def pytest_deselected(self, items: Sequence[pytest.Item]) -> None:
         """Counts the tests that an option, as `-k` or `-m`, or a plugin deselected."""
@@ -162,6 +170,7 @@ class Narrowing:
             "left": len(self.left),
             "deselected": self.deselected,
             "collected": sorted(self.collected),
+            "kept": sorted(self.kept),
         }
 
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
@@ -225,10 +234,17 @@ class Selection:
         owed, suite = self.decided.owed, self.decided.suite
         # Each test file by the path of the item, which pytest knows wherever
         # the run is rooted: never by the test's id.
-        collected = {path for one in self._all() if one is not None for path in one["collected"]}
+        told = [one for one in self._all() if one is not None]
+        collected = {path for one in told for path in one["collected"]}
+        kept = {path for one in told for path in one["kept"]}
         ran, left = len(collected & owed), len(suite - owed - collected)
         self.said.append(f"Test files collected that the decision `{self.named}` owes: {ran}.")
         self.said.append(f"Test files that it chose among and does not owe, not collected: {left}.")
+        if kept:
+            self.said.append(
+                "Test files that it chose among and does not owe, collected since your conftest, "
+                f"or another plugin, told pytest to: {len(kept)}."
+            )
         self.said.append(f"Test files collected that it says nothing of: {len(collected - suite)}.")
         outside = sorted(owed - collected)
         if outside:

@@ -460,7 +460,8 @@ def test_a_file_named_on_the_command_line_is_never_left_out(
 
     Expected behavior:
     - `test_b.py` runs;
-    - the run says that `test_a.py`, owed, is not collected.
+    - the run says that `test_a.py`, owed, is not collected, and not that a
+      conftest or another plugin had `test_b.py` collected.
     """
     made = commit(pytester.path, SUITE)
     write(pytester.path, commit=made)
@@ -469,6 +470,7 @@ def test_a_file_named_on_the_command_line_is_never_left_out(
 
     assert passed == ["test_b.py"]
     run.stdout.fnmatch_lines(["Test files that it owes and this run does not collect: test_a.py."])
+    run.stdout.no_fnmatch_line("*told pytest to*")
 
 
 def test_the_files_owed_outside_the_run_are_counted_and_the_first_named(
@@ -1019,3 +1021,40 @@ def test_a_decision_of_the_working_tree_is_held_to_the_first_of_its_base_s_commi
     run, passed = select(pytester)
 
     assert (run.ret, passed) == (0, ["test_a.py"])
+
+
+@pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
+def test_a_run_says_how_many_files_a_conftest_keeps_that_the_decision_does_not_owe(
+    pytester: pytest.Pytester, commit: Commit, words: list[str]
+) -> None:
+    """A run whose conftest keeps files that the decision does not owe says so, and how many.
+
+    Scenario: a conftest answers `False` for every file that pytest asks
+    whether to leave out; the decision chose among the three modules, and owes
+    `test_a.py`. The run is in one process, and over two workers of
+    pytest-xdist, each of which collects every file.
+
+    Expected behavior:
+    - the three modules run;
+    - the run counts one file owed, none left out, and two that the conftest
+      or another plugin had collected, each once.
+    """
+    conftest = "def pytest_ignore_collect():\n    return False\n"
+    made = commit(pytester.path, {**SUITE, **COMPILED, "conftest.py": conftest})
+    write(pytester.path, commit=made)
+
+    run, _ = select(pytester, *words)
+
+    run.assert_outcomes(passed=3)
+    run.stdout.fnmatch_lines(
+        [
+            "Test files collected that the decision `out/decision.json` owes: 1.",
+            "Test files that it chose among and does not owe, not collected: 0.",
+            (
+                "Test files that it chose among and does not owe, collected since your conftest, "
+                "or another plugin, told pytest to: 2."
+            ),
+            "Test files collected that it says nothing of: 0.",
+        ],
+        consecutive=True,
+    )
