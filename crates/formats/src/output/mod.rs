@@ -37,7 +37,7 @@ pub use breaks::{breaks, opened, outside};
 pub use code::{Code, ExitClass};
 pub use describe::{Description, Effect, Leaf, Tree, TreeEntry, TreeOption};
 pub use line::{FORMAT_VERSION, NextAction, Outcome, Output, PROGRAM};
-pub use published::{Released, published, released, schemas};
+pub use published::{Released, narrowings, published, released, schemas};
 pub use quoting::Quoting;
 pub use read::ReadError;
 pub use reason::Reason;

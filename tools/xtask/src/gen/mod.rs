@@ -18,8 +18,10 @@
 //!   `committed`; each takes `--retired <format>` after it, for a format
 //!   whose removal the change declares;
 //! - it prints on standard output one line for each file it wrote or found,
-//!   `wrote <path>`, `stale <path>` or `break <path>: <how>`, each path from
-//!   the root, and exits 1 when it printed `stale` or `break`, else 0.
+//!   `wrote <path>`, `stale <path>`, `break <path>: <how>` for a reader of
+//!   what ordy prints, or `refuse <path>: <how>` for a file that a person
+//!   wrote and ordy reads, each path from the root, and exits 1 when it
+//!   printed any but `wrote`, else 0.
 //!
 //! | Id | What it holds |
 //! |---|---|
@@ -52,4 +54,4 @@ pub mod stage;
 #[cfg(test)]
 mod tests;
 
-pub use generator::{GENERATORS, Generator, LINT, OWN};
+pub use generator::{GENERATORS, Generator, LINT, MEND_KEYS, OWN};

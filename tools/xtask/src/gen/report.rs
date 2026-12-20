@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a generator prints, read into findings: a stale file is `[gen]`, and
-//! a break `OUT-003`. A build of the generator that fails is the compiler's
-//! finding, as `clippy` gives it.
+//! a break `OUT-003`, whether of a reader of what ordy prints or of a file
+//! that a person wrote and ordy reads, each in its own words and with its
+//! own mend. A build of the generator that fails is the compiler's finding,
+//! as `clippy` gives it.
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome};
-use crate::r#gen::{Generator, LINT, OWN};
+use crate::r#gen::{Generator, LINT, MEND_KEYS, OWN};
 use crate::stages::at_file;
 use crate::stages::cargo_messages::{Levels, compiler_findings};
 use crate::system::{Invocation, Output};
@@ -24,6 +26,14 @@ pub enum Line {
         /// How it breaks an older reader, in the generator's words.
         how: String,
     },
+    /// The file at this path, the schema of a file that a person writes, may
+    /// refuse a file that was read, as the sentence says.
+    Refuse {
+        /// The schema, from the root.
+        path: String,
+        /// What it takes no more, in the generator's words.
+        how: String,
+    },
 }
 
 /// Returns the lines of a generator's report that `stdout` holds; cargo's
@@ -38,6 +48,10 @@ pub fn lines(stdout: &str) -> Vec<Line> {
                 "wrote" => Some(Line::Wrote(rest.to_owned())),
                 "stale" => Some(Line::Stale(rest.to_owned())),
                 "break" => rest.split_once(": ").map(|(path, how)| Line::Break {
+                    path: path.to_owned(),
+                    how: how.to_owned(),
+                }),
+                "refuse" => rest.split_once(": ").map(|(path, how)| Line::Refuse {
                     path: path.to_owned(),
                     how: how.to_owned(),
                 }),
@@ -69,6 +83,12 @@ pub fn finding(generator: &Generator, name: &str, line: &Line) -> Option<Finding
             ),
             generator.mend,
         )),
+        Line::Refuse { path, how } => Some(at_file(
+            LINT,
+            path,
+            &format!("An `ordy.toml` that meets the committed schema may now be refused: {how}"),
+            MEND_KEYS,
+        )),
     }
 }
 
@@ -92,7 +112,7 @@ pub fn outcome(
         .into_iter()
         .filter_map(|line| match line {
             Line::Wrote(path) => Some(path),
-            Line::Stale(_) | Line::Break { .. } => None,
+            Line::Stale(_) | Line::Break { .. } | Line::Refuse { .. } => None,
         })
         .collect();
     (generator.tool().judge(invocation, output, findings), wrote)
@@ -112,14 +132,14 @@ mod tests {
 
     /// Each line of a report is read, and cargo's messages are not.
     ///
-    /// Scenario: the lines of a generator's report are read from a standard output of six lines: one of cargo's JSON messages; `wrote crates/w/a.json`; `stale crates/w/b.json`; a `break` of `crates/w/c.json` with its sentence; a `break` with no sentence; and the one word `noise`.
+    /// Scenario: the lines of a generator's report are read from a standard output of eight lines: one of cargo's JSON messages; `wrote crates/w/a.json`; `stale crates/w/b.json`; a `break` of `crates/w/c.json` with its sentence; a `break` with no sentence; a `refuse` of `crates/w/d.json` with its sentence; a `refuse` with none; and the one word `noise`.
     ///
     /// Expected behavior:
-    /// - three lines are read, in their order: the file written, the stale file, and the break, with its path and its sentence, ``the property `x` of `#/$defs/Result` is removed``;
-    /// - cargo's message, the break with no sentence and the word `noise` give no line.
+    /// - four lines are read, in their order: the file written, the stale file, the break, with its path and its sentence, ``the property `x` of `#/$defs/Result` is removed``, and what is refused, with its own;
+    /// - cargo's message, the break and the refusal with no sentence and the word `noise` give no line.
     #[test]
     fn each_line_of_a_report_is_read_and_cargo_s_messages_are_not() {
-        let stdout = "{\"reason\":\"build-finished\",\"success\":true}\nwrote crates/w/a.json\nstale crates/w/b.json\nbreak crates/w/c.json: the property `x` of `#/$defs/Result` is removed\nbreak no-sentence\nnoise\n";
+        let stdout = "{\"reason\":\"build-finished\",\"success\":true}\nwrote crates/w/a.json\nstale crates/w/b.json\nbreak crates/w/c.json: the property `x` of `#/$defs/Result` is removed\nbreak no-sentence\nrefuse crates/w/d.json: `#` requires `id`\nrefuse no-sentence\nnoise\n";
 
         assert_eq!(
             lines(stdout),
@@ -129,6 +149,10 @@ mod tests {
                 Line::Break {
                     path: "crates/w/c.json".to_owned(),
                     how: "the property `x` of `#/$defs/Result` is removed".to_owned()
+                },
+                Line::Refuse {
+                    path: "crates/w/d.json".to_owned(),
+                    how: "`#` requires `id`".to_owned()
                 },
             ]
         );

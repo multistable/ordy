@@ -12,6 +12,9 @@ pub const OWN: &str = "gen";
 /// The id of a change that an older reader could not read.
 pub const LINT: &str = "OUT-003";
 
+/// What to do when a generator that judges a folder finds that a file that a person writes, an `ordy.toml`, may be refused where it was read: its schema is given by the keys that the engine reads, and not by the generator's own sources.
+pub const MEND_KEYS: &str = "Undo the change to a key of `ordy.toml`, in `crates/contexts/engine/domain/declarations/src/keys/` or, for the table `impact`, in `crates/contexts/engine/application/run/src/impact/keys.rs`, by which a file that was read is refused, one of the kinds that `docs/versioning.md` lists, then run `cargo xtask gen`";
+
 /// Holds one generator: what runs it, and what to do when it refuses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Generator {
@@ -20,7 +23,8 @@ pub struct Generator {
     pub package: &'static str,
     /// The example of that crate that writes the files.
     pub example: &'static str,
-    /// What to do when it judges a change a break, as an instruction.
+    /// What to do when it judges a change a break of a reader, as an
+    /// instruction; [`MEND_KEYS`] is that of a file refused.
     pub mend: &'static str,
     /// The folder, from the root, of the committed files that `verify`
     /// judges against the folder before the change where a change touches

@@ -162,7 +162,7 @@ fn a_schema_that_a_branch_reworks_is_judged_against_the_base_and_not_its_own_ear
 /// Expected behavior:
 /// - with none retired, what is owed is one break, at `schemas/description.v1.json`: the format `description.v1` is no longer published;
 /// - with `description.v1` retired, nothing is owed;
-/// - the configuration's is told in neither: a change to it is judged from the folder itself ([`crate::published`]).
+/// - the configuration's is told in neither: a change to it is judged from the folder itself ([`crate::narrowings`]).
 #[test]
 fn a_format_that_the_code_no_longer_states_breaks_unless_the_change_retires_it() {
     let output = generated().remove(0);

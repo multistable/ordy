@@ -5,7 +5,8 @@ use jsonschema::validator_for;
 use serde_json::{Value, json};
 
 use crate::{
-    CONFIGURATION_SCHEMA, LOCAL_FILE_SCHEMA, RuleFile, RuleKey, RuleValue, breaks, published,
+    CONFIGURATION_SCHEMA, LOCAL_FILE_SCHEMA, OUTPUT_SCHEMA, RuleFile, RuleKey, RuleValue, breaks,
+    narrowings, published,
 };
 
 /// Returns the key `name`, which its table must hold where `required`, and which holds `holds`.
@@ -85,10 +86,10 @@ fn under(form: &str, keys: Vec<RuleKey>) -> RuleValue {
     RuleValue::Named(form.to_owned(), keys)
 }
 
-/// Returns what [`published`] tells of `now`, the schema of `rules.v1`, against the committed one.
+/// Returns what [`narrowings`] tells of `now`, the schema of `rules.v1`, against the committed one.
 fn told(now: &Value) -> Vec<String> {
     let folder = |schema: Value| [("rules.v1.json".to_owned(), schema)];
-    published(&folder(rules(committed())), &folder(now.clone()), &[])
+    narrowings(&folder(rules(committed())), &folder(now.clone()), &[])
         .into_iter()
         .map(|(_, how)| how)
         .collect()
@@ -288,7 +289,7 @@ fn places(schema: &Value, at: &str, found: &mut Vec<String>) {
 fn every_table_and_list_of_a_rule_file_may_take_another_shape_beside_it() {
     let judged = |was: &Value, now: Value| {
         let folder = |schema: Value| [("rules.v1.json".to_owned(), schema)];
-        published(&folder(was.clone()), &folder(now), &[])
+        narrowings(&folder(was.clone()), &folder(now), &[])
     };
     let mut judged_places = 0;
     for text in [CONFIGURATION_SCHEMA, LOCAL_FILE_SCHEMA] {
@@ -321,4 +322,43 @@ fn every_table_and_list_of_a_rule_file_may_take_another_shape_beside_it() {
         }
     }
     assert!(judged_places > 50, "{judged_places}");
+}
+
+/// A break of a reader of what ordy prints and one of a file that a person wrote are told apart, each format by the one that judges it.
+///
+/// Scenario: a folder holds the committed schema of `rules.v1`, a file that a person writes, and that of an output. Judged against it, with nothing retired, are a folder whose `rules.v1` no longer takes the key `mode` and whose output drops the result's `args`, and one that holds neither format; then the second with `rules.v1` retired.
+///
+/// Expected behavior:
+/// - of the first folder, [`published`] tells the output's break alone, and [`narrowings`] the key `mode` alone;
+/// - of the second, each tells the format that it judges as published no more, the rule file's as one that no file meets;
+/// - with `rules.v1` retired, [`narrowings`] tells nothing.
+#[test]
+fn a_break_of_a_reader_and_one_of_a_file_that_a_person_wrote_are_told_apart() {
+    let file = |name: &str, schema: Value| (format!("{name}.v1.json"), schema);
+    let output: Value = serde_json::from_str(OUTPUT_SCHEMA).unwrap();
+    let mut silent = output.clone();
+    let result = silent.pointer_mut("/$defs/Result/properties").unwrap();
+    result.as_object_mut().unwrap().remove("args").unwrap();
+    let modeless = rules(committed().into_iter().skip(1).collect());
+    let was = [file("output", output), file("rules", rules(committed()))];
+    let changed = [file("output", silent), file("rules", modeless)];
+
+    let broken = published(&was, &changed, &[]);
+    let refused = narrowings(&was, &changed, &[]);
+    let gone = (published(&was, &[], &[]), narrowings(&was, &[], &[]));
+    let retired = narrowings(&was, &[], &["rules.v1".to_owned()]);
+
+    let told = |name: &str, how: &str| vec![(format!("{name}.v1.json"), how.to_owned())];
+    let lost = |name: &str, words: &str| {
+        let how = format!(
+            "the format `{name}.v1`, which the committed schemas publish, is no longer published, {words}"
+        );
+        told(name, &how)
+    };
+    let args = "the property `args` of `#/$defs/Result` is removed";
+    assert_eq!(broken, told("output", args));
+    assert_eq!(refused, told("rules", "`#` no longer takes the key `mode`"));
+    let (read, met) = ("and a reader of it loses it", "and no file meets it");
+    assert_eq!(gone, (lost("output", read), lost("rules", met)));
+    assert_eq!(retired, []);
 }

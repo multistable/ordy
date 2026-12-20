@@ -10,7 +10,7 @@
 
 use serde_json::{Value, json};
 
-use super::published::{published, written};
+use super::published::published;
 use crate::{
     CHAIN_VERSION, COMPATIBLE_VERSION, Code, DECISION_VERSION, DEPRECATED_RECORDING_VERSION,
     DRAFT_VERSION, Effect, ExitClass, FORMAT_VERSION, FROZEN_VERSION, IMPACT_VERSION,
@@ -133,7 +133,7 @@ pub struct Before<'a> {
     pub retired: &'a [String],
 }
 
-/// Returns what the generator owes each of `files`, each given with its committed text, none where no file is, in their order: each file that is not what the code states is [`Owed::Changed`]; and when the schemas that the code states break a reader of `before`, as [`crate::published`] judges them, each break and nothing else, so that a run that refuses a break writes no file. A committed text is compared as text alone: a branch that reworks a schema it changed itself is judged against the base, not against its own earlier change. A schema of `before` that is that of a file that a person writes is left to the change's own judgment, since another crate's generator gives it. With no `before`, no schema is judged.
+/// Returns what the generator owes each of `files`, each given with its committed text, none where no file is, in their order: each file that is not what the code states is [`Owed::Changed`]; and when the schemas that the code states break a reader of `before`, as [`crate::published`] judges them, each break and nothing else, so that a run that refuses a break writes no file. A committed text is compared as text alone: a branch that reworks a schema it changed itself is judged against the base, not against its own earlier change. A schema of `before` that is that of a file that a person writes is passed over, since another crate's generator gives it and `cargo xtask verify` judges it from the folder ([`crate::narrowings`]). With no `before`, no schema is judged.
 #[must_use]
 pub fn owed(files: Vec<(Generated, Option<String>)>, before: Option<Before<'_>>) -> Vec<Owed> {
     let broken: Vec<Owed> = before.map_or_else(Vec::new, |before| {
@@ -141,13 +141,7 @@ pub fn owed(files: Vec<(Generated, Option<String>)>, before: Option<Before<'_>>)
             .iter()
             .filter_map(|(file, _)| Some((name(&file.path).to_owned(), file.schema.clone()?)))
             .collect();
-        let printed: Vec<(String, Value)> = before
-            .schemas
-            .iter()
-            .filter(|(_, schema)| !written(schema))
-            .cloned()
-            .collect();
-        published(&printed, &now, before.retired)
+        published(before.schemas, &now, before.retired)
             .into_iter()
             .map(|(name, how)| Owed::Break {
                 path: format!("{SCHEMAS}/{name}"),
