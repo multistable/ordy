@@ -254,9 +254,14 @@ class Selection:
             )
         if exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED and self._emptied():
             session.exitstatus = pytest.ExitCode.OK
+            # An owed file may yield no test, or stand outside what the run is given.
+            why = (
+                "No file that the decision owes gave this run a test"
+                if outside
+                else "The decision owes no test of this run"
+            )
             self.said.append(
-                "The decision owes no test of this run, so the run exits 0, where pytest exits 5 "
-                "for a run with no test."
+                f"{why}, so the run exits 0, where pytest exits 5 for a run with no test."
             )
 
     def _emptied(self) -> bool:

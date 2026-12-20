@@ -592,6 +592,56 @@ def test_a_narrowed_run_that_an_option_leaves_with_no_test_exits_5(
 
 @pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
 @pytest.mark.parametrize(
+    ("module", "chosen"),
+    [
+        ("import pytest\n\npytest.importorskip('not_a_module')\n", []),
+        ("", []),
+        (SUITE["test_a.py"], ["--ignore=one"]),
+        (SUITE["test_a.py"], ["two"]),
+    ],
+    ids=["it skips itself as it loads", "it holds none", "`--ignore` drops it", "it is not given"],
+)
+def test_a_run_to_which_no_owed_file_gives_a_test_exits_0_and_says_so(
+    pytester: pytest.Pytester, commit: Commit, module: str, chosen: list[str], words: list[str]
+) -> None:
+    """A run left with no test says that the decision owes none of it only where it owes none.
+
+    Scenario: the decision chose among `one/test_a.py` and the two modules of
+    `two`, and owes the first, which gives the run no test: it skips itself
+    as it loads, holds no test, is dropped by `--ignore`, or stands outside
+    `two`, which the run is given. The run is in one process, and over two
+    workers of pytest-xdist.
+
+    Expected behavior:
+    - no test runs, and the run exits with `0`;
+    - it names `one/test_a.py` as owed and not collected, and then says that
+      no file that the decision owes gave it a test;
+    - it does not say that the decision owes no test of the run.
+    """
+    files = {"one/test_a.py": module}
+    files |= {f"two/{name}": text for name, text in SUITE.items() if name != "test_a.py"}
+    made = commit(pytester.path, files)
+    owed = [{"path": "one/test_a.py", "by": "reached", "says": "It may reach the change."}]
+    write(pytester.path, commit=made, suite=sorted(files), tests=owed)
+
+    run, passed = select(pytester, *chosen, *words)
+
+    assert (run.ret, passed) == (0, [])
+    run.stdout.fnmatch_lines(
+        [
+            "Test files that it owes and this run does not collect: one/test_a.py.",
+            (
+                "No file that the decision owes gave this run a test, so the run exits 0, where "
+                "pytest exits 5 for a run with no test."
+            ),
+        ],
+        consecutive=True,
+    )
+    run.stdout.no_fnmatch_line("*owes no test of this run*")
+
+
+@pytest.mark.parametrize("words", [[], ["-n", "2"]], ids=["one process", "two workers"])
+@pytest.mark.parametrize(
     ("given", "status"),
     [("tests/pkg", 5), ("shop", 5), ("tests", 0)],
     ids=["a folder beside files left out", "a folder of no test", "a folder of files left out"],
