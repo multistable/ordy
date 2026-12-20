@@ -5,24 +5,76 @@
 
 use std::collections::BTreeMap;
 
-use facts::{Body, Clause, Defined, Guard, Place, Pragma, Within};
+use facts::{
+    Body, Chain, Clause, Defined, Definition, Enclosure, Fixture, Folded, Guard, Import, Literal,
+    Names, Place, Pragma, Request, Within,
+};
 use ruff_python_ast::{
-    ExceptHandler, Expr, Stmt, StmtAugAssign, StmtClassDef, StmtFor, StmtFunctionDef, StmtIf,
-    StmtMatch, StmtTry, StmtWhile, StmtWith,
+    ExceptHandler, Expr, Stmt, StmtClassDef, StmtFor, StmtFunctionDef, StmtIf, StmtMatch, StmtTry,
+    StmtWhile, StmtWith,
 };
 
 use super::caught::{Handler, handlers};
 use super::every::Look;
-use super::found::Read;
 use super::imports::bound;
 use super::own::Own;
-use super::shape::{Shape, shape, start};
+use super::shape::start;
 use super::spelled::{Scope, Spelled};
 use super::strings::Once;
 use super::uses::Step;
 use super::within::main_test;
 use crate::folded::Folds;
 use crate::text::Lines;
+
+/// Holds what a module's statements say: what `facts::Facts` holds after
+/// its header.
+#[derive(Default)]
+pub(crate) struct Read {
+    /// Each body and guard that something of the facts stands in, once.
+    pub(crate) enclosures: Vec<Enclosure>,
+    /// Each definition, in the order written.
+    pub(crate) definitions: Vec<Definition>,
+    /// Each import, in the order written.
+    pub(crate) imports: Vec<Import>,
+    /// Each statement that changes `__lazy_modules__`, in the order written.
+    pub(crate) lazy_modules: Vec<Names>,
+    /// Each statement that changes `__all__`, in the order written.
+    pub(crate) all: Vec<Names>,
+    /// Each string literal that reads as a dotted name, once in each
+    /// innermost enclosure.
+    pub(crate) strings: Vec<Literal>,
+    /// Each chain on a name that an import binds, once in each innermost
+    /// enclosure.
+    pub(crate) chains: Vec<Chain>,
+    /// Each fixture, in the order written.
+    pub(crate) fixtures: Vec<Fixture>,
+    /// Each request of a fixture, in the order written.
+    pub(crate) requests: Vec<Request>,
+    /// Each statement that changes `pytest_plugins`, in the order written.
+    pub(crate) pytest_plugins: Vec<Names>,
+    /// Each directive in a comment, in the order written: read from the
+    /// comments, and not from the statements (`syntax/pragmas.rs`).
+    pub(crate) pragmas: Vec<Pragma>,
+    /// Where each of `pragmas` stands, in their order: the innermost body
+    /// or guard around the innermost statement whose lines hold its line,
+    /// and none at the top level (`within.rs`).
+    pub(crate) pragmas_within: Vec<Option<u32>>,
+    /// Each computed string's kept value, once for each anchor and value
+    /// in each innermost enclosure: folded before the walk (`folded/`).
+    pub(crate) folded: Vec<Folded>,
+    /// Each `try` clause kept as an enclosure that catches an import's
+    /// failure, in the order of their indices, with which failures it
+    /// catches (`caught.rs`).
+    pub(crate) catching: Vec<facts::Catching>,
+    /// Whether the module installs names at load (`installs.rs`).
+    pub(crate) installs: bool,
+    /// Each main guard kept as an enclosure, in the order of their indices
+    /// (`within.rs`).
+    pub(crate) main_guards: Vec<u32>,
+    /// Each call that imports, lists or runs modules by their names, at
+    /// each place, in the order of where they start (`strings.rs`).
+    pub(crate) calls: Vec<facts::Call>,
+}
 
 /// The reading of one module: where it stands, and what it has found.
 pub(super) struct Walk<'a> {
@@ -135,7 +187,11 @@ pub(crate) fn read<'a>(
         kept_folded: Once::default(),
         aliases: Vec::new(),
         attempts: Vec::new(),
-        found: Read::holding(pragmas),
+        found: Read {
+            pragmas_within: vec![None; pragmas.len()],
+            pragmas,
+            ..Read::default()
+        },
     };
     let mut pending = left_out.iter().copied().peekable();
     for statement in statements {
@@ -175,8 +231,7 @@ impl<'a> Walk<'a> {
 
     /// Reads one statement, and those that it holds.
     fn statement(&mut self, statement: &'a Stmt) {
-        self.statement = start(statement);
-        self.places(statement);
+        self.enter(statement);
         match statement {
             Stmt::FunctionDef(function) => self.function(function),
             Stmt::ClassDef(class) => self.class(class),
@@ -436,20 +491,5 @@ impl<'a> Walk<'a> {
             self.every_if(case.guard.as_deref());
             self.guarded(Guard::Match, &case.body);
         }
-    }
-
-    /// Reads an augmented assignment, which reads its target before it
-    /// binds it: a name that it augments is used there.
-    fn augmented(&mut self, assign: &'a StmtAugAssign) {
-        self.binds(&assign.target);
-        if self.idle == 0 {
-            if let Shape::Name(name) = shape(&assign.target) {
-                self.used(name.id.as_str(), name.range.start().to_usize());
-            } else {
-                self.loaded(&assign.target);
-            }
-            self.loaded(&assign.value);
-        }
-        self.augments(assign);
     }
 }

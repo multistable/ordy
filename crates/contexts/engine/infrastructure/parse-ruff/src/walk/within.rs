@@ -30,7 +30,7 @@
 use facts::{Body, Enclosure, Guard, Within};
 use ruff_python_ast::{CmpOp, Expr, Identifier, Stmt};
 
-use super::shape::{Shape, shape, span};
+use super::shape::{Shape, shape, span, start};
 use super::spelled::{NAME, TYPE_CHECKING};
 use super::statements::Walk;
 
@@ -74,11 +74,13 @@ impl Walk<'_> {
         inside
     }
 
-    /// Gives each pragma on a line of `statement` the innermost body or
-    /// guard around the statement. A statement is read before those that it
-    /// holds, so a statement inside it gives a pragma on one of its own
-    /// lines its own place after it: the innermost statement decides.
-    pub(super) fn places(&mut self, statement: &Stmt) {
+    /// Notes where `statement` starts, and gives each pragma on one of its
+    /// lines the innermost body or guard around it. A statement is entered
+    /// before those that it holds, so a statement inside it gives a pragma
+    /// on one of its own lines its own place after it: the innermost
+    /// statement decides.
+    pub(super) fn enter(&mut self, statement: &Stmt) {
+        self.statement = start(statement);
         if self.found.pragmas.is_empty() {
             return;
         }
