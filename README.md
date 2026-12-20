@@ -78,7 +78,7 @@ Every command prints one line of JSON for agents and scripts, or text with `--hu
 
 ## Status
 
-ordy is an alpha, and any release may change its commands and output. Treat the list from `ordy impact` as the tests to run first. To skip the others safely, ordy needs [a recording of a full test run](https://github.com/multistable/ordy/blob/main/docs/spec/impact.md), and it doesn't come with a recorder yet.
+ordy is an alpha, and any release may change its commands and output. Treat the list from `ordy impact` as the tests to run first. To skip the others safely, ordy needs [a recording of a full test run](https://github.com/multistable/ordy/blob/main/docs/spec/impact.md), which [the recorder](https://github.com/multistable/ordy/blob/main/docs/spec/recorder.md) of the Python package makes: `pip install --pre ordy-api` installs it beside ordy, `pytest -p ordy.recorder --ordy-recording=recording.jsonl` records the run, and `ordy impact --recording recording.jsonl` reads it.
 
 To build ordy or send a change, start with [CONTRIBUTING.md](https://github.com/multistable/ordy/blob/main/CONTRIBUTING.md).
 

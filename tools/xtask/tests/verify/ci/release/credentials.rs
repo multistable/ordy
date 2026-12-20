@@ -73,7 +73,7 @@ const CONDITIONS: [&str; 1] = ["${{ always() }}"];
 
 /// The one input that a start by hand takes, as JSON: whether to publish,
 /// a boolean that is false unless it is given.
-const INPUTS: &str = "{\"publish\":{\"description\":\"Publish the alpha that the commit states, after the approval of the environment release: ordy to Python's package index, then the GitHub release and its tag. A run on main alone may; unticked, the run is a dry run.\",\"type\":\"boolean\",\"default\":false}}";
+const INPUTS: &str = "{\"publish\":{\"description\":\"Publish the alpha that the commit states, after the approval of the environment release: ordy and then ordy-api to Python's package index, then the GitHub release and its tag. A run on main alone may; unticked, the run is a dry run.\",\"type\":\"boolean\",\"default\":false}}";
 
 /// The one job that publishes: in the environment `release`, on a run that
 /// asks for it from `main`, in a concurrency group of its own that keeps a
@@ -108,11 +108,12 @@ const PUBLISHING: Publishing = Publishing {
         "${{ needs.installers.outputs.artifact }}",
         "${{ github.token }}",
         "${{ steps.attest.outputs.bundle-path }}",
+        "${{ steps.upload.outcome }}",
     ],
-    env_keys: &["GH_TOKEN", "BUNDLE"],
+    env_keys: &["GH_TOKEN", "BUNDLE", "UPLOADED"],
     conditions: &[(
         "Say how to finish an upload that stopped",
-        "${{ failure() && steps.upload.outcome == 'failure' }}",
+        "${{ failure() && (steps.upload.outcome == 'failure' || steps.upload-api.outcome == 'failure') }}",
     )],
     keeps: "release-github/",
     order: &ORDER,
@@ -120,7 +121,7 @@ const PUBLISHING: Publishing = Publishing {
 
 /// The steps of the job `publish` after it gathers, in the order that they
 /// run.
-const ORDER: [&str; 9] = [
+const ORDER: [&str; 10] = [
     "Refuse a commit that did not add the release entry of its version",
     "Put the schemas and the registry beside what the release attaches",
     "Write the release entry as JSON, and sum what the release attaches",
@@ -128,6 +129,7 @@ const ORDER: [&str; 9] = [
     "Put the attestation beside what the release attaches",
     "Keep what the GitHub release attaches with the run",
     "Upload the distribution ordy to Python's package index, by trusted publishing",
+    "Upload the distribution ordy-api to Python's package index, by trusted publishing",
     "Say how to finish an upload that stopped",
     "Make the GitHub release, a pre-release, and its tag last",
 ];
