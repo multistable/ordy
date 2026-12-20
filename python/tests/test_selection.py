@@ -973,7 +973,8 @@ def test_every_worker_collects_what_the_controller_decided(
 
     Scenario: a conftest writes, in each worker of pytest-xdist and before it
     collects, a decision that owes `test_b.py` over the one that owes
-    `test_a.py`; the suite is run with `-n 0` and then with `-n 2`.
+    `test_a.py`, whole at once, so that no worker reads what another has half
+    written; the suite is run with `-n 0` and then with `-n 2`.
 
     Expected behavior:
     - each run passes `test_a.py`'s test alone.
@@ -983,7 +984,9 @@ def test_every_worker_collects_what_the_controller_decided(
         "    if hasattr(config, 'workerinput'):\n"
         "        file = config.invocation_params.dir / 'out' / 'decision.json'\n"
         '        owed = file.read_text().replace(\'"path": "test_a.py\', \'"path": "test_b.py\')\n'
-        "        file.write_text(owed)\n"
+        "        own = file.with_name(config.workerinput['workerid'])\n"
+        "        own.write_text(owed)\n"
+        "        own.replace(file)\n"
     )
     made = commit(pytester.path, {**SUITE, **COMPILED, "conftest.py": rewrite})
     write(pytester.path, commit=made)
