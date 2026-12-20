@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# The member's pyproject.toml names a manifest that is not there for the extension
-# module's crate, `../crates/hosts/nowhere/Cargo.toml`, and `verify --tests` is
-# run. Recorded from real runs, the clone's folder written /r, cargo's target directory /r/target and uv's cache /uv-cache.
+# The member's pyproject.toml names a manifest that is not there for the
+# extension module's crate, `../crates/hosts/nowhere/Cargo.toml`, and `verify
+# --tests` is run. Recorded from real runs on a machine whose newest Python of
+# uv's is 3.14, over the member with its tests cut to those of its version, its
+# extension module and its distribution. Of what `verify` printed, what it said
+# of the member is kept. The clone's folder is written /r, cargo's target
+# directory /r/target, uv's cache /uv-cache and its Pythons /uv-python. The
+# messages of cargo are cut to its last where it passed, a report to what says
+# nothing of the machine, the project to the key that names the oldest Python,
+# and every other file of the member to its name.
 === changed
 M\0python/pyproject.toml\0
 === untracked
@@ -9,37 +16,6 @@ M\0python/pyproject.toml\0
 === verify: exit 2
 === failed
 tool `maturin` failed: `uvx` ended with code 1 and reported no finding. It printed: Caused by: No such file or directory (os error 2). — fix: Run `uvx --from maturin==1.16.0 maturin build --target-dir /r/target/xtask/maturin --out /r/target/xtask/wheels/python` alone to read the whole of its output, and correct what stops it.
-=== uv run --locked ruff format --diff --config pyproject.toml --cache-dir /r/target/xtask/ruff: exit 0
-=== stderr
-8 files already formatted
-=== uv run --locked ruff check --config pyproject.toml --cache-dir /r/target/xtask/ruff --output-format json: exit 0
-[]
-=== uv run --locked pyright --project pyproject.toml --outputjson: exit 0
-{
-    "version": "1.1.414",
-    "time": "1795220342582",
-    "generalDiagnostics": [],
-    "summary": {
-        "filesAnalyzed": 7,
-        "errorCount": 0,
-        "warningCount": 0,
-        "informationCount": 0,
-        "timeInSec": 0.934
-    }
-}
-
-=== uv run --locked lint-imports pyproject.toml --no-cache --no-logo: exit 0
-
----------
-Contracts
----------
-
-Analyzed 3 files, 4 dependencies.
----------------------------------
-
-A module of the package imports only the modules below it KEPT
-
-Contracts: 1 kept, 0 broken.
 === cargo check --package ordy-pymodule --message-format json: exit 0
 {"reason":"build-finished","success":true}
 === cargo build --package ordy --bin ordy --target-dir /r/target/xtask/program --message-format json: exit 0
@@ -54,11 +30,28 @@ Contracts: 1 kept, 0 broken.
 === file python/LICENSE-MIT
 === file python/NOTICE
 === file python/pyproject.toml
+[project]
+requires-python = ">=3.11"
+=== file python/src/ordy-recorder.pth
+=== file python/src/ordy-recorder.start
 === file python/src/ordy/__init__.py
+=== file python/src/ordy/_child.py
 === file python/src/ordy/_native.pyi
+=== file python/src/ordy/checkout.py
+=== file python/src/ordy/graph.py
+=== file python/src/ordy/grimp/__init__.py
+=== file python/src/ordy/grimp/_refusals.py
+=== file python/src/ordy/grimp/exceptions.py
 === file python/src/ordy/native.py
 === file python/src/ordy/py.typed
+=== file python/src/ordy/questions.py
+=== file python/src/ordy/recorder.py
+=== file python/src/ordy/recording.py
+=== file python/src/ordy/refused.py
+=== file python/src/ordy/selection.py
+=== file python/src/ordy/uses.py
 === file python/src/ordy/version.py
+=== file python/tests/conftest.py
 === file python/tests/test_distribution.py
 === file python/tests/test_native.py
 === file python/tests/test_version.py

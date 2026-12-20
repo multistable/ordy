@@ -30,7 +30,7 @@ use std::time::Duration;
 use crate::context::Context;
 use crate::finding::{Outcome, ToolFailure};
 use crate::stages::cargo_messages::{Levels, compiler_findings};
-use crate::stages::python::{MEMBER, judged, starter, uv_run};
+use crate::stages::python::{MEMBER, environment, judged, starter, unswayed, uv_run};
 use crate::stages::{CARGO_INSTALL, Tool, cargo};
 use crate::system::{Invocation, System};
 
@@ -100,8 +100,8 @@ pub struct Built {
     pub site: PathBuf,
     /// The wheel's file name.
     pub wheel: String,
-    /// The version of the Python that the member's environment has, which
-    /// uv chose: the newest that it manages, of those the package supports.
+    /// The version of the Python that the member's environment has: the one
+    /// that uv took, of those the package supports, as it made it.
     pub python: String,
     /// The program `ordy` that cargo built from the tree.
     pub program: PathBuf,
@@ -209,7 +209,7 @@ fn build(context: &Context, system: &dyn System) -> Result<PathBuf, Outcome> {
     }
     let requirement = package(version);
     let target = context.scratch(NAME);
-    let invocation = Invocation::new(
+    let invocation = unswayed(Invocation::new(
         "uvx",
         &[
             "--from",
@@ -222,7 +222,7 @@ fn build(context: &Context, system: &dyn System) -> Result<PathBuf, Outcome> {
             &out.to_string_lossy(),
         ],
         &context.root.join(MEMBER),
-    )
+    ))
     .without_env(CONFIG);
     let output = starter(context).launch(system, &invocation)?;
     if !output.succeeded() {
@@ -277,8 +277,7 @@ fn install(
             "Remove the folder by hand, and run `cargo xtask verify` again.",
         ))
     })?;
-    let environment = context.scratch("venv").join(MEMBER);
-    let invocation = Invocation::new(
+    let invocation = unswayed(Invocation::new(
         "uv",
         &[
             "pip",
@@ -291,8 +290,8 @@ fn install(
             &wheel.to_string_lossy(),
         ],
         &context.root.join(MEMBER),
-    )
-    .with_env("VIRTUAL_ENV", &environment.to_string_lossy());
+    ))
+    .with_env("VIRTUAL_ENV", &environment(context, None).to_string_lossy());
     let output = starter(context).launch(system, &invocation)?;
     if !output.succeeded() {
         return Err(judged("uv", &invocation, &output, Vec::new()));

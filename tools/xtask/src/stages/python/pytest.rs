@@ -11,9 +11,15 @@
 //! collected is none of those, so each test file the run was asked for must
 //! also hold a case of the report ([`held`]).
 //!
+//! pytest runs as the module of the environment's own Python, never as a
+//! program that uv finds on `PATH`, and names its Python above its tests: a
+//! run on another than the one it was started for is a failed tool
+//! ([`On::elsewhere`]).
+//!
 //! pytest is given the member's `pyproject.toml` as its configuration and
 //! the member's folder as its root, and is started without the variables of
-//! [`UNSET`] and of [`rewrite::VARIABLES`], so that no other file and no
+//! [`UNSET`] and of [`rewrite::VARIABLES`], and without those of uv's that
+//! [`crate::stages::python::unswayed`] names, so that no other file and no
 //! variable of the caller's chooses what it runs.
 //!
 //! The tests import the package as it would ship: the stage builds the
@@ -25,7 +31,7 @@
 //!
 //! The tests run on the Python of the member's environment, and again on the
 //! oldest that the package supports where the change owes that ([`floor`]),
-//! each run judged alike.
+//! each run judged alike, and the two held against each other.
 //!
 //! One run of the stage at a time works in a tree. The stage holds a lock
 //! under the target directory ([`lock_file`]) from before the old report is
@@ -44,6 +50,8 @@ use crate::junit::Failed;
 use crate::rewrite;
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::python::floor::{self, On};
+use crate::stages::python::held::Cases;
+use crate::stages::python::printed::{Counts, counts, ran_on};
 use crate::stages::python::selection::{self, Chosen};
 use crate::stages::python::{
     MEMBER, PROJECT, Said, held, judged, others, starter, uv_run_on, wheel, without_member,
@@ -53,6 +61,9 @@ use crate::system::{Invocation, Output, System};
 
 /// The stage's name, and the id of its findings.
 pub const NAME: &str = "pytest";
+
+/// pytest's exit code when it went through its tests and one failed.
+const TESTS_FAILED: i32 = 1;
 
 /// pytest's exit code when it collected no test.
 const NO_TESTS: i32 = 5;
@@ -149,7 +160,6 @@ impl Stage for Pytest {
             Ok(floor) => floor,
             Err(unread) => return Outcome::failed(unread),
         };
-        let floor = floor.as_deref();
         let built = match wheel::installed(context, system) {
             Ok(built) => built,
             Err(stopped) => {
@@ -162,7 +172,7 @@ impl Stage for Pytest {
         self.said.say(&format!(
             "{}{} {}",
             built.said(),
-            floor::note(&context.change, floor, &built),
+            floor::note(&context.change, &floor, &built),
             chosen.said()
         ));
         // Asked for every test, pytest is given no file and reads the
@@ -175,12 +185,13 @@ impl Stage for Pytest {
             built: &built,
             floor,
         };
-        let mut outcome = ran(context, system, &on(None), &files, &asked, &held);
-        if let Some(floor) = floor::second(&context.change, floor, &built) {
+        let (mut outcome, newest) = ran(context, system, &on(None), &files, &asked, &held);
+        if let Some(floor) = floor::second(&context.change, &floor, &built) {
             let on = on(Some(floor));
-            let older = ran(context, system, &on, &files, &asked, &held);
+            let (older, oldest) = ran(context, system, &on, &files, &asked, &held);
             let findings = on.beyond(&outcome.findings, older.findings);
             outcome.findings.extend(findings);
+            outcome.findings.extend(held::apart(&newest, &oldest, &on));
             outcome.failures.extend(older.failures);
         }
         outcome.findings.extend(others(context, system, NAME));
@@ -190,8 +201,9 @@ impl Stage for Pytest {
 
 /// Runs the suite `on` one Python, asked for `files`, and returns what it
 /// found: each test of the member's files, `held`, that failed, and each of
-/// `asked` that the run was owed and left out. The report of an earlier run
-/// is removed first, so that it never stands for this one's.
+/// `asked` that the run was owed and left out; with the cases of a run that
+/// went through its tests, and none of any other. The report of an earlier
+/// run is removed first, so that it never stands for this one's.
 fn ran(
     context: &Context,
     system: &dyn System,
@@ -199,14 +211,15 @@ fn ran(
     files: &[String],
     asked: &[String],
     held: &[String],
-) -> Outcome {
+) -> (Outcome, Cases) {
+    let failed = |failure| (Outcome::failed(failure), Cases::new());
     let report = on.report(context);
     if let Err(why) = system.remove(&report) {
         let message = format!(
             "The old report `{}` cannot be removed: {why}",
             report.display()
         );
-        return Outcome::failed(ToolFailure::new(
+        return failed(ToolFailure::new(
             NAME,
             &message,
             "Remove the file by hand, and run `cargo xtask verify` again.",
@@ -215,11 +228,17 @@ fn ran(
     let invocation = invocation(context, on, &report, files);
     let output = match starter(context).launch(system, &invocation) {
         Ok(output) => output,
-        Err(failed) => return failed,
+        Err(missing) => return (missing, Cases::new()),
     };
-    let mut outcome = read_back(system, &report, &output, asked, on);
+    if let Some(strange) = ran_on(&output.stdout).and_then(|ran| on.elsewhere(context, ran)) {
+        return failed(strange);
+    }
+    let (mut outcome, mut cases) = read_back(system, &report, &output, asked, on);
     if output.succeeded() {
-        return outcome;
+        return (outcome, cases);
+    }
+    if output.code != Some(TESTS_FAILED) {
+        cases.clear();
     }
     let mut findings = outcome.findings;
     if output.code == Some(NO_TESTS) {
@@ -228,24 +247,27 @@ fn ran(
     // With no report, uv or pytest stopped before any test ran: a tool's
     // failure, judged below.
     match Tool::new(NAME, "").cases(system, &report) {
-        Ok(cases) => {
-            findings.extend(cases.iter().map(|case| finding(case, held, on)));
+        Ok(failed) => {
+            findings.extend(failed.iter().map(|case| finding(case, held, on)));
         }
         Err(failure) => outcome.failures.push(failure),
     }
     let mut judged = judged(NAME, &invocation, &output, findings);
     judged.failures.extend(outcome.failures);
-    judged
+    (judged, cases)
 }
 
 /// Returns the command that runs the suite `on` one Python, its report
 /// written to `report`: the test files of `files`, or every test when it
-/// names none.
+/// names none. Python does not read modules from the member's folder for it
+/// (`-P`), as it would not for the program `pytest`.
 fn invocation(context: &Context, on: &On, report: &Path, files: &[String]) -> Invocation {
     let report = report.to_string_lossy();
     let mut args = vec![
+        "python",
+        "-P",
+        "-m",
         "pytest",
-        "-q",
         "-p",
         "no:cacheprovider",
         "-o",
@@ -268,15 +290,16 @@ fn invocation(context: &Context, on: &On, report: &Path, files: &[String]) -> In
 
 /// Returns what the stage finds beside the failed tests of a run: a test
 /// that the run left out by pytest's own count, a test file of `asked`
-/// with no case in the report, and a passing run that cannot be counted.
-/// Each fix names pytest run by hand `on` that run's Python.
+/// with no case in the report, and a passing run that names no Python or
+/// cannot be counted; with the cases of the report. Each fix names pytest
+/// run by hand `on` that run's Python.
 fn read_back(
     system: &dyn System,
     report: &Path,
     output: &Output,
     asked: &[String],
     on: &On,
-) -> Outcome {
+) -> (Outcome, Cases) {
     let unknown = |what: &str| {
         ToolFailure::new(
             NAME,
@@ -285,12 +308,15 @@ fn read_back(
                 on.said()
             ),
             &format!(
-                "Run `{}` in `{MEMBER}`, and remove what keeps it from printing its last line of counts and from writing its report.",
-                on.by_hand("-q")
+                "Run `{}` in `{MEMBER}`, and remove what keeps it from printing the Python that it runs on above its tests and their counts below them, and from writing its report.",
+                on.by_hand("-v")
             ),
         )
     };
-    let mut outcome = Outcome::default();
+    let (mut outcome, mut cases) = (Outcome::default(), Cases::new());
+    if ran_on(&output.stdout).is_none() && output.succeeded() {
+        outcome.failures.push(unknown("named no Python"));
+    }
     let counted = counts(&output.stdout);
     outcome
         .findings
@@ -299,8 +325,11 @@ fn read_back(
         outcome.failures.push(unknown("printed no line of counts"));
     }
     match system.read(report) {
-        Ok(xml) => match held::unrun(asked, &xml, on) {
-            Ok(unrun) => outcome.findings.extend(unrun),
+        Ok(xml) => match held::reported(&xml) {
+            Ok(reported) => {
+                outcome.findings.extend(held::unrun(asked, &reported, on));
+                cases = reported;
+            }
             Err(why) => outcome.failures.push(ToolFailure::new(
                 NAME,
                 &format!("The report `{}` cannot be read: {why}", report.display()),
@@ -313,7 +342,7 @@ fn read_back(
         Err(_) if output.succeeded() => outcome.failures.push(unknown("wrote no report")),
         Err(_) => {}
     }
-    outcome
+    (outcome, cases)
 }
 
 /// The finding for a run that collected no test; its fix names pytest run
@@ -328,53 +357,6 @@ fn none_collected(on: &On) -> Finding {
             on.by_hand("-q")
         ),
     )
-}
-
-/// What pytest's last line of counts says of a run: how many tests it
-/// collected, and how many of them it left out.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Counts {
-    /// Every test the run collected: what ran, and what it left out.
-    pub held: u64,
-    /// The tests it skipped.
-    pub skipped: u64,
-    /// The tests it deselected.
-    pub deselected: u64,
-    /// The tests it held as expected to fail, whether they failed or passed:
-    /// neither result is one that a failure would change.
-    pub expected: u64,
-}
-
-/// Returns the counts of pytest's last line of counts, such as `1 failed,
-/// 451 passed, 1 skipped, 2 deselected in 3.21s`; `None` when it printed no
-/// such line.
-#[must_use]
-pub fn counts(stdout: &str) -> Option<Counts> {
-    stdout.lines().rev().find_map(|line| {
-        let line = line.trim().trim_matches('=').trim();
-        let (said, took) = line.rsplit_once(" in ")?;
-        if !took.starts_with(|first: char| first.is_ascii_digit()) {
-            return None;
-        }
-        let mut counted = Counts::default();
-        if said == "no tests ran" {
-            return Some(counted);
-        }
-        for part in said.split(", ") {
-            let (number, word) = part.split_once(' ')?;
-            let number: u64 = number.parse().ok()?;
-            match word {
-                "skipped" => counted.skipped += number,
-                "deselected" => counted.deselected += number,
-                "xfailed" | "xpassed" => counted.expected += number,
-                "passed" | "failed" | "error" | "errors" => {}
-                "warning" | "warnings" => continue,
-                _ => return None,
-            }
-            counted.held += number;
-        }
-        Some(counted)
-    })
 }
 
 /// Returns the finding for a run that left a test out, at the member's
@@ -410,18 +392,12 @@ pub fn left_out(counted: Counts, on: &On) -> Option<Finding> {
 /// names: `tests.test_a` is `tests/test_a.py`, and a class inside it adds
 /// its own name. A file that pytest could not collect is a case with no
 /// class, named for the file. The fix names pytest run by hand `on` that
-/// run's Python.
+/// run's Python, asked for that one test ([`held::id`]).
 #[must_use]
 pub fn finding(case: &Failed, held: &[String], on: &On) -> Finding {
     let uncollected = case.class.is_empty();
     let named = if uncollected { &case.name } else { &case.class };
-    let file = held
-        .iter()
-        .filter(|file| {
-            let module = file.trim_end_matches(".py").replace('/', ".");
-            *named == module || named.starts_with(&format!("{module}."))
-        })
-        .max_by_key(|file| file.len());
+    let file = held::holding(named, held);
     let raised = file.and_then(|file| {
         case.text.lines().rev().find_map(|line| {
             line.strip_prefix(file.as_str())?
@@ -453,7 +429,7 @@ pub fn finding(case: &Failed, held: &[String], on: &On) -> Finding {
     };
     let target = match file {
         Some(file) if uncollected => file.clone(),
-        Some(file) => format!("{file}::{}", case.name),
+        Some(file) => held::id(file, &case.class, &case.name),
         None => case.name.clone(),
     };
     Finding::new(
