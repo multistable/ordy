@@ -154,7 +154,7 @@ def test_a_child_that_replaced_functions_of_python_s_writes_what_it_used_whole(
 
     Scenario: a Python of each version, which a recording asks to hear, reads
     a file of the repository, and then puts a function that raises in the
-    place of `open`, `json.dumps`, `os.getpid`, `os.path.join` and
+    place of `open`, `json.JSONEncoder`, `os.getpid`, `os.path.join` and
     `pathlib.Path.open`, for good, and another program of Python's in the
     place of `sys.executable`.
 
@@ -167,7 +167,8 @@ def test_a_child_that_replaced_functions_of_python_s_writes_what_it_used_whole(
     code = (
         "import builtins, json, os, pathlib, sys\nopen('data.txt').read()\n"
         "def broken(*_, **__):\n    raise RuntimeError('replaced')\n"
-        "builtins.open = json.dumps = os.getpid = os.path.join = pathlib.Path.open = broken\n"
+        "builtins.open = json.JSONEncoder = os.getpid = os.path.join = broken\n"
+        "pathlib.Path.open = broken\n"
         "sys.executable = 'another'\n"
     )
 

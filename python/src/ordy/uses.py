@@ -25,7 +25,7 @@ import sys
 from collections import defaultdict
 from collections.abc import Callable, Generator, Iterator, Mapping
 from contextlib import contextmanager, suppress
-from json import dumps, loads
+from json import JSONDecoder, JSONEncoder
 from stat import S_ISDIR, S_ISREG
 from threading import get_ident
 from types import CodeType, FrameType, ModuleType
@@ -39,6 +39,12 @@ Use = Literal["checked", "listed", "loaded", "opened"]
 
 Actor = tuple[Literal["file", "run", "test"], str]
 """Who used a path: a test, a file of the repository, or the run as a whole, whose text is empty."""
+
+ENCODE: Final = JSONEncoder(separators=(",", ":")).encode
+"""Writes a line of a child's file. `json.dumps` makes an encoder by a name that a test replaces."""
+
+DECODE: Final = JSONDecoder().decode
+"""Reads a line of a child's file, as `ENCODE` wrote it."""
 
 RUN: Final[Actor] = ("run", "")
 """The run as a whole: what no test and no file of the repository did."""
@@ -892,7 +898,7 @@ def _read(text: str, program: Program | None) -> Heard | None:
         ValueError: a line is no JSON, or there is none.
 
     """
-    head, *lines, end = (loads(line) for line in text.splitlines())
+    head, *lines, end = (DECODE(line) for line in text.splitlines())
     if end != {"whole": True} or program is None:
         return None
     if not _ran(program, head):
@@ -945,7 +951,7 @@ def _files(actors: set[Actor]) -> list[str]:
 
 
 def _line(fields: dict[str, object]) -> str:
-    return dumps(fields, separators=(",", ":")) + "\n"
+    return ENCODE(fields) + "\n"
 
 
 def _lives(pid: int) -> bool:
