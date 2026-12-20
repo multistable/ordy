@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "added"
-breaks = false
-surfaces = ["set.v1", "ordy reach", "ordy dependents"]
-text = "`ordy reach` and `ordy dependents` write `set.v1`, in place of `set.v0`, made stable at version 1: its fields are version 0's, its schema holds a list of members to no number, where version 0's held it to 100, though ordy still names 100 at most, and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."

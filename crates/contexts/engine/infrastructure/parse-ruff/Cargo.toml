@@ -2,7 +2,7 @@
 [package]
 name = "ordy-parse-ruff"
 description = "The parser's one way in: a file's syntax read into facts."
-version = "0.0.9"
+version = "0.0.10"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

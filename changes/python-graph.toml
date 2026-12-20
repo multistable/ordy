@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "added"
-breaks = false
-surfaces = ["import ordy"]
-text = "`ordy.Graph.open` opens the graph of a repository's files read-only, from the snapshot that the program of the same version writes, and lists its files; what it does not answer raises `ordy.Refused`, with a reason."

@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy.recorder"]
-text = "While a test runs, the recorder calls no function that the test put in the place of `open`, or of one of `os`, `os.path`, `pathlib`, `json`, `threading`, `time` or `sys`, but for the methods by which a path gives its text: so a test that counts the calls of its own sees no more of them than in a run that is not recorded, and what its functions answer neither moves what is recorded nor ends the run with no recording."

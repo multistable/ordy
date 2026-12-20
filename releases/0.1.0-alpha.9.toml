@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+version = "0.1.0-alpha.9"
+day = "2026-12-20"
+
+[[change]]
+name = "api-published"
+kind = "added"
+breaks = false
+surfaces = ["import ordy", "ordy.recorder", "ordy.selection", "ordy.grimp"]
+text = "The Python package, the distribution `ordy-api`, is published with each alpha on Python's package index, after the distribution `ordy` at the same version, which it requires, so that `pip install --pre ordy-api` installs both."
+
+[[change]]
+name = "chain-v0"
+kind = "removed"
+breaks = true
+surfaces = ["chain.v0"]
+text = "`chain.v0` is removed: `ordy why` writes `chain.v1`, which holds version 0's fields under the version `1`, save that the witness is under `witness`, where version 0 held it under `chain`."
+
+[[change]]
+name = "chain-v1"
+kind = "added"
+breaks = false
+surfaces = ["chain.v1", "ordy why"]
+text = "`ordy why` writes `chain.v1`, in place of `chain.v0`, made stable at version 1: the witness is under `witness`, where version 0 held it under `chain`, its other fields are version 0's, and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."
+
+[[change]]
+name = "decision-suite-digests"
+kind = "added"
+breaks = false
+surfaces = ["decision.v1"]
+text = "A decision's record may state `suite`, the test files that the decision chose among, and, where its head is the working tree, `digests`, each changed path at which the head's answer read bytes, through a link that the tree is read through, mapped to the SHA-256 of those bytes, so that a reader tells a test that the decision does not owe from one that it says nothing of, and a working tree that has moved since from the head decided; `impact --out` writes both, the reader refuses a digest that is not 64 hexadecimal digits in small letters, digests of a path outside `changed` or on a record that is not `working`, and a path of `suite` that does not hold as a test's path does (9.4 of `record.md`), and reads a record that states neither as before; a comparison of decisions reads neither."
+
+[[change]]
+name = "decision-v0"
+kind = "removed"
+breaks = true
+surfaces = ["decision.v0"]
+text = "`decision.v0` is removed: `ordy impact --out` writes `decision.v1`, and the published reader, the comparer of decisions and the plugin `ordy.selection` read version 1 alone."
+
+[[change]]
+name = "decision-v1"
+kind = "added"
+breaks = false
+surfaces = ["decision.v1"]
+text = "`ordy impact --out` writes `decision.v1`, in place of `decision.v0`, made stable at version 1: its `base` is the base as a run's record and the result of `impact` hold it, `asked`, `from`, `commits` and `shallow`, where version 0 named the first merge base alone; its `recording` is the recording's `name` and `commit`, as the result of `impact` names the recording read, where version 0 named it alone; and its `working`, `true`, stands only where the head is the working tree; version 0's other fields are kept as they were; the published reader reads version 1 alone, and so do the comparer of decisions and the plugin `ordy.selection`, which measures a change from the first commit of `base.commits`, the commit that version 0's `base` named, so that what it selects does not move; and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."
+
+[[change]]
+name = "fixes-in-both-places"
+kind = "changed"
+breaks = false
+surfaces = ["import ordy", "ordy dependents", "ordy impact", "ordy reach", "ordy why", "registry.v1"]
+text = "The fixes of `invalid_point`, `invalid_selector` and `names_nothing` read the same to whoever runs the command and to whoever catches `ordy.Refused` in Python: the first names no option of the command, the second asks for quotes on a command line alone, and the third speaks of the nearest names that the refusal offers, where it spoke of the command's next actions."
+
+[[change]]
+name = "graph-questions"
+kind = "added"
+breaks = false
+surfaces = ["import ordy"]
+text = "The graph that `ordy.Graph.open` opens answers the questions of the program's commands, as they answer them: `why`, `reach` and `dependents`, with `when`, `avoiding`, `only` and `exclude` as keywords, and `select`, the set that a selector names; each answer is frozen, its certainties, files and lines as data, with every member of a set, where a command's line lists the first 100, and a question refused raises `ordy.Refused` with the command's reason and the nearest sets to ask of, as its `nearest`; `Graph.files` takes a module name, and `Graph.unnamed` lists the files that have none; and `docs/spec/python.md` states them."
+
+[[change]]
+name = "grimp-graph"
+kind = "added"
+breaks = false
+surfaces = ["ordy.grimp"]
+text = "The Python package brings `ordy.grimp`, grimp 3.20's graph of a codebase's modules under grimp's own names, parameters, defaults and exceptions, so that code written for grimp reads as it did with `import ordy.grimp as grimp`; `build_graph` runs the program's `profile` on the repository whose top is the current folder and builds the graph of the root packages named, on the roots that the profile used, as `ordy check --compat` reads their imports; the graph is read-only: grimp's methods that change one are absent, and a copy is the graph itself; an import's details are its least line, with `line_contents` and `is_lazy` `None`; of chains equally short, the answer is one that grimp may give, the same on every call; and `docs/spec/python.md` states each place where its meaning differs from grimp's."
+
+[[change]]
+name = "grimp-inputs"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy.grimp"]
+text = "`ordy.grimp` takes two kinds of input as grimp 3.20 does: a name or an expression that holds a lone surrogate raises `UnicodeEncodeError`, and a `cache_dir` that is no `str` and reads as false, as `False`, is one not given."
+
+[[change]]
+name = "impact-v0"
+kind = "removed"
+breaks = true
+surfaces = ["impact.v0"]
+text = "`impact.v0` is removed: `ordy impact` returns `impact.v1`, which holds version 0's fields under the version `1`, but for `working`, which it holds only where the head is the working tree, and for the `start` of a test of `tests` and of a cause of `causes`, which is `end`, and a test's `hops`, which is `length`."
+
+[[change]]
+name = "impact-v1"
+kind = "added"
+breaks = false
+surfaces = ["impact.v1", "ordy impact"]
+text = "`ordy impact` returns `impact.v1`, in place of `impact.v0`, made stable at version 1: its fields are version 0's, but for `working`, which it holds only where the head is the working tree, as `true`, as a run's record holds it, and for three words: the file that the chains end at is `end`, where version 0 named it `start`, in a test of `tests` and in a cause of `causes`, and how many hops a test's chain has is `length`, where version 0 named it `hops`; its schema requires `certainty`, `end` and `length` of a test that is reached or recorded, as `ordy impact` always writes them; and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."
+
+[[change]]
+name = "light-import"
+kind = "changed"
+breaks = false
+surfaces = ["import ordy"]
+text = "`import ordy` loads none of the package's modules and no extension module: `ordy.Graph`, `ordy.Refused` and `ordy.__version__` each load their module at their first use, and the extension module is loaded, and held to the package's version, at the first graph opened, so that one built from another version raises `ImportError` there and no longer at the import."
+
+[[change]]
+name = "profile-snapshot"
+kind = "added"
+breaks = false
+surfaces = ["ordy profile", "ordy describe"]
+text = "`ordy profile --snapshot <file>` also writes the graph that it profiles to a file made where nothing stands, written whole beside it first so that a stopped run leaves nothing there, for the Python package to read, and refuses `output_exists` or `unwritable_output` where it cannot; the command's effect is now `write`."
+
+[[change]]
+name = "profile-v0"
+kind = "removed"
+breaks = true
+surfaces = ["profile.v0"]
+text = "`profile.v0` is removed: `ordy profile` writes `profile.v1`, which holds version 0's fields under the version `1`."
+
+[[change]]
+name = "profile-v1"
+kind = "added"
+breaks = false
+surfaces = ["profile.v1", "ordy profile"]
+text = "`ordy profile` writes `profile.v1`, in place of `profile.v0`, made stable at version 1: its fields are version 0's, and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."
+
+[[change]]
+name = "python-graph"
+kind = "added"
+breaks = false
+surfaces = ["import ordy"]
+text = "`ordy.Graph.open` opens the graph of a repository's files read-only, from the snapshot that the program of the same version writes, and lists its files; what it does not answer raises `ordy.Refused`, with a reason."
+
+[[change]]
+name = "record-v1-stable"
+kind = "changed"
+breaks = false
+surfaces = ["record.v1"]
+text = "`record.v1` is made stable at version 1: from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it, and its page states that a key given twice in one of its objects reads as its last value."
+
+[[change]]
+name = "recorder-children"
+kind = "added"
+breaks = false
+surfaces = ["ordy.recorder", "import ordy"]
+text = "The recorder hears a Python interpreter that a recorded test starts, by two start-up files that the wheel of `ordy-api` installs beside the package, `ordy-recorder.pth` for 3.11 to 3.14 and `ordy-recorder.start` for 3.15 and later, idle unless the variable `ORDY_RECORDER_CHILDREN` that the recorder sets while it records names a folder, and credits what such a child used to whoever started it in place of every file; a child that is not heard whole stays as wide as before, and a test that runs while a process lives whose id the recorder learned as an earlier test started it is credited with every file too; and the package asks pytest not to rewrite it, under `-OO` too, since Python 3.15 and later import it as each interpreter starts, by its start-up file, so that a run of pytest that makes each warning an error is not stopped at its start."
+
+[[change]]
+name = "recorder-own-names"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy.recorder"]
+text = "While a test runs, the recorder calls no function that the test put in the place of `open`, or of one of `os`, `os.path`, `pathlib`, `json`, `threading`, `time` or `sys`, but for the methods by which a path gives its text: so a test that counts the calls of its own sees no more of them than in a run that is not recorded, and what its functions answer neither moves what is recorded nor ends the run with no recording."
+
+[[change]]
+name = "recorder-submodules"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy.recorder"]
+text = "The recorder writes its recording whatever path a test asks for, where a path that git refuses to be asked of, or that no file can have, ended the run with none: a file in a submodule, or through a link that git does not track, for which the entry that it stands under now answers; a name that git reads as a pattern, as `:!x.txt`, or that holds a null character; a path outside the repository that is not UTF-8, and a relative path that is used while the system does not name the current folder, as once it is gone, which may lead to any file, so that whoever uses it is credited with every one, and the run names at its end the files whose code did, a test module only for what it did in a child; and a link that leads to itself, or to a name that is not UTF-8."
+
+[[change]]
+name = "recording-v0"
+kind = "deprecated"
+breaks = false
+surfaces = ["recording.v0"]
+text = "`recording.v0` is deprecated: the published reader and `ordy impact --recording` read it as version 1, whose fields are the same, until 0.2.0 removes it; `ordy impact` writes one note on standard error, never in its line, where it reads one, whether it answers or is refused, and a recorder that writes version 0 is to write version 1."
+
+[[change]]
+name = "recording-v1"
+kind = "added"
+breaks = false
+surfaces = ["recording.v1", "ordy.recorder", "ordy impact"]
+text = "A recording is made stable at version 1, `recording.v1`, whose fields are version 0's: the plugin `ordy.recorder` writes it, the published reader and `ordy impact --recording` read it and version 0 alike, and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."
+
+[[change]]
+name = "rule-file-v1"
+kind = "added"
+breaks = false
+surfaces = ["ordy.toml"]
+text = "`ordy.toml` is made stable at version 1: `format_version = 1` is read exactly as `0` is, a file that states none is of version 1, and another version is refused naming both; two schemas, `configuration.v1.json` for the configuration at the top and `local-file.v1.json` for a local file, state every key with its meaning and what it holds, written from the keys that the program reads, so that an editor can judge a file as it is written, and section 10 of `docs/spec/documents.md` lists what they cannot say; a whole number of the table `impact` is read in any base that TOML writes, as one of every other table is; and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."
+
+[[change]]
+name = "selection-paths-and-links"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy.selection"]
+text = "`ordy.selection` counts each test file by its own path, so that one collected outside the folder that the run is rooted in, as `-c` or `--rootdir` sets it, is counted as the decision's; makes pytest's 5 into 0 only where it left out a file beneath a path that pytest collects from: those that the run was given, its `testpaths`, or the folder that it starts in, as pytest itself reads them, so that a package that `--pyargs` names is loaded no earlier than without the option; and opens the decision at the path as written, so that a path that the system refuses is not read, and finds its own `decision.json` and `tests.txt` where that path leads, each link followed, so that a decision named through a link narrows as its plain path does; where a conftest or another plugin tells pytest to collect test files that the decision chose among and does not owe, the run says so at its end, and how many they are; and a run that exits 0 with no test says that the decision owes none of it only where the decision owes no file, and where an owed file gave it no test, as one that skips itself as it loads, it says that instead."
+
+[[change]]
+name = "selection-plugin"
+kind = "added"
+breaks = false
+surfaces = ["ordy.selection"]
+text = "The Python package brings a second plugin of pytest, the selection, `ordy.selection`, which pytest finds by the entry point `ordy`: given `--ordy-decision=<file>`, the record that `ordy impact --out` wrote, it leaves out of what pytest collects each test file that the decision chose among and does not owe, where the decision is narrowed, states its `suite` and is of the checkout as it stands; otherwise every test runs, and the run says why; under `pytest-xdist` the process that leads the run reads the decision once, for every worker; a run that it leaves with no test, where no test was deselected, exits 0, and one that `-k` or `-m` leaves with none exits 5, as pytest's does; and without the option it does nothing, and loads no extension module."
+
+[[change]]
+name = "set-v0"
+kind = "removed"
+breaks = true
+surfaces = ["set.v0"]
+text = "`set.v0` is removed: `ordy reach` and `ordy dependents` write `set.v1`, which holds version 0's fields under the version `1`."
+
+[[change]]
+name = "set-v1"
+kind = "added"
+breaks = false
+surfaces = ["set.v1", "ordy reach", "ordy dependents"]
+text = "`ordy reach` and `ordy dependents` write `set.v1`, in place of `set.v0`, made stable at version 1: its fields are version 0's, its schema holds a list of members to no number, where version 0's held it to 100, though ordy still names 100 at most, and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."
+
+[[change]]
+name = "written-beside"
+kind = "changed"
+breaks = false
+surfaces = ["ordy rules migrate", "ordy init", "ordy rules freeze"]
+text = "A file that `rules migrate`, `init` or `rules freeze` makes is written whole beside its path first, in `.<name>.partial`, and only then put where nothing stands, so that a stopped run leaves no file in part; a `.partial` file that a stopped run left is kept, and the command is refused `unwritable_output` with its name; and the file is put at its path as a hard link, so on a filesystem that makes no hard links, as FAT or exFAT, the command is refused `unwritable_output` and leaves nothing."

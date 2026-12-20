@@ -2,7 +2,7 @@
 [package]
 name = "ordy-written"
 description = "Bytes written as text for a person, so that no two runs of bytes read alike."
-version = "0.0.9"
+version = "0.0.10"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "added"
-breaks = false
-surfaces = ["recording.v1", "ordy.recorder", "ordy impact"]
-text = "A recording is made stable at version 1, `recording.v1`, whose fields are version 0's: the plugin `ordy.recorder` writes it, the published reader and `ordy impact --recording` read it and version 0 alike, and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."
