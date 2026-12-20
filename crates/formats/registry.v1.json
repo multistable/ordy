@@ -207,7 +207,7 @@
       "name": "invalid_point",
       "code": "invalid_input",
       "message": "The value of `--when` is no point.",
-      "fix": "Give `at-import`, `loaded` or `mentioned`, or leave `--when` out.",
+      "fix": "Give `at-import`, `loaded` or `mentioned`, or leave the point out.",
       "details": {
         "option": "The option, `--when`.",
         "value": "The value, as it was given."
@@ -217,7 +217,7 @@
       "name": "invalid_selector",
       "code": "invalid_input",
       "message": "A selector that the command was given does not read.",
-      "fix": "Write the selector as the specification's written form says, mending it at the byte `at`; quote it for the shell where it holds a space or a `*`.",
+      "fix": "Write the selector as the specification's written form says, mending it at the byte `at`; on a command line, quote it where it holds a space or a `*`.",
       "details": {
         "option": "Where the selector was given, as the command's template writes it.",
         "at": "The byte of the selector at which it is refused, counted from 0.",
@@ -228,7 +228,7 @@
       "name": "names_nothing",
       "code": "invalid_input",
       "message": "A name in a set that the question is asked with names nothing of the graph.",
-      "fix": "Name a file or a package of the codebase: the next actions ask the same question of the names nearest to it.",
+      "fix": "Name a file or a package of the codebase, such as one of the names nearest to it that this refusal offers, where it offers any.",
       "details": {
         "option": "Where the set was given, as the command's template writes it.",
         "selector": "The set's canonical form.",
