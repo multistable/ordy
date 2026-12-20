@@ -26,16 +26,18 @@
 //! | Id | What it holds |
 //! |---|---|
 //! | `[gen]` | a generated file is what its generator writes from the sources as they stand |
-//! | `OUT-003` | an output only grows: a generator refuses a change that an older reader could not read, and each golden output meets the schemas of the newest release; and the schema of a file that a person writes takes all that the one before the change took |
+//! | `OUT-003` | an output only grows from the release that publishes its format: a generator refuses a change that an older reader could not read, and each golden output meets the schemas of the newest release; and the schema of a file that a person writes takes all that the one before the change took |
 //!
 //! `gen` runs every generator, and a crate's own test holds each committed
 //! file to what its generator writes. The one stage of `verify` that reads
 //! the list, `schemas` ([`stage`]), runs a generator that judges a folder
 //! with `--against`, where a change touches the folder, against the folder
 //! as the commit that the change is measured from holds it, once the base
-//! holds at `releases` anything but names that open with `.`; `gen` gives
-//! it the same folder with `--base`, so that a schema that a branch reworks
-//! is judged against the base's and never against its own earlier change.
+//! holds at `releases` anything but names that open with `.`, each schema
+//! of it whose format the newest release publishes ([`before::held`]);
+//! `gen` gives it the same folder with `--base`, so that a schema that a
+//! branch reworks is judged against the base's and never against its own
+//! earlier change.
 //! The stage `released` ([`released`]) runs the command line's example of
 //! that name, no generator, which judges every golden output against the
 //! schemas of the newest release, as its tag holds them.
