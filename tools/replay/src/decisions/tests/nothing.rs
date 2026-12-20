@@ -3,7 +3,7 @@
 
 use serde_json::json;
 
-use super::given::{changed, compared, header, oracle, ran, records, store};
+use super::given::{base, changed, compared, header, oracle, ran, records, store};
 
 /// The line of a comparison that compares no decision.
 const NOTHING: &str =
@@ -29,8 +29,8 @@ fn a_side_that_holds_nothing_or_sides_that_share_no_decision_compare_nothing() {
     let swapped: Vec<_> = store()
         .into_iter()
         .map(|mut decision| {
-            let (base, commit) = (decision["base"].clone(), decision["commit"].clone());
-            decision["base"] = commit;
+            let base = decision["base"]["commits"][0].clone();
+            decision["base"]["commits"][0] = decision["commit"].clone();
             decision["commit"] = base;
             decision
         })
@@ -131,7 +131,7 @@ fn a_file_that_is_missing_cut_or_counted_otherwise_is_a_failed_comparer() {
 /// - the exit is `2`.
 #[test]
 fn a_decision_that_the_oracle_could_not_make_gives_no_outcome() {
-    let unmade = json!({"base": "b5", "commit": "c5", "failed": "The run stopped."});
+    let unmade = json!({"base": base("b5"), "commit": "c5", "failed": "The run stopped."});
     let text = format!("{}\n{}{unmade}\n", header(5), records(&store()));
 
     let ran = compared(&text, &records(&store()), None);
@@ -142,6 +142,27 @@ fn a_decision_that_the_oracle_could_not_make_gives_no_outcome() {
         ["error: the oracle could not make the decision of b5 c5: The run stopped."]
     );
     assert_eq!(ran.exit, 2);
+}
+
+/// A line of a decision not made names its base as a decision's record does: one that names it as a text, as a decision's record of version 0 did, is refused at its line.
+///
+/// Scenario: the oracle's file counts 5 lines: the store, then a line of a decision not made whose `base` is the text `b5`; the records are the store.
+///
+/// Expected behavior:
+/// - nothing is printed on standard output, and the exit is `2`;
+/// - standard error names the oracle's line 6, and says that its `base` is not a base whose `commits` names a merge base first.
+#[test]
+fn a_decision_not_made_whose_base_is_a_text_is_refused_at_its_line() {
+    let unmade = json!({"base": "b5", "commit": "c5", "failed": "The run stopped."});
+    let text = format!("{}\n{}{unmade}\n", header(5), records(&store()));
+
+    let ran = compared(&text, &records(&store()), None);
+
+    let refused = "error: `oracle.jsonl`, line 6: `base` is not a base whose `commits` names a merge base first, as a decision's record holds one.";
+    assert_eq!(
+        (ran.out, ran.err, ran.exit),
+        (Vec::new(), vec![refused.to_owned()], 2)
+    );
 }
 
 /// A line of the oracle's that holds `failed` is a decision not made, even where it also holds a whole decision, and gives no outcome.
@@ -198,25 +219,30 @@ fn the_sides_given_the_wrong_way_round_are_a_failed_comparer() {
 
 /// Two sides given other recordings at a decision answer other questions, and give no outcome.
 ///
-/// Scenario: the members are two runs: the records' `b2 c2` was given the recording `r2` where the oracle's was given `r1`; the records' `b3 c3` was given none where the oracle's was given `r1`.
+/// Scenario: the members are three runs: the records' `b2 c2` was given the recording `r2` of `c0` where the oracle's was given `r1` of `c0`; the records' `b2 c2` was given `r1` of `c9`, a recording of the same name of another run; the records' `b3 c3` was given none where the oracle's was given `r1`.
 ///
 /// Expected behavior:
 /// - each prints nothing on standard output, and exits `2`;
-/// - standard error names the decision and the recording that each side was given: `r1` and `r2`; `r1` and none.
+/// - standard error names the decision and the recording that each side was given, by its name and its commit: `r1` of `c0` and `r2` of `c0`; `r1` of `c0` and `r1` of `c9`; `r1` of `c0` and none.
 #[test]
 fn sides_given_other_recordings_give_no_outcome() {
-    let other = changed(1, |decision| decision["recording"] = json!("r2"));
+    let other = changed(1, |decision| decision["recording"]["name"] = json!("r2"));
+    let of_another_run = changed(1, |decision| decision["recording"]["commit"] = json!("c9"));
     let none = changed(2, |decision| {
         decision.as_object_mut().unwrap().remove("recording");
     });
     let runs = [
         (
             compared(&oracle(&store()), &records(&other), None),
-            "error: b2 c2: the oracle was given the recording `r1` and the records `r2`, so the two sides answer other questions.",
+            "error: b2 c2: the oracle was given the recording `r1` of `c0` and the records `r2` of `c0`, so the two sides answer other questions.",
+        ),
+        (
+            compared(&oracle(&store()), &records(&of_another_run), None),
+            "error: b2 c2: the oracle was given the recording `r1` of `c0` and the records `r1` of `c9`, so the two sides answer other questions.",
         ),
         (
             compared(&oracle(&store()), &records(&none), None),
-            "error: b3 c3: the oracle was given the recording `r1` and the records none, so the two sides answer other questions.",
+            "error: b3 c3: the oracle was given the recording `r1` of `c0` and the records none, so the two sides answer other questions.",
         ),
     ];
 

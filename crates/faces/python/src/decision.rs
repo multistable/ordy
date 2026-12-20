@@ -19,10 +19,12 @@ pub struct Decision {
 
 #[pymethods]
 impl Decision {
-    /// The revision that the change is measured from.
+    /// The revision that the change is measured from: the first commit of
+    /// the record's `base.commits`, its first merge base, which the reader
+    /// never gives empty.
     #[getter]
     fn base(&self) -> &str {
-        &self.record.base
+        self.record.base.commits.first().map_or("", String::as_str)
     }
 
     /// The revision that the change ends at.

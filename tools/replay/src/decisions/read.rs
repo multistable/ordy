@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use formats::{Decided, Decision};
+use formats::{Decided, Decision, RecordingGiven};
 use serde_json::{Map, Value};
 
 use super::paths::Paths;
@@ -17,10 +17,12 @@ pub const FORMAT: &str = "oracle.decisions";
 /// The version of that format that this reader reads.
 pub const VERSION: u64 = 0;
 
-/// A change, named as a decision names it: its base and its commit.
+/// A change, named by the revision that it is measured from and its commit.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Change {
-    /// The revision that the change is measured from.
+    /// The revision that the change is measured from: the first commit of
+    /// the `base.commits` of a decision's record, or of a line of a decision
+    /// not made.
     pub base: String,
     /// The revision that the change ends at.
     pub commit: String,
@@ -46,8 +48,8 @@ pub enum Selected {
 pub struct Answer {
     /// The number of each changed path, in the order of the paths, as `formats::Decision::read` gives them: two sides that read the same paths hold the same list.
     pub changed: Vec<usize>,
-    /// The recording that the side was given, when it was given one.
-    pub recording: Option<String>,
+    /// The recording that the side was given, by its name and its commit, when it was given one.
+    pub recording: Option<RecordingGiven>,
     /// Whether the side decided the working tree over the commit, rather
     /// than the commit itself.
     pub working: bool,
@@ -81,7 +83,7 @@ fn answer(decision: Decision, paths: &mut Paths) -> (Change, Answer) {
         }
     };
     let change = Change {
-        base: decision.base,
+        base: decision.base.commits.into_iter().next().unwrap_or_default(),
         commit: decision.commit,
     };
     let answer = Answer {
@@ -115,6 +117,21 @@ fn text(fields: &Map<String, Value>, key: &str, line: usize) -> Result<String, U
     }
 }
 
+/// Returns the first commit of the base at `base` of `fields`, a base as a decision's record holds it, which is never empty, or a refusal at `line`.
+fn first_commit(fields: &Map<String, Value>, line: usize) -> Result<String, Unread> {
+    let commits = fields.get("base").and_then(|base| base.get("commits"));
+    match commits
+        .and_then(Value::as_array)
+        .and_then(|commits| commits.first())
+    {
+        Some(Value::String(commit)) if !commit.is_empty() => Ok(commit.clone()),
+        Some(_) | None => Err(Unread::at(
+            line,
+            "`base` is not a base whose `commits` names a merge base first, as a decision's record holds one.",
+        )),
+    }
+}
+
 /// Returns the change and what the oracle said of a decision that it could not make, where the line at `number`, `line`, is an object that holds `failed`, whatever else it holds; none where it holds no `failed`.
 ///
 /// `failed` is read before the line is read as a decision's record, as the
@@ -128,7 +145,7 @@ fn unmade(line: &str, number: usize) -> Result<Option<(Change, String)>, Unread>
         return Ok(None);
     }
     let change = Change {
-        base: text(&fields, "base", number)?,
+        base: first_commit(&fields, number)?,
         commit: text(&fields, "commit", number)?,
     };
     Ok(Some((change, text(&fields, "failed", number)?)))
@@ -159,7 +176,7 @@ fn header(line: &str, number: usize) -> Result<u64, Unread> {
         ))
 }
 
-/// Reads `text`, the oracle's decisions: a first line that names the format and counts the lines that follow it, then a decision's record on each line, or a line that names a change by its `base` and `commit` and says in `failed` why the oracle could not decide it, which is a decision not made whatever else it holds.
+/// Reads `text`, the oracle's decisions: a first line that names the format and counts the lines that follow it, then a decision's record on each line, or a line that names a change by its `base` and `commit`, as a decision's record does, and says in `failed` why the oracle could not decide it, which is a decision not made whatever else it holds.
 ///
 /// Each path is numbered in `paths`, which the records' reader shares.
 ///

@@ -2,10 +2,12 @@
 //! What `--out` writes of the tests that a change owes: the engine's answer as a decision's record, and the tests to run (1.6 of `docs/spec/impact.md`, and section 9 of `docs/spec/record.md`).
 
 use formats::{
-    Decided, Decision, Ground, PROGRAM, Reachable, ReachableBy, Tested, TestedBy, Unnarrowed,
+    Decided, Decision, Ground, PROGRAM, Reachable, ReachableBy, RecordingGiven, Tested, TestedBy,
+    Unnarrowed,
 };
 
 use super::impact::{ground, test};
+use super::native::base;
 use crate::impact::{self, Impacted, Owed};
 
 /// What `--out` writes: the decision's record, as one line, and the tests to
@@ -44,7 +46,8 @@ impl Written {
 }
 
 /// Returns `impacted` as a decision's record, as the program at `version`
-/// writes it: its digests, its suite whole; narrowed, each test owed with
+/// writes it: its base and its recording as the result names them, its
+/// digests, its suite whole; narrowed, each test owed with
 /// its chain, where it gives no ground; else everything, each ground with
 /// its paths, and the tests owed at least.
 fn decision(impacted: &Impacted, version: &str) -> Decision {
@@ -92,12 +95,15 @@ fn decision(impacted: &Impacted, version: &str) -> Decision {
     };
     Decision {
         producer: format!("{PROGRAM} {version}"),
-        base: impacted.base.commits.first().cloned().unwrap_or_default(),
+        base: base(&impacted.base),
         commit: impacted.commit.clone(),
         working: impacted.working,
         changed: impacted.changed.clone(),
         digests: impacted.digests.clone(),
-        recording: impacted.recording.as_ref().map(|read| read.name.clone()),
+        recording: impacted.recording.as_ref().map(|read| RecordingGiven {
+            name: read.name.clone(),
+            commit: read.commit.clone(),
+        }),
         suite: Some(impacted.suite.clone()),
         decided,
     }

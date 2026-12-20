@@ -3,6 +3,7 @@
 
 use serde_json::Value;
 
+use super::example::{base, recording};
 use crate::{
     DECISION_SCHEMA, Decided, Decision, DecisionError, Edge, Hop, HopWord, Link, Tested, TestedBy,
     Unnarrowed, UnnarrowedBy,
@@ -22,12 +23,12 @@ fn tested(path: &str, chain: Option<Vec<Link>>) -> Tested {
 fn decision(decided: Decided) -> Decision {
     Decision {
         producer: "ordy 0.1.0".to_owned(),
-        base: "c1".to_owned(),
+        base: base("c1"),
         commit: "c2".to_owned(),
         working: false,
         changed: vec!["shop/rates.py".to_owned(), "shop/rates.yaml".to_owned()],
         digests: None,
-        recording: Some("r7".to_owned()),
+        recording: Some(recording()),
         suite: None,
         decided,
     }
@@ -206,13 +207,13 @@ fn a_recorded_use_that_holds_a_line_or_a_hop_word_is_refused() {
     }
 }
 
-/// A decision of a head that is the working tree holds `working`, `true`, and one of a commit leaves it out; each reads back the same, and the reader refuses a `working` that is no boolean.
+/// A decision of a head that is the working tree holds `working`, `true`, and one of a commit leaves it out, as a run's record does; each reads back the same, and the reader and the schema refuse a `working` that is not `true`.
 ///
-/// Scenario: the decision of everything, made of the working tree, and of a commit, written; then a line whose `working` is the text `"yes"`.
+/// Scenario: the decision of everything, made of the working tree, and of a commit, written; then the first line with its `working` given as `false`, and as the text `"yes"`.
 ///
 /// Expected behavior:
 /// - the first line holds `"working":true`, the second no `working`; each reads back the same and meets the schema;
-/// - the last is refused at `working`.
+/// - the last two are refused at `working`, which is `true` or absent, and neither meets the schema.
 #[test]
 fn a_decision_of_the_working_tree_says_so() {
     let grounds = vec![Unnarrowed {
@@ -245,11 +246,14 @@ fn a_decision_of_the_working_tree_says_so() {
         [Ok(working), Ok(of_commit)]
     );
     assert!(values.iter().all(|value| validator.is_valid(value)));
-    let mut text = values[0].clone();
-    text["working"] = Value::from("yes");
     let refused = DecisionError::Field {
         field: "working",
-        expected: "`true` or `false`",
+        expected: "`true`, or absent",
     };
-    assert_eq!(Decision::read(&text.to_string()), Err(refused));
+    for given in [Value::Bool(false), Value::from("yes")] {
+        let mut planted = values[0].clone();
+        planted["working"] = given;
+        assert_eq!(Decision::read(&planted.to_string()), Err(refused.clone()));
+        assert!(!validator.is_valid(&planted), "{planted}");
+    }
 }

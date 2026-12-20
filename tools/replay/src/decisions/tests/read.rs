@@ -77,7 +77,7 @@ fn a_side_that_decides_one_change_twice_gives_no_outcome() {
 
 /// A decision's record that the reader of the format refuses is a failed comparer, at its line and in the reader's words.
 ///
-/// Scenario: the members are eight records' files, each the store with one fault planted in one decision: `b2 c2` of version 1; `b2 c2` decided `partial`; its first test with no `by`; `b1 c1`'s reason by `full`; `b2 c2`'s first test given twice; its first test's path `a/../b.py`; `b1 c1` with `tests` beside its reasons; `b1 c1` with no reason.
+/// Scenario: the members are eight records' files, each the store with one fault planted in one decision: `b2 c2` of version 0; `b2 c2` decided `partial`; its first test with no `by`; `b1 c1`'s reason by `full`; `b2 c2`'s first test given twice; its first test's path `a/../b.py`; `b1 c1` with `tests` beside its reasons; `b1 c1` with no reason.
 ///
 /// Expected behavior:
 /// - each prints nothing on standard output, and on standard error the one line beside it in the body, which names `records.jsonl`, the decision's line and the reader's refusal;
@@ -92,16 +92,16 @@ fn a_record_that_the_reader_refuses_is_a_failed_comparer() {
     };
     let field = |field: &str, expected: &str| {
         format!(
-            "The decision's record's `{field}` is not {expected}. Give the reader a decision's record of version 0."
+            "The decision's record's `{field}` is not {expected}. Give the reader a decision's record of version 1."
         )
     };
     let everything = "a decision `everything` has `grounds`, one at least, and no `tests`";
     let runs = [
         (
-            changed(1, |decision| decision["format_version"] = json!(1)),
+            changed(1, |decision| decision["format_version"] = json!(0)),
             line(
                 2,
-                "The decision's record states `format_version` 1, and this reader reads version 0. Read the record with a reader of its own version.",
+                "The decision's record states `format_version` 0, and this reader reads version 1. Read the record with a reader of its own version.",
             ),
         ),
         (

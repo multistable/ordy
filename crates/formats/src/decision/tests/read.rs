@@ -19,7 +19,7 @@ const fn field(field: &'static str, expected: &'static str) -> DecisionError {
 /// Scenario: the example decision's record of the page, which holds every field of a record and of a test's record, is read.
 ///
 /// Expected behavior:
-/// - the decision is exactly the one that the example states: its producer, base and commit, its two changed paths, its recording `r7`, and its one test, `tests/test_rates.py`, owed because it is `reached`, with the sentence it says.
+/// - the decision is exactly the one that the example states: its producer; its base, `origin/main` as the remote's default branch, of the one merge base `c1`, in a history that is not cut; its commit; its two changed paths; its recording `r7`, of a run at `c1`; and its one test, `tests/test_rates.py`, owed because it is `reached`, with the sentence it says.
 #[test]
 fn a_narrowed_decision_with_every_field_is_read_as_the_page_states_each() {
     let read = Decision::read(EXAMPLE);
@@ -138,14 +138,14 @@ fn a_reader_ignores_a_field_that_it_does_not_know_in_every_object() {
     assert_eq!(read, (Ok(example()), Ok(everything())));
 }
 
-/// A reader refuses a version that it does not know before any other field, and reads version 0 in its plain spelling alone.
+/// A reader refuses a version that it does not know before any other field, and reads version 1 in its plain spelling alone.
 ///
-/// Scenario: the example is read with `format_version` given as `1`, the text `"0"`, `-1`, `0.5`, `null` and `4294967296`, and with none; then with `1` and no `producer`; then with the version written into the line as `0.0`, `0e0`, `-0` and `1e-400`.
+/// Scenario: the example is read with `format_version` given as `0`, the version that this format held before 1, `2`, the text `"1"`, `-1`, `0.5`, `null` and `4294967296`, and with none; then with `0` and no `producer`; then with the version written into the line as `1.0`, `1e0` and `10e-1`.
 ///
 /// Expected behavior:
-/// - each of the seven is refused as an unknown version, holding what the record gave: `1`, `"0"`, `-1`, `0.5`, `null`, `4294967296` and `nothing`;
-/// - the record of version `1` with no producer is refused for its version, and not for the field;
-/// - each of the four spellings that is not plain is refused as an unknown version, holding the number as the parser reads it: `0.0`, `0.0`, `-0.0` and `0.0`.
+/// - each of the eight is refused as an unknown version, holding what the record gave: `0`, `2`, `"1"`, `-1`, `0.5`, `null`, `4294967296` and `nothing`;
+/// - the record of version `0` with no producer is refused for its version, and not for the field;
+/// - each of the three spellings that is not plain is refused as an unknown version, holding the number as the parser reads it: `1.0`, each time.
 #[test]
 fn a_reader_refuses_a_version_that_it_does_not_know_before_any_other_field() {
     let given = |version: Option<Value>| {
@@ -158,8 +158,9 @@ fn a_reader_refuses_a_version_that_it_does_not_know_before_any_other_field() {
         })
     };
     let versions = [
-        (Some(json!(1)), "1"),
-        (Some(json!("0")), "\"0\""),
+        (Some(json!(0)), "0"),
+        (Some(json!(2)), "2"),
+        (Some(json!("1")), "\"1\""),
         (Some(json!(-1)), "-1"),
         (Some(json!(0.5)), "0.5"),
         (Some(Value::Null), "null"),
@@ -167,22 +168,17 @@ fn a_reader_refuses_a_version_that_it_does_not_know_before_any_other_field() {
         (None, "nothing"),
     ];
     let unknown_and_bare = planted(EXAMPLE, |value| {
-        value["format_version"] = json!(1);
+        value["format_version"] = json!(0);
         value.as_object_mut().unwrap().remove("producer");
     });
     let spelt = |spelling: &str| {
         EXAMPLE.replacen(
-            "\"format_version\":0",
+            "\"format_version\":1",
             &format!("\"format_version\":{spelling}"),
             1,
         )
     };
-    let spellings = [
-        ("0.0", "0.0"),
-        ("0e0", "0.0"),
-        ("-0", "-0.0"),
-        ("1e-400", "0.0"),
-    ];
+    let spellings = [("1.0", "1.0"), ("1e0", "1.0"), ("10e-1", "1.0")];
 
     for (version, shown) in versions {
         assert_eq!(
@@ -193,7 +189,7 @@ fn a_reader_refuses_a_version_that_it_does_not_know_before_any_other_field() {
     }
     assert_eq!(
         Decision::read(&unknown_and_bare),
-        Err(DecisionError::UnknownVersion("1".to_owned()))
+        Err(DecisionError::UnknownVersion("0".to_owned()))
     );
     for (spelling, shown) in spellings {
         assert_eq!(
@@ -206,7 +202,7 @@ fn a_reader_refuses_a_version_that_it_does_not_know_before_any_other_field() {
 
 /// A reader reads a decision's record that nests 64 levels, and refuses one that nests 65 for its depth, before its version.
 ///
-/// Scenario: the example gains a field that nests lists so that the record nests 64 levels, its own object counted; then one more level, with the version also made `1`.
+/// Scenario: the example gains a field that nests lists so that the record nests 64 levels, its own object counted; then one more level, with the version also made `0`.
 ///
 /// Expected behavior:
 /// - the record of 64 levels is read as the example;
@@ -216,15 +212,15 @@ fn a_reader_reads_64_levels_and_refuses_65_before_the_version() {
     let nested = |levels: usize, version: u64| {
         let deep = format!("{}{}", "[".repeat(levels - 1), "]".repeat(levels - 1));
         EXAMPLE.replacen(
-            "{\"format_version\":0,",
+            "{\"format_version\":1,",
             &format!("{{\"format_version\":{version},\"planted\":{deep},"),
             1,
         )
     };
 
     let read = (
-        Decision::read(&nested(64, 0)),
-        Decision::read(&nested(65, 1)),
+        Decision::read(&nested(64, 1)),
+        Decision::read(&nested(65, 0)),
     );
 
     assert_eq!(read, (Ok(example()), Err(DecisionError::TooDeep)));
@@ -252,9 +248,67 @@ fn a_line_that_is_not_json_or_not_an_object_is_refused_as_such() {
     );
 }
 
+/// Returns `line` with the value at the pointer `at` replaced by `given`, or taken away where `given` is none.
+fn plant(line: &str, at: &str, given: Option<Value>) -> String {
+    planted(line, |value| match given {
+        None => {
+            let (parent, key) = at.rsplit_once('/').unwrap();
+            value
+                .pointer_mut(parent)
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove(key);
+        }
+        Some(given) => *value.pointer_mut(at).unwrap() = given,
+    })
+}
+
+/// Each part of `base` and of `recording` that is missing or outside its values is refused at its field, by its path in the record, as a run's record refuses a part of its base.
+///
+/// Scenario: the members are, each planted alone in the example: `base.asked` empty; `base.from` the word `asked`; `base.commits` empty; no `base.shallow`; `recording.name` empty; and no `recording.commit`.
+///
+/// Expected behavior:
+/// - each is refused at its field, with what the reader expected there, as the list in the body gives beside each plant.
+#[test]
+fn each_part_of_the_base_and_the_recording_is_refused_at_its_field() {
+    let parts: [(&str, Option<Value>, DecisionError); 6] = [
+        ("/base/asked", Some(json!("")), field("base.asked", TEXT)),
+        (
+            "/base/from",
+            Some(json!("asked")),
+            field("base.from", "`option` or `default`"),
+        ),
+        (
+            "/base/commits",
+            Some(json!([])),
+            field("base.commits", "a list of one text or more"),
+        ),
+        (
+            "/base/shallow",
+            None,
+            field("base.shallow", "`true` or `false`"),
+        ),
+        (
+            "/recording/name",
+            Some(json!("")),
+            field("recording.name", TEXT),
+        ),
+        ("/recording/commit", None, field("recording.commit", TEXT)),
+    ];
+
+    for (at, given, refused) in parts {
+        assert_eq!(
+            Decision::read(&plant(EXAMPLE, at, given)),
+            Err(refused),
+            "{at}"
+        );
+    }
+}
+
 /// A field that is missing, or whose value is not one that the page gives it, is refused at that field.
 ///
-/// Scenario: the members are each field of section 9's tables in turn: missing (`None` in the list) where it is always present, or given a value of another type, an empty text, or a word outside its set; each planted alone in the example, or in the made-up decision of everything for a ground's fields.
+/// Scenario: the members are each field of section 9's tables in turn: missing (`None` in the list) where it is always present, or given a value of another type, an empty text, or a word outside its set, `base` and `recording` each as the text that version 0 gave; each planted alone in the example, or in the made-up decision of everything for a ground's fields.
 ///
 /// Expected behavior:
 /// - each is refused at its field, with what the reader expected there, as the list in the body gives beside each plant.
@@ -267,13 +321,17 @@ fn a_field_missing_or_outside_its_values_is_refused_at_that_field() {
         "`input`, `unparsed`, `unread`, `recorded`, `stage`, `ceiling`, `unrecorded` or `asked`";
     let narrowed: [(&str, Option<Value>, DecisionError); 15] = [
         ("/producer", None, field("producer", TEXT)),
-        ("/base", Some(json!("")), field("base", TEXT)),
+        ("/base", Some(json!("c1")), field("base", "an object")),
         ("/commit", Some(json!(7)), field("commit", TEXT)),
         ("/changed", None, field("changed", texts)),
         ("/changed", Some(json!("uv.lock")), field("changed", texts)),
         ("/changed/0", Some(json!("")), field("changed", texts)),
         ("/changed/0", Some(json!(1)), field("changed", texts)),
-        ("/recording", Some(json!("")), field("recording", TEXT)),
+        (
+            "/recording",
+            Some(json!("r7")),
+            field("recording", "an object"),
+        ),
         (
             "/decision",
             Some(json!("partial")),
@@ -303,21 +361,6 @@ fn a_field_missing_or_outside_its_values_is_refused_at_that_field() {
         ),
         ("/grounds/0/says", None, field("grounds.says", TEXT)),
     ];
-    let plant = |line: &str, at: &str, given: Option<Value>| {
-        planted(line, |value| match given {
-            None => {
-                let (parent, key) = at.rsplit_once('/').unwrap();
-                value
-                    .pointer_mut(parent)
-                    .unwrap()
-                    .as_object_mut()
-                    .unwrap()
-                    .remove(key);
-            }
-            Some(given) => *value.pointer_mut(at).unwrap() = given,
-        })
-    };
-
     for (at, given, refused) in narrowed {
         assert_eq!(
             Decision::read(&plant(EXAMPLE, at, given)),

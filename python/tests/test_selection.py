@@ -29,17 +29,18 @@ def autoload(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", raising=False)
 
 
-def write(folder: Path, into: str = "out", /, **fields: object) -> None:
+def write(folder: Path, into: str = "out", /, base: str = "0" * 40, **fields: object) -> None:
     """Writes a decision's record, `decision.json` in `into`: a narrowed one that owes `test_a.py`.
 
-    The decision chose among the three modules of `SUITE`. Each of `fields`
+    The decision is measured from `origin/main`, whose one merge base is
+    `base`, and chose among the three modules of `SUITE`. Each of `fields`
     replaces the field of its name, and a field given `None` is left out.
     """
     owed = [{"path": "test_a.py", "by": "reached", "says": "It may reach the change."}]
     record: dict[str, object] = {
-        "format_version": 0,
+        "format_version": 1,
         "producer": "ordy 0.1.0",
-        "base": "0" * 40,
+        "base": {"asked": "origin/main", "from": "default", "commits": [base], "shallow": False},
         "commit": "0" * 40,
         "changed": ["shop.py"],
         "decision": "narrowed",
@@ -175,8 +176,8 @@ def test_a_decision_of_everything_runs_every_test_and_says_its_grounds(
         (None, "cannot be read: No such file or directory. Name the `decision.json`*"),
         (b"\xff\n", "is not UTF-8. Name the `decision.json`*"),
         (b"{\n", "is not read: The line is not JSON*"),
-        (b'{"format_version":1}\n', "is not read: *`format_version` 1, and this reader reads*"),
-        (b'{"format_version":"0"}\n', 'is not read: *`format_version` "0"*'),
+        (b'{"format_version":0}\n', "is not read: *`format_version` 0, and this reader reads*"),
+        (b'{"format_version":"1"}\n', 'is not read: *`format_version` "1"*'),
     ],
     ids=["a missing file", "not UTF-8", "not JSON", "an unknown version", "a version as text"],
 )
@@ -186,8 +187,9 @@ def test_a_decision_that_is_not_read_runs_every_test(
     """A decision that is not read runs every test, and the run says why, in the reader's words.
 
     Scenario: the option names a file that is not there; one that is not
-    UTF-8; one that is not JSON; and records of version `1`, and of `"0"`,
-    which is version 0 written as text.
+    UTF-8; one that is not JSON; and records of version `0`, the version
+    that the format held before 1, and of `"1"`, which is version 1 written
+    as text.
 
     Expected behavior:
     - the three modules run, and the run says why the decision was not read.

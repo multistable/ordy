@@ -23,7 +23,11 @@ fn first(result: &Value) -> Option<String> {
         "default" => BaseFrom::Default,
         _ => BaseFrom::Option,
     };
-    let over = if flag(result, "working")? { OVER } else { "" };
+    let over = if result.get("working") == Some(&Value::Bool(true)) {
+        OVER
+    } else {
+        ""
+    };
     let cut = if flag(base, "shallow")? { CUT } else { "" };
     Some(format!(
         "impact of {over}{} {}{cut}\n",
