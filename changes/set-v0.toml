@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "removed"
-breaks = true
-surfaces = ["set.v0"]
-text = "`set.v0` is removed: `ordy reach` and `ordy dependents` write `set.v1`, which holds version 0's fields under the version `1`."

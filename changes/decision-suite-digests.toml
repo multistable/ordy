@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "added"
-breaks = false
-surfaces = ["decision.v1"]
-text = "A decision's record may state `suite`, the test files that the decision chose among, and, where its head is the working tree, `digests`, each changed path at which the head's answer read bytes, through a link that the tree is read through, mapped to the SHA-256 of those bytes, so that a reader tells a test that the decision does not owe from one that it says nothing of, and a working tree that has moved since from the head decided; `impact --out` writes both, the reader refuses a digest that is not 64 hexadecimal digits in small letters, digests of a path outside `changed` or on a record that is not `working`, and a path of `suite` that does not hold as a test's path does (9.4 of `record.md`), and reads a record that states neither as before; a comparison of decisions reads neither."
