@@ -4,13 +4,12 @@
 //! names for the folder it is installed into.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-use super::given::{change, context, owned};
+use super::given::{built, change, context, owned};
 use crate::stage::{Decision, Stage};
 use crate::stages::python::pytest::Pytest;
 use crate::stages::python::selection::{Chosen, WAKING, built_from, chosen};
-use crate::stages::python::wheel::{Built, by_hand, package, site};
+use crate::stages::python::wheel::{by_hand, package, site};
 
 /// The wheel may differ for a file of the extension module's crate and for a file of the workspace's build, and for none of three paths that only look like one.
 ///
@@ -151,16 +150,9 @@ fn a_change_to_what_the_wheel_is_built_from_asks_for_every_test() {
 ///   of a second.
 #[test]
 fn maturin_is_asked_at_its_pin_and_the_stage_says_which_wheel_it_built() {
-    let built = Built {
-        site: PathBuf::from("/r/target/xtask/site/python"),
-        wheel: "ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl".to_owned(),
-        program: PathBuf::from("/r/target/xtask/program/debug/ordy"),
-        took: Duration::from_millis(1234),
-    };
-
     assert_eq!(package("1.16.0"), "maturin==1.16.0");
     assert_eq!(
-        built.said(),
+        built().said(),
         "It built `ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl` in 1.23 s, and ran the tests on it as installed."
     );
 }
@@ -217,11 +209,11 @@ fn a_fix_s_command_reads_the_package_from_the_folder_that_the_wheel_is_installed
 
     assert_eq!(folder, PathBuf::from("/r/target/xtask/site/python"));
     assert_eq!(
-        by_hand(&folder, "'tests/test_a.py::test_b'"),
+        by_hand(&folder, "", "'tests/test_a.py::test_b'"),
         "PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_a.py::test_b'"
     );
     assert_eq!(
-        by_hand(Path::new("/it's here/site"), "-q"),
+        by_hand(Path::new("/it's here/site"), "", "-q"),
         "PYTHONPATH='/it'\\''s here/site' uv run pytest -q"
     );
 }

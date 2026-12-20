@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# A test file of one test is added to python/tests, which passes on every Python
+# newer than 3.11, the oldest that the project states. Recorded from real runs
+# on a machine whose newest Python of uv's is 3.14, over the member with its
+# tests cut to those of its version, its extension module and its distribution.
+# Of what `verify` printed, what it said of the member is kept. The clone's
+# folder is written /r, cargo's target directory /r/target, uv's cache /uv-cache
+# and its Pythons /uv-python. The messages of cargo are cut to its last where it
+# passed, a report to what says nothing of the machine, the project to the key
+# that names the oldest Python, and every other file of the member to its name.
+=== changed
+
+=== untracked
+python/tests/test_planted.py\0
+=== verify: exit 1
+[pytest] python/tests/test_planted.py:16: The test `test_planted_needs_a_newer_python` failed on Python 3.11, the oldest that the package supports: AssertionError: assert 11 > 11. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run --isolated --python 3.11 pytest 'tests/test_planted.py::test_planted_needs_a_newer_python'` in `python` to read its output, and correct the test or the code.
+=== failed
+=== uv run --locked ruff format --diff --config pyproject.toml --cache-dir /r/target/xtask/ruff: exit 0
+=== stderr
+22 files already formatted
+=== uv run --locked ruff check --config pyproject.toml --cache-dir /r/target/xtask/ruff --output-format json: exit 0
+[]
+=== uv run --locked pyright --project pyproject.toml --outputjson: exit 0
+{
+    "version": "1.1.414",
+    "time": "1797750997639",
+    "generalDiagnostics": [],
+    "summary": {
+        "filesAnalyzed": 21,
+        "errorCount": 0,
+        "warningCount": 0,
+        "informationCount": 0,
+        "timeInSec": 0.869
+    }
+}
+
+=== uv run --locked lint-imports pyproject.toml --no-cache --no-logo: exit 0
+
+---------
+Contracts
+---------
+
+Analyzed 15 files, 30 dependencies.
+-----------------------------------
+
+A module of the package imports only the modules below it KEPT (1 ignored import)
+
+Contracts: 1 kept, 0 broken.
+=== cargo check --package ordy-pymodule --message-format json: exit 0
+{"reason":"build-finished","success":true}
+=== cargo build --package ordy --bin ordy --target-dir /r/target/xtask/program --message-format json: exit 0
+{"reason":"build-finished","success":true}
+=== uvx --from maturin==1.16.0 maturin build --target-dir /r/target/xtask/maturin --out /r/target/xtask/wheels/python: exit 0
+=== stderr
+🍹 Building a mixed python/rust project
+🐍 Found CPython 3.14 at /uv-cache/archive-v0/eF4HQhNhD07lHz4D/bin/python3
+🔗 Found pyo3 bindings with abi3-py3.11 support
+💻 Using `MACOSX_DEPLOYMENT_TARGET=11.0` for aarch64-apple-darwin by default
+   Compiling ordy-pymodule v0.1.0-alpha.8 (/r/crates/hosts/pymodule)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.38s
+📦 Including files matching "ordy-recorder.pth"
+📦 Including files matching "ordy-recorder.start"
+📦 Built wheel for abi3 Python ≥ 3.11 to /r/target/xtask/wheels/python/ordy_api-0.1.0a8-cp311-abi3-macosx_11_0_arm64.whl
+=== uv run --locked python --version: exit 0
+Python 3.14.10
+=== uv pip install --no-deps --no-index --reinstall --target /r/target/xtask/site/python /r/target/xtask/wheels/python/ordy_api-0.1.0a8-cp311-abi3-macosx_11_0_arm64.whl: exit 0
+=== stderr
+Using CPython 3.14.10 interpreter at: /r/target/xtask/venv/python/bin/python
+Resolved 1 package in 0.42ms
+Prepared 1 package in 30ms
+Installed 1 package in 1ms
+ + ordy-api==0.1.0a8 (from file:///r/target/xtask/wheels/python/ordy_api-0.1.0a8-cp311-abi3-macosx_11_0_arm64.whl)
+=== uv run --locked python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir . tests/test_planted.py: exit 0
+============================= test session starts ==============================
+platform darwin -- Python 3.14.10, pytest-9.2.0, pluggy-1.7.0
+rootdir: /r/python
+configfile: pyproject.toml
+plugins: ordy-api-0.1.0a8, timeout-2.4.0, xdist-3.9.0
+timeout: 4.0s
+timeout method: signal
+timeout func_only: False
+collected 1 item
+
+tests/test_planted.py .                                                  [100%]
+
+- generated xml file: /r/target/xtask/pytest/python.xml -
+============================== slowest durations ===============================
+
+(3 durations < 2s hidden.)
+============================== 1 passed in 0.01s ===============================
+=== uv run --locked --python 3.11 python -P -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python-3.11.xml -c pyproject.toml --rootdir . tests/test_planted.py: exit 1
+============================= test session starts ==============================
+platform darwin -- Python 3.11.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /r/python
+configfile: pyproject.toml
+plugins: ordy-api-0.1.0a8, timeout-2.4.0, xdist-3.9.0
+timeout: 4.0s
+timeout method: signal
+timeout func_only: False
+collected 1 item
+
+tests/test_planted.py F                                                  [100%]
+
+=================================== FAILURES ===================================
+______________________ test_planted_needs_a_newer_python _______________________
+
+    def test_planted_needs_a_newer_python() -> None:
+        """A planted test that passes on every Python newer than the oldest supported.
+    
+        Scenario: the test reads the version of the Python that runs it.
+    
+        Expected behavior:
+        - the Python is newer than 3.11.
+        """
+        _, minor, _ = platform.python_version_tuple()
+>       assert int(minor) > 11
+E       AssertionError: assert 11 > 11
+E        +  where 11 = int('11')
+
+tests/test_planted.py:16: AssertionError
+- generated xml file: /r/target/xtask/pytest/python-3.11.xml -
+============================== slowest durations ===============================
+
+(3 durations < 2s hidden.)
+=========================== short test summary info ============================
+FAILED tests/test_planted.py::test_planted_needs_a_newer_python - AssertionEr...
+============================== 1 failed in 0.02s ===============================
+=== report
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="1" time="0.008"><testcase classname="tests.test_planted" name="test_planted_needs_a_newer_python" file="tests/test_planted.py" line="6" time="0.000" /></testsuite></testsuites>
+=== report python-3.11
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="0.022"><testcase classname="tests.test_planted" name="test_planted_needs_a_newer_python" file="tests/test_planted.py" line="6" time="0.000"><failure message="AssertionError: assert 11 &gt; 11&#10; +  where 11 = int('11')">def test_planted_needs_a_newer_python() -&gt; None:
+        """A planted test that passes on every Python newer than the oldest supported.
+    
+        Scenario: the test reads the version of the Python that runs it.
+    
+        Expected behavior:
+        - the Python is newer than 3.11.
+        """
+        _, minor, _ = platform.python_version_tuple()
+&gt;       assert int(minor) &gt; 11
+E       AssertionError: assert 11 &gt; 11
+E        +  where 11 = int('11')
+
+tests/test_planted.py:16: AssertionError</failure></testcase></testsuite></testsuites>
+=== file target/xtask/wheels/python/ordy_api-0.1.0a8-cp311-abi3-macosx_11_0_arm64.whl
+=== file python/AGENTS.md
+=== file python/LICENSE-APACHE
+=== file python/LICENSE-MIT
+=== file python/NOTICE
+=== file python/pyproject.toml
+[project]
+requires-python = ">=3.11"
+=== file python/src/ordy-recorder.pth
+=== file python/src/ordy-recorder.start
+=== file python/src/ordy/__init__.py
+=== file python/src/ordy/_child.py
+=== file python/src/ordy/_native.pyi
+=== file python/src/ordy/checkout.py
+=== file python/src/ordy/graph.py
+=== file python/src/ordy/grimp/__init__.py
+=== file python/src/ordy/grimp/_refusals.py
+=== file python/src/ordy/grimp/exceptions.py
+=== file python/src/ordy/native.py
+=== file python/src/ordy/py.typed
+=== file python/src/ordy/questions.py
+=== file python/src/ordy/recorder.py
+=== file python/src/ordy/recording.py
+=== file python/src/ordy/refused.py
+=== file python/src/ordy/selection.py
+=== file python/src/ordy/uses.py
+=== file python/src/ordy/version.py
+=== file python/tests/conftest.py
+=== file python/tests/test_distribution.py
+=== file python/tests/test_native.py
+=== file python/tests/test_planted.py
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""A planted test."""
+
+import platform
+
+
+def test_planted_needs_a_newer_python() -> None:
+    """A planted test that passes on every Python newer than the oldest supported.
+
+    Scenario: the test reads the version of the Python that runs it.
+
+    Expected behavior:
+    - the Python is newer than 3.11.
+    """
+    _, minor, _ = platform.python_version_tuple()
+    assert int(minor) > 11
+=== file python/tests/test_version.py
+=== file python/uv.lock

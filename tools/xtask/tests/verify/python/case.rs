@@ -45,6 +45,8 @@ pub(crate) fn planted(case: &str) -> Case {
             }
         } else if title == "report" {
             fake = fake.with_file(PYTEST_REPORT.0, body);
+        } else if let Some(name) = title.strip_prefix("report ") {
+            fake = fake.with_file(&format!("/r/target/xtask/pytest/{name}.xml"), body);
         } else if let Some(path) = title.strip_prefix("file ") {
             fake = fake.with_file(&format!("/r/{path}"), body);
         } else {

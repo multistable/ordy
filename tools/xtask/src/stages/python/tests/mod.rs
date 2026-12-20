@@ -4,6 +4,7 @@
 //! program, no file and no clock.
 
 mod built;
+mod floor;
 mod given;
 mod suite;
 mod tools;
