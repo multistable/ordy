@@ -154,7 +154,7 @@ result:
                 description: What pulls some tests owed: how many, and, where it is a file, as every cause of this version is, the file that their chains end at.
                 type: object
                 properties:
-                  start:
+                  end:
                     type: string
                     minLength: 1
                   tests:
@@ -275,10 +275,10 @@ result:
               enum:
                 - certain
                 - possible
-            start:
+            end:
               type: string
               minLength: 1
-            hops:
+            length:
               type: integer
               minimum: 0
             chain:

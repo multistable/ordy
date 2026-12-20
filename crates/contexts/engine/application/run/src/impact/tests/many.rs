@@ -68,7 +68,7 @@ fn a_change_that_thousands_of_tests_reach_is_one_short_line() {
     assert_eq!(value["suite"].to_string(), r#"{"total":2000,"owed":2000}"#);
     assert_eq!(
         value["causes"]["causes"].to_string(),
-        r#"[{"start":"chain/m150.py","tests":2000}]"#
+        r#"[{"end":"chain/m150.py","tests":2000}]"#
     );
     let tests = &value["tests"];
     assert_eq!(
@@ -76,7 +76,7 @@ fn a_change_that_thousands_of_tests_reach_is_one_short_line() {
         (&20.into(), &true.into())
     );
     assert_eq!(tests["tests"][19]["path"], "tests/test_0019.py");
-    assert_eq!(tests["tests"][19]["hops"], 151);
+    assert_eq!(tests["tests"][19]["length"], 151);
     let line = value.to_string();
     assert!(!line.contains("\"chain\""));
     assert!(line.len() < 8000, "{}", line.len());

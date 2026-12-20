@@ -80,7 +80,7 @@ fn causes(rendering: &mut String, part: &Value) -> Option<()> {
     }
     for cause in items(part, "causes") {
         let pulled = counted(number(cause, "tests")?, "test", "tests");
-        let _ = writeln!(rendering, "  {}: {pulled}", text(cause, "start")?);
+        let _ = writeln!(rendering, "  {}: {pulled}", text(cause, "end")?);
     }
     more(rendering, part)
 }

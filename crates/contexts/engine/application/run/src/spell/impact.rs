@@ -265,8 +265,8 @@ pub(super) fn test(test: &Owed, chain: Option<&[impact::Link]>) -> Reachable {
         Owing::Reached { sure, end, hops } => (
             ReachableBy::Reached {
                 certainty: edge(*sure),
-                start: end.path().to_owned(),
-                hops: counted(*hops),
+                end: end.path().to_owned(),
+                length: counted(*hops),
                 chain: chain(),
             },
             reaches(&test.path, *sure, end, *hops),
@@ -274,8 +274,8 @@ pub(super) fn test(test: &Owed, chain: Option<&[impact::Link]>) -> Reachable {
         Owing::Recorded { sure, end, hops } => (
             ReachableBy::Recorded {
                 certainty: edge(*sure),
-                start: end.path().to_owned(),
-                hops: counted(*hops),
+                end: end.path().to_owned(),
+                length: counted(*hops),
                 chain: chain(),
             },
             format!(
@@ -347,7 +347,7 @@ fn spelled(impacted: &Impacted, version: &str) -> formats::Impact {
                 .causes
                 .iter()
                 .map(|cause| Pull {
-                    start: cause.start.clone(),
+                    end: cause.start.clone(),
                     tests: counted(cause.tests),
                 })
                 .collect(),

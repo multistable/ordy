@@ -61,8 +61,8 @@ fn test() -> Value {
             "path": text(),
             "by": { "enum": [TestedBy::Changed.name(), TestedBy::Reached.name(), TestedBy::Recorded.name(), TestedBy::Unrecorded.name(), TestedBy::Stage.name()] },
             "certainty": { "enum": edges },
-            "start": text(),
-            "hops": whole(),
+            "end": text(),
+            "length": whole(),
             "chain": { "type": "array", "items": { "$ref": "#/$defs/Hop" } },
             "says": text()
         },
@@ -94,7 +94,7 @@ pub fn impact_schema() -> Value {
     let cause = json!({
         "description": "What pulls some tests owed: how many, and, where it is a file, as every cause of this version is, the file that their chains end at.",
         "type": "object",
-        "properties": { "start": text(), "tests": { "type": "integer", "minimum": 1 } },
+        "properties": { "end": text(), "tests": { "type": "integer", "minimum": 1 } },
         "required": ["tests"]
     });
     json!({
