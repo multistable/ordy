@@ -73,6 +73,15 @@ fi
 echo "The run's commit added $entry."
 "#;
 
+/// The script of the step "Put the schemas and the registry beside what the release attaches".
+pub(in crate::ci::release) const PUT_THE_SCHEMAS_AND_THE_REGISTRY_BESIDE_WHAT_THE_RELEASE_ATTACHES: &str = r#"set -euo pipefail
+for schema in crates/formats/schemas/*.json; do
+  cp "$schema" "release-github/$(basename "$schema" .json).schema.json"
+done
+cp crates/formats/registry.v1.json release-github/
+ls -l release-github
+"#;
+
 /// The script of the step "Write the release entry as JSON, and sum what the release attaches".
 pub(in crate::ci::release) const WRITE_THE_RELEASE_ENTRY_AS_JSON_AND_SUM_WHAT_THE_RELEASE_ATTACHES: &str = r#"set -euo pipefail
 version=$(cat "$RUNNER_TEMP/version")
@@ -103,7 +112,7 @@ if [ "$stated" != "$version" ]; then
   echo "::error title=release::$entry states the version '$stated', where the run is at $version"
   exit 1
 fi
-(cd release-github && sha256sum --binary ordy-* > sha256.sum)
+(cd release-github && sha256sum --binary ordy-* *.schema.json registry.v1.json > sha256.sum)
 ls -l release-github
 "#;
 
@@ -139,6 +148,6 @@ gh release edit "v$version" --repo "$GITHUB_REPOSITORY" --draft=false ||
 {
   echo "## ordy $version, published"
   echo
-  echo "The distribution ordy went to Python's package index, and the GitHub release v$version, a pre-release, holds the program's archives, its release entry as JSON, their checksums and their attestation. Its tag, made last, names $GITHUB_SHA."
+  echo "The distribution ordy went to Python's package index, and the GitHub release v$version, a pre-release, holds the program's archives, its release entry as JSON, the formats' schemas, the registry, their checksums and their attestation. Its tag, made last, names $GITHUB_SHA."
 } >> "$GITHUB_STEP_SUMMARY"
 "###;

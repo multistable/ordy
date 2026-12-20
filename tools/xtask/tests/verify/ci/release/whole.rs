@@ -19,6 +19,13 @@ pub(super) const WORKFLOW: &str = include_str!("../../../../../../.github/workfl
 /// the committed workflow holds it, or nothing where no such step runs one:
 /// what a test of that step runs.
 pub(super) fn script_of_publish(name: &str) -> String {
+    text_of_publish(name, "/run")
+}
+
+/// Returns the text at `key`, a JSON pointer, of the step named `name` of
+/// the job `publish`, as the committed workflow holds it, or nothing where
+/// no such step holds one.
+pub(super) fn text_of_publish(name: &str, key: &str) -> String {
     read(FILE, WORKFLOW)
         .unwrap_or_default()
         .pointer("/jobs/publish/steps")
@@ -28,7 +35,7 @@ pub(super) fn script_of_publish(name: &str) -> String {
                 .iter()
                 .find(|step| step.get("name").and_then(Value::as_str) == Some(name))
         })
-        .and_then(|step| step.get("run"))
+        .and_then(|step| step.pointer(key))
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned()

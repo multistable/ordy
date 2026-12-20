@@ -91,6 +91,16 @@ The change above, asked about one of its tests:
 
 ## 6. A recording
 
+The datasheet of `recording.v1`, as [`versioning.md`](../versioning.md) defines the word; it adds nothing to the statements that it names:
+
+| | A recording, `recording.v1` |
+|---|---|
+| Owner | The project's maintainer, who approves each change of its version ([`GOVERNANCE.md`](../../GOVERNANCE.md)). A recording's own maker, the recorder of [`recorder.md`](recorder.md) or another, is its `producer` (6.2). |
+| Grain | One run of a suite at one commit (6.1): a first line for the run, then one for each path that it used (6.3). |
+| Fields | 6.2 and 6.3. |
+| Caveats | It holds what its maker saw on that run, and no more (section 8; section 5 of [`recorder.md`](recorder.md)); a test that it leaves out is owed on every change (6.1); and meeting its schema is not enough for it to be read (6.1). |
+| Freshness | It is of the commit that it names, and 6.6 says how long it explains a change; one that is not fresh explains nothing, and refuses nothing. |
+
 `--recording` reads one, as the published reader of `crates/formats` does; this section states the format that it reads, and when the command reads it as explaining the change (6.6).
 
 1. A **recording** says what one run of a suite was seen to use, at one commit: for each path, which **actors** **opened**, **loaded**, **listed** or **checked** it. An actor is a test, a folder whose tests pytest was collecting, the **run** as a whole for what no test did, or a file of the codebase that did it for whoever loaded it first. A recording names among its actors each test that ran whole, whether it used anything or not; it leaves out a test that ran in part, or in which something failed, as it leaves out one that did not run, and a test that it does not name is owed on every change (2.9), so that leaving one out widens the answer and never narrows it. A recording is of the **whole** suite, as its `whole` says, where each test that it names ran whole, whatever part of the suite the run was given, since each test that it leaves out is owed. Its format is `recording.v1`, made stable at version 1, and its committed schema is `crates/formats/schemas/recording.v1.json`, the schema of one of its lines, with the format that it states as its `$id`, `recording.v1`. Version 0, `recording.v0`, is deprecated, and read as 6.4 says; its schema, `crates/formats/schemas/recording.v0.json`, is version 1's but for the version. Meeting the schema is necessary and not sufficient: a line's depth, what holds across lines, an actor's one key, and a version's and a place's plain spelling are the reader's alone (6.4).
@@ -160,6 +170,7 @@ The change above, asked about one of its tests:
 
 | Statement | Held by |
 |---|---|
+| the datasheet of `recording.v1` | no test of its own: what holds the statements that each of its rows names |
 | 1.1 | `crates/faces/cli/src/impact/tests.rs`, for the folder and each option; `crates/contexts/engine/application/run/src/impact/tests/bases.rs`, for the working tree, `--at` and the default branch; `crates/faces/cli/tests/it/impact.rs`, for the `args` |
 | 1.2 | `crates/contexts/engine/domain/graph/src/kind/tests.rs`, for a test module's name; `crates/contexts/engine/application/run/src/impact/tests/kinds.rs`, for a conftest, which is in a chain and is no test; `crates/contexts/engine/application/run/src/impact/tests/chains.rs` |
 | 1.3, 1.4 | `crates/contexts/engine/application/run/src/impact/tests/refused.rs`, for each refusal of the folder and the revisions, and for which comes first; `crates/faces/cli/src/impact/tests.rs`, for an option given twice and with no value; `crates/hosts/ordy/tests/it/lines.rs`, for each line that the leaf states it refuses, on a tree that `git` made |
