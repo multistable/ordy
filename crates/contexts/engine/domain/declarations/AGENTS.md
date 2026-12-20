@@ -7,7 +7,7 @@ A crate of the engine's `domain`. It holds the tables of the rule files, `[[forb
 - **No key is passed over in silence: a key that its table does not hold is a fault, named by its path with the nearest of that table, and every key is closed before any value is read,** so that a rule whose key is misspelled is never judged without it. `impact` is a key of the top that `run` reads and closes. Held by `an_unknown_key_is_refused_by_its_path_with_the_nearest_key_of_its_table`.
 - **A fault's text says what the file holds and what to write, and its line is the file's,** so that an agent mends it without this repository. Held by `tests/it/refused.rs`.
 - **A text that a fault's or a selector's words quote is cut by `quoted` alone, to `QUOTED`, 48 characters, or to fewer where the writer asks, and `Why` keeps each quote apart from the words,** so that a refusal's line that gives way cuts the quotes and never the words. Held by `tests/it/why.rs` and the example of `Why`.
-- **Each table's keys stand once, in `src/keys/`, with what each holds and its meaning,** so that the reading, a refusal and the schema agree. Held by `src/spell/tests/rule_file/` of `run`.
+- **Each table's keys stand once, in `src/keys/`, with what each holds and its meaning,** so that the reading, a refusal and the schema agree. Held by `run`'s tests `rule_file`.
 
 ## Commands
 
