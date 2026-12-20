@@ -715,9 +715,10 @@ def test_a_run_names_each_file_that_counts_as_having_used_every_file(
     run.stdout.fnmatch_lines(
         [
             (
-                "These count as having used every file, since each started a program or a process "
-                "that is not heard, or used a relative path while the current folder was gone, so "
-                "every change owes each test that reaches one of them: shop/far.py."
+                "These count as having used every file, since each, or a child that it ran, "
+                "started a program or a process that is not heard, or used a relative path while "
+                "the system did not name the current folder, so every change owes each test that "
+                "reaches one of them: shop/far.py."
             )
         ]
     )
