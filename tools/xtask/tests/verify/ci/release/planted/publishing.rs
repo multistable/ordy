@@ -46,7 +46,8 @@ const KEEP_THEN_UPLOAD: &str = "      - name: Keep what the GitHub release attac
 const KEPT_PATH: &str = "          path: release-github/\n";
 
 /// The `with` of the step that uploads `ordy-api` to Python's package index.
-const UPLOAD_API_WITH: &str = "          packages-dir: release-api/\n          attestations: true\n";
+const UPLOAD_API_WITH: &str =
+    "          packages-dir: release-api/\n          attestations: true\n";
 
 /// The two steps that upload to Python's package index, `ordy`'s and then
 /// `ordy-api`'s.
