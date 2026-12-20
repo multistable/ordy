@@ -11,7 +11,8 @@
 # that runs that long waits on what never comes, and one that is only slow
 # on a busy machine ends well before it. TEST-027 ends nothing: `verify`
 # reads each case's time from the report, and a test past 4 s is a finding
-# when it is still past them once `verify-alone` has timed it again alone.
+# when it is still past them once `verify-alone` has timed it again alone, or
+# does not pass there.
 [profile.verify]
 fail-fast = false
 slow-timeout = { period = "2s", terminate-after = 30 }
