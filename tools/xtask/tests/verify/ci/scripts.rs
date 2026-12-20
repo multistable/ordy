@@ -124,6 +124,12 @@ fi
 rm -rf target/nextest target/doc target/tmp
 ";
 
+/// The script of the step "Clean the workspace's crates from the build".
+pub(super) const CLEAN_THE_WORKSPACE_S_CRATES_FROM_THE_BUILD: &str = r"set -euo pipefail
+cargo clean --locked --workspace
+cargo clean --locked --workspace --target-dir target/xtask/program
+";
+
 /// The script of the step "List the tests that the runner runs at the base".
 pub(super) const LIST_THE_TESTS_THAT_THE_RUNNER_RUNS_AT_THE_BASE: &str = r#"set -euo pipefail
 git worktree add --quiet --detach "$RUNNER_TEMP/base" "$AGAINST"
@@ -135,6 +141,10 @@ cd "$RUNNER_TEMP/base"
 rustup toolchain install
 cargo nextest list --workspace --locked --profile verify \
   --tool-config-file "xtask:$PWD/tools/xtask/nextest.toml" --user-config-file none \
+  --config profile.test.package.ordy-model.opt-level=0 \
+  --config profile.test.package.ordy-declarations.opt-level=0 \
+  --config profile.test.package.ordy-graph.opt-level=0 \
+  --config profile.test.package.ordy-rules.opt-level=0 \
   --target-dir "$RUNNER_TEMP/base-target" --message-format json > "$RUNNER_TEMP/before.json"
 "#;
 
@@ -142,6 +152,10 @@ cargo nextest list --workspace --locked --profile verify \
 pub(super) const LIST_THE_TESTS_THAT_THE_RUNNER_RUNS_IN_THE_CHANGE: &str = r#"set -euo pipefail
 cargo nextest list --workspace --locked --profile verify \
   --tool-config-file "xtask:$PWD/tools/xtask/nextest.toml" --user-config-file none \
+  --config profile.test.package.ordy-model.opt-level=0 \
+  --config profile.test.package.ordy-declarations.opt-level=0 \
+  --config profile.test.package.ordy-graph.opt-level=0 \
+  --config profile.test.package.ordy-rules.opt-level=0 \
   --message-format json > "$RUNNER_TEMP/after.json"
 "#;
 
