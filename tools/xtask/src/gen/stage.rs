@@ -8,15 +8,22 @@
 //! parted from its base, which is the base's tip for a branch that holds
 //! it, as every change that lands does.
 //!
-//! The stage reads every file of that folder from git, writes each under
-//! the target directory, and runs the generator as `gen` does, with
-//! `--against <the folder before the change> <the folder>`. The generator
-//! pairs the schemas of the two folders by the format that each states, its
-//! `$id`, wherever it stands, and each `break` line that it prints is
-//! `OUT-003` at the file, with the generator's mend, and each `refuse` line
-//! one with that of the keys of `ordy.toml`: a format published
-//! before the change that the change no longer publishes is one too, at
-//! the file that stated it; a format that only the change publishes, as a
+//! The stage reads every file of that folder from git, writes under the
+//! target directory each whose format the newest release publishes
+//! (`before::held`), and runs the generator as `gen` does, with
+//! `--against <the folder before the change> <the folder>`. A format is
+//! held from the release that publishes it: one that the newest release
+//! does not publish, as a next version that no release has published yet,
+//! has no reader, may change in any way, and the stage's note names it.
+//! The newest release is that of the newest entry under `releases/`; where
+//! the tree holds none, or that entry's tag does not stand in the clone at
+//! a commit that holds it, as before its release is published, every file
+//! is written, and the note says why. The generator pairs the schemas of the two folders by the
+//! format that each states, its `$id`, wherever it stands, and each `break`
+//! line that it prints is `OUT-003` at the file, with the generator's
+//! mend, and each `refuse` line one with that of the keys of `ordy.toml`:
+//! a format held before the change that the change no longer publishes is
+//! one too, at the file that stated it; a format that only the change publishes, as a
 //! next version beside the one before, is held to nothing. A format whose
 //! removal the change declares, with a waiting file of the kind `removed`
 //! that it adds under `changes/`, that breaks and names the format's
@@ -30,9 +37,9 @@
 //! is, so that the tool depends on nothing of it. Where no base is known,
 //! as outside a git repository, the stage judges nothing. Where the base
 //! holds no release, and where the commit that the change is measured from
-//! holds no file in the folder, the stage compares no schema, and still
-//! judges the folder's own files for `[schemas]`, which neither has a say
-//! in.
+//! holds no file in the folder that is held, the stage compares no schema,
+//! and still judges the folder's own files for `[schemas]`, which neither
+//! has a say in.
 //!
 //! A format is promised from the first release on: before it no reader of a
 //! format exists, so no change to a committed schema breaks one. Whether a
@@ -61,8 +68,6 @@
 
 use std::sync::OnceLock;
 
-use serde_json::Value;
-
 use crate::changed::Change;
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
@@ -79,9 +84,10 @@ pub const OWN: &str = "schemas";
 /// before the change.
 #[derive(Debug, Default)]
 pub struct Schemas {
-    /// What the note adds, once a run has found that the base holds no
-    /// release: that no schema was compared, and why.
-    uncompared: OnceLock<String>,
+    /// What the note adds once a run has said it: that no schema was
+    /// compared, since the base holds no release, or which formats were
+    /// held to nothing, since the newest release does not publish them.
+    said: OnceLock<String>,
 }
 
 impl Stage for Schemas {
@@ -102,15 +108,15 @@ impl Stage for Schemas {
     }
 
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
-        let (outcome, uncompared) = run(GENERATORS, context, system);
-        if let Some(why) = uncompared {
-            self.uncompared.get_or_init(|| why);
+        let (outcome, said) = run(GENERATORS, context, system);
+        if let Some(said) = said {
+            self.said.get_or_init(|| said);
         }
         outcome
     }
 
     fn detail(&self, _context: &Context) -> Option<String> {
-        self.uncompared.get().cloned()
+        self.said.get().cloned()
     }
 }
 
@@ -124,11 +130,13 @@ fn judged(generators: &[Generator]) -> impl Iterator<Item = (&Generator, &'stati
 /// Judges each folder of each generator of `generators` that judges one,
 /// where the change touches it: the folder's own files, and, once the base
 /// holds what may be a release, the folder against the one that the commit
-/// measured from holds. A change that touches such a folder asks the base
-/// first.
+/// measured from holds, each schema of it whose format the newest release
+/// publishes. A change that touches such a folder asks the base first.
 ///
 /// Returns what it found, and the sentence that the note adds where no
-/// schema was compared, since the base holds no release.
+/// schema was compared, since the base holds no release, or where a format
+/// of the base was held to nothing, since the newest release does not
+/// publish it.
 #[must_use]
 pub fn run(
     generators: &[Generator],
@@ -146,6 +154,7 @@ pub fn run(
             Err(failed) => return (Outcome::failed(failed), None),
         }
     }
+    let mut said: Vec<String> = uncompared.iter().cloned().collect();
     let retired = match before::retired(paths, from, context, system) {
         Ok(retired) => retired,
         Err(failed) => return (Outcome::failed(failed), None),
@@ -154,19 +163,21 @@ pub fn run(
     for (generator, folder) in judged(generators) {
         if touched(folder) {
             if uncompared.is_none() {
-                outcome.absorb(judge(
+                let (judged, left) = judge(
                     generator,
                     generators,
                     (folder, from, &retired),
                     context,
                     system,
-                ));
+                );
+                outcome.absorb(judged);
+                said.extend(left);
             }
             outcome.absorb(Outcome::found(claimed_twice(folder, context, system)));
         }
     }
     outcome.settle();
-    (outcome, uncompared)
+    (outcome, (!said.is_empty()).then(|| said.join(" ")))
 }
 
 /// Returns the stage's own finding for each schema of `folder`, in the order
@@ -179,24 +190,16 @@ fn claimed_twice(folder: &str, context: &Context, system: &dyn System) -> Vec<Fi
         let Some(name) = file.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        let Some(stem) = name.strip_suffix(".json") else {
-            continue;
-        };
+        let path = format!("{shown}/{name}");
         // A schema that is not JSON is the generator's to refuse, and states
         // no format here.
-        let Some(schema) = system
+        let Some(format) = system
             .read(&file)
             .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|text| before::format(&path, &text))
         else {
             continue;
         };
-        let format = schema
-            .get("$id")
-            .and_then(Value::as_str)
-            .unwrap_or(stem)
-            .to_owned();
-        let path = format!("{shown}/{name}");
         match seen.iter().find(|(claimed, _)| *claimed == format) {
             Some((_, first)) => found.push(Finding::new(
                 OWN,
@@ -213,18 +216,34 @@ fn claimed_twice(folder: &str, context: &Context, system: &dyn System) -> Vec<Fi
 
 /// Judges one folder, `(folder, the commit measured from, the formats whose
 /// removal the change declares)`, by `generator` among `generators`, against
-/// the copy of it that the commit measured from holds.
+/// the copy of it that the commit measured from holds, each schema of a
+/// format that the newest release publishes; returns what it found, and the
+/// sentence that names each format held to nothing.
 fn judge(
     generator: &Generator,
     generators: &[Generator],
     (folder, from, retired): (&str, &str, &[String]),
     context: &Context,
     system: &dyn System,
-) -> Outcome {
-    let copy = match before::copied(folder, from, &context.scratch("schemas"), context, system) {
-        Ok(Some(copy)) => copy,
-        Ok(None) => return Outcome::default(),
-        Err(failed) => return Outcome::failed(failed),
+) -> (Outcome, Option<String>) {
+    let held = match before::held(folder, context, system) {
+        Ok(held) => held,
+        Err(failed) => return (Outcome::failed(failed), None),
+    };
+    let copied = match before::copied(
+        folder,
+        from,
+        &context.scratch("schemas"),
+        &held,
+        context,
+        system,
+    ) {
+        Ok(copied) => copied,
+        Err(failed) => return (Outcome::failed(failed), None),
+    };
+    let left = held.said(&copied.left);
+    let Some(copy) = copied.at else {
+        return (Outcome::default(), left);
     };
     let shown = folder.trim_end_matches('/');
     let copy = copy.to_string_lossy();
@@ -235,7 +254,7 @@ fn judge(
     let invocation = generator.invocation(context, &args);
     let output = match generator.tool().launch(system, &invocation) {
         Ok(output) => output,
-        Err(failed) => return failed,
+        Err(failed) => return (failed, left),
     };
     let name = generator.name(generators);
     let mut judged = report::outcome(generator, &name, context, &invocation, &output).0;
@@ -248,7 +267,7 @@ fn judge(
             "Mend what the compiler's findings name, and run `cargo xtask verify` again.",
         )));
     }
-    judged
+    (judged, left)
 }
 
 /// Returns whether cargo's messages in `stdout` say that the build failed,

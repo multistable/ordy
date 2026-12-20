@@ -42,8 +42,9 @@ use crate::changed::git;
 use crate::changelog::release::held;
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
+use crate::r#gen::before::{self, Held};
 use crate::r#gen::stage::unbuilt;
-use crate::r#gen::{Generator, LINT, before};
+use crate::r#gen::{Generator, LINT};
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::at_file;
 use crate::stages::cargo_messages::{Levels, compiler_findings};
@@ -130,7 +131,15 @@ pub fn run(context: &Context, system: &dyn System) -> (Outcome, Option<String>) 
         }
         Err(failed) => return (Outcome::failed(failed), None),
     };
-    let copy = match before::copied(SCHEMAS, &tag, &context.scratch("released"), context, system) {
+    let copied = before::copied(
+        SCHEMAS,
+        &tag,
+        &context.scratch("released"),
+        &Held::Every,
+        context,
+        system,
+    );
+    let copy = match copied.map(|copied| copied.at) {
         Ok(Some(copy)) => copy,
         Ok(None) => {
             return (
