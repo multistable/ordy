@@ -124,10 +124,13 @@
 //!   property, the generator given `--base`, the copy of the base's folder,
 //!   recorded in `cases/gen/break.txt` and replayed in `gen.rs`; what `gen`
 //!   gives the generator before the first release and where the clone knows
-//!   no base, and what the stage `released` reads, starts and finds as it
-//!   judges the goldens of the command line's tests against the schemas of
+//!   no base, and the base's schemas that it gives where the newest release
+//!   publishes their format, and what the stage `released` reads, starts
+//!   and finds as it judges the goldens of the command line's tests against the schemas of
 //!   the newest release, on the fake machine with answers made by hand, in
-//!   `gen/based.rs` and `gen/released.rs`; and what git and the generator
+//!   `gen/based.rs` and `gen/released.rs`, and which schemas of the base
+//!   the stage `schemas` holds once the newest release publishes their
+//!   format, and which it holds to nothing, in `gen/schemas/published.rs`; and what git and the generator
 //!   answered the stage `schemas` in real runs of `verify`, of a break
 //!   written into the source and the committed schema alike, and of the
 //!   schema moved to another file with that break and without it, in

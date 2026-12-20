@@ -3,8 +3,9 @@
 //! when it runs, what it reads of the base and how it runs the generator, a
 //! generator that does not build, a machine outside git, and changes that
 //! real runs of `verify` judged, replayed. A base before its first release
-//! is in `schemas/released.rs`, and a file that a person writes, refused
-//! where it was read, in `schemas/refused.rs`.
+//! is in `schemas/released.rs`, the formats that the newest release
+//! publishes, alone held, in `schemas/published.rs`, and a file that a
+//! person writes, refused where it was read, in `schemas/refused.rs`.
 
 use xtask::changed::Base;
 use xtask::context::Context;
@@ -15,6 +16,7 @@ use xtask::stage::{Decision, Stage};
 use crate::changes::stage_names;
 use crate::fake::{Answer, Fake, NOT_A_REPOSITORY, exits};
 
+pub(super) mod published;
 mod refused;
 pub(super) mod released;
 
