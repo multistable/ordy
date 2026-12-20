@@ -66,7 +66,12 @@ fn test() -> Value {
             "chain": { "type": "array", "items": { "$ref": "#/$defs/Hop" } },
             "says": text()
         },
-        "required": ["path", "by", "says"]
+        "required": ["path", "by", "says"],
+        "if": {
+            "properties": { "by": { "enum": [TestedBy::Reached.name(), TestedBy::Recorded.name()] } },
+            "required": ["by"]
+        },
+        "then": { "required": ["certainty", "end", "length"] }
     })
 }
 

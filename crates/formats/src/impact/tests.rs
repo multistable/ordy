@@ -202,6 +202,41 @@ fn the_schema_refuses_a_result_that_this_version_never_gives() {
     }
 }
 
+/// A test that a chain joins holds its `certainty`, its `end` and its `length`, as the writer always writes them: the schema refuses one that lacks any of them, and takes a test that no chain joins with none, as the writer writes it.
+///
+/// Scenario: a valid result whose one test is reached, and the same test owed by `recorded`; each with its `certainty`, its `end` or its `length` left out; then the test owed by `changed`, by `unrecorded` and by `stage`, each with all three left out.
+///
+/// Expected behavior:
+/// - the reached test and the recorded one meet the schema, and none of the six that lack a field does;
+/// - the test owed by `changed`, by `unrecorded` and by `stage` with none of the three meets it.
+#[test]
+fn a_test_that_a_chain_joins_is_refused_without_its_certainty_its_end_or_its_length() {
+    let whole = result(vec![unrecorded()], vec![reached("tests/test_b.py", None)]).value();
+    let planted = |by: &str, gone: &[&str]| {
+        let mut value = whole.clone();
+        value["tests"]["tests"][0]["by"] = json!(by);
+        if let Some(test) = value["tests"]["tests"][0].as_object_mut() {
+            for field in gone {
+                test.remove(*field);
+            }
+        }
+        value
+    };
+
+    for by in ["reached", "recorded"] {
+        let kept = planted(by, &[]);
+        assert!(valid(&kept), "{kept}");
+        for field in ["certainty", "end", "length"] {
+            let lacking = planted(by, &[field]);
+            assert!(!valid(&lacking), "{lacking}");
+        }
+    }
+    for by in ["changed", "unrecorded", "stage"] {
+        let bare = planted(by, &["certainty", "end", "length"]);
+        assert!(valid(&bare), "{bare}");
+    }
+}
+
 /// A result of the working tree holds `working`, `true`, and one of a commit leaves it out, as a run's record does; the schema refuses a `working` that is `false`, as version 0 wrote it.
 ///
 /// Scenario: a result made of the working tree, and the same made of a commit; then the second given `working` `false`.

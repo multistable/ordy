@@ -292,6 +292,19 @@ result:
             - path
             - by
             - says
+          if:
+            properties:
+              by:
+                enum:
+                  - reached
+                  - recorded
+            required:
+              - by
+          then:
+            required:
+              - certainty
+              - end
+              - length
         Hop:
           description: One hop of a chain: the file it leaves and its line, the file, package or path it reaches, its certainty, its hop word where its edge has one, as every edge of a graph does and a use that a recording shows does not, and its mechanism, `recorded` for such a use.
           type: object
