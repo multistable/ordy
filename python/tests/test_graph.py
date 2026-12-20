@@ -872,6 +872,26 @@ def test_an_empty_text_is_a_set_or_a_point_that_reads_as_nothing(
     assert (error["reason"], details["option"]) == (said, option)
 
 
+def test_a_text_that_opens_with_a_dash_is_a_set_as_any_other(opened: Opened) -> None:
+    """A set that opens with `-` is a path as any other, where a command line has an option there.
+
+    Scenario: on the store, `-y.py`, which is no file of it, is reached from,
+    in the graph and by the program.
+
+    Expected behavior:
+    - the graph refuses it as a name that names nothing;
+    - the program refuses it as an option that it does not know.
+    """
+    opened(STORE)
+
+    with pytest.raises(Refused, match="names_nothing") as raised:
+        Graph.open().reach("-y.py")
+
+    error = cast("dict[str, object]", asked(("reach", ("-y.py",), {}))["error"])
+    assert raised.value.details["name"] == "//-y.py"
+    assert (error["reason"], error["details"]) == ("unknown_option", {"option": "-y.py"})
+
+
 def test_a_name_that_names_nothing_is_refused_with_the_nearest_names(opened: Opened) -> None:
     """A selector whose name names nothing is refused with the sets nearest to it.
 

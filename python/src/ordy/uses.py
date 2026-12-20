@@ -22,11 +22,11 @@ import subprocess
 import sys
 import threading
 from collections import defaultdict
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Callable, Generator, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from pathlib import Path, PurePath
 from types import CodeType, FrameType, ModuleType
-from typing import Final, Literal, cast, get_args
+from typing import Final, Literal, NamedTuple, cast, get_args
 from urllib.parse import unquote, urlsplit
 
 Use = Literal["checked", "listed", "loaded", "opened"]
@@ -118,8 +118,19 @@ Function = Callable[..., object]
 USES: Final[dict[str, Use]] = {use: use for use in get_args(Use)}
 """Each use, by its name, as a child writes it."""
 
-Program = tuple[tuple[str, ...], frozenset[str]]
-"""What a process was started to run: the words that it was given, and each file that it may be."""
+
+class Program(NamedTuple):
+    """What a process was started to run, as it was found before the process began."""
+
+    file: str
+    """The file that runs first in it, a whole path: the program's own, or the one that the first
+    line of a script names."""
+    words: tuple[str, ...]
+    """What that file is given after its own name: the words after the first, and before them the
+    script, where the program is one."""
+    script: bool
+    """Whether the program is a script, whose first line may give the file an option too."""
+
 
 Asked = Callable[[tuple[object, ...], dict[str, object]], Program | None]
 """What reads, from what a function that starts a process is given, what the process runs."""
@@ -137,7 +148,8 @@ class Child:
 
         Its `program` is nothing where something else may run in it first: the
         process that a fork made, or Python code that runs in it before the
-        program does, or a file that it opens before it.
+        program does, or a file that it opens before it; or where no file that
+        may run was found for it.
         """
         self.actors = actors
         self.program = program
@@ -173,8 +185,6 @@ class Uses:
         self.processes: set[int] = set()
         """The id of each process that was started and was not seen to end."""
         self._folder = folder
-        self._directory: str | None = None
-        self._search: str | None = None
         self._births = 0
         self._quiet: set[int] = set()
         """The threads in a call that starts a process and learns it once it returns."""
@@ -200,10 +210,16 @@ class Uses:
             return None
         # What Python tells of a use has no type.
         text = os.fsdecode(named)  # pyright: ignore[reportUnknownArgumentType]
-        if text.startswith("<"):
+        # The name of code that stands in no file, and one that no file can have.
+        if text.startswith("<") or "\0" in text:
             return None
-        # A link within the repository is kept, which `Path.resolve` would follow.
-        return beneath(self._top, os.path.abspath(text))  # noqa: PTH100
+        try:
+            # A link within the repository is kept, which `Path.resolve` would follow.
+            return beneath(self._top, os.path.abspath(text))  # noqa: PTH100
+        except (OSError, ValueError):
+            # The system names no file so: the current folder is gone, or the
+            # text holds what no path does.
+            return None
 
     def credit(self, use: Use, path: str, frame: FrameType | None) -> None:
         """Credits a use of `path`, made by the code of `frame`, to each of its actors."""
@@ -231,10 +247,6 @@ class Uses:
 
     def start(self) -> None:
         """Hears each use from now on, and credits what is loaded already to the run."""
-        # Where a script that a child was given lies, and where `env` looks for a program.
-        with suppress(OSError):
-            self._directory = str(Path.cwd())
-        self._search = os.environ.get("PATH")
         for module in list(sys.modules.values()):
             path = self.path(getattr(module, "__file__", None))
             if path is not None:
@@ -255,9 +267,9 @@ class Uses:
             self._wrap(subprocess, "_fork_exec", program)
         # `subprocess` tells of a program before it starts one, and holds its id once it has.
         self._wrap(subprocess.Popen, "_execute_child", self._learns(_its_own, None))
-        for name in ("posix_spawn", "posix_spawnp"):
+        for name, asked in (("posix_spawn", _spawned), ("posix_spawnp", _spawned_by_name)):
             if hasattr(os, name):
-                self._wrap(os, name, self._learns(_returned, _spawned))
+                self._wrap(os, name, self._learns(_returned, asked))
         if hasattr(os, "fork"):
             self._wrap(os, "fork", self._learns(_returned, None))
         if hasattr(os, "forkpty"):
@@ -304,6 +316,9 @@ class Uses:
                 hear(args, _caller())
 
     def _open(self, args: tuple[object, ...], frame: FrameType | None) -> None:
+        if frame is not None and frame.f_globals is globals():
+            # What this module reads itself, as a script's first line, is nobody's use.
+            return
         named, mode, flags = args
         path = None if _written(mode, flags) else self.path(named)
         if path is None or path.endswith(".pyc"):
@@ -367,7 +382,8 @@ class Uses:
         """Returns what wraps a function that starts a process, to learn the process by its id.
 
         `pid` reads the id from what the function returns and what it is given,
-        and `program` what the process was asked to run, where it runs one.
+        and `program` what the process is asked to run, where it runs one, before
+        it runs: it may move or write anew what it was started from.
         """
 
         def wrap(original: Function) -> Function:
@@ -376,8 +392,10 @@ class Uses:
                     return original(*args, **kwargs)
                 births = self._births
                 actors: set[Actor] = set()
+                asked: Program | None = None
                 with self._kept():
                     actors = self._actors(_caller())
+                    asked = None if program is None else program(args, kwargs)
                 try:
                     with self._starting():
                         made = original(*args, **kwargs)
@@ -386,7 +404,6 @@ class Uses:
                     self.starters |= actors
                     raise
                 with self._kept():
-                    asked = None if program is None else program(args, kwargs)
                     self._learn(pid(made, args), actors, asked, births)
                 return made
 
@@ -472,8 +489,7 @@ class Uses:
         """Returns what this process used, as a child writes it for the process that started it.
 
         The first line holds the words that Python was given, the file that it
-        runs as, the folder that it began in and the path that it looks for a
-        program in, the files loaded before the uses were heard and, where it
+        runs as, the files loaded before the uses were heard and, where it
         started a process that it did not hear, the files that did; each next
         line a use, with the files that made it; and the last says that the
         lines are whole. What no file made is its starter's, not named here.
@@ -481,8 +497,6 @@ class Uses:
         head: dict[str, object] = {
             "argv": sys.orig_argv,
             "executable": sys.executable,
-            "directory": self._directory,
-            "search": self._search,
             "before": sorted(self.before),
         }
         if self.starters:
@@ -658,30 +672,99 @@ def _its_own(_: object, args: tuple[object, ...]) -> object:
 
 
 def _forked_into(args: tuple[object, ...], _: dict[str, object]) -> Program | None:
-    """What `fork_exec` runs: its words, and each file that it tries, by the path."""
+    """What `fork_exec` runs: the first that may run of the files that it tries."""
     if any(callable(arg) for arg in args):
         # A function given to run in the forked process before the program, unheard.
         return None
-    return _program(args[0], args[1]) if len(args) > 1 else None
+    given = dict(enumerate(args))
+    # The fifth is the folder that the process begins in, and the sixth its environment.
+    return _program(given.get(0), given.get(1), given.get(4), given.get(5))
 
 
 def _spawned(args: tuple[object, ...], kwargs: dict[str, object]) -> Program | None:
-    """What `posix_spawn` runs: its words, and the file that it is given."""
+    """What `posix_spawn` runs: the file that it is given."""
     if any(
         _items(action)[:1] == [os.POSIX_SPAWN_OPEN]
         for action in _items(kwargs.get("file_actions") or ())
     ):
         # A file that the process opens before the program runs, unheard.
         return None
-    return _program(args[1], (args[0],)) if len(args) > 1 else None
+    given = dict(enumerate(args))
+    return _program(given.get(1), (given.get(0),), None, given.get(2))
 
 
-def _program(words: object, files: object) -> Program | None:
-    """Returns the words that a program was given, and the files that it may be, as text."""
+def _spawned_by_name(args: tuple[object, ...], kwargs: dict[str, object]) -> Program | None:
+    """What `posix_spawnp` runs, or nothing for a bare name: where it finds one, it does not say."""
+    with suppress(TypeError):
+        if args and "/" in _text(args[0]):
+            return _spawned(args, kwargs)
+    return None
+
+
+def _program(words: object, files: object, folder: object, variables: object) -> Program | None:
+    """Returns what runs first in a process, and the words that it is given, or nothing.
+
+    Of `files`, each read from `folder`, it is the first that may run, as
+    `execvp` takes it: no file after it runs, whatever it is. A script is run
+    by the file that its first line names, found as the process finds it, with
+    its environment's `variables`. All of it is read before the process
+    begins, since what runs in it may change each.
+    """
     try:
-        return tuple(map(_text, _items(words))), frozenset(map(_text, _items(files)))
-    except TypeError:
+        here = Path("" if folder is None else _text(folder)).absolute()
+        named = next((file for file in map(_text, _items(files)) if _may_run(here / file)), None)
+        rest = tuple(map(_text, _items(words)))[1:]
+        if named is None:
+            return None
+        first = _first_line(here / named)
+        if not first.startswith("#!"):
+            return Program(str(here / named), rest, script=False)
+        runs = _named(first, here, variables)
+        return None if runs is None else Program(str(runs), (named, *rest), script=True)
+    except (OSError, TypeError):
         return None
+
+
+def _named(first: str, here: Path, variables: object) -> Path | None:
+    """Returns the file that a script's `first` line names, for a process that begins in `here`.
+
+    It is the line's own, or, where that is `env`, the first that may run of
+    the name that comes next: on the path of the process's `variables`, or
+    from `here` where the name is a path. An option of `env`'s, as `-S`, or a
+    variable to set, stands where the name would, and names no file.
+    """
+    words = first.removeprefix("#!").split()
+    if words and PurePath(words[0]).name != "env":
+        return here / words[0]
+    name = words[1] if len(words) > 1 else "/"
+    # An empty entry of the path is the folder that the process begins in.
+    folders = [""] if "/" in name else _path(variables)
+    return next((file for folder in folders if _may_run(file := here / folder / name)), None)
+
+
+def _path(variables: object) -> list[str]:
+    """Returns the folders that a process of those `variables` looks for a program in.
+
+    They are a mapping, or texts such as `PATH=/bin`; where they are none,
+    the process has this one's.
+    """
+    if variables is None:
+        variables = os.environ
+    if isinstance(variables, Mapping):
+        pairs = list(cast("Mapping[object, object]", variables).items())
+    else:
+        pairs = [_text(one).partition("=")[::2] for one in _items(variables)]
+    path = next((_text(value) for name, value in pairs if _text(name) == "PATH"), None)
+    return [] if path is None else path.split(os.pathsep)
+
+
+def _may_run(place: Path) -> bool:
+    """Says whether a file is at `place` that may be run."""
+    try:
+        mode = STAT(place).st_mode
+    except (OSError, ValueError):
+        return False
+    return stat.S_ISREG(mode) and bool(mode & 0o111)
 
 
 def _items(value: object) -> list[object]:
@@ -705,82 +788,40 @@ def _text(word: object) -> str:
 def _ran(program: Program, head: dict[str, object]) -> bool:
     """Says whether Python, as a child's `head` tells of it, ran first in the process, as asked.
 
-    Python was given the very words; or the words after the first, where the
-    file that ran is Python's own executable, as a launcher of Python's that
-    runs it under another name gives them; or a file that the program may be,
-    with those words, where that script's first line names this Python. Where
-    a shell ran Python in its place, the words differ, or the script's first
-    line names the shell: what it did is not heard.
+    The file that was to run first is that Python's own, and Python was given
+    the words asked, under any name, since a launcher of Python's may run it
+    under another. Where a shell ran Python in its place, or a Python that
+    does not hear ran one that does, the file is the shell's, or the other
+    Python's: what it did is not heard.
     """
-    words, files = program
-    given = [str(word) for word in _items(head["argv"])]
-    executable = head["executable"]
-    if not words or not given:
-        return False
-    if given == list(words):
-        return True
-    if given[1:] == list(words[1:]) and any(_same(executable, file) for file in files):
-        return True
-    start = len(given) - len(words)
-    if start < 1 or given[start] not in files or given[start + 1 :] != list(words[1:]):
-        return False
-    directory, search = head.get("directory"), head.get("search")
-    if not isinstance(directory, str):
-        return False
-    first = _first_line(Path(directory, given[start]))
-    return _names(first, executable, search if isinstance(search, str) else "", directory)
+    given = tuple(str(word) for word in _items(head["argv"])[1:])
+    if program.script:
+        given = given[-len(program.words) :]
+    return given == program.words and _same(head["executable"], program.file)
 
 
-def _first_line(script: Path) -> str:
-    """Returns the first line of a script, as it is now, or nothing where it is no file to read."""
+def _first_line(file: Path) -> str:
+    """Returns the first line of a file, or nothing where it may not be read."""
     try:
-        if not stat.S_ISREG(STAT(script).st_mode):
-            return ""
-        with script.open("rb") as file:
+        # This module's own call, by which `Uses` knows the file as no use.
+        with open(file, "rb") as opened:  # noqa: PTH123
             # A first line that names a program is short; a longer one names none that runs.
-            return file.readline(4096).decode("utf-8", "replace").strip()
-    except (OSError, ValueError):
+            return opened.readline(4096).decode("utf-8", "replace").strip()
+    except OSError:
         return ""
 
 
-def _names(first: str, executable: object, search: str, directory: str) -> bool:
-    """Says whether a script's `first` line runs the Python that ran, as `executable`.
-
-    The line names that Python's file, or `env` and, next, a name that the
-    child's `search` path finds as that file. An option of `env`'s, as `-S`,
-    or a variable to set, stands where the name would, and names no file.
-    """
-    words = first.removeprefix("#!").split() if first.startswith("#!") else []
-    if not words:
-        return False
-    if PurePath(words[0]).name != "env":
-        return _same(executable, words[0])
-    names = words[1:2]
-    return any(
-        _same(executable, str(found)) for name in names for found in _found(name, search, directory)
-    )
-
-
-def _found(name: str, search: str, directory: str) -> list[Path]:
-    """Returns the file that `env` runs for `name`, as it looks, or none: a path, or on `search`."""
-    places = [Path(directory, name)] if "/" in name else []
-    if not places:
-        # An empty entry of the path is the folder that the child began in.
-        places = [Path(directory, folder or ".", name) for folder in search.split(os.pathsep)]
-    for place in places:
-        try:
-            mode = STAT(place).st_mode
-        except (OSError, ValueError):
-            continue
-        if stat.S_ISREG(mode) and mode & 0o111:
-            return [place]
-    return []
-
-
 def _same(one: object, other: str) -> bool:
-    """Says whether two paths name one file."""
+    """Says whether two paths name one file, and each in one folder.
+
+    A virtual environment's Python is most often a link to the Python that it
+    was made from, which does not hear: one file, in two folders.
+    """
+    if not isinstance(one, str):
+        return False
+    paths = Path(one), Path(other)
     try:
-        return isinstance(one, str) and Path(one).samefile(other)
+        return paths[0].samefile(paths[1]) and paths[0].parent.samefile(paths[1].parent)
     except OSError:
         return False
 
