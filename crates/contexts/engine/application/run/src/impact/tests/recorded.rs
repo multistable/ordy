@@ -9,8 +9,8 @@ use std::time::{Duration, UNIX_EPOCH};
 use impact::{Actor, Ran, Recorded, Recording};
 use parse_ruff::Ruff;
 use ports::{
-    MemoryCaches, MemoryFolders, MemoryProjects, MemoryRevisions, MemoryTree, Place, Recordings,
-    RecordingsError, Revision, Stamp, TreePath,
+    Deprecated, MemoryCaches, MemoryFolders, MemoryProjects, MemoryRevisions, MemoryTree, Place,
+    RecordingFile, Recordings, RecordingsError, Revision, Stamp, TreePath,
 };
 
 use super::{SHOP, owed, these, with};
@@ -31,8 +31,8 @@ impl Recordings for Given {
         Some(stamp(1))
     }
 
-    fn read(&self, _: &Path) -> Result<Recording, RecordingsError> {
-        self.0.clone()
+    fn read(&self, _: &Path) -> Result<RecordingFile, RecordingsError> {
+        self.0.clone().map(RecordingFile::from)
     }
 
     fn reader(&self) -> u32 {
@@ -42,14 +42,14 @@ impl Recordings for Given {
 
 /// Gives one file of the size that it holds, written at the epoch, and counts how many times it is read.
 #[derive(Clone)]
-struct Counted(Recording, Arc<AtomicUsize>, u64);
+struct Counted(RecordingFile, Arc<AtomicUsize>, u64);
 
 impl Recordings for Counted {
     fn stamp(&self, _: &Path) -> Option<Stamp> {
         Some(stamp(self.2))
     }
 
-    fn read(&self, _: &Path) -> Result<Recording, RecordingsError> {
+    fn read(&self, _: &Path) -> Result<RecordingFile, RecordingsError> {
         self.1.fetch_add(1, Ordering::SeqCst);
         Ok(self.0.clone())
     }
@@ -172,6 +172,7 @@ fn a_fresh_whole_recording_narrows_and_each_reason_that_one_is_not_read_is_a_gro
                 name: "r7".to_owned(),
                 commit: "c0".to_owned(),
                 unmodelled: Some(0),
+                deprecated: None,
             })
         )
     );
@@ -280,6 +281,68 @@ fn a_default_input_and_a_path_that_the_run_used_are_grounds_and_the_tests_owed_a
 /// - the three answers are narrowed, and the same.
 #[test]
 fn a_recording_is_read_once_for_each_stamp_of_its_file() {
+    let read = Arc::new(AtomicUsize::new(0));
+    let answer = answering(&opened().into(), &read);
+
+    let first = answer(1);
+    let second = answer(1);
+    let read_twice = read.load(Ordering::SeqCst);
+    let third = answer(2);
+
+    assert_eq!((read_twice, read.load(Ordering::SeqCst)), (1, 2));
+    assert_eq!((first.grounds.as_slice(), &first), (&[][..], &second));
+    assert_eq!(second, third);
+}
+
+/// A recording whose file states a deprecated version is read at each answer, never taken from where a run keeps one, and the answer names that version and the release that removes it beside what the recording explains.
+///
+/// Scenario: caches in memory, begun a day after the epoch, and a tree that stands at a place; the shop beside `shop/rates.yaml`, which the change edits; a fresh recording whose test `tests/test_alone.py` opened it, its file written at the epoch with one stamp, and stating version 0, deprecated, which 0.2.0 removes. The change is answered twice.
+///
+/// Expected behavior:
+/// - the file is read at each answer, twice;
+/// - each answer is narrowed, names `r7` of `c1` with no unmodelled load, and names version 0 and 0.2.0 as the deprecation; the two are the same.
+#[test]
+fn a_recording_of_a_deprecated_version_is_read_at_each_answer_and_named_so() {
+    let read = Arc::new(AtomicUsize::new(0));
+    let deprecated = Deprecated {
+        version: 0,
+        removed_in: "0.2.0".to_owned(),
+    };
+    let file = RecordingFile {
+        recording: opened(),
+        deprecated: Some(deprecated.clone()),
+    };
+    let answer = answering(&file, &read);
+
+    let (first, second) = (answer(1), answer(1));
+
+    assert_eq!(read.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        (first.grounds.as_slice(), first.recording.as_ref()),
+        (
+            &[][..],
+            Some(&RecordingRead {
+                name: "r7".to_owned(),
+                commit: "c1".to_owned(),
+                unmodelled: Some(0),
+                deprecated: Some(deprecated),
+            })
+        )
+    );
+    assert_eq!(first, second);
+}
+
+/// Returns the fresh recording at `c1` of a whole run, whose test `tests/test_alone.py` opened `shop/rates.yaml`.
+fn opened() -> Recording {
+    recording(
+        "c1",
+        Ran::Whole,
+        Actor::Test("tests/test_alone.py".to_owned()),
+    )
+}
+
+/// Returns what answers the change that edits `shop/rates.yaml`, in a tree that stands at a place, over caches in memory begun a day after the epoch that each answer shares, given `file` as the recording, written at the epoch and of the size that each answer is given; `read` counts each time that the file is read.
+fn answering(file: &RecordingFile, read: &Arc<AtomicUsize>) -> impl Fn(u64) -> Impacted + use<> {
     let base = with(&SHOP, "shop/rates.yaml", "rate: 1\n");
     let head = with(&base, "shop/rates.yaml", "rate: 2\n");
     let history = MemoryRevisions::new()
@@ -293,13 +356,8 @@ fn a_recording_is_read_once_for_each_stamp_of_its_file() {
     };
     let working = tree(Revision::Working, &head).standing_at(place);
     let caches = MemoryCaches::new().begun_at(UNIX_EPOCH + Duration::from_hours(24));
-    let read = Arc::new(AtomicUsize::new(0));
-    let opened = recording(
-        "c1",
-        Ran::Whole,
-        Actor::Test("tests/test_alone.py".to_owned()),
-    );
-    let answer = |size: u64| {
+    let (file, read) = (file.clone(), Arc::clone(read));
+    move |size: u64| {
         let outside = Outside {
             trees: MemoryFolders::new()
                 .with(FOLDER, working.clone())
@@ -310,22 +368,13 @@ fn a_recording_is_read_once_for_each_stamp_of_its_file() {
             threads: Threads::ONE,
         };
         let engine =
-            Building::new(outside).recorded_by(Counted(opened.clone(), Arc::clone(&read), size));
+            Building::new(outside).recorded_by(Counted(file.clone(), Arc::clone(&read), size));
         let asking = Asking {
             recording: Some(Path::new("run.jsonl")),
             ..Asking::of(None, None)
         };
         engine.impact(&Asked::at(FOLDER), &asking).unwrap()
-    };
-
-    let first = answer(1);
-    let second = answer(1);
-    let read_twice = read.load(Ordering::SeqCst);
-    let third = answer(2);
-
-    assert_eq!((read_twice, read.load(Ordering::SeqCst)), (1, 2));
-    assert_eq!((first.grounds.as_slice(), &first), (&[][..], &second));
-    assert_eq!(second, third);
+    }
 }
 
 /// A recording that reads is named in the answer whatever its freshness, its count of unmodelled loads given only where it explains the change; one whose commit is a name of a commit, and not its full id, explains nothing.
@@ -358,6 +407,7 @@ fn a_recording_that_reads_is_named_whatever_its_freshness_and_its_commit_is_a_fu
             name: "r7".to_owned(),
             commit: commit.to_owned(),
             unmodelled: None,
+            deprecated: None,
         })
     };
 

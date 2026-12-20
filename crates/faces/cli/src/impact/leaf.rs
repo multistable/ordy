@@ -113,7 +113,7 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
         errors: REFUSING.iter().map(|(reason, _)| *reason).collect(),
     };
     REFUSING.iter().fold(
-        Command::asking(leaf, args::resolve, move |asking, args| {
+        Command::noting(leaf, args::resolve, move |asking, args| {
             super::run::run(engine.as_ref(), asking, args)
         })
         .taking(&[BASE, AT, RECORDING, TEST, OUT]),

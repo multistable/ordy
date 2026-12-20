@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use ::run::impacted::{
-    BaseAsked, Cause, End, Ground, Impacted, Owed, Owing, Unimpacted, Unrecorded, Unresolved,
+    BaseAsked, Cause, Deprecated, End, Ground, Impacted, Owed, Owing, RecordingRead, Unimpacted,
+    Unrecorded, Unresolved,
 };
 use ::run::{InMemory, Sure};
 use formats::Outcome;
@@ -350,6 +351,56 @@ fn an_action_that_asks_impact_again_is_not_offered_where_the_line_gives_a_record
         offered(&told(&unbased, "impact")),
         ["ordy impact --base origin/main"]
     );
+}
+
+/// A recording of a deprecated version is said in one note for standard error, which names the version and the release that removes it, and nowhere in the line; a recording of the format's own version, or none, gives no note.
+///
+/// Scenario: a stand-in answers the current folder's change, given `--recording run.jsonl`, with the recording `r7` of `c1` read, whose file states version 0, deprecated, which 0.2.0 removes; another answers it with the same recording of no deprecated version; a third gives no recording, asked with no `--recording`.
+///
+/// Expected behavior:
+/// - the first answer holds one note, which says that `r7` is of version 0, `recording.v0`, which is deprecated and which 0.2.0 removes, and to write it at version 1;
+/// - its line is the second's, byte for byte, and holds neither `deprecated` nor `0.2.0`;
+/// - the second answer and the third hold no note.
+#[test]
+fn a_recording_of_a_deprecated_version_is_said_in_one_note_and_not_in_the_line() {
+    let read = |deprecated: Option<Deprecated>| Impacted {
+        recording: Some(RecordingRead {
+            name: "r7".to_owned(),
+            commit: "c1".to_owned(),
+            unmodelled: None,
+            deprecated,
+        }),
+        ..reaching("c2", "shop/rates.py", None)
+    };
+    let deprecated = Deprecated {
+        version: 0,
+        removed_in: "0.2.0".to_owned(),
+    };
+    let given = (None, None, None);
+    let old = InMemory::new().with_impact(".", given, Ok(read(Some(deprecated))));
+    let own = InMemory::new().with_impact(".", given, Ok(read(None)));
+    let none = InMemory::new().with_impact(".", given, Ok(reaching("c2", "shop/rates.py", None)));
+
+    let (of_old, of_own) = (
+        told(&old, "impact --recording run.jsonl"),
+        told(&own, "impact --recording run.jsonl"),
+    );
+    let of_none = told(&none, "impact");
+
+    assert_eq!(
+        of_old.notes(),
+        [
+            "note: the recording `r7` is of version 0 of its format, `recording.v0`, which is deprecated and which 0.2.0 removes. Write it at version 1, whose fields are the same."
+        ]
+    );
+    let line = of_old.output().line();
+    assert_eq!(line, of_own.output().line());
+    assert!(
+        !line.contains("deprecated") && !line.contains("0.2.0"),
+        "{line}"
+    );
+    let empty: [String; 0] = [];
+    assert_eq!((of_own.notes(), of_none.notes()), (&empty[..], &empty[..]));
 }
 
 /// After `no_default_base`, the change asked against a branch asks about the same test as the line, written as the program found it, and is offered on the same terms as any action that asks `impact` again.

@@ -11,7 +11,7 @@ mod stand_in;
 mod tests;
 
 pub use command::{
-    Asking, Command, DESCRIBE, HELP, HUMAN, OPTIONS, Ran, Resolve, Run, Tree, VERSION,
+    Asking, Command, DESCRIBE, HELP, HUMAN, Noted, OPTIONS, Ran, Resolve, Run, Tree, VERSION,
 };
 #[cfg(test)]
 pub(crate) use stand_in::stand_in;

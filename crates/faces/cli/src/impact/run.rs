@@ -11,7 +11,7 @@ use crate::check::args::{AT, BASE, asked, base, here, valued};
 use crate::check::run::against;
 use crate::impact::leaf::PATH;
 use crate::question::word::{selector, shell};
-use crate::{Asking, Ran, Tree};
+use crate::{Asking, Noted, Tree};
 
 /// The option that names the one test asked about.
 pub(crate) const TEST: &str = "--test";
@@ -88,8 +88,8 @@ fn instead(refused: &Refused, asked: Option<&str>) -> Vec<NextAction> {
     offered.chain(nearest).collect()
 }
 
-/// Returns the tests that `engine` answers that the change that the words of `asking` name can reach, against the base that `--base` names or the remote's default branch, and the chain of the test that `--test` names, as an outcome with `args`, and the next actions: [`first_chain`] and [`pulling`], or those of [`instead`], then the leaf's description and the list of the tree. A next action asks the same question as the line, with only what it corrects changed (3.5 of `docs/spec/impact.md`): it carries `--test` as the program found the test, is not offered where it would have to repeat a word of the caller's, the line's folder, its `--base`, its `--at` or its `--recording`, since it names none (8.5 of `docs/spec/output.md`), and leaves `--out` out, which changes no answer.
-pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Value>) -> Ran {
+/// Returns the tests that `engine` answers that the change that the words of `asking` name can reach, against the base that `--base` names or the remote's default branch, and the chain of the test that `--test` names, as an outcome with `args`, and the next actions: [`first_chain`] and [`pulling`], or those of [`instead`], then the leaf's description and the list of the tree; and, where the change is answered, the notes for standard error that the engine's answer holds, as one of a recording of a deprecated version. A next action asks the same question as the line, with only what it corrects changed (3.5 of `docs/spec/impact.md`): it carries `--test` as the program found the test, is not offered where it would have to repeat a word of the caller's, the line's folder, its `--base`, its `--at` or its `--recording`, since it names none (8.5 of `docs/spec/output.md`), and leaves `--out` out, which changes no answer.
+pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Value>) -> Noted {
     let given = |option: &str| valued(asking.options, option).is_some();
     let standing = here(asking.words) && !given(AT);
     let alone = standing && !given(BASE) && !given(RECORDING);
@@ -113,6 +113,9 @@ pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Val
         let unwritten = unwritten(&reaching);
         (reaching, unwritten)
     });
+    let notes = answer
+        .as_ref()
+        .map_or_else(|_| Vec::new(), |(reaching, _)| reaching.notes.clone());
     let (outcome, mut next) = match answer {
         Ok((_, Some(refusal))) => (
             Outcome::Refusal {
@@ -141,5 +144,5 @@ pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Val
         ),
     };
     next.extend([Tree::describing(PATH), Tree::listing()]);
-    (outcome, next)
+    ((outcome, next), notes)
 }

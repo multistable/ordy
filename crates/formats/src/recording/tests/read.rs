@@ -4,7 +4,7 @@
 use serde_json::json;
 
 use super::example::{EXAMPLE, example, planted, used};
-use crate::{Actor, Ran, Recording, Use};
+use crate::{Actor, DEPRECATED_RECORDING_VERSION, Ran, Recording, Use};
 
 /// The page's example is read with every field of the first line and of a path's line.
 ///
@@ -19,19 +19,25 @@ fn the_page_s_example_is_read_with_every_field() {
     assert_eq!(read, Ok(example()));
 }
 
-/// A recording of version 0, deprecated, is read as the same recording as one of version 1.
+/// A recording of version 0, deprecated, is read as the same recording as one of version 1, but for the version that it states.
 ///
 /// Scenario: the page's example is read with its first line's `format_version` given as `0`, the version that a recorder wrote before the format moved to `1`.
 ///
 /// Expected behavior:
-/// - the recording is exactly the one the example states, as where it is of version 1.
+/// - the recording is exactly the one the example states, as where it is of version 1, but that its version is `0`, the deprecated one.
 #[test]
 fn a_recording_of_version_0_is_read_as_the_same_recording_as_one_of_version_1() {
     let given = planted(1, |value| value["format_version"] = json!(0));
 
     let read = Recording::read(given.as_bytes());
 
-    assert_eq!(read, Ok(example()));
+    assert_eq!(
+        read,
+        Ok(Recording {
+            version: DEPRECATED_RECORDING_VERSION,
+            ..example()
+        })
+    );
 }
 
 /// A line whose path is `.` is read as the top folder's, in the order of the paths.

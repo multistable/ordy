@@ -11,8 +11,10 @@
 //! tree over that engine the words after the program's name and the value
 //! of the variable that asks for a form, each as the process gives it with
 //! no byte replaced, and its own version, the one that its manifest states.
-//! It writes the text that comes back to the stream that the answer names, and exits with the
-//! answer's status. A write that the system refuses, as to a pipe whose
+//! It writes each note of the answer to standard error, one line each, then
+//! the text that comes back to the stream that the answer names, and exits
+//! with the answer's status: a note that cannot be written changes neither
+//! the text nor the status. A write that the system refuses, as to a pipe whose
 //! reader has gone, is one note on standard error when that can be written,
 //! and exit `1`. A stream that was closed, or that cannot be written to, when
 //! the program started is not detected: the standard library reports a write
@@ -47,7 +49,7 @@ fn caches() -> cache_disk::DiskCaches {
 /// Runs the program, and returns the exit status: the answer's own, or `1` when the answer could not be written.
 #[expect(
     clippy::disallowed_methods,
-    reason = "OUT-001: this is the one writer of the one output, and of the one note of a write that failed"
+    reason = "OUT-001: this is the one writer of the one output, of the answer's notes, and of the one note of a write that failed"
 )]
 fn main() -> ExitCode {
     let words: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -68,6 +70,14 @@ fn main() -> ExitCode {
         setting.as_deref(),
         env!("CARGO_PKG_VERSION"),
     );
+    if !answered.notes().is_empty() {
+        let mut stderr = std::io::stderr().lock();
+        let noted = answered
+            .notes()
+            .iter()
+            .try_for_each(|note| writeln!(stderr, "{note}"));
+        let _ = noted.and_then(|()| stderr.flush());
+    }
     let text = answered.text();
     let written = match answered.stream() {
         cli::Stream::Output => {

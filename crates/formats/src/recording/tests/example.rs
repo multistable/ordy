@@ -30,6 +30,7 @@ pub(super) fn used(path: &str, by: [&[u32]; 4]) -> Used {
 /// Returns the recording that the example states, its paths in their order.
 pub(super) fn example() -> Recording {
     Recording {
+        version: 1,
         producer: "example-recorder 1.0.0".to_owned(),
         name: "r7".to_owned(),
         commit: "9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b".to_owned(),

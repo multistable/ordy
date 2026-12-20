@@ -8,6 +8,7 @@ use impact::{
     Chains, Change, Policy, Reason, Recording, Selection, Staged, Start, Step, Touches, passes,
     select,
 };
+use ports::Deprecated;
 
 use crate::build::Said;
 use crate::question::{hop, sure};
@@ -30,6 +31,8 @@ pub(crate) type Against<'base, 'head> = (Alignment<'base, 'head>, BTreeSet<Strin
 pub(crate) struct Given {
     /// The recording, where one was given and reads.
     pub(crate) read: Option<Recording>,
+    /// The deprecated version that its file states, where it states one.
+    pub(crate) deprecated: Option<Deprecated>,
     /// Why no recording explains the change, where none does.
     pub(crate) unrecorded: Option<Unrecorded>,
 }
@@ -295,7 +298,11 @@ pub(crate) fn impacted(
         .map(String::as_str)
         .collect();
     let explains = recording.explains();
-    let Given { read, unrecorded } = recording;
+    let Given {
+        read,
+        deprecated,
+        unrecorded,
+    } = recording;
     let explaining = read.as_ref().filter(|_| explains);
     let loads_any: BTreeSet<&str> = unread
         .iter()
@@ -350,6 +357,7 @@ pub(crate) fn impacted(
             name: recording.recorded().name.clone(),
             commit: recording.recorded().revision.clone(),
             unmodelled: explains.then_some(unmodelled),
+            deprecated,
         }),
         grounds,
         suite: suite.into_iter().collect(),

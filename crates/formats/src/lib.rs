@@ -123,7 +123,7 @@ pub use record::{
     record_schema,
 };
 pub use recording::{
-    Actor, DEPRECATED_RECORDING_SCHEMA, DEPRECATED_RECORDING_VERSION, RECORDING_SCHEMA,
-    RECORDING_VERSION, Ran, Recording, RecordingError, Use, Used, deprecated_recording_schema,
-    recording_schema,
+    Actor, DEPRECATED_RECORDING_REMOVED_IN, DEPRECATED_RECORDING_SCHEMA,
+    DEPRECATED_RECORDING_VERSION, RECORDING_SCHEMA, RECORDING_VERSION, Ran, Recording,
+    RecordingError, Use, Used, deprecated_recording_schema, recording_schema,
 };

@@ -10,14 +10,20 @@ pub const RECORDING_VERSION: u32 = 1;
 
 /// The version that the reader reads beside [`RECORDING_VERSION`]: version 0, whose fields are version 1's.
 ///
-/// It is deprecated, and read until a later minor removes it (6.4 of
-/// `docs/spec/impact.md`), so that a recording that a maker wrote before
-/// the version moved still reads.
+/// It is deprecated, and read until [`DEPRECATED_RECORDING_REMOVED_IN`]
+/// removes it (6.4 of `docs/spec/impact.md`), so that a recording that a
+/// maker wrote before the version moved still reads.
 pub const DEPRECATED_RECORDING_VERSION: u32 = 0;
+
+/// The release that removes [`DEPRECATED_RECORDING_VERSION`], which a note on standard error names at each use of it.
+pub const DEPRECATED_RECORDING_REMOVED_IN: &str = "0.2.0";
 
 /// What one run of a suite was seen to use, at one commit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recording {
+    /// The version that its first line states: [`RECORDING_VERSION`], or
+    /// [`DEPRECATED_RECORDING_VERSION`], whose fields are the same.
+    pub version: u32,
     /// What wrote the recording: a program's name and its version.
     pub producer: String,
     /// The recording, by the name that its maker gives it.

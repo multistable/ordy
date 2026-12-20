@@ -144,15 +144,15 @@ impl Recording {
             .filter(|_| !text.is_empty())
             .ok_or(RecordingError::Empty)?;
         let fields = object(number, first)?;
-        let version = fields.get("format_version");
-        if !reads_as(version, RECORDING_VERSION) && !reads_as(version, DEPRECATED_RECORDING_VERSION)
-        {
-            let found = fields
-                .get("format_version")
-                .map_or_else(|| "nothing".to_owned(), Value::to_string);
+        let stated = fields.get("format_version");
+        let Some(version) = [RECORDING_VERSION, DEPRECATED_RECORDING_VERSION]
+            .into_iter()
+            .find(|version| reads_as(stated, *version))
+        else {
+            let found = stated.map_or_else(|| "nothing".to_owned(), Value::to_string);
             return Err(RecordingError::UnknownVersion(found));
-        }
-        let mut recording = head(number, &fields)?;
+        };
+        let mut recording = head(number, &fields, version)?;
         let mut paths = BTreeMap::new();
         for (number, line) in lines {
             let used = used(number, &object(number, line)?, recording.actors.len())?;
@@ -208,8 +208,12 @@ fn text(value: Option<&Value>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Returns what the first line, line `line`, says was recorded, with no path yet.
-fn head(line: usize, fields: &Map<String, Value>) -> Result<Recording, RecordingError> {
+/// Returns what the first line, line `line`, of the version `version`, says was recorded, with no path yet.
+fn head(
+    line: usize,
+    fields: &Map<String, Value>,
+    version: u32,
+) -> Result<Recording, RecordingError> {
     let named = |key: &'static str| text(fields.get(key)).ok_or(refuse(line, key, TEXT));
     let ran = match fields.get("whole") {
         Some(Value::Bool(true)) => Ran::Whole,
@@ -224,6 +228,7 @@ fn head(line: usize, fields: &Map<String, Value>) -> Result<Recording, Recording
         .map(|value| actor(value).ok_or(refuse(line, "actors", ACTOR)))
         .collect::<Result<_, _>>()?;
     Ok(Recording {
+        version,
         producer: named("producer")?,
         name: named("name")?,
         commit: named("commit")?,

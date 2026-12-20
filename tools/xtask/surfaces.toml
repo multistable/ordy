@@ -148,8 +148,8 @@ tier = "stable"
 files = ["crates/formats/schemas/recording.v1.json"]
 
 # A recording at version 0, in preview and deprecated: its fields are
-# version 1's, and the published reader reads it until a later minor
-# removes it, as 6.4 of `docs/spec/impact.md` states.
+# version 1's, and the published reader reads it until 0.2.0 removes it,
+# as 6.4 of `docs/spec/impact.md` states.
 [[surface]]
 name = "recording.v0"
 tier = "preview"

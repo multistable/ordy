@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The tests that a change can reach, asked of repositories that `git` made: the case `docs/spec/cases/u05-selection.md`, whose tests are its first layer's; and one change asked with the cache empty and warm, of the working tree and of the history alone.
 
+use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Output;
 
@@ -73,7 +74,8 @@ fn decided(folder: &Path) -> Result<(String, Vec<String>), String> {
 /// - the tests that `ordy impact` names, with the conftest, are the files that the first layer selects on the head;
 /// - the test added is `changed` and the two others `reached`, `tests/test_rates.py` by a string and so as possible; and the chain of the first, asked by `--test`, is the one hop to the conftest by pytest's loading, with no line;
 /// - the decision is `everything`, by `input`, `unread`, `ceiling` and `unrecorded`, and no changed file is named as one that no test reaches;
-/// - with the recording, `tests/test_cart.py` is owed too, by `recorded`, three hops, the last the use, and the one load that no edge explains is counted; the decision is `everything` by `input` and `ceiling` alone; `decided/tests.txt` holds the five tests of the suite, and `decided/decision.json` the four owed at least, the last hop of the recorded one by the mechanism `recorded`.
+/// - with the recording, `tests/test_cart.py` is owed too, by `recorded`, three hops, the last the use, and the one load that no edge explains is counted; the decision is `everything` by `input` and `ceiling` alone; `decided/tests.txt` holds the five tests of the suite, and `decided/decision.json` the four owed at least, the last hop of the recorded one by the mechanism `recorded`; standard error is empty;
+/// - the same recording written at version 0, outside the tree, is read as the same recording, `r1`, by which `tests/test_cart.py` is owed, three hops, with the one load that no edge explains; and standard error holds one note alone, which names `recording.v0` as deprecated and 0.2.0 as the release that removes it.
 #[test]
 fn the_tests_of_the_case_of_a_selection_are_its_first_layer_s() {
     let (first, second) = (block(CASE, "toml layer-1"), block(CASE, "toml layer-2"));
@@ -146,6 +148,28 @@ fn the_tests_of_the_case_of_a_selection_are_its_first_layer_s() {
     let said = held(recorded, &fields).unwrap();
     let words = ["\"r1\"", "1", "\"input\"", "\"ceiling\"", "nothing", "3"];
     assert_eq!(said, words);
+    assert_eq!(String::from_utf8_lossy(&recorded.stderr), "");
+    let written = std::fs::read_to_string(folder.join("run.jsonl")).unwrap();
+    let older = written.replacen("\"format_version\":1", "\"format_version\":0", 1);
+    let older = placed(&home, "run0.jsonl", &older).unwrap();
+    let words = [
+        OsStr::new("impact"),
+        OsStr::new("--recording"),
+        older.as_os_str(),
+    ];
+    let variables = [("HOME", home.as_path())];
+    let of_older = ran(env!("CARGO_BIN_EXE_ordy"), &words, &folder, &variables).unwrap();
+    assert!(tests(&of_older).contains(&"tests/test_cart.py recorded".to_owned()));
+    let fields = [
+        "recording.name",
+        "recording.unmodelled",
+        "tests.tests.2.hops",
+    ];
+    assert_eq!(held(&of_older, &fields).unwrap(), ["\"r1\"", "1", "3"]);
+    assert_eq!(
+        String::from_utf8_lossy(&of_older.stderr),
+        "note: the recording `r1` is of version 0 of its format, `recording.v0`, which is deprecated and which 0.2.0 removes. Write it at version 1, whose fields are the same.\n"
+    );
     let suite = "tests/api/test_api.py\ntests/api/test_orders.py\ntests/test_cart.py\ntests/test_ledger.py\ntests/test_rates.py\n";
     let owed = vec!["tests/test_cart.py".to_owned()];
     assert_eq!(decided(&folder), Ok((suite.to_owned(), owed)));

@@ -5,8 +5,8 @@ use std::path::Path;
 
 use graph::{Builder, Direction, Graph, Snapshot};
 use ports::{
-    Cache, Caches, Changes, Entry, NotATree, Parser, Projects, ReadThrough, Recordings,
-    RecordingsError, Revisions, Stamp, Tree, TreeError, WorkingTrees, read_through,
+    Cache, Caches, Changes, Entry, NotATree, Parser, Projects, ReadThrough, RecordingFile,
+    Recordings, RecordingsError, Revisions, Stamp, Tree, TreeError, WorkingTrees, read_through,
 };
 
 use super::asked::Asked;
@@ -65,7 +65,7 @@ impl Recordings for NoRecordings {
         None
     }
 
-    fn read(&self, file: &Path) -> Result<impact::Recording, RecordingsError> {
+    fn read(&self, file: &Path) -> Result<RecordingFile, RecordingsError> {
         Err(RecordingsError::Absent {
             file: file.to_path_buf(),
         })

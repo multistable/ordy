@@ -27,7 +27,8 @@ const NOTHING: &str = "Nothing is to mend: run every test.";
 
 /// What a face is handed of the tests that a change owes: the result in the
 /// published language, the files that `--out` writes where they were asked
-/// for, and the file that a next action may ask about.
+/// for, the file that a next action may ask about, and the notes for
+/// standard error.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reaching {
     /// The result.
@@ -38,6 +39,32 @@ pub struct Reaching {
     /// The file that pulls the most tests, of the causes that the head holds
     /// and that are no test, where one is.
     pub standing: Option<String>,
+    /// Each note for standard error, never part of the result, each one
+    /// line: one where the recording read states a deprecated version of its
+    /// format, which names the release that removes it (1.4 of
+    /// `docs/spec/output.md`, 6.4 of `docs/spec/impact.md`).
+    pub notes: Vec<String>,
+}
+
+/// Returns the notes for standard error of what `impacted` read: one where
+/// its recording's file states a deprecated version, naming the release
+/// that removes it, and none else.
+fn notes(impacted: &Impacted) -> Vec<String> {
+    let read = impacted.recording.as_ref();
+    let noted = read.and_then(|read| Some((&read.name, read.deprecated.as_ref()?)));
+    noted
+        .map(|(name, deprecated)| {
+            let ports::Deprecated {
+                version,
+                removed_in,
+            } = deprecated;
+            format!(
+                "note: the recording `{name}` is of version {version} of its format, `recording.v{version}`, which is deprecated and which {removed_in} removes. Write it at version {}, whose fields are the same.",
+                formats::RECORDING_VERSION
+            )
+        })
+        .into_iter()
+        .collect()
 }
 
 /// What `--out` writes: the decision's record, as one line, and the tests to
@@ -488,6 +515,7 @@ pub fn impact(
         .map(|impacted| Reaching {
             impact: spelled(&impacted, version),
             decided: asking.chained.then(|| Written::of(&impacted, version)),
+            notes: notes(&impacted),
             standing: impacted.standing,
         })
         .map_err(|unimpacted| {

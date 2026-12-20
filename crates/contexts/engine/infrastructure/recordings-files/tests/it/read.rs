@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use impact::{Actor, Ran, Recorded, Recording};
 use ordy_recordings_files::{READER, RecordingFiles};
-use ports::{Recordings, RecordingsError};
+use ports::{Deprecated, RecordingFile, Recordings, RecordingsError};
 
 use crate::fresh;
 
@@ -32,17 +32,20 @@ fn written(folder: &Path, name: &str, bytes: &[u8]) -> std::path::PathBuf {
     file
 }
 
-/// A file of a recording is read into the impact's own recording, each actor, use and path as the file states it.
+/// A file of a recording is read into the impact's own recording, each actor, use and path as the file states it, and a file of version 0 into the same recording, said to be of a deprecated version.
 ///
-/// Scenario: a file holds a recording of part of a run, `r7` at `9a0b`, whose actors are a test, a folder, the run and a file, and whose three paths are opened and checked, loaded, and listed.
+/// Scenario: a file holds a recording of part of a run, `r7` at `9a0b`, whose actors are a test, a folder, the run and a file, and whose three paths are opened and checked, loaded, and listed; a second file holds the same recording at version 0.
 ///
 /// Expected behavior:
-/// - it is read as the recording made of the same parts: the name, the commit as its revision, a part of the suite, the four actors, and each path with its places;
-/// - the reader's number is `READER`, 1.
+/// - the first is read as the recording made of the same parts: the name, the commit as its revision, a part of the suite, the four actors, and each path with its places; and as of no deprecated version;
+/// - the second is read as the same recording, of the deprecated version 0, which 0.2.0 removes;
+/// - the reader's number is `READER`, 2.
 #[test]
 fn a_file_is_read_into_the_impact_s_recording_as_it_states() {
     let made = fresh("read");
     let file = written(made.path(), "r.jsonl", RECORDING.as_bytes());
+    let older = RECORDING.replacen("\"format_version\":1", "\"format_version\":0", 1);
+    let older = written(made.path(), "r0.jsonl", older.as_bytes());
     let recorded = Recorded {
         name: "r7".to_owned(),
         revision: "9a0b".to_owned(),
@@ -69,10 +72,20 @@ fn a_file_is_read_into_the_impact_s_recording_as_it_states() {
         ],
     );
 
-    let read = RecordingFiles.read(&file);
+    let (read, read_older) = (RecordingFiles.read(&file), RecordingFiles.read(&older));
 
-    assert_eq!(read, Ok(expected));
-    assert_eq!((RecordingFiles.reader(), READER), (1, 1));
+    assert_eq!(read, Ok(RecordingFile::from(expected.clone())));
+    assert_eq!(
+        read_older,
+        Ok(RecordingFile {
+            recording: expected,
+            deprecated: Some(Deprecated {
+                version: 0,
+                removed_in: "0.2.0".to_owned()
+            })
+        })
+    );
+    assert_eq!((RecordingFiles.reader(), READER), (2, 2));
 }
 
 /// Each reason that a file is not read as a recording is said apart: no file, no regular file, another version, and bytes that do not read.

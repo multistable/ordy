@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use impact::Recording;
 
 use super::error::RecordingsError;
-use super::port::Recordings;
+use super::port::{RecordingFile, Recordings};
 use crate::tree::Stamp;
 
 /// Holds, in memory, the file of each recording that a test gave: its stamp, and the recording that it holds or why it is not read.
@@ -62,7 +62,7 @@ impl Recordings for MemoryRecordings {
         self.files.borrow().get(file).map(|(stamp, _)| *stamp)
     }
 
-    fn read(&self, file: &Path) -> Result<Recording, RecordingsError> {
+    fn read(&self, file: &Path) -> Result<RecordingFile, RecordingsError> {
         *self.read.borrow_mut() += 1;
         self.files.borrow().get(file).map_or_else(
             || {
@@ -70,7 +70,7 @@ impl Recordings for MemoryRecordings {
                     file: file.to_path_buf(),
                 })
             },
-            |(_, read)| read.clone(),
+            |(_, read)| read.clone().map(RecordingFile::from),
         )
     }
 

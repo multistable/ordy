@@ -7,8 +7,8 @@ use std::path::{Component, Path, PathBuf};
 use ::impact::{Policy, Ran, Recording, fresh};
 use graph::{Alignment, Builder, Graph, Head, Selector};
 use ports::{
-    Caches, Changes, Entry, Parser, Projects, Recordings, Revisions, Stamp, Tree, TreeError,
-    TreePath, WorkingTrees,
+    Caches, Changes, Entry, Parser, Projects, RecordingFile, Recordings, Revisions, Stamp, Tree,
+    TreeError, TreePath, WorkingTrees,
 };
 
 use super::asked::Asked;
@@ -210,12 +210,17 @@ where
             .ok_or(Unrecorded::NotGiven)
             .and_then(|file| self.recording_read(tree, file));
         match read {
-            Ok(recording) => Given {
+            Ok(RecordingFile {
+                recording,
+                deprecated,
+            }) => Given {
                 unrecorded: fresh_for(&recording, history, (bases, bound)).err(),
                 read: Some(recording),
+                deprecated,
             },
             Err(unrecorded) => Given {
                 read: None,
+                deprecated: None,
                 unrecorded: Some(unrecorded),
             },
         }
@@ -224,14 +229,15 @@ where
     /// Returns the recording that the file at `file` holds: the one that the
     /// last run of `tree`'s place kept, where it was kept under the file's
     /// stamp and the reader's number, else the file read and kept so for the
-    /// next run, where its stamp is settled. What a write did changes no
-    /// answer.
+    /// next run, where its stamp is settled and it states the format's own
+    /// version. A file of a deprecated version is never kept, so that each
+    /// run reads it and says so. What a write did changes no answer.
     ///
     /// # Errors
     ///
     /// [`Unrecorded::NotRead`], with what the reader says, where the file
     /// does not read.
-    fn recording_read(&self, tree: &impl Tree, file: &Path) -> Result<Recording, Unrecorded> {
+    fn recording_read(&self, tree: &impl Tree, file: &Path) -> Result<RecordingFile, Unrecorded> {
         let recordings = self.recordings();
         let (caches, extractor) = (&self.outside().caches, self.outside().parser.extractor());
         let begun = caches.begun();
@@ -257,15 +263,15 @@ where
         if let (Some(place), Some(key), true) = (&place, &key, settled)
             && let Some(recording) = caches.recording(place, extractor, key)
         {
-            return Ok(recording);
+            return Ok(recording.into());
         }
-        let recording = recordings
+        let read = recordings
             .read(file)
             .map_err(|refused| Unrecorded::NotRead(refused.to_string()))?;
-        if let (Some(place), Some(key), true) = (&place, &key, settled) {
-            let _ = caches.keep_recording(place, extractor, key, &recording);
+        if let (Some(place), Some(key), true, None) = (&place, &key, settled, &read.deprecated) {
+            let _ = caches.keep_recording(place, extractor, key, &read.recording);
         }
-        Ok(recording)
+        Ok(read)
     }
 }
 

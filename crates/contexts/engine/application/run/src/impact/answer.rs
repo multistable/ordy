@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use ports::Deprecated;
+
 use crate::check::Unjudged;
 use crate::question::{Hop, Sure};
 use crate::resolve::{BaseAsked, Unresolved};
@@ -49,6 +51,9 @@ pub struct RecordingRead {
     /// How many loads that it shows, of a file of the graph by a test or a
     /// folder, no static edge explains, where it explains the change.
     pub unmodelled: Option<usize>,
+    /// The deprecated version that its file states, where it states one,
+    /// which the answer never holds and a note on standard error names.
+    pub deprecated: Option<Deprecated>,
 }
 
 /// The tests that a change owes: the head's commit and whether its working
