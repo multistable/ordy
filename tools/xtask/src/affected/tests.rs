@@ -25,6 +25,7 @@ fn context(paths: &[(&str, bool)]) -> Context {
         name: name.to_owned(),
         manifest: manifest.to_owned(),
         built: Vec::new(),
+        needs: Vec::new(),
     };
     Context {
         root: PathBuf::from("/r"),

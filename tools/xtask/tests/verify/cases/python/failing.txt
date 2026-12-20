@@ -6,7 +6,7 @@ M\0python/tests/test_version.py\0
 === untracked
 
 === verify: exit 1
-[pytest] python/tests/test_version.py:85: The test `test_planted_fails` failed: assert (1, 2, 3) == (1, 2, 4). — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py::test_planted_fails'` in `python` to read its output, and correct the test or the code.
+[pytest] python/tests/test_version.py:85: The test `test_planted_fails` failed: assert (1, 2, 3) == (1, 2, 4). — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py::test_planted_fails'` in `python` to read its output, and correct the test or the code.
 === failed
 === uv run --locked ruff format --diff --config pyproject.toml --cache-dir /r/target/xtask/ruff: exit 0
 === stderr

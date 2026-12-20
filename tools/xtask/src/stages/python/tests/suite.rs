@@ -4,8 +4,7 @@
 
 use std::path::Path;
 
-use super::given::{built, change, context, lines, owned};
-use crate::changed::Change;
+use super::given::{built, changing, context, lines, owned};
 use crate::junit::Failed;
 use crate::stages::python::floor::On;
 use crate::stages::python::held::{is_test, reported, unrun};
@@ -73,7 +72,7 @@ fn a_test_file_asked_for_with_no_case_in_the_report_is_a_finding() {
     assert_eq!(
         unrun(&asked, xml, &newest(&built())).map(|found| lines(&found)),
         Ok(vec![
-            "[pytest] python/tests/a/test_b.py:1: The member holds the test file `tests/a/test_b.py`, and the run ran no test of it. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest tests/a/test_b.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`.".to_owned()
+            "[pytest] python/tests/a/test_b.py:1: The member holds the test file `tests/a/test_b.py`, and the run ran no test of it. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest tests/a/test_b.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`.".to_owned()
         ])
     );
     assert!(
@@ -135,7 +134,7 @@ fn a_change_to_source_files_and_test_files_runs_their_test_files_alone() {
         "tests/test_other.py",
         "tests/test_version.py",
     ]);
-    let change = change(&[
+    let context = changing(&[
         ("README.md", false),
         ("python/src/ordy/version.py", false),
         ("python/src/ordy/a/b.py", true),
@@ -143,7 +142,7 @@ fn a_change_to_source_files_and_test_files_runs_their_test_files_alone() {
         ("tools/xtask/src/lib.rs", false),
     ]);
 
-    let chosen = chosen(&change, &held);
+    let chosen = chosen(&context, &held);
 
     assert_eq!(
         chosen,
@@ -151,7 +150,7 @@ fn a_change_to_source_files_and_test_files_runs_their_test_files_alone() {
     );
     assert_eq!(
         chosen.said(),
-        "It ran `tests/a/test_b.py` and `tests/test_version.py`: each is a test file that the change touches, or the mirror of a source file that it touches."
+        "It ran `tests/a/test_b.py` and `tests/test_version.py`: each is a test file that the change touches, the mirror of a source file that it touches, or a test of the engine, which is built from a crate that it touches."
     );
 }
 
@@ -181,17 +180,17 @@ fn a_file_that_every_test_reads_or_that_no_test_file_mirrors_runs_every_test() {
         ("python/tests/test_gone.py", true),
         ("python/src/ordy/test_inside.py", false),
     ] {
-        let change = change(&[("python/src/ordy/version.py", false), (path, deleted)]);
+        let context = changing(&[("python/src/ordy/version.py", false), (path, deleted)]);
 
         assert_eq!(
-            chosen(&change, &held),
+            chosen(&context, &held),
             Chosen::Every(format!(
                 "the change touches `{path}`, which is no test file under `tests/` and which no test file mirrors."
             )),
             "{path}"
         );
     }
-    let unknown = chosen(&Change::Unknown("Not a repository.".to_owned()), &held);
+    let unknown = chosen(&context(), &held);
     assert_eq!(
         unknown,
         Chosen::Every("the changed set is unknown.".to_owned())
@@ -201,7 +200,7 @@ fn a_file_that_every_test_reads_or_that_no_test_file_mirrors_runs_every_test() {
         "It ran every test of `python/`: the changed set is unknown."
     );
     assert_eq!(
-        chosen(&change(&[("README.md", false)]), &held),
+        chosen(&changing(&[("README.md", false)]), &held),
         Chosen::Every("the change touches no file of the member.".to_owned())
     );
 }
@@ -281,7 +280,7 @@ fn a_run_that_left_a_test_out_is_a_finding_at_the_project() {
             .map(|found| found.to_string())
             .as_deref(),
         Some(
-            "[pytest] python/pyproject.toml:1: The member's suite ran 452 of the 457 test(s) it collected: 1 skipped, 2 deselected and 2 expected to fail. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest -q -rsxX` in `python` to read which tests it leaves out, and let each run; a test that must go is removed."
+            "[pytest] python/pyproject.toml:1: The member's suite ran 452 of the 457 test(s) it collected: 1 skipped, 2 deselected and 2 expected to fail. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest -q -rsxX` in `python` to read which tests it leaves out, and let each run; a test that must go is removed."
         )
     );
     for one in [
@@ -345,11 +344,11 @@ fn a_failed_test_is_a_finding_at_the_line_of_its_file_where_it_failed() {
 
     assert_eq!(
         finding(&failed, &held, &newest(&built())).to_string(),
-        "[pytest] python/tests/test_version.py:66: The test `test_planted_fails` failed: assert (1, 2, 3) == (1, 2, 4). — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py::test_planted_fails'` in `python` to read its output, and correct the test or the code."
+        "[pytest] python/tests/test_version.py:66: The test `test_planted_fails` failed: assert (1, 2, 3) == (1, 2, 4). — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py::test_planted_fails'` in `python` to read its output, and correct the test or the code."
     );
     assert_eq!(
         finding(&in_class, &held, &newest(&built())).to_string(),
-        "[pytest] python/tests/a/test_version.py:1: The test `test_inner` failed. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/a/test_version.py::test_inner'` in `python` to read its output, and correct the test or the code."
+        "[pytest] python/tests/a/test_version.py:1: The test `test_inner` failed. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/a/test_version.py::test_inner'` in `python` to read its output, and correct the test or the code."
     );
     let found = finding(&unheld, &held, &newest(&built()));
     assert_eq!(
@@ -371,11 +370,11 @@ fn a_failed_test_is_a_finding_at_the_line_of_its_file_where_it_failed() {
     );
     assert_eq!(
         finding(&uncollected, &held, &newest(&built())).to_string(),
-        "[pytest] python/tests/test_version.py:1: The tests of `tests.test_version` could not be collected: collection failure. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py'` in `python` to read its output, and correct the test or the code."
+        "[pytest] python/tests/test_version.py:1: The tests of `tests.test_version` could not be collected: collection failure. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py'` in `python` to read its output, and correct the test or the code."
     );
     assert_eq!(
         finding(&late, &held, &newest(&built())).to_string(),
-        "[pytest] python/tests/test_version.py:79: The test `test_planted_sleeps` failed: Failed: Timeout (>4.0s) from pytest-timeout. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py::test_planted_sleeps'` in `python` to read its output, and correct the test or the code."
+        "[pytest] python/tests/test_version.py:79: The test `test_planted_sleeps` failed: Failed: Timeout (>4.0s) from pytest-timeout. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py::test_planted_sleeps'` in `python` to read its output, and correct the test or the code."
     );
 }
 
@@ -461,4 +460,35 @@ fn a_lock_file_that_uv_refuses_is_a_finding_and_no_failure_of_the_tool() {
         ]
     );
     assert_eq!((clean.findings.len(), clean.failures.len()), (0, 0));
+}
+
+/// A failure is found at its line where its traceback names the test file by its whole path, as it does once a test has changed folder.
+///
+/// Scenario: a traceback that names `tests/a/test_b.py` by its path from the
+/// machine's root, at line 209, and then a file of the package; and one that
+/// names, by such a path, a file whose name ends as the test file's does, and
+/// in a sentence the test file itself.
+///
+/// Expected behavior:
+/// - the first is found at line 209;
+/// - the second at line 1, the file's first: neither is a line of a traceback
+///   in that file.
+#[test]
+fn a_failure_is_found_at_its_line_where_its_traceback_names_the_file_by_its_whole_path() {
+    let held = owned(&["tests/a/test_b.py"]);
+    let failed = |text: &str| Failed {
+        class: "tests.a.test_b".to_owned(),
+        name: "test_c".to_owned(),
+        message: "TypeError".to_owned(),
+        kind: String::new(),
+        text: text.to_owned(),
+    };
+    let moved = failed(
+        "\n/home/one two/python/tests/a/test_b.py:209: \n_ _ _\n\n/home/one/site/ordy/graph.py:5: TypeError",
+    );
+    let other =
+        failed("/home/one/contests/a/test_b.py:12: TypeError\nsee /tests/a/test_b.py:13: not here");
+
+    assert_eq!(finding(&moved, &held, &newest(&built())).line, 209);
+    assert_eq!(finding(&other, &held, &newest(&built())).line, 1);
 }

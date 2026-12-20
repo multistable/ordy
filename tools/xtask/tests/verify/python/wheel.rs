@@ -97,7 +97,7 @@ fn the_stage_compiles_the_crate_builds_the_wheel_installs_it_and_runs_the_tests_
     );
     assert_eq!(
         note(&run.err, "pytest"),
-        "note: `pytest` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s). It built `ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl` in 0.00 s, and ran the tests on it as installed. It ran `tests/test_one.py`: each is a test file that the change touches, or the mirror of a source file that it touches."
+        "note: `pytest` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s). It built `ordy_api-0.1.0-cp311-abi3-manylinux_2_34_x86_64.whl` in 0.00 s, and ran the tests on it as installed. It ran `tests/test_one.py`: each is a test file that the change touches, the mirror of a source file that it touches, or a test of the engine, which is built from a crate that it touches."
     );
 }
 
@@ -238,12 +238,11 @@ fn a_change_to_the_manifest_that_pins_the_wheel_s_builder_wakes_the_tests_and_ru
     );
 }
 
-/// A file beside the extension module's crate, and a crate that is not the extension module's, wake no stage of the member.
+/// A file beside the extension module's crate wakes no stage of the member.
 ///
-/// Scenario: in git, three files changed that only open like the crate's
-/// folder or lie in another crate: a document named for the crate, a file
-/// of a crate whose folder's name opens with the crate's, and a source file
-/// of the program.
+/// Scenario: in git, two files changed that only open like the crate's
+/// folder: a document named for the crate, and a file of a folder whose name
+/// opens with the crate's.
 ///
 /// Expected behavior:
 /// - the tests' stage does not run, and says what would have woken it;
@@ -251,7 +250,7 @@ fn a_change_to_the_manifest_that_pins_the_wheel_s_builder_wakes_the_tests_and_ru
 #[test]
 fn a_file_beside_the_extension_module_s_crate_wakes_no_stage_of_the_member() {
     let fake = member().in_git(
-        "M\0crates/hosts/ordy/src/main.rs\0M\0crates/hosts/pymodule.md\0M\0crates/hosts/pymodules/src/lib.rs\0",
+        "M\0crates/hosts/pymodule.md\0M\0crates/hosts/pymodules/src/lib.rs\0",
         "",
     );
 
@@ -259,7 +258,7 @@ fn a_file_beside_the_extension_module_s_crate_wakes_no_stage_of_the_member() {
 
     assert_eq!(
         note(&run.err, "pytest"),
-        "note: `pytest` did not run. The change touches nothing under `python/`, no file of the extension module's crate or of the workspace's build, and not the manifest that pins the wheel's builder."
+        "note: `pytest` did not run. The change touches nothing under `python/`, no file of the workspace's build or of a crate that the extension module or the program `ordy` is built from, and not the manifest that pins the wheel's builder."
     );
     assert!(!fake.ran("maturin build") && !fake.ran("uv run"));
 }

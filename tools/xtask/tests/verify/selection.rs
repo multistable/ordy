@@ -243,7 +243,7 @@ fn a_change_to_the_tool_s_nextest_configuration_runs_every_crate_s_tests() {
     assert_eq!(
         run.out,
         [
-            "[nextest] crates/contexts/engine/domain/facts/Cargo.toml:1: The test `a_long_count_ends` ran past the time that the profile `verify` of `tools/xtask/nextest.toml` gives a test, and nextest ended it. — fix: Read what it printed in `target/nextest/verify/junit.xml`, and make it end: bound each wait on a program, a file or a lock, and wait on no real time."
+            "[nextest] crates/contexts/engine/domain/facts/Cargo.toml:1: The test `a_long_count_ends` ran past the time that the profile `verify` of `tools/xtask/nextest.toml` gives a test, and nextest ended it. — fix: Read what `target/nextest/verify/junit.xml` holds of it, and make it end: bound each wait on a program, a file or a lock, and wait on no real time."
         ]
     );
     assert_eq!(fake.lines("nextest run"), [EVERY_TEST]);

@@ -30,7 +30,7 @@ use std::time::Duration;
 use crate::context::Context;
 use crate::finding::{Outcome, ToolFailure};
 use crate::stages::cargo_messages::{Levels, compiler_findings};
-use crate::stages::python::{MEMBER, judged, starter, uv_run};
+use crate::stages::python::{BYTECODE, MEMBER, judged, starter, uv_run};
 use crate::stages::{CARGO_INSTALL, Tool, cargo};
 use crate::system::{Invocation, System};
 
@@ -80,18 +80,6 @@ pub fn site(context: &Context) -> PathBuf {
     context.scratch(SITE).join(MEMBER)
 }
 
-/// Returns the command that runs pytest by hand on the wheel as the stage
-/// last installed it into `site`, with `arguments` after `pytest`. A fix of
-/// the tests' stage names it, so that the command finds the package where
-/// the tests found it; `python` holds what chooses another Python than the
-/// environment's, if any. The folder is one word of a shell, whatever its
-/// name holds.
-#[must_use]
-pub fn by_hand(site: &Path, python: &str, arguments: &str) -> String {
-    let folder = site.to_string_lossy().replace('\'', "'\\''");
-    format!("PYTHONPATH='{folder}' uv run {python}pytest {arguments}")
-}
-
 /// Holds a wheel that was built and installed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Built {
@@ -118,6 +106,23 @@ impl Built {
             "It built `{}` in {:.2} s, and ran the tests on it as installed.",
             self.wheel,
             self.took.as_secs_f64()
+        )
+    }
+
+    /// Returns the command that runs pytest by hand on what the stage last
+    /// built, with `arguments` after `pytest`; `python` holds what chooses
+    /// another Python than the environment's, if any. A fix of the tests'
+    /// stage names it, so that the command finds the package and the program
+    /// where the tests found them, and writes no bytecode into a repository
+    /// that a test made, as the stage writes none. Each path is one word of a
+    /// shell, whatever its name holds.
+    #[must_use]
+    pub fn by_hand(&self, python: &str, arguments: &str) -> String {
+        let word = |path: &Path| path.to_string_lossy().replace('\'', "'\\''");
+        format!(
+            "{BYTECODE}=1 PYTHONPATH='{}' {TEST_PROGRAM}='{}' uv run {python}pytest {arguments}",
+            word(&self.site),
+            word(&self.program)
         )
     }
 }

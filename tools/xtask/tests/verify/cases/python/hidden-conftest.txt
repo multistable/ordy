@@ -10,7 +10,7 @@ M\0python/src/ordy/version.py\0
 === untracked
 python/tests/conftest.py\0python/tests/test_other.py\0
 === verify: exit 1
-[pytest] python/tests/test_version.py:1: The member holds the test file `tests/test_version.py`, and the run ran no test of it. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest tests/test_version.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`.
+[pytest] python/tests/test_version.py:1: The member holds the test file `tests/test_version.py`, and the run ran no test of it. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest tests/test_version.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`.
 === failed
 === uv run --locked ruff format --diff --config pyproject.toml --cache-dir /r/target/xtask/ruff: exit 0
 === stderr

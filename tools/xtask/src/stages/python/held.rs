@@ -9,6 +9,9 @@
 //! with no case was kept out of the run, whatever kept it out (an option, a
 //! `conftest.py`, a folder that the project does not name), and is a
 //! finding that names it.
+//!
+//! Not judged: one test that a hook drops from a file whose other tests
+//! ran.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -70,6 +73,27 @@ pub fn is_test(path: &str) -> bool {
         .and_then(|name| name.to_str())
         .and_then(|name| name.strip_suffix(".py"))
         .is_some_and(|stem| stem.starts_with("test_") || stem.ends_with("_test"))
+}
+
+/// Returns the module that pytest names the test file at `file` by:
+/// `tests.test_a` for `tests/test_a.py`.
+#[must_use]
+pub fn module(file: &str) -> String {
+    file.trim_end_matches(".py").replace('/', ".")
+}
+
+/// Returns the file of `held` that the class of a case names:
+/// `tests.test_a` is `tests/test_a.py`, and a class inside it adds its own
+/// name.
+#[must_use]
+pub fn holding<'h>(class: &str, held: &'h [String]) -> Option<&'h String> {
+    held.iter()
+        .filter(|file| {
+            class
+                .strip_prefix(&module(file))
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        })
+        .max_by_key(|file| file.len())
 }
 
 /// Gathers every file under `folder`. An entry that lists nothing is a file.

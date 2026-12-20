@@ -49,7 +49,7 @@ How a test is written, and how it is shown to bite. This file is an index: what 
 | Every test, in Rust and in Python, carries its doc in three parts, one sentence, `Scenario:` and `Expected behavior:`, and the list and the body's assertions agree | `TEST-005` for the three parts and their order, and `TEST-017` for a test that asserts nothing, both in the stage `source`; a review for the agreement of the list and the body |
 | It names the exact value it expects, and the value comes from the page, never from a run | [`REVIEW.md`](../../../REVIEW.md): a test that cannot fail, and its seventh check, an expected value moved with the code |
 | A unit test does no input or output, reads no clock and never sleeps | `disallowed_methods`, for the clock, sleep and the two standard streams; nothing yet for a file |
-| A test runs 4 seconds at most | `TEST-027`, for a test of Rust; `timeout` of `python/pyproject.toml`, through the stage `pytest`, for one of Python |
+| A test runs 4 seconds at most | `TEST-027`, in the stage `nextest` for a test of Rust and in `pytest` for one of Python |
 | A test is seen to fail before it is trusted | nothing yet |
 
 [`cases-and-goldens.md`](references/cases-and-goldens.md):

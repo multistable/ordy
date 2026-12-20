@@ -53,7 +53,7 @@ fn guide_001_a_name_given_as_holding_a_rule_that_no_code_holds_is_a_finding() {
 ///
 /// Expected behavior:
 /// - each line gives exactly the names that the census records for it;
-/// - the census holds 114 lines and 190 names.
+/// - the census holds 113 lines and 190 names.
 #[test]
 fn the_repository_s_own_lines_that_name_a_holder_are_each_read_as_recorded() {
     let census = include_str!("../cases/guides/holders.txt");
@@ -77,5 +77,5 @@ fn the_repository_s_own_lines_that_name_a_holder_are_each_read_as_recorded() {
         names += read.len();
     }
 
-    assert_eq!((lines, names), (114, 190));
+    assert_eq!((lines, names), (113, 190));
 }

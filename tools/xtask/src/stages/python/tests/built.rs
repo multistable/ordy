@@ -3,13 +3,13 @@
 //! what the stage says of a wheel it built, and the command that a fix
 //! names for the folder it is installed into.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use super::given::{built, change, context, owned};
+use super::given::{built, changing, context, owned};
 use crate::stage::{Decision, Stage};
 use crate::stages::python::pytest::Pytest;
 use crate::stages::python::selection::{Chosen, WAKING, built_from, chosen};
-use crate::stages::python::wheel::{by_hand, package, site};
+use crate::stages::python::wheel::{Built, package, site};
 
 /// The wheel may differ for a file of the extension module's crate and for a file of the workspace's build, and for none of three paths that only look like one.
 ///
@@ -78,8 +78,7 @@ fn the_tests_stage_wakes_for_each_file_outside_the_member_that_it_has_always_wok
     assert_eq!(WAKING, files);
 
     for file in files {
-        let mut context = context();
-        context.change = change(&[(file, false)]);
+        let context = changing(&[(file, false)]);
 
         assert!(built_from(file), "{file}");
         assert_eq!(Pytest::default().decide(&context), Decision::Run, "{file}");
@@ -89,7 +88,7 @@ fn the_tests_stage_wakes_for_each_file_outside_the_member_that_it_has_always_wok
             "a file of the extension module's crate or of the workspace's build"
         };
         assert_eq!(
-            chosen(&context.change, &owned(&["tests/test_version.py"])),
+            chosen(&context, &owned(&["tests/test_version.py"])),
             Chosen::Every(format!("the change touches `{file}`, {why}.")),
             "{file}"
         );
@@ -100,14 +99,10 @@ fn the_tests_stage_wakes_for_each_file_outside_the_member_that_it_has_always_wok
 ///
 /// Scenario: the member holds the mirror of `version.py`. A change touches
 /// `version.py` and a source file of the extension module's crate; a second
-/// change touches the crate's file alone; a third, a file of the program's
-/// crate alone.
+/// change touches the crate's file alone.
 ///
 /// Expected behavior:
-/// - the first two ask for every test, and the reason names the crate's
-///   file;
-/// - the third touches nothing that the tests read, and asks for every test
-///   for that reason: the stage is not woken for it.
+/// - each asks for every test, and the reason names the crate's file.
 #[test]
 fn a_change_to_what_the_wheel_is_built_from_asks_for_every_test() {
     let held = owned(&["tests/test_version.py"]);
@@ -118,7 +113,7 @@ fn a_change_to_what_the_wheel_is_built_from_asks_for_every_test() {
 
     assert_eq!(
         chosen(
-            &change(&[
+            &changing(&[
                 ("crates/hosts/pymodule/src/lib.rs", false),
                 ("python/src/ordy/version.py", false),
             ]),
@@ -128,14 +123,72 @@ fn a_change_to_what_the_wheel_is_built_from_asks_for_every_test() {
     );
     assert_eq!(
         chosen(
-            &change(&[("crates/hosts/pymodule/src/lib.rs", false)]),
+            &changing(&[("crates/hosts/pymodule/src/lib.rs", false)]),
             &held
         ),
         every
     );
+}
+
+/// A change to a crate that the extension module or the program is built from wakes the stage, and runs the tests of the engine alone.
+///
+/// Scenario: the member holds a port, the tests of a graph's questions, and
+/// the mirror of `version.py`. The
+/// program is built from its own crate, from `cli`, which it needs, and from
+/// `graph`, which the build script of `cli` needs and the extension module
+/// too; `suite` is needed by the module's tests alone. Each file is the one
+/// changed path of a change: a source file of the three crates, and the
+/// manifest of one; then a test of `graph`, its page, a source file of
+/// `suite` and one of the tool, which needs `graph` and is needed by none.
+/// Last, a change touches `graph`'s source and `version.py`.
+///
+/// Expected behavior:
+/// - the stage runs for each of the first four, and is asked for the first
+///   two files;
+/// - it runs for none of the last four;
+/// - the last change asks for the mirror beside them, and its sentence names
+///   the three files.
+#[test]
+fn a_change_to_a_crate_of_the_engine_wakes_the_stage_and_runs_the_tests_of_the_engine_alone() {
+    let held = owned(&[
+        "tests/grimp/test_a.py",
+        "tests/test_graph.py",
+        "tests/test_version.py",
+    ]);
+    let engine = owned(&["tests/grimp/test_a.py", "tests/test_graph.py"]);
+
+    for path in [
+        "crates/hosts/ordy/src/main.rs",
+        "crates/faces/cli/src/lib.rs",
+        "crates/graph/src/lib.rs",
+        "crates/graph/Cargo.toml",
+    ] {
+        let context = changing(&[(path, false)]);
+
+        assert_eq!(Pytest::default().decide(&context), Decision::Run, "{path}");
+        assert_eq!(
+            chosen(&context, &held),
+            Chosen::Files(engine.clone()),
+            "{path}"
+        );
+    }
+    for path in [
+        "crates/graph/tests/walks.rs",
+        "crates/graph/AGENTS.md",
+        "crates/suite/src/lib.rs",
+        "tools/xtask/src/lib.rs",
+    ] {
+        let decided = Pytest::default().decide(&changing(&[(path, false)]));
+
+        assert!(matches!(decided, Decision::Skip(_)), "{path}");
+    }
+    let both = changing(&[
+        ("crates/graph/src/lib.rs", false),
+        ("python/src/ordy/version.py", false),
+    ]);
     assert_eq!(
-        chosen(&change(&[("crates/hosts/ordy/src/main.rs", false)]), &held),
-        Chosen::Every("the change touches no file of the member.".to_owned())
+        chosen(&both, &held).said(),
+        "It ran `tests/grimp/test_a.py`, `tests/test_graph.py` and `tests/test_version.py`: each is a test file that the change touches, the mirror of a source file that it touches, or a test of the engine, which is built from a crate that it touches."
     );
 }
 
@@ -181,7 +234,7 @@ fn the_wheel_may_differ_when_the_pin_of_its_builder_moves() {
     }
     assert_eq!(
         chosen(
-            &change(&[("tools/xtask/Cargo.toml", false)]),
+            &changing(&[("tools/xtask/Cargo.toml", false)]),
             &owned(&["tests/test_version.py"])
         ),
         Chosen::Every(
@@ -191,29 +244,38 @@ fn the_wheel_may_differ_when_the_pin_of_its_builder_moves() {
     );
 }
 
-/// A fix's command reads the package from the folder that the wheel is installed into, whatever the folder's name holds.
+/// A fix's command gives the tests the wheel and the program that the stage built, whatever the folders' names hold.
 ///
-/// Scenario: the folder is asked for a target directory `/r/target`, and
-/// the command for that folder with a test's address; then the command for
-/// a folder whose name holds a space and a quote, with `-q`.
+/// Scenario: the folder that the wheel is installed into is asked for a
+/// target directory `/r/target`, and the command for what was built there
+/// with a test's address; then the command for a wheel and a program in
+/// folders whose name holds a space and a quote, with `-q`.
 ///
 /// Expected behavior:
 /// - the folder is `/r/target/xtask/site/python`;
-/// - the first command sets `PYTHONPATH` to that folder, in quotes, before
-///   `uv run pytest` and the address;
-/// - in the second the folder is still one word of a shell: its quote is
+/// - the first command keeps Python from writing bytecode, and sets
+///   `PYTHONPATH` to that folder and `ORDY_TEST_PROGRAM` to the program, each
+///   in quotes, before `uv run pytest` and the address;
+/// - in the second each path is still one word of a shell: its quote is
 ///   closed, escaped and opened again.
 #[test]
-fn a_fix_s_command_reads_the_package_from_the_folder_that_the_wheel_is_installed_into() {
-    let folder = site(&context());
+fn a_fix_s_command_gives_the_tests_the_wheel_and_the_program_that_the_stage_built() {
+    let spaced = Built {
+        site: PathBuf::from("/it's here/site"),
+        program: PathBuf::from("/it's here/ordy"),
+        ..built()
+    };
 
-    assert_eq!(folder, PathBuf::from("/r/target/xtask/site/python"));
     assert_eq!(
-        by_hand(&folder, "", "'tests/test_a.py::test_b'"),
-        "PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_a.py::test_b'"
+        site(&context()),
+        PathBuf::from("/r/target/xtask/site/python")
     );
     assert_eq!(
-        by_hand(Path::new("/it's here/site"), "", "-q"),
-        "PYTHONPATH='/it'\\''s here/site' uv run pytest -q"
+        built().by_hand("", "'tests/test_a.py::test_b'"),
+        "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_a.py::test_b'"
+    );
+    assert_eq!(
+        spaced.by_hand("", "-q"),
+        "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/it'\\''s here/site' ORDY_TEST_PROGRAM='/it'\\''s here/ordy' uv run pytest -q"
     );
 }

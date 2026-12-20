@@ -17,7 +17,7 @@ M\0python/src/ordy/version.py\0
 [pyright] python/src/ordy/version.py:29: Expected ":". — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
 [pyright] python/src/ordy/version.py:29: Expected expression. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
 [pyright] python/src/ordy/version.py:29: Statements must be separated by newlines or semicolons. — fix: Correct the code as the message says; `uv run pyright` in `python` prints the whole of it.
-[pytest] python/tests/test_version.py:9: The tests of `tests.test_version` could not be collected: collection failure. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py'` in `python` to read its output, and correct the test or the code.
+[pytest] python/tests/test_version.py:9: The tests of `tests.test_version` could not be collected: collection failure. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py'` in `python` to read its output, and correct the test or the code.
 === failed
 === uv run --locked ruff format --diff --config pyproject.toml --cache-dir /r/target/xtask/ruff: exit 2
 === stderr

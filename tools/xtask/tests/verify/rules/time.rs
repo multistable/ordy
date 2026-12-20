@@ -161,7 +161,7 @@ fn a_test_that_nextest_ended_is_found_as_ended_at_its_function_and_not_timed_aga
     );
     let ended = |line: u32, test: &str| {
         format!(
-            "[nextest] crates/mechanisms/hang/src/lib.rs:{line}: The test `{test}` ran past the time that the profile `verify` of `tools/xtask/nextest.toml` gives a test, and nextest ended it. — fix: Read what it printed in `target/nextest/verify/junit.xml`, and make it end: bound each wait on a program, a file or a lock, and wait on no real time."
+            "[nextest] crates/mechanisms/hang/src/lib.rs:{line}: The test `{test}` ran past the time that the profile `verify` of `tools/xtask/nextest.toml` gives a test, and nextest ended it. — fix: Read what `target/nextest/verify/junit.xml` holds of it, and make it end: bound each wait on a program, a file or a lock, and wait on no real time."
         )
     };
     assert_eq!(

@@ -19,7 +19,7 @@ use crate::changelog::release::program::value_at;
 use crate::context::Context;
 use crate::finding::{Finding, ToolFailure};
 use crate::stages::python::pytest::NAME;
-use crate::stages::python::wheel::{self, Built};
+use crate::stages::python::wheel::Built;
 use crate::stages::python::{MEMBER, PROJECT};
 use crate::system::System;
 
@@ -37,10 +37,15 @@ impl On<'_> {
     /// Returns the report that pytest writes of the run.
     #[must_use]
     pub fn report(&self, context: &Context) -> PathBuf {
-        let name = self
-            .floor
-            .map_or_else(|| MEMBER.to_owned(), |floor| format!("{MEMBER}-{floor}"));
-        context.scratch(NAME).join(format!("{name}.xml"))
+        context.scratch(NAME).join(self.named())
+    }
+
+    /// Returns the name of that report.
+    fn named(&self) -> String {
+        self.floor.map_or_else(
+            || format!("{MEMBER}.xml"),
+            |floor| format!("{MEMBER}-{floor}.xml"),
+        )
     }
 
     /// Returns what a finding adds to a sentence of a run on the floor;
@@ -58,7 +63,7 @@ impl On<'_> {
     /// by hand keeps its own Python.
     #[must_use]
     pub fn by_hand(&self, arguments: &str) -> String {
-        wheel::by_hand(&self.built.site, &self.choosing(), arguments)
+        self.built.by_hand(&self.choosing(), arguments)
     }
 
     /// Returns the words that choose this Python in a command by hand, each
@@ -71,12 +76,20 @@ impl On<'_> {
     /// Returns those of `found`, the findings of the run on this Python, that
     /// `newest`, those of the run on the environment's own, do not hold. A
     /// fault that both show is given once: they are at one line, and their
-    /// fixes run the same test.
+    /// fixes run the same test, or read the report of the same one.
     #[must_use]
     pub fn beyond(&self, newest: &[Finding], mut found: Vec<Finding>) -> Vec<Finding> {
-        let choosing = self.choosing();
+        let (choosing, report) = (self.choosing(), self.named());
+        let own = On {
+            floor: None,
+            ..*self
+        }
+        .named();
         found.retain(|finding| {
-            let fix = finding.fix.replacen(&choosing, "", 1);
+            let fix = finding
+                .fix
+                .replacen(&choosing, "", 1)
+                .replacen(&report, &own, 1);
             !newest.iter().any(|other| {
                 (&other.path, other.line, &other.fix) == (&finding.path, finding.line, &fix)
             })

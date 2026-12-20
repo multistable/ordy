@@ -15,6 +15,7 @@ mod licences;
 mod lock;
 mod pin;
 mod pinned;
+mod timed;
 mod wheel;
 
 use std::path::Path;
@@ -122,7 +123,7 @@ fn a_file_that_ruff_would_lay_out_again_is_a_finding_of_ruff_format() {
     );
     assert!(
         note(&run.err, "pytest").ends_with(
-            "It ran `tests/test_version.py`: each is a test file that the change touches, or the mirror of a source file that it touches."
+            "It ran `tests/test_version.py`: each is a test file that the change touches, the mirror of a source file that it touches, or a test of the engine, which is built from a crate that it touches."
         ),
         "{:?}", run.err
     );
@@ -279,41 +280,7 @@ fn a_failing_test_is_a_finding_at_the_line_where_it_failed() {
     assert_eq!(
         case.printed,
         [
-            "[pytest] python/tests/test_version.py:85: The test `test_planted_fails` failed: assert (1, 2, 3) == (1, 2, 4). — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py::test_planted_fails'` in `python` to read its output, and correct the test or the code."
-        ]
-    );
-}
-
-/// A test past its time fails, and is a finding at the line it was stopped.
-///
-/// Scenario: a test that sleeps for six seconds is added to
-/// `tests/test_version.py`, its sleep on line 86.
-///
-/// Expected behavior:
-/// - the run prints and exits as the real run did: with findings;
-/// - the tools that it says failed are those that the real run said failed;
-/// - each tool is started once, as the real run started it;
-/// - the run prints one finding of `pytest`, at line 86, which says that
-///   pytest-timeout stopped the test past 4 seconds.
-#[test]
-fn a_test_past_its_time_fails_and_is_a_finding_at_the_line_it_was_stopped() {
-    let case = planted(include_str!("cases/python/late.txt"));
-
-    let run = replayed(&case);
-
-    assert_eq!(run.out, case.printed);
-    assert_eq!(run.exit, Exit::Findings);
-    assert_eq!(run.exit.code(), case.exit);
-    assert_eq!(tool_lines(&run.err), case.failed);
-    assert_eq!(asked(&case), case.commands);
-    assert_eq!(
-        heads(&run.out),
-        ["[pytest] python/tests/test_version.py:86"]
-    );
-    assert_eq!(
-        case.printed,
-        [
-            "[pytest] python/tests/test_version.py:86: The test `test_planted_sleeps` failed: Failed: Timeout (>4.0s) from pytest-timeout. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py::test_planted_sleeps'` in `python` to read its output, and correct the test or the code."
+            "[pytest] python/tests/test_version.py:85: The test `test_planted_fails` failed: assert (1, 2, 3) == (1, 2, 4). — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py::test_planted_fails'` in `python` to read its output, and correct the test or the code."
         ]
     );
 }

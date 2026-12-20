@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a change's tests are in the Python member: the test files that
-//! mirror the source files it touches.
+//! mirror the source files it touches, and the tests of the engine for the
+//! crates that they run.
 //!
 //! The source file `src/ordy/<folders>/<name>.py` is mirrored by the test
 //! file `tests/<folders>/test_<name>.py`. A change to a source file runs its
@@ -13,14 +14,22 @@
 //! of the wheel; and so does a changed set that cannot be read: more than a
 //! change needs, never less.
 //!
+//! The tests of the engine ([`ENGINE`]) hold what the extension module and
+//! the program `ordy` of the tree answer of a repository, so a change to a
+//! crate that either is built from runs each of them ([`of_the_engine`]).
+//!
 //! A test file that reads a source file other than the one it mirrors is
-//! not chosen by a change to that file: the run that judges everything,
+//! not chosen by a change to that file, nor is another test file than the
+//! engine's by a change to a crate: the run that judges everything,
 //! `verify --all`, runs it.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
+use crate::affected::crates;
 use crate::changed::Change;
-use crate::stages::python::MEMBER;
+use crate::context::Context;
+use crate::stages::python::{MEMBER, wheel};
 use crate::stages::quoted;
 
 /// The folder of the package's source files, from the member's folder.
@@ -28,6 +37,11 @@ pub const SOURCE: &str = "src/ordy/";
 
 /// The folder of the test files, from the member's folder.
 pub const TESTS: &str = "tests/";
+
+/// What the path of each test of the engine opens with, from the member's
+/// folder: the ports, grimp's own tests, and the tests of the questions that
+/// a graph answers.
+pub const ENGINE: [&str; 2] = ["tests/grimp/", "tests/test_graph.py"];
 
 /// The folder of the extension module's crate, from the root.
 pub const EXTENSION: &str = "crates/hosts/pymodule/";
@@ -72,6 +86,24 @@ pub fn built_from(path: &str) -> bool {
     path.starts_with(EXTENSION) || WAKING.contains(&path) || path == PINS
 }
 
+/// Returns whether the tests of the engine run the file at `path`, from the
+/// root: a file
+/// of a crate that the extension module or the program `ordy` is built from,
+/// save one of the crate's own tests, under its `tests/`, and a page.
+#[must_use]
+pub fn of_the_engine(context: &Context, path: &str) -> bool {
+    let Some(owner) = crates::owner(&context.packages, path) else {
+        return false;
+    };
+    let own = path
+        .strip_prefix(owner.manifest.trim_end_matches("Cargo.toml"))
+        .is_some_and(|inner| inner.starts_with("tests/"));
+    !own && Path::new(path).extension().is_none_or(|kind| kind != "md")
+        && [wheel::PACKAGE, wheel::PROGRAM]
+            .iter()
+            .any(|root| crates::built_from(&context.packages, root).contains(&owner))
+}
+
 /// Names the tests that a run of the member's suite is asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Chosen {
@@ -88,7 +120,7 @@ impl Chosen {
         match self {
             Self::Every(why) => format!("It ran every test of `{MEMBER}/`: {why}"),
             Self::Files(files) => format!(
-                "It ran {}: each is a test file that the change touches, or the mirror of a source file that it touches.",
+                "It ran {}: each is a test file that the change touches, the mirror of a source file that it touches, or a test of the engine, which is built from a crate that it touches.",
                 quoted(files)
             ),
         }
@@ -115,11 +147,11 @@ pub fn mirror(source: &str) -> Option<String> {
     Some(format!("{TESTS}{folders}test_{name}.py"))
 }
 
-/// Returns the tests that `change` asks of the member, whose test files
-/// are `held`, each from the member's folder.
+/// Returns the tests that the change of `context` asks of the member, whose
+/// test files are `held`, each from the member's folder.
 #[must_use]
-pub fn chosen(change: &Change, held: &[String]) -> Chosen {
-    let paths = match change {
+pub fn chosen(context: &Context, held: &[String]) -> Chosen {
+    let paths = match &context.change {
         Change::Unknown(_) => return Chosen::Every("the changed set is unknown.".to_owned()),
         Change::Known { paths, .. } => paths,
     };
@@ -134,6 +166,10 @@ pub fn chosen(change: &Change, held: &[String]) -> Chosen {
                     "a file of the extension module's crate or of the workspace's build"
                 };
                 return Chosen::Every(format!("the change touches `{}`, {what}.", changed.path));
+            }
+            if of_the_engine(context, &changed.path) {
+                let tests = |file: &&String| ENGINE.iter().any(|opening| file.starts_with(opening));
+                files.extend(held.iter().filter(tests).cloned());
             }
             continue;
         };

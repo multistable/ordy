@@ -66,7 +66,7 @@ fn a_test_that_fails_on_the_oldest_python_alone_is_a_finding_that_names_it() {
     assert_eq!(
         run.out,
         [
-            "[pytest] python/tests/test_planted.py:16: The test `test_planted_needs_a_newer_python` failed on Python 3.11, the oldest that the package supports: AssertionError: assert 11 > 11. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run --isolated --python 3.11 pytest 'tests/test_planted.py::test_planted_needs_a_newer_python'` in `python` to read its output, and correct the test or the code."
+            "[pytest] python/tests/test_planted.py:16: The test `test_planted_needs_a_newer_python` failed on Python 3.11, the oldest that the package supports: AssertionError: assert 11 > 11. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run --isolated --python 3.11 pytest 'tests/test_planted.py::test_planted_needs_a_newer_python'` in `python` to read its output, and correct the test or the code."
         ]
     );
     assert!(
@@ -234,8 +234,7 @@ fn an_oldest_python_stated_in_any_other_form_is_a_failed_tool_and_no_test_runs()
 #[test]
 fn whatever_keeps_a_test_from_running_on_the_oldest_python_alone_names_it() {
     const ON: &str = "on Python 3.11, the oldest that the package supports";
-    const BY_HAND: &str =
-        "Run `PYTHONPATH='/r/target/xtask/site/python' uv run --isolated --python 3.11 pytest";
+    const BY_HAND: &str = "Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run --isolated --python 3.11 pytest";
     let uncollected = r#"<testsuites><testsuite><testcase classname="" name="tests.test_one"><error message="collection failure">tests/test_one.py:2: in &lt;module&gt;</error></testcase></testsuite></testsuites>"#;
     let cases = [
         (
@@ -318,6 +317,72 @@ fn a_test_that_fails_on_both_pythons_is_found_once() {
         "{:?}",
         run.out
     );
+}
+
+/// A test that never ends on both Pythons is found once, and one that never ends on the oldest alone names it.
+///
+/// Scenario: on 3.11 pytest exits 1, and its report holds the one test, which
+/// pytest-timeout ended at line 3 of its file; on the environment's Python it
+/// ended there too, and then, in a second run, it passes there.
+///
+/// Expected behavior:
+/// - the first run has one finding, which names no Python and the report of
+///   the environment's;
+/// - so has the second, and it names Python 3.11 and the report of that run;
+/// - no run starts the test again alone.
+#[test]
+fn a_test_that_never_ends_on_both_pythons_is_found_once_and_on_the_oldest_alone_names_it() {
+    let ended = PYTEST_REPORT.1.replace(
+        " /></testsuite>",
+        r#" time="60.010"><failure message="Failed: Timeout (&gt;60.0s) from pytest-timeout.">tests/test_one.py:3: Failed</failure></testcase></testsuite>"#,
+    );
+    let oldest = || {
+        stating("\">=3.11\"").with_file(REPORT, &ended).answering(
+            "uv run --locked --python 3.11 pytest",
+            exits(1, "1 failed in 60.01s\n"),
+        )
+    };
+    let both = oldest()
+        .with_file(PYTEST_REPORT.0, &ended)
+        .answering("uv run --locked pytest", exits(1, "1 failed in 60.01s\n"));
+    let said = |on: &str, report: &str| {
+        format!(
+            "[pytest] python/tests/test_one.py:3: The test `test_one` ran past the time that `timeout` of `python/pyproject.toml` gives a test, and pytest-timeout ended it{on}. — fix: Read what `target/xtask/pytest/{report}.xml` holds of it, and make it end: bound each wait on a program, a file or a lock, and wait on no real time."
+        )
+    };
+
+    assert_eq!(run("verify --tests", &both).out, [said("", "python")]);
+    let oldest = oldest();
+    assert_eq!(
+        run("verify --tests", &oldest).out,
+        [said(
+            " on Python 3.11, the oldest that the package supports",
+            "python-3.11"
+        )]
+    );
+    for fake in [&both, &oldest] {
+        assert!(!fake.ran("python-alone.xml"));
+    }
+}
+
+/// A test's time is judged on the environment's Python alone.
+///
+/// Scenario: the member's one test takes no time on the environment's Python,
+/// and 5.21 seconds on 3.11.
+///
+/// Expected behavior:
+/// - the run exits clean, and the test is not run again alone.
+#[test]
+fn a_test_s_time_is_judged_on_the_environment_s_python_alone() {
+    let slow = PYTEST_REPORT
+        .1
+        .replace(" /></testsuite>", r#" time="5.210" /></testsuite>"#);
+    let fake = stating("\">=3.11\"").with_file(REPORT, &slow);
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!((run.exit, run.out), (Exit::Clean, Vec::new()));
+    assert!(!fake.ran("python-alone.xml"));
 }
 
 /// A machine that cannot give the oldest Python is a failed tool, never a pass, and the report of an earlier run there is not read.

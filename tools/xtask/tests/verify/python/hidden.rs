@@ -118,7 +118,7 @@ fn a_test_file_that_a_conftest_keeps_out_of_the_run_is_a_finding() {
     assert_eq!(
         case.printed,
         [
-            "[pytest] python/tests/test_version.py:1: The member holds the test file `tests/test_version.py`, and the run ran no test of it. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest tests/test_version.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`."
+            "[pytest] python/tests/test_version.py:1: The member holds the test file `tests/test_version.py`, and the run ran no test of it. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest tests/test_version.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`."
         ]
     );
 }
@@ -166,7 +166,7 @@ fn a_run_that_passes_and_cannot_be_counted_is_a_failed_tool_never_a_pass() {
             "uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --junitxml /r/target/xtask/pytest/python.xml -c pyproject.toml --rootdir . tests/test_version.py"
         ]
     );
-    let by_hand = " — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest -q` in `python`, and remove what keeps it from printing its last line of counts and from writing its report.";
+    let by_hand = " — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest -q` in `python`, and remove what keeps it from printing its last line of counts and from writing its report.";
     for (fake, said, fix) in [
         (
             &silent,
@@ -225,14 +225,14 @@ fn a_run_that_skips_a_test_or_collects_none_fails_its_stage() {
     assert_eq!(
         skipped.out,
         [
-            "[pytest] python/pyproject.toml:1: The member's suite ran 8 of the 9 test(s) it collected: 1 skipped, 0 deselected and 0 expected to fail. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest -q -rsxX` in `python` to read which tests it leaves out, and let each run; a test that must go is removed."
+            "[pytest] python/pyproject.toml:1: The member's suite ran 8 of the 9 test(s) it collected: 1 skipped, 0 deselected and 0 expected to fail. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest -q -rsxX` in `python` to read which tests it leaves out, and let each run; a test that must go is removed."
         ]
     );
     assert_eq!(
         none.out,
         [
-            "[pytest] python/pyproject.toml:1: The member's suite collected no test. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest -q` in `python`, and restore the tests that it no longer collects.",
-            "[pytest] python/tests/test_version.py:1: The member holds the test file `tests/test_version.py`, and the run ran no test of it. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest tests/test_version.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`.",
+            "[pytest] python/pyproject.toml:1: The member's suite collected no test. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest -q` in `python`, and restore the tests that it no longer collects.",
+            "[pytest] python/tests/test_version.py:1: The member holds the test file `tests/test_version.py`, and the run ran no test of it. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest tests/test_version.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`.",
         ]
     );
     assert_eq!(none.exit, Exit::Findings);
@@ -263,7 +263,7 @@ fn a_test_file_outside_tests_is_a_finding_of_a_run_of_every_test() {
     assert_eq!(
         run.out,
         [
-            "[pytest] python/src/ordy/test_inside.py:1: The member holds the test file `src/ordy/test_inside.py`, and the run ran no test of it. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest src/ordy/test_inside.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`."
+            "[pytest] python/src/ordy/test_inside.py:1: The member holds the test file `src/ordy/test_inside.py`, and the run ran no test of it. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest src/ordy/test_inside.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`."
         ]
     );
 }

@@ -7,9 +7,9 @@ M\0crates/hosts/pymodule/src/lib.rs\0
 === untracked
 
 === verify: exit 1
-[pytest] python/tests/test_distribution.py:1: The member holds the test file `tests/test_distribution.py`, and the run ran no test of it. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest tests/test_distribution.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`.
-[pytest] python/tests/test_native.py:11: The tests of `tests.test_native` could not be collected: collection failure. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_native.py'` in `python` to read its output, and correct the test or the code.
-[pytest] python/tests/test_version.py:9: The tests of `tests.test_version` could not be collected: collection failure. — fix: Run `PYTHONPATH='/r/target/xtask/site/python' uv run pytest 'tests/test_version.py'` in `python` to read its output, and correct the test or the code.
+[pytest] python/tests/test_distribution.py:1: The member holds the test file `tests/test_distribution.py`, and the run ran no test of it. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest tests/test_distribution.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`.
+[pytest] python/tests/test_native.py:11: The tests of `tests.test_native` could not be collected: collection failure. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_native.py'` in `python` to read its output, and correct the test or the code.
+[pytest] python/tests/test_version.py:9: The tests of `tests.test_version` could not be collected: collection failure. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest 'tests/test_version.py'` in `python` to read its output, and correct the test or the code.
 === failed
 === cargo check --package ordy-pymodule --message-format json: exit 0
 {"reason":"build-finished","success":true}

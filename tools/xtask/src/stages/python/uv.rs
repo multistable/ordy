@@ -11,6 +11,9 @@ use crate::system::{Invocation, Output};
 /// What uv prints when the lock file no longer matches the project.
 const STALE_LOCK: &str = "needs to be updated";
 
+/// The variable that keeps Python from writing bytecode beside the source.
+pub const BYTECODE: &str = "PYTHONDONTWRITEBYTECODE";
+
 /// Returns the invocation that runs a tool of the member's lock with `args`,
 /// in the member's folder, its environment kept under the target directory.
 #[must_use]
@@ -33,7 +36,7 @@ pub fn uv_run_on(context: &Context, version: Option<&str>, args: &[&str]) -> Inv
     words.extend_from_slice(args);
     Invocation::new("uv", &words, &context.root.join(MEMBER))
         .with_env("UV_PROJECT_ENVIRONMENT", &environment.to_string_lossy())
-        .with_env("PYTHONDONTWRITEBYTECODE", "1")
+        .with_env(BYTECODE, "1")
 }
 
 /// Returns `uv`, which starts every tool of the member, with how to install
