@@ -1,6 +1,6 @@
 # The questions
 
-What `ordy why`, `ordy reach` and `ordy dependents` answer of the graph of a codebase, as [`graph.md`](graph.md) states a graph and [`selector.md`](selector.md) a set: the chain that proves that one set reaches another, and the files and external packages that a set reaches or that reach it, each with how surely. This page states version `0` of the two results, `chain.v0` and `set.v0`, which are in preview: a release may change anything that this page states.
+What `ordy why`, `ordy reach` and `ordy dependents` answer of the graph of a codebase, as [`graph.md`](graph.md) states a graph and [`selector.md`](selector.md) a set: the chain that proves that one set reaches another, and the files and external packages that a set reaches or that reach it, each with how surely. This page states version 1 of the formats of the two results, `chain.v1` and `set.v1`, which are stable, and the three commands that answer them, which are in preview, as [`../versioning.md`](../versioning.md) says.
 
 ## 1. The commands
 
@@ -27,7 +27,7 @@ ordy dependents <to> [--when <point>] [--avoiding <selector>] [--only <selector>
 
 | Field | Type | Present | Meaning |
 |---|---|---|---|
-| `format_version` | whole number | always | The version of this format: `0`. |
+| `format_version` | whole number | always | The version of this format: `1`. |
 | `producer` | text | always | What wrote the result, as a profile's `producer` (2.4 of [`profile.md`](profile.md)). |
 | `revision` | object | always | Which state of the files was read, as a profile's `revision`: `working`. |
 | `from` | text | always | The canonical form of the first set (8.25 of [`selector.md`](selector.md)). |
@@ -58,12 +58,12 @@ A hop, the one shape of a hop in every answer (section 4 of [`record.md`](record
 | `mechanism` | text | always | The label of that edge's mechanism, such as `import statement` or `parent package`. |
 
 2. Where there is no witness, the result holds no `chain`, and exits `0` all the same.
-3. The result is valid against `crates/formats/schemas/chain.v0.json`, which is also the `result` that the description of `why` declares.
+3. The result is valid against `crates/formats/schemas/chain.v1.json`, which is also the `result` that the description of `why` declares.
 
 A result:
 
 ```json
-{"format_version":1,"ok":true,"command":"ordy why","args":{"from":"app.py","to":"ext:httpx"},"result":{"format_version":0,"producer":"ordy 1.2.3","revision":{"working":{}},"from":"//app.py","to":"ext:httpx","when":"mentioned","chain":{"certainty":"certain","weakest":"at import","start":"app.py","end":"ext:httpx","hops":[{"file":"app.py","line":3,"imports":"shop/cart.py","edge":"certain","when":"at import","mechanism":"import statement"},{"file":"shop/cart.py","line":1,"imports":"ext:httpx","edge":"certain","when":"at import","mechanism":"import statement"}]}},"next_actions":[{"command":"ordy why //app.py --to ext:httpx --avoiding //shop/cart.py","description":"Find another route, one that also avoids the chain's first step."},{"command":"ordy dependents ext:httpx","description":"List what can load the chain's end."},{"command":"ordy describe why","description":"Describe `why`: its template, its parameters and its refusals."}]}
+{"format_version":1,"ok":true,"command":"ordy why","args":{"from":"app.py","to":"ext:httpx"},"result":{"format_version":1,"producer":"ordy 1.2.3","revision":{"working":{}},"from":"//app.py","to":"ext:httpx","when":"mentioned","chain":{"certainty":"certain","weakest":"at import","start":"app.py","end":"ext:httpx","hops":[{"file":"app.py","line":3,"imports":"shop/cart.py","edge":"certain","when":"at import","mechanism":"import statement"},{"file":"shop/cart.py","line":1,"imports":"ext:httpx","edge":"certain","when":"at import","mechanism":"import statement"}]}},"next_actions":[{"command":"ordy why //app.py --to ext:httpx --avoiding //shop/cart.py","description":"Find another route, one that also avoids the chain's first step."},{"command":"ordy dependents ext:httpx","description":"List what can load the chain's end."},{"command":"ordy describe why","description":"Describe `why`: its template, its parameters and its refusals."}]}
 ```
 
 ## 3. `reach` and `dependents`
@@ -73,7 +73,7 @@ A result:
 
 | Field | Type | Present | Meaning |
 |---|---|---|---|
-| `format_version` | whole number | always | The version of this format: `0`. |
+| `format_version` | whole number | always | The version of this format: `1`. |
 | `producer` | text | always | As in section 2. |
 | `revision` | object | always | As in section 2. |
 | `selector` | text | always | The canonical form of the set that the answer lists: `reach(` or `dependents(` and the set, with `when` and `avoiding` where they are given, then `intersect` and the set of `--only`, and `except` and the set of `--exclude`, where they are given. |
@@ -92,12 +92,12 @@ A list of members:
 | `members` | list | always | The first `count` members, in the order of their paths, or of their names, by code point; each an object of the `path` or the `name`, and its `certainty`, `certain` or `possible`. |
 
 3. The members are one list, each with its certainty, and not a list of each certainty, so that the first 100 are the first by path whatever their certainty, and an answer cut at 100 still counts the certain ones in `certain`.
-4. The result is valid against `crates/formats/schemas/set.v0.json`, which is also the `result` that the descriptions of `reach` and `dependents` declare.
+4. The result is valid against `crates/formats/schemas/set.v1.json`, which is also the `result` that the descriptions of `reach` and `dependents` declare.
 
 A result:
 
 ```json
-{"format_version":1,"ok":true,"command":"ordy reach","args":{"from":"app.py","when":"at-import"},"result":{"format_version":0,"producer":"ordy 1.2.3","revision":{"working":{}},"selector":"reach(//app.py, when=at-import)","when":"at-import","files":{"count":3,"total":3,"certain":2,"truncated":false,"members":[{"path":"app.py","certainty":"certain"},{"path":"shop/cart.py","certainty":"certain"},{"path":"shop/tax.py","certainty":"possible"}]},"packages":{"count":1,"total":1,"certain":1,"truncated":false,"members":[{"name":"httpx","certainty":"certain"}]}},"next_actions":[{"command":"ordy describe reach","description":"Describe `reach`: its template, its parameters and its refusals."}]}
+{"format_version":1,"ok":true,"command":"ordy reach","args":{"from":"app.py","when":"at-import"},"result":{"format_version":1,"producer":"ordy 1.2.3","revision":{"working":{}},"selector":"reach(//app.py, when=at-import)","when":"at-import","files":{"count":3,"total":3,"certain":2,"truncated":false,"members":[{"path":"app.py","certainty":"certain"},{"path":"shop/cart.py","certainty":"certain"},{"path":"shop/tax.py","certainty":"possible"}]},"packages":{"count":1,"total":1,"certain":1,"truncated":false,"members":[{"name":"httpx","certainty":"certain"}]}},"next_actions":[{"command":"ordy describe reach","description":"Describe `reach`: its template, its parameters and its refusals."}]}
 ```
 
 ## 4. Refusals
@@ -128,7 +128,7 @@ Each next action is made from what the program found and wrote, never from the c
 
 ## 7. What is not promised
 
-- Anything of this page, from one release to the next: the two formats are in preview.
+- The commands, beyond the formats of their results, from one release to the next: they are in preview.
 - A `line` in every hop: a hop shows a certain edge before a possible one, and then an edge that keeps a line before one that keeps none, where both join its files at one hop word (3.11 of [`graph.md`](graph.md)); where the edge that it shows is one of pytest's loading (2.66 of [`graph.md`](graph.md)), as a certain one is before a possible edge by a string that keeps a line, its hop holds no `line`.
 - A route through an external package, and what an external package loads (section 5 of [`graph.md`](graph.md)).
 - More than one chain for one question: `--avoiding` asks again for another, as 5.1 offers.

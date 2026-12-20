@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "set.v0",
+  "$id": "set.v1",
   "title": "Set",
-  "description": "What `reach` and `dependents` return: what wrote it, which state of the files it read, the canonical form of the set answered, the point, and the set's files and external packages, each with whether a chain of certain edges joins it. Version 0.",
+  "description": "What `reach` and `dependents` return: what wrote it, which state of the files it read, the canonical form of the set answered, the point, and the set's files and external packages, each with whether a chain of certain edges joins it. Version 1.",
   "type": "object",
   "properties": {
     "format_version": {
-      "const": 0
+      "const": 1
     },
     "producer": {
       "type": "string",

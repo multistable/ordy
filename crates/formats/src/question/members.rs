@@ -8,7 +8,7 @@ use crate::{Edge, LISTED, Revision};
 /// The version of the format of `reach`'s and `dependents`' result, which every such result carries as `format_version`.
 ///
 /// It is also the number in the name of its committed schema.
-pub const SET_VERSION: u32 = 0;
+pub const SET_VERSION: u32 = 1;
 
 /// What `reach` and `dependents` return: what wrote it, which state of the files it read, the canonical form of the set answered, the point, and the set's files and external packages.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,7 +132,7 @@ impl Selection {
     ///
     /// assert_eq!(
     ///     selection.value().to_string(),
-    ///     r#"{"format_version":0,"producer":"ordy 0.1.0","revision":{"working":{}},"selector":"reach(//a.py)","when":"mentioned","files":{"count":2,"total":2,"certain":1,"truncated":false,"members":[{"path":"a.py","certainty":"certain"},{"path":"b.py","certainty":"possible"}]},"packages":{"count":0,"total":0,"certain":0,"truncated":false,"members":[]}}"#
+    ///     r#"{"format_version":1,"producer":"ordy 0.1.0","revision":{"working":{}},"selector":"reach(//a.py)","when":"mentioned","files":{"count":2,"total":2,"certain":1,"truncated":false,"members":[{"path":"a.py","certainty":"certain"},{"path":"b.py","certainty":"possible"}]},"packages":{"count":0,"total":0,"certain":0,"truncated":false,"members":[]}}"#
     /// );
     /// ```
     #[must_use]

@@ -8,7 +8,7 @@ use crate::{Edge, Hop, HopWord, Revision};
 /// The version of the format of `why`'s result, which every such result carries as `format_version`.
 ///
 /// It is also the number in the name of its committed schema.
-pub const CHAIN_VERSION: u32 = 0;
+pub const CHAIN_VERSION: u32 = 1;
 
 /// What `why` returns: what wrote it, which state of the files it read, the canonical forms of the two sets and of the set avoided, the point, and the witness where there is one.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,7 +77,7 @@ impl Chain {
     ///
     /// assert_eq!(
     ///     chain.value().to_string(),
-    ///     r#"{"format_version":0,"producer":"ordy 0.1.0","revision":{"working":{}},"from":"//a.py","to":"ext:httpx","when":"mentioned","chain":{"certainty":"certain","weakest":"at import","start":"a.py","end":"ext:httpx","hops":[{"file":"a.py","line":1,"imports":"ext:httpx","edge":"certain","when":"at import","mechanism":"import statement"}]}}"#
+    ///     r#"{"format_version":1,"producer":"ordy 0.1.0","revision":{"working":{}},"from":"//a.py","to":"ext:httpx","when":"mentioned","chain":{"certainty":"certain","weakest":"at import","start":"a.py","end":"ext:httpx","hops":[{"file":"a.py","line":1,"imports":"ext:httpx","edge":"certain","when":"at import","mechanism":"import statement"}]}}"#
     /// );
     /// ```
     #[must_use]
