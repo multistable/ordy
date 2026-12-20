@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The answers of the questions as a reader sees them: each field present where section 2 or 3 of `docs/spec/questions.md` says, a list of members cut at 100 and counting its certain ones, and every answer valid against its committed schema.
+//! The answers of the questions as a reader sees them: each field present where section 2 or 3 of `docs/spec/questions.md` says, a list of members cut at 100 and counting its certain ones, though its schema holds it to no number, and every answer valid against its committed schema.
 
 use serde_json::{Value, json};
 
 use crate::{
-    CHAIN_SCHEMA, Chain, Edge, Hop, HopWord, LISTED, Member, Members, Proof, Revision, SET_SCHEMA,
-    Selection,
+    CHAIN_SCHEMA, Chain, Edge, Hop, HopWord, LISTED, Member, Members, Revision, SET_SCHEMA,
+    Selection, Witness,
 };
 
 /// Returns whether `value` meets the committed schema `schema`.
@@ -26,8 +26,8 @@ fn hop(file: &str, imports: &str, line: Option<u64>) -> Hop {
     }
 }
 
-/// Returns the result of `why` from `//a.py` to `//c.py`, with `chain` as its witness and `avoiding` as its set avoided.
-fn chain(chain: Option<Proof>, avoiding: Option<&str>) -> Chain {
+/// Returns the result of `why` from `//a.py` to `//c.py`, with the witness `witness` and `avoiding` as its set avoided.
+fn chain(witness: Option<Witness>, avoiding: Option<&str>) -> Chain {
     Chain {
         producer: "ordy 0.1.0".to_owned(),
         revision: Revision::Working,
@@ -35,18 +35,18 @@ fn chain(chain: Option<Proof>, avoiding: Option<&str>) -> Chain {
         to: "//c.py".to_owned(),
         when: "mentioned".to_owned(),
         avoiding: avoiding.map(str::to_owned),
-        chain,
+        witness,
     }
 }
 
-/// A result of `why` holds `avoiding`, `chain`, `weakest` and a hop's `line` exactly where they are given, and meets its schema each way.
+/// A result of `why` holds `avoiding`, `witness`, `weakest` and a hop's `line` exactly where they are given, and meets its schema each way.
 ///
 /// Scenario: the result of `why` with a witness of two hops, the second into a package with no line, and a set avoided; with a witness of no hop, its start in the second set; and with no witness and no set avoided.
 ///
 /// Expected behavior:
-/// - the first holds `avoiding`, and a `chain` that is possible, its weakest hop word `later`, from `a.py` to `ext:httpx`, its first hop on line 3 and its second with no `line`;
-/// - the second holds a `chain` of no hop and no `weakest`;
-/// - the third holds neither `avoiding` nor `chain`;
+/// - the first holds `avoiding`, and a `witness` that is possible, its weakest hop word `later`, from `a.py` to `ext:httpx`, its first hop on line 3 and its second with no `line`;
+/// - the second holds a `witness` of no hop and no `weakest`;
+/// - the third holds neither `avoiding` nor `witness`;
 /// - each of the three meets the committed schema of `why`'s result.
 #[test]
 fn a_result_of_why_holds_each_part_where_it_is_given() {
@@ -54,7 +54,7 @@ fn a_result_of_why_holds_each_part_where_it_is_given() {
     later.when = HopWord::Later;
     later.edge = Edge::Possible;
     let two = chain(
-        Some(Proof {
+        Some(Witness {
             certainty: Edge::Possible,
             weakest: Some(HopWord::Later),
             start: "a.py".to_owned(),
@@ -64,7 +64,7 @@ fn a_result_of_why_holds_each_part_where_it_is_given() {
         Some("//d.py"),
     );
     let none = chain(
-        Some(Proof {
+        Some(Witness {
             certainty: Edge::Certain,
             weakest: None,
             start: "c.py".to_owned(),
@@ -79,7 +79,7 @@ fn a_result_of_why_holds_each_part_where_it_is_given() {
 
     assert_eq!(two["avoiding"], json!("//d.py"));
     assert_eq!(
-        two["chain"],
+        two["witness"],
         json!({
             "certainty": "possible",
             "weakest": "later",
@@ -92,11 +92,11 @@ fn a_result_of_why_holds_each_part_where_it_is_given() {
         })
     );
     assert_eq!(
-        none["chain"],
+        none["witness"],
         json!({ "certainty": "certain", "start": "c.py", "end": "c.py", "hops": [] })
     );
     assert_eq!(
-        (missing.get("avoiding"), missing.get("chain")),
+        (missing.get("avoiding"), missing.get("witness")),
         (None, None)
     );
     for value in [&two, &none, &missing] {
@@ -169,6 +169,35 @@ fn a_list_of_members_names_its_first_hundred_and_counts_every_certain_one() {
     assert!(valid(SET_SCHEMA, &value));
 }
 
+/// The schema of a set holds its lists to no number: how many members a list names is its producer's choice.
+///
+/// Scenario: a result of `reach` whose `files` name all of their 150 members, as a producer that cuts no list would write it.
+///
+/// Expected behavior:
+/// - it meets the committed schema of `reach`'s and `dependents`' result, though this program would name 100 of them.
+#[test]
+fn the_schema_of_a_set_holds_its_lists_to_no_number() {
+    let mut value = Selection {
+        producer: "ordy 0.1.0".to_owned(),
+        revision: Revision::Working,
+        selector: "reach(//a.py)".to_owned(),
+        when: "mentioned".to_owned(),
+        files: Members::of(Vec::new()),
+        packages: Members::of(Vec::new()),
+    }
+    .value();
+    let named: Vec<Value> = (0..150)
+        .map(|at| json!({ "path": format!("f{at:03}.py"), "certainty": "certain" }))
+        .collect();
+    value["files"] = json!({
+        "count": 150, "total": 150, "certain": 150, "truncated": false, "members": named,
+    });
+
+    let met = valid(SET_SCHEMA, &value);
+
+    assert!(met);
+}
+
 /// Each committed schema refuses an answer that lacks what it always holds or gives a certainty of neither kind.
 ///
 /// Scenario: a result of `why` with no `to`, and one whose witness is `likely`; a result of `reach` with no `packages`, and one whose member is `likely`.
@@ -178,7 +207,7 @@ fn a_list_of_members_names_its_first_hundred_and_counts_every_certain_one() {
 #[test]
 fn each_schema_refuses_an_answer_that_lacks_a_part_or_misnames_a_certainty() {
     let whole = chain(
-        Some(Proof {
+        Some(Witness {
             certainty: Edge::Certain,
             weakest: None,
             start: "c.py".to_owned(),
@@ -216,7 +245,7 @@ fn each_schema_refuses_an_answer_that_lacks_a_part_or_misnames_a_certainty() {
         (
             CHAIN_SCHEMA,
             planted(&whole, &|value| {
-                value["chain"]["certainty"] = json!("likely");
+                value["witness"]["certainty"] = json!("likely");
             }),
         ),
         (

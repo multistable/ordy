@@ -116,8 +116,8 @@ pub use profile::{
     WHEN, Why, profile_schema,
 };
 pub use question::{
-    CHAIN_SCHEMA, CHAIN_VERSION, Chain, Member, Members, Proof, SET_SCHEMA, SET_VERSION, Selection,
-    chain_schema, set_schema,
+    CHAIN_SCHEMA, CHAIN_VERSION, Chain, Member, Members, SET_SCHEMA, SET_VERSION, Selection,
+    Witness, chain_schema, set_schema,
 };
 pub use record::{
     ACCEPT_MATCHES_NOTHING, Accept, BENEATH_THE_TOP, Base, BaseFrom, Configuration, Counts,

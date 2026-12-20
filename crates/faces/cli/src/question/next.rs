@@ -97,11 +97,11 @@ pub(crate) fn after_why(chain: &Chain, found_sets: &Found) -> Vec<NextAction> {
     let mut next = Vec::new();
     let given = &found_sets.given;
     let moving_on = Options::moving_on(given);
-    if let Some(proof) = &chain.chain {
-        let (start, end) = (selector(&proof.start), selector(&proof.end));
-        let step = proof.hops.first().and_then(|hop| selector(&hop.imports));
+    if let Some(witness) = &chain.witness {
+        let (start, end) = (selector(&witness.start), selector(&witness.end));
+        let step = witness.hops.first().and_then(|hop| selector(&hop.imports));
         if let (true, Some(start), Some(end), Some(step)) =
-            (proof.hops.len() >= 2, &start, &end, step)
+            (witness.hops.len() >= 2, &start, &end, step)
         {
             let options = Options {
                 avoiding: Some(avoiding_too(given.avoiding.as_deref(), &step)),

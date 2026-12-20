@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "chain.v0",
+  "$id": "chain.v1",
   "title": "Chain",
-  "description": "What `why` returns: what wrote it, which state of the files it read, the canonical forms of the two sets asked and of the set avoided, the point, and the witness from the first set to the second where there is one. Version 0.",
+  "description": "What `why` returns: what wrote it, which state of the files it read, the canonical forms of the two sets asked and of the set avoided, the point, and the witness from the first set to the second where there is one. Version 1.",
   "type": "object",
   "properties": {
     "format_version": {
-      "const": 0
+      "const": 1
     },
     "producer": {
       "type": "string",
@@ -31,7 +31,7 @@
       "type": "string",
       "minLength": 1
     },
-    "chain": {
+    "witness": {
       "$ref": "#/$defs/Witness"
     }
   },

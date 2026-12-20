@@ -47,7 +47,6 @@ Owns:
 - **record**: what a run leaves for a program to read: the rules it was asked to judge, each with its mode and verdict, its findings, and whether it refuses the change.
 - **fingerprint**: with a finding's code, the identity of its breach.
 - **hop**: one edge of a chain, in a record or an answer of `why`: the file, its line where the edge keeps one, the file or the package it loads, whether the edge is certain, its hop word and its mechanism.
-- **proof**: the witness that an answer of `why` carries, `Proof`.
 - **selection**: what `reach` and `dependents` return, `Selection`.
 - **member**: one file or package of the answer of `reach` or `dependents`, with its certainty: `certain` where a chain of certain edges joins it.
 - **impact**: `Impact`, what `impact` returns.
@@ -58,7 +57,7 @@ Owns:
 
 Reads from below: nothing.
 
-Reads from the specification: rule, breach, chain, verdict, state, mode, finding, base, cause, paid and a missing import left undecided, each as [`docs/spec/rules.md`](../../docs/spec/rules.md) and [`docs/spec/record.md`](../../docs/spec/record.md) define it, and decision, narrowed, everything, recording, a test's record, ground and ceiling as that page's section 9 does; profile, revision, cycle, size, not admitted, cap, capped and of the standard library, each as [`docs/spec/profile.md`](../../docs/spec/profile.md) defines it; left out, nested tree, environment, a link read through or left out at a path, a path through a link, cut at the bound, project, stated root, judged, invalid, passed over, dropped, missing import, witness, point and hop word (`HopWord`), each as [`docs/spec/graph.md`](../../docs/spec/graph.md) defines it; actor, and the uses opened, loaded, listed and checked, as section 6 of [`docs/spec/impact.md`](../../docs/spec/impact.md) defines them; and draft, as [`init.md`](../../docs/spec/init.md) does.
+Reads from the specification: rule, breach, chain, verdict, state, mode, finding, base, cause, paid and a missing import left undecided, each as [`docs/spec/rules.md`](../../docs/spec/rules.md) and [`docs/spec/record.md`](../../docs/spec/record.md) define it, and decision, narrowed, everything, recording, a test's record, ground and ceiling as that page's section 9 does; profile, revision, cycle, size, not admitted, cap, capped and of the standard library, each as [`docs/spec/profile.md`](../../docs/spec/profile.md) defines it; left out, nested tree, environment, a link read through or left out at a path, a path through a link, cut at the bound, project, stated root, judged, invalid, passed over, dropped, missing import, witness (`Witness`), point and hop word (`HopWord`), each as [`docs/spec/graph.md`](../../docs/spec/graph.md) defines it; actor, and the uses opened, loaded, listed and checked, as section 6 of [`docs/spec/impact.md`](../../docs/spec/impact.md) defines them; and draft, as [`init.md`](../../docs/spec/init.md) does.
 
 Never says: a word of the engine's own that no page states, such as door or debt, since this crate spells answers and knows no graph; envelope, for the output.
 

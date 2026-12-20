@@ -84,8 +84,8 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
     assert_eq!(page, committed);
 }
 
-/// The committed table holds the thirty surfaces of the tree, ten
-/// stable and twenty in preview, each with its files.
+/// The committed table holds the thirty surfaces of the tree, twelve
+/// stable and eighteen in preview, each with its files.
 ///
 /// Scenario: the committed table of surfaces is read.
 ///
@@ -116,9 +116,10 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
 ///   what `init` returns, stated by its schema, and the command
 ///   `ordy init`, stated by the goldens of its JSON output; and the file
 ///   `ordy.toml`, stated by its two schemas;
-/// - the first five, what `profile` returns, what `impact` returns, a
-///   decision's record, a recording at version 1 and `ordy.toml` are
-///   stable, and the other twenty are in preview.
+/// - the first five, what `profile` returns, what `why` returns, what
+///   `reach` and `dependents` return, what `impact` returns, a decision's
+///   record, a recording at version 1 and `ordy.toml` are stable, and the
+///   other eighteen are in preview.
 #[test]
 fn the_committed_table_holds_the_thirty_surfaces_of_the_tree_each_with_its_tier_and_its_files() {
     let rows: Vec<(String, Tier, Vec<String>)> = table()
@@ -199,15 +200,11 @@ fn the_committed_table_holds_the_thirty_surfaces_of_the_tree_each_with_its_tier_
                 "crates/faces/cli/tests/it/goldens/profile/json/*.json"
             ),
             row(
-                "chain.v0",
-                Tier::Preview,
-                "crates/formats/schemas/chain.v0.json"
+                "chain.v1",
+                Tier::Stable,
+                "crates/formats/schemas/chain.v1.json"
             ),
-            row(
-                "set.v0",
-                Tier::Preview,
-                "crates/formats/schemas/set.v0.json"
-            ),
+            row("set.v1", Tier::Stable, "crates/formats/schemas/set.v1.json"),
             row(
                 "ordy why",
                 Tier::Preview,
