@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The answers of the questions, in the engine's own words: the chain that `why` finds, and the members that `reach` and `dependents` list.
+//! The answers of the questions, in the engine's own words: the chain that `why` finds, and the members that `reach`, `dependents` and `select` list.
 
 /// How surely a chain, an edge or a member holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -120,8 +120,8 @@ pub struct Chain {
     pub found: Found,
 }
 
-/// What `reach` and `dependents` answer: the canonical form of the set
-/// listed, its point, and its files and packages, each with how surely.
+/// What `reach`, `dependents` and `select` answer: the canonical form of the
+/// set listed, its point, and its files and packages, each with how surely.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Members {
     /// The canonical form of the set listed.

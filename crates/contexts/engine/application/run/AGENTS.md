@@ -1,5 +1,5 @@
 A run: it builds the graph asked, applies the domain's decisions, and spells the answers in the published language.
-A crate of the engine's `application`. It holds four questions, `check` and `impact`, with the engines `Building`, from the outside, and `InMemory`, for tests.
+A crate of the engine's `application`. It holds the questions, `check` and `impact`, with the engines `Building`, from the outside, and `InMemory`, for tests.
 
 ## Rules
 
@@ -29,13 +29,13 @@ Owns:
 - **asked**: the graph that a question is asked of, `Asked`: of the files under a folder, the current one where none is named, now or at a revision.
 - **engine**: what answers a question in the engine's own words, `Engine`.
 - **unanswered**: why the folder asked of gives no graph, `Unanswered`.
-- **question**: what `why`, `reach` and `dependents` ask, in the engine's own words, `Question`, each of its sets named by `Part`.
+- **question**: what `why`, `reach`, `dependents` and `select` ask, `Question`, each of its sets named by `Part`.
 - **checked**: `Checked` and `Judged`, a check's answer in each reading; `Unchecked` and `Unjudged`, why none.
 - **impacted**: `Impacted`, what `impact` answers, or `Unimpacted`; `Reaching` and `Written`, what a face is handed.
 - **unresolved**: why a change has no head or no base, `Unresolved`.
 - **unasked**: why a question has no answer, `Unasked`: its folder's `Unanswered`, a word that reads as nothing, or a name that names nothing.
 - **witness**: the chain that `why` answers, `Witness`, of `Hop`s, and how surely, `Sure`.
-- **members**: what `reach` and `dependents` answer, `Members`, each with how surely.
+- **members**: what `reach`, `dependents` and `select` answer, `Members`, each with how surely.
 - **refused**: a question that is not answered, as a face is handed it, `Refused`: the refusal, and the folder that a next action may name.
 - **found**: what a next action may name, no word of the caller's: `found` of `Refused`, a repository's top as the system gives it, every link resolved; and the one file or package that a question's set names, `Found`.
 - **counted**: the members of one sort that an answer lists, `Counted`: how many, how many certain, and by name the first 100, or all of a graph opened again.

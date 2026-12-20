@@ -791,6 +791,87 @@ def test_a_question_refused_is_refused_as_its_command_refuses_it(
     ]
 
 
+def test_a_near_name_that_no_command_line_carries_is_among_the_nearest(opened: Opened) -> None:
+    """A set that the command offers on no line, for a control character in it, is still offered.
+
+    Scenario: a repository holds `alone.py` and a file whose name is `new`, a
+    line feed and `line.py`; `newline.py` is asked of the graph and of the
+    program, and so is `alon.py` with that file to avoid.
+
+    Expected behavior:
+    - the nearest of the first is that file, then `alone.py`, and the
+      program offers `alone.py` alone; asked of again, it is the file;
+    - the nearest of the second is `alone.py`, and the program offers none.
+    """
+    opened({"alone.py": "", "new\nline.py": ""})
+    graph = Graph.open()
+    avoided = {"avoiding": '"new\nline.py"'}
+
+    def offered(asking: Asking) -> list[str]:
+        actions = cast("list[dict[str, str]]", asked(asking)["next_actions"])
+        return [action["command"] for action in actions]
+
+    with pytest.raises(Refused, match="names_nothing") as near:
+        graph.reach("newline.py")
+    with pytest.raises(Refused, match="names_nothing") as beside:
+        graph.reach("alon.py", **avoided)
+
+    described = ["ordy describe reach", "ordy describe"]
+    assert near.value.nearest == ('"//new\nline.py"', "//alone.py")
+    assert offered(("reach", ("newline.py",), {})) == ["ordy reach //alone.py", *described]
+    assert graph.select(near.value.nearest[0]).files.members == (File("new\nline.py", "certain"),)
+    assert beside.value.nearest[0] == "//alone.py"
+    assert offered(("reach", ("alon.py",), avoided)) == described
+
+
+EMPTY: Final[list[tuple[Asking, str, str, str]]] = [
+    (("reach", ("",), {}), "invalid_selector", "<from>", "missing_option"),
+    (("dependents", ("",), {}), "invalid_selector", "<to>", "missing_option"),
+    (("why", ("app.py", ""), {}), "invalid_selector", "--to", "invalid_option_use"),
+    (("reach", ("app.py",), {"when": ""}), "invalid_point", "--when", "invalid_option_use"),
+    (
+        ("reach", ("app.py",), {"avoiding": ""}),
+        "invalid_selector",
+        "--avoiding",
+        "invalid_option_use",
+    ),
+    (("reach", ("app.py",), {"only": ""}), "invalid_selector", "--only", "invalid_option_use"),
+    (
+        ("reach", ("app.py",), {"exclude": ""}),
+        "invalid_selector",
+        "--exclude",
+        "invalid_option_use",
+    ),
+]
+"""Each question given an empty text, with its reason, its part, and the reason of its line."""
+
+
+@pytest.mark.parametrize(("asking", "reason", "option", "said"), EMPTY)
+def test_an_empty_text_is_a_set_or_a_point_that_reads_as_nothing(
+    opened: Opened, asking: Asking, reason: str, option: str, said: str
+) -> None:
+    """An empty text is refused as what it is given for, where a command line has no value there.
+
+    Scenario: on the store, an empty text is given as each set, as the point,
+    and as each keyword that takes a set, to the graph and to the program.
+
+    Expected behavior:
+    - the graph refuses it as a set that no selector writes, or as a point
+      that is none, of the part that it was given for;
+    - the program refuses the same part as one given no value, or not given.
+    """
+    opened(STORE)
+    leaf, sets, parts = asking
+
+    with pytest.raises(Refused) as raised:
+        getattr(Graph.open(), leaf)(*sets, **parts)
+
+    error = cast("dict[str, object]", asked(asking)["error"])
+    details = cast("dict[str, str]", error["details"])
+    assert (raised.value.reason, raised.value.details["option"]) == (reason, option)
+    assert (error["reason"], details["option"]) == (said, option)
+
+
 def test_a_name_that_names_nothing_is_refused_with_the_nearest_names(opened: Opened) -> None:
     """A selector whose name names nothing is refused with the sets nearest to it.
 
