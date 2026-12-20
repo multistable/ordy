@@ -163,9 +163,10 @@ panic = "abort"
 opt-level = 1
 
 # The declarations' laws read and resolve thousands of drawn configurations,
-# and nearly all of their time is spent in these three crates: optimised, they
-# run in two fifths of it. With line tables alone, the three build no slower
-# than unoptimised; overflow checks and debug assertions stay on.
+# and nearly all of their time is spent in these three crates: optimised, the
+# laws take from a quarter to two thirds of it. With line tables alone, the
+# workspace's tests build in the time that they took unoptimised; overflow
+# checks and debug assertions stay on.
 [profile.test.package.ordy-declarations]
 opt-level = 1
 debug = "line-tables-only"
