@@ -162,6 +162,22 @@ panic = "abort"
 [profile.test.package.ordy-model]
 opt-level = 1
 
+# The declarations' laws read and resolve thousands of drawn configurations,
+# and nearly all of their time is spent in these three crates: optimised, they
+# run in two fifths of it. With line tables alone, the three build no slower
+# than unoptimised; overflow checks and debug assertions stay on.
+[profile.test.package.ordy-declarations]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.test.package.ordy-graph]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.test.package.ordy-rules]
+opt-level = 1
+debug = "line-tables-only"
+
 # The facts' fuzz seals and reads tens of thousands of inputs, each hashed
 # with SHA-256, which unoptimised code hashes a hundred times slower.
 [profile.test.package.sha2]
