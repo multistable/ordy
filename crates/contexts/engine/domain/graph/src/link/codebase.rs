@@ -101,6 +101,7 @@ pub fn read_alike(one: &Facts, other: &Facts) -> bool {
         installs,
         main_guards,
         calls,
+        pragmas_within,
     } = one;
     *enclosures == other.enclosures
         && *definitions == other.definitions
@@ -118,6 +119,7 @@ pub fn read_alike(one: &Facts, other: &Facts) -> bool {
         && *installs == other.installs
         && *main_guards == other.main_guards
         && *calls == other.calls
+        && *pragmas_within == other.pragmas_within
 }
 
 /// Returns whether `first` and `second`, two files given for one path,

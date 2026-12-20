@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy why", "ordy reach", "ordy dependents", "ordy impact"]
+text = "A declaration `# ordy: loads(...)` loads at the hop word of where the innermost statement whose lines hold its line stands, and no longer always at import, so that on a line that a statement with no body holds it loads as an import statement written there would: beside a call in a function's body or in a main guard, later, and beside a statement under an `if TYPE_CHECKING:`, for types only; a question or a rule that follows declarations up to `at-import` reaches less and reports fewer findings, one that follows them up to `loaded` no longer follows those for types only, and `ordy impact` gives their hops in its chains the new hop words but owes the same tests."

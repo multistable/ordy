@@ -14,7 +14,7 @@ use ordy_graph::{
 };
 
 /// Every line of the census: what linking reads, then what it gives.
-pub(crate) const CENSUS: [&str; 99] = [
+pub(crate) const CENSUS: [&str; 100] = [
     "a package's file",
     "a module",
     "a source file",
@@ -77,6 +77,7 @@ pub(crate) const CENSUS: [&str; 99] = [
     "a folded string after a name that `import ... as` binds",
     "a folded string after a name that `from` binds",
     "a declaration of loads",
+    "a declaration of loads in a body or a guard",
     "a call that lists modules by a known name",
     "a call that lists modules by an open name",
     "a call that imports by a known name",
@@ -196,7 +197,7 @@ const fn stands(within: &Within) -> &'static str {
 /// Returns the lines of what linking reads of the strings and the
 /// declarations of the file at `path`, whose facts are `facts`: a literal, a
 /// folded string of each value and after each anchor, and a declaration of
-/// loads.
+/// loads, at the top level and in a body or a guard.
 fn strings(path: &str, facts: &Facts, lines: &mut BTreeSet<&'static str>) {
     let package = path.rsplit('/').next() == Some("__init__.py");
     if !facts.strings.is_empty() {
@@ -231,12 +232,13 @@ fn strings(path: &str, facts: &Facts, lines: &mut BTreeSet<&'static str>) {
         };
         lines.extend(after);
     }
-    if facts
-        .pragmas
-        .iter()
-        .any(|pragma| pragma.tool == "ordy" && pragma.verb == "loads")
-    {
-        lines.insert("a declaration of loads");
+    for (pragma, within) in facts.pragmas.iter().zip(&facts.pragmas_within) {
+        if pragma.tool == "ordy" && pragma.verb == "loads" {
+            lines.insert(match within {
+                None => "a declaration of loads",
+                Some(_) => "a declaration of loads in a body or a guard",
+            });
+        }
     }
 }
 

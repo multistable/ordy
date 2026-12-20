@@ -10,15 +10,15 @@ use facts::{
     Names, Place, Pragma, Request, Within,
 };
 use ruff_python_ast::{
-    ExceptHandler, Expr, Stmt, StmtAugAssign, StmtClassDef, StmtFor, StmtFunctionDef, StmtIf,
-    StmtMatch, StmtTry, StmtWhile, StmtWith,
+    ExceptHandler, Expr, Stmt, StmtClassDef, StmtFor, StmtFunctionDef, StmtIf, StmtMatch, StmtTry,
+    StmtWhile, StmtWith,
 };
 
 use super::caught::{Handler, handlers};
 use super::every::Look;
 use super::imports::bound;
 use super::own::Own;
-use super::shape::{Shape, shape, start};
+use super::shape::start;
 use super::spelled::{Scope, Spelled};
 use super::strings::Once;
 use super::uses::Step;
@@ -55,6 +55,10 @@ pub(crate) struct Read {
     /// Each directive in a comment, in the order written: read from the
     /// comments, and not from the statements (`syntax/pragmas.rs`).
     pub(crate) pragmas: Vec<Pragma>,
+    /// Where each of `pragmas` stands, in their order: the innermost body
+    /// or guard around the innermost statement whose lines hold its line,
+    /// and none at the top level (`within.rs`).
+    pub(crate) pragmas_within: Vec<Option<u32>>,
     /// Each computed string's kept value, once for each anchor and value
     /// in each innermost enclosure: folded before the walk (`folded/`).
     pub(crate) folded: Vec<Folded>,
@@ -145,7 +149,8 @@ pub(super) struct Walk<'a> {
 }
 
 /// Returns what `statements`, a module's, say, with each place read from
-/// `lines`, and with `folds`, the kept values of its computed strings. A
+/// `lines`, and with `folds`, the kept values of its computed strings, and
+/// `pragmas`, the directives of its comments, each where it stands. A
 /// statement at the top that is not read stood at each of `left_out`, in
 /// the order of the text: what follows it is read as after a statement that
 /// may bind any name.
@@ -154,6 +159,7 @@ pub(crate) fn read<'a>(
     lines: &'a Lines<'a>,
     left_out: &[usize],
     folds: Folds,
+    pragmas: Vec<Pragma>,
 ) -> Read {
     let bound = bound(statements);
     let mut walk = Walk {
@@ -181,7 +187,11 @@ pub(crate) fn read<'a>(
         kept_folded: Once::default(),
         aliases: Vec::new(),
         attempts: Vec::new(),
-        found: Read::default(),
+        found: Read {
+            pragmas_within: vec![None; pragmas.len()],
+            pragmas,
+            ..Read::default()
+        },
     };
     let mut pending = left_out.iter().copied().peekable();
     for statement in statements {
@@ -221,7 +231,7 @@ impl<'a> Walk<'a> {
 
     /// Reads one statement, and those that it holds.
     fn statement(&mut self, statement: &'a Stmt) {
-        self.statement = start(statement);
+        self.enter(statement);
         match statement {
             Stmt::FunctionDef(function) => self.function(function),
             Stmt::ClassDef(class) => self.class(class),
@@ -481,20 +491,5 @@ impl<'a> Walk<'a> {
             self.every_if(case.guard.as_deref());
             self.guarded(Guard::Match, &case.body);
         }
-    }
-
-    /// Reads an augmented assignment, which reads its target before it
-    /// binds it: a name that it augments is used there.
-    fn augmented(&mut self, assign: &'a StmtAugAssign) {
-        self.binds(&assign.target);
-        if self.idle == 0 {
-            if let Shape::Name(name) = shape(&assign.target) {
-                self.used(name.id.as_str(), name.range.start().to_usize());
-            } else {
-                self.loaded(&assign.target);
-            }
-            self.loaded(&assign.value);
-        }
-        self.augments(assign);
     }
 }

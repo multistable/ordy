@@ -18,8 +18,8 @@ use serde::{Deserialize, Serialize};
 /// among them, is a new major, which a reader of another major refuses.
 /// The facts are a cache, so a new major costs one extraction of each file.
 /// The goldens of the codec's tests hold what minor 0, minor 1, minor 2,
-/// minor 3 and minor 4 wrote and what minor 5 writes, and a test whose
-/// matches name every alternative stops building where one is added.
+/// minor 3, minor 4 and minor 5 wrote and what minor 6 writes, and a test
+/// whose matches name every alternative stops building where one is added.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Version {
     /// The major: a reader reads its own alone.
@@ -28,7 +28,7 @@ pub struct Version {
     pub minor: u32,
 }
 
-/// The version that this crate writes, and the major that it reads: 2.5.
+/// The version that this crate writes, and the major that it reads: 2.6.
 /// Major 1 wrote, with each definition and each import, the whole list of
 /// what it stands in, and no enclosures. Minor 1 appends, after the name
 /// lists of minor 0, the strings, the chains, the fixtures, the requests,
@@ -37,5 +37,5 @@ pub struct Version {
 /// the `try` clauses that catch an import's failure, then whether the file
 /// installs names; minor 4 appends, after those, the main guards; minor 5
 /// appends, after those, the calls that import, list or run modules by
-/// their names.
-pub const VERSION: Version = Version { major: 2, minor: 5 };
+/// their names; minor 6 appends, after those, where each pragma stands.
+pub const VERSION: Version = Version { major: 2, minor: 6 };

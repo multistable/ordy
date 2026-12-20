@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The shapes of an expression that reading a target, a test or a list of
-//! names tells apart, and where a statement starts, each by one match that
-//! names every kind: a kind that another version of the parser adds stops
-//! the build here.
+//! names tells apart, and the bytes that a statement spans, each by one
+//! match that names every kind: a kind that another version of the parser
+//! adds stops the build here.
+
+use std::ops::Range;
 
 use ruff_python_ast::{
     Expr, ExprAttribute, ExprBinOp, ExprCall, ExprName, ExprStringLiteral, ExprSubscript, Stmt,
@@ -93,10 +95,17 @@ pub(super) fn bound<'a>(target: &'a Expr, names: &mut Vec<&'a ExprName>) {
     }
 }
 
-/// Returns where `statement` starts. Every kind of statement is named, so
-/// that a kind that another version of the parser adds stops the build
-/// here.
+/// Returns where `statement` starts.
 pub(super) fn start(statement: &Stmt) -> usize {
+    span(statement).start
+}
+
+/// Returns the bytes that `statement` spans, from where it starts to the
+/// end of its last token: a `def` or a `class` from its first decorator, and
+/// a compound statement with each of its bodies and clauses. Every kind of
+/// statement is named, so that a kind that another version of the parser
+/// adds stops the build here.
+pub(super) fn span(statement: &Stmt) -> Range<usize> {
     let range = match statement {
         Stmt::FunctionDef(statement) => statement.range,
         Stmt::ClassDef(statement) => statement.range,
@@ -124,5 +133,5 @@ pub(super) fn start(statement: &Stmt) -> usize {
         Stmt::Continue(statement) => statement.range,
         Stmt::IpyEscapeCommand(statement) => statement.range,
     };
-    range.start().to_usize()
+    range.start().to_usize()..range.end().to_usize()
 }

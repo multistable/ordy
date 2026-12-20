@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What minor 4 appends: the main guards, their bytes written out by hand
 //! from postcard's wire format, after the whole of minor 3's fields and
-//! before the empty list of minor 5; minor
+//! before the empty lists of minor 5 and minor 6; minor
 //! 3's bytes of the same file read with the list of minor 4 empty; and the
 //! one check of coherence over what the list holds. The seal is the first
 //! 8 bytes of the SHA-256 of the version and of every byte after the seal,
@@ -22,8 +22,8 @@ const GUARDED: &str = "if __name__ == \"__main__\":\n    import cli\n";
 /// The SHA-256 of [`GUARDED`]'s 42 bytes.
 const GUARDED_ID: &str = "677e1a9c116fbc6106f93ed0bb6de1b76542537a18a4a5fb070b8e45bcad8fd3";
 
-/// The seal of [`GUARDED`]'s facts under version 2.5.
-const GUARDED_SEAL: &str = "27cadaa21d091097";
+/// The seal of [`GUARDED`]'s facts under version 2.6.
+const GUARDED_SEAL: &str = "490b50326f46f43f";
 
 /// What the writer and the reader say of facts of a file whose text was not
 /// read that say anything.
@@ -75,6 +75,7 @@ fn guarded() -> Facts {
         installs: false,
         main_guards: vec![0],
         calls: Vec::new(),
+        pragmas_within: Vec::new(),
     }
 }
 
@@ -107,17 +108,18 @@ fn through_minor_3() -> Vec<u8> {
 ///
 /// Expected behavior:
 /// - the module holds 42 bytes;
-/// - the bytes are exactly the version 2.5, the seal, minor 3's fields, then one main guard, enclosure 0, then the empty list of minor 5: 77 bytes;
+/// - the bytes are exactly the version 2.6, the seal, minor 3's fields, then one main guard, enclosure 0, then the empty lists of minor 5 and minor 6: 78 bytes;
 /// - they read back as the facts that wrote them.
 #[test]
 fn minor_4_appends_the_main_guards_after_the_whole_of_minor_3_s_fields() {
     let facts = guarded();
     let expected = [
-        &[0x02, 0x05][..],
+        &[0x02, 0x06][..],
         &hex(GUARDED_SEAL),
         &through_minor_3(),
         &[0x01, 0x00], // one main guard: enclosure 0
         &[0x00],       // no call
+        &[0x00],       // no place of a pragma
     ]
     .concat();
 
@@ -125,7 +127,7 @@ fn minor_4_appends_the_main_guards_after_the_whole_of_minor_3_s_fields() {
 
     assert_eq!(GUARDED.len(), 42);
     assert_eq!(encoded, expected);
-    assert_eq!(encoded.len(), 77);
+    assert_eq!(encoded.len(), 78);
     assert_eq!(Facts::decode(&encoded), Ok(facts));
 }
 
@@ -156,10 +158,10 @@ fn a_reader_of_minor_4_reads_minor_3_s_bytes_with_the_main_guards_empty() {
 }
 
 /// Returns the bytes of `facts` in the wire format, sealed under version
-/// 2.5, with no check: what the crate's own writer writes of no facts that
+/// 2.6, with no check: what the crate's own writer writes of no facts that
 /// do not hold together.
 fn unchecked(facts: &Facts) -> Vec<u8> {
-    sealed(&[0x02, 0x05], &postcard::to_allocvec(facts).unwrap())
+    sealed(&[0x02, 0x06], &postcard::to_allocvec(facts).unwrap())
 }
 
 /// Returns the members that the writer and the reader refuse, each with

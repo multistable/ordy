@@ -67,6 +67,7 @@ fn blank() -> Facts {
         installs: false,
         main_guards: Vec::new(),
         calls: Vec::new(),
+        pragmas_within: Vec::new(),
     }
 }
 
