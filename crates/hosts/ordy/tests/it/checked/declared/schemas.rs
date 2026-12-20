@@ -167,7 +167,8 @@ fn example((page, text, opening): (&str, &str, &str), path: &str) -> Shown {
 ///
 /// Expected behavior:
 /// - the program refuses two alone, those of the cases U8 and U9, whose `[[bound]]` a later version reads, and they do not meet the schema;
-/// - it reads every other, and each meets it.
+/// - it reads every other, and each meets it;
+/// - of the pages, `documents.md` alone states a `format_version`, so that the release that `README.md` installs, which reads version 0 and not 1, reads its example too.
 #[test]
 fn each_rule_file_that_the_pages_show_meets_its_schema_where_the_program_reads_it() {
     let fence = "```toml\n";
@@ -180,6 +181,11 @@ fn each_rule_file_that_the_pages_show_meets_its_schema_where_the_program_reads_i
         example(("from-import-linter.md", FROM, fence), "ordy.toml"),
     ];
     assert!(shown.iter().all(|(_, _, text)| !text.is_empty()));
+    let versioned = shown
+        .iter()
+        .filter(|(_, _, text)| text.contains("format_version"));
+    let versioned: Vec<&str> = versioned.map(|(page, _, _)| page.as_str()).collect();
+    assert_eq!(versioned, ["documents.md"]);
     shown.extend(cases().unwrap());
     let room = Room::changed("schema-shown", &[("shop/a.py", "")]).unwrap();
     let schemas = Schemas::new().unwrap();
