@@ -211,7 +211,7 @@ fn the_sides_given_the_wrong_way_round_are_a_failed_comparer() {
     assert_eq!(
         ran.err,
         [
-            "error: `records.jsonl`, line 1: The first line is not the header of `oracle.decisions` at version 0, so the file is not a file of an oracle's decisions that this reader reads."
+            "error: `records.jsonl`, line 1: The first line is not the header of `oracle.decisions` at version 1, so the file is not a file of an oracle's decisions that this reader reads."
         ]
     );
     assert_eq!((ran.out.len(), ran.exit), (0, 2));

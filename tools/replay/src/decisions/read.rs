@@ -15,7 +15,7 @@ use crate::answers::lines;
 pub const FORMAT: &str = "oracle.decisions";
 
 /// The version of that format that this reader reads.
-pub const VERSION: u64 = 0;
+pub const VERSION: u64 = 1;
 
 /// A change, named by the revision that it is measured from and its commit.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]

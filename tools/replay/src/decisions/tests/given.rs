@@ -37,7 +37,7 @@ pub(super) fn changed(index: usize, plant: impl FnOnce(&mut Value)) -> Vec<Value
 
 /// Returns the first line of the oracle's decisions, which says that `count` lines follow it.
 pub(super) fn header(count: usize) -> String {
-    format!(r#"{{"format": "oracle.decisions", "version": 0, "decisions": {count}}}"#)
+    format!(r#"{{"format": "oracle.decisions", "version": 1, "decisions": {count}}}"#)
 }
 
 /// Returns `decisions` as lines of a file, each ended by a line feed.
