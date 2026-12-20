@@ -242,7 +242,7 @@ fn wrong_of(entry: &Entry, holds: Holds, found: &mut Vec<Fault>) -> Option<Wrong
             None
         }
         (Holds::Elsewhere, _)
-        | (Holds::Version, Value::Whole(0))
+        | (Holds::Version, Value::Whole(0 | 1))
         | (Holds::Templates, Value::Table(_))
         | (Holds::Limit, Value::Whole(_))
         | (Holds::Flag | Holds::Exhaustive, Value::Boolean(_))

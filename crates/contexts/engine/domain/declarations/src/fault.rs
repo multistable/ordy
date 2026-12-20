@@ -4,7 +4,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use crate::keys::Keyed;
-use crate::read::VERSION;
+use crate::read::{BEFORE, VERSION};
 
 /// How many characters of a text of the file a fault's words quote, at most, where their writer asks for no fewer.
 pub const QUOTED: usize = 48;
@@ -374,7 +374,7 @@ impl Display for Reason {
             Self::Consumer { text } => around(formatter, CONSUMER, &quoted(text, most)),
             Self::Version { stated } => write!(
                 formatter,
-                "The file states `format_version = {stated}`, and this version reads `{VERSION}`."
+                "The file states `format_version = {stated}`, and this version reads `{VERSION}`, and `{BEFORE}` as it reads `{VERSION}`."
             ),
             Self::Twice { key, text } => write!(
                 formatter,

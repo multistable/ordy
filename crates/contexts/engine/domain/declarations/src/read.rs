@@ -16,11 +16,17 @@ use crate::templates::{Template, applied};
 use crate::units::{Units, units};
 use crate::values::{At, Faults};
 
-/// The version of the format that this version reads.
-pub const VERSION: i64 = 0;
+/// The version of the format: the one that a file which states none is of.
+pub const VERSION: i64 = 1;
+
+/// The version before it, which is read as [`VERSION`] is.
+pub(crate) const BEFORE: i64 = 0;
+
+/// The versions of the format that this version reads.
+pub const READ: [i64; 2] = [BEFORE, VERSION];
 
 /// The default rules that a configuration may decline.
-const DECLINED: &[&str] = &[NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT];
+pub(crate) const DECLINED: &[&str] = &[NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT];
 
 /// What a configuration declares.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -96,11 +102,7 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
     };
     held(faults, at);
     let key = |key| at.key(key);
-    if let Some(stated) = key("format_version").and_then(|key| faults.whole(&key))
-        && stated != VERSION
-    {
-        faults.add(key("format_version"), Reason::Version { stated });
-    }
+    versioned(faults, at);
     let declined = key("decline")
         .and_then(|key| faults.among(&key, DECLINED))
         .unwrap_or_default();
@@ -151,6 +153,17 @@ fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
     }
 }
 
+/// Finds a `format_version` of `at`, a file's top, that this version does
+/// not read.
+pub(crate) fn versioned(faults: &mut Faults, at: At<'_>) {
+    let key = at.key("format_version");
+    if let Some(stated) = key.as_ref().and_then(|key| faults.whole(key))
+        && !READ.contains(&stated)
+    {
+        faults.add(key, Reason::Version { stated });
+    }
+}
+
 /// Finds each key of the table `at` that a table of its kind does not
 /// hold, with the key spelled nearest to it, and each that it must hold and
 /// does not.
@@ -161,7 +174,7 @@ pub(crate) fn held(faults: &mut Faults, at: At<'_>) {
         if alone {
             let key = entry.key.clone();
             faults.push(Reason::RootAlone { key }.at(entry.line));
-        } else if !keyed.held(at.template).contains(&entry.key.as_str()) {
+        } else if !keyed.held(at.template).any(|row| row.name == entry.key) {
             let unknown = Reason::UnknownKey {
                 table: keyed,
                 path: at.path(&entry.key),
@@ -170,8 +183,9 @@ pub(crate) fn held(faults: &mut Faults, at: At<'_>) {
             faults.push(unknown.at(entry.line));
         }
     }
-    for key in keyed.required() {
-        if table.entry(key).is_none() {
+    for row in keyed.held(at.template).filter(|row| row.required) {
+        if table.entry(row.name).is_none() {
+            let key = row.name;
             faults.push(Reason::Lacks { table: keyed, key }.at(table.line));
         }
     }
