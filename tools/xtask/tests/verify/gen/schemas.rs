@@ -3,7 +3,8 @@
 //! when it runs, what it reads of the base and how it runs the generator, a
 //! generator that does not build, a machine outside git, and changes that
 //! real runs of `verify` judged, replayed. A base before its first release
-//! is in `schemas/released.rs`.
+//! is in `schemas/released.rs`, and a file that a person writes, refused
+//! where it was read, in `schemas/refused.rs`.
 
 use xtask::changed::Base;
 use xtask::context::Context;
@@ -14,6 +15,7 @@ use xtask::stage::{Decision, Stage};
 use crate::changes::stage_names;
 use crate::fake::{Answer, Fake, NOT_A_REPOSITORY, exits};
 
+mod refused;
 pub(super) mod released;
 
 /// Returns what the stage decides and finds on `fake`, measured against its base.
@@ -382,32 +384,6 @@ fn replayed(case: &str) -> Result<(Vec<String>, Exit, Recorded), ToolFailure> {
 
     let lines = found.findings.iter().map(ToString::to_string).collect();
     Ok((lines, found.exit(), case))
-}
-
-/// What the generator prints where a `[[units]]` no longer takes `open`.
-const REFUSING: &str = "{\"reason\":\"build-finished\",\"success\":true}\nrefuse crates/formats/schemas/configuration.v1.json: `#/properties/units/items` no longer takes the key `open`\n";
-
-/// A change that refuses a rule file that was read is `OUT-003` in words of its own, with a fix that names where the keys of a rule file stand.
-///
-/// Scenario: the change alters the committed schema of a configuration, against a base that holds a release entry, and the generator answers that a `[[units]]` no longer takes the key `open`.
-///
-/// Expected behavior:
-/// - the one finding is exactly the line below, at the schema: it speaks of an `ordy.toml` that may be refused, and of no reader; and its fix names the two places of the keys and the page that lists the kinds of such a change, and not those of an output.
-#[test]
-fn a_rule_file_that_is_read_no_more_is_told_so_with_where_its_keys_stand() {
-    let changed = "M\0crates/formats/schemas/configuration.v1.json\0";
-    let fake = with_the_base_s_folder(Fake::clean().in_git(changed, ""))
-        .answering("--against", exits(1, REFUSING));
-
-    let (_, found) = judged(&fake).expect("the fake answers cargo and git");
-
-    let lines: Vec<String> = found.findings.iter().map(ToString::to_string).collect();
-    assert_eq!(
-        lines,
-        [
-            "[OUT-003] crates/formats/schemas/configuration.v1.json:1: An `ordy.toml` that meets the committed schema may now be refused: `#/properties/units/items` no longer takes the key `open`. — fix: Undo the change to a key of `ordy.toml`, in `crates/contexts/engine/domain/declarations/src/keys/` or, for the table `impact`, in `crates/contexts/engine/application/run/src/impact/keys.rs`, by which a file that was read is refused, one of the kinds that `docs/versioning.md` lists, then run `cargo xtask gen`."
-        ]
-    );
 }
 
 /// Returns the lines of `OUT-003` among what a real run printed.
