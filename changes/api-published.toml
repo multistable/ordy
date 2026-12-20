@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["import ordy", "ordy.recorder", "ordy.selection", "ordy.grimp"]
+text = "The Python package, the distribution `ordy-api`, is published with each alpha on Python's package index, after the distribution `ordy` at the same version, which it requires, so that `pip install --pre ordy-api` installs both."
