@@ -3,7 +3,7 @@
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use run::compat::{Externals, TypeChecking};
+use run::compat::{Externals, TypeChecking, Unbuilt};
 use run::{Opened, Unopened};
 
 use crate::modules::ModuleGraph;
@@ -35,9 +35,11 @@ impl Graph {
     ///
     /// # Errors
     ///
-    /// A `ValueError` whose one argument says, in grimp's words or
-    /// import-linter's, why grimp builds no graph: a root package that is
-    /// a module, one not found on the path, or one inside a regular package.
+    /// A `ValueError` that says why grimp builds no graph, for the package
+    /// to raise as grimp does: its first argument is the word,
+    /// `not_a_package`, `unknown_package`, `inside_package` or
+    /// `unbuilt_module_graph`, and its second the root package's name, or
+    /// the program's words where the modules make no graph.
     fn modules(
         &self,
         folders: &Bound<'_, PyAny>,
@@ -59,7 +61,18 @@ impl Graph {
         self.opened
             .modules(&folders, &packages, (externals, typing))
             .map(ModuleGraph::of)
-            .map_err(PyValueError::new_err)
+            .map_err(unbuilt)
+    }
+}
+
+/// Returns the `ValueError` that says why grimp builds no graph: the word
+/// and what it is about.
+fn unbuilt(why: Unbuilt) -> PyErr {
+    match why {
+        Unbuilt::Module(root) => PyValueError::new_err(("not_a_package", root)),
+        Unbuilt::Missing(root) => PyValueError::new_err(("unknown_package", root)),
+        Unbuilt::Inside(root) => PyValueError::new_err(("inside_package", root)),
+        Unbuilt::Unfrozen(words) => PyValueError::new_err(("unbuilt_module_graph", words)),
     }
 }
 

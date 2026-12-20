@@ -426,7 +426,7 @@ fn a_package_named_holds_its_own_modules_and_not_those_of_a_name_that_it_opens()
 fn a_module_expression_matches_part_for_part_one_part_for_a_star_and_more_for_two() {
     let graph = drawn(&SHOP, &[import("shop.cart.lines", "attrs")]);
 
-    let matched = |expression: &str| graph.matching(expression);
+    let matched = |expression: &str| graph.matching(expression).unwrap();
 
     assert_eq!(matched("shop.util"), ["shop.util"]);
     assert_eq!(matched("shop.nothing"), Vec::<String>::new());
@@ -434,4 +434,31 @@ fn a_module_expression_matches_part_for_part_one_part_for_a_star_and_more_for_tw
     assert_eq!(matched("*.*.lines"), ["shop.cart.lines"]);
     assert_eq!(matched("shop.**"), SHOP[1..].to_vec());
     assert_eq!(matched("**.cards"), ["shop.pay.cards"]);
+}
+
+/// An expression is read as grimp 3.20 reads one: each part a name of word characters as Unicode classes them, `*` or `**`, and no `**` beside another wildcard.
+///
+/// Scenario: a package `pkg` whose modules are named in Devanagari, with a connector punctuation (`a‿b`), and with a letter and its combining mark (`é` written as two characters); expressions of those names, and of others that grimp does not read.
+///
+/// Expected behavior:
+/// - each name of word characters matches its module, or none where the graph holds none, as `pkg.é` written as one character;
+/// - a part holding `²`, a digit that is no decimal digit, an empty part, a wildcard inside a part, and `**` beside `*` or `**` are refused, each with the expression.
+#[test]
+fn an_expression_is_read_with_grimp_s_own_word_characters() {
+    let decomposed = "pkg.e\u{301}";
+    let graph = drawn(&["pkg", "pkg.नमस्ते", "pkg.a‿b", decomposed], &[]);
+
+    let matched = |expression: &str| graph.matching(expression);
+
+    assert_eq!(matched("pkg.नमस्ते"), Ok(vec!["pkg.नमस्ते".to_owned()]));
+    assert_eq!(matched("pkg.a‿b"), Ok(vec!["pkg.a‿b".to_owned()]));
+    assert_eq!(matched(decomposed), Ok(vec![decomposed.to_owned()]));
+    assert_eq!(matched("pkg.\u{e9}"), Ok(Vec::new()));
+    for refused in ["pkg.x²", "pkg..", "pkg.*a", "pkg.*.**", "pkg.**.*", "**.**"] {
+        assert_eq!(
+            matched(refused),
+            Err(Unqueried::InvalidExpression(refused.to_owned())),
+            "{refused}"
+        );
+    }
 }

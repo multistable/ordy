@@ -45,9 +45,10 @@ impl<'a, 'py> FromPyObject<'a, 'py> for Grain {
 
 /// Returns the `ValueError` that says why a query has no answer, for the
 /// package to raise as grimp does for the query asked: its first argument
-/// is the word, `absent`, `squashed`, `shared`, `no_container` or
-/// `two_layers`, and its second what it is about, a module's name, none,
-/// or the modules that more than one layer names.
+/// is the word, `absent`, `squashed`, `shared`, `no_container`,
+/// `two_layers` or `invalid_expression`, and its second what it is about,
+/// a module's name, none, the modules that more than one layer names, or
+/// the expression.
 fn unanswered(why: Unqueried) -> PyErr {
     match why {
         Unqueried::Absent(name) => PyValueError::new_err(("absent", name)),
@@ -55,6 +56,9 @@ fn unanswered(why: Unqueried) -> PyErr {
         Unqueried::Shared => PyValueError::new_err(("shared", ())),
         Unqueried::NoContainer(name) => PyValueError::new_err(("no_container", name)),
         Unqueried::TwoLayers(names) => PyValueError::new_err(("two_layers", names)),
+        Unqueried::InvalidExpression(expression) => {
+            PyValueError::new_err(("invalid_expression", expression))
+        }
     }
 }
 
@@ -88,8 +92,8 @@ impl ModuleGraph {
 
     /// Returns the modules whose names match the module expression
     /// `expression`, in the order of their names.
-    fn matching(&self, expression: &str) -> Vec<String> {
-        self.graph.matching(expression)
+    fn matching(&self, expression: &str) -> PyResult<Vec<String>> {
+        self.graph.matching(expression).map_err(unanswered)
     }
 
     /// Returns whether the module `name` is squashed; `None` where the

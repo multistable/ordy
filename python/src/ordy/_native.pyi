@@ -14,16 +14,19 @@ class Graph:
     # grimp's graph of the modules of the root packages `packages`, found on
     # the path of the folders `folders`, in their order; `options` holds
     # whether it includes external packages and whether it excludes the
-    # imports made for type checking alone. Raises `ValueError(message)`,
-    # in grimp's words, where grimp builds no graph.
+    # imports made for type checking alone. Raises `ValueError(word, about)`
+    # where grimp builds no graph, `word` being `not_a_package`,
+    # `unknown_package`, `inside_package` or `unbuilt_module_graph`, and
+    # `about` the root package's name, or the program's words.
     def modules(
         self, folders: list[str], packages: list[str], options: tuple[bool, bool]
     ) -> ModuleGraph: ...
 
 # grimp's graph of a graph's modules: read, never changed. A query with no
 # answer raises `ValueError(word, about)`, `word` being `absent`,
-# `squashed`, `shared`, `no_container` or `two_layers`, and `about` the
-# module's name, `None`, or the modules that more than one layer names.
+# `squashed`, `shared`, `no_container`, `two_layers` or
+# `invalid_expression`, and `about` the module's name, `None`, the modules
+# that more than one layer names, or the expression.
 class ModuleGraph:
     # Every module, squashed ones among them, in the order of their names.
     def modules(self) -> list[str]: ...

@@ -17,9 +17,11 @@ workspace = true
 # table of a project's file that the reader of projects' files gives, and
 # Python's rule of an identifier, by which grimp walks a package's folders;
 # and the documents that a migration writes, read back as a check reads them.
+# grimp's own engine of patterns reads a module expression as grimp does.
 [dependencies]
 declarations.workspace = true
 facts.workspace = true
 graph.workspace = true
 ports.workspace = true
+regex = { version = "1.13.2", default-features = false, features = ["std", "unicode-perl"] }
 rules.workspace = true
