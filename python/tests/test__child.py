@@ -203,6 +203,37 @@ def test_on_3_15_a_run_of_pytest_that_makes_each_warning_an_error_passes(
     assert ran.returncode == 0, (ran.stdout + ran.stderr)[-2000:]
 
 
+def test_on_3_15_a_run_of_pytest_with_no_docstrings_warns_of_no_package_that_it_cannot_rewrite(
+    python: Python, tmp_path: Path
+) -> None:
+    """On 3.15, under `-OO`, which keeps no docstring, the package still asks not to be rewritten.
+
+    Scenario: a Python 3.15 where the wheel is installed, whose `.start`
+    file imported the package as it started, runs pytest under `-OO` on a
+    folder of one passing test, with pytest's warning of a module imported
+    before it could be rewritten made an error. Pytest reads whether a
+    module asks not to be rewritten in its docstring.
+
+    Expected behavior:
+    - the run exits 0.
+    """
+    (tmp_path / "test_one.py").write_text("def test_one():\n    pass\n", encoding="utf-8")
+    environment = {name: value for name, value in os.environ.items() if name != _child.VARIABLE}
+    words = ["-OO", "-m", "pytest", "-W", "error::pytest.PytestAssertRewriteWarning"]
+
+    # The interpreter is a test's own, and so is the folder of tests.
+    ran = subprocess.run(  # noqa: S603
+        [python("3.15"), *words, "-p", "no:cacheprovider", tmp_path],
+        capture_output=True,
+        check=False,
+        cwd=tmp_path,
+        env=environment,
+        encoding="utf-8",
+    )
+
+    assert ran.returncode == 0, (ran.stdout + ran.stderr)[-2000:]
+
+
 def test_a_fork_of_a_heard_child_writes_nothing_and_leaves_its_parent_unheard(
     python: Python, tmp_path: Path
 ) -> None:

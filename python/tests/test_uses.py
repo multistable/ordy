@@ -396,8 +396,21 @@ def test_who_starts_a_process_of_multiprocessing_is_kept(tmp_path: Path, method:
     assert uses.starters == {TEST}
 
 
-def started(tmp_path: Path, words: list[str]) -> tuple[Uses, int]:
-    """Starts a program by `words` under a test, as `subprocess` does, and waits for its end.
+def run(words: list[str], folder: Path | None = None) -> int:
+    """Starts a program by `words`, in `folder` where one is given, as `subprocess` does.
+
+    Returns its process id, once it has ended.
+    """
+    # The words are a test's own.
+    with subprocess.Popen(words, cwd=folder) as process:  # noqa: S603
+        process.wait()
+    return process.pid
+
+
+def started(
+    tmp_path: Path, words: list[str], start: Callable[[list[str]], int] = run
+) -> tuple[Uses, int]:
+    """Starts a program by `words` under a test, as `start` does, and waits for its end.
 
     Returns the uses, with the folder of children under `tmp_path`, and the
     program's process id.
@@ -408,13 +421,28 @@ def started(tmp_path: Path, words: list[str]) -> tuple[Uses, int]:
     uses.test = TEST[1]
     uses.start()
     try:
-        # The words are a test's own.
-        with subprocess.Popen(words) as process:  # noqa: S603
-            process.wait()
+        pid = start(words)
     finally:
         uses.stop()
-    return uses, process.pid
+    return uses, pid
 
+
+def wrote(folder: Path, pid: int, head: dict[str, object], end: dict[str, object]) -> Path:
+    """Writes what the child `pid`, begun in `folder`, would write: that its `a.py` opened `a.txt`.
+
+    `head` is what its first line says beside the folder, with no path that it
+    looks for programs on where it names none, and `end` is its last line.
+    Returns the file.
+    """
+    beside: dict[str, object] = {"directory": str(folder), "search": "", "before": []}
+    lines = [beside | head, {"use": "opened", "path": "a.txt", "files": ["a.py"]}, end]
+    file = folder / "children" / f"{pid}.jsonl"
+    file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    return file
+
+
+WHOLE: Final[dict[str, object]] = {"whole": True}
+"""The last line that a child writes."""
 
 WORDS: Final = [sys.executable, "-c", "pass"]
 """The words that start the child of each case below."""
@@ -423,37 +451,23 @@ WORDS: Final = [sys.executable, "-c", "pass"]
 @pytest.mark.parametrize(
     ("head", "end", "heard"),
     [
-        ({"argv": WORDS, "executable": "", "before": []}, {"whole": True}, True),
+        ({"argv": WORDS, "executable": sys.executable}, WHOLE, True),
+        ({"argv": ["python", *WORDS[1:]], "executable": sys.executable}, WHOLE, True),
+        ({"argv": ["python", *WORDS[1:]], "executable": "/bin/sh"}, WHOLE, False),
+        ({"argv": WORDS, "executable": "/bin/sh"}, WHOLE, False),
+        ({"argv": ["python", "-c", "x"], "executable": sys.executable}, WHOLE, False),
         (
-            {"argv": ["python", *WORDS[1:]], "executable": sys.executable, "before": []},
-            {"whole": True},
-            True,
-        ),
-        (
-            {"argv": ["python", *WORDS[1:]], "executable": "/bin/sh", "before": []},
-            {"whole": True},
-            False,
-        ),
-        (
-            {"argv": ["python", "-c", "x"], "executable": sys.executable, "before": []},
-            {"whole": True},
-            False,
-        ),
-        (
-            {"argv": WORDS, "executable": "", "before": []},
+            {"argv": WORDS, "executable": sys.executable},
             {"use": "opened", "path": "b.txt", "files": []},
             False,
         ),
-        (
-            {"argv": WORDS, "executable": "", "before": [], "started": ["a.py"]},
-            {"whole": True},
-            True,
-        ),
+        ({"argv": WORDS, "executable": sys.executable, "started": ["a.py"]}, WHOLE, True),
     ],
     ids=[
         "the words given",
         "Python's own launcher",
         "another file, under another name",
+        "another file, given the words",
         "other words",
         "a file not whole",
         "a child that started another",
@@ -467,9 +481,9 @@ def test_a_child_is_heard_where_it_ran_python_first_as_asked_and_wrote_whole(
     Scenario: under a test, a program is started by its words; then the file
     that the child of that id writes is written in its place: with the same
     words; with another first word, where the file that Python runs as is
-    the program's; with another first word and another file; with other
-    words; without its last line; and saying that the child started a
-    process that it did not hear, from `a.py`.
+    the program's; with another first word and another file; with the same
+    words and another file; with other words; without its last line; and
+    saying that the child started a process that it did not hear, from `a.py`.
 
     Expected behavior:
     - where it is heard, the test and the child's file opened `a.txt`, and
@@ -479,9 +493,7 @@ def test_a_child_is_heard_where_it_ran_python_first_as_asked_and_wrote_whole(
       beside the test.
     """
     uses, pid = started(tmp_path, WORDS)
-    lines = [head, {"use": "opened", "path": "a.txt", "files": ["a.py"]}, end]
-    file = tmp_path / "children" / f"{pid}.jsonl"
-    file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    file = wrote(tmp_path, pid, head, end)
 
     uses.fold()
 
@@ -495,16 +507,18 @@ def test_a_child_is_heard_where_it_ran_python_first_as_asked_and_wrote_whole(
 
 
 @pytest.mark.parametrize(
-    ("first", "search", "heard"),
+    ("first", "search", "added", "heard"),
     [
-        ("#!{python}", "found", True),
-        ("#!/bin/sh", "found", False),
-        ("#!/usr/bin/env python3", "found", True),
-        ("#!/usr/bin/env -S python3", "found", False),
-        ("#!/usr/bin/env python3", "empty", False),
+        ("#!{python}", "found", [], True),
+        ("#!{python}", "found", ["more"], False),
+        ("#!/bin/sh", "found", [], False),
+        ("#!/usr/bin/env python3", "found", [], True),
+        ("#!/usr/bin/env -S python3", "found", [], False),
+        ("#!/usr/bin/env python3", "empty", [], False),
     ],
     ids=[
         "the Python that ran",
+        "the Python that ran, given a word more",
         "a shell",
         "env, and a name that finds the Python",
         "env, given an option",
@@ -512,7 +526,7 @@ def test_a_child_is_heard_where_it_ran_python_first_as_asked_and_wrote_whole(
     ],
 )
 def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
-    tmp_path: Path, first: str, search: str, *, heard: bool
+    tmp_path: Path, first: str, search: str, added: list[str], *, heard: bool
 ) -> None:
     """A script that a child ran is heard where its first line names the Python that ran.
 
@@ -520,9 +534,9 @@ def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
     first line is written anew, and the child's file says that Python ran it
     with those words, from the folder that holds it, with a path that looks
     for programs in a folder where `python3` is that Python, or in an empty
-    one: its first line names that Python by its path; a shell; `env` and
-    `python3`; `env` given an option first; and `env` and `python3`, where
-    the path finds nothing.
+    one: its first line names that Python by its path, with those words and
+    with one more; a shell; `env` and `python3`; `env` given an option first;
+    and `env` and `python3`, where the path finds nothing.
 
     Expected behavior:
     - where it is heard, the test and the child's file opened `a.txt`;
@@ -536,16 +550,9 @@ def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
     (tmp_path / "empty").mkdir()
     uses, pid = started(tmp_path, [str(script)])
     script.write_text(first.format(python=sys.executable) + "\n", encoding="utf-8")
-    head = {
-        "argv": [sys.executable, str(script)],
-        "executable": sys.executable,
-        "directory": str(tmp_path),
-        "search": str(tmp_path / search),
-        "before": [],
-    }
-    lines = [head, {"use": "opened", "path": "a.txt", "files": ["a.py"]}, {"whole": True}]
-    file = tmp_path / "children" / f"{pid}.jsonl"
-    file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    argv = [sys.executable, str(script), *added]
+    looks = str(tmp_path / search)
+    wrote(tmp_path, pid, {"argv": argv, "executable": sys.executable, "search": looks}, WHOLE)
 
     uses.fold()
 
@@ -553,6 +560,105 @@ def test_a_script_is_heard_where_its_first_line_names_the_python_that_ran(
         assert (uses.made["opened"]["a.txt"], uses.starters) == ({TEST, ("file", "a.py")}, set())
     else:
         assert ("a.txt" in uses.made["opened"], uses.starters) == (False, {TEST})
+
+
+@pytest.mark.parametrize("named", ["python3", "tool"])
+@pytest.mark.parametrize(
+    ("mode", "heard"),
+    [(0o755, False), (0o644, True)],
+    ids=["a file that may run", "a file that may not"],
+)
+def test_a_child_is_heard_where_the_first_file_on_the_path_that_may_run_is_the_one_heard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named: str, mode: int, *, heard: bool
+) -> None:
+    """A program found on the path is heard by the first file there that may run, and no later one.
+
+    Scenario: under a test, a program is started by its name, which stands in
+    two folders of the path: in the second, as `python3`, the Python itself,
+    and as `tool`, a script whose first line names it; in the first, a
+    shell's script that runs the second in its own place, which may be run or
+    may not. The first folder's file is gone once the program ends, and the
+    child's file says that Python ran with the words that each gives it.
+
+    Expected behavior:
+    - where the first may be run, what its shell did is not heard: the test
+      is a starter, and `a.txt` has no use;
+    - where it may not, the second ran: the test and the child's file opened
+      `a.txt`.
+    """
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    (second / "python3").symlink_to(sys.executable)
+    (second / "tool").write_text(f"#!{sys.executable}\n", encoding="utf-8")
+    (second / "tool").chmod(0o755)
+    (first / named).write_text(f'#!/bin/sh\nexec "{second / named}" "$@"\n', encoding="utf-8")
+    (first / named).chmod(mode)
+    monkeypatch.setenv("PATH", f"{first}{os.pathsep}{second}")
+    uses, pid = started(tmp_path, [named, "-c", "pass"])
+    (first / named).unlink()
+    argv = [named] if named == "python3" else [sys.executable, str(second / named)]
+    argv += ["-c", "pass"]
+    wrote(tmp_path, pid, {"argv": argv, "executable": sys.executable}, WHOLE)
+
+    uses.fold()
+
+    if heard:
+        assert (uses.made["opened"]["a.txt"], uses.starters) == ({TEST, ("file", "a.py")}, set())
+    else:
+        assert ("a.txt" in uses.made["opened"], uses.starters) == (False, {TEST})
+
+
+def test_a_program_is_looked_for_from_the_folder_that_it_begins_in(tmp_path: Path) -> None:
+    """A program named by a relative path is the one that it leads to from the child's folder.
+
+    Scenario: under a test, the script `./tool`, whose first line names the
+    Python, is started in the folder that holds it, which is not the current
+    one, and the child's file says that the Python ran it there.
+
+    Expected behavior:
+    - the child is heard: the test and the child's file opened `a.txt`.
+    """
+    folder = tmp_path / "in"
+    folder.mkdir()
+    (folder / "tool").write_text(f"#!{sys.executable}\n", encoding="utf-8")
+    (folder / "tool").chmod(0o755)
+
+    uses, pid = started(tmp_path, ["./tool"], lambda words: run(words, folder))
+    argv = [sys.executable, "./tool"]
+    head: dict[str, object] = {"argv": argv, "directory": str(folder)}
+    wrote(tmp_path, pid, head | {"executable": sys.executable}, WHOLE)
+    uses.fold()
+
+    assert (uses.made["opened"]["a.txt"], uses.starters) == ({TEST, ("file", "a.py")}, set())
+
+
+def test_a_program_that_the_system_looks_for_on_the_path_is_not_heard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A program that `os.posix_spawnp` finds on the path is not heard, since it says no more of it.
+
+    Scenario: under a test, the Python is started by its name alone, which the
+    path holds, and the child's file says that it ran with those words.
+
+    Expected behavior:
+    - the test is a starter, and `a.txt` has no use.
+    """
+    (tmp_path / "python3").symlink_to(sys.executable)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    words = ["python3", "-c", "pass"]
+
+    def spawn(words: list[str]) -> int:
+        pid = os.posix_spawnp(words[0], words, os.environ)
+        os.waitpid(pid, 0)
+        return pid
+
+    uses, pid = started(tmp_path, words, spawn)
+    wrote(tmp_path, pid, {"argv": words, "executable": sys.executable}, WHOLE)
+
+    uses.fold()
+
+    assert ("a.txt" in uses.made["opened"], uses.starters) == (False, {TEST})
 
 
 def test_a_module_that_a_child_loaded_before_it_heard_is_one_loaded_before(tmp_path: Path) -> None:
@@ -566,9 +672,7 @@ def test_a_module_that_a_child_loaded_before_it_heard_is_one_loaded_before(tmp_p
     - `b.py` is among the modules loaded before the uses were heard.
     """
     uses, pid = started(tmp_path, WORDS)
-    lines = [{"argv": WORDS, "executable": "", "before": ["b.py"]}, {"whole": True}]
-    file = tmp_path / "children" / f"{pid}.jsonl"
-    file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    wrote(tmp_path, pid, {"argv": WORDS, "executable": sys.executable, "before": ["b.py"]}, WHOLE)
 
     uses.fold()
 
@@ -624,6 +728,26 @@ def test_a_path_outside_the_folder_or_inside_git_is_no_use(tmp_path: Path) -> No
         with (tmp_path / "out").open() as opened, open(opened.fileno(), closefd=False):
             pass
 
+    assert by_path(uses) == {}
+
+
+def test_a_path_that_holds_a_null_character_is_no_use(tmp_path: Path) -> None:
+    """A path that holds a null character, which no system has a file for, is no use and no fault.
+
+    Scenario: under a test, two such paths are asked whether they are there,
+    as a test of a path that a user gives asks: one beneath the folder, that
+    ends in the character, and one outside it.
+
+    Expected behavior:
+    - neither is there, and neither has a use.
+    """
+    top = tmp_path / "top"
+    top.mkdir()
+
+    with heard(top) as uses:
+        there = [(top / "a\0").exists(), (tmp_path / "out\0b").exists()]
+
+    assert there == [False, False]
     assert by_path(uses) == {}
 
 

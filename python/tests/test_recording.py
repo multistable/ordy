@@ -99,6 +99,25 @@ def test_a_path_that_would_explain_too_much_has_no_line(
     assert rest == []
 
 
+def test_a_link_that_leads_to_a_name_that_is_not_utf_8_has_the_one_line(
+    tmp_path: Path, written: Callable[[Uses], list[dict[str, object]]]
+) -> None:
+    """What a path through a link leads to has no line where its name is not UTF-8.
+
+    Scenario: a test opens a link that leads to a file whose name is not UTF-8.
+
+    Expected behavior:
+    - the link has a line, and what it leads to has none.
+    """
+    (tmp_path / "link").symlink_to("\udcff")
+    uses = Uses(str(tmp_path))
+    uses.made["opened"]["link"] = {A}
+
+    _, *rest = written(uses)
+
+    assert rest == [{"path": "link", "opened": [0]}]
+
+
 def test_who_started_a_program_opened_every_file_that_a_line_explains(
     tmp_path: Path, written: Callable[[Uses], list[dict[str, object]]]
 ) -> None:

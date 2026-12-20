@@ -283,6 +283,27 @@ def test_a_run_that_is_cut_short_is_not_recorded(
     assert earlier.read_text(encoding="utf-8") == "earlier"
 
 
+def test_a_run_that_goes_on_past_a_file_that_fails_as_it_is_collected_is_recorded(
+    pytester: pytest.Pytester, commit: Commit
+) -> None:
+    """A run that goes on past a file that fails as it is collected records the other modules.
+
+    Scenario: beside a module whose test passes, a file fails as it is
+    collected, under `--continue-on-collection-errors`.
+
+    Expected behavior:
+    - the recording is whole, and names the module whose test passed;
+    - the run says that the file that failed is left out.
+    """
+    commit(pytester.path, {"test_a.py": PASSES, "test_b.py": "import missing\n"})
+
+    run = record(pytester, "--continue-on-collection-errors")
+    head, tests, _ = read(pytester.path)
+
+    assert (head["whole"], tests) == (True, ["test_a.py"])
+    run.stdout.fnmatch_lines(["Left out*: test_b.py."])
+
+
 def test_a_module_that_did_not_run_whole_is_left_out(
     pytester: pytest.Pytester, commit: Commit
 ) -> None:
