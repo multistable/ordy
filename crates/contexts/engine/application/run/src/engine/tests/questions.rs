@@ -73,7 +73,7 @@ fn a_question_asked_from_inside_the_repository_reads_its_paths_from_there() {
 
     let files: Vec<&str> = reach
         .files
-        .first
+        .listed
         .iter()
         .map(|(path, _)| path.as_str())
         .collect();
@@ -91,6 +91,35 @@ fn a_question_asked_from_inside_the_repository_reads_its_paths_from_there() {
     assert_eq!(
         why.witness.map(|witness| witness.end),
         Some("billing/ledger.py".to_owned())
+    );
+}
+
+/// The engine counts every member of an answer, and lists the first 100 alone, which a line writes.
+///
+/// Scenario: the repository holds 150 files, `m000.py` to `m149.py`; the engine is asked their reach.
+///
+/// Expected behavior:
+/// - the files total 150, and 100 are listed, the last `m099.py`.
+#[test]
+fn the_engine_lists_the_first_members_of_a_long_answer_alone() {
+    let mut tree = MemoryTree::new(Revision::Working);
+    for at in 0..150 {
+        let path = TreePath::new(format!("m{at:03}.py")).unwrap();
+        tree = tree.with_file(path, "x = 1\n").unwrap();
+    }
+    let engine = Building::new(Outside {
+        trees: MemoryFolders::new().with("shop", tree),
+        ..billing()
+    });
+
+    let reach = engine
+        .reach(&Asked::at("shop"), &asking("*.py", None))
+        .unwrap();
+
+    let last = reach.files.listed.last().map(|(path, _)| path.as_str());
+    assert_eq!(
+        (reach.files.total, reach.files.listed.len(), last),
+        (150, 100, Some("m099.py"))
     );
 }
 

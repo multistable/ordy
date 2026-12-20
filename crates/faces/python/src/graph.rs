@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The graph that Python holds, and the bytes it is opened from.
+//! The graph that Python holds, the questions asked of it, and the bytes it is opened from.
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use run::compat::{Externals, TypeChecking, Unbuilt};
-use run::{Opened, Unopened};
+use run::{Opened, Question, Unopened};
 
 use crate::modules::ModuleGraph;
+use crate::questions::{self, Set, Why};
 
 /// A frozen graph, as Python holds it: `ordy._native.Graph`.
 ///
@@ -25,6 +26,119 @@ impl Graph {
     /// paths, compared byte by byte.
     fn files(&self) -> Vec<String> {
         self.opened.files()
+    }
+
+    /// Returns the paths of the files that bear the module name `module`,
+    /// in the order of their paths: none where no file does.
+    fn files_of(&self, module: &str) -> Vec<String> {
+        self.opened.files_of(module)
+    }
+
+    /// Returns the paths of the files that have no module name, in the
+    /// order of their paths.
+    fn unnamed(&self) -> Vec<String> {
+        self.opened.unnamed()
+    }
+
+    /// Returns the set that `selector` names, each member with how surely.
+    ///
+    /// # Errors
+    ///
+    /// The `ValueError` of a question refused, as `refused` makes it.
+    fn select(&self, selector: &str) -> PyResult<Set> {
+        self.opened
+            .select(selector)
+            .map(questions::set)
+            .map_err(questions::refused)
+    }
+
+    /// Returns what `ordy why` answers from the set `start` to the set
+    /// `end`, with each other part of the question that is not `None`: the
+    /// point, the set to avoid, the set kept and the set dropped.
+    ///
+    /// # Errors
+    ///
+    /// Those of `select`.
+    #[pyo3(signature = (start, end, *, when, avoiding, only, exclude))]
+    fn why(
+        &self,
+        start: String,
+        end: String,
+        when: Option<String>,
+        avoiding: Option<String>,
+        only: Option<String>,
+        exclude: Option<String>,
+    ) -> PyResult<Why> {
+        let question = Question {
+            asked: start,
+            to: Some(end),
+            when,
+            avoiding,
+            only,
+            exclude,
+        };
+        self.opened
+            .why(&question)
+            .map(questions::why)
+            .map_err(questions::refused)
+    }
+
+    /// Returns what `ordy reach` answers of the set `start`, with each
+    /// other part of the question that is not `None`.
+    ///
+    /// # Errors
+    ///
+    /// Those of `select`.
+    #[pyo3(signature = (start, *, when, avoiding, only, exclude))]
+    fn reach(
+        &self,
+        start: String,
+        when: Option<String>,
+        avoiding: Option<String>,
+        only: Option<String>,
+        exclude: Option<String>,
+    ) -> PyResult<Set> {
+        let question = Question {
+            asked: start,
+            to: None,
+            when,
+            avoiding,
+            only,
+            exclude,
+        };
+        self.opened
+            .reach(&question)
+            .map(questions::set)
+            .map_err(questions::refused)
+    }
+
+    /// Returns what `ordy dependents` answers of the set `end`, with each
+    /// other part of the question that is not `None`.
+    ///
+    /// # Errors
+    ///
+    /// Those of `select`.
+    #[pyo3(signature = (end, *, when, avoiding, only, exclude))]
+    fn dependents(
+        &self,
+        end: String,
+        when: Option<String>,
+        avoiding: Option<String>,
+        only: Option<String>,
+        exclude: Option<String>,
+    ) -> PyResult<Set> {
+        let question = Question {
+            asked: end,
+            to: None,
+            when,
+            avoiding,
+            only,
+            exclude,
+        };
+        self.opened
+            .dependents(&question)
+            .map(questions::set)
+            .map_err(questions::refused)
     }
 
     /// Returns grimp's graph of the modules of the root packages

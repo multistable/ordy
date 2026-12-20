@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """A refusal: what the package raises where it gives no answer, with the reason a program reads."""
 
-from collections.abc import Mapping
-from typing import Final, cast
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
+from typing import Final, Self, cast
 
 from ordy.version import VERSION
 
@@ -36,15 +37,20 @@ class Refused(Exception):  # noqa: N818
     `no_program`, `other_version`, `no_answer` and `invalid_snapshot`. Its
     `code` is the class of the reason, its `message` says what happened, its
     `details` hold what the message is about, and its `fix` says what to do.
+    Where a name of a selector names nothing, its `nearest` holds the selectors
+    to give in that one's place, the nearest first; it is empty otherwise.
     """
 
-    def __init__(
+    # Each is a part of a refusal, as the program's line has it.
+    def __init__(  # noqa: PLR0913
         self,
         reason: str,
         code: str,
         message: str,
         details: Mapping[str, object],
         fix: str,
+        *,
+        nearest: Sequence[str] = (),
     ) -> None:
         """Holds a refusal of `reason`, of the class `code`, with what it says."""
         super().__init__(f"{reason}: {message}")
@@ -53,6 +59,12 @@ class Refused(Exception):  # noqa: N818
         self.message: Final = message
         self.details: Final = dict(details)
         self.fix: Final = fix
+        self.nearest: Final = tuple(nearest)
+
+    def __reduce__(self) -> tuple[Callable[..., Self], tuple[object, ...]]:
+        """Returns how to make the refusal again, part by part, so that it can be pickled."""
+        made = partial(type(self), nearest=self.nearest)
+        return made, (self.reason, self.code, self.message, self.details, self.fix)
 
     @classmethod
     def no_program(cls) -> "Refused":

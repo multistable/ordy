@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """The tests of `ordy.refused`: a refusal read from the program's line, and the package's own."""
 
+import pickle
+
 from ordy import Refused
 from ordy.version import VERSION
 
@@ -70,3 +72,35 @@ def test_the_package_s_own_refusals_name_what_to_install() -> None:
     assert (other.reason, other.code) == ("other_version", "refused")
     wanted = f"Install the distribution `ordy` at version {VERSION} beside this package."
     assert (missing.fix, other.fix) == (wanted, wanted)
+
+
+def test_a_refusal_is_pickled_and_read_back_whole() -> None:
+    """A refusal passes between processes whole, the sets offered in place of one among it.
+
+    Scenario: a refusal with details and two nearest sets is pickled and
+    read back.
+
+    Expected behavior:
+    - what is read back holds the same reason, code, message, details, fix
+      and nearest sets, and reads as the same text.
+    """
+    refused = Refused(
+        "names_nothing",
+        "invalid_input",
+        "A name names nothing.",
+        {"option": "--to", "name": "//b.py"},
+        "Name a file.",
+        nearest=["//a.py", "//c.py"],
+    )
+
+    # The bytes are the test's own, pickled on the same line.
+    back = pickle.loads(pickle.dumps(refused))  # noqa: S301
+
+    assert (back.reason, back.code, back.message) == (
+        "names_nothing",
+        "invalid_input",
+        "A name names nothing.",
+    )
+    assert (back.details, back.fix) == ({"option": "--to", "name": "//b.py"}, "Name a file.")
+    assert back.nearest == ("//a.py", "//c.py")
+    assert str(back) == "names_nothing: A name names nothing."

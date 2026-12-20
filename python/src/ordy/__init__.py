@@ -18,11 +18,23 @@ at each start, by `ordy-recorder.start`.
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from ordy.graph import Graph
+    from ordy.questions import Chain, File, Hop, Members, Package, Set, Witness
     from ordy.refused import Refused
 
     __version__: str
 
-__all__ = ["Graph", "Refused", "__version__"]
+__all__ = [
+    "Chain",
+    "File",
+    "Graph",
+    "Hop",
+    "Members",
+    "Package",
+    "Refused",
+    "Set",
+    "Witness",
+    "__version__",
+]
 
 
 if not TYPE_CHECKING:
@@ -51,6 +63,11 @@ if not TYPE_CHECKING:
             from ordy.version import VERSION  # noqa: PLC0415
 
             return VERSION
+        if name in __all__:
+            # The answers' module, which holds the other names, is loaded at the first use of one.
+            from ordy import questions  # noqa: PLC0415
+
+            return getattr(questions, name)
         message = f"module 'ordy' has no attribute {name!r}"
         raise AttributeError(message)
 

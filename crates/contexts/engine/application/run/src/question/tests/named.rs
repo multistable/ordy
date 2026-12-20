@@ -20,7 +20,13 @@ fn set(unasked: &Unasked) -> Option<&str> {
 
 /// Returns the files and the packages that `members` lists, each by its path or its name.
 fn listed(members: &Members) -> (Vec<String>, Vec<String>) {
-    let names = |counted: &Counted| counted.first.iter().map(|(name, _)| name.clone()).collect();
+    let names = |counted: &Counted| {
+        counted
+            .listed
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect()
+    };
     (names(&members.files), names(&members.packages))
 }
 
@@ -114,6 +120,7 @@ fn a_kind_and_missing_names_are_no_names_and_are_answered() {
             &Graph::<Head>::of(&snapshot),
             &Read::of(&question, "", &Graph::of(&empty))?,
             Direction::Reach,
+            Counted::FIRST,
         )
         .map(|members| listed(&members))
     };
@@ -359,7 +366,14 @@ fn a_nearest_file_whose_path_holds_a_double_quote_is_not_offered() {
     let empty = nothing();
 
     let asked: Result<Members, Unasked> = Read::of(&asking("a_b.py", None), "", &Graph::of(&empty))
-        .and_then(|read| reached(&Graph::<Head>::of(&snapshot), &read, Direction::Reach));
+        .and_then(|read| {
+            reached(
+                &Graph::<Head>::of(&snapshot),
+                &read,
+                Direction::Reach,
+                Counted::FIRST,
+            )
+        });
 
     assert_eq!(
         nothing_named(asked),

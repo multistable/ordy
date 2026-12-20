@@ -223,19 +223,74 @@ def test_no_cache_folder_keeps_nothing_past_the_call(
     assert any(default.iterdir())
 
 
-def test_a_cache_folder_given_as_a_path_is_refused(opened: Opened) -> None:
-    """A `cache_dir` that is no `str` is refused with `TypeError`, as grimp refuses a `Path`.
+@pytest.mark.parametrize("given", ["", False, 0, b"", []], ids=repr)
+def test_a_cache_folder_that_reads_as_false_is_the_program_s_own(
+    opened: Opened, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, given: object
+) -> None:
+    """A `cache_dir` that Python reads as false is none given, as grimp reads it.
 
-    Scenario: the graph of a package is built with `cache_dir` a `Path`.
+    Scenario: the program's own cache is a folder of the test's; the graph
+    of a package is built with `cache_dir` `""`, and with each value that is
+    no `str` and reads as false.
+
+    Expected behavior:
+    - the graph is built, and the program keeps it in its own cache.
+    """
+    default = tmp_path / "default"
+    monkeypatch.setenv("ORDY_CACHE_DIR", str(default))
+    opened({"pkg/__init__.py": ""})
+
+    # grimp's signature takes a `str`: the test gives what grimp reads as none given.
+    graph = build_graph("pkg", cache_dir=given)  # pyright: ignore[reportArgumentType]
+
+    assert graph.modules == {"pkg"}
+    assert any(default.iterdir())
+
+
+@pytest.mark.parametrize(
+    ("given", "named"), [(Path("kept"), type(Path()).__name__), (True, "bool"), (b"kept", "bytes")]
+)
+def test_a_cache_folder_that_is_no_text_is_refused(
+    opened: Opened, given: object, named: str
+) -> None:
+    """A `cache_dir` that is no `str` and reads as true is refused with `TypeError`, as grimp's is.
+
+    Scenario: the graph of a package is built with `cache_dir` a `Path`,
+    `True` and bytes.
 
     Expected behavior:
     - `TypeError` is raised, naming the type given.
     """
     opened({"pkg/__init__.py": ""})
 
-    with pytest.raises(TypeError, match="cache_dir must be a str"):
-        # grimp's signature takes a `str`: the test gives a `Path` to see it refused.
-        build_graph("pkg", cache_dir=Path("kept"))  # pyright: ignore[reportArgumentType]
+    with pytest.raises(TypeError, match=f"cache_dir must be a str, not {named}"):
+        # grimp's signature takes a `str`: the test gives another type to see it refused.
+        build_graph("pkg", cache_dir=given)  # pyright: ignore[reportArgumentType]
+
+
+def test_a_cache_folder_that_cannot_be_written_builds_the_graph_all_the_same(
+    opened: Opened, tmp_path: Path
+) -> None:
+    """A `cache_dir` that cannot be written keeps nothing, and the graph is built.
+
+    Scenario: the graph of a package is built with `cache_dir` a folder that
+    may not be written, then a file.
+
+    Expected behavior:
+    - each builds the graph, and leaves the folder empty and the file as it was.
+    """
+    opened({"pkg/__init__.py": ""})
+    locked = tmp_path / "locked"
+    locked.mkdir(mode=0o500)
+    file = tmp_path / "file"
+    file.write_text("kept", encoding="utf-8")
+
+    in_locked = build_graph("pkg", cache_dir=str(locked))
+    in_file = build_graph("pkg", cache_dir=str(file))
+
+    assert (in_locked.modules, in_file.modules) == ({"pkg"}, {"pkg"})
+    assert list(locked.iterdir()) == []
+    assert file.read_text(encoding="utf-8") == "kept"
 
 
 def test_a_profile_that_lists_only_some_of_its_roots_builds_no_graph() -> None:

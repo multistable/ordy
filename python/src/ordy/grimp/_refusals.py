@@ -110,5 +110,7 @@ class Refusal(Refused):
 
 
 # Named as `ordy.Refused` is, for a question not answered, which is no fault.
-class Unanswered(ValueError, Refusal):  # noqa: N818
+# `Refusal` is the first base: until Python 3.14, `ValueError` has an
+# `__init__` of its own, which takes no reason, and would be found before it.
+class Unanswered(Refusal, ValueError):  # noqa: N818
     """A `ValueError` of `ordy.grimp`'s, where grimp raises `ValueError`, in grimp's words."""

@@ -10,48 +10,15 @@ root package, a package below the repository's top. `add_import(a, b)`
 becomes `import b` in `a`'s file, and a squashed module, `add_module(m,
 is_squashed=True)`, an external package that a module imports.
 
-The program is the one that `cargo xtask verify` built from the tree and
-names in `ORDY_TEST_PROGRAM`, recorded as the program of a distribution
-`ordy` that the test installs first on Python's path.
+The program is the tree's, as the tests' own `conftest.py`, a folder up, installs it.
 """
 
-import os
-import sys
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
-from typing import Final
 
 import pytest
 
-from ordy.graph import SCRIPT
 from ordy.grimp import ImportGraph, build_graph
-
-TEST_PROGRAM: Final = "ORDY_TEST_PROGRAM"
-"""The variable that names the program that the tree built, as the tests' stage gives it."""
-
-
-def installed(site: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Installs in `site`, first on Python's path, a distribution whose program is the tree's.
-
-    Raises:
-        pytest.fail.Exception: no program was named, as where the test runs
-            outside `cargo xtask verify` with no `ORDY_TEST_PROGRAM` given.
-
-    """
-    named = os.environ.get(TEST_PROGRAM)
-    if not named or not Path(named).is_file():
-        pytest.fail(
-            f"`{TEST_PROGRAM}` names no program: run the tests through `cargo xtask verify`, "
-            f"or name a program `ordy` built from this tree in it."
-        )
-    info = site / "ordy-0.0.0.dist-info"
-    info.mkdir(parents=True)
-    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: ordy\nVersion: 0.0.0\n")
-    program = Path(os.path.relpath(Path(named).resolve(), site)).as_posix()
-    if Path(program).name != SCRIPT:
-        pytest.fail(f"`{TEST_PROGRAM}` names `{named}`, which is no program named `{SCRIPT}`.")
-    (info / "RECORD").write_text(f"ordy-0.0.0.dist-info/METADATA,,\n{program},,\n")
-    monkeypatch.setattr(sys, "path", [str(site), *sys.path])
 
 
 def files(
@@ -94,19 +61,9 @@ def files(
     return texts, sorted({name.split(".")[0] for name in held})
 
 
-Committed = Callable[[Path, dict[str, str]], str]
-"""Writes files and commits them in a new repository, as the tests' `commit` does."""
-
-
 @pytest.fixture(name="drawn")
-def drawn_fixture(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, commit: Committed
-) -> Callable[..., ImportGraph]:
+def drawn_fixture(opened: Callable[[dict[str, str]], Path]) -> Callable[..., ImportGraph]:
     """Returns the function that draws a graph as a repository's files and opens it."""
-    installed(tmp_path / "site", monkeypatch)
-    repository = tmp_path / "repository"
-    repository.mkdir()
-    monkeypatch.chdir(repository)
 
     def drawn(
         imports: Iterable[tuple[str, str]] = (),
@@ -117,24 +74,7 @@ def drawn_fixture(
     ) -> ImportGraph:
         squashed = list(squashed)
         texts, roots = files(imports, modules, squashed, lines or {})
-        commit(repository, texts)
+        opened(texts)
         return build_graph(*roots, include_external_packages=bool(squashed), cache_dir=None)
 
     return drawn
-
-
-@pytest.fixture(name="opened")
-def opened_fixture(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, commit: Committed
-) -> Callable[[dict[str, str]], Path]:
-    """Returns the function that commits files in a repository at the current folder."""
-    installed(tmp_path / "site", monkeypatch)
-    repository = tmp_path / "repository"
-    repository.mkdir()
-    monkeypatch.chdir(repository)
-
-    def opened(texts: dict[str, str]) -> Path:
-        commit(repository, texts)
-        return repository
-
-    return opened
