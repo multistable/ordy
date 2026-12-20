@@ -11,7 +11,7 @@ error:
     option: <from>
     selector: //nope.py
     name: //nope.py
-fix: Name a file or a package of the codebase: the next actions ask the same question of the names nearest to it.
+fix: Name a file or a package of the codebase, such as one of the names nearest to it that this refusal offers, where it offers any.
 next_actions:
   -
     command: ordy reach //app.py

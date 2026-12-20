@@ -374,10 +374,10 @@ impl Reason {
                 "Give `at-import`, `loaded` or `mentioned`, or leave `--when` out."
             }
             Self::InvalidSelector => {
-                "Write the selector as the specification's written form says, mending it at the byte `at`; quote it for the shell where it holds a space or a `*`."
+                "Write the selector as the specification's written form says, mending it at the byte `at`; on a command line, quote it where it holds a space or a `*`."
             }
             Self::NamesNothing => {
-                "Name a file or a package of the codebase: the next actions ask the same question of the names nearest to it."
+                "Name a file or a package of the codebase, such as one of the names nearest to it that this refusal offers, where it offers any."
             }
             Self::NoSuchRevision => {
                 "Name a revision that the history holds, as git names it: a branch, a tag, an id or one of their ancestors; on a repository with no commit, commit first."
