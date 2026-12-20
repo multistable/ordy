@@ -96,7 +96,7 @@ fn chain(chain: &Chain, version: &str) -> formats::Chain {
         to: chain.to.clone(),
         when: chain.when.clone(),
         avoiding: chain.avoiding.clone(),
-        chain: chain.witness.as_ref().map(|witness| formats::Proof {
+        witness: chain.witness.as_ref().map(|witness| formats::Witness {
             certainty: edge(witness.sure),
             weakest: witness.weakest.map(word),
             start: witness.start.clone(),

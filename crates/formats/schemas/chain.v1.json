@@ -31,7 +31,7 @@
       "type": "string",
       "minLength": 1
     },
-    "chain": {
+    "witness": {
       "$ref": "#/$defs/Witness"
     }
   },

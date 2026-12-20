@@ -10,7 +10,7 @@ use super::chain::CHAIN_VERSION;
 use super::members::SET_VERSION;
 use crate::profile::revision_schema;
 use crate::record::hop_schema;
-use crate::{Edge, HopWord, LISTED, PROGRAM};
+use crate::{Edge, HopWord, PROGRAM};
 
 /// The committed JSON Schema of `why`'s result, version 1, as its file holds it.
 pub const CHAIN_SCHEMA: &str = include_str!("../../schemas/chain.v1.json");
@@ -55,7 +55,7 @@ pub fn chain_schema() -> Value {
             "to": text(),
             "when": text(),
             "avoiding": text(),
-            "chain": { "$ref": "#/$defs/Witness" }
+            "witness": { "$ref": "#/$defs/Witness" }
         },
         "required": ["format_version", "producer", "revision", "from", "to", "when"],
         "$defs": {
@@ -77,19 +77,18 @@ pub fn chain_schema() -> Value {
     })
 }
 
-/// Returns the schema of a list of members, each under `key` with its certainty.
+/// Returns the schema of a list of members, each under `key` with its certainty. It holds the list to no number, since how many a list names is its producer's choice.
 fn members(described: &str, key: &str) -> Value {
     json!({
         "description": described,
         "type": "object",
         "properties": {
-            "count": { "type": "integer", "minimum": 0, "maximum": LISTED },
+            "count": { "type": "integer", "minimum": 0 },
             "total": { "type": "integer", "minimum": 0 },
             "certain": { "type": "integer", "minimum": 0 },
             "truncated": { "type": "boolean" },
             "members": {
                 "type": "array",
-                "maxItems": LISTED,
                 "items": {
                     "type": "object",
                     "properties": { key: text(), "certainty": certainty() },

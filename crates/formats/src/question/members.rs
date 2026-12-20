@@ -36,7 +36,7 @@ pub struct Member {
     pub certainty: Edge,
 }
 
-/// The members of one sort of a set: how many there are, how many are certain, and the first [`LISTED`] of them, in the order of their names.
+/// The members of one sort of a set: how many there are, how many are certain, and the first [`LISTED`] of them, in the order of their names. That number is this program's choice: a reader holds a list to none (3.3 of `docs/spec/questions.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Members {
     /// The first members, each once, in the order of their names by code point.

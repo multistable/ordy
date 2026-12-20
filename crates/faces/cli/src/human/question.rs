@@ -11,29 +11,29 @@ pub(super) fn text(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(Value::as_str).map(plain)
 }
 
-/// Returns the rendering of a witness, `chain`, from `from` to `to` up to `when`: no route, avoiding the set to avoid where one was given, or its strength and its hops.
+/// Returns the rendering of the witness of `result`, from `from` to `to` up to `when`: no route, avoiding the set to avoid where one was given, or its strength and its hops.
 fn witness(result: &Value) -> Option<String> {
     let (from, to, when) = (
         text(result, "from")?,
         text(result, "to")?,
         text(result, "when")?,
     );
-    let Some(chain) = result.get("chain") else {
+    let Some(witness) = result.get("witness") else {
         let avoiding = text(result, "avoiding")
             .map_or_else(String::new, |avoiding| format!(", avoiding {avoiding}"));
         return Some(format!(
             "no route from {from} to {to}, up to {when}{avoiding}\n"
         ));
     };
-    let certainty = text(chain, "certainty")?;
-    let mut rendering = match text(chain, "weakest") {
+    let certainty = text(witness, "certainty")?;
+    let mut rendering = match text(witness, "weakest") {
         Some(weakest) => format!("a {certainty} chain, its weakest hop {weakest}\n"),
         None => format!(
             "a {certainty} chain of no hop: {} is in both sets\n",
-            text(chain, "start")?
+            text(witness, "start")?
         ),
     };
-    for hop in items(chain, "hops") {
+    for hop in items(witness, "hops") {
         rendering.push_str("  ");
         rendering.push_str(&hopped(hop)?);
     }

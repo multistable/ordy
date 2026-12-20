@@ -126,7 +126,7 @@ fn the_program_answers_each_question_from_the_top_and_from_a_folder_below_it() {
     let (cart, app, sources) = (cart.unwrap(), app.unwrap(), sources.unwrap());
     assert_eq!(chained, Some(0));
     assert_eq!(
-        field(&chain, "chain").as_deref(),
+        field(&chain, "witness").as_deref(),
         Some(
             r#"{"certainty":"certain","weakest":"at import","start":"app.py","end":"ext:httpx","hops":[{"file":"app.py","line":1,"imports":"shop/cart.py","edge":"certain","when":"at import","mechanism":"import statement"},{"file":"shop/cart.py","line":1,"imports":"ext:httpx","edge":"certain","when":"at import","mechanism":"import statement"}]}"#
         )
@@ -260,7 +260,7 @@ fn the_questions_follow_the_edges_by_a_string_and_by_a_declaration() {
     );
     let (chain, reach, dependents) = (chain.unwrap(), reach.unwrap(), dependents.unwrap());
     assert_eq!(
-        field(&chain, "chain").as_deref(),
+        field(&chain, "witness").as_deref(),
         Some(
             r#"{"certainty":"possible","weakest":"at import","start":"app.py","end":"shop/plugins/a.py","hops":[{"file":"app.py","line":3,"imports":"shop/plugins/a.py","edge":"possible","when":"at import","mechanism":"string"}]}"#
         )
