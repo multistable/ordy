@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "impact.v0",
+  "$id": "impact.v1",
   "title": "Impact",
-  "description": "What `impact` returns: what wrote it, the head and the base of the change, the recording read, whether the decision is narrowed or everything and why every test is to run where it is everything, how many tests the head holds and how many the change owes, those tests with why, the files that pull them, and the changed files that no test reaches. Version 0.",
+  "description": "What `impact` returns: what wrote it, the head and the base of the change, the recording read, whether the decision is narrowed or everything and why every test is to run where it is everything, how many tests the head holds and how many the change owes, those tests with why, the files that pull them, and the changed files that no test reaches. Version 1.",
   "type": "object",
   "properties": {
     "format_version": {
-      "const": 0
+      "const": 1
     },
     "producer": {
       "type": "string",
@@ -17,7 +17,8 @@
       "minLength": 1
     },
     "working": {
-      "type": "boolean"
+      "description": "Present where the head is the working tree's files over `commit`; absent where the head is the commit itself.",
+      "const": true
     },
     "base": {
       "description": "The base that the run compared its head with: the revision asked, where it came from, each merge base and whether the history is cut.",
@@ -209,7 +210,6 @@
     "format_version",
     "producer",
     "commit",
-    "working",
     "base",
     "decision",
     "grounds",

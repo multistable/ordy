@@ -7,13 +7,24 @@ use serde_json::{Value, json};
 
 use crate::command::{Ran, run};
 
-/// Returns the four made-up decisions that both sides make unless a test plants a fault: `b1 c1` decides everything; `b2 c2`, given the recording `r1`, narrows to two tests; `b3 c3`, given `r1`, narrows to one; `b4 c4` owes no test.
+/// Returns the base of a decision against `origin/main`, the remote's default branch, whose one merge base is `commit`.
+pub(super) fn base(commit: &str) -> Value {
+    json!({"asked": "origin/main", "from": "default", "commits": [commit], "shallow": false})
+}
+
+/// Returns the recording `name`, of a run of the suite at `commit`, as a decision names it.
+pub(super) fn recording(name: &str, commit: &str) -> Value {
+    json!({"name": name, "commit": commit})
+}
+
+/// Returns the four made-up decisions that both sides make unless a test plants a fault: `b1 c1` decides everything; `b2 c2`, given the recording `r1` of `c0`, narrows to two tests; `b3 c3`, given `r1` of `c0`, narrows to one; `b4 c4` owes no test.
 pub(super) fn store() -> Vec<Value> {
+    let r1 = recording("r1", "c0");
     vec![
-        json!({"format_version": 0, "producer": "oracle 1", "base": "b1", "commit": "c1", "changed": ["uv.lock"], "decision": "everything", "grounds": [{"by": "input", "says": "`uv.lock` is an input of every test."}]}),
-        json!({"format_version": 0, "producer": "oracle 1", "base": "b2", "commit": "c2", "changed": ["shop/a.py", "tests/test_b.py"], "recording": "r1", "decision": "narrowed", "tests": [{"path": "tests/test_a.py", "by": "reached", "says": "It may reach `shop/a.py`."}, {"path": "tests/test_b.py", "by": "changed", "says": "The change touches it."}]}),
-        json!({"format_version": 0, "producer": "oracle 1", "base": "b3", "commit": "c3", "changed": ["shop/c.py"], "recording": "r1", "decision": "narrowed", "tests": [{"path": "tests/test_c.py", "by": "stage", "says": "Always run."}]}),
-        json!({"format_version": 0, "producer": "oracle 1", "base": "b4", "commit": "c4", "changed": ["docs/a.md"], "decision": "narrowed", "tests": []}),
+        json!({"format_version": 1, "producer": "oracle 1", "base": base("b1"), "commit": "c1", "changed": ["uv.lock"], "decision": "everything", "grounds": [{"by": "input", "says": "`uv.lock` is an input of every test."}]}),
+        json!({"format_version": 1, "producer": "oracle 1", "base": base("b2"), "commit": "c2", "changed": ["shop/a.py", "tests/test_b.py"], "recording": r1, "decision": "narrowed", "tests": [{"path": "tests/test_a.py", "by": "reached", "says": "It may reach `shop/a.py`."}, {"path": "tests/test_b.py", "by": "changed", "says": "The change touches it."}]}),
+        json!({"format_version": 1, "producer": "oracle 1", "base": base("b3"), "commit": "c3", "changed": ["shop/c.py"], "recording": r1, "decision": "narrowed", "tests": [{"path": "tests/test_c.py", "by": "stage", "says": "Always run."}]}),
+        json!({"format_version": 1, "producer": "oracle 1", "base": base("b4"), "commit": "c4", "changed": ["docs/a.md"], "decision": "narrowed", "tests": []}),
     ]
 }
 
@@ -26,7 +37,7 @@ pub(super) fn changed(index: usize, plant: impl FnOnce(&mut Value)) -> Vec<Value
 
 /// Returns the first line of the oracle's decisions, which says that `count` lines follow it.
 pub(super) fn header(count: usize) -> String {
-    format!(r#"{{"format": "oracle.decisions", "version": 0, "decisions": {count}}}"#)
+    format!(r#"{{"format": "oracle.decisions", "version": 1, "decisions": {count}}}"#)
 }
 
 /// Returns `decisions` as lines of a file, each ended by a line feed.

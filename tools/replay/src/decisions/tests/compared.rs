@@ -3,7 +3,7 @@
 
 use serde_json::json;
 
-use super::given::{changed, compared, equal, oracle, outcome, records, store};
+use super::given::{base, changed, compared, equal, oracle, outcome, records, store};
 use crate::command::Ran;
 
 /// The store compared with itself is equal, and a decision that the records alone make changes no outcome.
@@ -17,7 +17,7 @@ use crate::command::Ran;
 #[test]
 fn the_store_against_itself_is_equal_and_a_decision_of_the_records_alone_changes_nothing() {
     let mut more = store();
-    more.push(json!({"format_version": 0, "producer": "ordy 0.1.0", "base": "b9", "commit": "c9", "changed": [], "decision": "narrowed", "tests": []}));
+    more.push(json!({"format_version": 1, "producer": "ordy 0.1.0", "base": base("b9"), "commit": "c9", "changed": [], "decision": "narrowed", "tests": []}));
 
     let itself = compared(&oracle(&store()), &records(&store()), None);
     let beside = compared(&oracle(&store()), &records(&more), None);

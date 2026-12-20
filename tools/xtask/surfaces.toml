@@ -128,12 +128,12 @@ name = "ordy dependents"
 tier = "preview"
 files = ["crates/faces/cli/tests/it/goldens/questions/json/dependents*.json"]
 
-# What `ordy impact` returns, at version 0 and in preview: the tests that a
+# What `ordy impact` returns, made stable at version 1: the tests that a
 # change can reach, as `docs/spec/impact.md` states them.
 [[surface]]
-name = "impact.v0"
-tier = "preview"
-files = ["crates/formats/schemas/impact.v0.json"]
+name = "impact.v1"
+tier = "stable"
+files = ["crates/formats/schemas/impact.v1.json"]
 
 # The command that says which tests a change can reach, in preview: its
 # lines, as the goldens of its JSON output state them.
@@ -142,13 +142,13 @@ name = "ordy impact"
 tier = "preview"
 files = ["crates/faces/cli/tests/it/goldens/impact/json/*.json"]
 
-# What a run answers of one change, at version 0 and in preview: the test
-# files that it owes, or every test; the comparers of `tools/replay` read it,
-# and `ordy impact --out` writes it.
+# What a run answers of one change, made stable at version 1: the test files
+# that it owes, or every test; `ordy impact --out` writes it, and the
+# comparers of `tools/replay` and the plugin `ordy.selection` read it.
 [[surface]]
-name = "decision.v0"
-tier = "preview"
-files = ["crates/formats/schemas/decision.v0.json"]
+name = "decision.v1"
+tier = "stable"
+files = ["crates/formats/schemas/decision.v1.json"]
 
 # A recording of what one run of a suite was seen to use, made stable at
 # version 1, as section 6 of `docs/spec/impact.md` states it; the plugin

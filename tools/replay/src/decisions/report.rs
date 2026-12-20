@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What the comparer prints of a comparison of decisions: a line for each difference and each explained extra, then the outcome; or why it gives none.
 
+use formats::RecordingGiven;
+
 use super::explained::Explanation;
 use super::outcome::{Comparison, Difference, Explained, Failure, Outcome, Recordings};
 
@@ -87,9 +89,12 @@ pub fn lines(comparison: &Comparison) -> Vec<String> {
     lines
 }
 
-/// Returns the recording that one side was given, as the report shows it.
-fn given(recording: Option<&String>) -> String {
-    recording.map_or_else(|| "none".to_owned(), |name| format!("`{name}`"))
+/// Returns the recording that one side was given, as the report shows it: its name and the commit that it names.
+fn given(recording: Option<&RecordingGiven>) -> String {
+    recording.map_or_else(
+        || "none".to_owned(),
+        |RecordingGiven { name, commit }| format!("`{name}` of `{commit}`"),
+    )
 }
 
 /// Returns the lines that the comparer prints of `failure`, on standard error.

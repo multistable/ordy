@@ -71,7 +71,8 @@ class ModuleGraph:
 # A decision's record, read by the one reader of its format: which change it
 # decided, and the test files that it owes.
 class Decision:
-    # The revision that the change is measured from.
+    # The revision that the change is measured from: the first commit of the
+    # record's `base.commits`, its first merge base.
     @property
     def base(self) -> str: ...
     # The revision that the change ends at.

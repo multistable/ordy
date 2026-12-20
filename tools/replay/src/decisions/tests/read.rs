@@ -5,29 +5,31 @@ use serde_json::json;
 
 use super::given::{changed, compared, oracle, records, store};
 
+/// What standard error says of an oracle's file whose first line is no header of the version that the reader reads.
+const REFUSED: &str = "error: `oracle.jsonl`, line 1: The first line is not the header of `oracle.decisions` at version 1, so the file is not a file of an oracle's decisions that this reader reads.";
+
 /// An oracle's file with no first line of its format, or one of another version, is a failed comparer.
 ///
-/// Scenario: the members are three runs: the oracle's file is the store with no first line; the first line names version 1; the oracle's file is empty.
+/// Scenario: the members are three runs: the oracle's file is the store with no first line; the first line names version 2; the oracle's file is empty.
 ///
 /// Expected behavior:
-/// - the first two print on standard error that the first line of `oracle.jsonl` is not the header of `oracle.decisions` at version 0;
+/// - the first two print on standard error that the first line of `oracle.jsonl` is not the header of `oracle.decisions` at version 1;
 /// - the empty file is refused at its line 1 as holding no line;
 /// - each prints nothing on standard output and exits `2`.
 #[test]
 fn an_oracle_s_file_with_no_header_of_its_version_is_a_failed_comparer() {
-    let refused = "error: `oracle.jsonl`, line 1: The first line is not the header of `oracle.decisions` at version 0, so the file is not a file of an oracle's decisions that this reader reads.";
     let runs = [
         (
             compared(&records(&store()), &records(&store()), None),
-            refused,
+            REFUSED,
         ),
         (
             compared(
-                &oracle(&store()).replacen("\"version\": 0", "\"version\": 1", 1),
+                &oracle(&store()).replacen("\"version\": 1", "\"version\": 2", 1),
                 &records(&store()),
                 None,
             ),
-            refused,
+            REFUSED,
         ),
         (
             compared("", &records(&store()), None),
@@ -42,6 +44,37 @@ fn an_oracle_s_file_with_no_header_of_its_version_is_a_failed_comparer() {
             "{line}"
         );
     }
+}
+
+/// An oracle's file of version 0 is refused at its first line, whatever its lines hold, and never at a later one.
+///
+/// Scenario: the oracle's file is whole as version 0 had it: a first line that names version 0 and counts 5 lines; the store's decisions, each of `format_version` `0`, its `base` the text of its first commit and its `recording` a text; and a line of a decision not made whose `base` is the text `b5`. The records are the store.
+///
+/// Expected behavior:
+/// - standard error holds one line, which refuses line 1 of `oracle.jsonl` as no header of `oracle.decisions` at version 1, and names no later line;
+/// - nothing is printed on standard output, and the exit is `2`.
+#[test]
+fn an_oracle_s_file_of_version_0_is_refused_at_its_first_line() {
+    let mut old: Vec<_> = store()
+        .into_iter()
+        .map(|mut decision| {
+            decision["format_version"] = json!(0);
+            decision["base"] = decision["base"]["commits"][0].take();
+            if let Some(recording) = decision.get_mut("recording") {
+                *recording = recording["name"].take();
+            }
+            decision
+        })
+        .collect();
+    old.push(json!({"base": "b5", "commit": "c5", "failed": "The run stopped."}));
+    let file = oracle(&old).replacen("\"version\": 1", "\"version\": 0", 1);
+
+    let ran = compared(&file, &records(&store()), None);
+
+    assert_eq!(
+        (ran.out, ran.err, ran.exit),
+        (Vec::new(), vec![REFUSED.to_owned()], 2)
+    );
 }
 
 /// A side that decides one change twice gives no outcome.
@@ -77,7 +110,7 @@ fn a_side_that_decides_one_change_twice_gives_no_outcome() {
 
 /// A decision's record that the reader of the format refuses is a failed comparer, at its line and in the reader's words.
 ///
-/// Scenario: the members are eight records' files, each the store with one fault planted in one decision: `b2 c2` of version 1; `b2 c2` decided `partial`; its first test with no `by`; `b1 c1`'s reason by `full`; `b2 c2`'s first test given twice; its first test's path `a/../b.py`; `b1 c1` with `tests` beside its reasons; `b1 c1` with no reason.
+/// Scenario: the members are eight records' files, each the store with one fault planted in one decision: `b2 c2` of version 0; `b2 c2` decided `partial`; its first test with no `by`; `b1 c1`'s reason by `full`; `b2 c2`'s first test given twice; its first test's path `a/../b.py`; `b1 c1` with `tests` beside its reasons; `b1 c1` with no reason.
 ///
 /// Expected behavior:
 /// - each prints nothing on standard output, and on standard error the one line beside it in the body, which names `records.jsonl`, the decision's line and the reader's refusal;
@@ -92,16 +125,16 @@ fn a_record_that_the_reader_refuses_is_a_failed_comparer() {
     };
     let field = |field: &str, expected: &str| {
         format!(
-            "The decision's record's `{field}` is not {expected}. Give the reader a decision's record of version 0."
+            "The decision's record's `{field}` is not {expected}. Give the reader a decision's record of version 1."
         )
     };
     let everything = "a decision `everything` has `grounds`, one at least, and no `tests`";
     let runs = [
         (
-            changed(1, |decision| decision["format_version"] = json!(1)),
+            changed(1, |decision| decision["format_version"] = json!(0)),
             line(
                 2,
-                "The decision's record states `format_version` 1, and this reader reads version 0. Read the record with a reader of its own version.",
+                "The decision's record states `format_version` 0, and this reader reads version 1. Read the record with a reader of its own version.",
             ),
         ),
         (

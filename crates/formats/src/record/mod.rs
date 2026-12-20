@@ -24,6 +24,7 @@ pub use check::{
     NOT_EXHAUSTIVE, OUTSIDE, OVER_LIMIT, OVERRIDDEN, Paid, Place, Related, SAME_NAME, SHOWN, Shown,
     Split, UNITS_NEST, UNUSED, Undecided,
 };
+pub(crate) use parts::base_of;
 pub use read::RecordError;
 pub use run::{Accept, Finding, Hop, IgnoredPath, RECORD_VERSION, Record, RuleRecord, Span};
 pub use schema::{RECORD_SCHEMA, record_schema};

@@ -242,7 +242,7 @@ fn a_recording_of_version_0_is_read_the_same_with_one_note_on_standard_error() {
 /// Expected behavior:
 /// - each run exits `0`, and the first line names both tests, which both reach `rates.py` or the conftest, and `shop/fees.py` as a file that no test reaches;
 /// - the second line is the first, byte for byte, and so is the line once a file is written anew with the same bytes;
-/// - the two lines of the history are one another's, and their result is the first's save that `working` is `false`.
+/// - the two lines of the history are one another's, and their result is the first's save that it holds no `working`, which only a head of the working tree holds.
 #[test]
 fn a_change_is_answered_the_same_whatever_the_cache_holds_and_of_the_history_as_of_the_tree() {
     let (top, home) = fresh("impacted-cache").unwrap();
@@ -299,7 +299,7 @@ fn a_change_is_answered_the_same_whatever_the_cache_holds_and_of_the_history_as_
     assert_eq!(cold.stdout, warm.stdout);
     assert_eq!(cold.stdout, rewritten.stdout);
     assert_eq!(of_history.stdout, afresh.stdout);
-    assert_eq!(held(&of_history, &fields[1..]).unwrap(), ["false"]);
+    assert_eq!(held(&of_history, &fields[1..]).unwrap(), ["nothing"]);
     let all = ["base", "commit", "grounds", "suite", "tests", "causes"];
     assert_eq!(held(&of_history, &all).unwrap(), held(&cold, &all).unwrap());
 }

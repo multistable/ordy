@@ -1,24 +1,44 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The page's example decision, as the tests read it: its line, the decision it states, a made-up decision of everything, and a line changed for a planted case.
 
-use crate::{Decided, Decision, Tested, TestedBy, Unnarrowed, UnnarrowedBy};
+use crate::{
+    Base, BaseFrom, Decided, Decision, RecordingGiven, Tested, TestedBy, Unnarrowed, UnnarrowedBy,
+};
 
 /// The example decision's record of section 9 of `docs/spec/record.md`, written out.
-pub(super) const EXAMPLE: &str = r#"{"format_version":0,"producer":"ordy 0.1.0","base":"c1","commit":"c2","changed":["shop/rates.py","uv.lock"],"recording":"r7","decision":"narrowed","tests":[{"path":"tests/test_rates.py","by":"reached","says":"`tests/test_rates.py` may reach `shop/rates.py`."}]}"#;
+pub(super) const EXAMPLE: &str = r#"{"format_version":1,"producer":"ordy 0.1.0","base":{"asked":"origin/main","from":"default","commits":["c1"],"shallow":false},"commit":"c2","changed":["shop/rates.py","uv.lock"],"recording":{"name":"r7","commit":"c1"},"decision":"narrowed","tests":[{"path":"tests/test_rates.py","by":"reached","says":"`tests/test_rates.py` may reach `shop/rates.py`."}]}"#;
 
 /// A made-up decision of everything, with no recording, and two grounds given out of the order of their words.
-pub(super) const EVERYTHING: &str = r#"{"format_version":0,"producer":"ordy 0.1.0","base":"c1","commit":"c3","changed":["uv.lock"],"decision":"everything","grounds":[{"by":"unrecorded","says":"No recording was given."},{"by":"input","says":"`uv.lock` is an input of every test."}]}"#;
+pub(super) const EVERYTHING: &str = r#"{"format_version":1,"producer":"ordy 0.1.0","base":{"asked":"origin/main","from":"default","commits":["c1"],"shallow":false},"commit":"c3","changed":["uv.lock"],"decision":"everything","grounds":[{"by":"unrecorded","says":"No recording was given."},{"by":"input","says":"`uv.lock` is an input of every test."}]}"#;
+
+/// Returns the base of a change against `origin/main`, the remote's default branch, whose one merge base is `commit`, in a history that is not cut.
+pub(super) fn base(commit: &str) -> Base {
+    Base {
+        asked: "origin/main".to_owned(),
+        from: BaseFrom::Default,
+        commits: vec![commit.to_owned()],
+        shallow: false,
+    }
+}
+
+/// Returns the recording `r7`, of a run of the suite at `c1`.
+pub(super) fn recording() -> RecordingGiven {
+    RecordingGiven {
+        name: "r7".to_owned(),
+        commit: "c1".to_owned(),
+    }
+}
 
 /// Returns the decision that [`EXAMPLE`] states, field by field as the page gives each.
 pub(super) fn example() -> Decision {
     Decision {
         producer: "ordy 0.1.0".to_owned(),
-        base: "c1".to_owned(),
+        base: base("c1"),
         commit: "c2".to_owned(),
         working: false,
         changed: vec!["shop/rates.py".to_owned(), "uv.lock".to_owned()],
         digests: None,
-        recording: Some("r7".to_owned()),
+        recording: Some(recording()),
         suite: None,
         decided: Decided::Narrowed(vec![Tested {
             path: "tests/test_rates.py".to_owned(),
@@ -33,7 +53,7 @@ pub(super) fn example() -> Decision {
 pub(super) fn everything() -> Decision {
     Decision {
         producer: "ordy 0.1.0".to_owned(),
-        base: "c1".to_owned(),
+        base: base("c1"),
         commit: "c3".to_owned(),
         working: false,
         changed: vec!["uv.lock".to_owned()],

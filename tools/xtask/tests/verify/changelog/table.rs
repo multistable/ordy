@@ -84,8 +84,8 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
     assert_eq!(page, committed);
 }
 
-/// The committed table holds the twenty-nine surfaces of the tree, seven
-/// stable and twenty-two in preview, each with its files.
+/// The committed table holds the twenty-nine surfaces of the tree, nine
+/// stable and twenty in preview, each with its files.
 ///
 /// Scenario: the committed table of surfaces is read.
 ///
@@ -115,8 +115,9 @@ fn the_page_s_table_and_the_committed_table_hold_the_same_surfaces_files_and_tie
 ///   `ordy rules freeze`, stated by the goldens of its JSON output; and
 ///   what `init` returns, stated by its schema, and the command
 ///   `ordy init`, stated by the goldens of its JSON output;
-/// - the first five, what `profile` returns and a recording at version 1
-///   are stable, and the other twenty-two are in preview.
+/// - the first five, what `profile` returns, what `impact` returns, a
+///   decision's record and a recording at version 1 are stable, and the
+///   other twenty are in preview.
 #[test]
 fn the_committed_table_holds_the_twenty_nine_surfaces_of_the_tree_each_with_its_tier_and_its_files()
 {
@@ -223,9 +224,9 @@ fn the_committed_table_holds_the_twenty_nine_surfaces_of_the_tree_each_with_its_
                 "crates/faces/cli/tests/it/goldens/questions/json/dependents*.json"
             ),
             row(
-                "impact.v0",
-                Tier::Preview,
-                "crates/formats/schemas/impact.v0.json"
+                "impact.v1",
+                Tier::Stable,
+                "crates/formats/schemas/impact.v1.json"
             ),
             row(
                 "ordy impact",
@@ -233,9 +234,9 @@ fn the_committed_table_holds_the_twenty_nine_surfaces_of_the_tree_each_with_its_
                 "crates/faces/cli/tests/it/goldens/impact/json/*.json"
             ),
             row(
-                "decision.v0",
-                Tier::Preview,
-                "crates/formats/schemas/decision.v0.json"
+                "decision.v1",
+                Tier::Stable,
+                "crates/formats/schemas/decision.v1.json"
             ),
             row(
                 "recording.v1",

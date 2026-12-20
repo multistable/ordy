@@ -6,22 +6,25 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 use super::digest;
-use crate::{Link, TestedBy, UnnarrowedBy};
+use crate::record::base_value;
+use crate::{Base, Link, TestedBy, UnnarrowedBy};
 
 /// The version of the format of a decision's record, which every such record carries as `format_version`.
 ///
 /// It is also the number in the name of the format's committed schema.
 /// Adding a field never raises it; a change that an older reader would
 /// misread does.
-pub const DECISION_VERSION: u32 = 0;
+pub const DECISION_VERSION: u32 = 1;
 
 /// What a run answers of one change: the change, the recording that it was given, and what it decided.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decision {
     /// What wrote the record: a program's name and its version.
     pub producer: String,
-    /// The revision that the change is measured from.
-    pub base: String,
+    /// The base that the change is measured from, as a run's record holds
+    /// one: the revision asked, where it came from, each merge base, and
+    /// whether the history is cut.
+    pub base: Base,
     /// The revision that the change ends at.
     pub commit: String,
     /// Whether the head is the working tree's files over `commit`, rather
@@ -35,14 +38,25 @@ pub struct Decision {
     /// so that a reader tells a working tree that has moved since from the
     /// head decided.
     pub digests: Option<BTreeMap<String, [u8; 32]>>,
-    /// The recording of what tests read that the run was given, by the name its maker gives it, when it was given one.
-    pub recording: Option<String>,
+    /// The recording of what tests read that the run was given, by its name and the commit that it names, when it was given one that reads.
+    pub recording: Option<RecordingGiven>,
     /// The test files that the decision chose among, in the order of their
     /// paths, where the record gives them: a test file that it does not
     /// hold is one that the decision says nothing of.
     pub suite: Option<Vec<String>>,
     /// What the run decided.
     pub decided: Decided,
+}
+
+/// The recording that a run was given, as a decision's record names it: as
+/// the result of `impact` names the recording read, save for what that says
+/// of the change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordingGiven {
+    /// The name that its maker gives it.
+    pub name: String,
+    /// The commit at which the suite ran, as it names it.
+    pub commit: String,
 }
 
 /// What a run decided of a change: the test files that it owes, or every test.
@@ -108,12 +122,13 @@ impl Decision {
     /// # Examples
     ///
     /// ```
-    /// use ordy_formats::{Decided, Decision, Unnarrowed, UnnarrowedBy};
+    /// use ordy_formats::{Base, BaseFrom, Decided, Decision, Unnarrowed, UnnarrowedBy};
     ///
     /// let ground = Unnarrowed { by: UnnarrowedBy::Ceiling, says: "Most tests are owed.".to_owned(), paths: Vec::new() };
+    /// let base = Base { asked: "origin/main".to_owned(), from: BaseFrom::Default, commits: vec!["c1".to_owned()], shallow: false };
     /// let decision = Decision {
     ///     producer: "ordy 0.1.0".to_owned(),
-    ///     base: "c1".to_owned(),
+    ///     base,
     ///     commit: "c2".to_owned(),
     ///     working: false,
     ///     changed: vec!["a.py".to_owned()],
@@ -130,7 +145,7 @@ impl Decision {
         let mut fields = Map::new();
         fields.insert("format_version".to_owned(), json!(DECISION_VERSION));
         fields.insert("producer".to_owned(), json!(self.producer));
-        fields.insert("base".to_owned(), json!(self.base));
+        fields.insert("base".to_owned(), base_value(&self.base));
         fields.insert("commit".to_owned(), json!(self.commit));
         if self.working {
             fields.insert("working".to_owned(), json!(true));
@@ -142,8 +157,9 @@ impl Decision {
                 .map(|(path, digest)| (path.clone(), json!(digest::written(digest))));
             fields.insert("digests".to_owned(), Value::Object(digests.collect()));
         }
-        if let Some(recording) = &self.recording {
-            fields.insert("recording".to_owned(), json!(recording));
+        if let Some(RecordingGiven { name, commit }) = &self.recording {
+            let recording = json!({ "name": name, "commit": commit });
+            fields.insert("recording".to_owned(), recording);
         }
         let word = match &self.decided {
             Decided::Narrowed(_) => "narrowed",
