@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The keys of the table `impact` of a configuration, each with what it takes and its meaning, in the words of the page's own row, and the first key that the table does not hold (7.3 and 7.8 of `docs/spec/impact.md`).
+//!
+//! The refusal of a key is made from the rows' names. Which keys an entry
+//! must hold, what each takes and its meaning, the file's published schema
+//! alone is made from: the reading, in `policy.rs`, states them itself, and
+//! files drawn at random in the tests of `spell` hold the two to each other.
 
 use declarations::KeyRow;
 use spelling::distance;
