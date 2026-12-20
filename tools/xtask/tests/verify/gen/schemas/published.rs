@@ -4,10 +4,12 @@
 //! as that release's tag holds it; a format that it does not publish, a
 //! next version beside the one it publishes or one that no release
 //! published, is held to nothing, and the note names it; so is one that an
-//! older release published and the newest does not. A format that the newest release publishes is still
-//! refused on each kind of break. Where the tree holds no release entry,
-//! every schema of the base is held; a clone that holds no entry's tag is a
-//! failed tool; and before the first release no release is asked for.
+//! older release published and the newest does not. A format that the
+//! newest release publishes is still refused on each kind of break. Where
+//! the newest entry's tag does not stand in the clone at a commit that holds
+//! it, as before its release is published, every schema of the base is
+//! held, as where the tree holds no release entry; and before the first
+//! release no release is asked for.
 
 use xtask::changed::Base;
 use xtask::finding::{Exit, Outcome};
@@ -77,7 +79,8 @@ pub(crate) fn folder_at(mut fake: Fake, at: &str, files: &[(&str, &str)]) -> Fak
 /// holds the release entries of `versions`, and whose clone holds the tags
 /// `tags`; the tag `v0.1.0-alpha.8` holds `published` under the folder of
 /// schemas, `v0.1.0-alpha.7` an output's, a configuration's and a
-/// recording's at version 0; the generator answers `answer`.
+/// recording's at version 0; each tag names a commit that holds its entry;
+/// the generator answers `answer`.
 fn released(
     changed: &str,
     versions: &[&str],
@@ -104,7 +107,12 @@ fn released(
         ],
     );
     for version in versions {
-        fake = fake.with_file(&format!("/r/releases/{version}.toml"), &entry(version));
+        fake = fake
+            .with_file(&format!("/r/releases/{version}.toml"), &entry(version))
+            .answering(
+                &format!("git ls-tree -z v{version} -- releases/{version}.toml"),
+                exits(0, &format!("100644 blob 3333333333333333333333333333333333333333\treleases/{version}.toml\0")),
+            );
     }
     fake
 }
@@ -118,7 +126,7 @@ const ALPHA_8: [(&str, &str); 3] = [
     ("output.v1.json", "output.v1"),
 ];
 
-/// The tags of the three alphas whose entries the tree holds, but that of the third, not yet published.
+/// The tags of the first two alphas, which a release published.
 const TAGS: &str = "v0.1.0-alpha.7\nv0.1.0-alpha.8\n";
 
 /// The copy of the base's folder that the stage writes and gives the generator.
@@ -138,7 +146,7 @@ fn stating(format: &str) -> String {
 
 /// A format that the newest release does not publish, a next version or one never published, is held to nothing, and a change to it passes, a rename among them; the note names each.
 ///
-/// Scenario: the change renames a property in the committed schema of `impact.v1` and alters `local-file.v1`; the tree holds the entries of `0.1.0-alpha.7`, `alpha.8` and `alpha.9`, and the clone the tags of the first two, so that `alpha.8` is the newest release; its tag publishes `impact.v0` and neither of the two; the generator answers with no break, as it does for a format that only the change publishes.
+/// Scenario: the change renames a property in the committed schema of `impact.v1` and alters `local-file.v1`; the tree holds the entries of `0.1.0-alpha.7` and `alpha.8`, and the clone their tags, so that `alpha.8` is the newest release; its tag publishes `impact.v0` and neither of the two; the generator answers with no break, as it does for a format that only the change publishes.
 ///
 /// Expected behavior:
 /// - the stage finds nothing;
@@ -150,7 +158,7 @@ fn stating(format: &str) -> String {
 fn a_format_that_the_newest_release_does_not_publish_is_held_to_nothing_and_named() {
     let fake = released(
         "M\0crates/formats/schemas/impact.v1.json\0M\0crates/formats/schemas/local-file.v1.json\0",
-        &["0.1.0-alpha.7", "0.1.0-alpha.8", "0.1.0-alpha.9"],
+        &["0.1.0-alpha.7", "0.1.0-alpha.8"],
         TAGS,
         &ALPHA_8,
         (0, "{\"reason\":\"build-finished\",\"success\":true}\n"),
@@ -160,7 +168,7 @@ fn a_format_that_the_newest_release_does_not_publish_is_held_to_nothing_and_name
 
     assert_eq!(found, Outcome::default());
     assert!(fake.ran("git ls-tree -z v0.1.0-alpha.8 --"));
-    assert!(!fake.ran("v0.1.0-alpha.7") && !fake.ran("v0.1.0-alpha.9"));
+    assert!(!fake.ran("v0.1.0-alpha.7"));
     assert_eq!(
         copied(&fake),
         [
@@ -236,6 +244,9 @@ const REMOVED: &str = "break crates/formats/schemas/output.v1.json: the property
 
 /// What the generator prints where a configuration no longer takes a key.
 const NARROWED: &str = "refuse crates/formats/schemas/configuration.v1.json: `#/properties/units/items` no longer takes the key `open`";
+
+/// What the generator prints where a property is removed from the tests of `impact.v1`.
+const IMPACT_BROKEN: &str = "{\"reason\":\"build-finished\",\"success\":true}\nbreak crates/formats/schemas/impact.v1.json: the property `start` of `#/$defs/Test` is removed";
 
 /// What the generator prints where a format that the committed schemas publish is no longer published.
 const UNPUBLISHED: &str = "break crates/formats/schemas/output.v1.json: the format `output.v1`, which the committed schemas publish, is no longer published, and a reader of it loses it";
@@ -390,34 +401,95 @@ fn where_the_tree_holds_no_release_entry_every_schema_of_the_base_is_held() {
     assert_eq!((found.findings.len(), note), (1, None));
 }
 
-/// A clone that holds the tag of no release entry is a failed tool, and never a tree without a release.
+/// Where the newest entry's tag does not stand in the clone, as before its release is published, every schema of the base is held, and the note says why.
 ///
-/// Scenario: the tree holds the entry of `0.1.0-alpha.8`, the clone holds no tag, and the change alters the schema of an output.
+/// Scenario: in turn, the tree holds the entries of `0.1.0-alpha.7`, `alpha.8` and `alpha.9`, and the clone the tags of the first two, as between the landing of the third's entry and its tag; and the tree holds the entry of `alpha.8`, and the clone no tag. The change alters the schema of `impact.v1`, which `alpha.8` does not publish, and the generator answers with a break of it.
 ///
 /// Expected behavior:
-/// - the one failed tool is exactly the line below, which names the entry and how to fetch the tags;
-/// - the stage finds nothing, reads nothing of the base's folder, and starts no generator.
+/// - for each, the copy of the base's folder holds each of its four schemas, and the generator runs once against it;
+/// - the one finding is the generator's break, `OUT-003` at `impact.v1.json`;
+/// - it reads nothing at the tag of `alpha.8`, and the note adds exactly the sentence below, which names the newest entry's tag and its path.
 #[test]
-fn a_clone_that_holds_no_tag_of_a_release_entry_is_a_failed_tool() {
+fn where_the_newest_entry_s_tag_does_not_stand_every_schema_of_the_base_is_held() {
+    for (versions, tags, newest) in [
+        (
+            &["0.1.0-alpha.7", "0.1.0-alpha.8", "0.1.0-alpha.9"][..],
+            TAGS,
+            "0.1.0-alpha.9",
+        ),
+        (&["0.1.0-alpha.8"][..], "", "0.1.0-alpha.8"),
+    ] {
+        let fake = released(
+            "M\0crates/formats/schemas/impact.v1.json\0",
+            versions,
+            tags,
+            &ALPHA_8,
+            (1, &format!("{IMPACT_BROKEN}\n")),
+        );
+
+        let (found, note) = noted(&fake, &Base::Default).expect("the fake answers cargo and git");
+
+        let lines: Vec<String> = found.findings.iter().map(ToString::to_string).collect();
+        assert!(
+            copied(&fake).iter().all(|(_, text)| text.is_some()),
+            "{newest}"
+        );
+        assert_eq!(
+            fake.lines(&format!("--against {COPY} ")).len(),
+            1,
+            "{newest}"
+        );
+        assert_eq!(
+            crate::fake::heads(&lines),
+            ["[OUT-003] crates/formats/schemas/impact.v1.json:1"],
+            "{newest}"
+        );
+        assert!(!fake.ran("v0.1.0-alpha.8:"), "{newest}");
+        assert_eq!(
+            note,
+            Some(format!(
+                "It held every schema of the base: no tag `v{newest}` in this clone names a commit that holds the newest release entry, `releases/{newest}.toml`, so what that release publishes is not known."
+            )),
+            "{newest}"
+        );
+    }
+}
+
+/// A tag that names a commit which does not hold its entry, as one moved by hand, leaves what its release publishes unknown, and every schema of the base is held.
+///
+/// Scenario: the tree holds the entry of `0.1.0-alpha.8`, the clone its tag, and git lists no `releases/0.1.0-alpha.8.toml` at the tag; the change alters the schema of `impact.v1`, and the generator answers with a break of it.
+///
+/// Expected behavior:
+/// - the copy of the base's folder holds each of its four schemas, and the one finding is `OUT-003` at `impact.v1.json`;
+/// - the note says that no tag `v0.1.0-alpha.8` names a commit that holds the entry.
+#[test]
+fn a_tag_whose_commit_does_not_hold_its_entry_holds_every_schema() {
     let fake = released(
-        "M\0crates/formats/schemas/output.v1.json\0",
+        "M\0crates/formats/schemas/impact.v1.json\0",
         &["0.1.0-alpha.8"],
-        "",
+        TAGS,
         &ALPHA_8,
-        (0, ""),
+        (1, &format!("{IMPACT_BROKEN}\n")),
+    )
+    .answering(
+        "git ls-tree -z v0.1.0-alpha.8 -- releases/0.1.0-alpha.8.toml",
+        exits(0, ""),
     );
 
-    let (found, _) = noted(&fake, &Base::Default).expect("the fake answers cargo and git");
+    let (found, note) = noted(&fake, &Base::Default).expect("the fake answers cargo and git");
 
-    let failures: Vec<String> = found.failures.iter().map(ToString::to_string).collect();
+    let lines: Vec<String> = found.findings.iter().map(ToString::to_string).collect();
+    assert!(copied(&fake).iter().all(|(_, text)| text.is_some()));
     assert_eq!(
-        failures,
-        [
-            "tool `git` failed: No release entry under `releases/` has its tag in this clone, `v0.1.0-alpha.8` among them, so the schemas that a release published cannot be read. — fix: Fetch the repository's tags, with `git fetch --tags`, and run the command again."
-        ]
+        crate::fake::heads(&lines),
+        ["[OUT-003] crates/formats/schemas/impact.v1.json:1"]
     );
-    assert_eq!(found.findings.len(), 0);
-    assert!(!fake.ran("git show 0123456789ab") && !fake.ran("--against"));
+    assert_eq!(
+        note.as_deref(),
+        Some(
+            "It held every schema of the base: no tag `v0.1.0-alpha.8` in this clone names a commit that holds the newest release entry, `releases/0.1.0-alpha.8.toml`, so what that release publishes is not known."
+        )
+    );
 }
 
 /// Before the first release no release is asked for: the base that holds nothing at `releases` compares no schema, whatever the tree holds.

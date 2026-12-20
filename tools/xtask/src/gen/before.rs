@@ -13,12 +13,15 @@
 //! A format is held from the release that publishes it: until then no
 //! reader of it exists, as before the first release none of any format
 //! does, and its schema may change in any way. The newest release is that
-//! of the newest entry under `releases/` whose tag stands in the clone
-//! (`newest`), as the stage `released` judges the goldens against it;
-//! what it publishes is the format that each schema of the folder states,
-//! as its tag holds it. Where the tree holds no release entry, which
-//! formats a release published is not known, and every schema of the base
-//! is held.
+//! of the newest entry under `releases/`, and what it publishes is the
+//! format that each schema of the folder states, as its tag holds it. Where
+//! what it publishes is not known, every schema of the base is held: where
+//! the tree holds no release entry, and where the newest entry's tag does
+//! not stand in the clone at a commit that holds the entry, as between the
+//! landing of a release's entry and its tag, made last, or in a clone that
+//! lacks the newer tags. The stage `released` judges the goldens against
+//! the newest entry whose tag stands, which only loosens what it judges;
+//! here that would free what the release that comes next publishes.
 
 use std::path::{Path, PathBuf};
 
@@ -127,39 +130,6 @@ pub(crate) fn stands(
     }
 }
 
-/// Returns the tag of the newest release entry under `releases/` whose tag
-/// stands in the clone; none where the tree holds no entry.
-///
-/// # Errors
-///
-/// Returns a failure of git when it cannot list the tags, and one where no
-/// entry's tag stands, so that a clone without tags never passes unjudged.
-pub(crate) fn newest(
-    context: &Context,
-    system: &dyn System,
-) -> Result<Option<String>, ToolFailure> {
-    let (entries, _) = entries::gathered(&context.root, system);
-    let mut versions: Vec<_> = entries.iter().map(|entry| entry.version).collect();
-    versions.sort_by(|one, other| other.cmp(one));
-    let Some(latest) = versions.first() else {
-        return Ok(None);
-    };
-    let listed = git(system, &context.root, &["tag", "--list", "v*"], TAGS)?;
-    let tags: Vec<&str> = listed.stdout.lines().map(str::trim).collect();
-    versions
-        .iter()
-        .map(|version| format!("v{version}"))
-        .find(|tag| tags.contains(&tag.as_str()))
-        .map(Some)
-        .ok_or_else(|| {
-            ToolFailure::new(
-                "git",
-                &format!("No release entry under `releases/` has its tag in this clone, `v{latest}` among them, so the schemas that a release published cannot be read"),
-                "Fetch the repository's tags, with `git fetch --tags`, and run the command again.",
-            )
-        })
-}
-
 /// Returns the format that the schema at `path`, of text `text`, states: its
 /// `$id`, or its file's name without `.json` where it states none; none for
 /// a file whose name does not end in `.json`, or that is not JSON, which
@@ -191,6 +161,15 @@ pub(crate) enum Held {
     /// Every one: the tree holds no release entry, so that which formats a
     /// release published is not known.
     Every,
+    /// Every one: the newest entry, at `entry`, has no tag `tag` in the
+    /// clone at a commit that holds it, so that what it publishes is not
+    /// known.
+    Untagged {
+        /// The tag that its release takes.
+        tag: String,
+        /// The entry, by its path from the root.
+        entry: String,
+    },
 }
 
 impl Held {
@@ -198,17 +177,24 @@ impl Held {
     /// schema that states no format is, since what is not known is held.
     fn holds(&self, path: &str, text: &str) -> bool {
         match (self, format(path, text)) {
-            (Self::Every, _) | (Self::Published { .. }, None) => true,
+            (Self::Every | Self::Untagged { .. }, _) | (Self::Published { .. }, None) => true,
             (Self::Published { formats, .. }, Some(format)) => formats.contains(&format),
         }
     }
 
-    /// Returns the sentence that names the formats of the base's schemas
-    /// that were `left` out, which the release does not publish; none where
-    /// none was.
-    pub(crate) fn left(&self, left: &[String]) -> Option<String> {
-        let Self::Published { tag, .. } = self else {
-            return None;
+    /// Returns the sentence that the note adds: the formats of the base's
+    /// schemas that were `left` out, which the release does not publish, or
+    /// why every schema was held where the newest entry has no tag; none
+    /// where neither is so.
+    pub(crate) fn said(&self, left: &[String]) -> Option<String> {
+        let tag = match self {
+            Self::Every => return None,
+            Self::Untagged { tag, entry } => {
+                return Some(format!(
+                    "It held every schema of the base: no tag `{tag}` in this clone names a commit that holds the newest release entry, `{entry}`, so what that release publishes is not known."
+                ));
+            }
+            Self::Published { tag, .. } => tag,
         };
         if left.is_empty() {
             return None;
@@ -222,21 +208,31 @@ impl Held {
 }
 
 /// Returns which schemas of `folder` a change is held to: those whose format
-/// the newest release publishes, read from its tag, or every one where the
-/// tree holds no release entry.
+/// the newest release publishes, read from its tag; or every one, where the
+/// tree holds no release entry, or where the newest entry's tag does not
+/// stand in the clone at a commit that holds the entry.
 ///
 /// # Errors
 ///
 /// Returns a failure of git when it cannot list the tags or read the tag's
-/// folder, and one where no entry's tag stands in the clone.
+/// tree.
 pub(crate) fn held(
     folder: &str,
     context: &Context,
     system: &dyn System,
 ) -> Result<Held, ToolFailure> {
-    let Some(tag) = newest(context, system)? else {
+    let (entries, _) = entries::gathered(&context.root, system);
+    let Some(newest) = entries.iter().map(|entry| entry.version).max() else {
         return Ok(Held::Every);
     };
+    let tag = format!("v{newest}");
+    let entry = format!("{}/{newest}.toml", entry::FOLDER);
+    let listed = git(system, &context.root, &["tag", "--list", "v*"], TAGS)?;
+    let stands = listed.stdout.lines().any(|line| line.trim() == tag)
+        && base::files(system, &context.root, &tag, &[&entry], PUBLISHED)?.contains(&entry);
+    if !stands {
+        return Ok(Held::Untagged { tag, entry });
+    }
     let mut formats: Vec<String> = read(folder, &tag, PUBLISHED, context, system)?
         .iter()
         .filter_map(|(path, text)| format(path, text))
@@ -432,25 +428,26 @@ pub fn against(
     )?;
     let shown = folder.trim_end_matches('/');
     let parted = format!("`{from}`, where the change parted from the base `{base}`");
-    Ok(match (copied.at, held.left(&copied.left)) {
-        (Some(copy), left) => Against::Base {
+    let said = held.said(&copied.left);
+    Ok(match (copied.at, said) {
+        (Some(copy), said) => Against::Base {
             copy,
             retired,
             said: [
                 Some(format!(
                     "It judged the schemas against those of `{shown}` at {parted}."
                 )),
-                left,
+                said,
             ]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
             .join(" "),
         },
-        (None, Some(left)) => Against::Nothing(format!(
-            "It judged no schema against those of `{shown}` at {parted}. {left}"
+        (None, Some(said)) if !copied.left.is_empty() => Against::Nothing(format!(
+            "It judged no schema against those of `{shown}` at {parted}. {said}"
         )),
-        (None, None) => Against::Nothing(format!(
+        (None, _) => Against::Nothing(format!(
             "It judged no schema: {parted}, holds no file under `{shown}`."
         )),
     })

@@ -15,9 +15,10 @@
 //! held from the release that publishes it: one that the newest release
 //! does not publish, as a next version that no release has published yet,
 //! has no reader, may change in any way, and the stage's note names it.
-//! The newest release is the one that the stage `released` judges the
-//! goldens against; where the tree holds no release entry, every file is
-//! written. The generator pairs the schemas of the two folders by the
+//! The newest release is that of the newest entry under `releases/`; where
+//! the tree holds none, or that entry's tag does not stand in the clone at
+//! a commit that holds it, as before its release is published, every file
+//! is written, and the note says why. The generator pairs the schemas of the two folders by the
 //! format that each states, its `$id`, wherever it stands, and each `break`
 //! line that it prints is `OUT-003` at the file, with the generator's
 //! mend, and each `refuse` line one with that of the keys of `ordy.toml`:
@@ -240,7 +241,7 @@ fn judge(
         Ok(copied) => copied,
         Err(failed) => return (Outcome::failed(failed), None),
     };
-    let left = held.left(&copied.left);
+    let left = held.said(&copied.left);
     let Some(copy) = copied.at else {
         return (Outcome::default(), left);
     };

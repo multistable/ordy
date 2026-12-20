@@ -39,6 +39,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use crate::changed::git;
+use crate::changelog::release::held;
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::r#gen::before::{self, Held};
@@ -62,6 +63,10 @@ const GOLDENS: &str = "crates/faces/cli/";
 
 /// What is listed from git to find the goldens, as a failure of git names it.
 const LISTED: &str = "the golden outputs of the command line's tests";
+
+/// What is listed from git to find the newest release, as a failure of git
+/// names it.
+const TAGS: &str = "the tags of the releases";
 
 /// The example that judges the goldens, run as a generator is.
 pub const JUDGE: Generator = Generator {
@@ -116,7 +121,7 @@ impl Stage for Released {
 /// what it found with the sentence that the note adds.
 #[must_use]
 pub fn run(context: &Context, system: &dyn System) -> (Outcome, Option<String>) {
-    let tag = match before::newest(context, system) {
+    let tag = match newest(context, system) {
         Ok(Some(tag)) => tag,
         Ok(None) => {
             return (
@@ -288,4 +293,34 @@ fn said(tag: &str, judged: usize, unjudged: &[&str]) -> String {
         "{judged} It judged against nothing each part of the format {}, which `{tag}` does not publish: a new version is not the older reader's.",
         formats.join(", ")
     )
+}
+
+/// Returns the tag of the newest release entry under `releases/` whose tag
+/// stands in the clone; none where the tree holds no entry.
+///
+/// # Errors
+///
+/// Returns a failure of git when it cannot list the tags, and one where no
+/// entry's tag stands, so that a clone without tags never passes unjudged.
+fn newest(context: &Context, system: &dyn System) -> Result<Option<String>, ToolFailure> {
+    let (entries, _) = held::gathered(&context.root, system);
+    let mut versions: Vec<_> = entries.iter().map(|entry| entry.version).collect();
+    versions.sort_by(|one, other| other.cmp(one));
+    let Some(latest) = versions.first() else {
+        return Ok(None);
+    };
+    let listed = git(system, &context.root, &["tag", "--list", "v*"], TAGS)?;
+    let tags: Vec<&str> = listed.stdout.lines().map(str::trim).collect();
+    versions
+        .iter()
+        .map(|version| format!("v{version}"))
+        .find(|tag| tags.contains(&tag.as_str()))
+        .map(Some)
+        .ok_or_else(|| {
+            ToolFailure::new(
+                "git",
+                &format!("No release entry under `releases/` has its tag in this clone, `v{latest}` among them, so the schemas that a release published cannot be read"),
+                "Fetch the repository's tags, with `git fetch --tags`, and run `cargo xtask verify` again.",
+            )
+        })
 }

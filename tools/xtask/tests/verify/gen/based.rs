@@ -122,10 +122,14 @@ fn where_the_clone_knows_no_base_gen_judges_no_schema_and_says_so() {
     );
 }
 
-/// The same machine, whose tree holds the release entry of `0.1.0-alpha.8`, whose clone holds its tag, and whose tag holds under the folder of schemas each of `published`, `(name, the format that its $id states)`.
+/// The same machine, whose tree holds the release entry of `0.1.0-alpha.8`, whose clone holds its tag at a commit that holds the entry, and whose tag holds under the folder of schemas each of `published`, `(name, the format that its $id states)`.
 fn tagged(fake: Fake, published: &[(&str, &str)]) -> Fake {
     folder_at(fake, "v0.1.0-alpha.8", published)
         .answering("git tag --list v*", exits(0, "v0.1.0-alpha.8\n"))
+        .answering(
+            "git ls-tree -z v0.1.0-alpha.8 -- releases/0.1.0-alpha.8.toml",
+            exits(0, "100644 blob 3333333333333333333333333333333333333333\treleases/0.1.0-alpha.8.toml\0"),
+        )
         .with_file("/r/releases/0.1.0-alpha.8.toml", &entry("0.1.0-alpha.8"))
 }
 
