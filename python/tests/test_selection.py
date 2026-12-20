@@ -473,6 +473,42 @@ def test_a_file_named_on_the_command_line_is_never_left_out(
     run.stdout.no_fnmatch_line("*told pytest to*")
 
 
+@pytest.mark.parametrize(
+    ("words", "ran"),
+    [
+        (["-o", "testpaths=tests/test_b.py"], ["tests/test_b.py"]),
+        (["-o", "testpaths=tests/test_[ab].py"], ["tests/test_a.py", "tests/test_b.py"]),
+        (["tests", "tests/test_b.py"], ["tests/test_a.py"]),
+    ],
+    ids=["testpaths names it", "a pattern of testpaths finds it", "given beside its folder"],
+)
+def test_a_file_is_left_out_unless_it_is_itself_a_path_that_pytest_collects_from(
+    pytester: pytest.Pytester, commit: Commit, words: list[str], ran: list[str]
+) -> None:
+    """A test file that is itself a path that pytest collects from runs, whoever gives the path.
+
+    Scenario: the decision chose among the three modules of `tests`, and owes
+    `tests/test_a.py`. `tests/test_b.py` is given by the `testpaths` of
+    pytest's configuration, by its name and by a pattern that finds
+    `tests/test_a.py` too; and on the command line, beside `tests`, which
+    holds it, where pytest 9 collects from `tests` alone.
+
+    Expected behavior:
+    - given by `testpaths`, `tests/test_b.py` runs, though not owed;
+    - given beside its folder, it is left out;
+    - the run never says that a conftest or another plugin had it collected.
+    """
+    suite = {f"tests/{name}": text for name, text in SUITE.items()}
+    made = commit(pytester.path, {**suite, "pyproject.toml": "[tool.pytest.ini_options]\n"})
+    owed = [{"path": "tests/test_a.py", "by": "reached", "says": "It may reach the change."}]
+    write(pytester.path, commit=made, suite=sorted(suite), tests=owed)
+
+    run, passed = select(pytester, *words)
+
+    assert passed == ran
+    run.stdout.no_fnmatch_line("*told pytest to*")
+
+
 def test_the_files_owed_outside_the_run_are_counted_and_the_first_named(
     pytester: pytest.Pytester, commit: Commit
 ) -> None:

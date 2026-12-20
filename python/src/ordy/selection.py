@@ -155,8 +155,9 @@ class Narrowing:
             if found is None:
                 continue
             self.collected.add(found)
-            # Pytest asks nobody of a file that the run was given by name, and of
-            # any other it asks this plugin last: so another answered for it.
+            # Pytest asks nobody of a file that is itself a path that it collects
+            # from, and of any other it asks this plugin last: so another answered
+            # for it.
             if found in self.out and not session.isinitpath(item.path):
                 self.kept.add(found)
 
