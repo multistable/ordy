@@ -81,8 +81,8 @@ class Witness:
 class Chain:
     """What `Graph.why` answers: what was asked, as canonical selectors, and the witness.
 
-    It is always true, as any answer is: where no route joins the two sets,
-    its `witness` is `None`.
+    It is truthy whatever it holds, as any answer is: where no route joins
+    the two sets, its `witness` is `None`.
     """
 
     from_: str
