@@ -20,7 +20,8 @@ use quick_xml::events::Event;
 use crate::context::Context;
 use crate::finding::{Finding, relative};
 use crate::stages::at_file;
-use crate::stages::python::{MEMBER, wheel};
+use crate::stages::python::MEMBER;
+use crate::stages::python::floor::On;
 use crate::system::System;
 
 /// Returns every test file of the member, from the member's folder, sorted.
@@ -133,13 +134,12 @@ pub fn reported(xml: &str) -> Result<BTreeSet<String>, String> {
 
 /// Returns a finding for each test file of `asked`, the files that the run
 /// was asked for, that the report `xml` holds no case of. Its fix names
-/// pytest run by hand on `site`, the folder that the wheel was installed
-/// into.
+/// pytest run by hand `on` that run's Python.
 ///
 /// # Errors
 ///
 /// Returns the reader's reason when `xml` is not well formed.
-pub fn unrun(asked: &[String], xml: &str, site: &Path) -> Result<Vec<Finding>, String> {
+pub fn unrun(asked: &[String], xml: &str, on: &On) -> Result<Vec<Finding>, String> {
     let reported = reported(xml)?;
     Ok(asked
         .iter()
@@ -149,11 +149,12 @@ pub fn unrun(asked: &[String], xml: &str, site: &Path) -> Result<Vec<Finding>, S
                 "pytest",
                 &format!("{MEMBER}/{file}"),
                 &format!(
-                    "The member holds the test file `{file}`, and the run ran no test of it"
+                    "The member holds the test file `{file}`, and the run{} ran no test of it",
+                    on.said()
                 ),
                 &format!(
                     "Run `{}` in `{MEMBER}` to read what keeps it out, and let its tests run; a test file belongs under `tests/`",
-                    wheel::by_hand(site, file)
+                    on.by_hand(file)
                 ),
             )
         })

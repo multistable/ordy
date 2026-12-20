@@ -9,6 +9,7 @@
 
 mod case;
 mod disk;
+mod floor;
 mod hidden;
 mod licences;
 mod lock;

@@ -15,8 +15,21 @@ const STALE_LOCK: &str = "needs to be updated";
 /// in the member's folder, its environment kept under the target directory.
 #[must_use]
 pub fn uv_run(context: &Context, args: &[&str]) -> Invocation {
-    let environment = context.scratch("venv").join(MEMBER);
+    uv_run_on(context, None, args)
+}
+
+/// Returns the same invocation on the Python `version`, where one is given:
+/// in an environment of its own beside the member's, so that each keeps its
+/// Python and what the lock installs for it.
+#[must_use]
+pub fn uv_run_on(context: &Context, version: Option<&str>, args: &[&str]) -> Invocation {
+    let name = version.map_or_else(
+        || MEMBER.to_owned(),
+        |version| format!("{MEMBER}-{version}"),
+    );
+    let environment = context.scratch("venv").join(name);
     let mut words = vec!["run", "--locked"];
+    words.extend(version.iter().flat_map(|version| ["--python", *version]));
     words.extend_from_slice(args);
     Invocation::new("uv", &words, &context.root.join(MEMBER))
         .with_env("UV_PROJECT_ENVIRONMENT", &environment.to_string_lossy())
