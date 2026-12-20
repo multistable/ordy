@@ -177,8 +177,9 @@ impl Stage for Pytest {
         };
         let mut outcome = ran(context, system, &on(None), &files, &asked, &held);
         if let Some(floor) = floor::second(&context.change, floor, &built) {
-            let older = ran(context, system, &on(Some(floor)), &files, &asked, &held);
-            let findings = floor::beyond(&outcome.findings, older.findings);
+            let on = on(Some(floor));
+            let older = ran(context, system, &on, &files, &asked, &held);
+            let findings = on.beyond(&outcome.findings, older.findings);
             outcome.findings.extend(findings);
             outcome.failures.extend(older.failures);
         }

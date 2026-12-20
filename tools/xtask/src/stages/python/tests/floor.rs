@@ -6,7 +6,7 @@
 use super::given::{built, change};
 use crate::changed::Change;
 use crate::finding::Finding;
-use crate::stages::python::floor::{On, beyond, note, second};
+use crate::stages::python::floor::{On, note, second};
 use crate::stages::python::wheel::Built;
 
 /// The tests run on the oldest Python too where the member changed or the change is unknown, and the note says so.
@@ -93,34 +93,41 @@ fn a_finding_of_a_run_on_the_oldest_python_names_it_and_its_fix_runs_pytest_ther
 
 /// A fault that both Pythons show is found once, and one that the oldest alone shows is kept.
 ///
-/// Scenario: the run on the environment's Python has a finding at line 7 of a
-/// test file. The run on the oldest has one at that line, one at line 9 of
-/// the file, and one at line 7 of another file.
+/// Scenario: the run on the environment's Python has a finding of one test at
+/// line 7 of a test file. The run on 3.11 has one of that test at that line;
+/// and then four that differ in one thing each: of the same test at line 9,
+/// of another test at line 7, of a test of that name in another file, and,
+/// at line 7 of the same file, that none of its tests ran.
 ///
 /// Expected behavior:
-/// - the last two are kept, in their order, and the first is not.
+/// - the last four are kept, in their order, and the first is not.
 #[test]
 fn a_fault_that_both_pythons_show_is_found_once_and_one_of_the_oldest_alone_is_kept() {
-    let found = |path: &str, line: u32, message: &str| {
-        Finding::new("pytest", path, line, message, "Correct the test.")
+    let built = built();
+    let on = |floor| On {
+        built: &built,
+        floor,
     };
-    let newest = [found("python/tests/test_a.py", 7, "It failed.")];
-    let floor = vec![
-        found("python/tests/test_a.py", 7, "It failed on Python 3.11."),
-        found("python/tests/test_a.py", 9, "It failed on Python 3.11."),
-        found("python/tests/test_b.py", 7, "It failed on Python 3.11."),
+    let found = |on: On, path: &str, line: u32, target: &str| {
+        Finding::new(
+            "pytest",
+            path,
+            line,
+            &format!("The test failed{}.", on.said()),
+            &format!("Run `{}` in `python`.", on.by_hand(target)),
+        )
+    };
+    let (one, two) = ("python/tests/test_a.py", "python/tests/test_b.py");
+    let newest = [found(on(None), one, 7, "'tests/test_a.py::test_one'")];
+    let floor = on(Some("3.11"));
+    let kept = [
+        found(floor, one, 9, "'tests/test_a.py::test_one'"),
+        found(floor, one, 7, "'tests/test_a.py::test_two'"),
+        found(floor, two, 7, "'tests/test_b.py::test_one'"),
+        found(floor, one, 7, "tests/test_a.py"),
     ];
+    let mut both = vec![found(floor, one, 7, "'tests/test_a.py::test_one'")];
+    both.extend(kept.clone());
 
-    let kept: Vec<(String, u32)> = beyond(&newest, floor)
-        .into_iter()
-        .map(|finding| (finding.path, finding.line))
-        .collect();
-
-    assert_eq!(
-        kept,
-        [
-            ("python/tests/test_a.py".to_owned(), 9),
-            ("python/tests/test_b.py".to_owned(), 7),
-        ]
-    );
+    assert_eq!(floor.beyond(&newest, both), kept);
 }

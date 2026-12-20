@@ -58,10 +58,30 @@ impl On<'_> {
     /// by hand keeps its own Python.
     #[must_use]
     pub fn by_hand(&self, arguments: &str) -> String {
-        let python = self
-            .floor
-            .map_or_default(|floor| format!("--isolated --python {floor} "));
-        wheel::by_hand(&self.built.site, &python, arguments)
+        wheel::by_hand(&self.built.site, &self.choosing(), arguments)
+    }
+
+    /// Returns the words that choose this Python in a command by hand, each
+    /// with a space after it; nothing for the environment's own Python.
+    fn choosing(&self) -> String {
+        self.floor
+            .map_or_default(|floor| format!("--isolated --python {floor} "))
+    }
+
+    /// Returns those of `found`, the findings of the run on this Python, that
+    /// `newest`, those of the run on the environment's own, do not hold. A
+    /// fault that both show is given once: they are at one line, and their
+    /// fixes run the same test.
+    #[must_use]
+    pub fn beyond(&self, newest: &[Finding], mut found: Vec<Finding>) -> Vec<Finding> {
+        let choosing = self.choosing();
+        found.retain(|finding| {
+            let fix = finding.fix.replacen(&choosing, "", 1);
+            !newest.iter().any(|other| {
+                (&other.path, other.line, &other.fix) == (&finding.path, finding.line, &fix)
+            })
+        });
+        found
     }
 }
 
@@ -143,18 +163,4 @@ pub fn note(change: &Change, floor: Option<&str>, built: &Built) -> String {
             " It ran them on Python {python}, and not on {floor}, the oldest that the package supports, since the change touches nothing under `{MEMBER}/`."
         )
     }
-}
-
-/// Returns the findings of a run on the floor that `newest`, those of the run
-/// before it, do not hold: one where the other Python has a finding too is
-/// the same fault, and is given once.
-#[must_use]
-pub fn beyond(newest: &[Finding], floor: Vec<Finding>) -> Vec<Finding> {
-    let mut found = floor;
-    found.retain(|finding| {
-        !newest
-            .iter()
-            .any(|other| (&other.path, other.line) == (&finding.path, finding.line))
-    });
-    found
 }
