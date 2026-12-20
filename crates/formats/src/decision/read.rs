@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The reader of a decision's record: it ignores a field that it does not know, and refuses a version or a value that it does not know and a record that does not hold together.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fmt;
 
 use serde_json::{Map, Value};
 
-use super::digest;
+use super::digest::{Digests, digests};
 use crate::depth::levels;
 use crate::impact::RECORDED;
+use crate::record::base_of;
 use crate::version::reads_as;
 use crate::{
-    DECISION_VERSION, DEPTH, Decided, Decision, Edge, Hop, HopWord, Link, Tested, TestedBy,
-    Unnarrowed, UnnarrowedBy,
+    DECISION_VERSION, DEPTH, Decided, Decision, Edge, Hop, HopWord, Link, RecordingGiven, Tested,
+    TestedBy, Unnarrowed, UnnarrowedBy,
 };
 
 /// Why a line was not read as a decision's record.
@@ -79,7 +80,7 @@ impl std::error::Error for DecisionError {}
 const TEXT: &str = "a text that is not empty";
 
 /// Returns the refusal of the field at `field`, where the reader expected `expected`.
-const fn refuse(field: &'static str, expected: &'static str) -> DecisionError {
+pub(super) const fn refuse(field: &'static str, expected: &'static str) -> DecisionError {
     DecisionError::Field { field, expected }
 }
 
@@ -236,30 +237,17 @@ fn suite(fields: &Map<String, Value>) -> Result<Option<Vec<String>>, DecisionErr
     }
 }
 
-/// Returns each path that the object `digests` of `fields` maps, with the
-/// 32 bytes of the SHA-256 that it maps the path to, where the record gives
-/// it.
-fn digests(fields: &Map<String, Value>) -> Result<Option<Digests>, DecisionError> {
-    let expected =
-        "an object that maps paths, each to a SHA-256 as 64 hexadecimal digits in small letters";
-    let given = match fields.get("digests") {
-        None => return Ok(None),
-        Some(Value::Object(given)) => given,
-        Some(_) => return Err(refuse("digests", expected)),
+/// Returns the recording that `fields` say the run was given, by its name and the commit that it names, where the record gives one.
+fn recording(fields: &Map<String, Value>) -> Result<Option<RecordingGiven>, DecisionError> {
+    let Some(given) = fields.get("recording") else {
+        return Ok(None);
     };
-    given
-        .iter()
-        .map(|(path, written)| {
-            let read = written.as_str().and_then(digest::read);
-            read.map(|digest| (path.clone(), digest))
-                .ok_or(refuse("digests", expected))
-        })
-        .collect::<Result<_, _>>()
-        .map(Some)
+    let given = given.as_object().ok_or(refuse("recording", "an object"))?;
+    Ok(Some(RecordingGiven {
+        name: text(given, "name", "recording.name")?,
+        commit: text(given, "commit", "recording.commit")?,
+    }))
 }
-
-/// Each path of `changed` at which a working tree's answer read bytes, with the 32 bytes of their SHA-256.
-type Digests = BTreeMap<String, [u8; 32]>;
 
 /// What 9.4 asks of the paths of a list of test files, each refused where
 /// it does not hold: that each names a file, that none is a `conftest.py`,
@@ -399,8 +387,8 @@ impl Decision {
     /// The reader ignores every field that it does not know. It refuses, in
     /// this order: a line that nests deeper than [`DEPTH`]; a record whose
     /// `format_version` is not [`DECISION_VERSION`] in its plain spelling,
-    /// before it reads any other field, so `0` is version 0 and `0.0`, `-0`
-    /// and the text `"0"` are not; a field that is missing or holds a value
+    /// before it reads any other field, so `1` is version 1 and `1.0` and
+    /// the text `"1"` are not; a field that is missing or holds a value
     /// outside those that the page lists for it, field by field in the
     /// page's order; and a record that does not hold together as 9.4 of
     /// `docs/spec/record.md` says, its decision's word first, then
@@ -427,19 +415,17 @@ impl Decision {
             return Err(DecisionError::UnknownVersion(found));
         }
         let producer = text(&fields, "producer", "producer")?;
-        let base = text(&fields, "base", "base")?;
+        let base = fields.get("base").ok_or(refuse("base", "an object"))?;
+        let base = base_of(base).map_err(|(field, expected)| refuse(field, expected))?;
         let commit = text(&fields, "commit", "commit")?;
         let mut changed = changed(&fields)?;
         let working = match fields.get("working") {
             None => false,
-            Some(Value::Bool(working)) => *working,
-            Some(_) => return Err(refuse("working", "`true` or `false`")),
+            Some(Value::Bool(true)) => true,
+            Some(_) => return Err(refuse("working", "`true`, or absent")),
         };
         let digests = digests(&fields)?;
-        let recording = match fields.get("recording") {
-            None => None,
-            Some(_) => Some(text(&fields, "recording", "recording")?),
-        };
+        let recording = recording(&fields)?;
         let word = text(&fields, "decision", "decision")
             .ok()
             .filter(|word| matches!(word.as_str(), "narrowed" | "everything"))

@@ -9,11 +9,11 @@
 use serde_json::{Value, json};
 
 use crate::impact::RECORDED;
-use crate::record::hop_schema;
+use crate::record::{base_schema, hop_schema};
 use crate::{DECISION_VERSION, TestedBy, UnnarrowedBy};
 
-/// The committed JSON Schema of a decision's record, version 0, as its file holds it.
-pub const DECISION_SCHEMA: &str = include_str!("../../schemas/decision.v0.json");
+/// The committed JSON Schema of a decision's record, version 1, as its file holds it.
+pub const DECISION_SCHEMA: &str = include_str!("../../schemas/decision.v1.json");
 
 /// The dialect that the schema is written in.
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -46,7 +46,7 @@ fn hop() -> Value {
     hop
 }
 
-/// Returns the JSON Schema of a decision's record, version 0.
+/// Returns the JSON Schema of a decision's record, version 1.
 #[must_use]
 pub fn decision_schema() -> Value {
     let tested: Vec<&str> = TestedBy::ALL.iter().map(|by| by.name()).collect();
@@ -55,16 +55,16 @@ pub fn decision_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("decision.v{DECISION_VERSION}"),
         "title": "Decision",
-        "description": "What a run answers of one change: the change, the recording it was given, and the test files that the change owes, or every test with why. Version 0.",
+        "description": "What a run answers of one change: the change, the recording it was given, and the test files that the change owes, or every test with why. Version 1.",
         "type": "object",
         "properties": {
             "format_version": { "const": DECISION_VERSION },
             "producer": text(),
-            "base": text(),
+            "base": base_schema(),
             "commit": text(),
             "working": {
-                "description": "`true` where the head is the working tree's files over `commit`, which then names no head that the history holds; absent, or `false`, where the head is the commit itself.",
-                "type": "boolean"
+                "description": "Present where the head is the working tree's files over `commit`, which then names no head that the history holds; absent where the head is the commit itself.",
+                "const": true
             },
             "changed": { "type": "array", "items": text() },
             "digests": {
@@ -72,7 +72,12 @@ pub fn decision_schema() -> Value {
                 "type": "object",
                 "patternProperties": { "": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
             },
-            "recording": text(),
+            "recording": {
+                "description": "The recording given, where it reads, fresh or not: the name that its maker gives it, and the commit at which the suite ran, as it names it.",
+                "type": "object",
+                "properties": { "name": text(), "commit": text() },
+                "required": ["name", "commit"]
+            },
             "decision": { "enum": ["narrowed", "everything"] },
             "suite": {
                 "description": "The test files that the decision chose among, each by its path; a test file that it does not hold is one that the decision says nothing of.",

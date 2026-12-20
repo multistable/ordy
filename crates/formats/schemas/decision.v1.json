@@ -1,28 +1,57 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "decision.v0",
+  "$id": "decision.v1",
   "title": "Decision",
-  "description": "What a run answers of one change: the change, the recording it was given, and the test files that the change owes, or every test with why. Version 0.",
+  "description": "What a run answers of one change: the change, the recording it was given, and the test files that the change owes, or every test with why. Version 1.",
   "type": "object",
   "properties": {
     "format_version": {
-      "const": 0
+      "const": 1
     },
     "producer": {
       "type": "string",
       "minLength": 1
     },
     "base": {
-      "type": "string",
-      "minLength": 1
+      "description": "The base that the run compared its head with: the revision asked, where it came from, each merge base and whether the history is cut.",
+      "type": "object",
+      "properties": {
+        "asked": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "enum": [
+            "option",
+            "default"
+          ]
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "shallow": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "asked",
+        "from",
+        "commits",
+        "shallow"
+      ]
     },
     "commit": {
       "type": "string",
       "minLength": 1
     },
     "working": {
-      "description": "`true` where the head is the working tree's files over `commit`, which then names no head that the history holds; absent, or `false`, where the head is the commit itself.",
-      "type": "boolean"
+      "description": "Present where the head is the working tree's files over `commit`, which then names no head that the history holds; absent where the head is the commit itself.",
+      "const": true
     },
     "changed": {
       "type": "array",
@@ -42,8 +71,22 @@
       }
     },
     "recording": {
-      "type": "string",
-      "minLength": 1
+      "description": "The recording given, where it reads, fresh or not: the name that its maker gives it, and the commit at which the suite ran, as it names it.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name",
+        "commit"
+      ]
     },
     "decision": {
       "enum": [

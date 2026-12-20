@@ -9,7 +9,7 @@ use crate::{Base, Edge, Hop, Shown, TestedBy, UnnarrowedBy};
 /// The version of the format of `impact`'s result, which every such result carries as `format_version`.
 ///
 /// It is also the number in the name of its committed schema.
-pub const IMPACT_VERSION: u32 = 0;
+pub const IMPACT_VERSION: u32 = 1;
 
 /// The word of a decision that owes every test.
 pub(super) const EVERYTHING: &str = "everything";
@@ -28,7 +28,8 @@ pub struct Impact {
     pub producer: String,
     /// The head's commit.
     pub commit: String,
-    /// Whether the head is the working tree's files over that commit.
+    /// Whether the head is the working tree's files over that commit; the
+    /// result holds `working` only where it is.
     pub working: bool,
     /// The base.
     pub base: Base,
@@ -309,6 +310,7 @@ impl Impact {
     ///     impact.value()["tests"].to_string(),
     ///     r#"{"count":1,"total":1,"truncated":false,"tests":[{"path":"test_a.py","by":"changed","says":"The change touches `test_a.py`."}]}"#
     /// );
+    /// assert_eq!(impact.value().get("working"), None);
     /// ```
     #[must_use]
     pub fn value(&self) -> Value {
@@ -322,7 +324,7 @@ impl Impact {
             "format_version": IMPACT_VERSION,
             "producer": self.producer,
             "commit": self.commit,
-            "working": self.working,
+            "working": true,
             "base": base_value(&self.base),
             "decision": decision,
             "grounds": grounds,
@@ -333,6 +335,9 @@ impl Impact {
             }),
             "untested": shown_value(&self.untested, "files", |file| json!(file)),
         });
+        if let Some(fields) = value.as_object_mut().filter(|_| !self.working) {
+            fields.shift_remove("working");
+        }
         if let (Some(recording), Some(fields)) = (&self.recording, value.as_object_mut()) {
             let mut read = Map::new();
             read.insert("name".to_owned(), json!(recording.name));

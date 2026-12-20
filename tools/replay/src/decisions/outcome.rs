@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The taxonomy of a comparison of decisions, a closed sum of three, with what each alternative holds, and why a comparison gives no outcome.
 
+use formats::RecordingGiven;
+
 use super::explained::Explanation;
 use super::read::Change;
 
@@ -113,9 +115,9 @@ pub struct Recordings {
     /// The decision.
     pub change: Change,
     /// The recording that the oracle was given, or none.
-    pub oracle: Option<String>,
+    pub oracle: Option<RecordingGiven>,
     /// The recording that the records were given, or none.
-    pub records: Option<String>,
+    pub records: Option<RecordingGiven>,
 }
 
 /// Why a comparison of decisions gives no outcome: its exit is `2`.

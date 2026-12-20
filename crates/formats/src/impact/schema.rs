@@ -10,8 +10,8 @@ use super::result::{EVERYTHING, IMPACT_VERSION, NARROWED};
 use crate::record::{base_schema, hop_schema, shown_schema};
 use crate::{Edge, PROGRAM, TestedBy, UnnarrowedBy};
 
-/// The committed JSON Schema of `impact`'s result, version 0, as its file holds it.
-pub const IMPACT_SCHEMA: &str = include_str!("../../schemas/impact.v0.json");
+/// The committed JSON Schema of `impact`'s result, version 1, as its file holds it.
+pub const IMPACT_SCHEMA: &str = include_str!("../../schemas/impact.v1.json");
 
 /// The dialect that the schema is written in.
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -101,13 +101,16 @@ pub fn impact_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("impact.v{IMPACT_VERSION}"),
         "title": "Impact",
-        "description": "What `impact` returns: what wrote it, the head and the base of the change, the recording read, whether the decision is narrowed or everything and why every test is to run where it is everything, how many tests the head holds and how many the change owes, those tests with why, the files that pull them, and the changed files that no test reaches. Version 0.",
+        "description": "What `impact` returns: what wrote it, the head and the base of the change, the recording read, whether the decision is narrowed or everything and why every test is to run where it is everything, how many tests the head holds and how many the change owes, those tests with why, the files that pull them, and the changed files that no test reaches. Version 1.",
         "type": "object",
         "properties": {
             "format_version": { "const": IMPACT_VERSION },
             "producer": { "type": "string", "pattern": format!("^{PROGRAM} [^ ]+$") },
             "commit": text(),
-            "working": { "type": "boolean" },
+            "working": {
+                "description": "Present where the head is the working tree's files over `commit`; absent where the head is the commit itself.",
+                "const": true
+            },
             "base": base_schema(),
             "recording": {
                 "description": "The recording given, where it reads, fresh or not: the name that its maker gives it, the commit at which the suite ran, as it names it, and, where it explains the change, how many loads that it shows, of a file of the graph by a test or a folder, no static edge from that actor explains, which widens nothing.",
@@ -132,8 +135,8 @@ pub fn impact_schema() -> Value {
             "untested": shown_schema("files", &text())
         },
         "required": [
-            "format_version", "producer", "commit", "working", "base", "decision", "grounds", "suite",
-            "tests", "causes", "untested"
+            "format_version", "producer", "commit", "base", "decision", "grounds", "suite", "tests",
+            "causes", "untested"
         ],
         "if": { "properties": { "decision": { "const": EVERYTHING } }, "required": ["decision"] },
         "then": { "properties": { "grounds": { "minItems": 1 } } },

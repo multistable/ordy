@@ -83,8 +83,8 @@ pub use compatible::{
     compatible_schema,
 };
 pub use decision::{
-    DECISION_SCHEMA, DECISION_VERSION, Decided, Decision, DecisionError, Tested, TestedBy,
-    Unnarrowed, UnnarrowedBy, decision_schema,
+    DECISION_SCHEMA, DECISION_VERSION, Decided, Decision, DecisionError, RecordingGiven, Tested,
+    TestedBy, Unnarrowed, UnnarrowedBy, decision_schema,
 };
 pub use depth::DEPTH;
 pub use draft::{DRAFT_SCHEMA, DRAFT_VERSION, Draft, DraftedUnit, draft_schema};

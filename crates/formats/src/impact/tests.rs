@@ -202,6 +202,37 @@ fn the_schema_refuses_a_result_that_this_version_never_gives() {
     }
 }
 
+/// A result of the working tree holds `working`, `true`, and one of a commit leaves it out, as a run's record does; the schema refuses a `working` that is `false`, as version 0 wrote it.
+///
+/// Scenario: a result made of the working tree, and the same made of a commit; then the second given `working` `false`.
+///
+/// Expected behavior:
+/// - the first holds `"working":true`, the second no `working`, each at version 1, and each meets the committed schema;
+/// - the last does not meet it.
+#[test]
+fn a_result_holds_working_only_where_its_head_is_the_working_tree() {
+    let of_tree = result(vec![unrecorded()], vec![reached("tests/test_b.py", None)]);
+    let of_commit = Impact {
+        working: false,
+        ..of_tree.clone()
+    };
+
+    let (tree, commit) = (of_tree.value(), of_commit.value());
+
+    assert_eq!(
+        (tree.get("working"), commit.get("working")),
+        (Some(&json!(true)), None)
+    );
+    assert_eq!(
+        (&tree["format_version"], &commit["format_version"]),
+        (&json!(1), &json!(1))
+    );
+    assert!(valid(&tree) && valid(&commit), "{tree} {commit}");
+    let mut planted = commit;
+    planted["working"] = json!(false);
+    assert!(!valid(&planted), "{planted}");
+}
+
 /// A reader holds no list to a number and reads a hop with no `when`, which a hop that no text gives will be: the schema takes both, and still refuses a hop with no mechanism.
 ///
 /// Scenario: a valid result whose one test holds its chain of one hop, and three made of it: one whose list of tests names 21, counted 21; one whose hop holds no `when`; and one whose hop holds no `mechanism`.

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["impact.v1", "ordy impact"]
+text = "`ordy impact` returns `impact.v1`, in place of `impact.v0`, made stable at version 1: its fields are version 0's, but for `working`, which it holds only where the head is the working tree, as `true`, as a run's record holds it; and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."

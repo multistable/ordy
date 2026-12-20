@@ -50,33 +50,45 @@ pub(super) fn shown<T>(
         .ok_or_else(refused)
 }
 
-/// Returns the base that `part` states.
-pub(super) fn base(part: &Value) -> Result<Base, RecordError> {
-    let fields = part.as_object().ok_or(refuse("base", "an object"))?;
-    let from = text(fields, "from", "base.from")?;
+/// Returns the base that `part` states, or the field that is not as the
+/// page gives it, by its path, with what the page gives there: a run's
+/// record and a decision's record read a base alike.
+pub(crate) fn base_of(part: &Value) -> Result<Base, (&'static str, &'static str)> {
+    const COMMITS: (&str, &str) = ("base.commits", "a list of one text or more");
+    let fields = part.as_object().ok_or(("base", "an object"))?;
+    let said = |key: &str, field: &'static str| match fields.get(key) {
+        Some(Value::String(text)) if !text.is_empty() => Ok(text.clone()),
+        Some(_) | None => Err((field, "a text that is not empty")),
+    };
+    let from = said("from", "base.from")?;
     let commits = fields
         .get("commits")
         .and_then(Value::as_array)
         .filter(|commits| !commits.is_empty())
-        .ok_or(refuse("base.commits", "a list of one text or more"))?
+        .ok_or(COMMITS)?
         .iter()
         .map(|commit| {
             commit
                 .as_str()
                 .filter(|commit| !commit.is_empty())
                 .map(str::to_owned)
-                .ok_or(refuse("base.commits", "a list of one text or more"))
+                .ok_or(COMMITS)
         })
-        .collect::<Result<Vec<String>, RecordError>>()?;
+        .collect::<Result<Vec<String>, _>>()?;
     Ok(Base {
-        asked: text(fields, "asked", "base.asked")?,
-        from: BaseFrom::named(&from).ok_or(refuse("base.from", "`option` or `default`"))?,
+        asked: said("asked", "base.asked")?,
+        from: BaseFrom::named(&from).ok_or(("base.from", "`option` or `default`"))?,
         commits,
         shallow: fields
             .get("shallow")
             .and_then(Value::as_bool)
-            .ok_or(refuse("base.shallow", "`true` or `false`"))?,
+            .ok_or(("base.shallow", "`true` or `false`"))?,
     })
+}
+
+/// Returns the base that `part` states.
+pub(super) fn base(part: &Value) -> Result<Base, RecordError> {
+    base_of(part).map_err(|(field, expected)| refuse(field, expected))
 }
 
 /// Returns the configuration that `part` states.
