@@ -2,4 +2,4 @@
 kind = "added"
 breaks = false
 surfaces = ["profile.v1", "ordy profile", "import ordy"]
-text = "A profile states `digest`, the SHA-256 of its graph with the calls whose names it did not work out and the files not read whole, one for two profiles by one producer exactly where they have one graph (11.1 of `profile.md`), so that a comment that moves no statement, or a revision read in place of the working tree that holds its files, leaves it as it was; the reader refuses one that is not 64 hexadecimal digits in small letters, and `Graph.digest` gives it in Python."
+text = "A profile states `digest`, the SHA-256 of its graph with the calls whose names it did not work out and the files not read whole, one for two profiles by one producer exactly where they have one graph, with the same such calls and files (11.1 of `profile.md`), so that a comment that moves no statement, or a revision read in place of the working tree that holds its files, leaves it as it was; the reader refuses one that is not 64 hexadecimal digits in small letters, and `Graph.digest` gives it in Python."
