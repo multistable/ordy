@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+version = "0.1.0-alpha.10"
+day = "2026-12-21"
+
+[[change]]
+name = "declaration-loads-where-it-stands"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy why", "ordy reach", "ordy dependents", "ordy impact", "import ordy"]
+text = "A declaration `# ordy: loads(...)` loads at the hop word of where the innermost statement whose lines hold its line stands, and no longer always at import, so that on a line that a statement with no body holds it loads as an import statement written there would: beside a call in a function's body or in a main guard, later, and beside a statement under an `if TYPE_CHECKING:`, for types only; a question or a rule that follows declarations up to `at-import` reaches less and reports fewer findings, one that follows them up to `loaded` no longer follows those for types only, and `ordy impact` gives their hops in its chains the new hop words but owes the same tests."
+
+[[change]]
+name = "profile-digest"
+kind = "added"
+breaks = false
+surfaces = ["profile.v1", "ordy profile", "import ordy"]
+text = "A profile states `digest`, the SHA-256 of its graph with the calls whose names it did not work out and the files not read whole, one for two profiles by one producer exactly where they have one graph, with the same such calls and files (11.1 of `profile.md`), so that a comment that moves no statement, or a revision read in place of the working tree that holds its files, leaves it as it was; the reader refuses one that is not 64 hexadecimal digits in small letters, and `Graph.digest` gives it in Python."
+
+[[change]]
+name = "profile-unresolved"
+kind = "added"
+breaks = false
+surfaces = ["profile.v1", "ordy profile", "import ordy"]
+text = "A profile lists under `unresolved` each call whose name its file does not work out, with its path, its line, what is called and how many tests reach its file, which every change that leaves the file alone owes for it (12.2 of `profile.md`), the first 100 in the order of their paths, then of their lines, then of what is called; the reader refuses calls out of that order, and `Graph.unresolved()` gives the list in Python."
+
+[[change]]
+name = "type-checking-under-another-name"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy why", "ordy reach", "ordy dependents", "ordy impact", "ordy profile", "import ordy", "ordy.grimp"]
+text = "A branch whose test is the attribute `TYPE_CHECKING` of a name that an import binds to `typing` under another name, as `if t.TYPE_CHECKING:` after `import typing as t`, `typing_extensions` alike, or the name `TYPE_CHECKING` after `TYPE_CHECKING = False` or `from typing import TYPE_CHECKING as TYPE_CHECKING`, is now the guard for types only, as grimp reads it, and no longer a branch that runs, so that a question or a rule that follows its imports up to `at-import` or `loaded` reaches less and reports fewer findings, `ordy profile` counts no cycle at import through them, `ordy.grimp` and `ordy check --compat` under `exclude_type_checking_imports` leave them out as grimp does, and `ordy impact` gives their hops the new hop word but owes the same tests; while a name that its scope binds to anything else before the test, as one branch of an `if` or a `try` may, or as a statement at the top level that is not read does, is no spelling there, whatever binding follows, where the binding written last made it one before, and the imports under such a test are read as any `if`'s."
