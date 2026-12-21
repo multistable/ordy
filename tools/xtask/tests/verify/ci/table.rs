@@ -8,9 +8,9 @@
 
 use super::scripts::{
     ASK_THE_PLANNER_OF_THE_BASE, CHECK_THE_TOOL_AGAINST_THE_HASH_THAT_PLAN_TOOK,
-    CLEAR_WHAT_THE_STAGES_WROTE, DOWNLOAD_WHAT_THE_LOCKFILE_NAMES,
-    HOLD_A_SCANNER_THAT_THE_CHANGE_BRINGS_TO_THE_SAME_CANARY, HOLD_EVERY_TEST_THAT_THE_BASE_RUNS,
-    HOLD_EVERY_TOOL_TO_ITS_PIN, HOLD_THE_SCANNER_TO_ITS_CANARY,
+    CLEAN_THE_WORKSPACE_S_CRATES_FROM_THE_BUILD, CLEAR_WHAT_THE_STAGES_WROTE,
+    DOWNLOAD_WHAT_THE_LOCKFILE_NAMES, HOLD_A_SCANNER_THAT_THE_CHANGE_BRINGS_TO_THE_SAME_CANARY,
+    HOLD_EVERY_TEST_THAT_THE_BASE_RUNS, HOLD_EVERY_TOOL_TO_ITS_PIN, HOLD_THE_SCANNER_TO_ITS_CANARY,
     INSTALL_EACH_PINNED_TOOL_FROM_ITS_RELEASE_S_ARCHIVE, INSTALL_THE_PINNED_RUST_TOOLCHAIN,
     INSTALL_THE_PYTHONS_THAT_THE_MEMBER_S_TESTS_RUN_AS_CHILDREN,
     INSTALL_ZSH_THE_SECOND_SHELL_OF_THE_CASES, JUDGE_EVERY_STAGE_A_CHANGE_AGAINST_ITS_BASE,
@@ -36,7 +36,7 @@ pub(super) struct Step {
 }
 
 /// Every step of the workflow, job by job, in the workflow's order.
-pub(super) const STEPS: [Step; 41] = [
+pub(super) const STEPS: [Step; 40] = [
     Step {
         job: "plan",
         name: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -55,32 +55,6 @@ pub(super) const STEPS: [Step; 41] = [
         name: "Install the pinned Rust toolchain",
         keys: &[],
         run: Some(INSTALL_THE_PINNED_RUST_TOOLCHAIN),
-    },
-    Step {
-        job: "plan",
-        name: "Restore the build that main kept",
-        keys: &[
-            ("id", "cache"),
-            (
-                "uses",
-                "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-            ),
-            (
-                "with.key",
-                "build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}",
-            ),
-            (
-                "with.path",
-                "~/.cargo/registry/index\n~/.cargo/registry/cache\ntarget\n",
-            ),
-        ],
-        run: None,
-    },
-    Step {
-        job: "plan",
-        name: "Make every tracked file newer than the restored build",
-        keys: &[],
-        run: Some(MAKE_EVERY_TRACKED_FILE_NEWER_THAN_THE_RESTORED_BUILD),
     },
     Step {
         job: "plan",
@@ -217,6 +191,12 @@ pub(super) const STEPS: [Step; 41] = [
         name: "Clear what the stages wrote",
         keys: &[],
         run: Some(CLEAR_WHAT_THE_STAGES_WROTE),
+    },
+    Step {
+        job: "verify",
+        name: "Clean the workspace's crates from the build",
+        keys: &[],
+        run: Some(CLEAN_THE_WORKSPACE_S_CRATES_FROM_THE_BUILD),
     },
     Step {
         job: "verify",

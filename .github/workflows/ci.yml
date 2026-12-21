@@ -104,29 +104,6 @@ jobs:
           set -euo pipefail
           rustup toolchain install
 
-      - name: Restore the build that main kept
-        id: cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-
-      # A build that `main` kept after this checkout was made is newer than
-      # the checkout's files, and cargo would take it for the build of a file
-      # that the change edited. Every tracked file is given the present time,
-      # so that cargo builds the workspace's own crates again, and takes from
-      # the restored build only the dependencies, which it does not date.
-      # `--` ends the options, so that a tracked file's name is never read as
-      # one; `-h` dates a link itself and creates no file, so that a link to
-      # nothing neither fails the step nor makes a file.
-      - name: Make every tracked file newer than the restored build
-        run: |
-          set -euo pipefail
-          git ls-files -z | xargs -0 touch -h --
-
       # On a pull request, the base is checked out beside the change, its
       # planner is built there, and it is asked from its own tree about the
       # two commits by name, the base and the change: it reads the paths that
@@ -357,6 +334,21 @@ jobs:
           fi
           rm -rf target/nextest target/doc target/tmp
 
+      # Every run builds the workspace's own crates again, since every tracked
+      # file is made newer than the restored build, so a kept build needs
+      # only the dependencies: the workspace's crates are cleaned from the
+      # build folder and from the folder that the program of the Python
+      # package's tests is built in, and a run restores less. The folder of
+      # the wheel's build is kept whole: maturin makes it before its cargo
+      # builds there, so it holds no `CACHEDIR.TAG`, and cargo cleans no
+      # folder without one. Only the save may run on the save's condition,
+      # so every run cleans; a run that keeps nothing loses nothing by it.
+      - name: Clean the workspace's crates from the build
+        run: |
+          set -euo pipefail
+          cargo clean --locked --workspace
+          cargo clean --locked --workspace --target-dir target/xtask/program
+
       - name: Keep the build for later runs
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -457,8 +449,13 @@ jobs:
       # copy's longer one. The checkout's files are newer than that build,
       # so cargo builds the base's own crates. The list is the runner's,
       # under the profile and the configuration that `verify` runs the tests
-      # with, as the base holds them, and under the base's own toolchain,
-      # installed first by the name in the base's own file.
+      # with, as the base holds them, save the `opt-level` that the test
+      # profile gives four of the workspace's own crates, which changes no
+      # test's name: so those build faster, while the dependencies are built
+      # as `verify` builds them and come from the restored build. Cargo
+      # passes over a crate that the base lacks, and stops nothing for it.
+      # The list is made under the base's own toolchain, installed first by
+      # the name in the base's own file.
       - name: List the tests that the runner runs at the base
         env:
           AGAINST: ${{ needs.plan.outputs.against }}
@@ -473,6 +470,10 @@ jobs:
           rustup toolchain install
           cargo nextest list --workspace --locked --profile verify \
             --tool-config-file "xtask:$PWD/tools/xtask/nextest.toml" --user-config-file none \
+            --config profile.test.package.ordy-model.opt-level=0 \
+            --config profile.test.package.ordy-declarations.opt-level=0 \
+            --config profile.test.package.ordy-graph.opt-level=0 \
+            --config profile.test.package.ordy-rules.opt-level=0 \
             --target-dir "$RUNNER_TEMP/base-target" --message-format json > "$RUNNER_TEMP/before.json"
 
       - name: List the tests that the runner runs in the change
@@ -480,6 +481,10 @@ jobs:
           set -euo pipefail
           cargo nextest list --workspace --locked --profile verify \
             --tool-config-file "xtask:$PWD/tools/xtask/nextest.toml" --user-config-file none \
+            --config profile.test.package.ordy-model.opt-level=0 \
+            --config profile.test.package.ordy-declarations.opt-level=0 \
+            --config profile.test.package.ordy-graph.opt-level=0 \
+            --config profile.test.package.ordy-rules.opt-level=0 \
             --message-format json > "$RUNNER_TEMP/after.json"
 
       # The comparison is the tool's, with its tests: a test is the runner's
