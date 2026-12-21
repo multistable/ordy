@@ -2,7 +2,7 @@
 //! The time that a reading takes grows with the size of the file, and never
 //! with its square: each test here reads a file large enough that a step
 //! taken once for each pair of its parts would not end within the time that
-//! a test is given.
+//! `verify` gives a test, TEST-027.
 
 use std::fmt::Write as _;
 

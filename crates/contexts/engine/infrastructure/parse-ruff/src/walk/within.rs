@@ -10,12 +10,14 @@
 //! A branch is read for types only where its test is `TYPE_CHECKING` as
 //! `typing` or `typing_extensions` gives it: the name, where a statement
 //! written earlier in the file imports it from one of the two under its
-//! own name, or assigns it `False`; or the attribute of a name that a
-//! statement written earlier binds to one of the two by an import, under
-//! the module's own name or another. An alias of the name is not followed,
-//! and neither is a name `TYPE_CHECKING` that the file takes from
-//! elsewhere, nor the attribute of a name bound to another module: such a
-//! branch is read as any `if`, whose imports run.
+//! own name, or assigns it `False`, the name itself; or the attribute of a
+//! name that a statement written earlier binds to one of the two by an
+//! import, under the module's own name or another; each where no statement
+//! before the test binds the name to anything else in the scope where
+//! Python looks it up. An alias of the name is not followed, and neither
+//! is a name `TYPE_CHECKING` that the file takes from elsewhere, nor the
+//! attribute of a name bound to another module: such a branch is read as
+//! any `if`, whose imports run.
 //!
 //! Where a spelling holds, scope by scope, is `spelled.rs`'s.
 //!
@@ -114,11 +116,11 @@ impl Walk<'_> {
     /// name that a statement before it binds to one of the two by an
     /// import, as `typing.TYPE_CHECKING` after `import typing` and
     /// `t.TYPE_CHECKING` after `import typing as t`; each where, read from
-    /// the test, the name is still bound so, as `spelled.rs` says. No other
-    /// test is read so: not `not TYPE_CHECKING`, whose `else` runs, nor a
-    /// comparison, a call, `and` or `or` with it, an alias of the name, a
-    /// name that an assignment gives another value, nor a constant such as
-    /// `False`.
+    /// the test, the name is bound so, and to nothing else before it, as
+    /// `spelled.rs` says. No other test is read so: not `not TYPE_CHECKING`,
+    /// whose `else` runs, nor a comparison, a call, `and` or `or` with it,
+    /// an alias of the name, a name that an assignment gives another value,
+    /// nor a constant such as `False`.
     pub(super) fn tested(&self, test: &Expr) -> Guard {
         let checking = match shape(test) {
             Shape::Name(name) => name.id.as_str() == TYPE_CHECKING && self.spelled.spells_name(),

@@ -43,18 +43,12 @@ impl<'a> Walk<'a> {
                 module: module.to_owned(),
                 alias: given(alias),
             };
-            let text = ImportText::Module {
+            let binds = ImportText::Module {
                 module,
                 alias: written_as(alias),
-            };
-            let binds = text.binds();
-            self.imported(imported, binds, written, alias);
-            // The import binds its name before it can give a spelling.
-            if let Some(name) = binds
-                && Spelled::binds_module(text)
-            {
-                self.spelled.module(name);
             }
+            .binds();
+            self.imported(imported, binds, written, alias);
         }
     }
 
@@ -91,18 +85,12 @@ impl<'a> Walk<'a> {
                 alias: written_as(alias),
             }
             .binds();
-            let gives = alias.asname.is_none()
-                && matches!(&origin, Origin::Absolute { module } if Spelled::gives(module, name));
             let imported = Imported::Name {
                 origin,
                 name: name.to_owned(),
                 alias: given(alias),
             };
             self.imported(imported, binds, written, alias);
-            // The import binds its name before it can give a spelling.
-            if gives {
-                self.spelled.named();
-            }
         }
     }
 
@@ -111,9 +99,10 @@ impl<'a> Walk<'a> {
     /// that it binds waits for its first use; in a loop, a use that the
     /// loop's body already wrote is that use, since the loop runs it again.
     /// A name of a name list that the import binds is a change of that list
-    /// that the text does not spell, and a spelling of `TYPE_CHECKING` that
-    /// it binds otherwise ends. Where the name of the import, `alias`,
-    /// starts is kept beside it, for the folded strings that it anchors.
+    /// that the text does not spell, and what it binds the name to is taken
+    /// for the spellings of `TYPE_CHECKING`. Where the name of the import,
+    /// `alias`, starts is kept beside it, for the folded strings that it
+    /// anchors.
     fn imported(
         &mut self,
         imported: Imported,
@@ -123,7 +112,8 @@ impl<'a> Walk<'a> {
     ) {
         let mut used = None;
         if let Some(name) = binds {
-            self.rebinds(name);
+            self.spelled.imports(name, &imported);
+            self.sets_unread(name);
             if self.idle == 0 {
                 used = self.early.get(name).copied().filter(|_| self.loops > 0);
                 if used.is_none() {
