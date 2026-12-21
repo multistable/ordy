@@ -108,7 +108,7 @@ pub(super) struct Walk<'a> {
     pub(super) own: Own<'a>,
     /// The spellings of `TYPE_CHECKING` that the imports read so far give,
     /// scope by scope.
-    pub(super) spelled: Spelled,
+    pub(super) spelled: Spelled<'a>,
     /// The steps that wait, of the expression being read.
     pub(super) steps: Vec<Step<'a>>,
     /// The names that the imports of the module bind, at any depth, sorted.
@@ -173,7 +173,7 @@ pub(crate) fn read<'a>(
         waiting: BTreeMap::new(),
         early: BTreeMap::new(),
         own: Own::default(),
-        spelled: Spelled::default(),
+        spelled: Spelled::new(bound.modules),
         steps: Vec::new(),
         imported: bound.names,
         fixtures: bound.fixtures,

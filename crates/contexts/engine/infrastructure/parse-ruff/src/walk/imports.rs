@@ -43,15 +43,17 @@ impl<'a> Walk<'a> {
                 module: module.to_owned(),
                 alias: given(alias),
             };
-            let binds = ImportText::Module {
+            let text = ImportText::Module {
                 module,
                 alias: written_as(alias),
-            }
-            .binds();
+            };
+            let binds = text.binds();
             self.imported(imported, binds, written, alias);
             // The import binds its name before it can give a spelling.
-            if let (None, Some(first)) = (&alias.asname, binds) {
-                self.spelled.module(first);
+            if let Some(name) = binds
+                && Spelled::binds_module(text)
+            {
+                self.spelled.module(name);
             }
         }
     }
@@ -154,29 +156,40 @@ fn given(alias: &Alias) -> Option<String> {
 }
 
 /// The names that the imports of a module bind, at any depth, each as
-/// `ImportText::binds` states the name that an import binds; and those of
-/// them that a `from pytest import fixture` binds, under its alias or not.
-/// Each list is sorted, once each, so that a name is looked up among the
-/// few that a file binds by halving; each name is the text's own, so that
-/// reading them allocates nothing but the lists.
+/// `ImportText::binds` states the name that an import binds; those of them
+/// that a `from pytest import fixture` binds, under its alias or not; and
+/// those that an `import` binds to `typing` or `typing_extensions`, as
+/// `spelled.rs` says. Each list is sorted, once each, so that a name is
+/// looked up among the few that a file binds by halving; each name is the
+/// text's own, so that reading them allocates nothing but the lists.
 #[derive(Default)]
 pub(super) struct BoundNames<'a> {
     /// Every name that an import binds.
     pub(super) names: Vec<&'a str>,
     /// The names that bind pytest's `fixture`.
     pub(super) fixtures: Vec<&'a str>,
+    /// The names that bind one of the modules that give `TYPE_CHECKING`.
+    pub(super) modules: Vec<&'a str>,
 }
 
 impl<'a> BoundNames<'a> {
-    /// Adds the names that `import`, an `import` statement, binds.
+    /// Adds the names that `import`, an `import` statement, binds, and
+    /// those of them that bind one of the modules that give
+    /// `TYPE_CHECKING`.
     fn import(&mut self, import: &'a StmtImport) {
-        self.names.extend(import.names.iter().filter_map(|alias| {
-            ImportText::Module {
+        for alias in &import.names {
+            let text = ImportText::Module {
                 module: alias.name.id.as_str(),
                 alias: written_as(alias),
+            };
+            let Some(binds) = text.binds() else {
+                continue;
+            };
+            if Spelled::binds_module(text) {
+                self.modules.push(binds);
             }
-            .binds()
-        }));
+            self.names.push(binds);
+        }
     }
 
     /// Adds the names that `import`, a `from` statement, binds, and those
@@ -259,7 +272,7 @@ pub(super) fn bound(statements: &[Stmt]) -> BoundNames<'_> {
             }
         }
     }
-    for list in [&mut bound.names, &mut bound.fixtures] {
+    for list in [&mut bound.names, &mut bound.fixtures, &mut bound.modules] {
         list.retain(|name| !name.is_empty());
         list.sort_unstable();
         list.dedup();

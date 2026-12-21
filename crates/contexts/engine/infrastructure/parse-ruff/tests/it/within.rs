@@ -3,13 +3,15 @@
 //! in. Each expected list is read off the source by Python's own block
 //! structure: a body for each `class` and `def` around the statement, and a
 //! guard for each branch, clause and loop. `within/guarded.rs` holds the
-//! main guards, and `within/declared.rs` where a directive of a comment
-//! stands.
+//! main guards, `within/declared.rs` where a directive of a comment
+//! stands, and `within/aliased.rs` the guard for types only where a module
+//! that gives `TYPE_CHECKING` is bound under another name.
 
 use facts::{Clause, Guard, Within};
 
 use crate::given::{class, function, guard, method, read, stands, tried};
 
+mod aliased;
 mod declared;
 mod guarded;
 
@@ -266,9 +268,9 @@ fn no_other_test_is_read_as_type_checking_nor_is_its_else() {
     );
 }
 
-/// `TYPE_CHECKING` is read only as `typing` or `typing_extensions` gives it, by an import written before the test, and no alias is followed.
+/// `TYPE_CHECKING` is read only as `typing` or `typing_extensions` gives it, by a statement written before the test, and no alias of the name is followed.
 ///
-/// Scenario: the members are fourteen files that each import `a` under a test that only looks like the name: `if TYPE_CHECKING:` with no import of the name; the same after `from typing import Any`, another name of the module, after `import TYPE_CHECKING`, a module of that name, and after `from TYPE_CHECKING import TYPE_CHECKING`; `if TYPE_CHECKING.TYPE_CHECKING:` after the name's import from `typing`; the same after `TYPE_CHECKING = False`; after `from compat import TYPE_CHECKING`; after `from .typing import TYPE_CHECKING`; `if ALIAS:` after `from typing import TYPE_CHECKING as ALIAS`; `if t.TYPE_CHECKING:` after `import typing as t`; `if typing.TYPE_CHECKING:` with no import of `typing`; `if TYPE_CHECKING:` with the import of the name from `typing` written after the branch; `if TYPE_CHECKING:` after `from typing import TYPE_CHECKING as ALIAS`, which binds the alias alone; and `if typing.TYPE_CHECKING:` after `import typing as t`, which binds `t` alone.
+/// Scenario: the members are fifteen files that each import `a` under a test that only looks like the name: `if TYPE_CHECKING:` with no import of the name; the same after `from typing import Any`, another name of the module, after `import TYPE_CHECKING`, a module of that name, and after `from TYPE_CHECKING import TYPE_CHECKING`; `if TYPE_CHECKING.TYPE_CHECKING:` after the name's import from `typing`; `if TYPE_CHECKING:` after `from compat import TYPE_CHECKING`; after `from .typing import TYPE_CHECKING`; `if ALIAS:` after `from typing import TYPE_CHECKING as ALIAS`; `if t.TYPE_CHECKING:` after `import config as t`, another module, and after `import typing.re as t`, a module inside `typing`; `if TYPE_CHECKING:` after `import typing as TYPE_CHECKING`, which binds the name to the module, which is true; `if typing.TYPE_CHECKING:` with no import of `typing`; `if TYPE_CHECKING:` with the import of the name from `typing` written after the branch; `if TYPE_CHECKING:` after `from typing import TYPE_CHECKING as ALIAS`, which binds the alias alone; and `if typing.TYPE_CHECKING:` after `import typing as t`, which binds `t` alone.
 ///
 /// Expected behavior:
 /// - in each file, the import of `a` stands in one guard, an `if`: its statement is read as one that runs.
@@ -280,11 +282,12 @@ fn type_checking_is_read_only_as_typing_gives_it_by_an_import_written_before() {
         "import TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
         "from TYPE_CHECKING import TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
         "from typing import TYPE_CHECKING\nif TYPE_CHECKING.TYPE_CHECKING:\n    import a\n",
-        "TYPE_CHECKING = False\nif TYPE_CHECKING:\n    import a\n",
         "from compat import TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
         "from .typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
         "from typing import TYPE_CHECKING as ALIAS\nif ALIAS:\n    import a\n",
-        "import typing as t\nif t.TYPE_CHECKING:\n    import a\n",
+        "import config as t\nif t.TYPE_CHECKING:\n    import a\n",
+        "import typing.re as t\nif t.TYPE_CHECKING:\n    import a\n",
+        "import typing as TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
         "if typing.TYPE_CHECKING:\n    import a\n",
         "if TYPE_CHECKING:\n    import a\nfrom typing import TYPE_CHECKING\n",
         "from typing import TYPE_CHECKING as ALIAS\nif TYPE_CHECKING:\n    import a\n",
