@@ -5,18 +5,24 @@
 //!
 //! The two spellings are the name `TYPE_CHECKING`, which
 //! `from typing import TYPE_CHECKING` or the same from `typing_extensions`
-//! gives where it is written with no `as`, and the name `typing` or
-//! `typing_extensions`, which `import typing` gives, `import typing.re`
-//! too, where it is written with no `as`: its attribute is then the
-//! module's own.
+//! gives where it is written with no `as` or with `as TYPE_CHECKING`, and an
+//! assignment of the literal `False` to the name itself, annotated or not,
+//! too, under which the branch never runs; and the attribute
+//! `TYPE_CHECKING` of a name that an import binds to `typing` or
+//! `typing_extensions`, the module's own: `import typing`, and
+//! `import typing.re` too, binds `typing`, and `import typing as t` binds
+//! `t`. A name `TYPE_CHECKING` that the file takes from elsewhere, and the
+//! attribute of a name bound to another module, may be true while the
+//! module loads, and are no spelling.
 //!
 //! A statement binds a name in the scope that it stands in, the module, a
 //! function's body or a class's body, save where that scope declares the
 //! name `global`, which binds it in the module's. A parameter of a `def`
 //! binds its name in the function's body. The import that gives a spelling
-//! gives it there, and any other binding ends it there, the same import
-//! written again giving it back: an assignment, save one that gives the
-//! name `TYPE_CHECKING` the literal `False`, which leaves it as it was;
+//! gives it there, and any other binding ends it there for the rest of that
+//! scope, whatever binding follows, since a run may take either of two
+//! bindings and the walk does not follow which: an assignment, save one
+//! that gives the name `TYPE_CHECKING` the literal `False`, which gives it;
 //! `del`; another import; a `def` or a `class`; the target of a `for` or of
 //! a `with`; `:=`; an `except`, a `case` or a `type` statement.
 //!
@@ -30,10 +36,10 @@
 //! class's own body.
 //!
 //! A statement at the top that is not read, past the bound on
-//! nesting, may bind any name: every spelling ends there, in the module's
-//! scope.
+//! nesting, may bind any name: every spelling ends there, for the rest of
+//! the module's scope.
 //!
-//! `__name__` is kept as the three are and is never a spelling: any
+//! `__name__` is kept as the others are and is never a spelling: any
 //! statement that binds it, as any above binds a name, binds it in the
 //! scope where it stands, the module's where that scope declares it
 //! `global`; and an assignment to, or `del` of, an item of `globals()` keyed
@@ -51,6 +57,9 @@
 //! branch runs; and the module's namespace reached otherwise than by
 //! `globals()`.
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use facts::{ImportText, Imported, Origin};
 use ruff_python_ast::Expr;
 
 /// The name whose `if` guards what is read for types only.
@@ -60,15 +69,17 @@ pub(super) const TYPE_CHECKING: &str = "TYPE_CHECKING";
 /// name, or to `"__main__"` in the file that runs as the program.
 pub(super) const NAME: &str = "__name__";
 
-/// The names whose bindings are kept: those that a spelling is made of,
-/// `TYPE_CHECKING` then the two modules that give it, and [`NAME`].
-const NAMES: [&str; 4] = [TYPE_CHECKING, "typing", "typing_extensions", NAME];
+/// The two modules that give the name `TYPE_CHECKING`.
+const MODULES: [&str; 2] = ["typing", "typing_extensions"];
 
 /// What a name is bound to in one scope.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Bound {
-    /// The spelling, by the import that gives it.
-    Spelling,
+    /// `TYPE_CHECKING` as one of the two modules gives it, or the literal
+    /// `False`: false while the module loads.
+    Checking,
+    /// One of the two modules.
+    Module,
     /// Anything else.
     Other,
 }
@@ -84,16 +95,16 @@ pub(super) enum Scope {
     Class,
 }
 
-/// What one scope binds each of the three names to, so far as read, and
-/// which of them it declares `global`.
+/// What one scope binds the kept names to, so far as read, and which of
+/// them it declares `global`, each name by its place among them.
 struct Bindings {
     /// The kind of scope.
     scope: Scope,
-    /// What each name of [`NAMES`] is bound to, where a statement read so
-    /// far binds it here.
-    bound: [Option<Bound>; NAMES.len()],
-    /// Whether the scope declares each name of [`NAMES`] `global`.
-    global: [bool; NAMES.len()],
+    /// What each kept name is bound to, where a statement read so far binds
+    /// it here.
+    bound: BTreeMap<usize, Bound>,
+    /// The kept names that the scope declares `global`.
+    global: BTreeSet<usize>,
 }
 
 impl Bindings {
@@ -101,40 +112,81 @@ impl Bindings {
     const fn of(scope: Scope) -> Self {
         Self {
             scope,
-            bound: [None; NAMES.len()],
-            global: [false; NAMES.len()],
+            bound: BTreeMap::new(),
+            global: BTreeSet::new(),
         }
     }
 }
 
 /// The scopes around the statement being read, the module's first, with
-/// what each binds the three names of a spelling to.
-pub(super) struct Spelled {
+/// what each binds the kept names to: `TYPE_CHECKING`, [`NAME`], then each
+/// name that an import of the file binds to one of the two modules, found
+/// before the file is read, so that every binding of each is seen.
+pub(super) struct Spelled<'a> {
     /// The scopes, from the outside in: the module's, and each body
     /// entered and not yet left.
     scopes: Vec<Bindings>,
+    /// The names that an import binds to one of the two modules, sorted,
+    /// each once, but the first two kept names: kept after them.
+    modules: Vec<&'a str>,
+    /// Whether a statement at the top that is not read stands before the
+    /// statement being read: it may bind any name, so that the module's
+    /// scope binds each kept name to anything else from there on.
+    left: bool,
 }
 
-impl Default for Spelled {
-    fn default() -> Self {
+impl<'a> Spelled<'a> {
+    /// Returns the module's scope, binding nothing yet, of a file whose
+    /// imports bind `modules` to one of the two modules, sorted, each once.
+    pub(super) fn new(mut modules: Vec<&'a str>) -> Self {
+        modules.retain(|name| *name != TYPE_CHECKING && *name != NAME);
         Self {
             scopes: vec![Bindings::of(Scope::Module)],
+            modules,
+            left: false,
         }
     }
-}
 
-/// Returns the place of `name` among [`NAMES`], if it is one of them.
-fn index(name: &str) -> Option<usize> {
-    NAMES.iter().position(|known| *known == name)
-}
+    /// Returns whether an import that writes `text` binds its name to one
+    /// of the two modules: `import module as name`, where `module` is one
+    /// of them, and `import module`, where its first part is.
+    pub(super) fn binds_module(text: ImportText<'_>) -> bool {
+        let named = match text {
+            ImportText::Module {
+                module,
+                alias: Some(_),
+            } => Some(module),
+            ImportText::Module {
+                module,
+                alias: None,
+            } => module.split('.').next(),
+            ImportText::Name { .. } | ImportText::Star => None,
+        };
+        named.is_some_and(|named| MODULES.contains(&named))
+    }
 
-/// Returns the place of `module` among [`NAMES`], if it is one of the two
-/// modules that give the name `TYPE_CHECKING`.
-fn giver(module: &str) -> Option<usize> {
-    index(module).filter(|at| (1..=2).contains(at))
-}
+    /// Returns whether a `from` statement that names `module` from the top
+    /// and writes `text` gives the name `TYPE_CHECKING` as one of the two
+    /// modules gives it: with no `as`, or with `as TYPE_CHECKING`.
+    fn gives(module: &str, text: ImportText<'_>) -> bool {
+        matches!(
+            text,
+            ImportText::Name {
+                name: TYPE_CHECKING,
+                alias: None | Some(TYPE_CHECKING),
+            }
+        ) && MODULES.contains(&module)
+    }
 
-impl Spelled {
+    /// Returns the place of `name` among the kept names, if it is one.
+    fn index(&self, name: &str) -> Option<usize> {
+        match name {
+            TYPE_CHECKING => Some(0),
+            NAME => Some(1),
+            _ => self.modules.binary_search(&name).ok().map(|at| at + 2),
+        }
+    }
+
     /// Enters the body of a function, a `lambda`'s among them, or of a
     /// class.
     pub(super) fn enter(&mut self, scope: Scope) {
@@ -146,111 +198,118 @@ impl Spelled {
         self.scopes.pop();
     }
 
-    /// Binds the name at `at` of [`NAMES`] to `bound`, in the scope that
-    /// the statement being read stands in, or in the module's where that
-    /// scope declares the name `global`.
-    fn bind(&mut self, at: usize, bound: Bound) {
+    /// Binds `name`, where it is kept, to `bound`, in the scope that the
+    /// statement being read stands in, or in the module's where that scope
+    /// declares the name `global`. A name that the scope has bound to
+    /// another is bound to anything else, for the rest of the scope.
+    fn bind(&mut self, name: &str, bound: Bound) {
+        let Some(at) = self.index(name) else {
+            return;
+        };
         let global = self
             .scopes
             .last()
-            .is_some_and(|scope| scope.global.get(at).copied().unwrap_or(false));
+            .is_some_and(|scope| scope.global.contains(&at));
         let scope = if global {
             self.scopes.first_mut()
         } else {
             self.scopes.last_mut()
         };
-        if let Some(slot) = scope.and_then(|scope| scope.bound.get_mut(at)) {
-            *slot = Some(bound);
+        if let Some(scope) = scope {
+            let held = scope.bound.entry(at).or_insert(bound);
+            if *held != bound {
+                *held = Bound::Other;
+            }
         }
     }
 
-    /// Takes an import, written with no `as`, of a module whose name's
-    /// first part is `module`, which the statement binds: `import typing`,
-    /// and `import typing.re` too.
-    pub(super) fn module(&mut self, module: &str) {
-        if let Some(at) = giver(module) {
-            self.bind(at, Bound::Spelling);
-        }
+    /// Takes `imported`, an import that binds `name`: to one of the two
+    /// modules, as [`Spelled::binds_module`] says; to the name
+    /// `TYPE_CHECKING` as they give it, as [`Spelled::gives`] says; or to
+    /// anything else.
+    pub(super) fn imports(&mut self, name: &str, imported: &Imported) {
+        let text = imported.text();
+        let gives = match imported {
+            Imported::Name {
+                origin: Origin::Absolute { module },
+                ..
+            } => Self::gives(module, text),
+            Imported::Module { .. } | Imported::Name { .. } | Imported::Star { .. } => false,
+        };
+        let bound = if Self::binds_module(text) {
+            Bound::Module
+        } else if gives {
+            Bound::Checking
+        } else {
+            Bound::Other
+        };
+        self.bind(name, bound);
     }
 
-    /// Returns whether `from module import name`, from the top and written
-    /// with no `as`, gives the name `TYPE_CHECKING` as one of the two
-    /// modules gives it.
-    pub(super) fn gives(module: &str, name: &str) -> bool {
-        name == TYPE_CHECKING && giver(module).is_some()
-    }
-
-    /// Takes a statement that gives the name, as [`Spelled::gives`] says.
-    pub(super) fn named(&mut self) {
-        self.bind(0, Bound::Spelling);
-    }
-
-    /// Takes a statement that binds `name` otherwise than by the import
-    /// that gives a spelling: the spelling that the name is ends where the
+    /// Takes a statement that binds `name` otherwise than by an import or
+    /// an assignment: the spelling that the name is ends where the
     /// statement binds it.
     pub(super) fn ends(&mut self, name: &str) {
-        if let Some(at) = index(name) {
-            self.bind(at, Bound::Other);
-        }
+        self.bind(name, Bound::Other);
     }
 
-    /// Takes a statement at the top that is not read, which may
-    /// bind any name: every spelling ends in the module's scope, as if it
-    /// bound `TYPE_CHECKING`, `typing` and `typing_extensions` otherwise,
-    /// and so does the module's `__name__`.
+    /// Takes a statement at the top that is not read, which may bind any
+    /// name: the module's scope binds each kept name to anything else, for
+    /// the rest of it, the module's `__name__` among them.
     pub(super) fn left_out(&mut self) {
-        for name in NAMES {
-            self.ends(name);
-        }
+        self.left = true;
+        self.rebinds_module_name();
     }
 
     /// Takes an assignment of `value` to `name`. The spelling that the name
     /// is ends, save where the name is `TYPE_CHECKING` and the value the
-    /// literal `False`, under which the branch still never runs.
+    /// literal `False`, under which the branch never runs: that gives it.
     pub(super) fn assigned(&mut self, name: &str, value: &Expr) {
-        let stays = name == TYPE_CHECKING
+        let checking = name == TYPE_CHECKING
             && matches!(value, Expr::BooleanLiteral(literal) if !literal.value);
-        if !stays {
-            self.ends(name);
-        }
+        let bound = if checking {
+            Bound::Checking
+        } else {
+            Bound::Other
+        };
+        self.bind(name, bound);
     }
 
     /// Takes `global name`, in the scope that the statement stands in; at
     /// the module's own, a binding goes where it went before.
     pub(super) fn global(&mut self, name: &str) {
-        let scope = self.scopes.last_mut();
-        if let Some(slot) = index(name).and_then(|at| scope?.global.get_mut(at)) {
-            *slot = true;
+        if let (Some(at), Some(scope)) = (self.index(name), self.scopes.last_mut()) {
+            scope.global.insert(at);
         }
     }
 
-    /// Returns whether `name`, read where the statement being read stands,
-    /// is the spelling: where Python looks it up, as this file's first
-    /// lines say, it is bound by the import that gives it.
-    fn holds(&self, name: &str) -> bool {
-        let Some(at) = index(name) else {
-            return false;
-        };
-        let module = self.scopes.first();
+    /// Returns what `name`, read where the statement being read stands, is
+    /// bound to, where Python looks it up, as this file's first lines say:
+    /// nothing where no statement read so far binds it there, or it is not
+    /// kept.
+    fn holds(&self, name: &str) -> Option<Bound> {
+        let at = self.index(name)?;
         let innermost = self.scopes.len().saturating_sub(1);
-        for (depth, scope) in self.scopes.iter().enumerate().rev() {
-            let global = scope.global.get(at).copied().unwrap_or(false);
-            let bound = scope.bound.get(at).copied().flatten();
-            match scope.scope {
-                // A class's body is read only by a test that stands in it.
-                Scope::Class if depth != innermost => {}
-                Scope::Function | Scope::Class if global => {
-                    let bound = module.and_then(|module| module.bound.get(at).copied().flatten());
-                    return bound == Some(Bound::Spelling);
-                }
-                Scope::Module | Scope::Function | Scope::Class => {
-                    if let Some(bound) = bound {
-                        return bound == Bound::Spelling;
-                    }
-                }
+        // Each body around the statement, from the inside out, and then the
+        // module's scope.
+        for (depth, scope) in self.scopes.iter().enumerate().skip(1).rev() {
+            // A class's body is read only by a test that stands in it.
+            if scope.scope == Scope::Class && depth != innermost {
+                continue;
+            }
+            if scope.global.contains(&at) {
+                break;
+            }
+            if let Some(bound) = scope.bound.get(&at) {
+                return Some(*bound);
             }
         }
-        false
+        if self.left {
+            return Some(Bound::Other);
+        }
+        self.scopes
+            .first()
+            .and_then(|module| module.bound.get(&at).copied())
     }
 
     /// Takes a `:=` or a `case` capture of `name` in code that the walk may
@@ -260,12 +319,12 @@ impl Spelled {
     /// assignment there does; elsewhere what reads it while the module
     /// loads binds it.
     pub(super) fn binds_global(&mut self, name: &str) {
-        let Some(at) = index(name) else {
-            return;
-        };
-        let scope = self.scopes.last();
-        if scope.is_some_and(|scope| scope.global.get(at).copied().unwrap_or(false)) {
-            self.bind(at, Bound::Other);
+        let global = self
+            .index(name)
+            .zip(self.scopes.last())
+            .is_some_and(|(at, scope)| scope.global.contains(&at));
+        if global {
+            self.bind(name, Bound::Other);
         }
     }
 
@@ -273,30 +332,27 @@ impl Spelled {
     /// it stands: an assignment to, or `del` of, an item of `globals()`
     /// keyed by the text, and a method called on `globals()`.
     pub(super) fn rebinds_module_name(&mut self) {
-        if let (Some(at), Some(module)) = (index(NAME), self.scopes.first_mut())
-            && let Some(slot) = module.bound.get_mut(at)
-        {
-            *slot = Some(Bound::Other);
+        if let (Some(at), Some(module)) = (self.index(NAME), self.scopes.first_mut()) {
+            module.bound.insert(at, Bound::Other);
         }
     }
 
     /// Returns whether the module's scope still holds the name that Python
     /// gives the module: no statement read so far binds [`NAME`] there.
     pub(super) fn names_the_module(&self) -> bool {
-        let module = self.scopes.first();
-        index(NAME)
-            .and_then(|at| module?.bound.get(at).copied())
-            .is_some_and(|bound| bound.is_none())
+        self.index(NAME)
+            .zip(self.scopes.first())
+            .is_some_and(|(at, module)| !module.bound.contains_key(&at))
     }
 
     /// Returns whether the name `TYPE_CHECKING`, read here, is the spelling.
     pub(super) fn spells_name(&self) -> bool {
-        self.holds(TYPE_CHECKING)
+        self.holds(TYPE_CHECKING) == Some(Bound::Checking)
     }
 
-    /// Returns whether `module`, read here, is one of the two modules that
-    /// give the name, so that its attribute is the spelling.
-    pub(super) fn spells_module(&self, module: &str) -> bool {
-        module != TYPE_CHECKING && self.holds(module)
+    /// Returns whether `name`, read here, is bound to one of the two
+    /// modules, so that its attribute is the spelling.
+    pub(super) fn spells_module(&self, name: &str) -> bool {
+        self.holds(name) == Some(Bound::Module)
     }
 }

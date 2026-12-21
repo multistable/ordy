@@ -3,13 +3,16 @@
 //! in. Each expected list is read off the source by Python's own block
 //! structure: a body for each `class` and `def` around the statement, and a
 //! guard for each branch, clause and loop. `within/guarded.rs` holds the
-//! main guards, and `within/declared.rs` where a directive of a comment
-//! stands.
+//! main guards, `within/declared.rs` where a directive of a comment
+//! stands, and `within/aliased.rs` the guard for types only where a module
+//! that gives `TYPE_CHECKING` is bound under another name, and the test
+//! that is none where a scope binds its name to anything else as well.
 
 use facts::{Clause, Guard, Within};
 
 use crate::given::{class, function, guard, method, read, stands, tried};
 
+mod aliased;
 mod declared;
 mod guarded;
 
@@ -193,21 +196,23 @@ fn guards_are_listed_from_the_outside_in() {
 
 /// The body of an `if` whose test is one of two spellings of `TYPE_CHECKING` is read for types only.
 ///
-/// Scenario: a file imports `TYPE_CHECKING` from `typing`, then `typing` and `typing_extensions` themselves, each under its own name, and then imports a name under each of these tests, in this order: `if TYPE_CHECKING:`; `if typing.TYPE_CHECKING:`; `if typing_extensions.TYPE_CHECKING:`; `if (TYPE_CHECKING):`; then the `elif TYPE_CHECKING:` of an `if x:`; and last `if TYPE_CHECKING:` inside a function `f`. A second file imports `TYPE_CHECKING` from `typing_extensions`, written `lazy`, and imports a name under `if TYPE_CHECKING:`.
+/// Scenario: a file imports `TYPE_CHECKING` from `typing`, then `typing` and `typing_extensions` themselves, each under its own name, and then imports a name under each of these tests, in this order: `if TYPE_CHECKING:`; `if typing.TYPE_CHECKING:`; `if typing_extensions.TYPE_CHECKING:`; `if (TYPE_CHECKING):`; then the `elif TYPE_CHECKING:` of an `if x:`; and last `if TYPE_CHECKING:` inside a function `f`. Three more files each import `TYPE_CHECKING` and then a name under `if TYPE_CHECKING:`: from `typing_extensions`, written `lazy`; and from each module, written `as TYPE_CHECKING`.
 ///
 /// Expected behavior:
 /// - the three imports that the first file opens with stand in nothing;
 /// - each of its five imports at the top after them stands in one guard, `TypeChecking`: the name, and that attribute of either module;
 /// - the import in the function stands in `f` and then `TypeChecking`;
-/// - in the second file, the import under the test stands in `TypeChecking` too.
+/// - in each of the other files, the import under the test stands in `TypeChecking` too.
 #[test]
 fn the_body_of_an_if_on_a_spelling_of_type_checking_is_for_types_only() {
     let source = "from typing import TYPE_CHECKING\nimport typing\nimport typing_extensions\nif TYPE_CHECKING:\n    import a\nif typing.TYPE_CHECKING:\n    import b\nif typing_extensions.TYPE_CHECKING:\n    import c\nif (TYPE_CHECKING):\n    import e\nif x:\n    pass\nelif TYPE_CHECKING:\n    import h\ndef f():\n    if TYPE_CHECKING:\n        import i\n";
-    let other =
-        "lazy from typing_extensions import TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n";
+    let others = [
+        "lazy from typing_extensions import TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
+        "from typing import TYPE_CHECKING as TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
+        "from typing_extensions import TYPE_CHECKING as TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
+    ];
 
     let facts = read(source);
-    let second = read(other);
 
     let checking = || vec![guard(Guard::TypeChecking)];
     assert_eq!(
@@ -224,10 +229,13 @@ fn the_body_of_an_if_on_a_spelling_of_type_checking_is_for_types_only() {
             within("i", vec![function("f"), guard(Guard::TypeChecking)]),
         ]
     );
-    assert_eq!(
-        stands(&second),
-        [within("TYPE_CHECKING", vec![]), within("a", checking())]
-    );
+    for other in others {
+        assert_eq!(
+            stands(&read(other)),
+            [within("TYPE_CHECKING", vec![]), within("a", checking())],
+            "{other:?}"
+        );
+    }
 }
 
 /// No other test is read as `TYPE_CHECKING`, and neither is the `else` of one that is.
@@ -266,9 +274,9 @@ fn no_other_test_is_read_as_type_checking_nor_is_its_else() {
     );
 }
 
-/// `TYPE_CHECKING` is read only as `typing` or `typing_extensions` gives it, by an import written before the test, and no alias is followed.
+/// `TYPE_CHECKING` is read only as `typing` or `typing_extensions` gives it, by a statement written before the test, and no alias of the name is followed.
 ///
-/// Scenario: the members are fourteen files that each import `a` under a test that only looks like the name: `if TYPE_CHECKING:` with no import of the name; the same after `from typing import Any`, another name of the module, after `import TYPE_CHECKING`, a module of that name, and after `from TYPE_CHECKING import TYPE_CHECKING`; `if TYPE_CHECKING.TYPE_CHECKING:` after the name's import from `typing`; the same after `TYPE_CHECKING = False`; after `from compat import TYPE_CHECKING`; after `from .typing import TYPE_CHECKING`; `if ALIAS:` after `from typing import TYPE_CHECKING as ALIAS`; `if t.TYPE_CHECKING:` after `import typing as t`; `if typing.TYPE_CHECKING:` with no import of `typing`; `if TYPE_CHECKING:` with the import of the name from `typing` written after the branch; `if TYPE_CHECKING:` after `from typing import TYPE_CHECKING as ALIAS`, which binds the alias alone; and `if typing.TYPE_CHECKING:` after `import typing as t`, which binds `t` alone.
+/// Scenario: the members are fifteen files that each import `a` under a test that only looks like the name: `if TYPE_CHECKING:` with no import of the name; the same after `from typing import Any`, another name of the module, after `import TYPE_CHECKING`, a module of that name, and after `from TYPE_CHECKING import TYPE_CHECKING`; `if TYPE_CHECKING.TYPE_CHECKING:` after the name's import from `typing`; `if TYPE_CHECKING:` after `from compat import TYPE_CHECKING`; after `from .typing import TYPE_CHECKING`; `if ALIAS:` after `from typing import TYPE_CHECKING as ALIAS`; `if t.TYPE_CHECKING:` after `import config as t`, another module, and after `import typing.re as t`, a module inside `typing`; `if TYPE_CHECKING:` after `import typing as TYPE_CHECKING`, which binds the name to the module, which is true; `if typing.TYPE_CHECKING:` with no import of `typing`; `if TYPE_CHECKING:` with the import of the name from `typing` written after the branch; `if TYPE_CHECKING:` after `from typing import TYPE_CHECKING as ALIAS`, which binds the alias alone; and `if typing.TYPE_CHECKING:` after `import typing as t`, which binds `t` alone.
 ///
 /// Expected behavior:
 /// - in each file, the import of `a` stands in one guard, an `if`: its statement is read as one that runs.
@@ -280,11 +288,12 @@ fn type_checking_is_read_only_as_typing_gives_it_by_an_import_written_before() {
         "import TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
         "from TYPE_CHECKING import TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
         "from typing import TYPE_CHECKING\nif TYPE_CHECKING.TYPE_CHECKING:\n    import a\n",
-        "TYPE_CHECKING = False\nif TYPE_CHECKING:\n    import a\n",
         "from compat import TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
         "from .typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
         "from typing import TYPE_CHECKING as ALIAS\nif ALIAS:\n    import a\n",
-        "import typing as t\nif t.TYPE_CHECKING:\n    import a\n",
+        "import config as t\nif t.TYPE_CHECKING:\n    import a\n",
+        "import typing.re as t\nif t.TYPE_CHECKING:\n    import a\n",
+        "import typing as TYPE_CHECKING\nif TYPE_CHECKING:\n    import a\n",
         "if typing.TYPE_CHECKING:\n    import a\n",
         "if TYPE_CHECKING:\n    import a\nfrom typing import TYPE_CHECKING\n",
         "from typing import TYPE_CHECKING as ALIAS\nif TYPE_CHECKING:\n    import a\n",
@@ -359,9 +368,9 @@ fn a_spelling_of_type_checking_ends_at_the_next_binding_of_its_name_in_the_modul
     }
 }
 
-/// A spelling of `TYPE_CHECKING` holds through what binds no name of the module's own scope, an assignment of `False`, and the import written again.
+/// A spelling of `TYPE_CHECKING` holds through what binds no name of the module's own scope, and an assignment of `False`.
 ///
-/// Scenario: the members are eighteen files that each import `TYPE_CHECKING` from `typing`, or `typing` itself, write one or a few statements, and then import `a` under the test. After the name's import: an assignment of `False`; an annotated assignment of `False`; an annotation with no value; an assignment of `True` and then the import of the name again; a comprehension whose own variable has the name; a `lambda` whose parameter has it; a star import, which is not seen; an item and a slice of the name assigned, and the name as an item of another; a parameter of a `def`, and of a method; an assignment of `True` in a function's body, and in a class's; and a function that binds the name and holds a function that declares it `nonlocal` and assigns it. After the module's import: `import typing.re`, which binds the same name; an assignment to an attribute of the module; an assignment to `typing` and then `import typing` again; `import typing as t`, which binds `t` alone; and a function whose `if typing.TYPE_CHECKING:` holds `import os as typing`, which binds the function's own name.
+/// Scenario: the members are sixteen files that each import `TYPE_CHECKING` from `typing`, or `typing` itself, write one or a few statements, and then import `a` under the test. After the name's import: an assignment of `False`; an annotated assignment of `False`; an annotation with no value; a comprehension whose own variable has the name; a `lambda` whose parameter has it; a star import, which is not seen; an item and a slice of the name assigned, and the name as an item of another; a parameter of a `def`, and of a method; an assignment of `True` in a function's body, and in a class's; and a function that binds the name and holds a function that declares it `nonlocal` and assigns it. After the module's import: `import typing.re`, which binds the same name; an assignment to an attribute of the module; `import typing as t`, which binds `t` alone; and a function whose `if typing.TYPE_CHECKING:` holds `import os as typing`, which binds the function's own name.
 ///
 /// Expected behavior:
 /// - in each file, the import of `a` stands in one guard, `TypeChecking`.
@@ -371,7 +380,6 @@ fn a_spelling_of_type_checking_holds_through_what_binds_no_name_of_the_module() 
         "TYPE_CHECKING = False\n",
         "TYPE_CHECKING: bool = False\n",
         "TYPE_CHECKING: bool\n",
-        "TYPE_CHECKING = True\nfrom typing import TYPE_CHECKING\n",
         "x = [TYPE_CHECKING for TYPE_CHECKING in z]\n",
         "f = lambda TYPE_CHECKING: 1\n",
         "from os import *\n",
@@ -388,7 +396,6 @@ fn a_spelling_of_type_checking_holds_through_what_binds_no_name_of_the_module() 
     let module = [
         "import typing.re\n",
         "typing.x = 1\n",
-        "typing = 1\nimport typing\n",
         "import typing as t\n",
         "def f():\n    if typing.TYPE_CHECKING:\n        import os as typing\n",
     ]

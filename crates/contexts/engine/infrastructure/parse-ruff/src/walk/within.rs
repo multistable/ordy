@@ -10,11 +10,14 @@
 //! A branch is read for types only where its test is `TYPE_CHECKING` as
 //! `typing` or `typing_extensions` gives it: the name, where a statement
 //! written earlier in the file imports it from one of the two under its
-//! own name; or the attribute of one of the two, where a statement written
-//! earlier imports that module under its own name. An alias of the name or
-//! of the module is not followed, and neither is a name `TYPE_CHECKING`
-//! that the file takes from elsewhere: such a branch is read as any `if`,
-//! whose imports run.
+//! own name, or assigns it `False`, the name itself; or the attribute of a
+//! name that a statement written earlier binds to one of the two by an
+//! import, under the module's own name or another; each where no statement
+//! before the test binds the name to anything else in the scope where
+//! Python looks it up. An alias of the name is not followed, and neither
+//! is a name `TYPE_CHECKING` that the file takes from elsewhere, nor the
+//! attribute of a name bound to another module: such a branch is read as
+//! any `if`, whose imports run.
 //!
 //! Where a spelling holds, scope by scope, is `spelled.rs`'s.
 //!
@@ -109,15 +112,15 @@ impl Walk<'_> {
     ///
     /// The two: the name `TYPE_CHECKING`, where a statement before it
     /// imports the name from `typing` or `typing_extensions` under its own
-    /// name; and `typing.TYPE_CHECKING` or
-    /// `typing_extensions.TYPE_CHECKING`, where a statement before it
-    /// imports that module under its own name; each where, read from the
-    /// test, the name is still bound by that import, as `spelled.rs` says.
-    /// No other test is read so:
-    /// not `not TYPE_CHECKING`, whose `else` runs, nor a comparison, a
-    /// call, `and` or `or` with it, an alias of the name or of the module,
-    /// a name that an assignment gives its value, nor a constant such as
-    /// `False`.
+    /// name, or assigns it `False`; and the attribute `TYPE_CHECKING` of a
+    /// name that a statement before it binds to one of the two by an
+    /// import, as `typing.TYPE_CHECKING` after `import typing` and
+    /// `t.TYPE_CHECKING` after `import typing as t`; each where, read from
+    /// the test, the name is bound so, and to nothing else before it, as
+    /// `spelled.rs` says. No other test is read so: not `not TYPE_CHECKING`,
+    /// whose `else` runs, nor a comparison, a call, `and` or `or` with it,
+    /// an alias of the name, a name that an assignment gives another value,
+    /// nor a constant such as `False`.
     pub(super) fn tested(&self, test: &Expr) -> Guard {
         let checking = match shape(test) {
             Shape::Name(name) => name.id.as_str() == TYPE_CHECKING && self.spelled.spells_name(),
@@ -140,8 +143,8 @@ impl Walk<'_> {
         }
     }
 
-    /// Returns whether `module` is the name of one of the two modules, as a
-    /// statement read so far imports it.
+    /// Returns whether `module` is a name that a statement read so far
+    /// binds to one of the two modules by an import.
     fn typing(&self, module: &Expr) -> bool {
         match shape(module) {
             Shape::Name(name) => self.spelled.spells_module(name.id.as_str()),

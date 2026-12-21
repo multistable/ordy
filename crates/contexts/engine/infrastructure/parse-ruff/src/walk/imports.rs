@@ -49,10 +49,6 @@ impl<'a> Walk<'a> {
             }
             .binds();
             self.imported(imported, binds, written, alias);
-            // The import binds its name before it can give a spelling.
-            if let (None, Some(first)) = (&alias.asname, binds) {
-                self.spelled.module(first);
-            }
         }
     }
 
@@ -89,18 +85,12 @@ impl<'a> Walk<'a> {
                 alias: written_as(alias),
             }
             .binds();
-            let gives = alias.asname.is_none()
-                && matches!(&origin, Origin::Absolute { module } if Spelled::gives(module, name));
             let imported = Imported::Name {
                 origin,
                 name: name.to_owned(),
                 alias: given(alias),
             };
             self.imported(imported, binds, written, alias);
-            // The import binds its name before it can give a spelling.
-            if gives {
-                self.spelled.named();
-            }
         }
     }
 
@@ -109,9 +99,10 @@ impl<'a> Walk<'a> {
     /// that it binds waits for its first use; in a loop, a use that the
     /// loop's body already wrote is that use, since the loop runs it again.
     /// A name of a name list that the import binds is a change of that list
-    /// that the text does not spell, and a spelling of `TYPE_CHECKING` that
-    /// it binds otherwise ends. Where the name of the import, `alias`,
-    /// starts is kept beside it, for the folded strings that it anchors.
+    /// that the text does not spell, and what it binds the name to is taken
+    /// for the spellings of `TYPE_CHECKING`. Where the name of the import,
+    /// `alias`, starts is kept beside it, for the folded strings that it
+    /// anchors.
     fn imported(
         &mut self,
         imported: Imported,
@@ -121,7 +112,8 @@ impl<'a> Walk<'a> {
     ) {
         let mut used = None;
         if let Some(name) = binds {
-            self.rebinds(name);
+            self.spelled.imports(name, &imported);
+            self.sets_unread(name);
             if self.idle == 0 {
                 used = self.early.get(name).copied().filter(|_| self.loops > 0);
                 if used.is_none() {
@@ -154,29 +146,40 @@ fn given(alias: &Alias) -> Option<String> {
 }
 
 /// The names that the imports of a module bind, at any depth, each as
-/// `ImportText::binds` states the name that an import binds; and those of
-/// them that a `from pytest import fixture` binds, under its alias or not.
-/// Each list is sorted, once each, so that a name is looked up among the
-/// few that a file binds by halving; each name is the text's own, so that
-/// reading them allocates nothing but the lists.
+/// `ImportText::binds` states the name that an import binds; those of them
+/// that a `from pytest import fixture` binds, under its alias or not; and
+/// those that an `import` binds to `typing` or `typing_extensions`, as
+/// `spelled.rs` says. Each list is sorted, once each, so that a name is
+/// looked up among the few that a file binds by halving; each name is the
+/// text's own, so that reading them allocates nothing but the lists.
 #[derive(Default)]
 pub(super) struct BoundNames<'a> {
     /// Every name that an import binds.
     pub(super) names: Vec<&'a str>,
     /// The names that bind pytest's `fixture`.
     pub(super) fixtures: Vec<&'a str>,
+    /// The names that bind one of the modules that give `TYPE_CHECKING`.
+    pub(super) modules: Vec<&'a str>,
 }
 
 impl<'a> BoundNames<'a> {
-    /// Adds the names that `import`, an `import` statement, binds.
+    /// Adds the names that `import`, an `import` statement, binds, and
+    /// those of them that bind one of the modules that give
+    /// `TYPE_CHECKING`.
     fn import(&mut self, import: &'a StmtImport) {
-        self.names.extend(import.names.iter().filter_map(|alias| {
-            ImportText::Module {
+        for alias in &import.names {
+            let text = ImportText::Module {
                 module: alias.name.id.as_str(),
                 alias: written_as(alias),
+            };
+            let Some(binds) = text.binds() else {
+                continue;
+            };
+            if Spelled::binds_module(text) {
+                self.modules.push(binds);
             }
-            .binds()
-        }));
+            self.names.push(binds);
+        }
     }
 
     /// Adds the names that `import`, a `from` statement, binds, and those
@@ -259,7 +262,7 @@ pub(super) fn bound(statements: &[Stmt]) -> BoundNames<'_> {
             }
         }
     }
-    for list in [&mut bound.names, &mut bound.fixtures] {
+    for list in [&mut bound.names, &mut bound.fixtures, &mut bound.modules] {
         list.retain(|name| !name.is_empty());
         list.sort_unstable();
         list.dedup();

@@ -227,14 +227,13 @@ fn nesting_far_past_the_bound_is_answered_with_a_cap() {
     }
 }
 
-/// A statement left out ends every spelling of `TYPE_CHECKING` in the module's scope, as a statement that may bind any name would, and the import written again gives it back.
+/// A statement left out ends every spelling of `TYPE_CHECKING` for the rest of the module's scope, as a statement that may bind any name would, and the import written again does not give it back.
 ///
 /// Scenario: the members are six files, each with a statement that nests 1,025 parentheses, `D`, and then `import d` under a test: a `try` that imports the name from `typing` and, in its `except ImportError`, assigns it `False` and holds `D` on the same line, before `if TYPE_CHECKING:`; the name imported from `typing`, then `TYPE_CHECKING = bool(D)`, before `if TYPE_CHECKING:`; `typing` imported, then `D`, before `if typing.TYPE_CHECKING:`; the same with `typing_extensions`; the name imported, then `D`, then a function that imports the name from `typing` in its own body before its test; and the name imported, then `D`, then the import written again, before `if TYPE_CHECKING:`.
 ///
 /// Expected behavior:
-/// - in the first four, `d` stands in one guard, an `if`: its statement is read as one that runs;
-/// - in the fifth, `d` stands in the function and `TypeChecking`: the function's own import gives its own spelling;
-/// - in the sixth, `d` stands in `TypeChecking`.
+/// - in each but the fifth, `d` stands in one guard, an `if`: its statement is read as one that runs;
+/// - in the fifth, `d` stands in the function and `TypeChecking`: the function's own import gives its own spelling.
 #[test]
 fn a_statement_left_out_ends_every_spelling_of_type_checking_in_the_module() {
     let d = deep("x = ");
@@ -272,7 +271,7 @@ fn a_statement_left_out_ends_every_spelling_of_type_checking_in_the_module() {
             format!(
                 "from typing import TYPE_CHECKING\n{d}from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import d\n"
             ),
-            vec![guard(Guard::TypeChecking)],
+            vec![guard(Guard::If)],
         ),
     ];
 

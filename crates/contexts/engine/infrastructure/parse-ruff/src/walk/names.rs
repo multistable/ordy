@@ -218,6 +218,12 @@ impl Walk<'_> {
     /// where it is a spelling of `TYPE_CHECKING`, the spelling ends.
     pub(super) fn rebinds(&mut self, name: &str) {
         self.spelled.ends(name);
+        self.sets_unread(name);
+    }
+
+    /// Keeps the statement being read as one that sets the name list that
+    /// `name` names, where it is one, to names that the text does not give.
+    pub(super) fn sets_unread(&mut self, name: &str) {
         self.lists(name, self.statement, Change::Sets, unread());
     }
 

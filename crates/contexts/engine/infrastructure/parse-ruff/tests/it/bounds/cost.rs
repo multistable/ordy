@@ -2,7 +2,11 @@
 //! The time that a reading takes grows with the size of the file, and never
 //! with its square: each test here reads a file large enough that a step
 //! taken once for each pair of its parts would not end within the time that
-//! a test is given.
+//! `verify` gives a test, TEST-027.
+
+use std::fmt::Write as _;
+
+use facts::{Guard, Within};
 
 use crate::given::{at, extracted};
 
@@ -87,6 +91,37 @@ fn a_comprehension_s_own_names_are_looked_up_and_never_looked_through() {
             .map(|import| import.used_while_loading),
         Some(None)
     );
+}
+
+/// A name that an import binds to `typing` is looked up among the names kept for `TYPE_CHECKING`, and never looked through them.
+///
+/// Scenario: a file binds `typing` under 50,000 names, `import typing as t0` to `t49999`, one to a line, and then writes `if t<n>.TYPE_CHECKING:` for each of them, in the same order, each over `pass` but the last, which is over `import a`. A reading that looked each name up through the names kept compares more than a billion pairs of names at this size.
+///
+/// Expected behavior:
+/// - the file is read whole, with 50,001 imports;
+/// - the import of `a` stands in one guard, `TypeChecking`.
+#[test]
+fn a_name_bound_to_typing_is_looked_up_and_never_looked_through() {
+    const SIZE: usize = 50_000;
+    let mut text = String::new();
+    for name in 0..SIZE {
+        // A `String` takes every write, so this cannot fail.
+        let _ = writeln!(text, "import typing as t{name}");
+    }
+    for name in 0..SIZE {
+        let body = if name + 1 == SIZE { "import a" } else { "pass" };
+        let _ = writeln!(text, "if t{name}.TYPE_CHECKING:\n    {body}");
+    }
+
+    let facts = extracted(text.as_bytes());
+
+    assert_eq!(facts.header.caps, []);
+    assert_eq!(facts.imports.len(), SIZE + 1);
+    let last = facts
+        .imports
+        .last()
+        .map(|import| facts.within(import.within));
+    assert_eq!(last, Some(vec![&Within::Guard(Guard::TypeChecking)]));
 }
 
 /// A run of lines continued by backslashes, in a text that is not well formed, is one indentation, read once.
