@@ -3,14 +3,14 @@
 
 use std::path::Path;
 
-use graph::{Builder, Direction, Graph, Snapshot};
+use graph::{Direction, Graph, Snapshot};
 use ports::{
     Cache, Caches, Changes, Entry, NotATree, Parser, Projects, ReadThrough, RecordingFile,
     Recordings, RecordingsError, Revisions, Stamp, Tree, TreeError, WorkingTrees, read_through,
 };
 
 use super::asked::Asked;
-use super::frozen::{again, frozen, opened};
+use super::frozen::{again, frozen};
 use super::heads::Heads;
 use super::port::Engine;
 use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Reads, Said, Threads};
@@ -22,7 +22,7 @@ use crate::impact::{Asking, Impacting};
 use crate::migrated::{Migrated, Text, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{
-    self as questions, Chain, Counted, Members, Question, Read, Unanswered, Unasked, unanswered,
+    self as questions, Chain, Members, Question, Unanswered, Unasked, unanswered,
 };
 
 /// Holds what the engine reads the outside through: `trees`, which give the working tree at a folder, `parser`, which reads a file's bytes into its facts, `projects`, which reads a project's file into what it states of its roots, and `caches`, which give what an earlier run kept of a tree; and on how many `threads` a codebase's files are read, which the host gives, one where none is given.
@@ -154,19 +154,6 @@ pub(super) fn unbuilt(folder: &str, why: &impl ToString) -> Unanswered {
         folder: folder.to_owned(),
         why: why.to_string(),
     }
-}
-
-/// Returns `question`, asked from `folder`, read with its relative paths
-/// from `home`, the folder's path from the top.
-///
-/// # Errors
-///
-/// Those of [`Read::of`]; and [`Unanswered::Unbuilt`], where the graph of
-/// nothing that a selector is first asked of cannot be made, a fault of the
-/// engine's own.
-fn read(folder: &str, question: &Question, home: &str) -> Result<Read, Unasked> {
-    let empty = opened(Builder::default()).map_err(|refused| unbuilt(folder, &refused))?;
-    Read::of(question, home, &Graph::of(&empty))
 }
 
 /// Returns the graph `taken`, taken from where the last run of the tree's place kept it, with what the codebase listed as `listed` says beside its facts, as `taken` keeps it, and what linking found, its roots found anew under the roots `given`.
@@ -413,51 +400,6 @@ where
             let _ = build::keep(&outside.caches, here, (&read, &said), built);
         }
         Ok((snapshot, said, linked))
-    }
-}
-
-impl<W, P, J, C, R> Building<W, P, J, C, R>
-where
-    W: WorkingTrees,
-    W::Tree: Sync,
-    <W::History as Revisions>::Tree: Sync,
-    P: Parser + Sync,
-    J: Projects,
-    C: Caches,
-{
-    /// Returns the graph that `question` asks of, frozen, and the question
-    /// read: its point first, then the working tree of the repository that
-    /// holds the folder that `asked` names, or, where `asked` names a
-    /// revision, the history of that repository and the revision's tree,
-    /// then its parts read from the folder's path from the top, then the
-    /// graph built.
-    fn asked_of(&self, asked: &Asked, question: &Question) -> Result<(Snapshot, Read), Unasked> {
-        let folder = asked.folder();
-        questions::point(question)?;
-        let refused = |refused| unanswered(folder, refused);
-        let trees = &self.outside.trees;
-        if let Some(name) = asked.revision() {
-            let (history, home) = trees.history_holding(Path::new(folder)).map_err(refused)?;
-            let tree = history.tree(name).map_err(refused)?;
-            let words = read(folder, question, &home)?.of_revision(&tree.revision());
-            let (snapshot, _, _) = self.built(folder, &tree, asked.roots())?;
-            return Ok((snapshot, words));
-        }
-        let (tree, home) = trees.holding(Path::new(folder)).map_err(refused)?;
-        let words = read(folder, question, &home)?;
-        let (snapshot, _, _) = self.built(folder, &tree, asked.roots())?;
-        Ok((snapshot, words))
-    }
-
-    /// Returns what `reach` or `dependents` answers, as `direction` says.
-    fn reached(
-        &self,
-        asked: &Asked,
-        question: &Question,
-        direction: Direction,
-    ) -> Result<Members, Unasked> {
-        let (snapshot, words) = self.asked_of(asked, question)?;
-        questions::reached(&Graph::of(&snapshot), &words, direction, Counted::FIRST)
     }
 }
 
