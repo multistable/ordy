@@ -301,7 +301,7 @@ const BARE: [(&str, &str); 14] = [
 /// Expected behavior:
 /// - the repository is made;
 /// - the reach of each test holds as certain the test and each file that its run alone loaded, and nothing else;
-/// - it holds as possible the helper of the other folder of tests and what that helper reaches, its conftest, and for `other/tests/test_c.py` the helper of `tests`, which imports `tests/fakes.py`; each loaded in a run of every test in one order, under the name `helpers` (2.80 of `docs/spec/graph.md`).
+/// - it holds as possible the helper of the other folder of tests, which a run of every test in one order loaded under the name `helpers` (2.80 of `docs/spec/graph.md`), and what that helper imports, for `other/tests/test_c.py` the helper of `tests` and `tests/fakes.py`; and not the conftest of that folder, which pytest loads only for the test modules and conftests beneath it (2.64), and which no helper's import reaches.
 #[test]
 fn the_reach_of_a_test_that_imports_a_helper_by_its_bare_name_is_what_pytest_ran() {
     let (top, home) = fresh("questions-bare").unwrap();
@@ -329,7 +329,6 @@ fn the_reach_of_a_test_that_imports_a_helper_by_its_bare_name_is_what_pytest_ran
                 "app/__init__.py certain",
                 "app/core.py certain",
                 "conftest.py certain",
-                "other/tests/conftest.py possible",
                 "other/tests/helpers.py possible",
                 "tests/conftest.py certain",
                 "tests/fakes.py certain",
@@ -341,7 +340,6 @@ fn the_reach_of_a_test_that_imports_a_helper_by_its_bare_name_is_what_pytest_ran
             "tests/pkg/test_b.py",
             vec![
                 "conftest.py certain",
-                "other/tests/conftest.py possible",
                 "other/tests/helpers.py possible",
                 "tests/conftest.py certain",
                 "tests/fakes.py certain",
@@ -358,7 +356,6 @@ fn the_reach_of_a_test_that_imports_a_helper_by_its_bare_name_is_what_pytest_ran
                 "other/tests/conftest.py certain",
                 "other/tests/helpers.py certain",
                 "other/tests/test_c.py certain",
-                "tests/conftest.py possible",
                 "tests/fakes.py possible",
                 "tests/helpers.py possible",
             ],
