@@ -1,57 +1,76 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The set that one selector names on a frozen graph, each member with how surely: what a graph opened again answers to `select` (section 7 of `docs/spec/python.md`).
+//! The set that one selector names on a frozen graph, each member with how surely: what `query` answers, and a graph opened again to `select` (section 3 of `docs/spec/questions.md`, section 7 of `docs/spec/python.md`).
 
-use std::collections::BTreeSet;
+use graph::{Graph, Head, Node};
 
-use graph::{Certainty, Graph, Head, Node};
-
-use super::answer::{Counted, Found, Members};
-use super::ask::{On, Place, counted, given, named, one_file};
+use super::answer::{Found, Members};
+use super::ask::{On, Place, given, named, one_file};
 use super::asked::{Part, Unasked};
+use super::reached::{Lenient, counted};
 use super::read::{Read, spelled};
 
+/// Returns whether the set asked of `read` is one that a list of files and
+/// external packages answers, judged on the selector as it is written.
+///
+/// # Errors
+///
+/// [`Unasked::NamesUnits`], where the selector names a set of units (1.1 of
+/// `docs/spec/selector.md`); [`Unasked::HoldsMissing`], where it holds
+/// missing names, which no question lists (section 5 there).
+pub(crate) fn listable(read: &Read) -> Result<(), Unasked> {
+    let selector = || read.asked.to_string();
+    if read.asked.names_units() {
+        return Err(Unasked::NamesUnits {
+            selector: selector(),
+        });
+    }
+    if read.asked.holds_missing() {
+        return Err(Unasked::HoldsMissing {
+            selector: selector(),
+        });
+    }
+    Ok(())
+}
+
 /// Returns every file and package that the set asked of `read` names on
-/// `graph` at its strict reading, each listed, as a selector asked outside a rule is
-/// read (3.9 of `docs/spec/selector.md`), each certain where the set's
-/// lenient reading names it too, and possible otherwise, as a breach is
-/// (5.1 and 5.3 of `docs/spec/rules.md`).
+/// `graph` at its strict reading, the first `most` of each sort listed, as
+/// a selector asked outside a rule is read (3.9 of
+/// `docs/spec/selector.md`), each certain where the set's lenient reading
+/// names it too, and possible otherwise, as a breach is (5.1 and 5.3 of
+/// `docs/spec/rules.md`).
 ///
 /// # Errors
 ///
 /// [`Unasked::NamesNothing`], where a name of the set names nothing of the
 /// graph.
-pub(crate) fn selected(graph: &Graph<'_, Head>, read: &Read) -> Result<Members, Unasked> {
+pub(crate) fn selected(
+    graph: &Graph<'_, Head>,
+    read: &Read,
+    most: usize,
+) -> Result<Members, Unasked> {
     let on = On::of(graph, read);
     let strict = on.named(&read.asked, Part::Asked, Place::Kept)?;
-    let lenient = on.set(&read.asked, Place::Turned);
-    let lenient_packages: BTreeSet<_> = lenient.externals().collect();
-    let certainty = |sure| {
-        if sure {
-            Certainty::Certain
-        } else {
-            Certainty::Possible
-        }
-    };
+    let lenient = Lenient::of(&on, &read.asked);
     let files: Vec<_> = strict
         .files(graph)
-        .map(|file| (file, certainty(lenient.holds_file(graph, file))))
+        .map(|file| (file, lenient.file(graph, file)))
         .collect();
     let packages: Vec<_> = strict
         .externals()
-        .map(|package| (package, certainty(lenient_packages.contains(&package))))
+        .map(|package| (package, lenient.package(package)))
         .collect();
     Ok(Members {
         selector: read.asked.to_string(),
         when: spelled(read.point).to_owned(),
         files: counted(
             &files,
-            Counted::EVERY,
+            most,
             |_| true,
             |file| named(graph, Node::File(file)),
         ),
         packages: counted(
             &packages,
-            Counted::EVERY,
+            most,
             |_| true,
             |package| graph.external_name(package).unwrap_or_default().to_owned(),
         ),

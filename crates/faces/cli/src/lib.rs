@@ -39,6 +39,7 @@ mod init;
 mod line;
 mod migrate;
 mod profile;
+mod query;
 mod question;
 mod reach;
 mod tree;
@@ -54,6 +55,7 @@ pub use init::command as init;
 pub use line::ECHO;
 pub use migrate::command as migrate;
 pub use profile::command as profile;
+pub use query::command as query;
 pub use reach::command as reach;
 pub use tree::{
     Asking, Command, DESCRIBE, HELP, HUMAN, Noted, OPTIONS, Ran, Resolve, Run, Tree, VERSION,

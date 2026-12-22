@@ -10,7 +10,7 @@ use crate::{Edge, LISTED, Revision};
 /// It is also the number in the name of its committed schema.
 pub const SET_VERSION: u32 = 1;
 
-/// What `reach` and `dependents` return: what wrote it, which state of the files it read, the canonical form of the set answered, the point, and the set's files and external packages.
+/// What `reach`, `dependents` and `query` return: what wrote it, which state of the files it read, the canonical form of the set answered, the point, and the set's files and external packages.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selection {
     /// What wrote the result: the program's name and its version, one space apart.

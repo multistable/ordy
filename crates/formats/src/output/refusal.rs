@@ -244,6 +244,18 @@ impl Refusal {
         Self::of(Reason::NamesNothing, &[option, selector, name])
     }
 
+    /// Returns the refusal of a selector given at `option`, whose canonical form is `selector`, that names a set of units.
+    #[must_use]
+    pub fn names_units(option: &str, selector: &str) -> Self {
+        Self::of(Reason::NamesUnits, &[option, selector])
+    }
+
+    /// Returns the refusal of a selector given at `option`, whose canonical form is `selector`, that holds missing names.
+    #[must_use]
+    pub fn holds_missing(option: &str, selector: &str) -> Self {
+        Self::of(Reason::HoldsMissing, &[option, selector])
+    }
+
     /// Returns the refusal of a command that is asked about a folder in no repository.
     #[must_use]
     pub fn no_repository(folder: &str) -> Self {

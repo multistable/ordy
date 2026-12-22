@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each refusal of a working tree, in the engine's own words: a folder that gives none, a working tree that cannot be read, and one whose entries are no tree's.
+//! Each refusal of a working tree, in the engine's own words: a folder that gives none, a working tree that cannot be read, and one whose entries are no tree's; and a query's set, judged before any of them that building meets.
 
 use ports::{
     Entry, MemoryCaches, MemoryParser, MemoryProjects, MemoryTree, Revision, Stands, Token, Tree,
@@ -9,6 +9,7 @@ use ports::{
 use super::{importing, shop};
 use crate::build::Threads;
 use crate::engine::{Asked, Building, Engine, Outside, Unanswered};
+use crate::question::{Question, Unasked};
 
 /// Gives no working tree at any folder, refusing each as it holds.
 struct Refusing(TreeError);
@@ -283,5 +284,55 @@ fn a_working_tree_whose_entries_are_no_tree_s_is_unanswered_with_the_path_that_s
                     .to_owned()
             ),
         ]
+    );
+}
+
+/// A query's set is judged before the graph is built: a set of units, or one that holds missing names, is refused as that over a tree whose entries are no tree's, and any other set as the tree.
+///
+/// Scenario: an engine over a working tree that lists `app.py` twice is asked, from `shop`, `query 'units(app.py)'`, `query missing:` and `query app.py`.
+///
+/// Expected behavior:
+/// - the first is refused as a set of units, and the second as one that holds missing names, though no graph of the tree can be built;
+/// - the third is refused as the tree is, entries that are no tree's.
+#[test]
+fn a_query_s_set_is_judged_before_the_graph_is_built() {
+    let at = || Entry {
+        path: TreePath::new(b"app.py").unwrap(),
+        stands: Stands::File,
+    };
+    let engine = Building::new(Outside {
+        trees: Listing(vec![at(), at()]),
+        parser: MemoryParser::new(importing(&[])),
+        projects: MemoryProjects::new(),
+        threads: Threads::ONE,
+        caches: MemoryCaches::new(),
+    });
+    let asked = |selector: &str| {
+        let question = Question {
+            asked: selector.to_owned(),
+            ..Question::default()
+        };
+        engine.query(&Asked::at("shop"), &question)
+    };
+
+    assert_eq!(
+        asked("units(app.py)"),
+        Err(Unasked::NamesUnits {
+            selector: "units(//app.py)".to_owned()
+        })
+    );
+    assert_eq!(
+        asked("missing:"),
+        Err(Unasked::HoldsMissing {
+            selector: "missing:".to_owned()
+        })
+    );
+    assert_eq!(
+        asked("app.py"),
+        Err(Unasked::Unanswered(Unanswered::NotATree {
+            folder: "shop".to_owned(),
+            path: "app.py".to_owned(),
+            twice: true,
+        }))
     );
 }

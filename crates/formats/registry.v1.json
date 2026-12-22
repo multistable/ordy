@@ -236,6 +236,26 @@
       }
     },
     {
+      "name": "names_units",
+      "code": "invalid_input",
+      "message": "The selector names a set of units, where a query lists files and external packages.",
+      "fix": "Ask for the files of those units: write the selector inside `files(...)`.",
+      "details": {
+        "option": "Where the selector was given, as the command's template writes it: `<selector>`.",
+        "selector": "The selector's canonical form."
+      }
+    },
+    {
+      "name": "holds_missing",
+      "code": "invalid_input",
+      "message": "The selector holds missing names, which a query does not list, since no edge reaches one.",
+      "fix": "Leave `missing:` out of the selector; to find the files that write a missing name, forbid it as the second set of a rule with `direct = true`.",
+      "details": {
+        "option": "Where the selector was given, as the command's template writes it: `<selector>`.",
+        "selector": "The selector's canonical form."
+      }
+    },
+    {
       "name": "no_such_revision",
       "code": "not_found",
       "message": "The repository's history holds no revision of this name.",

@@ -71,10 +71,10 @@ The head is the working tree below over the one commit of its history, which `HE
 
 Only `query` takes a selector, and it is quoted. Its answer is a sketch:
 
-- **Sketch, [`output.md`](../output.md) 6.1:** the last command and its answer, since no leaf of the output page's tree is `query`.
+- **Sketch, [`selector.md`](../selector.md) 5:** the last command and its answer, since this version reads no `changed:` (8.24 there). The first layer's selector, which writes the change out as paths, is refused `names_nothing` on a real tree, since `//shop/prices.yaml` is no Python file and so no file of the graph (4.5 of [`questions.md`](../questions.md)).
 
 ```toml layer-2
-waits_for = ["output.md 6.1", "selector.md 5"]
+waits_for = ["selector.md 5"]
 
 [tree]
 "tests/api/conftest.py" = "import pytest\n\n\n@pytest.fixture\ndef client():\n    return 'api'\n"

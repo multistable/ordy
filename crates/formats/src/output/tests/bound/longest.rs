@@ -36,6 +36,8 @@ pub(super) fn longest(reason: Reason, text: &str) -> Refusal {
             Refusal::invalid_selector("--avoiding", digits, why)
         }
         Reason::NamesNothing => Refusal::names_nothing("--avoiding", t, t),
+        Reason::NamesUnits => Refusal::names_units("<selector>", t),
+        Reason::HoldsMissing => Refusal::holds_missing("<selector>", t),
         Reason::NoSuchRevision => Refusal::no_such_revision(t, t, "--base"),
         Reason::ShallowHistory => Refusal::shallow_history(t, t, "--base"),
         Reason::MissingObjects => Refusal::missing_objects(t, hash, t, "--base"),
@@ -77,6 +79,8 @@ pub(super) const fn own(reason: Reason) -> &'static [&'static str] {
         Reason::MissingOption
         | Reason::InvalidPoint
         | Reason::NamesNothing
+        | Reason::NamesUnits
+        | Reason::HoldsMissing
         | Reason::NoSuchRevision
         | Reason::ShallowHistory
         | Reason::MissingObjects

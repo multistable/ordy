@@ -103,8 +103,8 @@ name = "chain.v1"
 tier = "stable"
 files = ["crates/formats/schemas/chain.v1.json"]
 
-# What `ordy reach` and `ordy dependents` return, made stable at version 1:
-# a set's members, each with its certainty.
+# What `ordy reach`, `ordy dependents` and `ordy query` return, made stable
+# at version 1: a set's members, each with its certainty.
 [[surface]]
 name = "set.v1"
 tier = "stable"
@@ -129,6 +129,12 @@ files = ["crates/faces/cli/tests/it/goldens/questions/json/reach*.json"]
 name = "ordy dependents"
 tier = "preview"
 files = ["crates/faces/cli/tests/it/goldens/questions/json/dependents*.json"]
+
+# The command that lists the set that one selector names, in preview.
+[[surface]]
+name = "ordy query"
+tier = "preview"
+files = ["crates/faces/cli/tests/it/goldens/questions/json/query*.json"]
 
 # What `ordy impact` returns, made stable at version 1: the tests that a
 # change can reach, as `docs/spec/impact.md` states them.

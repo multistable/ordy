@@ -32,6 +32,11 @@ pub(crate) fn to(words: &[String]) -> Map<String, Value> {
     under("to", words)
 }
 
+/// Returns the arguments that `words` give to `query`: `selector`.
+pub(crate) fn selector(words: &[String]) -> Map<String, Value> {
+    under("selector", words)
+}
+
 /// Returns the value of `option` among `options`, whole, where it is given.
 fn valued(options: &[(String, String)], option: &str) -> Option<String> {
     options

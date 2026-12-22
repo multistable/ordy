@@ -24,6 +24,10 @@ fn read(folder: &str, question: &Question, home: &str) -> Result<Read, Unasked> 
     Read::of(question, home, &Graph::of(&empty))
 }
 
+/// What a question asks of its words once they are read, before any graph
+/// is built: nothing more, or, for a query, that a list answers its set.
+pub(super) type Ready = Option<fn(&Read) -> Result<(), Unasked>>;
+
 impl<W, P, J, C, R> Building<W, P, J, C, R>
 where
     W: WorkingTrees,
@@ -37,13 +41,18 @@ where
     /// read: its point first, then the working tree of the repository that
     /// holds the folder that `asked` names, or, where `asked` names a
     /// revision, the history of that repository and the revision's tree,
-    /// then its parts read from the folder's path from the top, then the
-    /// graph built.
+    /// then its parts read from the folder's path from the top, then what
+    /// `ready` asks of them, then the graph built.
     pub(super) fn asked_of(
         &self,
         asked: &Asked,
         question: &Question,
+        ready: Ready,
     ) -> Result<(Snapshot, Read), Unasked> {
+        let ready = |words: Read| match ready {
+            Some(ready) => ready(&words).map(|()| words),
+            None => Ok(words),
+        };
         let folder = asked.folder();
         questions::point(question)?;
         let refused = |refused| unanswered(folder, refused);
@@ -51,12 +60,12 @@ where
         if let Some(name) = asked.revision() {
             let (history, home) = trees.history_holding(Path::new(folder)).map_err(refused)?;
             let tree = history.tree(name).map_err(refused)?;
-            let words = read(folder, question, &home)?.of_revision(&tree.revision());
+            let words = ready(read(folder, question, &home)?.of_revision(&tree.revision()))?;
             let (snapshot, _, _) = self.built(folder, &tree, asked.roots())?;
             return Ok((snapshot, words));
         }
         let (tree, home) = trees.holding(Path::new(folder)).map_err(refused)?;
-        let words = read(folder, question, &home)?;
+        let words = ready(read(folder, question, &home)?)?;
         let (snapshot, _, _) = self.built(folder, &tree, asked.roots())?;
         Ok((snapshot, words))
     }
@@ -68,7 +77,14 @@ where
         question: &Question,
         direction: Direction,
     ) -> Result<Members, Unasked> {
-        let (snapshot, words) = self.asked_of(asked, question)?;
+        let (snapshot, words) = self.asked_of(asked, question, None)?;
         questions::reached(&Graph::of(&snapshot), &words, direction, Counted::FIRST)
+    }
+
+    /// Returns what `query` answers: the set that its selector names, once
+    /// a list is seen to answer it.
+    pub(super) fn queried(&self, asked: &Asked, question: &Question) -> Result<Members, Unasked> {
+        let (snapshot, words) = self.asked_of(asked, question, Some(questions::listable))?;
+        questions::selected(&Graph::of(&snapshot), &words, Counted::FIRST)
     }
 }

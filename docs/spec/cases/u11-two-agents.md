@@ -51,10 +51,10 @@ files = ["tests/test_ledger.py"]
 
 The answers are sketches:
 
-- **Sketch, [`output.md`](../output.md) 6.1:** each command below and its answer, since no leaf of the output page's tree is a command below.
+- **Sketch, [`selector.md`](../selector.md) 5:** each command below and its answer, since this version reads no `changed:` (8.24 there) and applies no two changes at once.
 
 ```toml layer-2
-waits_for = ["output.md 6.1", "selector.md 5"]
+waits_for = ["selector.md 5"]
 
 [tree]
 "shop/ledger.py" = "from kernel import money\n"

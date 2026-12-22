@@ -178,12 +178,88 @@ fn a_question_s_refusals_come_in_their_order() {
     );
 }
 
-/// The engine in memory answers each question as it was given, by the folder, the question and its leaf, and a question it was given nothing for as no folder.
+/// A query's refusals come in their order: the folder, the selector, a set of units, a set that holds missing names, and a name that names nothing last.
 ///
-/// Scenario: an engine in memory is given, from `.`, a refusal of the point for `why a.py`, and one for `reach a.py`, and the folder `/tmp` as in no repository; it is asked `why a.py`, `reach a.py` and `dependents a.py` from `.` and from `/tmp`, and `why a.py` from `src`.
+/// Scenario: the engine is asked `query 'units(billing/invoice.py)'` from `nowhere`; then, from `shop`, `query 'units(billing/invoice.py'`, with no closing parenthesis, `query 'units(missing:)'`, `query 'billing union missing:'`, `query nothing.py`, and `query 'billing except billing/ledger.py'`.
 ///
 /// Expected behavior:
-/// - `why` and `reach` are refused as they were given, each its own;
+/// - the first is refused for its folder;
+/// - the second for its selector;
+/// - the third as a set of units, though it holds missing names too;
+/// - the fourth as a set that holds missing names, with its canonical form;
+/// - the fifth as its one name naming nothing;
+/// - the last is answered, `billing/__init__.py` and `billing/invoice.py`, each certain.
+#[test]
+fn a_query_s_refusals_come_in_their_order() {
+    let engine = Building::new(billing());
+    let shop = Asked::at("shop");
+
+    let folder = engine.query(
+        &Asked::at("nowhere"),
+        &asking("units(billing/invoice.py)", None),
+    );
+    let selector = engine.query(&shop, &asking("units(billing/invoice.py", None));
+    let units = engine.query(&shop, &asking("units(missing:)", None));
+    let missing = engine.query(&shop, &asking("billing union missing:", None));
+    let nothing = engine.query(&shop, &asking("nothing.py", None));
+    let answered = engine.query(&shop, &asking("billing except billing/ledger.py", None));
+
+    assert_eq!(
+        folder,
+        Err(Unasked::Unanswered(Unanswered::NoSuchFolder {
+            folder: "nowhere".to_owned()
+        }))
+    );
+    assert!(
+        matches!(
+            selector,
+            Err(Unasked::NoSelector {
+                part: Part::Asked,
+                ..
+            })
+        ),
+        "{selector:?}"
+    );
+    assert_eq!(
+        units,
+        Err(Unasked::NamesUnits {
+            selector: "units(missing:)".to_owned()
+        })
+    );
+    assert_eq!(
+        missing,
+        Err(Unasked::HoldsMissing {
+            selector: "//billing union missing:".to_owned()
+        })
+    );
+    assert!(
+        matches!(
+            nothing,
+            Err(Unasked::NamesNothing {
+                part: Part::Asked,
+                ..
+            })
+        ),
+        "{nothing:?}"
+    );
+    let answered = answered.unwrap();
+    assert_eq!(
+        (answered.selector.as_str(), answered.when.as_str()),
+        ("//billing except //billing/ledger.py", "mentioned")
+    );
+    assert_eq!(
+        paths(&answered),
+        ["billing/__init__.py", "billing/invoice.py"]
+    );
+    assert_eq!(answered.files.certain, 2);
+}
+
+/// The engine in memory answers each question as it was given, by the folder, the question and its leaf, and a question it was given nothing for as no folder.
+///
+/// Scenario: an engine in memory is given, from `.`, a refusal of the point for `why a.py`, one for `reach a.py` and one for `query a.py`, and the folder `/tmp` as in no repository; it is asked `why a.py`, `reach a.py`, `dependents a.py` and `query a.py` from `.` and from `/tmp`, and `why a.py` from `src`.
+///
+/// Expected behavior:
+/// - `why`, `reach` and `query` are refused as they were given, each its own;
 /// - `dependents` and the `why` from `src` are refused as no such folder, with the folder asked;
 /// - each question from `/tmp` is refused as its folder is, in no repository.
 #[test]
@@ -200,6 +276,7 @@ fn the_engine_in_memory_answers_each_question_as_it_was_given() {
     let engine = InMemory::new()
         .with_why(".", asking("a.py", None), refused("why"))
         .with_reach(".", asking("a.py", None), refused("reach"))
+        .with_query(".", asking("a.py", None), refused("query"))
         .with_unanswered("/tmp", nowhere());
     let absent = |folder: &str| {
         Unasked::Unanswered(Unanswered::NoSuchFolder {
@@ -220,6 +297,10 @@ fn the_engine_in_memory_answers_each_question_as_it_was_given() {
         Err(absent("."))
     );
     assert_eq!(
+        engine.query(&Asked::here(), &asking("a.py", None)),
+        refused("query")
+    );
+    assert_eq!(
         engine
             .why(&Asked::at("src"), &asking("a.py", None))
             .map(|_| ()),
@@ -233,6 +314,7 @@ fn the_engine_in_memory_answers_each_question_as_it_was_given() {
     );
     assert_eq!(engine.reach(&tmp, &question), Err(nowhere().into()));
     assert_eq!(engine.dependents(&tmp, &question), Err(nowhere().into()));
+    assert_eq!(engine.query(&tmp, &question), Err(nowhere().into()));
 }
 
 /// Returns the outside of [`billing`], whose working tree at `shop` holds `billing/invoice.py` importing nothing, and whose history holds the files of [`billing`], where it imports `billing.ledger`, as the revision `r1` under the name `HEAD~1`; and that history alone at `bare`, a repository with no working tree.

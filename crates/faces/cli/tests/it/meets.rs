@@ -41,14 +41,20 @@ fn reasons(text: &str) -> Vec<&'static str> {
     named
 }
 
-/// Each question lists in `errors` every reason that 4.6 and 4.7 of the page on the questions name, in the order of 4.7.
+/// The two reasons that 4.7 of the page on the questions names for `query` alone, which judge its selector's text.
+const QUERY_ALONE: [&str; 2] = ["names_units", "holds_missing"];
+
+/// The reason that 4.7 names for every question but `query`, which takes no point.
+const OF_A_POINT: &str = "invalid_point";
+
+/// Each question lists in `errors` every reason that 4.6 and 4.7 of the page on the questions name for it, in the order of 4.7.
 ///
-/// Scenario: the reasons of 5.3 of the page on the output, but for `unknown_command`, which a line to a leaf never meets, then those of 4.7 of the page on the questions, are read in the order that the pages write them; those of 4.6, the current folder's, are read too; `why`, `reach` and `dependents` are read from the program's tree.
+/// Scenario: the reasons of 5.3 of the page on the output, but for `unknown_command`, which a line to a leaf never meets, then those of 4.7 of the page on the questions, are read in the order that the pages write them; those of 4.6, the current folder's, are read too; `why`, `reach`, `dependents` and `query` are read from the program's tree.
 ///
 /// Expected behavior:
-/// - the pages give eighteen reasons, `invalid_word` first and `names_nothing` last;
+/// - the pages give twenty reasons, `invalid_word` first and `names_nothing` last, `invalid_path` before `missing_objects`, and `names_units` and `holds_missing` after `invalid_selector`;
 /// - each of the ten reasons of 4.6 is among them;
-/// - each question's `errors` names those eighteen, in that order;
+/// - `why`, `reach` and `dependents` each name in `errors` those twenty but `names_units` and `holds_missing`, eighteen, in that order; `query` names them but `invalid_point`, nineteen, in that order;
 /// - each question meets those ten where the current folder is, and states no line for them.
 #[test]
 fn each_question_lists_every_reason_that_the_page_names_in_its_order() {
@@ -58,21 +64,47 @@ fn each_question_lists_every_reason_that_the_page_names_in_its_order() {
         .collect();
     order.extend(reasons(item(QUESTIONS, 4, 7)));
     let here = reasons(item(QUESTIONS, 4, 6));
+    let place = |name: &str| order.iter().position(|named| *named == name);
+    let of = |leaf: &str| -> Vec<&str> {
+        let left_out: &[&str] = if leaf == "query" {
+            &[OF_A_POINT]
+        } else {
+            &QUERY_ALONE
+        };
+        order
+            .iter()
+            .copied()
+            .filter(|name| !left_out.contains(name))
+            .collect()
+    };
 
     let tree = crate::profile::program();
     let questions: Vec<_> = tree
         .commands()
         .iter()
-        .filter(|command| ["why", "reach", "dependents"].contains(&command.leaf().path.as_str()))
+        .filter(|command| {
+            ["why", "reach", "dependents", "query"].contains(&command.leaf().path.as_str())
+        })
         .collect();
 
-    assert_eq!(order.len(), 18);
+    assert_eq!(order.len(), 20);
     assert_eq!(order.first(), Some(&"invalid_word"));
     assert_eq!(order.last(), Some(&"names_nothing"));
+    assert!(
+        place("invalid_path") < place("missing_objects"),
+        "{order:?}"
+    );
+    let selector = place("invalid_selector").map(|at| at + 1);
+    assert_eq!(
+        (place("names_units"), place("holds_missing")),
+        (selector, selector.map(|at| at + 1)),
+        "{order:?}"
+    );
     assert_eq!(here.len(), 10);
     assert!(here.iter().all(|name| order.contains(name)), "{here:?}");
-    assert_eq!(questions.len(), 3);
+    assert_eq!(questions.len(), 4);
     for command in questions {
+        let path = command.leaf().path.as_str();
         let listed: Vec<&str> = command
             .leaf()
             .errors
@@ -93,8 +125,13 @@ fn each_question_lists_every_reason_that_the_page_names_in_its_order() {
         let mut folder = here.clone();
         folder.sort_unstable();
 
-        assert_eq!(listed, order, "{}", command.leaf().path);
-        assert_eq!(met, folder, "{}", command.leaf().path);
+        assert_eq!(listed, of(path), "{path}");
+        assert_eq!(
+            listed.len(),
+            if path == "query" { 19 } else { 18 },
+            "{path}"
+        );
+        assert_eq!(met, folder, "{path}");
         assert!(!stated.iter().any(|name| here.contains(name)), "{stated:?}");
     }
 }
@@ -196,10 +233,10 @@ const fn of_a_revision(reason: Reason) -> bool {
 
 /// Each question is refused for its current folder as the engine refuses that folder, for each of the ten reasons that the folder alone meets.
 ///
-/// Scenario: for each of the six refusals of a current folder, the program's tree is made over a stand-in that refuses the current folder so and was given no answer to any question, and the first example of `why`, `reach` and `dependents` is run as written; for each of the four refusals of a revision, the tree is made over a stand-in that refuses the revision `HEAD` of the current folder's history so, and the first example of each leaf that names `--at HEAD` is run as written.
+/// Scenario: for each of the six refusals of a current folder, the program's tree is made over a stand-in that refuses the current folder so and was given no answer to any question, and the first example of `why`, `reach`, `dependents` and `query` is run as written; for each of the four refusals of a revision, the tree is made over a stand-in that refuses the revision `HEAD` of the current folder's history so, and the first example of each leaf that names `--at HEAD` is run as written.
 ///
 /// Expected behavior:
-/// - each of the thirty lines is refused with the reason of its folder's or its revision's refusal, under its own leaf's command;
+/// - each of the forty lines is refused with the reason of its folder's or its revision's refusal, under its own leaf's command;
 /// - each exits with that reason's class.
 #[test]
 fn each_question_is_refused_for_its_current_folder_as_the_engine_refuses_it() {
@@ -213,7 +250,7 @@ fn each_question_is_refused_for_its_current_folder_as_the_engine_refuses_it() {
             InMemory::new().with_unanswered(".", unanswered)
         };
         let program = tree(Arc::new(engine));
-        for path in ["why", "reach", "dependents"] {
+        for path in ["why", "reach", "dependents", "query"] {
             let leaf = program
                 .commands()
                 .iter()
@@ -251,6 +288,6 @@ fn each_question_is_refused_for_its_current_folder_as_the_engine_refuses_it() {
         }
     }
 
-    assert_eq!(ran, 30);
+    assert_eq!(ran, 40);
     assert_eq!(wrong, Vec::<String>::new());
 }

@@ -47,6 +47,10 @@ impl Engine for Elsewhere {
         Err(Self::unknown().into())
     }
 
+    fn query(&self, _: &Asked, _: &Question) -> Result<Members, Unasked> {
+        Err(Self::unknown().into())
+    }
+
     fn check(&self, _: &Asked, _: Option<&str>) -> Result<Checked, Unchecked> {
         Err(Self::unknown().into())
     }

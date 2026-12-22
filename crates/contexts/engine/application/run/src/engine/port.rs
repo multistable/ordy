@@ -75,6 +75,18 @@ pub trait Engine: Send + Sync {
     /// Those of [`Engine::reach`].
     fn dependents(&self, asked: &Asked, question: &Question) -> Result<Members, Unasked>;
 
+    /// Returns the set that the selector of `question` names on that graph,
+    /// each member with how surely: certain where the selector's lenient
+    /// reading names it too.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Engine::reach`], save that `question` gives no point;
+    /// and, after [`Unasked::NoSelector`] and before the graph is built,
+    /// [`Unasked::NamesUnits`], where the selector names a set of units,
+    /// and [`Unasked::HoldsMissing`], where it holds missing names.
+    fn query(&self, asked: &Asked, question: &Question) -> Result<Members, Unasked>;
+
     /// Returns the report of import-linter's contracts, read from the file
     /// that `file` names at the top of the repository that `asked` names,
     /// or from the first that holds them, and judged on its graph in the

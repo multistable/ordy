@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The keys of the details of a refusal whose reason a leaf's own parts give: its options, its sets, its revision, its base, its file of contracts, its configuration and the change that it checks.
+//! The keys of the details of each refusal, with their meanings: those of a reason that a leaf's own parts give, its options, its sets, its revision, its base, its file of contracts, its configuration and the change that it checks, apart.
 
 use super::reason::Reason;
 
@@ -17,6 +17,15 @@ const OF_A_SELECTOR: &[(&str, &str)] = &[
         "The byte of the selector at which it is refused, counted from 0.",
     ),
     ("why", "Why it does not read."),
+];
+
+/// The keys of the details of `names_units` and `holds_missing`.
+const OF_A_SET: &[(&str, &str)] = &[
+    (
+        "option",
+        "Where the selector was given, as the command's template writes it: `<selector>`.",
+    ),
+    ("selector", "The selector's canonical form."),
 ];
 
 /// The key of the option that named the revision that a refusal is of.
@@ -165,6 +174,88 @@ const OF_A_FILE_THERE: &[(&str, &str)] =
     &[("file", "The file, by its path from the repository's top.")];
 
 impl Reason {
+    /// Returns the keys that the details of a refusal for this reason carry, each with its meaning, in order.
+    #[must_use]
+    pub const fn details(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::UnknownCommand => &[(
+                "command",
+                "The words that were read as a path, as they were given.",
+            )],
+            Self::UnknownOption => &[("option", "The option, as it was given.")],
+            Self::UnknownName => &[("name", "The path that was asked about, as it was given.")],
+            Self::InvalidSetting => &[
+                ("setting", "The setting, as it is named."),
+                (
+                    "value",
+                    "The value, as it was set; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",
+                ),
+                ("expected", "The values that the setting takes."),
+            ],
+            Self::InvalidWord => &[(
+                "place",
+                "The word's place on the command line, counted from 1 after the program's name.",
+            )],
+            Self::UnknownFolder | Self::NoRepository | Self::BareRepository => {
+                &[("folder", "The path that was asked about, as it was given.")]
+            }
+            Self::InsideRepository => &[
+                ("folder", "The path that was asked about, as it was given."),
+                (
+                    "top",
+                    "The top folder of the repository that the folder lies inside; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",
+                ),
+            ],
+            Self::UnreadableFolder => &[
+                ("folder", "The path that was asked about, as it was given."),
+                (
+                    "why",
+                    "Why it could not be read, in the words of what refused.",
+                ),
+            ],
+            Self::NotATree => &[
+                ("folder", "The path that was asked about, as it was given."),
+                (
+                    "path",
+                    "The first path, in the order of paths, that is listed twice or beneath a path at which an entry stands; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",
+                ),
+                ("why", "Which of the two it is: `twice`, or `beneath`."),
+            ],
+            Self::UnbuiltGraph => &[
+                ("folder", "The path that was asked about, as it was given."),
+                (
+                    "why",
+                    "What made no graph, or what of a draft a check would not keep, as the program says it.",
+                ),
+            ],
+            Self::InvalidOptionUse
+            | Self::MissingOption
+            | Self::InvalidPoint
+            | Self::InvalidSelector
+            | Self::NamesNothing
+            | Self::NamesUnits
+            | Self::HoldsMissing
+            | Self::NoSuchRevision
+            | Self::ShallowHistory
+            | Self::MissingObjects
+            | Self::InvalidPath
+            | Self::NoDefaultBase
+            | Self::NoMergeBase
+            | Self::NoContractFile
+            | Self::InvalidContractFile
+            | Self::TwoConfigurations
+            | Self::InvalidConfiguration
+            | Self::UnknownKey
+            | Self::UnreadChange
+            | Self::UnwritableOutput
+            | Self::OutsideSuite
+            | Self::AlreadyDeclared
+            | Self::OutputExists
+            | Self::NoConfiguration
+            | Self::NothingToFreeze => self.asked_details(),
+        }
+    }
+
     /// Returns the keys of the details of a refusal for this reason whose values are each a text that the caller, the tree or the system gave, which a line cuts and gives way (8.3 and 8.7 of `docs/spec/output.md`): every key but those whose value is the program's own words, a number, or a list (8.8).
     pub(crate) const fn texts(self) -> &'static [&'static str] {
         match self {
@@ -185,6 +276,7 @@ impl Reason {
             }
             Self::NotATree => &["folder", "path"],
             Self::NamesNothing => &["selector", "name"],
+            Self::NamesUnits | Self::HoldsMissing => &["selector"],
             Self::NoSuchRevision | Self::ShallowHistory | Self::NoMergeBase => {
                 &["folder", "revision"]
             }
@@ -233,6 +325,7 @@ impl Reason {
                     "The canonical form of the set's name that names nothing: a path, a glob, a unit, or `ext:` and a package's name.",
                 ),
             ],
+            Self::NamesUnits | Self::HoldsMissing => OF_A_SET,
             Self::NoSuchRevision | Self::ShallowHistory | Self::NoMergeBase => OF_A_NAME,
             Self::NoDefaultBase => OF_A_DEFAULT_BASE,
             Self::MissingObjects => OF_AN_OBJECT,

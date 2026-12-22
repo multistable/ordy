@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The leaves `why`, `reach` and `dependents` through the public surface: what the stand-in answers to every line that they state, their goldens in both forms, and the page's example lines.
+//! The leaves `why`, `reach` and `dependents` through the public surface: what the stand-in answers to every line that they state, their goldens in both forms, and the page's example lines; `questions/query.rs`, the leaf `query`.
 //!
 //! [`planted`] gives the stand-in that [`crate::profile::program`] holds
 //! the answers of the questions in. `goldens/questions/json/<case>.json`
@@ -15,6 +15,8 @@ use run::{
     Sure, Unasked, Witness,
 };
 use serde_json::Value;
+
+pub(crate) mod query;
 
 /// The specification's page on the questions, whose two example lines are goldens.
 const PAGE: &str = include_str!("../../../../../docs/spec/questions.md");

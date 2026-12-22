@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The questions asked of small graphs written out: the witness and its hops, a set a name of which names nothing, the narrowing, the members with how surely, and the words that read nothing (sections 1 to 4 of `docs/spec/questions.md`); a name within a set, and a set empty by its operators, in `named`; and the set that one selector names, in `selected`.
+//! The questions asked of small graphs written out: the witness and its hops, a set a name of which names nothing, the narrowing, the members with how surely, and the words that read nothing (sections 1 to 4 of `docs/spec/questions.md`); a name within a set, and a set empty by its operators, in `named`; the set that one selector names, in `selected`; and one meaning of certain whichever question lists a set, in `certain`.
 
 use std::num::NonZeroU32;
 
 use graph::{Builder, Certainty, Direction, Graph, Head, Kind, Loads, Snapshot};
 
+mod certain;
 mod named;
 mod narrowing;
 mod selected;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The questions `why`, `reach` and `dependents`: an engine's answer, spelled as the published chain or set, or as its refusal (`docs/spec/questions.md`).
+//! The questions `why`, `reach`, `dependents` and `query`: an engine's answer, spelled as the published chain or set, or as its refusal (`docs/spec/questions.md`).
 
 use formats::{Edge, HopWord as Word, Member, PROGRAM, Refusal, Revision, Selection, echo};
 
@@ -24,7 +24,7 @@ pub struct Answered<T> {
 /// Names the question spelled, which names its parts in its own way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Of {
-    /// `select`, asked of a graph opened again alone.
+    /// `query`, and `select` of a graph opened again, which asks the same.
     Select,
     /// `why`.
     Why,
@@ -37,7 +37,7 @@ pub(super) enum Of {
 impl Of {
     /// Returns `part` as the published refusal names it: the set asked of
     /// as `<from>`, as `<to>` for `dependents` or as `<selector>` for
-    /// `select`, and every other part by its option.
+    /// `query` and `select`, and every other part by its option.
     const fn part(self, part: Part) -> &'static str {
         match part {
             Part::Asked => match self {
@@ -190,6 +190,16 @@ pub(super) fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
             nearest,
             Some(*posed),
         ),
+        Unasked::NamesUnits { selector } => (
+            Refusal::names_units(of.part(Part::Asked), &echo(&selector)),
+            Vec::new(),
+            None,
+        ),
+        Unasked::HoldsMissing { selector } => (
+            Refusal::holds_missing(of.part(Part::Asked), &echo(&selector)),
+            Vec::new(),
+            None,
+        ),
     };
     Box::new(Refused {
         refusal,
@@ -270,5 +280,28 @@ pub fn dependents(
             found: answer.found,
         }),
         Err(unasked) => Err(refused(Of::Dependents, asked.folder(), unasked)),
+    }
+}
+
+/// Returns the set that the selector of `question` names, asked from the
+/// folder that `asked` names, as `engine` answers it, in the published
+/// language, for the program at `version`.
+///
+/// # Errors
+///
+/// Those of [`why`] but `invalid_point`, the selector named `<selector>`;
+/// and, after `invalid_selector`, `names_units` and `holds_missing`.
+pub fn query(
+    engine: &dyn Engine,
+    asked: &Asked,
+    question: &Question,
+    version: &str,
+) -> Result<Answered<Selection>, Box<Refused>> {
+    match engine.query(asked, question) {
+        Ok(answer) => Ok(Answered {
+            answer: selection(&answer, version),
+            found: answer.found,
+        }),
+        Err(unasked) => Err(refused(Of::Select, asked.folder(), unasked)),
     }
 }

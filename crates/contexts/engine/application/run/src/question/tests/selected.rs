@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The set that one selector names, asked by itself: each member with how surely, and a name that names nothing.
+//! The set that one selector names, asked by itself: each member with how surely, a name that names nothing, and a set that no list answers.
 
 use graph::{Graph, Head};
 
-use super::super::selected;
-use super::{Found, Members, Part, Posed, Read, Sure, Unasked, asking, nothing, shop};
+use super::super::{listable, selected};
+use super::{Counted, Found, Members, Part, Posed, Read, Sure, Unasked, asking, nothing, shop};
 
 /// Returns what `select` answers of `selector` on the shop, read from the top.
 fn asked_select(selector: &str) -> Result<Members, Unasked> {
@@ -12,6 +12,7 @@ fn asked_select(selector: &str) -> Result<Members, Unasked> {
     selected(
         &Graph::<Head>::of(&snapshot),
         &Read::of(&asking(selector, None), "", &Graph::of(&nothing()))?,
+        Counted::EVERY,
     )
 }
 
@@ -103,4 +104,50 @@ fn a_selector_one_of_whose_names_names_nothing_is_refused_with_the_nearest() {
             ..Found::default()
         }
     );
+}
+
+/// Returns whether a list answers the set that `selector` writes, read from the top.
+fn asked_listable(selector: &str) -> Result<(), Unasked> {
+    listable(&Read::of(
+        &asking(selector, None),
+        "",
+        &Graph::of(&nothing()),
+    )?)
+}
+
+/// A set of units and one that holds missing names are no set that a list answers, judged on the text alone, units first.
+///
+/// Scenario: the texts `units(shop/cart.py)`, `unit:shop`, `missing:`, `shop union missing:pkg`, `units(missing:)`, `files(units(shop/cart.py))` and `shop union units(shop/cart.py)` are read and judged.
+///
+/// Expected behavior:
+/// - the first two name units, each with its canonical form;
+/// - the next two hold missing names;
+/// - `units(missing:)`, which does both, names units;
+/// - the files of units, and units beside a set of files, are listed.
+#[test]
+fn a_set_of_units_or_of_missing_names_is_no_set_that_a_list_answers() {
+    let units = |selector: &str| {
+        Err(Unasked::NamesUnits {
+            selector: selector.to_owned(),
+        })
+    };
+    let missing = |selector: &str| {
+        Err(Unasked::HoldsMissing {
+            selector: selector.to_owned(),
+        })
+    };
+
+    assert_eq!(
+        asked_listable("units(shop/cart.py)"),
+        units("units(//shop/cart.py)")
+    );
+    assert_eq!(asked_listable("unit:shop"), units("unit:shop"));
+    assert_eq!(asked_listable("missing:"), missing("missing:"));
+    assert_eq!(
+        asked_listable("shop union missing:pkg"),
+        missing("//shop union missing:pkg")
+    );
+    assert_eq!(asked_listable("units(missing:)"), units("units(missing:)"));
+    assert_eq!(asked_listable("files(units(shop/cart.py))"), Ok(()));
+    assert_eq!(asked_listable("shop union units(shop/cart.py)"), Ok(()));
 }
