@@ -75,6 +75,12 @@ def commit_fixture() -> Callable[[Path, dict[str, str]], str]:
     return commit
 
 
+@pytest.fixture(name="git")
+def git_fixture() -> Callable[..., str]:
+    """Returns the function that runs git in a folder, with no setting of the machine's."""
+    return git
+
+
 TEST_PROGRAM: Final = "ORDY_TEST_PROGRAM"
 """The variable that names the program that the tree built, as the tests' stage gives it."""
 

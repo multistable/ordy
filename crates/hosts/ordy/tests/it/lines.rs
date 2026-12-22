@@ -422,14 +422,14 @@ fn what_a_killed_run_left_is_given_its_mode_back_and_removed() {
     assert!(nothing.is_ok(), "{nothing:?}");
 }
 
-/// Each question is refused for the current folder where the program runs in no repository and in a repository with no working tree.
+/// Each question is refused for the current folder where the program runs in no repository, in a repository with no working tree, and at a revision that the folder's history refuses.
 ///
-/// Scenario: the tree of the test above is prepared with `git`. The first example of each leaf that meets a reason where the current folder is such as it names is run as written, by `bash`, from `/tmp`, for `no_repository`, and from `shop.git`, for `bare_repository`; a reason whose folder no prepared tree gives is set apart.
+/// Scenario: the tree of the test above is prepared with `git`. The first example of each leaf that meets a reason where the current folder is such as it names is run, by `bash`: as written, from `/tmp`, for `no_repository`, and from `shop.git`, for `bare_repository`; and with `--at` after it, at `nope` from the prepared repository, for `no_such_revision`, at `HEAD~1` from `cut`, for `shallow_history`, and at `HEAD` from `thin`, for `missing_objects`, and from `hand`, for `invalid_path`; a reason whose folder no prepared tree gives is set apart.
 ///
 /// Expected behavior:
 /// - the repositories are made, and `/tmp` is in no repository on this machine;
 /// - the leaves that meet such reasons are `why`, `reach` and `dependents`;
-/// - each example run from `/tmp` is refused `no_repository`, and each run from `shop.git` `bare_repository`, each with its reason's exit;
+/// - each example run from `/tmp` is refused `no_repository`, each run from `shop.git` `bare_repository`, and each run at a revision with the reason of its folder's history, each with its reason's exit;
 /// - the reasons set apart, for each of the three, are `inside_repository`, `unreadable_folder`, `not_a_tree` and `unbuilt_graph`, which `cli`'s stand-in proves.
 #[test]
 fn each_question_is_refused_for_the_folder_where_the_program_runs() {
@@ -444,6 +444,14 @@ fn each_question_is_refused_for_the_folder_where_the_program_runs() {
     });
     let tree = cli::tree(Arc::new(run::InMemory::new()));
     let (mut leaves, mut wrong, mut set_apart) = (Vec::new(), Vec::new(), Vec::new());
+    let places = [
+        (Reason::NoRepository, PathBuf::from("/tmp"), ""),
+        (Reason::BareRepository, room.join("shop.git"), ""),
+        (Reason::NoSuchRevision, room.clone(), " --at nope"),
+        (Reason::ShallowHistory, room.join("cut"), " --at HEAD~1"),
+        (Reason::MissingObjects, room.join("thin"), " --at HEAD"),
+        (Reason::InvalidPath, room.join("hand"), " --at HEAD"),
+    ];
 
     for command in tree
         .commands()
@@ -453,18 +461,15 @@ fn each_question_is_refused_for_the_folder_where_the_program_runs() {
         leaves.push(command.leaf().path.clone());
         let example = command.leaf().examples.first().cloned().unwrap_or_default();
         for reason in command.met_here() {
-            let folder = if *reason == Reason::NoRepository {
-                PathBuf::from("/tmp")
-            } else if *reason == Reason::BareRepository {
-                room.join("shop.git")
-            } else {
+            let Some((_, folder, at)) = places.iter().find(|(met, _, _)| met == reason) else {
                 set_apart.push(reason.name());
                 continue;
             };
-            let told = answered(&as_written(&example, &folder, &home));
+            let line = format!("{example}{at}");
+            let told = answered(&as_written(&line, folder, &home));
             let exit = i32::from(reason.code().exit_class().number());
             if told != (Ok(Some(reason.name().to_owned())), Some(exit)) {
-                wrong.push(format!("`{example}` in `{}`: {told:?}", folder.display()));
+                wrong.push(format!("`{line}` in `{}`: {told:?}", folder.display()));
             }
         }
     }

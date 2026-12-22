@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The leaves `why`, `reach` and `dependents` on the program's tree over an engine in memory: how their options are read, what their arguments carry and their refusals (sections 1 and 4 of `docs/spec/questions.md`); their next actions in `next` and `kept`.
+//! The leaves `why`, `reach` and `dependents` on the program's tree over an engine in memory: how their options are read, what their arguments carry, the revision that they are asked at and their refusals (sections 1 and 4 of `docs/spec/questions.md`); their next actions in `next` and `kept`.
 
 use std::ffi::OsStr;
 use std::sync::Arc;
 
-use ::run::{Chain, Found, Given, Hop, HopWord, InMemory, Question, Sure, Witness};
+use ::run::{
+    Chain, Counted, Found, Given, Hop, HopWord, InMemory, Members, Question, Sure, Unanswered,
+    Witness,
+};
+use serde_json::json;
 
 use crate::{Answered, answer, tree};
 
@@ -16,6 +20,9 @@ const AT: &str = "1.2.3";
 
 /// The current folder, as the engine in memory keys what it answers.
 const HERE: &str = ".";
+
+/// The commit that a question asked at a revision read, by the id that its history gives it.
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
 /// Returns the answer of the program's tree over `engine` to `line`, split at each space.
 fn asked(engine: InMemory, line: &str) -> Answered {
@@ -213,4 +220,75 @@ fn a_misused_option_and_a_missing_part_are_refused_before_the_engine_is_asked() 
         (told(&loud).0.as_str(), loud.exit()),
         ("invalid_setting", 2)
     );
+}
+
+/// A question takes `--at` once, with a value, and is asked at the revision that it names: its arguments carry the name as it was given, its answer says the commit that it read by its id, and a revision that the history does not hold is refused as the engine refuses it.
+///
+/// Scenario: on an engine that answers `reach a.py` with a reach that says it read the commit [`COMMIT`] and `why a.py --to b.py` with a chain that says no commit, and that refuses the revision `nope` of the current folder as one that its history does not hold, the lines `reach a.py --at HEAD~1`, `why a.py --to b.py`, `reach a.py --at nope`, `dependents a.py --at=nope`, `why a.py --to b.py --at nope`, `reach a.py --at` and `reach a.py --at HEAD --at main` are answered.
+///
+/// Expected behavior:
+/// - `reach a.py --at HEAD~1` is answered, exiting `0`, its `args` `from` `a.py` and `at` `HEAD~1`, and its `revision` `fixed` with the commit's id;
+/// - `why a.py --to b.py`, asked at no revision, says `working`;
+/// - each line at `nope` is refused `no_such_revision`, exiting `3`, with `details.folder` `.`, `details.revision` `nope` and `details.option` `--at`;
+/// - `--at` with no value is refused `invalid_option_use`, `no_value`, and given twice, `twice`, each exiting `2`.
+#[test]
+fn a_question_is_asked_at_the_revision_that_at_names_and_says_its_commit() {
+    let read = Members {
+        selector: "reach(//a.py)".to_owned(),
+        when: "mentioned".to_owned(),
+        files: Counted::of(vec![("a.py".to_owned(), Sure::Certain)]),
+        packages: Counted::of(Vec::new()),
+        found: Found {
+            given: Given {
+                at: Some(COMMIT.to_owned()),
+                ..Given::default()
+            },
+            ..found(Some("//a.py"), None)
+        },
+    };
+    let unheld = Unanswered::NoSuchRevision {
+        folder: HERE.to_owned(),
+        revision: "nope".to_owned(),
+    };
+    let engine = || {
+        InMemory::new()
+            .with_reach(HERE, of("a.py"), Ok(read.clone()))
+            .with_why(
+                HERE,
+                to("a.py", "b.py"),
+                Ok(chain("b.py", None, found(None, None))),
+            )
+            .with_unanswered_at(HERE, "nope", unheld.clone())
+    };
+    let revision = |answered: &Answered| answered.output().value()["result"]["revision"].clone();
+
+    let at = asked(engine(), "reach a.py --at HEAD~1");
+    let working = asked(engine(), "why a.py --to b.py");
+    let refused = [
+        "reach a.py --at nope",
+        "dependents a.py --at=nope",
+        "why a.py --to b.py --at nope",
+    ]
+    .map(|line| told(&asked(engine(), line)));
+    let bare = told(&asked(engine(), "reach a.py --at"));
+    let twice = told(&asked(engine(), "reach a.py --at HEAD --at main"));
+
+    assert_eq!((told(&at).0.as_str(), at.exit()), ("ok", 0));
+    assert_eq!(args(&at), r#"{"from":"a.py","at":"HEAD~1"}"#);
+    assert_eq!(revision(&at), json!({"fixed": {"id": COMMIT}}));
+    assert_eq!(revision(&working), json!({"working": {}}));
+    let unheld = (
+        "no_such_revision".to_owned(),
+        r#"{"folder":".","revision":"nope","option":"--at"}"#.to_owned(),
+        3,
+    );
+    assert_eq!(refused, [unheld.clone(), unheld.clone(), unheld]);
+    let usage = |why: &str| {
+        (
+            "invalid_option_use".to_owned(),
+            format!(r#"{{"option":"--at","why":"{why}"}}"#),
+            2,
+        )
+    };
+    assert_eq!((bare, twice), (usage("no_value"), usage("twice")));
 }

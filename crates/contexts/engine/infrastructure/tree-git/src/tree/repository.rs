@@ -403,30 +403,47 @@ impl WorkingTrees for Repositories {
     /// among the folders above it. A top that the system could not
     /// resolve, or a path from it that is no text, keeps the refusal.
     fn holding(&self, folder: &Path) -> Result<(GitTree, String), TreeError> {
-        let refused = match Repository::open(folder) {
-            Ok(repository) => return Ok((repository.listed_on(self.threads)?, String::new())),
-            Err(refused @ TreeError::InsideRepository { resolved: true, .. }) => refused,
-            Err(refused) => return Err(refused),
-        };
-        let TreeError::InsideRepository { top, .. } = &refused else {
-            return Err(refused);
-        };
-        let Ok(resolved) = std::fs::canonicalize(folder) else {
-            return Err(refused);
-        };
-        let Some(found) = resolved.ancestors().find(|above| written(above) == *top) else {
-            return Err(refused);
-        };
-        let names: Option<Vec<&str>> = resolved.strip_prefix(found).map_or_else(
-            |_| None,
-            |rest| rest.iter().map(std::ffi::OsStr::to_str).collect(),
-        );
-        match names {
-            Some(names) => {
-                let tree = Repository::open(found)?.listed_on(self.threads)?;
-                Ok((tree, names.join("/")))
-            }
-            None => Err(refused),
-        }
+        let (repository, home) = holding(folder)?;
+        Ok((repository.listed_on(self.threads)?, home))
+    }
+
+    /// Gives, for a folder inside a repository's working tree, the history
+    /// of the repository at the top that the refusal of the folder names,
+    /// and the folder's path from there, as [`WorkingTrees::holding`] finds
+    /// them; and the repository that `folder` is, or whose top it is, with
+    /// or without a working tree, with an empty path.
+    fn history_holding(&self, folder: &Path) -> Result<(Repository, String), TreeError> {
+        holding(folder)
+    }
+}
+
+/// Returns the repository that `folder` is, or whose top it is, with an
+/// empty path; and, for a folder inside a repository's working tree, the
+/// repository opened at the top that the refusal of the folder names, and
+/// the folder's path from there: the folder resolved by the system, and
+/// the top found among the folders above it. A top that the system could
+/// not resolve, or a path from it that is no text, keeps the refusal.
+fn holding(folder: &Path) -> Result<(Repository, String), TreeError> {
+    let refused = match Repository::open(folder) {
+        Ok(repository) => return Ok((repository, String::new())),
+        Err(refused @ TreeError::InsideRepository { resolved: true, .. }) => refused,
+        Err(refused) => return Err(refused),
+    };
+    let TreeError::InsideRepository { top, .. } = &refused else {
+        return Err(refused);
+    };
+    let Ok(resolved) = std::fs::canonicalize(folder) else {
+        return Err(refused);
+    };
+    let Some(found) = resolved.ancestors().find(|above| written(above) == *top) else {
+        return Err(refused);
+    };
+    let names: Option<Vec<&str>> = resolved.strip_prefix(found).map_or_else(
+        |_| None,
+        |rest| rest.iter().map(std::ffi::OsStr::to_str).collect(),
+    );
+    match names {
+        Some(names) => Ok((Repository::open(found)?, names.join("/"))),
+        None => Err(refused),
     }
 }

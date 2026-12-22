@@ -28,8 +28,12 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
         Declared {
             of: Of::Reach,
             description: "List every file and external package that a set of files can load, each certain where certain edges reach it and possible otherwise, so that nothing that the code could load is missed.",
-            template: "ordy reach <from> [--when <point>] [--avoiding <selector>] [--only <selector>] [--exclude <selector>]",
-            examples: &["ordy reach app.py", "ordy reach app.py --when at-import"],
+            template: "ordy reach <from> [--when <point>] [--avoiding <selector>] [--only <selector>] [--exclude <selector>] [--at <revision>]",
+            examples: &[
+                "ordy reach app.py",
+                "ordy reach app.py --when at-import",
+                "ordy reach app.py --at HEAD",
+            ],
             refusing: &REFUSING,
             result: set_schema,
         },

@@ -6,11 +6,12 @@ use formats::{Chain, LISTED, NextAction, PROGRAM, Reason, Selection};
 
 use crate::Tree;
 
-use super::leaf::Of;
+use super::leaf::{AT, Of};
 use super::word::{found, operand, selector, shell, single};
 
 /// The options that a next action gives, each a canonical form that the
-/// program wrote: the point, and the sets to avoid, to keep and to drop.
+/// program wrote: the point, the sets to avoid, to keep and to drop, and
+/// the commit whose files were read.
 #[derive(Clone, Debug, Default)]
 struct Options {
     /// The point.
@@ -21,6 +22,8 @@ struct Options {
     only: Option<String>,
     /// The set dropped.
     exclude: Option<String>,
+    /// The commit whose files were read, by its id.
+    at: Option<String>,
 }
 
 impl Options {
@@ -32,18 +35,20 @@ impl Options {
             avoiding: given.avoiding.clone(),
             only: given.only.clone(),
             exclude: given.exclude.clone(),
+            at: given.at.clone(),
         }
     }
 
     /// Returns the options that carry on to a question that moves on: the
-    /// point and the set to avoid of `given` alone, since the sets kept and
-    /// dropped narrow this answer alone.
+    /// point, the set to avoid and the commit of `given` alone, since the
+    /// sets kept and dropped narrow this answer alone.
     fn moving_on(given: &Given) -> Self {
         Self {
             when: given.when.clone(),
             avoiding: given.avoiding.clone(),
             only: None,
             exclude: None,
+            at: given.at.clone(),
         }
     }
 
@@ -57,6 +62,7 @@ impl Options {
             ("--avoiding", &self.avoiding),
             ("--only", &self.only),
             ("--exclude", &self.exclude),
+            (AT, &self.at),
         ] {
             if let Some(value) = value {
                 words.extend([" ", option, " ", &shell(value)?]);

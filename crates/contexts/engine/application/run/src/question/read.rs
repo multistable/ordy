@@ -2,6 +2,7 @@
 //! A question's words read: its point, and each part that writes a selector, read from the home (1.4, 1.5 and 1.8 of `docs/spec/questions.md`).
 
 use graph::{Certainty, Followed, Graph, Head, Point, Selector, Signs};
+use ports::Revision;
 
 use super::asked::{Part, Question, Unasked};
 use crate::Because;
@@ -27,6 +28,9 @@ pub(crate) struct Read {
     pub(crate) only: Option<Selector>,
     /// The set dropped.
     pub(crate) exclude: Option<Selector>,
+    /// The commit whose files the graph asked was built of, by the id that
+    /// its history gives it, where `--at` named one.
+    pub(crate) at: Option<String>,
 }
 
 /// Returns the point that `question` gives, `mentioned` where it gives
@@ -115,6 +119,18 @@ impl Read {
             avoiding: given(question.avoiding.as_ref(), Part::Avoiding)?,
             only: given(question.only.as_ref(), Part::Only)?,
             exclude: given(question.exclude.as_ref(), Part::Exclude)?,
+            at: None,
         })
+    }
+
+    /// Returns the question read as asked of the files of `revision`: a
+    /// revision that a history holds is the commit that `--at` named, by
+    /// its id, and the working tree is named by no option.
+    pub(crate) fn of_revision(self, revision: &Revision) -> Self {
+        let at = match revision {
+            Revision::Fixed(id) => Some(id.clone()),
+            Revision::Working => None,
+        };
+        Self { at, ..self }
     }
 }

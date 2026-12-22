@@ -13,20 +13,26 @@ use crate::line::ECHO;
 use super::{args, run};
 
 /// The reasons that a question meets where the current folder is such as
-/// each names, as 4.6 of `docs/spec/questions.md` names them: no line
-/// states one, since no word of a question names the folder.
-pub(crate) const HERE: [Reason; 6] = [
+/// each names, as 4.6 of `docs/spec/questions.md` names them, those of the
+/// revision that `--at` names among them, since whether a history holds a
+/// revision is the repository's: no line states one, since no word of a
+/// question names the folder.
+pub(crate) const HERE: [Reason; 10] = [
     Reason::NoRepository,
     Reason::BareRepository,
     Reason::InsideRepository,
     Reason::UnreadableFolder,
+    Reason::NoSuchRevision,
+    Reason::ShallowHistory,
+    Reason::MissingObjects,
+    Reason::InvalidPath,
     Reason::NotATree,
     Reason::UnbuiltGraph,
 ];
 
 /// Every reason that a line to a question can meet, in the order of 4.7 of
 /// `docs/spec/questions.md`, which is the leaf's `errors`.
-pub(crate) const MEETS: [Reason; 14] = [
+pub(crate) const MEETS: [Reason; 18] = [
     Reason::InvalidWord,
     Reason::UnknownOption,
     Reason::InvalidSetting,
@@ -37,6 +43,10 @@ pub(crate) const MEETS: [Reason; 14] = [
     Reason::BareRepository,
     Reason::InsideRepository,
     Reason::UnreadableFolder,
+    Reason::NoSuchRevision,
+    Reason::ShallowHistory,
+    Reason::MissingObjects,
+    Reason::InvalidPath,
     Reason::InvalidSelector,
     Reason::NotATree,
     Reason::UnbuiltGraph,
@@ -44,7 +54,10 @@ pub(crate) const MEETS: [Reason; 14] = [
 ];
 
 /// The options that a question takes as its own, each with one value.
-pub(crate) const TAKING: [&str; 5] = ["--to", "--when", "--avoiding", "--only", "--exclude"];
+pub(crate) const TAKING: [&str; 6] = ["--to", "--when", "--avoiding", "--only", "--exclude", AT];
+
+/// The option that names the revision whose files are read.
+pub(crate) const AT: &str = "--at";
 
 /// Names which question a leaf asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,6 +154,10 @@ fn parameters(of: Of) -> Value {
     properties.insert(
         "exclude".to_owned(),
         given("The set whose files and packages the answer drops, a selector."),
+    );
+    properties.insert(
+        "at".to_owned(),
+        given("The revision whose files are read, from the history of the repository that holds the current folder, with no checkout, as git names it; the files as they stand when none is given."),
     );
     json!({ "type": "object", "properties": properties, "additionalProperties": false })
 }

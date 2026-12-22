@@ -30,7 +30,10 @@ enum Of {
 /// was given no answer for is refused as the profile of its folder was
 /// given as refused, and a folder that it was given nothing for is not
 /// there. A profile at a revision is answered as it was given for that
-/// folder and revision, and else as the profile of the folder.
+/// folder and revision, and else as the profile of the folder. A question
+/// at a revision is refused as the profile at that revision was given as
+/// refused, where it was, and else answered as the question of the folder:
+/// an answer says itself which commit it read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InMemory {
     answers: BTreeMap<String, Result<Profile, Unanswered>>,
@@ -247,10 +250,20 @@ impl InMemory {
 
     /// Returns what was given for `question` of `of` from the folder that `asked` names, and no such folder where nothing was.
     fn members(&self, asked: &Asked, of: Of, question: &Question) -> Result<Members, Unasked> {
+        if let Some(refused) = self.refused_at(asked) {
+            return Err(refused.into());
+        }
         self.members
             .get(&(asked.folder().to_owned(), of, question.clone()))
             .cloned()
             .unwrap_or_else(|| Err(self.unanswered(asked).into()))
+    }
+
+    /// Returns why the graph at the revision that `asked` names has no answer, where it names one and that was given.
+    fn refused_at(&self, asked: &Asked) -> Option<Unanswered> {
+        let revision = asked.revision()?;
+        let at = (asked.folder().to_owned(), revision.to_owned());
+        self.at_revisions.get(&at)?.as_ref().err().cloned()
     }
 
     /// Returns why a question from the folder that `asked` names, which the engine was given no answer for, has none: why the profile of the folder has none, where that was given, and no such folder otherwise.
@@ -288,6 +301,9 @@ impl Engine for InMemory {
     }
 
     fn why(&self, asked: &Asked, question: &Question) -> Result<Chain, Unasked> {
+        if let Some(refused) = self.refused_at(asked) {
+            return Err(refused.into());
+        }
         self.chains
             .get(&(asked.folder().to_owned(), question.clone()))
             .cloned()

@@ -326,6 +326,7 @@ pub(super) fn given(read: &Read) -> Given {
         avoiding: read.avoiding.as_ref().map(Selector::to_string),
         only: read.only.as_ref().map(Selector::to_string),
         exclude: read.exclude.as_ref().map(Selector::to_string),
+        at: read.at.clone(),
     }
 }
 

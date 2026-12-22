@@ -287,6 +287,28 @@ pub trait WorkingTrees {
         let folder = written::Written(folder.as_os_str().as_encoded_bytes()).to_string();
         Err(TreeError::NoRepository { folder })
     }
+
+    /// Returns the history of the repository that holds `folder`, with or
+    /// without a working tree, and the folder's path from the top of that
+    /// repository's working tree, its names joined by `/`: empty where
+    /// `folder` is the top, or the repository's own folder where it has no
+    /// working tree. A question asked at a revision reads its paths from
+    /// there, as [`WorkingTrees::holding`] gives them for the working tree.
+    ///
+    /// By default it is the history at `folder` itself, as
+    /// [`WorkingTrees::history`] gives it, with an empty path; an adapter
+    /// that can find the top of the repository that holds a folder gives
+    /// that top's history instead.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`WorkingTrees::history`], save that a folder inside a
+    /// repository's working tree is given, and not refused: an adapter
+    /// refuses one as [`TreeError::InsideRepository`] only where it cannot
+    /// write the folder's path from the top as text.
+    fn history_holding(&self, folder: &Path) -> Result<(Self::History, String), TreeError> {
+        self.history(folder).map(|history| (history, String::new()))
+    }
 }
 
 /// Gives the tree at a revision that a caller names.

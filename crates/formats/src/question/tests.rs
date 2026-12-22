@@ -104,6 +104,50 @@ fn a_result_of_why_holds_each_part_where_it_is_given() {
     }
 }
 
+/// An answer of a question asked at a revision says the commit that it read, by its id, and one asked of the files as they stand says `working`; each meets its schema.
+///
+/// Scenario: the result of `why` with no witness, and that of `reach` of one file, each written as read at the commit `0123…4567` and as read of the files as they stand.
+///
+/// Expected behavior:
+/// - each `revision` read at the commit is `fixed`, with the commit's id, and each other `working`;
+/// - each of the four meets the committed schema of its result.
+#[test]
+fn an_answer_at_a_revision_says_its_commit_by_its_id() {
+    let id = "0123456789abcdef0123456789abcdef01234567";
+    let fixed = || Revision::Fixed { id: id.to_owned() };
+    let set = |revision| Selection {
+        producer: "ordy 0.1.0".to_owned(),
+        revision,
+        selector: "reach(//a.py)".to_owned(),
+        when: "mentioned".to_owned(),
+        files: Members::of(vec![Member {
+            name: "a.py".to_owned(),
+            certainty: Edge::Certain,
+        }]),
+        packages: Members::of(Vec::new()),
+    };
+    let chains = [
+        Chain {
+            revision: fixed(),
+            ..chain(None, None)
+        }
+        .value(),
+        chain(None, None).value(),
+    ];
+    let sets = [set(fixed()).value(), set(Revision::Working).value()];
+
+    let said = [&chains[0], &chains[1], &sets[0], &sets[1]].map(|value| value["revision"].clone());
+
+    let (at, standing) = (json!({ "fixed": { "id": id } }), json!({ "working": {} }));
+    assert_eq!(said, [at.clone(), standing.clone(), at, standing]);
+    for value in &chains {
+        assert!(valid(CHAIN_SCHEMA, value), "{value}");
+    }
+    for value in &sets {
+        assert!(valid(SET_SCHEMA, value), "{value}");
+    }
+}
+
 /// A list of members names its first 100 in the order of their names, each once, and counts every member and every certain one.
 ///
 /// Scenario: a set of 150 files, given from the last name to the first, every third certain and one of them given twice; and a set of no package.
