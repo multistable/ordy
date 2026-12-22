@@ -53,11 +53,18 @@ impl<'given> Folders<'given> {
         }
     }
 
-    /// Returns each conftest whose scope holds the file at `path`: the
-    /// conftest of its own folder and of each folder above it, itself
-    /// apart (2.64).
+    /// Returns each conftest whose scope holds the file at `path` (2.64).
+    /// For a test module or a conftest, the conftest of its own folder and
+    /// of each folder above it, itself apart: pytest loads each before it
+    /// imports the module or loads the conftest. None for any other file,
+    /// which pytest does not collect: it reaches a conftest by its own
+    /// statements alone.
     pub(super) fn conftests(&self, path: &str) -> Vec<&'given str> {
-        let mine = upward(split(path).0).filter_map(|folder| self.conftests.get(folder).copied());
+        let (folder, name) = split(path);
+        if name != kind::CONFTEST_FILE && !kind::test_module(path) {
+            return Vec::new();
+        }
+        let mine = upward(folder).filter_map(|folder| self.conftests.get(folder).copied());
         mine.filter(|conftest| *conftest != path).collect()
     }
 

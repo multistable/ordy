@@ -8,8 +8,9 @@ use crate::build::Builder;
 use crate::edge::{Certainty, Loads};
 use crate::link::PARENT_PACKAGE;
 
-/// The label of an edge from a file to a conftest whose folder holds it,
-/// which pytest loads before any test beneath that folder.
+/// The label of an edge from a test module or a conftest to a conftest
+/// whose folder holds it, which pytest loads before it imports the one or
+/// loads the other.
 pub const CONFTEST: &str = "conftest";
 
 /// Gives `builder` the edges of pytest's loading of each file at `from`,

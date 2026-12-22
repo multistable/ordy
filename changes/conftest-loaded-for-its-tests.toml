@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy why", "ordy reach", "ordy dependents", "ordy impact", "ordy profile", "import ordy"]
+text = "A conftest has an edge from each test module and each other conftest beneath its folder, the files for which pytest loads it, and no longer from every file beneath the folder, so that a helper, an `__init__.py` or a source file there reaches the conftest only by its own statements: a question or a rule that follows edges by `conftest` reaches less and reports fewer findings, `ordy impact` no longer owes a test of another folder that imports such a file for a change that only the conftest reaches, and a profile's `digest` moves wherever such an edge goes."
