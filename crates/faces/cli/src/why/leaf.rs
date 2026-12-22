@@ -31,10 +31,11 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
         Declared {
             of: Of::Why,
             description: "Prove whether one set of files can load another: the shortest chain of imports from the first set to the second, certain where certain edges make it, each hop with its hop word, its mechanism and its line where its edge keeps one; or no chain, where none joins them.",
-            template: "ordy why <from> --to <to> [--when <point>] [--avoiding <selector>] [--only <selector>] [--exclude <selector>]",
+            template: "ordy why <from> --to <to> [--when <point>] [--avoiding <selector>] [--only <selector>] [--exclude <selector>] [--at <revision>]",
             examples: &[
                 "ordy why app.py --to app.py",
                 "ordy why app.py --to app.py --when at-import",
+                "ordy why app.py --to app.py --at HEAD",
             ],
             refusing: &REFUSING,
             result: chain_schema,

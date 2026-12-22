@@ -28,10 +28,11 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
         Declared {
             of: Of::Dependents,
             description: "List every file that can load a set of files or external packages, each certain where certain edges reach the set from it and possible otherwise, so that nothing that could load it is missed.",
-            template: "ordy dependents <to> [--when <point>] [--avoiding <selector>] [--only <selector>] [--exclude <selector>]",
+            template: "ordy dependents <to> [--when <point>] [--avoiding <selector>] [--only <selector>] [--exclude <selector>] [--at <revision>]",
             examples: &[
                 "ordy dependents app.py",
                 "ordy dependents app.py --only kind:source",
+                "ordy dependents app.py --at HEAD",
             ],
             refusing: &REFUSING,
             result: set_schema,

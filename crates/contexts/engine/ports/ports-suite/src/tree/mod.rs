@@ -9,7 +9,7 @@
 //! `refusals.rs` of what it refuses, `changes.rs` of what it tells of two
 //! trees, `revisions.rs` of the trees that a history
 //! gives and when its commits were made, and `folders.rs` of the working trees that stand at folders and that
-//! hold them, and of a name past a disk's limit, which is refused as unreadable;
+//! hold them, of the histories that hold them, and of a name past a disk's limit, which is refused as unreadable;
 //! `ignoring.rs` of which of the repository's own ignore rules a tree says
 //! ignores a path, with the tree and the answers for it;
 //! `asked.rs` holds what the checks ask a tree with; and `disk.rs` what
@@ -32,7 +32,8 @@ mod tests;
 pub use changes::{assert_follows_bytes, assert_tells};
 pub use disk::{Folder, add, on_disk, write};
 pub use folders::{
-    assert_holds_from, assert_refuses_folders, assert_refuses_past_the_limit, assert_stands_at,
+    assert_history_holds_from, assert_holds_from, assert_refuses_folders,
+    assert_refuses_past_the_limit, assert_stands_at,
 };
 pub use ignoring::{AT_THE_TOP, IGNORED, IN_PKG, assert_ignores, ignored};
 pub use links::{ThroughLinks, assert_reads_links_through};

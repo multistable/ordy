@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The engine that builds the graph asked: from the working tree at a folder, read by a parser, to the profile of its graph and the answers of the questions.
 
+mod asking;
+
 use std::path::Path;
 
-use graph::{Builder, Direction, Graph, Snapshot};
+use graph::{Direction, Graph, Snapshot};
 use ports::{
     Cache, Caches, Changes, Entry, NotATree, Parser, Projects, ReadThrough, RecordingFile,
     Recordings, RecordingsError, Revisions, Stamp, Tree, TreeError, WorkingTrees, read_through,
 };
 
 use super::asked::Asked;
-use super::frozen::{again, frozen, opened};
+use super::frozen::{again, frozen};
 use super::heads::Heads;
 use super::port::Engine;
 use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Reads, Said, Threads};
@@ -22,7 +24,7 @@ use crate::impact::{Asking, Impacting};
 use crate::migrated::{Migrated, Text, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{
-    self as questions, Chain, Counted, Members, Question, Read, Unanswered, Unasked, unanswered,
+    self as questions, Chain, Members, Question, Unanswered, Unasked, unanswered,
 };
 
 /// Holds what the engine reads the outside through: `trees`, which give the working tree at a folder, `parser`, which reads a file's bytes into its facts, `projects`, which reads a project's file into what it states of its roots, and `caches`, which give what an earlier run kept of a tree; and on how many `threads` a codebase's files are read, which the host gives, one where none is given.
@@ -400,35 +402,6 @@ where
             let _ = build::keep(&outside.caches, here, (&read, &said), built);
         }
         Ok((snapshot, said, linked))
-    }
-
-    /// Returns the graph that `question` asks of, frozen, and the question
-    /// read: its point first, then the working tree of the repository that
-    /// holds the folder that `asked` names, then its parts read from the
-    /// folder's path from that tree's top, then the graph built.
-    fn asked_of(&self, asked: &Asked, question: &Question) -> Result<(Snapshot, Read), Unasked> {
-        let folder = asked.folder();
-        questions::point(question)?;
-        let (tree, home) = self
-            .outside
-            .trees
-            .holding(Path::new(folder))
-            .map_err(|refused| unanswered(folder, refused))?;
-        let empty = opened(Builder::default()).map_err(|refused| unbuilt(folder, &refused))?;
-        let words = Read::of(question, &home, &Graph::of(&empty))?;
-        let (snapshot, _, _) = self.built(folder, &tree, asked.roots())?;
-        Ok((snapshot, words))
-    }
-
-    /// Returns what `reach` or `dependents` answers, as `direction` says.
-    fn reached(
-        &self,
-        asked: &Asked,
-        question: &Question,
-        direction: Direction,
-    ) -> Result<Members, Unasked> {
-        let (snapshot, words) = self.asked_of(asked, question)?;
-        questions::reached(&Graph::of(&snapshot), &words, direction, Counted::FIRST)
     }
 }
 

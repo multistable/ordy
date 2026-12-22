@@ -9,9 +9,9 @@ use ordy_ports::{
     Tree, TreeError, TreePath, WorkingTrees as _,
 };
 use ports_suite::tree::{
-    Prepared, assert_follows_bytes, assert_gives, assert_gives_bytes_to_threads, assert_holds,
-    assert_holds_from, assert_is_cut, assert_knows_no, assert_names_one_revision,
-    assert_reads_links_through, assert_refuses, assert_refuses_folders,
+    Prepared, assert_follows_bytes, assert_gives, assert_gives_bytes_to_threads,
+    assert_history_holds_from, assert_holds, assert_holds_from, assert_is_cut, assert_knows_no,
+    assert_names_one_revision, assert_reads_links_through, assert_refuses, assert_refuses_folders,
     assert_refuses_past_the_limit, assert_stands_at, assert_tells, assert_tokens_as_asked,
 };
 
@@ -264,11 +264,12 @@ fn the_in_memory_form_holds_a_name_that_is_not_utf_8_by_its_bytes() {
 
 /// A disk in memory gives the working tree at a folder, and refuses what is no folder that it can read.
 ///
-/// Scenario: a disk in memory holds the suite's head, made as the fixed revision `r2`, at the folder `/srv/code`; a file at `/srv/code/README.md`; and a folder `/srv/locked` that cannot be read. The working trees at those three places, at `/srv/absent` and beneath the file are asked, and the working tree that holds `/srv/code` and `/srv/code/pkg/sub`.
+/// Scenario: a disk in memory holds the suite's head, made as the fixed revision `r2`, at the folder `/srv/code`, and in its history as `HEAD`; a file at `/srv/code/README.md`; and a folder `/srv/locked` that cannot be read. The working trees at those three places, at `/srv/absent` and beneath the file are asked, and the working tree and the history that hold `/srv/code` and `/srv/code/pkg/sub`.
 ///
 /// Expected behavior:
 /// - the tree at `/srv/code` is given, says that it is the working tree, and holds what the suite's head holds;
 /// - the same tree holds `/srv/code`, with an empty path from the top, and `/srv/code/pkg/sub`, with `pkg/sub`;
+/// - the same history holds both, with the same paths, and gives at `HEAD` what the suite's head holds;
 /// - `/srv/absent` is refused as no such folder, with the folder asked;
 /// - `/srv/code/README.md` is refused as not a folder, with the folder asked;
 /// - `/srv/code/README.md/beneath` is refused as no such folder, with the folder asked;
@@ -278,12 +279,19 @@ fn a_disk_in_memory_gives_the_working_tree_at_a_folder_and_refuses_what_is_no_fo
  {
     let head = held(&Prepared::head(), "r2").expect("a prepared tree stands in memory");
     let disk = MemoryFolders::new()
-        .with("/srv/code", head)
+        .with("/srv/code", head.clone())
+        .with_history("/srv/code", MemoryRevisions::new().with("HEAD", head))
         .with_file("/srv/code/README.md")
         .with_unreadable("/srv/locked");
 
     assert_stands_at(&disk, Path::new("/srv/code"), &Prepared::head());
     assert_holds_from(&disk, Path::new("/srv/code"), "pkg/sub", &Prepared::head());
+    assert_history_holds_from(
+        &disk,
+        (Path::new("/srv/code"), "pkg/sub"),
+        "HEAD",
+        &Prepared::head(),
+    );
     assert_refuses_folders(
         &disk,
         Path::new("/srv/absent"),

@@ -202,6 +202,7 @@ fn the_next_actions_of_why_ask_the_same_question_with_its_options() {
         avoiding: Some("//x.py".to_owned()),
         only: Some("//d.py".to_owned()),
         exclude: None,
+        at: None,
     };
     let found = Found {
         given,
@@ -236,7 +237,7 @@ fn the_next_actions_of_why_ask_the_same_question_with_its_options() {
 }
 
 /// Returns the refusal of the set `selector`, given as `part`, whose name `name` names nothing, in the question of the set asked, the second set and the other parts that the program wrote, with the sets `nearest` offered in its place.
-fn nothing<T>(
+pub(super) fn nothing<T>(
     part: Part,
     (selector, name): (&str, &str),
     nearest: &[&str],

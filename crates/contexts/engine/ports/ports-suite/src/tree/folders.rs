@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The checks of the working trees that stand at folders: what is given
-//! at a folder, and what is refused where no folder can be read.
+//! at a folder, the working tree and the history that hold a folder, and
+//! what is refused where no folder can be read.
 
 use std::path::Path;
 
@@ -9,6 +10,7 @@ use written::Written;
 
 use super::listing::assert_holds;
 use super::prepared::Prepared;
+use super::revisions::assert_gives;
 
 /// Asserts that `trees` gives, at `folder`, the working tree that
 /// `prepared` says. It checks that:
@@ -77,6 +79,44 @@ pub fn assert_holds_from<W: WorkingTrees>(
             "the tree says that it is the working tree"
         );
         assert_holds(&tree, prepared);
+    }
+}
+
+/// Asserts that `trees` gives, from `top` and from the folder `beneath`
+/// it, the history of the repository whose top `top` is, which gives under
+/// `name` the tree that `prepared` says. It checks that:
+///
+/// - from `top`, the history is given with an empty path from the top;
+/// - from the folder at `beneath`, a path from `top` of names joined by
+///   `/`, the same history is given with `beneath` as its path from the
+///   top;
+/// - each history gives the tree at `name`, which holds exactly what
+///   `prepared` says, in each thing that [`assert_holds`] checks.
+///
+/// # Panics
+///
+/// Where a folder or the name is refused, or a tree or a path fails one of
+/// these.
+#[expect(
+    clippy::panic,
+    reason = "a check of the suite fails as an assertion does, by a panic: only tests call it"
+)]
+pub fn assert_history_holds_from<W: WorkingTrees>(
+    trees: &W,
+    (top, beneath): (&Path, &str),
+    name: &str,
+    prepared: &Prepared,
+) {
+    for (folder, home) in [(top.to_path_buf(), ""), (top.join(beneath), beneath)] {
+        let (history, from_top) = match trees.history_holding(&folder) {
+            Ok(held) => held,
+            Err(error) => panic!(
+                "the history that holds {} is given: {error}",
+                folder.display()
+            ),
+        };
+        assert_eq!(from_top, home, "the folder's path from the top is given");
+        assert_gives(&history, name, prepared);
     }
 }
 

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! How the words and the options of a question's leaf become its arguments, and the question that they ask.
 
-use ::run::Question;
+use ::run::{Asked, Question};
 use serde_json::{Map, Value};
 
 use crate::line::echo;
+
+use super::leaf::AT;
 
 /// Returns the set that `words` write, joined by one space, or nothing where there is no word.
 fn joined(words: &[String]) -> Option<String> {
@@ -36,6 +38,14 @@ fn valued(options: &[(String, String)], option: &str) -> Option<String> {
         .iter()
         .find(|(name, _)| name == option)
         .map(|(_, value)| value.clone())
+}
+
+/// Returns the graph that `options` ask of: that of the repository that holds the current folder, of the files at the revision that `--at` names, whole, where it is given, and else of the files as they stand.
+pub(crate) fn asked(options: &[(String, String)]) -> Asked {
+    match valued(options, AT) {
+        Some(name) => Asked::here().at_revision(name),
+        None => Asked::here(),
+    }
 }
 
 /// Returns the question that `words` and `options` ask, each whole as it was given; none where there is no word.

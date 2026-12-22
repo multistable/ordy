@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The questions over the engine that builds the graph asked, from a folder inside the repository, with the order of their refusals; and over the engine in memory.
+//! The questions over the engine that builds the graph asked, from a folder inside the repository and at a revision of its history, with the order of their refusals; and over the engine in memory.
+
+use std::path::Path;
 
 use ports::{
-    MemoryCaches, MemoryFolders, MemoryParser, MemoryProjects, MemoryTree, Reading, Revision,
-    TreePath,
+    MemoryCaches, MemoryFolders, MemoryParser, MemoryProjects, MemoryRevisions, MemoryTree,
+    Reading, Revision, TreePath, WorkingTrees as _,
 };
 
 use super::importing;
@@ -231,4 +233,169 @@ fn the_engine_in_memory_answers_each_question_as_it_was_given() {
     );
     assert_eq!(engine.reach(&tmp, &question), Err(nowhere().into()));
     assert_eq!(engine.dependents(&tmp, &question), Err(nowhere().into()));
+}
+
+/// Returns the outside of [`billing`], whose working tree at `shop` holds `billing/invoice.py` importing nothing, and whose history holds the files of [`billing`], where it imports `billing.ledger`, as the revision `r1` under the name `HEAD~1`; and that history alone at `bare`, a repository with no working tree.
+fn revised() -> Outside<MemoryFolders, MemoryParser, MemoryProjects, MemoryCaches> {
+    let outside = billing();
+    let recorded = outside
+        .trees
+        .working_tree(Path::new("shop"))
+        .unwrap()
+        .at(Revision::Fixed("r1".to_owned()));
+    let history = MemoryRevisions::new().with("HEAD~1", recorded.clone());
+    let standing = recorded
+        .at(Revision::Working)
+        .with_file(TreePath::new("billing/invoice.py").unwrap(), "x = 1\n")
+        .unwrap();
+    Outside {
+        trees: MemoryFolders::new()
+            .with("shop", standing)
+            .with_history("shop", history.clone())
+            .with_history("bare", history),
+        ..outside
+    }
+}
+
+/// Returns the paths of the files that `members` lists.
+fn paths(members: &crate::question::Members) -> Vec<&str> {
+    let listed = members.files.listed.iter();
+    listed.map(|(path, _)| path.as_str()).collect()
+}
+
+/// A question asked at a revision reads the files of that revision of the history of the repository that holds the folder, its relative paths from the folder, and says which commit it read; with no revision, the files as they stand.
+///
+/// Scenario: the working tree at `shop` holds `billing/invoice.py`, which imports nothing; the revision `r1`, named `HEAD~1`, of its history holds the file importing `billing.ledger`; `bare` holds the same history and no working tree. The engine is asked `reach invoice.py` from `shop/billing`, at `HEAD~1` and as the files stand; `reach //billing/invoice.py` from `bare` at `HEAD~1`; and `why invoice.py --to ledger.py` from `shop/billing` at `HEAD~1`.
+///
+/// Expected behavior:
+/// - at `HEAD~1`, the reach holds `billing/__init__.py`, `billing/invoice.py` and `billing/ledger.py`, and says the commit `r1`, by its id and not by the name asked;
+/// - as the files stand, it holds `billing/invoice.py` alone, and says no commit;
+/// - from `bare`, which has no working tree, it is answered as at the top, with the same files and the commit `r1`;
+/// - the witness at `HEAD~1` ends at `billing/ledger.py`, and says the commit `r1`.
+#[test]
+fn a_question_at_a_revision_reads_its_files_and_says_its_commit() {
+    let engine = Building::new(revised());
+    let inside = Asked::at("shop/billing");
+    let at = |folder: &str| Asked::at(folder).at_revision("HEAD~1");
+
+    let then = engine.reach(&at("shop/billing"), &asking("invoice.py", None));
+    let now = engine.reach(&inside, &asking("invoice.py", None));
+    let bare = engine.reach(&at("bare"), &asking("//billing/invoice.py", None));
+    let why = engine.why(
+        &at("shop/billing"),
+        &Question {
+            to: Some("ledger.py".to_owned()),
+            ..asking("invoice.py", None)
+        },
+    );
+
+    let (then, now, bare, why) = (then.unwrap(), now.unwrap(), bare.unwrap(), why.unwrap());
+    let recorded = [
+        "billing/__init__.py",
+        "billing/invoice.py",
+        "billing/ledger.py",
+    ];
+    let r1 = Some("r1".to_owned());
+    assert_eq!(
+        (paths(&then), &then.found.given.at),
+        (recorded.to_vec(), &r1)
+    );
+    assert_eq!(
+        (paths(&now), &now.found.given.at),
+        (vec!["billing/invoice.py"], &None)
+    );
+    assert_eq!(
+        (paths(&bare), &bare.found.given.at),
+        (recorded.to_vec(), &r1)
+    );
+    assert_eq!(
+        (why.witness.map(|witness| witness.end), why.found.given.at),
+        (Some("billing/ledger.py".to_owned()), r1)
+    );
+}
+
+/// A question at a revision is refused in its order: the point, the folder that holds the repository, then the revision, before the selectors and before a set a name of which names nothing, which says the commit.
+///
+/// Scenario: the engine of [`revised`] is asked `reach` of `"a.py` with no closing quote at the revision `nope`: with the point `soon`, from `nowhere`, where nothing stands; with the point `loaded`, from `nowhere`; and from `shop`; then the same at `HEAD~1` from `shop`; and `dependents nothing.py` at `HEAD~1` from `shop`.
+///
+/// Expected behavior:
+/// - the first is refused for its point, `soon`;
+/// - the second for its folder, which names nothing;
+/// - the third for its revision, `nope`, which the history does not hold, before its selector is read;
+/// - the fourth for its selector, at its set;
+/// - the fifth as its set's one name, `nothing.py`, naming nothing, the question that it poses again carrying the commit `r1`.
+#[test]
+fn a_question_at_a_revision_is_refused_in_its_order() {
+    let engine = Building::new(revised());
+    let unclosed = |when| asking("\"a.py", Some(when));
+    let at = |folder: &str, name: &str| Asked::at(folder).at_revision(name);
+
+    let point = engine.reach(&at("nowhere", "nope"), &unclosed("soon"));
+    let folder = engine.reach(&at("nowhere", "nope"), &unclosed("loaded"));
+    let revision = engine.reach(&at("shop", "nope"), &unclosed("loaded"));
+    let selector = engine.reach(&at("shop", "HEAD~1"), &unclosed("loaded"));
+    let nothing = engine.dependents(&at("shop", "HEAD~1"), &asking("nothing.py", None));
+
+    assert_eq!(
+        point,
+        Err(Unasked::NoPoint {
+            value: "soon".to_owned()
+        })
+    );
+    assert_eq!(
+        folder,
+        Err(Unasked::Unanswered(Unanswered::NoSuchFolder {
+            folder: "nowhere".to_owned()
+        }))
+    );
+    assert_eq!(
+        revision,
+        Err(Unasked::Unanswered(Unanswered::NoSuchRevision {
+            folder: "shop".to_owned(),
+            revision: "nope".to_owned()
+        }))
+    );
+    assert!(
+        matches!(
+            selector,
+            Err(Unasked::NoSelector {
+                part: Part::Asked,
+                ..
+            })
+        ),
+        "{selector:?}"
+    );
+    let Err(Unasked::NamesNothing { part, posed, .. }) = nothing else {
+        panic!("the set's name names nothing: {nothing:?}");
+    };
+    assert_eq!((part, posed.given.at), (Part::Asked, Some("r1".to_owned())));
+}
+
+/// The engine in memory refuses a question at a revision as the revision was given as refused, before any answer that it was given for the question, and else answers it as it was given.
+///
+/// Scenario: an engine in memory is given, from `.`, an answer of `reach a.py`, a refusal of the point for it, and the revision `nope` as one that the history does not hold; it is asked `reach a.py` from `.` at `nope`, at `HEAD` and with no revision.
+///
+/// Expected behavior:
+/// - at `nope`, the question is refused as the revision was, with the folder and the name;
+/// - at `HEAD` and with no revision, it is refused as it was given, for its point.
+#[test]
+fn the_engine_in_memory_refuses_a_question_at_a_revision_as_the_revision_was_given() {
+    let unheld = Unanswered::NoSuchRevision {
+        folder: ".".to_owned(),
+        revision: "nope".to_owned(),
+    };
+    let point = Err(Unasked::NoPoint {
+        value: "soon".to_owned(),
+    });
+    let engine = InMemory::new()
+        .with_reach(".", asking("a.py", None), point.clone())
+        .with_unanswered_at(".", "nope", unheld.clone());
+    let question = asking("a.py", None);
+
+    let refused = engine.reach(&Asked::here().at_revision("nope"), &question);
+    let held = engine.reach(&Asked::here().at_revision("HEAD"), &question);
+    let here = engine.reach(&Asked::here(), &question);
+
+    assert_eq!(refused, Err(unheld.into()));
+    assert_eq!((held, here), (point.clone(), point));
 }

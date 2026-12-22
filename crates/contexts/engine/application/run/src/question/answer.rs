@@ -87,9 +87,9 @@ pub struct Posed {
 }
 
 /// The parts of a question beside its sets, each where it was given: the
-/// point, and the canonical forms of the set to avoid, of the set kept and
-/// of the set dropped, which a next action that asks the same question
-/// carries.
+/// point, the canonical forms of the set to avoid, of the set kept and of
+/// the set dropped, and the commit whose files were read, which a next
+/// action that asks the same question carries.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Given {
     /// The point, as a selector writes it.
@@ -100,6 +100,9 @@ pub struct Given {
     pub only: Option<String>,
     /// The canonical form of the set dropped, `--exclude`'s.
     pub exclude: Option<String>,
+    /// The commit whose files were read, by the id that its history gives
+    /// it, where `--at` named one: never the name that `--at` was given.
+    pub at: Option<String>,
 }
 
 /// What `why` answers: the canonical forms of its sets, its point, and the

@@ -2,16 +2,17 @@
 //! The disk that lies, a disk in memory behind one lie at a time, and the
 //! lies that the checks of folders, of what holds a folder and of a name
 //! past a disk's limit must find. Each disk holds the suite's
-//! head at `/srv/code`, a file at `/srv/code/README.md`, and a folder
-//! `/srv/locked` that cannot be read.
+//! head at `/srv/code`, and in its history as the revision `HEAD`, a file
+//! at `/srv/code/README.md`, and a folder `/srv/locked` that cannot be
+//! read.
 
 use std::path::Path;
 
-use ports::{MemoryFolders, MemoryTree, Revision, TreeError, WorkingTrees};
+use ports::{MemoryFolders, MemoryRevisions, MemoryTree, Revision, TreeError, WorkingTrees};
 
 use crate::tree::{
-    Prepared, assert_holds_from, assert_refuses_folders, assert_refuses_past_the_limit,
-    assert_stands_at,
+    Prepared, assert_history_holds_from, assert_holds_from, assert_refuses_folders,
+    assert_refuses_past_the_limit, assert_stands_at,
 };
 
 /// Names the one way in which a planted disk lies.
@@ -34,11 +35,11 @@ enum Lie {
     /// It gives a tree that holds nothing, where one stands that holds
     /// files.
     AnEmptyTree,
-    /// It gives the tree that holds a folder beneath its top with an empty
-    /// path from the top.
+    /// It gives the tree, and the history, that hold a folder beneath its
+    /// top with an empty path from the top.
     HomeAtTheTop,
-    /// It refuses a folder beneath a top, as an adapter that finds no top
-    /// does.
+    /// It refuses a folder beneath a top, for its tree and for its history,
+    /// as an adapter that finds no top does.
     TopOnly,
     /// It refuses a place whose name holds more than 255 bytes as
     /// unreadable, as a system that counts a name's bytes refuses it as too
@@ -54,8 +55,15 @@ fn planted(lie: Lie) -> Planted {
     let head = Prepared::head()
         .in_memory(Revision::Working)
         .expect("a prepared tree stands in memory");
+    let history = MemoryRevisions::new().with(
+        "HEAD",
+        Prepared::head()
+            .in_memory(Revision::Fixed("r2".to_owned()))
+            .expect("a prepared tree stands in memory"),
+    );
     let honest = MemoryFolders::new()
         .with("/srv/code", head)
+        .with_history("/srv/code", history)
         .with_file("/srv/code/README.md")
         .with_unreadable("/srv/locked");
     Planted(honest, lie)
@@ -115,6 +123,29 @@ impl WorkingTrees for Planted {
             | Lie::SaysAFixedRevision
             | Lie::AnEmptyTree
             | Lie::LongNameAsUnreadable => self.0.holding(folder),
+        }
+    }
+
+    fn history(&self, folder: &Path) -> Result<MemoryRevisions, TreeError> {
+        self.0.history(folder)
+    }
+
+    fn history_holding(&self, folder: &Path) -> Result<(MemoryRevisions, String), TreeError> {
+        match self.1 {
+            Lie::HomeAtTheTop => self
+                .0
+                .history_holding(folder)
+                .map(|(history, _)| (history, String::new())),
+            Lie::TopOnly => self.history(folder).map(|history| (history, String::new())),
+            Lie::None
+            | Lie::AbsentAsUnreadable
+            | Lie::FileAsNoSuchFolder
+            | Lie::BeneathAFileAsNotAFolder
+            | Lie::UnreadableAsNoSuchFolder
+            | Lie::RefusesWhatStands
+            | Lie::SaysAFixedRevision
+            | Lie::AnEmptyTree
+            | Lie::LongNameAsUnreadable => self.0.history_holding(folder),
         }
     }
 }
@@ -305,6 +336,57 @@ fn a_disk_that_finds_no_top_above_a_folder_fails_the_check_of_what_holds_it() {
         &planted(Lie::TopOnly),
         Path::new("/srv/code"),
         "pkg/sub",
+        &Prepared::head(),
+    );
+}
+
+/// A disk that gives the history that holds a folder beneath a top with an empty path from the top fails the check of the history that holds a folder.
+///
+/// Scenario: a disk that gives, from `/srv/code/pkg/sub`, the history of the repository at `/srv/code` with an empty path is held to give it with `pkg/sub`.
+///
+/// Expected behavior:
+/// - the check panics, saying that the folder's path from the top is given.
+#[test]
+#[should_panic(expected = "the folder's path from the top is given")]
+fn a_disk_that_gives_a_history_beneath_a_top_from_the_top_fails_the_check_of_what_holds_it() {
+    assert_history_holds_from(
+        &planted(Lie::HomeAtTheTop),
+        (Path::new("/srv/code"), "pkg/sub"),
+        "HEAD",
+        &Prepared::head(),
+    );
+}
+
+/// A disk that finds no top above a folder fails the check of the history that holds a folder.
+///
+/// Scenario: a disk that gives only the history at a folder at which one stands is held to give, from `/srv/code/pkg/sub`, the history at `/srv/code`.
+///
+/// Expected behavior:
+/// - the check panics, saying that the history that holds `/srv/code/pkg/sub` is given.
+#[test]
+#[should_panic(expected = "the history that holds /srv/code/pkg/sub is given")]
+fn a_disk_that_finds_no_top_above_a_folder_fails_the_check_of_the_history_that_holds_it() {
+    assert_history_holds_from(
+        &planted(Lie::TopOnly),
+        (Path::new("/srv/code"), "pkg/sub"),
+        "HEAD",
+        &Prepared::head(),
+    );
+}
+
+/// A disk that does not lie gives the history that holds a folder, from its top and from beneath it.
+///
+/// Scenario: the disk, with no lie, is held to give, from `/srv/code` and from `/srv/code/pkg/sub`, the history whose revision `HEAD` holds the suite's head.
+///
+/// Expected behavior:
+/// - from `/srv/code` the history is given with an empty path from the top, and from `/srv/code/pkg/sub` with `pkg/sub`;
+/// - each gives, at `HEAD`, what the suite's head holds.
+#[test]
+fn a_disk_that_does_not_lie_gives_the_history_that_holds_a_folder() {
+    assert_history_holds_from(
+        &planted(Lie::None),
+        (Path::new("/srv/code"), "pkg/sub"),
+        "HEAD",
         &Prepared::head(),
     );
 }

@@ -681,6 +681,54 @@ def test_a_question_is_answered_as_its_command_answers_it(opened: Opened, asking
     assert spelled(answer) == result
 
 
+@pytest.mark.parametrize(
+    "asking",
+    [
+        ("why", ("app.py", "ext:httpx"), {}),
+        ("reach", ("app.py",), {"when": "at-import"}),
+        ("dependents", ("store/cart.py",), {"only": "kind:source"}),
+    ],
+)
+def test_a_graph_at_a_revision_is_answered_as_its_command_answers_at_it(
+    opened: Opened, git: Callable[..., str], asking: Asking
+) -> None:
+    """A question of a graph opened at a revision is answered as its command answers it there.
+
+    Scenario: the store is committed, and then `app.py`, written to import
+    nothing, is committed again; each question is asked of the graph opened at
+    `HEAD~1` and of the program with `--at HEAD~1`, and of the graph opened as
+    the files stand.
+
+    Expected behavior:
+    - the program's line says the commit `HEAD~1` by its id;
+    - the answer at `HEAD~1` holds the result's fields, each under its name, but
+      for the three that say what wrote a line and of which files, and the two
+      that say how a line cut a list;
+    - it is not the answer of the files as they stand, where `app.py` imports
+      nothing.
+    """
+    repository = opened(STORE)
+    (repository / "app.py").write_text("x = 1\n", encoding="utf-8")
+    git(repository, "commit", "--quiet", "--all", "--message", "two")
+    leaf, sets, parts = asking
+    result = cast("dict[str, object]", asked((leaf, sets, {**parts, "at": "HEAD~1"}))["result"])
+    revision = result.pop("revision")
+    for writer in ("format_version", "producer"):
+        del result[writer]
+    for sort in ("files", "packages"):
+        if sort in result:
+            # How a line cuts its list, which an answer does not.
+            del cast("dict[str, object]", result[sort])["count"]
+            del cast("dict[str, object]", result[sort])["truncated"]
+
+    answer = getattr(Graph.open(at="HEAD~1"), leaf)(*sets, **parts)
+    standing = getattr(Graph.open(), leaf)(*sets, **parts)
+
+    assert revision == {"fixed": {"id": git(repository, "rev-parse", "HEAD~1").strip()}}
+    assert spelled(answer) == result
+    assert spelled(standing) != result
+
+
 def test_the_digest_and_the_calls_not_worked_out_are_those_of_the_program_s_profile(
     opened: Opened,
 ) -> None:

@@ -110,15 +110,47 @@ impl WorkingTrees for MemoryFolders {
         let Some((top, tree)) = held else {
             return self.working_tree(folder).map(|tree| (tree, String::new()));
         };
-        let rest = folder.strip_prefix(top).unwrap_or(folder);
-        let names: Option<Vec<&str>> = rest.iter().map(std::ffi::OsStr::to_str).collect();
-        match names {
-            Some(names) => Ok((tree.clone().at(Revision::Working), names.join("/"))),
-            None => Err(TreeError::InsideRepository {
-                folder: Written(folder.as_os_str().as_encoded_bytes()).to_string(),
-                top: Written(top.as_os_str().as_encoded_bytes()).to_string(),
-                resolved: true,
-            }),
-        }
+        let home = home(folder, top)?;
+        Ok((tree.clone().at(Revision::Working), home))
     }
+
+    /// Gives the history at the nearest of `folder` and the folders above
+    /// it at which a tree or a history stands, and the rest of `folder`
+    /// from there; a place at which a file stands, a folder that cannot be
+    /// read, and a folder beneath neither are refused as the history at
+    /// each is, and so is a tree that has no history.
+    fn history_holding(&self, folder: &Path) -> Result<(MemoryRevisions, String), TreeError> {
+        let held = if self.files.contains(folder) || self.unreadable.contains(folder) {
+            None
+        } else {
+            folder.ancestors().find(|above| {
+                self.trees.contains_key(*above) || self.histories.contains_key(*above)
+            })
+        };
+        let Some(top) = held else {
+            return self.history(folder).map(|history| (history, String::new()));
+        };
+        let home = home(folder, top)?;
+        Ok((self.history(top)?, home))
+    }
+}
+
+/// Returns the path of `folder` from `top`, the folder at or above it at
+/// which a tree or a history stands, its names joined by `/`: empty where
+/// `folder` is `top`.
+///
+/// # Errors
+///
+/// [`TreeError::InsideRepository`], with the top, where a name of that
+/// path is no text.
+fn home(folder: &Path, top: &Path) -> Result<String, TreeError> {
+    let rest = folder.strip_prefix(top).unwrap_or(folder);
+    let names: Option<Vec<&str>> = rest.iter().map(std::ffi::OsStr::to_str).collect();
+    names
+        .map(|names| names.join("/"))
+        .ok_or_else(|| TreeError::InsideRepository {
+            folder: Written(folder.as_os_str().as_encoded_bytes()).to_string(),
+            top: Written(top.as_os_str().as_encoded_bytes()).to_string(),
+            resolved: true,
+        })
 }

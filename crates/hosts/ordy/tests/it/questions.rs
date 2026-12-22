@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The program's questions over a working tree: `ordy why`, `ordy reach` and `ordy dependents` of a repository that `git` made, asked from its top and from a folder below it, read by the engine that the program composes, and following the edges by a string and by a declaration; a selector that a question cannot read, refused in the program's words, and, in `unread.rs`, cut within the line's bound; and the reach of tests that import their helpers by bare names, held to what pytest ran, and of programs that load modules by calls that name them, held to what `CPython` loaded.
+//! The program's questions over a working tree: `ordy why`, `ordy reach` and `ordy dependents` of a repository that `git` made, asked from its top and from a folder below it, and, in `revision.rs`, at a revision of its history, read by the engine that the program composes, and following the edges by a string and by a declaration; a selector that a question cannot read, refused in the program's words, and, in `unread.rs`, cut within the line's bound; and the reach of tests that import their helpers by bare names, held to what pytest ran, and of programs that load modules by calls that name them, held to what `CPython` loaded.
 
 use std::path::Path;
 
@@ -9,6 +9,7 @@ use crate::profile::{fresh, placed, ran};
 
 mod looped;
 mod ran;
+mod revision;
 mod unread;
 
 /// The files of the shop, each with its text: a project's `pyproject.toml`; a package `shop` whose `cart.py` imports the package `httpx`, which the codebase does not hold; `app.py`, which imports `shop.cart`; and a test, which imports `app`.

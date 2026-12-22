@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["ordy why", "ordy reach", "ordy dependents"]
+text = "`ordy why`, `ordy reach` and `ordy dependents` take `--at <revision>` and answer of the files that the repository's history records for that revision, read as `ordy profile --at` reads them, from a folder below the top as from the top and in a repository with no working tree too; the answer's `revision` names the commit by its id, which each next action carries as `--at`, and a revision that the history does not hold, one before a shallow history's cut, one whose objects the repository lacks and one that records a path that git refuses are each refused as `profile` refuses them."

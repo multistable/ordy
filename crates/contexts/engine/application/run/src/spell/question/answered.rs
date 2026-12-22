@@ -5,7 +5,7 @@ use formats::{Edge, HopWord as Word, Member, PROGRAM, Refusal, Revision, Selecti
 
 use crate::engine::{Asked, Engine};
 use crate::question::{
-    Chain, Counted, Found, Hop, HopWord, Members, Part, Question, Sure, Unasked, Witness,
+    Chain, Counted, Found, Given, Hop, HopWord, Members, Part, Question, Sure, Unasked, Witness,
 };
 
 use crate::spell::refused::{Refused, quoting};
@@ -97,11 +97,21 @@ fn producer(version: &str) -> String {
     format!("{PROGRAM} {version}")
 }
 
+/// Returns the state of the files that a question asked with `given` read:
+/// the commit that `--at` named, by its id, and the working tree where none
+/// was named.
+fn revision(given: &Given) -> Revision {
+    given
+        .at
+        .clone()
+        .map_or(Revision::Working, |id| Revision::Fixed { id })
+}
+
 /// Returns `chain` in the published language, as the program at `version` wrote it.
 fn chain(chain: &Chain, version: &str) -> formats::Chain {
     formats::Chain {
         producer: producer(version),
-        revision: Revision::Working,
+        revision: revision(&chain.found.given),
         from: chain.from.clone(),
         to: chain.to.clone(),
         when: chain.when.clone(),
@@ -145,7 +155,7 @@ fn selection(members: &Members, version: &str) -> Selection {
     };
     Selection {
         producer: producer(version),
-        revision: Revision::Working,
+        revision: revision(&members.found.given),
         selector: members.selector.clone(),
         when: members.when.clone(),
         files: listed(&members.files),
@@ -199,7 +209,8 @@ pub(super) fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
 ///
 /// The refusal of the reason that the engine's answer names, in the order
 /// of 4.7 of `docs/spec/questions.md`: `invalid_point`; the refusals of
-/// `profile` that finding the repository gives; `invalid_selector`; the
+/// `profile` that finding the repository gives, and then those of the
+/// revision that `asked` names, where it names one; `invalid_selector`; the
 /// refusals of reading and building the graph; `names_nothing`, with the
 /// set's name replaced by each nearest name where it is one path or one
 /// package. A refusal is handed in a box.

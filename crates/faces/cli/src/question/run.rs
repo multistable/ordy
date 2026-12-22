@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a question's leaf returns: the answer that the application hands it, or the refusal, with the next actions made from what it found.
 
-use ::run::{Asked, Engine};
+use ::run::Engine;
 use formats::{Outcome, Refusal};
 use serde_json::{Map, Value};
 
 use crate::{Asking, Ran, Tree};
 
-use super::args::question;
+use super::args::{asked, question};
 use super::leaf::Of;
 use super::next::{after_members, after_refusal, after_why};
 
@@ -26,9 +26,10 @@ fn missing(of: Of, option: &str, args: Map<String, Value>) -> Ran {
 ///
 /// It refuses a command line that lacks its set, or `why`'s `--to`, as
 /// missing; and else asks the application the question of the graph of
-/// the repository that holds the current folder, for the program at its
-/// version, and returns what comes back as it is, with the next actions
-/// of section 5 of `docs/spec/questions.md`.
+/// the repository that holds the current folder, at the revision that
+/// `--at` names where it is given, for the program at its version, and
+/// returns what comes back as it is, with the next actions of section 5
+/// of `docs/spec/questions.md`.
 pub(crate) fn run(
     of: Of,
     engine: &dyn Engine,
@@ -41,7 +42,7 @@ pub(crate) fn run(
     if of == Of::Why && question.to.is_none() {
         return missing(of, "--to", args);
     }
-    let here = Asked::here();
+    let here = asked(asking.options);
     let answered = match of {
         Of::Why => ::run::why(engine, &here, &question, asking.version).map(|answered| {
             (
