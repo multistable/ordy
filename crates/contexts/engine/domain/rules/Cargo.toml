@@ -2,7 +2,7 @@
 [package]
 name = "ordy-rules"
 description = "What may depend on what: an adopter's declarations, drafted and judged on the graph, their breaches and verdicts, and what the base already owes."
-version = "0.0.11"
+version = "0.0.12"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -21,4 +21,4 @@ graph.workspace = true
 # The reference model, which every judgment is held equal to on random graphs
 # and rules, and the builder of the graphs that it draws.
 [dev-dependencies]
-model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.11" }
+model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.12" }

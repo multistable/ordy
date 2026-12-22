@@ -2,7 +2,7 @@
 [package]
 name = "ordy-python"
 description = "What Python meets: read-only handles over a run's answers."
-version = "0.0.11"
+version = "0.0.12"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
