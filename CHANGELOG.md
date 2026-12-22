@@ -2,6 +2,14 @@
 
 Each release of ordy and what it changed on a surface, newest first. `cargo xtask gen` writes this file from the entries under `releases/`, and nobody edits it. [The versioning policy](docs/versioning.md) says what a version promises.
 
+## 0.1.0-alpha.11 - 2026-12-22
+
+An alpha: it promises nothing beyond what its reference pages state, and every surface is in preview.
+
+### Fixed
+
+- A conftest has an edge from each test module and each other conftest beneath its folder, the files for which pytest loads it, and no longer from every file beneath the folder, so that a helper, an `__init__.py` or a source file there reaches the conftest only by its own statements: a question or a rule that follows edges by `conftest` reaches less and reports fewer findings, `ordy impact` no longer owes a test of another folder that imports such a file for a change that only the conftest reaches, and a profile's `digest` moves wherever such an edge goes. [`ordy check`, `ordy why`, `ordy reach`, `ordy dependents`, `ordy impact`, `ordy profile`, `import ordy`]
+
 ## 0.1.0-alpha.10 - 2026-12-21
 
 An alpha: it promises nothing beyond what its reference pages state, and every surface is in preview.
