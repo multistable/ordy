@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The engine that builds the graph asked: from the working tree at a folder, read by a parser, to the profile of its graph and the answers of the questions.
 
+mod asking;
+
 use std::path::Path;
 
 use graph::{Direction, Graph, Snapshot};

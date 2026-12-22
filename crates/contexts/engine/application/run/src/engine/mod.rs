@@ -3,12 +3,11 @@
 //!
 //! `port.rs` holds the trait, `asked.rs` what a question is asked of and
 //! why one has no answer, `building.rs` the engine that builds the graph
-//! asked from the outside, `asking.rs` the graph that it answers a question of, `frozen.rs` the codebase as read linked and
+//! asked from the outside and, beneath it, the graph that it answers a question of, `frozen.rs` the codebase as read linked and
 //! frozen, `contracts.rs` the file of import-linter's contracts that it reads, `migrating.rs` the files that their migration writes and, beneath it, the configuration of a draft, `freezing.rs` the flat file that a folder's declarations freeze to, `judging.rs` and `impacting.rs` what it answers of a change, `declaring.rs` what it judges a change on in place of a tree's declarations, and `memory.rs` the engine in memory, which
 //! stands for the engine in tests.
 
 mod asked;
-mod asking;
 mod building;
 mod contracts;
 mod declaring;

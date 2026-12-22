@@ -6,9 +6,9 @@ use std::path::Path;
 use graph::{Builder, Direction, Graph, Snapshot};
 use ports::{Caches, Parser, Projects, Revisions, Tree, WorkingTrees};
 
-use super::asked::Asked;
-use super::building::{Building, unbuilt};
-use super::frozen::opened;
+use super::{Building, unbuilt};
+use crate::engine::Asked;
+use crate::engine::frozen::opened;
 use crate::question::{self as questions, Counted, Members, Question, Read, Unasked, unanswered};
 
 /// Returns `question`, asked from `folder`, read with its relative paths
