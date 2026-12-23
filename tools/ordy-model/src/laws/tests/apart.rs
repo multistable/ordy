@@ -78,7 +78,11 @@ macro_rules! a_test_for_each_fault {
             fn $name() {
                 let [brute, planted] = read_under(Fault::$fault, BOTH);
 
-                assert_eq!((brute.passes(), planted.passes()), (false, true));
+                assert!(!brute.passes(), "{brute:?}");
+                assert!(
+                    matches!(planted, Outcome::Held { cases: 1000, .. }),
+                    "{planted:?}"
+                );
             }
         )+
     };
@@ -91,7 +95,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_names_an_acyclic_pair_in_the_wrong_order => SwapsAcyclicMembers;
 
     /// The brute-force reading is red where the model drops a broken rule's possible breaches, and one that takes its lists from the model passes.
@@ -100,7 +104,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_drops_a_broken_rule_s_possible_breaches => DropsPossibleBreaches;
 
     /// The brute-force reading is red where the model proves a certain breach on the strict reading, and one that takes its lists from the model passes.
@@ -109,7 +113,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_proves_a_certain_breach_on_the_strict_reading => ProvesOnTheStrictReading;
 
     /// The brute-force reading is red where the model owes an upper side's count that has risen, and one that takes its lists from the model passes.
@@ -118,7 +122,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_owes_a_risen_count => OwesARisenCount;
 
     /// The brute-force reading is red where the model follows the edges that load later at `at-import`, and one that takes its lists from the model passes.
@@ -127,7 +131,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_follows_later_loads_at_import => FollowsLaterAtImport;
 
     /// The brute-force reading is red where the model reads a point as a set of hop words, and one that takes its lists from the model passes.
@@ -136,7 +140,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_reads_a_point_as_a_set => PointIsASet;
 
     /// The brute-force reading is red where the model judges the tests of a rule that says nothing of them, and one that takes its lists from the model passes.
@@ -145,7 +149,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_judges_tests_by_default => JudgesTestsByDefault;
 
     /// The brute-force reading is red where the model takes a parent package for a name, and one that takes its lists from the model passes.
@@ -154,7 +158,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_names_a_parent_package => NamesAParentPackage;
 
     /// The brute-force reading is red where what the model's files name ignores a rule's point, and one that takes its lists from the model passes.
@@ -163,7 +167,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_s_names_ignore_the_point => NamesIgnoreThePoint;
 
     /// The brute-force reading is red where the model ignores a universe that a rule names, and one that takes its lists from the model passes.
@@ -172,7 +176,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_ignores_a_named_universe => IgnoresANamedUniverse;
 
     /// The brute-force reading is red where the model holds a pattern to the rule's universe, and one that takes its lists from the model passes.
@@ -181,7 +185,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_holds_a_pattern_to_the_universe => HoldsAPatternToTheUniverse;
 
     /// The brute-force reading is red where the model reads what matches nothing from the graph's edges, and one that takes its lists from the model passes.
@@ -190,7 +194,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_reads_what_matches_nothing_from_the_edges => MatchesNothingByItsOperators;
 
     /// The brute-force reading is red where the model's forbids judge no external package, and one that takes its lists from the model passes.
@@ -199,7 +203,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_s_forbids_judge_no_package => ForbidsNoPackage;
 
     /// The brute-force reading is red where the model pays a certain breach only where the head has none of its identity at all, and one that takes its lists from the model passes.
@@ -208,7 +212,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_pays_on_the_strict_reading => PaysOnTheStrictReading;
 
     /// The brute-force reading is red where the model's cause of a new breach is every hop of its proof, and one that takes its lists from the model passes.
@@ -217,7 +221,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_causes_with_every_hop => CausesWithEveryHop;
 
     /// The brute-force reading is red where the model owes a forbid's breach though the head has a straight hop of it that the base does not hold, and one that takes its lists from the model passes.
@@ -226,7 +230,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_owes_a_straight_hop => OwesAStraightHop;
 
     /// The brute-force reading is red where the model pairs external packages by the same name alone, and one that takes its lists from the model passes.
@@ -235,7 +239,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_pairs_no_package => PairsNoPackage;
 
     /// The brute-force reading is red where the model's acyclic routes pass no member, and one that takes its lists from the model passes.
@@ -244,7 +248,7 @@ a_test_for_each_fault! {
     ///
     /// Expected behavior:
     /// - the brute-force reading does not pass: the fault is seen;
-    /// - the planted reading passes, so that a reading that reaches the model is told from one that stands apart.
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_s_acyclic_routes_pass_no_member => JoinsNoMember;
 }
 
@@ -327,14 +331,13 @@ const WRITTEN: [(&str, Fault); 18] = [
 
 /// Each test of a fault carries the fault that it names, through the helper alone: the list that the tests are written from pairs each test with its own fault, and through the helper each fault gives the brute-force reading its own outcome.
 ///
-/// Scenario: the members are the pairs of `FAULTS`, the list that the eighteen tests above are written from, each a test's name and the fault that it carries; they are compared with the eighteen pairs of `WRITTEN`, written out, and each fault is given to `named`, the match on every fault. For each fault, on a thread of its own, since a thread carries its own fault, both readings run through `read_under` with `BOTH`, as the tests above run them, and the brute-force reading runs again over the seeds 0 to 999 with no helper, while `carrying` makes the model carry that fault.
+/// Scenario: the members are the pairs of `FAULTS`, the list that the eighteen tests above are written from, each a test's name and the fault that it carries; they are compared with the eighteen pairs of `WRITTEN`, written out, and each fault is given to `named`, the match on every fault. For each fault, on a thread of its own, since a thread carries its own fault, the first reading of `BOTH` runs through `read_under`, as the tests above run it, and the brute-force reading runs again over the seeds 0 to 999 with no helper, while `carrying` makes the model carry that fault. The planted reading does not run here: each test above holds it on its 1000 cases.
 ///
 /// Expected behavior:
 /// - the list holds exactly the eighteen pairs of `WRITTEN`, each test with the fault that its name says;
 /// - the match gives each fault of the list its own test, so that no two tests carry one fault;
 /// - through the helper, each fault gives the brute-force reading the outcome that it gives with no helper;
-/// - the eighteen outcomes are each a broken law, and no two are equal, so that a helper that carried one fault for another is seen;
-/// - through the helper, the planted reading holds on 1000 cases, the seeds 0 to 999 that the brute-force reading runs on.
+/// - the eighteen outcomes are each a broken law, and no two are equal, so that a helper that carried one fault for another is seen.
 #[test]
 fn each_fault_s_test_carries_the_fault_that_it_names() {
     let alone = |fault| {
@@ -344,18 +347,18 @@ fn each_fault_s_test_carries_the_fault_that_it_names() {
             })
         })
     };
-    let (outcomes, helped): (Vec<Outcome>, Vec<[Outcome; 2]>) = std::thread::scope(|scope| {
+    let [first, _] = BOTH;
+    let (outcomes, helped): (Vec<Outcome>, Vec<[Outcome; 1]>) = std::thread::scope(|scope| {
         let runs: Vec<_> = FAULTS
             .iter()
-            .map(|(_, fault)| scope.spawn(move || (alone(*fault), read_under(*fault, BOTH))))
+            .map(|(_, fault)| scope.spawn(move || (alone(*fault), read_under(*fault, [first]))))
             .collect();
         runs.into_iter().map(|run| run.join().unwrap()).unzip()
     });
 
     assert_eq!(FAULTS, WRITTEN);
     assert!(FAULTS.iter().all(|(name, fault)| named(*fault) == *name));
-    let brute: Vec<Outcome> = helped.iter().map(|[brute, _]| brute.clone()).collect();
-    assert_eq!(brute, outcomes);
+    assert_eq!(helped.concat(), outcomes);
     let broken: BTreeSet<(u64, &str)> = outcomes
         .iter()
         .filter_map(|outcome| match outcome {
@@ -369,12 +372,6 @@ fn each_fault_s_test_carries_the_fault_that_it_names() {
         })
         .collect();
     assert_eq!(broken.len(), 18, "{outcomes:?}");
-    assert!(
-        helped
-            .iter()
-            .all(|[_, planted]| matches!(planted, Outcome::Held { cases: 1000, .. })),
-        "{helped:?}"
-    );
 }
 
 /// The brute-force reading's source reaches nothing of the model but types: every `use` into `rules`, `selector` or `graph`, in any spelling, takes one type by its name, and no other path into them stands in any of its five files.
