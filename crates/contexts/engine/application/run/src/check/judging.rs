@@ -152,6 +152,7 @@ impl Each<'_> {
                     installed: counted.installed,
                     caught: counted.caught,
                     in_a_module: counted.in_a_module,
+                    extension_module: counted.extension_module,
                     no_module_name: counted.no_module_name,
                     installers: installers.to_vec(),
                 }),

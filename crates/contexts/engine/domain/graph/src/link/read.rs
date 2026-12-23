@@ -22,12 +22,14 @@ use crate::kind::TEST_NAMES;
 use crate::spread::{InTurn, Spread};
 use crate::stdlib::{NAMES, READ};
 
+mod declaring;
 mod files;
 mod imports;
 mod missing;
 mod pieces;
 mod relink;
 
+pub use declaring::Declaring;
 pub(super) use files::Files;
 pub use relink::{Entering, Missed, Relinked, Relinking, Row, Rows, extends_its_path};
 
@@ -38,7 +40,7 @@ pub use relink::{Entering, Missed, Relinked, Relinking, Row, Rows, extends_its_p
 /// keeps under it is never read for what another linking gives. The pin
 /// of `tests/it/link/pinned.rs` fails where what they give over its inputs
 /// moves and this number does not.
-pub const LINKER: u32 = 18;
+pub const LINKER: u32 = 19;
 
 /// What linking reads that no codebase gives, each list whole and in its
 /// order, so that the pin beside [`LINKER`] holds them: the names of the
@@ -171,6 +173,7 @@ pub fn link(codebase: &Codebase<'_>) -> Result<Builder, Twice> {
 /// order that counts, is kept as ignored there (2.68 of
 /// `docs/spec/graph.md`), with the least such path given to the builder
 /// beside the content. `ignored` is asked only of such paths, each once.
+/// No missing import is declared an extension module (2.90 there).
 ///
 /// # Errors
 ///
@@ -179,12 +182,14 @@ pub fn link_ignoring(
     codebase: &Codebase<'_>,
     ignored: &dyn Fn(&str) -> bool,
 ) -> Result<Builder, Twice> {
-    link_spread(codebase, ignored, &InTurn)
+    link_spread(codebase, (ignored, &Declaring::default()), &InTurn)
 }
 
 /// Returns the content of the graph of `codebase`, as [`link_ignoring`]
-/// gives it, the statements, strings, declarations and calls of its files
-/// read in pieces on `spread`: what must be read whole, each file's module
+/// gives it under `ignored`, each missing import whose missing part
+/// `declaring` declares an extension module where its file would stand
+/// kept as one (2.90 of `docs/spec/graph.md`), the statements, strings,
+/// declarations and calls of its files read in pieces on `spread`: what must be read whole, each file's module
 /// name, the orders that count for it and what it makes, the names that
 /// dotted names give and those that several files bear, is read once
 /// first, and every piece reads it and nothing that another piece makes;
@@ -197,7 +202,7 @@ pub fn link_ignoring(
 /// As [`link`] says.
 pub fn link_spread(
     codebase: &Codebase<'_>,
-    ignored: &dyn Fn(&str) -> bool,
+    (ignored, declaring): (&dyn Fn(&str) -> bool, &Declaring<'_>),
     spread: &impl Spread,
 ) -> Result<Builder, Twice> {
     let (index, orders) = Lookup::of(codebase);
@@ -212,7 +217,12 @@ pub fn link_spread(
     let mut linking = Linking::of(codebase, lookups, &basedirs, &files);
     linking.names(&mut builder, &|_| true, Within::Every);
     linking.bear(&mut builder);
-    pieces::edges((&mut linking, &files), &mut builder, ignored, spread);
+    pieces::edges(
+        (&mut linking, &files),
+        &mut builder,
+        (ignored, declaring),
+        spread,
+    );
     pieces::strings((&mut linking, &files), &mut builder, spread);
     for (file, name, by) in &linking.asks {
         if let Some(path) = linking.path(*file) {

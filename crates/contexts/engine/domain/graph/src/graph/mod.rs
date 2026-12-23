@@ -24,6 +24,6 @@ pub use edges::Edges;
 pub(crate) use edges::given;
 pub use forest::{Forest, Tangled};
 pub use modules::{Given, Resolved, Several};
-pub use outside::{External, Fails, Missing, MissingAt};
+pub use outside::{Declared, External, Fails, Missing, MissingAt};
 pub(crate) use rows::{Back, Onward};
 pub use view::Graph;

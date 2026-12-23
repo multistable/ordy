@@ -51,6 +51,8 @@ pub struct Undecided {
     pub caught: usize,
     /// How many are looked up in a module.
     pub in_a_module: usize,
+    /// How many the tree declares an extension module.
+    pub extension_module: usize,
     /// How many stand in a file with no module name.
     pub no_module_name: usize,
     /// The head's files that install names, in the order of their paths.

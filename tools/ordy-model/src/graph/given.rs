@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::edges::{Certainty, EVERY, Edge, Edges, External, Followed, IMPORT_STATEMENT, Point};
-use super::missing::Missing;
+use super::missing::{Declared, Missing};
 
 /// A file, by its path from the codebase's top, its parts joined by `/`.
 pub type File = String;
@@ -279,13 +279,15 @@ impl Graph {
 
     /// Returns the missing imports by which a file writes a missing name
     /// (1.16 of `docs/spec/selector.md`): those not caught, whose missing
-    /// part is not looked up in a module and on whose way no file reaches
-    /// one that installs names, of a file that has a module name.
+    /// part is not looked up in a module, on whose way no file reaches one
+    /// that installs names and that the tree does not declare an extension
+    /// module, of a file that has a module name.
     pub fn writing_names(&self) -> impl Iterator<Item = &Missing> {
         self.missing.iter().filter(|import| {
             !import.caught
                 && !import.in_a_module
                 && !import.installed
+                && import.declared == Declared::Nothing
                 && self.named.contains(&import.file)
         })
     }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What each form of statement names: a file, the files on the way, an external package or a missing import, and what statements name outside the codebase counted by statement (2.18, 2.21 to 2.23 and 2.25 to 2.27 of `docs/spec/graph.md`); `statements/fails.rs` how each missing import fails, `statements/basedirs.rs` what a statement names through the basedirs that pytest puts on Python's path, and `statements/deciding.rs` which basedir decides a name and what stands beside it (2.77 to 2.81).
+//! What each form of statement names: a file, the files on the way, an external package or a missing import, and what statements name outside the codebase counted by statement (2.18, 2.21 to 2.23 and 2.25 to 2.27 of `docs/spec/graph.md`); `statements/fails.rs` how each missing import fails, `statements/declared.rs` one that the tree declares an extension module (2.90), `statements/basedirs.rs` what a statement names through the basedirs that pytest puts on Python's path, and `statements/deciding.rs` which basedir decides a name and what stands beside it (2.77 to 2.81).
 
 use std::num::NonZeroU32;
 
@@ -11,6 +11,7 @@ use crate::{BuildError, Certainty, Codebase, Graph, Head, Kind, Loads, Written, 
 
 mod basedirs;
 mod deciding;
+mod declared;
 mod fails;
 
 /// What a file keeps of the outside, of one sort: each by its name and

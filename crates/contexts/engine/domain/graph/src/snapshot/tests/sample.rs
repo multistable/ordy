@@ -3,7 +3,7 @@
 
 use crate::line::numbered as line;
 use crate::{Builder, Certainty, Given, Graph, Head, Kind, Loads, Section, Snapshot};
-use crate::{Fails, Raised};
+use crate::{Declared, Fails, Raised};
 
 /// How a missing import fails that is caught and looked up in no module,
 /// raising `ModuleNotFoundError`.
@@ -12,6 +12,7 @@ pub(super) const CAUGHT: Fails = Fails {
     in_a_module: false,
     raised: Raised::ModuleNotFoundError,
     installed: false,
+    declared: Declared::Nothing,
     certainty: Certainty::Certain,
 };
 
@@ -22,6 +23,7 @@ pub(super) const LOOKED_UP: Fails = Fails {
     in_a_module: true,
     raised: Raised::ImportError,
     installed: false,
+    declared: Declared::Nothing,
     certainty: Certainty::Certain,
 };
 

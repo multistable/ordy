@@ -27,8 +27,9 @@
 //! file's statements are read (2.63 to 2.67, 2.77 to 2.81).
 //! Nothing here reads a file or a
 //! clock: the one setting of a run, its lazy mode, is given with the
-//! codebase, and which paths the repository's own ignore rules ignore is
-//! given beside it, so that the same codebase and the same answers give
+//! codebase, and which paths the repository's own ignore rules ignore, and
+//! which of the tree's paths may declare an extension module, are given
+//! beside it, so that the same codebase and the same answers give
 //! the same content.
 
 mod changed;
@@ -59,7 +60,8 @@ pub use codebase::{Codebase, LazyMode, TOP, Twice, Written, read_alike};
 pub use names::nameable;
 pub use pytest::{BASEDIR, CONFTEST};
 pub use read::{
-    Entering, IMPORT_STATEMENT, LINKER, LINKER_READS, MECHANISMS, Missed, PARENT_PACKAGE, Relinked,
-    Relinking, Row, Rows, extends_its_path, link, link_ignoring, link_spread,
+    Declaring, Entering, IMPORT_STATEMENT, LINKER, LINKER_READS, MECHANISMS, Missed,
+    PARENT_PACKAGE, Relinked, Relinking, Row, Rows, extends_its_path, link, link_ignoring,
+    link_spread,
 };
 pub use strings::{DECLARED, DISCOVERY, PROGRAM, STRING};

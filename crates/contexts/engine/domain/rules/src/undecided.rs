@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Graph, Role};
+use graph::{Declared, Graph, Role};
 
 use crate::judge::{Reading, universe_files};
 use crate::rule::{Form, Rule};
@@ -22,6 +22,8 @@ pub struct Undecided {
     pub caught: usize,
     /// How many are looked up in a module (2.61 there).
     pub in_a_module: usize,
+    /// How many the tree declares an extension module (2.90 there).
+    pub extension_module: usize,
     /// How many are written by a file that has no module name (1.10 there).
     pub no_module_name: usize,
 }
@@ -35,6 +37,8 @@ struct Reasons {
     caught: bool,
     /// Whether it is looked up in a module.
     in_a_module: bool,
+    /// What the tree declares it.
+    declared: Declared,
 }
 
 /// Returns the missing imports that `rule` leaves undecided on `graph`,
@@ -62,13 +66,17 @@ pub fn undecided<R: Role>(graph: &Graph<'_, R>, rule: &Rule) -> Option<Undecided
         let mut writing: BTreeSet<&str> = BTreeSet::new();
         for missing in graph.missing_from(file) {
             let fails = graph.missing_fails(missing).unwrap_or_default();
-            if named && !fails.caught && !fails.in_a_module && !fails.installed {
+            let writes = !fails.caught && !fails.in_a_module && !fails.installed;
+            if named && writes && fails.declared == Declared::Nothing {
                 writing.insert(missing.name);
             }
             let reasons = imports.entry(missing.name).or_default();
             reasons.installed |= fails.installed;
             reasons.caught |= fails.caught;
             reasons.in_a_module |= fails.in_a_module;
+            if let Declared::ExtensionModule = fails.declared {
+                reasons.declared = fails.declared;
+            }
         }
         let left = imports
             .iter()
@@ -79,6 +87,10 @@ pub fn undecided<R: Role>(graph: &Graph<'_, R>, rule: &Rule) -> Option<Undecided
             counted.installed += usize::from(reasons.installed);
             counted.caught += usize::from(reasons.caught);
             counted.in_a_module += usize::from(reasons.in_a_module);
+            counted.extension_module += match reasons.declared {
+                Declared::Nothing => 0,
+                Declared::ExtensionModule => 1,
+            };
             counted.no_module_name += usize::from(!named);
         }
     }

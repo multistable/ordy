@@ -8,7 +8,7 @@ use super::super::fold::Pending;
 use super::super::pytest::Basedirs;
 use super::super::strings;
 use super::super::walk::{Learnt, Lookups};
-use super::{Files, Linking, missing};
+use super::{Declaring, Files, Linking, missing};
 use crate::build::{AskedBy, Builder, Piece};
 use crate::spread::Spread;
 
@@ -138,7 +138,8 @@ fn asked(builder: &mut Builder, linking: &Linking<'_, '_>, asks: Vec<(usize, Str
 /// Gives `builder` what each import of each file of `linking`'s codebase
 /// gives, as [`Linking::edges`] does, the files read in pieces on
 /// `spread`, each missing import ignored where `ignored` ignores a path at
-/// which its file would stand; where the spread runs one piece at once,
+/// which its file would stand and an extension module where `declaring`
+/// declares one there; where the spread runs one piece at once,
 /// every file is read in turn by `linking` itself. The pieces read
 /// through what `linking`'s lookups read of the names, kept, and each
 /// gives its content numbered as `builder` numbers its paths; the first
@@ -147,12 +148,12 @@ fn asked(builder: &mut Builder, linking: &Linking<'_, '_>, asks: Vec<(usize, Str
 pub(super) fn edges<'index, 'given>(
     (linking, files): (&mut Linking<'index, 'given>, &'index Files<'given>),
     builder: &mut Builder,
-    ignored: &dyn Fn(&str) -> bool,
+    (ignored, declaring): (&dyn Fn(&str) -> bool, &Declaring<'_>),
     spread: &impl Spread,
 ) {
     let runs = pieces(linking.codebase.files.len(), at_once(spread));
     if runs.len() < 2 {
-        linking.edges(builder, ignored);
+        linking.edges(builder, (ignored, declaring));
         return;
     }
     linking.lookups.keep();
@@ -188,7 +189,7 @@ pub(super) fn edges<'index, 'given>(
         pending,
         (installs.collect(), &at_import),
         &paths,
-        ignored,
+        (ignored, declaring),
     );
 }
 

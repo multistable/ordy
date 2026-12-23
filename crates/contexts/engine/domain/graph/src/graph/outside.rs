@@ -56,10 +56,25 @@ pub struct MissingAt<R: Role> {
     place: usize,
 }
 
-/// How a missing import fails (2.60 to 2.62 and 2.68 of `docs/spec/graph.md`):
-/// whether it is caught, the class that it raises, whether code may make
-/// it, a module that binds `__path__` or a file on its way that installs
-/// names, and how sure it is that it fails, possible where a build may
+/// What the tree declares a missing import's missing part (2.90 of
+/// `docs/spec/graph.md`): nothing, or an extension module, where a stub, or
+/// a Cython source or a template of one, stands where the part's file
+/// would stand.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Declared {
+    /// Nothing that stands where the part's file would stand declares it.
+    #[default]
+    Nothing,
+    /// A module that a build compiles, which is no file with the ending
+    /// `.py`.
+    ExtensionModule,
+}
+
+/// How a missing import fails (2.60 to 2.62, 2.68 and 2.90 of
+/// `docs/spec/graph.md`): whether it is caught, the class that it raises,
+/// whether code may make it, a module that binds `__path__` or a file on
+/// its way that installs names, whether the tree declares it an extension
+/// module, and how sure it is that it fails, possible where a build may
 /// write its file, at a path that the repository's own ignore rules
 /// ignore.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -80,6 +95,9 @@ pub struct Fails {
     /// some order that counts, reaches at import a file that installs
     /// names (2.62): code that may make the module while it loads.
     pub installed: bool,
+    /// What the tree declares its missing part, on some order that counts
+    /// (2.90).
+    pub declared: Declared,
     /// How sure it is that it fails: possible where the file of its
     /// missing part would stand at a path that the repository's own ignore
     /// rules ignore, on some order that counts (2.68), a file that a build
@@ -90,13 +108,15 @@ pub struct Fails {
 impl Default for Fails {
     /// Returns how a missing import fails that is not caught, is looked up
     /// in no module, raises `ModuleNotFoundError`, has no file on its way
-    /// that installs names, and surely fails.
+    /// that installs names, is declared no extension module, and surely
+    /// fails.
     fn default() -> Self {
         Self {
             caught: false,
             in_a_module: false,
             raised: Raised::default(),
             installed: false,
+            declared: Declared::Nothing,
             certainty: Certainty::Certain,
         }
     }
@@ -107,7 +127,8 @@ impl Fails {
     /// caught, plus 2 where it is looked up in a module, plus 4 where its
     /// failure raises a plain `ImportError`, plus 8 where a file on its way
     /// reaches one that installs names, plus 16 where it is possible, its
-    /// file at an ignored path. Two givings of one missing import are kept
+    /// file at an ignored path, plus 32 where the tree declares it an
+    /// extension module. Two givings of one missing import are kept
     /// as the two bytes joined by `|`: caught where both are, possible where
     /// either is, and each of the others where either is.
     #[must_use]
@@ -118,13 +139,17 @@ impl Fails {
             | ((plain as u8) << 2)
             | ((self.installed as u8) << 3)
             | ((matches!(self.certainty, Certainty::Possible) as u8) << 4)
+            | (match self.declared {
+                Declared::Nothing => 0,
+                Declared::ExtensionModule => 32,
+            })
     }
 
     /// Returns what `byte` keeps, where it is one that [`Fails::byte`]
     /// gives.
     #[must_use]
     pub const fn of(byte: u8) -> Option<Self> {
-        if byte > 31 {
+        if byte > 63 {
             return None;
         }
         Some(Self {
@@ -136,6 +161,11 @@ impl Fails {
                 Raised::ImportError
             },
             installed: byte & 8 != 0,
+            declared: if byte & 32 == 0 {
+                Declared::Nothing
+            } else {
+                Declared::ExtensionModule
+            },
             certainty: if byte & 16 == 0 {
                 Certainty::Certain
             } else {
@@ -282,11 +312,12 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
 
     /// Returns the missing imports by which `file` writes a missing name
     /// (1.16 of `docs/spec/selector.md`), by their name and then their hop
-    /// word: those not caught, whose missing part is looked up in no module
-    /// and on whose way no file reaches one that installs names (2.60 to
-    /// 2.62 of `docs/spec/graph.md`), and none where the file has no module
-    /// name (1.10); each possible where its file would stand at an ignored
-    /// path (2.68), and certain otherwise.
+    /// word: those not caught, whose missing part is looked up in no module,
+    /// on whose way no file reaches one that installs names (2.60 to 2.62
+    /// of `docs/spec/graph.md`) and that the tree does not declare an
+    /// extension module (2.90), and none where the file has no module name
+    /// (1.10); each possible where its file would stand at an ignored path
+    /// (2.68), and certain otherwise.
     pub fn writing_from(
         &self,
         file: FileId<R>,
@@ -300,7 +331,8 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
         let fails = self.sections.bytes(Section::MissingFails);
         range.filter_map(move |at| {
             let fails = Fails::of(*fails.get(at)?)?;
-            (!fails.caught && !fails.in_a_module && !fails.installed).then_some(())?;
+            let writes = !fails.caught && !fails.in_a_module && !fails.installed;
+            (writes && fails.declared == Declared::Nothing).then_some(())?;
             Some(MissingAt {
                 from: file,
                 loads: Loads::of(*loads.get(at)?)?,
@@ -364,8 +396,8 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
         line::of(lines.get(at)?.get())
     }
 
-    /// Returns how `missing`, a missing import, fails (2.60 and 2.61 of
-    /// `docs/spec/graph.md`); none for a missing import that the graph does
+    /// Returns how `missing`, a missing import, fails (2.60 to 2.62, 2.68
+    /// and 2.90 of `docs/spec/graph.md`); none for a missing import that the graph does
     /// not hold.
     #[must_use]
     pub fn missing_fails(&self, missing: Missing<'_, R>) -> Option<Fails> {

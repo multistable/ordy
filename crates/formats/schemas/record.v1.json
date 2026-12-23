@@ -678,6 +678,10 @@
               "type": "integer",
               "minimum": 0
             },
+            "extension_module": {
+              "type": "integer",
+              "minimum": 0
+            },
             "no_module_name": {
               "type": "integer",
               "minimum": 0
@@ -717,6 +721,7 @@
             "installed",
             "caught",
             "in_a_module",
+            "extension_module",
             "no_module_name",
             "installers"
           ]
