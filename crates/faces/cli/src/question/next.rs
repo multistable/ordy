@@ -154,21 +154,36 @@ fn narrowed(only: Option<&str>, kind: &str) -> Option<String> {
     }
 }
 
-/// Returns the next actions after `of`, `reach` or `dependents`, answered `selection`, whose set names what `found` holds.
+/// Returns the question that `of` asks again, narrowed to the files of
+/// `kind`, after it answered `selection`, whose set names what `found`
+/// holds: `reach` and `dependents` of one file keep the kind by `--only`,
+/// and `query` intersects its selector with it; nothing where the question
+/// keeps one kind already, or the set of `reach` or `dependents` is not one
+/// file.
+fn of_kind(of: Of, selection: &Selection, found_set: &Found, kind: &str) -> Option<String> {
+    let given = &found_set.given;
+    match of {
+        Of::Query => {
+            let set = narrowed(Some(&selection.selector), kind)?;
+            line(of.path(), &set, None, &Options::of(given))
+        }
+        Of::Why | Of::Reach | Of::Dependents => {
+            let asked = found_set.asked.as_deref().and_then(found)?;
+            let options = Options {
+                only: Some(narrowed(given.only.as_deref(), kind)?),
+                ..Options::of(given)
+            };
+            line(of.path(), &asked, None, &options)
+        }
+    }
+}
+
+/// Returns the next actions after `of`, `reach`, `dependents` or `query`, answered `selection`, whose set names what `found` holds.
 pub(crate) fn after_members(of: Of, selection: &Selection, found_set: &Found) -> Vec<NextAction> {
     let mut next = Vec::new();
-    let truncated = selection.files.total() > LISTED;
-    let asked = found_set.asked.as_deref().and_then(found);
-    if let (true, Some(asked)) = (truncated, asked) {
+    if selection.files.total() > LISTED {
         for kind in ["source", "test"] {
-            let Some(only) = narrowed(found_set.given.only.as_deref(), kind) else {
-                continue;
-            };
-            let options = Options {
-                only: Some(only),
-                ..Options::of(&found_set.given)
-            };
-            next.extend(line(of.path(), &asked, None, &options).map(|words| {
+            next.extend(of_kind(of, selection, found_set, kind).map(|words| {
                 action(
                     &words,
                     &format!("Keep only the {kind} files of the answer, which is cut at {LISTED}."),
@@ -197,7 +212,7 @@ fn asked_again(of: Of, posed: &Posed, option: &str, set: &str) -> Option<String>
     let to = match (of, to) {
         (Of::Why, None) => return None,
         (Of::Why, Some(to)) => Some(to),
-        (Of::Reach | Of::Dependents, _) => None,
+        (Of::Reach | Of::Dependents | Of::Query, _) => None,
     };
     line(of.path(), &asked, to.as_deref(), &Options::of(&given))
 }

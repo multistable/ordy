@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The leaves `why`, `reach` and `dependents` through the public surface: what the stand-in answers to every line that they state, their goldens in both forms, and the page's example lines.
+//! The leaves `why`, `reach` and `dependents` through the public surface: what the stand-in answers to every line that they state, their goldens in both forms, and the page's example lines; `questions/query.rs`, the leaf `query`.
 //!
 //! [`planted`] gives the stand-in that [`crate::profile::program`] holds
 //! the answers of the questions in. `goldens/questions/json/<case>.json`
@@ -15,6 +15,8 @@ use run::{
     Sure, Unasked, Witness,
 };
 use serde_json::Value;
+
+pub(crate) mod query;
 
 /// The specification's page on the questions, whose two example lines are goldens.
 const PAGE: &str = include_str!("../../../../../docs/spec/questions.md");
@@ -421,7 +423,7 @@ fn every_answer_of_the_three_leaves_is_its_golden_in_both_forms() {
 /// Expected behavior:
 /// - each golden is one line, ended by its line feed;
 /// - the page holds each golden line, whole;
-/// - the chain's result is valid against `chain.v1.json`, and the reach's against `set.v1.json`.
+/// - the chain's result is valid against `chain.v1.json`, and the reach's against `set.v2.json`.
 #[test]
 fn the_two_example_lines_of_the_page_are_the_goldens_of_a_chain_and_a_reach() {
     for case in ["why-chain", "reach"] {

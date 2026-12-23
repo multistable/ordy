@@ -2,7 +2,9 @@
 //! The questions asked of a graph opened again: each answered as its command answers it, in the engine's own words, whose parts this crate spells in the published language, or refused as its command refuses it (section 7 of `docs/spec/python.md`).
 
 use crate::opened::Opened;
-use crate::question::{Chain, Counted, Members, Question, Read, Unasked, reached, selected, why};
+use crate::question::{
+    Chain, Counted, Members, Question, Read, Unasked, listable, reached, selected, why,
+};
 use graph::{Direction, Graph, Head};
 
 use super::answered::{Of, refused};
@@ -30,15 +32,19 @@ impl Opened {
     ///
     /// # Errors
     ///
-    /// The refusal `invalid_selector` or `names_nothing`, its option
-    /// `<selector>`, as a question's command gives them (section 4 of
-    /// `docs/spec/questions.md`). A refusal is handed in a box.
+    /// The refusal `invalid_selector`, `holds_units`, `holds_missing` or
+    /// `names_nothing`, in that order, its option `<selector>`, as `ordy
+    /// query` gives them (section 4 of `docs/spec/questions.md`). A refusal
+    /// is handed in a box.
     pub fn select(&self, selector: &str) -> Result<Members, Box<Refused>> {
         let question = Question {
             asked: selector.to_owned(),
             ..Question::default()
         };
-        self.asked(Of::Select, &question, selected)
+        self.asked(Of::Select, &question, |graph, read| {
+            listable(read)?;
+            selected(graph, read, Counted::EVERY)
+        })
     }
 
     /// Returns the witness that `question` asks, as `ordy why` answers it

@@ -94,7 +94,7 @@ pub(crate) fn rendering(output: &Output) -> Option<String> {
     };
     match output.command().strip_prefix(PROGRAM)?.trim_start() {
         "why" => witness(result),
-        "reach" | "dependents" => {
+        "reach" | "dependents" | "query" => {
             let mut rendering = format!("{}\n", text(result, "selector")?);
             members(
                 &mut rendering,

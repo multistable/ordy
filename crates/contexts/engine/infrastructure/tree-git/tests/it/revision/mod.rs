@@ -6,8 +6,9 @@
 //! every system can hold, and those that it refuses; `guarded.rs` those
 //! that the program's own list refuses beyond what git refuses on every
 //! machine; `merged.rs` the commits that a check is asked between; `made.rs` when a commit was made; `refused.rs` the
-//! histories that are cut, the names that name nothing and the objects
-//! that a repository does not hold. `objects.rs` writes the objects that
+//! histories that are cut, the names that name nothing, the objects
+//! that a repository does not hold, and which refusal is given where a
+//! revision both lacks an object and records a refused path. `objects.rs` writes the objects that
 //! `git` itself would not.
 
 mod guarded;

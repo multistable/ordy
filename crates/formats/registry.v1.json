@@ -236,6 +236,26 @@
       }
     },
     {
+      "name": "holds_units",
+      "code": "invalid_input",
+      "message": "The selector holds a unit, and a question knows none: it builds its graph as `ordy profile` does, without reading the configuration that declares the units.",
+      "fix": "Name the files by their paths in place of each unit, as the configuration's `match` of the unit writes its folders: a folder's path names every file under it.",
+      "details": {
+        "option": "Where the selector was given, as the command's template writes it: `<selector>`.",
+        "selector": "The selector's canonical form."
+      }
+    },
+    {
+      "name": "holds_missing",
+      "code": "invalid_input",
+      "message": "The selector holds missing names, which a query does not list, since no edge reaches one.",
+      "fix": "Leave `missing:` out of the selector; to find the files that write a missing name, forbid it as the second set of a rule with `direct = true`.",
+      "details": {
+        "option": "Where the selector was given, as the command's template writes it: `<selector>`.",
+        "selector": "The selector's canonical form."
+      }
+    },
+    {
       "name": "no_such_revision",
       "code": "not_found",
       "message": "The repository's history holds no revision of this name.",

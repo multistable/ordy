@@ -50,6 +50,10 @@ pub enum Reason {
     InvalidSelector,
     /// A name in a set that a question is asked with names nothing of the graph.
     NamesNothing,
+    /// The selector that a query is given holds a unit, which no question knows, since none reads the configuration that declares units.
+    HoldsUnits,
+    /// The selector that a query is given holds missing names, which no question lists.
+    HoldsMissing,
     /// The repository's history, which is whole, holds no revision of the name asked.
     NoSuchRevision,
     /// The repository's history is cut, as a shallow clone's is, and holds no revision of the name asked.
@@ -88,6 +92,22 @@ pub enum Reason {
     NothingToFreeze,
 }
 
+/// The message of `holds_units`: why no question knows a unit.
+const NO_UNIT_IS_KNOWN: &str = "The selector holds a unit, and a question knows none: it builds its graph as `ordy profile` does, without reading the configuration that declares the units.";
+
+/// The message of `holds_missing`: why a query lists no missing name.
+const MISSING_NAMES: &str =
+    "The selector holds missing names, which a query does not list, since no edge reaches one.";
+
+/// The fix of `names_nothing`: a name of the codebase, one offered first.
+const A_NAME_OF_THE_CODEBASE: &str = "Name a file or a package of the codebase, such as one of the names nearest to it that this refusal offers, where it offers any.";
+
+/// The fix of `holds_units`: the files named by their paths.
+const NAME_THE_FILES: &str = "Name the files by their paths in place of each unit, as the configuration's `match` of the unit writes its folders: a folder's path names every file under it.";
+
+/// The fix of `holds_missing`: the rule that finds who writes a missing name.
+const LEAVE_MISSING_OUT: &str = "Leave `missing:` out of the selector; to find the files that write a missing name, forbid it as the second set of a rule with `direct = true`.";
+
 /// The fix of `invalid_setting`: a value that the setting takes.
 const A_VALUE_OF_THE_SETTING: &str =
     "Set the setting to one of the values that `expected` gives, or unset it.";
@@ -119,7 +139,7 @@ const NO_FILE_THERE: &str =
 
 impl Reason {
     /// Every member of the registry, in the order of the sum.
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 37] = [
         Self::UnknownCommand,
         Self::UnknownOption,
         Self::UnknownName,
@@ -137,6 +157,8 @@ impl Reason {
         Self::InvalidPoint,
         Self::InvalidSelector,
         Self::NamesNothing,
+        Self::HoldsUnits,
+        Self::HoldsMissing,
         Self::NoSuchRevision,
         Self::ShallowHistory,
         Self::MissingObjects,
@@ -178,6 +200,8 @@ impl Reason {
             Self::InvalidPoint => "invalid_point",
             Self::InvalidSelector => "invalid_selector",
             Self::NamesNothing => "names_nothing",
+            Self::HoldsUnits => "holds_units",
+            Self::HoldsMissing => "holds_missing",
             Self::NoSuchRevision => "no_such_revision",
             Self::ShallowHistory => "shallow_history",
             Self::MissingObjects => "missing_objects",
@@ -230,6 +254,8 @@ impl Reason {
             | Self::InvalidPoint
             | Self::InvalidSelector
             | Self::NamesNothing
+            | Self::HoldsUnits
+            | Self::HoldsMissing
             | Self::InvalidPath
             | Self::InvalidContractFile
             | Self::TwoConfigurations
@@ -279,6 +305,8 @@ impl Reason {
             Self::NamesNothing => {
                 "A name in a set that the question is asked with names nothing of the graph."
             }
+            Self::HoldsUnits => NO_UNIT_IS_KNOWN,
+            Self::HoldsMissing => MISSING_NAMES,
             Self::NoContractFile => {
                 "No file of import-linter's contracts was found where the command looked."
             }
@@ -376,9 +404,9 @@ impl Reason {
             Self::InvalidSelector => {
                 "Write the selector as the specification's written form says, mending it at the byte `at`; on a command line, quote it where it holds a space or a `*`."
             }
-            Self::NamesNothing => {
-                "Name a file or a package of the codebase, such as one of the names nearest to it that this refusal offers, where it offers any."
-            }
+            Self::NamesNothing => A_NAME_OF_THE_CODEBASE,
+            Self::HoldsUnits => NAME_THE_FILES,
+            Self::HoldsMissing => LEAVE_MISSING_OUT,
             Self::NoSuchRevision => {
                 "Name a revision that the history holds, as git names it: a branch, a tag, an id or one of their ancestors; on a repository with no commit, commit first."
             }
@@ -410,86 +438,6 @@ impl Reason {
             Self::OutputExists => NO_FILE_THERE,
             Self::NoConfiguration => DECLARE_RULES,
             Self::NothingToFreeze => A_RULE_WITH_A_FLAT_FORM,
-        }
-    }
-
-    /// Returns the keys that the details of a refusal for this reason carry, each with its meaning, in order.
-    #[must_use]
-    pub const fn details(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            Self::UnknownCommand => &[(
-                "command",
-                "The words that were read as a path, as they were given.",
-            )],
-            Self::UnknownOption => &[("option", "The option, as it was given.")],
-            Self::UnknownName => &[("name", "The path that was asked about, as it was given.")],
-            Self::InvalidSetting => &[
-                ("setting", "The setting, as it is named."),
-                (
-                    "value",
-                    "The value, as it was set; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",
-                ),
-                ("expected", "The values that the setting takes."),
-            ],
-            Self::InvalidWord => &[(
-                "place",
-                "The word's place on the command line, counted from 1 after the program's name.",
-            )],
-            Self::UnknownFolder | Self::NoRepository | Self::BareRepository => {
-                &[("folder", "The path that was asked about, as it was given.")]
-            }
-            Self::InsideRepository => &[
-                ("folder", "The path that was asked about, as it was given."),
-                (
-                    "top",
-                    "The top folder of the repository that the folder lies inside; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",
-                ),
-            ],
-            Self::UnreadableFolder => &[
-                ("folder", "The path that was asked about, as it was given."),
-                (
-                    "why",
-                    "Why it could not be read, in the words of what refused.",
-                ),
-            ],
-            Self::NotATree => &[
-                ("folder", "The path that was asked about, as it was given."),
-                (
-                    "path",
-                    "The first path, in the order of paths, that is listed twice or beneath a path at which an entry stands; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two.",
-                ),
-                ("why", "Which of the two it is: `twice`, or `beneath`."),
-            ],
-            Self::UnbuiltGraph => &[
-                ("folder", "The path that was asked about, as it was given."),
-                (
-                    "why",
-                    "What made no graph, or what of a draft a check would not keep, as the program says it.",
-                ),
-            ],
-            Self::InvalidOptionUse
-            | Self::MissingOption
-            | Self::InvalidPoint
-            | Self::InvalidSelector
-            | Self::NamesNothing
-            | Self::NoSuchRevision
-            | Self::ShallowHistory
-            | Self::MissingObjects
-            | Self::InvalidPath
-            | Self::NoDefaultBase
-            | Self::NoMergeBase
-            | Self::NoContractFile
-            | Self::InvalidContractFile
-            | Self::TwoConfigurations
-            | Self::InvalidConfiguration
-            | Self::UnknownKey
-            | Self::UnreadChange
-            | Self::UnwritableOutput
-            | Self::OutsideSuite
-            | Self::AlreadyDeclared
-            | Self::OutputExists
-            | Self::NoConfiguration
-            | Self::NothingToFreeze => self.asked_details(),
         }
     }
 }

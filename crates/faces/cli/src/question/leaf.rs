@@ -30,9 +30,10 @@ pub(crate) const HERE: [Reason; 10] = [
     Reason::UnbuiltGraph,
 ];
 
-/// Every reason that a line to a question can meet, in the order of 4.7 of
-/// `docs/spec/questions.md`, which is the leaf's `errors`.
-pub(crate) const MEETS: [Reason; 18] = [
+/// Every reason that a line to `why`, `reach` or `dependents` can meet, in
+/// the order of 4.7 of `docs/spec/questions.md`, which is the leaf's
+/// `errors`.
+const MEETS: [Reason; 18] = [
     Reason::InvalidWord,
     Reason::UnknownOption,
     Reason::InvalidSetting,
@@ -45,9 +46,35 @@ pub(crate) const MEETS: [Reason; 18] = [
     Reason::UnreadableFolder,
     Reason::NoSuchRevision,
     Reason::ShallowHistory,
-    Reason::MissingObjects,
     Reason::InvalidPath,
+    Reason::MissingObjects,
     Reason::InvalidSelector,
+    Reason::NotATree,
+    Reason::UnbuiltGraph,
+    Reason::NamesNothing,
+];
+
+/// Every reason that a line to `query` can meet, in the order of 4.7 of
+/// `docs/spec/questions.md`: those of the other questions but
+/// `invalid_point`, since it takes no point, with `holds_units` and
+/// `holds_missing` after `invalid_selector`.
+const MEETS_QUERY: [Reason; 19] = [
+    Reason::InvalidWord,
+    Reason::UnknownOption,
+    Reason::InvalidSetting,
+    Reason::InvalidOptionUse,
+    Reason::MissingOption,
+    Reason::NoRepository,
+    Reason::BareRepository,
+    Reason::InsideRepository,
+    Reason::UnreadableFolder,
+    Reason::NoSuchRevision,
+    Reason::ShallowHistory,
+    Reason::InvalidPath,
+    Reason::MissingObjects,
+    Reason::InvalidSelector,
+    Reason::HoldsUnits,
+    Reason::HoldsMissing,
     Reason::NotATree,
     Reason::UnbuiltGraph,
     Reason::NamesNothing,
@@ -68,6 +95,8 @@ pub(crate) enum Of {
     Reach,
     /// `dependents`.
     Dependents,
+    /// `query`.
+    Query,
 }
 
 impl Of {
@@ -77,6 +106,7 @@ impl Of {
             Self::Why => "why",
             Self::Reach => "reach",
             Self::Dependents => "dependents",
+            Self::Query => "query",
         }
     }
 
@@ -86,15 +116,27 @@ impl Of {
         match self {
             Self::Why | Self::Reach => "from",
             Self::Dependents => "to",
+            Self::Query => "selector",
         }
     }
 
     /// Returns the options that the leaf takes as its own: `why` takes
-    /// `--to`, which the others do not.
+    /// `--to`, which the others do not, and `query` takes `--at` alone,
+    /// since its selector writes the rest inside its calls.
     pub(crate) fn taking(self) -> &'static [&'static str] {
         match self {
             Self::Why => &TAKING,
             Self::Reach | Self::Dependents => TAKING.get(1..).unwrap_or_default(),
+            Self::Query => TAKING.get(5..).unwrap_or_default(),
+        }
+    }
+
+    /// Returns the reasons that a line to the leaf can meet, in the order of
+    /// 4.7 of `docs/spec/questions.md`, which is its `errors`.
+    pub(crate) const fn meets(self) -> &'static [Reason] {
+        match self {
+            Self::Why | Self::Reach | Self::Dependents => &MEETS,
+            Self::Query => &MEETS_QUERY,
         }
     }
 }
@@ -139,6 +181,20 @@ fn parameters(of: Of) -> Value {
             given("The second set, a selector, which the chain ends in."),
         );
     }
+    if of != Of::Query {
+        narrowing(&mut properties);
+    }
+    properties.insert(
+        "at".to_owned(),
+        given("The revision whose files are read, from the history of the repository that holds the current folder, with no checkout, as git names it; the files as they stand when none is given."),
+    );
+    json!({ "type": "object", "properties": properties, "additionalProperties": false })
+}
+
+/// Adds to `properties` the parameters of a question whose set is walked
+/// and narrowed by options: its point, its set to avoid, and its sets kept
+/// and dropped.
+fn narrowing(properties: &mut Map<String, Value>) {
     properties.insert(
         "when".to_owned(),
         given("The point that the edges are followed up to: `at-import`, `loaded` or `mentioned`, the last where none is given."),
@@ -155,11 +211,6 @@ fn parameters(of: Of) -> Value {
         "exclude".to_owned(),
         given("The set whose files and packages the answer drops, a selector."),
     );
-    properties.insert(
-        "at".to_owned(),
-        given("The revision whose files are read, from the history of the repository that holds the current folder, with no checkout, as git names it; the files as they stand when none is given."),
-    );
-    json!({ "type": "object", "properties": properties, "additionalProperties": false })
 }
 
 /// Returns `schema` as the object it is, and an empty object for any other value.
@@ -186,12 +237,13 @@ pub(crate) fn command(declared: Declared, engine: Arc<dyn Engine>) -> Command {
             .map(|line| (*line).to_owned())
             .collect(),
         effect: Effect::Read,
-        errors: MEETS.to_vec(),
+        errors: declared.of.meets().to_vec(),
     };
     let of = declared.of;
     let resolve = match of {
         Of::Why | Of::Reach => args::from,
         Of::Dependents => args::to,
+        Of::Query => args::selector,
     };
     declared.refusing.iter().fold(
         Command::asking(leaf, resolve, move |asking, args| {

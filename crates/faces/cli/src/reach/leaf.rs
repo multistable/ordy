@@ -27,7 +27,7 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
     question::command(
         Declared {
             of: Of::Reach,
-            description: "List every file and external package that a set of files can load, each certain where certain edges reach it and possible otherwise, so that nothing that the code could load is missed.",
+            description: "List every file and external package that a set of files can load, each certain where the lenient reading of the answer's selector names it too and possible otherwise, so that nothing that the code could load is missed.",
             template: "ordy reach <from> [--when <point>] [--avoiding <selector>] [--only <selector>] [--exclude <selector>] [--at <revision>]",
             examples: &[
                 "ordy reach app.py",

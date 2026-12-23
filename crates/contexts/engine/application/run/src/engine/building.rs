@@ -433,7 +433,7 @@ where
     }
 
     fn why(&self, asked: &Asked, question: &Question) -> Result<Chain, Unasked> {
-        let (snapshot, words) = self.asked_of(asked, question)?;
+        let (snapshot, words) = self.asked_of(asked, question, None)?;
         questions::why(&Graph::of(&snapshot), &words)
     }
 
@@ -443,6 +443,10 @@ where
 
     fn dependents(&self, asked: &Asked, question: &Question) -> Result<Members, Unasked> {
         self.reached(asked, question, Direction::Dependents)
+    }
+
+    fn query(&self, asked: &Asked, question: &Question) -> Result<Members, Unasked> {
+        self.queried(asked, question)
     }
 
     fn check(&self, asked: &Asked, file: Option<&str>) -> Result<Checked, Unchecked> {

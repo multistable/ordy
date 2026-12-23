@@ -47,8 +47,8 @@ Owns:
 - **record**: what a run leaves for a program to read: the rules it was asked to judge, each with its mode and verdict, its findings, and whether it refuses the change.
 - **fingerprint**: with a finding's code, the identity of its breach.
 - **hop**: one edge of a chain, in a record or an answer of `why`: the file, its line where the edge keeps one, the file or the package it loads, whether the edge is certain, its hop word and its mechanism.
-- **selection**: what `reach` and `dependents` return, `Selection`.
-- **member**: one file or package of the answer of `reach` or `dependents`, with its certainty: `certain` where a chain of certain edges joins it.
+- **selection**: what `reach`, `dependents` and `query` return, `Selection`.
+- **member**: one file or package of a selection, with its certainty: `certain` where its selector's lenient reading names it too.
 - **impact**: `Impact`, what `impact` returns.
 - **digest**: a SHA-256 as 64 lowercase hexadecimal digits, facts' content id spelled: in a record, of a changed path's bytes as the head's answer read them; in a profile, of its graph.
 - **echo**: a caller's text as an output carries it, `echo`: whole up to `ECHO`, else cut there with `…`.

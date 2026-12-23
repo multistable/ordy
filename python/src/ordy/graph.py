@@ -289,11 +289,14 @@ class Graph:
         """Returns the set that `selector` names, each file and package with how surely.
 
         `selector` is written as `docs/spec/selector.md` states, its
-        relative paths read from the repository's top.
+        relative paths read from the repository's top; it is answered as
+        `ordy query` answers it.
 
         Raises:
-            Refused: `invalid_selector`, or `names_nothing`, with the
-                selectors nearest to it in `nearest`.
+            Refused: `invalid_selector`; `holds_units`, for one that holds a
+                unit; `holds_missing`, for one that holds missing names; or
+                `names_nothing`, with the selectors nearest to it in
+                `nearest`.
 
         """
         try:

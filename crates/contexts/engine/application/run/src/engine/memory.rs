@@ -22,6 +22,8 @@ enum Of {
     Reach,
     /// `dependents`.
     Dependents,
+    /// `query`.
+    Query,
 }
 
 /// Holds an engine in memory: what a test states that the engine answers of each folder, and of each question asked from it.
@@ -198,6 +200,19 @@ impl InMemory {
         self
     }
 
+    /// Returns the engine with `answer` as what `query` answers of `question` from `folder`, in place of what stood there.
+    #[must_use]
+    pub fn with_query(
+        mut self,
+        folder: impl Into<String>,
+        question: Question,
+        answer: Result<Members, Unasked>,
+    ) -> Self {
+        self.members
+            .insert((folder.into(), Of::Query, question), answer);
+        self
+    }
+
     /// Returns the engine, answering `check` of `folder`, with the file that `file` names or with none named, with `answer`; any other folder or file is refused as `profile` refuses its folder.
     #[must_use]
     pub fn with_check(
@@ -316,6 +331,10 @@ impl Engine for InMemory {
 
     fn dependents(&self, asked: &Asked, question: &Question) -> Result<Members, Unasked> {
         self.members(asked, Of::Dependents, question)
+    }
+
+    fn query(&self, asked: &Asked, question: &Question) -> Result<Members, Unasked> {
+        self.members(asked, Of::Query, question)
     }
 
     fn check(&self, asked: &Asked, file: Option<&str>) -> Result<Checked, Unchecked> {

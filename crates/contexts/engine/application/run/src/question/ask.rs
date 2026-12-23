@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A question asked of a frozen graph: its sets named, a set one of whose names names nothing refused, and the witness or the members found (sections 2 to 4 of `docs/spec/questions.md`).
-
-use std::collections::BTreeSet;
+//! A question asked of a frozen graph: its sets named, a set one of whose names names nothing refused, and the witness found (sections 2 and 4 of `docs/spec/questions.md`); `reached.rs` finds the members.
 
 use graph::{
-    Certainty, Direction, Followed, Graph, Head, Hop as Hopped, Loads, Node, Position, Role,
-    Selector, Set, Witness as Witnessed,
+    Certainty, Followed, Graph, Head, Hop as Hopped, Loads, Node, Position, Role, Selector, Set,
+    Witness as Witnessed,
 };
 use spelling::distance;
 
-use super::answer::{Chain, Counted, Found, Given, Hop, HopWord, Members, Posed, Sure, Witness};
+use super::answer::{Chain, Found, Given, Hop, HopWord, Posed, Sure, Witness};
 use super::asked::{Part, Unasked};
 use super::read::{Read, spelled, strict};
 use crate::Because;
@@ -166,7 +164,7 @@ pub(super) struct On<'g, 'bytes> {
     /// The graph.
     graph: &'g Graph<'bytes, Head>,
     /// What the question's own walk follows: every edge up to its point.
-    followed: Followed,
+    pub(super) followed: Followed,
     /// What a call within a set follows where it gives no point of its
     /// own: every edge up to `mentioned`, whatever the question's point
     /// (3.7 and 3.11 of `docs/spec/selector.md`).
@@ -306,7 +304,7 @@ impl<'g, 'bytes> On<'g, 'bytes> {
     /// Returns the set that `selector`, the part `part`, names at `place`,
     /// where it is given, refused where one of its names names nothing; the
     /// empty set where it is not given.
-    fn given(
+    pub(super) fn given(
         &self,
         selector: Option<&Selector>,
         part: Part,
@@ -338,7 +336,7 @@ pub(super) fn given(read: &Read) -> Given {
 ///
 /// [`Unasked::NoSelector`], where the text so made does not read, which a
 /// canonical form always does (8.26 of `docs/spec/selector.md`).
-fn narrowed(
+pub(super) fn narrowed(
     set: &str,
     only: Option<&Selector>,
     exclude: Option<&Selector>,
@@ -400,98 +398,4 @@ pub(crate) fn why(graph: &Graph<'_, Head>, read: &Read) -> Result<Chain, Unasked
             given: given(read),
         },
     })
-}
-
-/// Returns what `reach`, or `dependents`, answers on `graph` of `read`, as
-/// `direction` says: every file and package of the possible graph's
-/// answer, each with how surely, narrowed.
-///
-/// # Errors
-///
-/// [`Unasked::NamesNothing`], where a name of the set asked of, or of a set
-/// to avoid, to keep or to drop names nothing of the graph.
-pub(crate) fn reached(
-    graph: &Graph<'_, Head>,
-    read: &Read,
-    direction: Direction,
-    most: usize,
-) -> Result<Members, Unasked> {
-    let on = On::of(graph, read);
-    let asked = on.named(&read.asked, Part::Asked, Place::Kept)?;
-    let avoided = on.given(read.avoiding.as_ref(), Part::Avoiding, Place::Turned)?;
-    let kept = read
-        .only
-        .as_ref()
-        .map(|only| on.named(only, Part::Only, Place::Kept))
-        .transpose()?;
-    let dropped = on.given(read.exclude.as_ref(), Part::Exclude, Place::Turned)?;
-    let all = graph.reached(&asked, &on.followed, &avoided, direction);
-    let kept_packages: Option<BTreeSet<_>> = kept.as_ref().map(|kept| kept.externals().collect());
-    let dropped_packages: BTreeSet<_> = dropped.externals().collect();
-    let files = counted(
-        &all.files,
-        most,
-        |file| {
-            kept.as_ref()
-                .is_none_or(|kept| kept.holds_file(graph, file))
-                && !dropped.holds_file(graph, file)
-        },
-        |file| named(graph, Node::File(file)),
-    );
-    let packages = counted(
-        &all.externals,
-        most,
-        |package| {
-            kept_packages
-                .as_ref()
-                .is_none_or(|kept| kept.contains(&package))
-                && !dropped_packages.contains(&package)
-        },
-        |package| graph.external_name(package).unwrap_or_default().to_owned(),
-    );
-    let call = match direction {
-        Direction::Reach => "reach",
-        Direction::Dependents => "dependents",
-    };
-    let mut parts = vec![read.asked.to_string()];
-    parts.extend(read.when.map(|when| format!("when={}", spelled(when))));
-    parts.extend(
-        read.avoiding
-            .as_ref()
-            .map(|avoiding| format!("avoiding=({avoiding})")),
-    );
-    let set = format!("{call}({})", parts.join(", "));
-    Ok(Members {
-        selector: narrowed(&set, read.only.as_ref(), read.exclude.as_ref())?.to_string(),
-        when: spelled(read.point).to_owned(),
-        files,
-        packages,
-        found: Found {
-            asked: one_file(graph, &asked),
-            to: None,
-            given: given(read),
-        },
-    })
-}
-
-/// Returns the members of `all` that `kept` keeps, in their order,
-/// counted, each of the first `most` listed and named by `name`, so that
-/// no name is written for a member past them.
-pub(super) fn counted<T: Copy>(
-    all: &[(T, Certainty)],
-    most: usize,
-    kept: impl Fn(T) -> bool,
-    name: impl Fn(T) -> String,
-) -> Counted {
-    let mut counted = Counted::default();
-    for (member, certainty) in all.iter().copied().filter(|(member, _)| kept(*member)) {
-        counted.total += 1;
-        if certainty == Certainty::Certain {
-            counted.certain += 1;
-        }
-        if counted.listed.len() < most {
-            counted.listed.push((name(member), sure(certainty)));
-        }
-    }
-    counted
 }

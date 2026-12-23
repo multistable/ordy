@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The positions of a selector, each with the sign of its place, whether it names the member in hand, the selector with one atom replaced, and the selector with each operand that repeats another dropped (4.4 of `docs/spec/rules.md`, 4.3 of `docs/spec/selector.md`, 5.5 of `docs/spec/questions.md`).
+//! The positions of a selector, each with the sign of its place, whether it names the member in hand, whether it holds units, the selector with one atom replaced, and the selector with each operand that repeats another dropped (4.4 of `docs/spec/rules.md`, 4.3 of `docs/spec/selector.md`, 5.5 of `docs/spec/questions.md`).
 
 use crate::{Kind, Position, Selector, Sign};
 
@@ -106,6 +106,29 @@ fn a_selector_names_a_member_where_it_holds_one_and_an_atom_is_its_own_selector(
             None,
         ]
     );
+}
+
+/// A selector holds units where it holds a unit or the units of a set anywhere in its text, whatever set the whole names.
+///
+/// Scenario: a unit alone, the units of a file, the files of a unit, a union of a path and a unit, a reach of the files of the units of a file, and a reach that avoids a unit are asked whether they hold units, and so are a path, a reach of a path less a kind, and missing names.
+///
+/// Expected behavior:
+/// - each of the first six holds units, though the last four name sets of files;
+/// - none of the last three does.
+#[test]
+fn a_selector_holds_units_where_its_text_holds_one_at_any_depth() {
+    let holding = [
+        "unit:shop",
+        "units(//a.py)",
+        "files(unit:shop)",
+        "//a.py union unit:shop",
+        "reach(files(units(//a.py)))",
+        "reach(//a.py, avoiding=unit:shop)",
+    ];
+    let free = ["//a.py", "reach(//a.py) except kind:test", "missing:"];
+
+    assert_eq!(holding.map(|text| read(text).holds_units()), [true; 6]);
+    assert_eq!(free.map(|text| read(text).holds_units()), [false; 3]);
 }
 
 /// A selector with one atom replaced keeps every other part as it was, wherever the atom stands, and is none where the position is no atom's or what replaces it is no atom.
