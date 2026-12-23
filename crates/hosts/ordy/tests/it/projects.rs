@@ -305,7 +305,7 @@ fn the_program_drops_a_root_whose_package_holds_no_file_though_a_file_stands_und
 
 /// The program takes a link named `setup.py` beside a project's file for setuptools' own file, and so passes a project of setuptools over for its form; the reading of a project of another backend does not change for it.
 ///
-/// Scenario: two repositories that `git init` made, each holding `lib/shop/__init__.py` and, at its top, a link `setup.py` that leads to `tools/setup.py`, which is not there: one whose project of setuptools has the `where` `lib`, and one whose project of hatchling names the package `lib/shop`. The program is asked `profile` of each by its path.
+/// Scenario: two repositories that `git init` made, each holding `lib/shop/__init__.py` and, at its top, a link `setup.py` that leads to `tools/setup.py`, which is not there: one whose project of setuptools lists the package `shop`, which names no folder, and one whose project of hatchling names the package `lib/shop`. The program is asked `profile` of each by its path.
 ///
 /// Expected behavior:
 /// - each repository is made, and each profile exits `0`;
@@ -319,7 +319,7 @@ fn the_program_takes_a_link_for_setuptools_own_file_of_a_project_of_setuptools_a
     let files =
         |pyproject: &'static str| [("pyproject.toml", pyproject), ("lib/shop/__init__.py", "")];
     let made = [
-        repository(&setuptools, &home, &files("[build-system]\nbuild-backend = \"setuptools.build_meta\"\n[tool.setuptools.packages.find]\nwhere = [\"lib\"]\n")).unwrap(),
+        repository(&setuptools, &home, &files("[build-system]\nbuild-backend = \"setuptools.build_meta\"\n[tool.setuptools]\npackages = [\"shop\"]\n")).unwrap(),
         repository(&hatchling, &home, &files("[build-system]\nbuild-backend = \"hatchling.build\"\n[tool.hatch.build.targets.wheel]\npackages = [\"lib/shop\"]\n")).unwrap(),
     ];
     for folder in [&setuptools, &hatchling] {
@@ -356,4 +356,53 @@ fn the_program_takes_a_link_for_setuptools_own_file_of_a_project_of_setuptools_a
             std::slice::from_ref(&link)
         );
     }
+}
+
+/// A project of setuptools whose file names its folder by `where` is read beside both of setuptools' own files, and its package's own imports are read through that folder.
+///
+/// Scenario: a repository that `git init` made, whose `pyproject.toml` finds packages under `lib`, with no namespaces, beside a `setup.py` that gives only extensions and a `setup.cfg` that holds no section of setuptools; `lib/shop/orm.py` imports `shop.util.typing`, which `lib/shop/util/typing.py` is. The program is asked `profile` of it by its path.
+///
+/// Expected behavior:
+/// - the repository is made, and the profile exits `0`;
+/// - it is rooted at `lib`, stated by `pyproject.toml`, and passes nothing over;
+/// - the one external package that it names is `setuptools`, which `setup.py` imports: `shop` is the codebase's own.
+#[test]
+fn a_file_that_names_its_folder_is_read_beside_setuptools_own_files() {
+    let (room, home) = fresh("where-beside-setup").unwrap();
+    let files = [
+        (
+            "pyproject.toml",
+            "[build-system]\nrequires = [\"setuptools\"]\nbuild-backend = \"setuptools.build_meta\"\n[tool.setuptools]\ninclude-package-data = true\n[tool.setuptools.packages.find]\nwhere = [\"lib\"]\nnamespaces = false\n",
+        ),
+        (
+            "setup.py",
+            "from setuptools import setup\n\nsetup(cmdclass={}, ext_modules=[])\n",
+        ),
+        ("setup.cfg", "[db]\ndefault = sqlite://\n"),
+        ("lib/shop/__init__.py", ""),
+        ("lib/shop/util/__init__.py", ""),
+        ("lib/shop/util/typing.py", "Literal = 1\n"),
+        ("lib/shop/orm.py", "from shop.util.typing import Literal\n"),
+    ];
+    let made = repository(&room, &home, &files).unwrap();
+
+    let printed = asked(&room, &home).unwrap();
+
+    assert!(made);
+    assert_eq!(printed.status.code(), Some(0));
+    let profile = profiled(&printed).unwrap();
+    let stated = RootSource::Stated {
+        file: "pyproject.toml".to_owned(),
+    };
+    assert_eq!(used(&profile), [("lib".to_owned(), stated)]);
+    assert_eq!(passed(&profile), []);
+    let named: Vec<(String, u64)> = profile
+        .imports
+        .external
+        .packages
+        .items()
+        .iter()
+        .map(|package| (package.name.clone(), package.statements))
+        .collect();
+    assert_eq!(named, [("setuptools".to_owned(), 1)]);
 }

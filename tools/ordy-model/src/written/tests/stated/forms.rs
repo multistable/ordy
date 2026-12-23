@@ -4,7 +4,7 @@
 use super::super::super::{Beside, Reading, StatedRoot, TOP, Value, Why, stated};
 use super::{
     DEV_DIRS, FLAT, Held, Keyed, LIB, MODULE, MODULES, PACKAGE_DIR, PACKAGES, SRC, WHERE,
-    each_held, file, found, hatch, lib_dir, list, st, table, text,
+    each_held, file, found, hatch, held, lib_dir, list, st, states, table, text,
 };
 
 /// Returns what a file of a form that is not read gives: the reading, `inferred` as the roots, the project passed over for its form, and no root dropped.
@@ -19,11 +19,11 @@ fn not_read(inferred: &[&str]) -> Held {
 
 /// A project of setuptools whose file is of a form that this version does not read is not read, and its roots are inferred, whatever its other keys give.
 ///
-/// Scenario: projects of `setuptools.build_meta` at the tree's top, each with its package in its folder unless said: with a `setup.py` beside the file, and with a `setup.cfg`; whose `package-dir` gives `demo_pkg` the folder `code/inner`; whose `where` is empty, its package under `src`; whose `packages` is an empty list, and an empty table; whose `py-modules` is empty; whose `package-dir` gives the empty name `lib` beside a `find` with no `where`, its package under `lib`; whose `where` is `src`, its package there, beside a `setup.py`; whose `packages` lists the package beside an empty `py-modules`; and whose `package-dir` gives the empty name `lib`, its package there, beside an empty `packages`.
+/// Scenario: projects of `setuptools.build_meta` at the tree's top, each with its package in its folder unless said: with a `setup.py` beside the file, and with a `setup.cfg`; whose `package-dir` gives `demo_pkg` the folder `code/inner`; whose `where` is empty, its package under `src`; whose `packages` is an empty list, and an empty table; whose `py-modules` is empty; whose `package-dir` gives the empty name `lib` beside a `find` with no `where`, its package under `lib`; whose `packages` lists the package, beside a `setup.py`; whose `packages` lists the package beside an empty `py-modules`; and whose `package-dir` gives the empty name `lib`, its package there, beside an empty `packages`.
 ///
 /// Expected behavior:
 /// - each of the eleven is read as not read;
-/// - the roots of the fourth and of the ninth are the top and then `src`, inferred, and those of the others the top alone, inferred.
+/// - the roots of the fourth are the top and then `src`, inferred, and those of the others the top alone, inferred.
 #[test]
 fn a_form_of_setuptools_that_this_version_does_not_read_leaves_the_root_inferred() {
     let find = || table(vec![("find", table(Vec::new()))]);
@@ -43,8 +43,8 @@ fn a_form_of_setuptools_that_this_version_does_not_read_leaves_the_root_inferred
         (st(vec![(MODULES, list(&[]))]), FLAT),
         (st(vec![(PACKAGE_DIR, lib_dir()), (PACKAGES, find())]), LIB),
         (
-            st(vec![(WHERE, list(&["src"]))]),
-            &["src/demo_pkg/__init__.py", "setup.py"],
+            st(vec![(PACKAGES, list(&["demo_pkg"]))]),
+            &["demo_pkg/__init__.py", "setup.py"],
         ),
         (
             st(vec![(PACKAGES, list(&["demo_pkg"])), (MODULES, list(&[]))]),
@@ -60,8 +60,49 @@ fn a_form_of_setuptools_that_this_version_does_not_read_leaves_the_root_inferred
 
     let mut inferred = vec![not_read(&[TOP]); 11];
     inferred[3] = not_read(&[TOP, "src"]);
-    inferred[8] = not_read(&[TOP, "src"]);
     assert_eq!(got, inferred);
+}
+
+/// A file of setuptools that names its folder itself is read beside either of setuptools' own two files, and one that only implies it is not, as these say nothing of a `package_dir` that either file may give (1.31, 5.14).
+///
+/// Scenario: projects of `setuptools.build_meta` at the tree's top, each beside a `setup.py` and then beside a `setup.cfg`: whose `where` is `lib`, its package there; whose `package-dir` gives the empty name `lib` beside a `packages` that lists the package, its package there; and, its package in its folder, whose `packages` lists it; whose `py-modules` lists it; and whose `find` gives no `where`.
+///
+/// Expected behavior:
+/// - the first two state `lib`, which holds the package, beside each file;
+/// - the other three are not read beside each file, and are rooted at the top, inferred.
+#[test]
+fn a_file_of_setuptools_that_names_its_folder_is_read_beside_its_own_files() {
+    let listed = || list(&["demo_pkg"]);
+    let find = || table(vec![("find", table(Vec::new()))]);
+    let shapes: [(Value, &[&str]); 5] = [
+        (st(vec![(WHERE, list(&["lib"]))]), LIB),
+        (
+            st(vec![(PACKAGE_DIR, lib_dir()), (PACKAGES, listed())]),
+            LIB,
+        ),
+        (st(vec![(PACKAGES, listed())]), FLAT),
+        (st(vec![(MODULES, listed())]), FLAT),
+        (st(vec![(PACKAGES, find())]), FLAT),
+    ];
+    let beside = |own: &'static str| {
+        shapes.clone().map(|(file, files)| {
+            let files: Vec<&str> = files.iter().copied().chain([own]).collect();
+            held(&file, &files)
+        })
+    };
+
+    let (by_py, by_cfg) = (beside("setup.py"), beside("setup.cfg"));
+
+    let lib = states(&["lib"]);
+    let expected = [
+        lib.clone(),
+        lib,
+        not_read(&[TOP]),
+        not_read(&[TOP]),
+        not_read(&[TOP]),
+    ];
+    assert_eq!(by_py, expected);
+    assert_eq!(by_cfg, expected);
 }
 
 /// hatchling's keys that place files in a way that this version does not read.
