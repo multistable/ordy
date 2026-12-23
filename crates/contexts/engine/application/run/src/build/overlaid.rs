@@ -12,8 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use facts::Facts;
 use graph::{
-    Found, Graph, Head, Moves, NameLayer, PathChange, Relinked, Relinking, Rows, Snapshot,
-    UnresolvedCall, Within, basedirs, extends_its_path, head_overlay, kind, moves, names_moved,
+    Declaring, Found, Graph, Head, Moves, NameLayer, PathChange, Relinked, Relinking, Rows,
+    Snapshot, UnresolvedCall, Within, basedirs, extends_its_path, head_overlay, kind, moves,
+    names_moved,
 };
 use ports::{Cache, Changes, Parser, Projects, ReadThrough, Tree, TreePath};
 
@@ -61,6 +62,11 @@ pub(crate) enum Whole {
     Projects,
     /// The roots found of the head are not the base's.
     Roots,
+    /// The change adds, removes or moves a path that may declare an
+    /// extension module, a stub or a Cython source, on which whether a
+    /// missing import of a file that is not relinked is one may turn
+    /// (2.90 of `docs/spec/graph.md`).
+    ExtensionModules,
     /// The bytes of a file that the head is written from could not be read.
     Unread,
     /// Relinking or the overlay refused, or the rounds came to no end.
@@ -76,6 +82,7 @@ impl Whole {
             Self::Links => "links",
             Self::Projects => "projects",
             Self::Roots => "roots",
+            Self::ExtensionModules => "extension modules",
             Self::Unread => "unread",
             Self::Refused => "refused",
         }
@@ -103,6 +110,9 @@ pub(crate) fn overlaid<T: Tree + Sync>(
     let bytes_of = listed.bytes_of();
     if links_moved(&bytes_of, base.said, changes) {
         return Err(Whole::Links);
+    }
+    if declaring_moved(changes) {
+        return Err(Whole::ExtensionModules);
     }
     let of: BTreeMap<&str, &TreePath> = bytes_of
         .iter()
@@ -154,7 +164,9 @@ pub(crate) fn overlaid<T: Tree + Sync>(
     let relinking = Relinking::of(files, &found, LAZY, &|path| extending.contains(path))
         .map_err(|_| Whole::Refused)?;
     let relinking = (&relinking, (&linking, (&opened, &added)));
-    let rows = relinked(relinking, (tree, &of), (parser, cache, readers), &mut read)?;
+    let declaring = Declaring::of(listed.standing.iter().map(String::as_str));
+    let head = ((tree, &declaring), &of);
+    let rows = relinked(relinking, head, (parser, cache, readers), &mut read)?;
     let moved = names_moved(&change, &layer, &projects_of(&found));
     let within = moved.as_ref().map_or(Within::Every, Within::Moved);
     let table = relinking.0.table(within);
@@ -275,6 +287,17 @@ fn projects_moved(listed: &Listed<'_>, said: &Said, changes: &Changes) -> bool {
     head != base
 }
 
+/// Returns whether `changes` adds, removes or moves a path that may
+/// declare an extension module (2.90 of `docs/spec/graph.md`).
+fn declaring_moved(changes: &Changes) -> bool {
+    let moved = changes
+        .moved
+        .iter()
+        .flat_map(|moved| [&moved.from, &moved.to]);
+    let paths = changes.added.iter().chain(&changes.removed).chain(moved);
+    !Declaring::of(paths.filter_map(TreePath::text)).is_empty()
+}
+
 /// Reads into `read` the facts of each file at `paths` that it does not
 /// hold, from the head `tree`, by `parser`, from `cache` where it keeps
 /// them, on `readers`.
@@ -367,7 +390,9 @@ fn extending_on_the_head<'a>(
 /// Returns what `relinking` gives each file of `linking`, round by round,
 /// each of `opened` given its edges into the files at `added` alone,
 /// reading into `read` the facts of each file that a round wants from the
-/// head `tree`, each path that the tree's own rules ignore ignored.
+/// head `tree`, each path that the tree's own rules ignore ignored, and
+/// each extension module that `declaring`, its paths that may declare one,
+/// declares declared.
 ///
 /// # Errors
 ///
@@ -375,7 +400,10 @@ fn extending_on_the_head<'a>(
 /// [`Whole::Refused`] where a round wants only files already read.
 fn relinked(
     (relinking, linking): (&Relinking<'_>, Beside<'_>),
-    (tree, of): (&(impl Tree + Sync), &BTreeMap<&str, &TreePath>),
+    ((tree, declaring), of): (
+        (&(impl Tree + Sync), &Declaring<'_>),
+        &BTreeMap<&str, &TreePath>,
+    ),
     reading: Reading<'_, impl Parser + Sync, impl Cache>,
     read: &mut BTreeMap<String, Facts>,
 ) -> Result<BTreeMap<String, Rows>, Whole> {
@@ -384,7 +412,8 @@ fn relinked(
             .is_ok_and(|path| matches!(tree.ignored(&path), Ok(Some(_))))
     };
     loop {
-        let wanted = match relinking.relink_beside(linking, &|path| read.get(path), &ignored) {
+        let beside = (&ignored as &dyn Fn(&str) -> bool, declaring);
+        let wanted = match relinking.relink_beside(linking, &|path| read.get(path), beside) {
             Relinked::Linked(rows) => return Ok(rows),
             Relinked::Wants(wanted) => wanted,
         };

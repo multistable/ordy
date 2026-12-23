@@ -182,6 +182,7 @@ impl Each<'_> {
                     installed: counted.installed,
                     caught: counted.caught,
                     in_a_module: counted.in_a_module,
+                    extension_module: counted.extension_module,
                     no_module_name: counted.no_module_name,
                     installers: installers.to_vec(),
                 }),
@@ -448,7 +449,7 @@ pub(crate) fn ruled_with(
             let place = judged.iter().position(|each| each.rule.id == rule)?;
             let accept = accepting(&set, place, (&changes, handle));
             let finding = found(head, judged.get(place)?, (built, handle.state, accept))?;
-            Some(at_an_ignored_path(finding, ignored))
+            Some(at_an_ignored_path(finding, (head, ignored)))
         });
         let mut found: Vec<Finding> = found.collect();
         found.sort_by(|one, other| {

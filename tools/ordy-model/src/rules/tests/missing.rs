@@ -2,7 +2,7 @@
 //! A forbid with `direct = true` into missing names, an ignored missing import among them, and a rule that holds them anywhere else, against 1.37, 1.38, 6.7 and 7.8 of `docs/spec/rules.md`, 1.16, 1.18 and 1.19 of `docs/spec/selector.md` and 2.68 of `docs/spec/graph.md`.
 
 use crate::graph::Certainty::{Certain, Possible};
-use crate::graph::{Followed, Graph, Kind, Loads, Missing, Point};
+use crate::graph::{Declared, Followed, Graph, Kind, Loads, Missing, Point};
 use crate::rules::{
     Breach, Forbids, Form, Identity, Member, Misplaced, Moves, OnUnits, Plain, Proof, Rule, Side,
     State, Step, Subject, Universe, Verdict, compared, declared, judge, on_units,
@@ -22,6 +22,7 @@ fn import(file: &str, name: &str, loads: Loads) -> Missing {
         caught: false,
         in_a_module: false,
         installed: false,
+        declared: Declared::Nothing,
         certainty: Certain,
     }
 }

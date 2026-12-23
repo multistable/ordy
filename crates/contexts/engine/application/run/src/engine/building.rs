@@ -5,10 +5,11 @@ mod asking;
 
 use std::path::Path;
 
-use graph::{Direction, Graph, Snapshot};
+use graph::{Declaring, Direction, Graph, Snapshot};
 use ports::{
     Cache, Caches, Changes, Entry, NotATree, Parser, Projects, ReadThrough, RecordingFile,
-    Recordings, RecordingsError, Revisions, Stamp, Tree, TreeError, WorkingTrees, read_through,
+    Recordings, RecordingsError, Revisions, Stamp, Tree, TreeError, TreePath, WorkingTrees,
+    read_through,
 };
 
 use super::asked::Asked;
@@ -391,7 +392,9 @@ where
         let (snapshot, said, linked) = if let Some(alike) = alike {
             again(folder, &read, given, alike)?
         } else {
-            let linked = frozen(folder, &read, given, &|path| tree.ignored(path), readers)?;
+            let declaring = Declaring::of(listed.standing.iter().map(String::as_str));
+            let ignored = |path: &TreePath| tree.ignored(path);
+            let linked = frozen(folder, &read, given, (&ignored, &declaring), readers)?;
             #[cfg(test)]
             super::heads::saw_linked(linked.0.as_bytes());
             linked

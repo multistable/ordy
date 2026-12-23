@@ -217,11 +217,12 @@ fn counts(text: &mut String, rule: &RuleRecord) {
     if let Some(undecided) = &rule.undecided {
         let _ = writeln!(
             text,
-            "    {} left undecided: {} installed, {} caught, {} looked up in a module, {} by a file with no module name",
+            "    {} left undecided: {} installed, {} caught, {} looked up in a module, {} into an extension module, {} by a file with no module name",
             counted(undecided.total, "missing import", "missing imports"),
             undecided.installed,
             undecided.caught,
             undecided.in_a_module,
+            undecided.extension_module,
             undecided.no_module_name,
         );
     }

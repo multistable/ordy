@@ -26,7 +26,7 @@ Owns:
 - **imports**: the imports of an exception on a graph, edges by their two ends and missing imports by their file and name, `Imports`.
 - **misplaced**: where a rule holds missing names that this version does not read, `Misplaced`, its text the refusal's reason.
 
-Reads from below: view, closure, component, selector, set, witness, hop, edge, edge into an external package, certain, possible, point, follows, alignment, files and packages paired, as [`graph`](../graph/AGENTS.md) defines them.
+Reads from below: view, closure, component, selector, set, witness, hop, edge, edge into an external package, certain, possible, point, follows, alignment, files and packages paired, and what a tree declares, `graph::Declared`, never named bare beside this crate's `Declared`, as [`graph`](../graph/AGENTS.md) defines them.
 
 Reads from the specification: rule, form, forbid, acyclic, subject, member, grain, universe, breach, identity, proof, chain, route, cycle, reading, strict, lenient, verdict (kept, possibly broken, broken), position, sign (`Holds`), unit graph, cut (`Cut`), base, head, new, owed, paid, cause, move, exception, mask, accept and accepted, as [`docs/spec/rules.md`](../../../../../docs/spec/rules.md) defines them; external package, as `docs/spec/graph.md` does; set to avoid and missing name, as `docs/spec/selector.md` does; finding (`Finding`), mode, span (`Span`) and fingerprint, as `docs/spec/record.md` does.
 

@@ -91,6 +91,7 @@ fn rule(judgement: &Judgement) -> RuleRecord {
                 installed: counted(undecided.installed),
                 caught: counted(undecided.caught),
                 in_a_module: counted(undecided.in_a_module),
+                extension_module: counted(undecided.extension_module),
                 no_module_name: counted(undecided.no_module_name),
                 installers: Shown::of(undecided.installers.clone()),
             }),

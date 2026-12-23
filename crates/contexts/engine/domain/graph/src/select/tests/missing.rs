@@ -2,8 +2,8 @@
 //! Missing names: what a file writes, what `missing:` names on the whole graph and within a universe, and how it is read, written and placed (1.16, 1.17, 1.19, 8.12 and 8.19 of `docs/spec/selector.md`).
 
 use crate::{
-    Builder, Certainty, Fails, Followed, Graph, Head, Kind, Loads, Point, Position, Raised, Reason,
-    Selector, Set, Signs, Snapshot,
+    Builder, Certainty, Declared, Fails, Followed, Graph, Head, Kind, Loads, Point, Position,
+    Raised, Reason, Selector, Set, Signs, Snapshot,
 };
 
 static EVERY: Followed = Followed::up_to(Point::Mentioned);
@@ -11,7 +11,8 @@ static EVERY: Followed = Followed::up_to(Point::Mentioned);
 /// Returns a graph whose files `a.py`, `b.py` and `c.py` have module names
 /// and `script.py` none: `a.py` writes `pkg.gone` at import and, caught,
 /// later, and `pkg.lent`, which a file on its way installs; `b.py` writes
-/// `pkg.gone.deep` and, caught, `pkg.sub`; `c.py` writes `pkg.sub` where a
+/// `pkg.gone.deep`, caught, `pkg.sub`, and `pkg.fast`, which the tree
+/// declares an extension module; `c.py` writes `pkg.sub` where a
 /// module looks it up, `pkg.goner` and `.up`; `script.py` writes
 /// `pkg.gone`. The package `pkg` is the codebase's, with no file.
 fn snapshot() -> Snapshot {
@@ -28,11 +29,16 @@ fn snapshot() -> Snapshot {
         in_a_module,
         raised: Raised::ModuleNotFoundError,
         installed: false,
+        declared: Declared::Nothing,
         certainty: Certainty::Certain,
     };
     let installed = Fails {
         installed: true,
         certainty: Certainty::Certain,
+        ..fails(false, false)
+    };
+    let declared = Fails {
+        declared: Declared::Stub,
         ..fails(false, false)
     };
     for (path, name, loads, how) in [
@@ -46,6 +52,7 @@ fn snapshot() -> Snapshot {
             fails(false, false),
         ),
         ("b.py", "pkg.sub", Loads::AtImport, fails(true, false)),
+        ("b.py", "pkg.fast", Loads::AtImport, declared),
         ("c.py", "pkg.sub", Loads::AtImport, fails(false, true)),
         ("c.py", "pkg.goner", Loads::AtImport, fails(false, false)),
         ("c.py", ".up", Loads::ForTypes, fails(false, false)),
@@ -82,11 +89,11 @@ fn named(graph: &Graph<'_, Head>, text: &str, universe: Option<&[&str]>) -> Vec<
 
 /// `missing:` names the missing names that files write, at or under a dotted name, and within a universe those that its files write.
 ///
-/// Scenario: on the graph written by hand, `missing:`, `missing:pkg.gone`, `missing:pkg.sub` and `missing:pkg.lent` are asked of the whole graph, and `missing:` within `b.py` and `script.py`.
+/// Scenario: on the graph written by hand, `missing:`, `missing:pkg.gone`, `missing:pkg.sub`, `missing:pkg.lent` and `missing:pkg.fast` are asked of the whole graph, and `missing:` within `b.py` and `script.py`.
 ///
 /// Expected behavior:
-/// - `missing:` names `.up`, `pkg.gone`, `pkg.gone.deep` and `pkg.goner`: `pkg.sub` is caught where `b.py` writes it and looked up in a module where `c.py` does, and a file on the way to `pkg.lent` installs names;
-/// - `missing:pkg.gone` names `pkg.gone` and `pkg.gone.deep`, by whole dotted parts, and not `pkg.goner`, which its text starts with; `missing:pkg.sub` and `missing:pkg.lent` name none;
+/// - `missing:` names `.up`, `pkg.gone`, `pkg.gone.deep` and `pkg.goner`: `pkg.sub` is caught where `b.py` writes it and looked up in a module where `c.py` does, a file on the way to `pkg.lent` installs names, and the tree declares `pkg.fast` an extension module;
+/// - `missing:pkg.gone` names `pkg.gone` and `pkg.gone.deep`, by whole dotted parts, and not `pkg.goner`, which its text starts with; `missing:pkg.sub`, `missing:pkg.lent` and `missing:pkg.fast` name none;
 /// - within `b.py` and `script.py`, `missing:` names `pkg.gone.deep` alone, `script.py` having no module name.
 #[test]
 fn missing_names_are_those_that_the_files_asked_write() {
@@ -104,6 +111,10 @@ fn missing_names_are_those_that_the_files_asked_write() {
     assert_eq!(named(&graph, "missing:pkg.sub", None), Vec::<String>::new());
     assert_eq!(
         named(&graph, "missing:pkg.lent", None),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        named(&graph, "missing:pkg.fast", None),
         Vec::<String>::new()
     );
     assert_eq!(

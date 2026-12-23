@@ -184,13 +184,14 @@ pub use edge::{Certainty, Edge, Loads};
 /// keeps (2.60 of `docs/spec/graph.md`).
 pub use facts::Raised;
 pub use graph::{
-    Edges, External, Fails, Forest, Given, Graph, Missing, MissingAt, Resolved, Several, Tangled,
+    Declared, Edges, External, Fails, Forest, Given, Graph, Missing, MissingAt, Resolved, Several,
+    StubsLeft, Tangled,
 };
 pub use id::{Base, ExternalId, FileId, Head, MechanismId, Role, UnitId};
 pub use kind::{Kind, kind, test_module};
 pub use link::{
-    Asks, BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Entering, IMPORT_STATEMENT, LINKER,
-    LINKER_READS, LazyMode, MECHANISMS, Missed, Moves, NameLayer, PARENT_PACKAGE, PROGRAM,
+    Asks, BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Declaring, Entering, IMPORT_STATEMENT,
+    LINKER, LINKER_READS, LazyMode, MECHANISMS, Missed, Moves, NameLayer, PARENT_PACKAGE, PROGRAM,
     PathChange, Relinked, Relinking, Row, Rows, STRING, TOP, Twice, Within, Written, basedirs,
     extends_its_path, head_overlay, link, link_ignoring, link_spread, may_move, moves, nameable,
     names_moved, read_alike,

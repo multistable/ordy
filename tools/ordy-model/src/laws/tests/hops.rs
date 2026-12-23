@@ -103,7 +103,8 @@ pub(super) fn named_outside(graph: &Graph, universe: &Files, point: Point) -> Le
 /// Returns the missing names that files of `universe` write up to
 /// `point` on the graph of `certainty`, each with the file: each missing
 /// import whose hop word the page lists for the point, not caught, its
-/// missing part looked up in no module, of a file that has a module name
+/// missing part looked up in no module, nothing on its way installing
+/// names and declared no extension module, of a file that has a module name
 /// (1.16 of the selector page), and, on the certain graph, whose missing
 /// part's file would stand at no ignored path (2.68 of the graph page).
 pub(super) fn written(
@@ -116,6 +117,7 @@ pub(super) fn written(
         .iter()
         .filter(|import| universe.contains(&import.file) && includes(point, import.loads))
         .filter(|import| !import.caught && !import.in_a_module && !import.installed)
+        .filter(|import| !import.declared.is_a_module())
         .filter(|import| import.certainty <= certainty)
         .filter(|import| graph.named_files().contains(&import.file))
         .map(|import| (import.file.clone(), import.name.clone()))
