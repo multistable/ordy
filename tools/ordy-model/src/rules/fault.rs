@@ -58,6 +58,9 @@ pub(crate) enum Fault {
     /// A forbid's breach whose identity the base holds is owed, though the
     /// head has a straight hop of it that the base does not hold.
     OwesAStraightHop,
+    /// A forbid's breach whose identity the base holds is owed, though the
+    /// rule by imports calls its breach of that identity new.
+    OwesAnImportRoute,
     /// An external package of the base is paired with one of the head by
     /// the same name alone.
     PairsNoPackage,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The law of two graphs compared by identity, run on the model, where it holds, and on two implementations wrong for it, where it is seen to fail: one that compares whole breaches, and one that compares every breach by its identity alone, blind to a forbid's straight hop (7.4 and 7.17 of `docs/spec/rules.md`).
+//! The law of two graphs compared by identity, run on the model, where it holds, and on three implementations wrong for it, where it is seen to fail: one that compares whole breaches, one that compares every breach by its identity alone, blind to a forbid's straight hop, and one blind to what a forbid's rule by imports calls new (7.4 and 7.17 of `docs/spec/rules.md`).
 
-use crate::laws::tests::wrong::{IdentityAlone, WholeBreach};
+use crate::laws::tests::wrong::{IdentityAlone, StraightAlone, WholeBreach};
 use crate::laws::{a_head_is_compared_with_its_base_by_identity, check};
 
 use super::{SEEDS, broken_statement, met, on_both};
@@ -33,6 +33,22 @@ fn two_graphs_compare_by_identity_on_the_model_and_not_on_a_comparison_of_whole_
 fn two_graphs_compared_by_identity_alone_miss_a_straight_hop() {
     let wrong = check(SEEDS, |random| {
         a_head_is_compared_with_its_base_by_identity(&IdentityAlone, random)
+    });
+
+    assert_eq!(broken_statement(&wrong), Some("rules 7.17"), "{wrong:?}");
+    assert_eq!(wrong.exit(), 1);
+}
+
+/// The law of two graphs compared fails on an implementation that reads a forbid's straight hops but is blind to what its rule by imports calls new.
+///
+/// Scenario: `a_head_is_compared_with_its_base_by_identity` runs over the seeds 0 to 1999 on `StraightAlone`, the model carrying the fault by which a breach that the base owes is owed whatever the same rule, following its mechanisms but `parent package`, calls new.
+///
+/// Expected behavior:
+/// - it is broken at 7.17 of the rules page, an owed forbid's breach that the rule by imports calls new being owed, and exits `1`.
+#[test]
+fn two_graphs_compared_blind_to_a_route_by_imports_miss_it() {
+    let wrong = check(SEEDS, |random| {
+        a_head_is_compared_with_its_base_by_identity(&StraightAlone, random)
     });
 
     assert_eq!(broken_statement(&wrong), Some("rules 7.17"), "{wrong:?}");

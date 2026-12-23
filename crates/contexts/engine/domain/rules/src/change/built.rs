@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A breach of the head built where it is asked for: its proof, and, of a new one, what the head adds to it against every graph of the base, and whether a straight hop alone makes it new (7.8, 7.13 and 7.17 of `docs/spec/rules.md`).
+//! A breach of the head built where it is asked for: its proof, and, of a new one, what the head adds to it against every graph of the base, and whether a straight hop alone or its rule by imports makes it new (7.8, 7.13 and 7.17 of `docs/spec/rules.md`).
 
 use graph::{Alignment, Base, Cut, Head, Hop, Packages};
 
@@ -26,6 +26,10 @@ pub struct Built {
     /// Whether a straight hop alone makes the breach new, some graph of the
     /// base owing its identity (7.17).
     pub straight: bool,
+    /// Whether its rule by imports makes the breach new, some graph of the
+    /// base owing its identity: its proof and its cause are that rule's
+    /// (7.17).
+    pub imports: bool,
 }
 
 /// Returns what the base holds of a breach, read for each graph of it
@@ -53,10 +57,11 @@ pub(super) fn causes<'c>(
 
 /// Returns `breach`, of `rule`, built, with what the head adds to it
 /// against every one of `causes` where its `state` is new, and whether a
-/// straight hop alone makes it new, `straight`.
+/// straight hop alone makes it new, `straight`, and its rule by imports,
+/// `imports`.
 pub(super) fn caused(
     rule: &Rule,
-    (breach, straight): (Breach<Head>, bool),
+    (breach, (straight, imports)): (Breach<Head>, (bool, bool)),
     state: State,
     causes: &mut [Causes<'_>],
 ) -> Built {
@@ -85,5 +90,6 @@ pub(super) fn caused(
         cause,
         import,
         straight,
+        imports,
     }
 }

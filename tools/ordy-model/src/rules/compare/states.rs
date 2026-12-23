@@ -19,8 +19,9 @@ use super::straight::straight;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     /// The base has no breach of its identity, or its count has risen, or,
-    /// of a forbid, the head has a straight hop of it that the base does
-    /// not hold (7.17).
+    /// of a forbid, the head joins it more closely: by a straight hop of it
+    /// that the base does not hold, or as its rule by imports calls new
+    /// (7.17).
     New,
     /// The base has a breach of its identity.
     Owed,
@@ -36,7 +37,8 @@ pub struct Stated {
     /// The hops of its proof that the base does not hold, in the proof's
     /// order (7.8); none for an owed breach and a breach of a bound; of a
     /// forbid's breach whose identity the base holds, the first straight
-    /// hop of it that the base does not hold (7.17). Where no package of
+    /// hop of it that the base does not hold, or else the cause that its
+    /// rule by imports gives it (7.17). Where no package of
     /// either graph is paired with two of the other's, a new breach with no
     /// cause is one whose member, or what it reaches, is new to the rule's
     /// sets (7.9), though such a breach may have a cause too.
@@ -78,7 +80,9 @@ pub fn compare(rule: &Rule, base: &Graph, head: &Graph) -> Result<Vec<(Breach, S
 /// breach compared by its identity named in the other graph's paths
 /// (7.11, 7.12), and a forbid's breach that the base owes so new where the
 /// head has a straight hop of it that the base does not hold, the first
-/// such hop its cause (7.17).
+/// such hop its cause, or else where the same comparison of the rule by
+/// imports calls its breach of that identity and certainty new, with the
+/// cause that it gives (7.17).
 ///
 /// # Errors
 ///
@@ -95,6 +99,7 @@ pub fn compared(
     let on_base = (read(rule, base, strict())?, read(rule, base, lenient())?);
     let on_head = (read(rule, head, strict())?, read(rule, head, lenient())?);
     let mut stated = Vec::new();
+    let mut by_imports: Option<Vec<Stated>> = None;
     for breach in judge(rule, head)?.breaches {
         let as_base = named(&breach.identity, |file| files.base(file).map(str::to_owned));
         let state = as_base.map_or(State::New, |identity| {
@@ -108,7 +113,12 @@ pub fn compared(
             State::New => (State::New, cause(rule, base, &breach, (&packages, &files))),
             State::Owed => match added(rule, (base, head), &breach, (&packages, &files))? {
                 Some(first) => (State::New, vec![first]),
-                None => (State::Owed, Vec::new()),
+                None => {
+                    match imports(asked(&mut by_imports, rule, [base, head], moves)?, &breach) {
+                        Some(cause) => (State::New, cause),
+                        None => (State::Owed, Vec::new()),
+                    }
+                }
             },
         };
         stated.push(Stated {
@@ -157,6 +167,46 @@ pub fn added(
     Ok(straight(rule, head, breach)?
         .into_iter()
         .find(|step| !based(step)))
+}
+
+/// Returns the head's breaches of `rule` by imports compared, the base
+/// `base` and the head `head`, its members moved by `moves`, kept in
+/// `asked` once compared; none where the rule has no rule by imports
+/// (7.17).
+fn asked<'s>(
+    asked: &'s mut Option<Vec<Stated>>,
+    rule: &Rule,
+    [base, head]: [&Graph; 2],
+    moves: &Moves,
+) -> Result<&'s [Stated], Unbound> {
+    if asked.is_none() {
+        let stated = match rule.by_imports([base, head]) {
+            Some(rule) => compared(&rule, base, head, moves)?.head,
+            None => Vec::new(),
+        };
+        *asked = Some(stated);
+    }
+    Ok(asked.as_deref().unwrap_or_default())
+}
+
+/// Returns the cause of `breach`, a forbid's breach of the head that the
+/// base owes and no straight hop makes new, where the comparison of its
+/// rule by imports, `by_imports`, calls new its breach of the same identity
+/// and certainty: that breach's cause, which its proof by imports or its
+/// straight hop gives (7.17).
+fn imports(by_imports: &[Stated], breach: &Breach) -> Option<Vec<Step>> {
+    #[cfg(test)]
+    if super::super::fault::carries(super::super::fault::Fault::OwesAnImportRoute) {
+        return None;
+    }
+    by_imports
+        .iter()
+        .find(|stated| {
+            stated.state == State::New
+                && stated.breach.identity == breach.identity
+                && stated.breach.certainty == breach.certainty
+        })
+        .map(|stated| stated.cause.clone())
 }
 
 /// Returns the proof of the breach of `on` whose identity is `identity`

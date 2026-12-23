@@ -154,9 +154,10 @@ fn certain<'b>(breaches: impl Iterator<Item = &'b Breach>) -> usize {
 /// other's and `rule` is no bound, that the head's certain breaches and the
 /// certain ones paid in `answered` number the base's certain breaches and
 /// the certain new ones whose identity the base does not hold, and not
-/// those that a straight hop makes new (7.7, 7.17), and that each new
-/// breach with an empty cause is one whose member or what it reaches joined
-/// the rule's sets (7.9).
+/// those that a straight hop or the rule by imports makes new (7.7, 7.17),
+/// and that each new breach with an empty cause is one whose member or what
+/// it reaches joined the rule's sets, or, of one whose identity the base
+/// holds, the sets of the rule by imports (7.9, 7.17).
 fn one_to_one(
     rule: &Rule,
     (base, head, moves): (&Graph, &Graph, &Moves),
@@ -201,9 +202,14 @@ fn one_to_one(
         "rules 7.7",
         case,
     )?;
+    let by_imports = rule.by_imports([base, head]);
     for stated in &answered.head {
         if stated.state == State::New && stated.cause.is_empty() {
-            let joined = rules::joined(rule, (base, head), &stated.breach, (&packages, &files))
+            let made = match (by_identity(&stated.breach), &by_imports) {
+                (State::Owed, Some(by_imports)) => by_imports,
+                (State::Owed | State::New, _) => rule,
+            };
+            let joined = rules::joined(made, (base, head), &stated.breach, (&packages, &files))
                 .map_err(|_| refused(rule))?;
             law(joined, "rules 7.9", &(case, stated))?;
         }
