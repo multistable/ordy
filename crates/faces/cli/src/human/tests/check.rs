@@ -322,18 +322,17 @@ fn the_breaches_that_a_record_does_not_name_are_told_by_how_many_and_of_which_ru
     );
 
     let between = "or import it where it is used.
-and 7139 more new breaches, counted and not named: 7139 of ordy/no-cycle-at-import
+and 7139 more new breaches, not shown here: 7139 of ordy/no-cycle-at-import
   ordy/no-cycle-at-import: 7140 new, 0 owed, 0 paid
 ";
     assert!(one.contains(between), "{one}");
     let each = "7139 of ordy/no-cycle-at-import, 2 of ordy/no-missing-import";
-    let both = format!("and 7141 more new breaches, counted and not named: {each}\n");
+    let both = format!("and 7141 more new breaches, not shown here: {each}\n");
     assert!(two.contains(&both), "{two}");
-    let rest = format!(
-        "and 7151 more new breaches, counted and not named: {each}, 10 of rules not named here\n"
-    );
+    let rest =
+        format!("and 7151 more new breaches, not shown here: {each}, 10 of rules not shown here\n");
     assert!(more.contains(&rest), "{more}");
-    assert!(!rendered(1, 0, 0).contains("counted and not named"));
+    assert!(!rendered(1, 0, 0).contains("not shown here"));
 }
 
 /// A rule's accepted breaches are rendered among its owed, and the imports that its exceptions mask.
@@ -341,7 +340,7 @@ and 7139 more new breaches, counted and not named: 7139 of ordy/no-cycle-at-impo
 /// Scenario: the page's example result, its cycle rule owing three breaches, two of them accepted, none named, and so one that no accept takes on, and its exceptions masking five imports, is rendered.
 ///
 /// Expected behavior:
-/// - the rule's line says `3 owed (2 accepted)`, and the line below it `5 imports masked by its exceptions`.
+/// - the rule's line says `3 owed (2 accepted)`, the line below it that one owed breach is not shown here, and the next `5 imports masked by its exceptions`.
 #[test]
 fn a_rule_s_accepted_breaches_and_masked_imports_are_rendered_by_its_counts() {
     let mut result = example();
@@ -356,6 +355,7 @@ fn a_rule_s_accepted_breaches_and_masked_imports_are_rendered_by_its_counts() {
     let rendered = rendered_check(result);
 
     let lines = "  ordy/no-cycle-at-import: 1 new, 3 owed (2 accepted), 0 paid
+    1 owed breach, not shown here
     5 imports masked by its exceptions
 ";
     assert!(rendered.contains(lines), "{rendered}");
@@ -366,7 +366,7 @@ fn a_rule_s_accepted_breaches_and_masked_imports_are_rendered_by_its_counts() {
 /// Scenario: the page's example result, the record saying that the run refuses nothing, with `rule_changes` naming two of three rule changes, a `removed` at line 6 and a `changed` at line 3, is rendered; then the same with `rule_changes` `unread` and none.
 ///
 /// Expected behavior:
-/// - the first holds each change's two lines, then `and 1 more rule change, counted and not named`, and ends with `passed`;
+/// - the first holds each change's two lines, then `and 1 more rule change, not shown here`, and ends with `passed`;
 /// - the second holds the line that says that a rule file of the base does not read, and ends with `passed`.
 #[test]
 fn each_rule_change_is_rendered_with_its_place_and_an_unread_base_is_said() {
@@ -395,7 +395,7 @@ removed at ordy.toml:6 on the base
   The base declares the rule `shop/no-http` here, and the head does not.
 changed at ordy.toml:3
   The `mode` of the rule `shop/no-http` differs from the base's.
-and 1 more rule change, counted and not named
+and 1 more rule change, not shown here
 ";
     assert!(listed.contains(lines), "{listed}");
     assert!(listed.ends_with("passed\n"), "{listed}");
