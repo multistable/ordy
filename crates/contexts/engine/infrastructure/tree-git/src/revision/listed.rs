@@ -4,12 +4,13 @@
 //!
 //! A tree at a fixed revision holds exactly the entries of its tree
 //! objects: a file for each entry of a file's mode, executable or not,
-//! whose bytes and token are its object's; a link for each entry of a
-//! link's mode, whose target is its object's bytes; and a nested tree for
-//! each entry of a submodule's. No index, disk, stamp, ignore rule or
-//! setting takes part, so the same tree id lists the same entries
-//! wherever it is read, and no filter is applied: a file reads with the
-//! bytes that git stores, which a checkout's filters may rewrite.
+//! which it says beside, whose bytes and token are its object's; a link
+//! for each entry of a link's mode, whose target is its object's bytes;
+//! and a nested tree for each entry of a submodule's. No index, disk,
+//! stamp, ignore rule or setting takes part, so the same tree id lists the
+//! same entries wherever it is read, and no filter is applied: a file
+//! reads with the bytes that git stores, which a checkout's filters may
+//! rewrite.
 //!
 //! A name is taken as its bytes, so two names that differ only by case
 //! or by Unicode normalisation are two entries, and so is a name that is
@@ -24,7 +25,7 @@
 //! held is refused whatever a run kept of it, naming the least path, in
 //! the tree's order, whose object is absent.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use gix::bstr::ByteSlice as _;
 use gix::objs::tree::EntryKind;
@@ -44,6 +45,8 @@ pub(super) struct Listed {
     pub(super) files: BTreeMap<TreePath, gix::ObjectId>,
     /// The commit that each nested tree is recorded at, by its path.
     pub(super) nested: BTreeMap<TreePath, gix::ObjectId>,
+    /// The path of each file that is recorded as one that may be run.
+    pub(super) executable: BTreeSet<TreePath>,
 }
 
 /// Returns the refusal of the listing of `revision`, where the object at
@@ -194,6 +197,8 @@ struct Walk<'a> {
     files: BTreeMap<TreePath, gix::ObjectId>,
     /// The commit that each nested tree is recorded at, by its path.
     nested: BTreeMap<TreePath, gix::ObjectId>,
+    /// The path of each file that is recorded as one that may be run.
+    executable: BTreeSet<TreePath>,
     /// The least path, in the tree's order, whose object is absent: empty
     /// for the top.
     missing: Option<Vec<u8>>,
@@ -241,6 +246,9 @@ impl Walk<'_> {
                 if !self.objects.holds(&id) {
                     self.lacks(path);
                 }
+                if kind == EntryKind::BlobExecutable {
+                    self.executable.insert(at.clone());
+                }
                 self.files.insert(at.clone(), id);
                 self.held.push((at, Stands::File));
             }
@@ -284,6 +292,7 @@ pub(super) fn listed(
         held: Vec::new(),
         files: BTreeMap::new(),
         nested: BTreeMap::new(),
+        executable: BTreeSet::new(),
         missing: None,
     };
     let mut folders = vec![(Vec::new(), top)];
@@ -313,5 +322,6 @@ pub(super) fn listed(
         entries,
         files: walk.files,
         nested: walk.nested,
+        executable: walk.executable,
     })
 }

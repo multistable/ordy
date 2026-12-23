@@ -15,7 +15,7 @@ use ordy_impact::{Chain, Chains, Change, Reason, Start, Step, select};
     clippy::unwrap_used,
     reason = "a graph that the model draws freezes, as the graph crate's laws hold; a refusal is a crash that the harness reports with its seed"
 )]
-fn frozen(graph: &model::Graph) -> Snapshot {
+pub(crate) fn frozen(graph: &model::Graph) -> Snapshot {
     Snapshot::open(given(graph).freeze().unwrap().into_bytes()).unwrap()
 }
 

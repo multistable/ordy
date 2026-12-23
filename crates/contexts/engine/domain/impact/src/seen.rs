@@ -341,7 +341,7 @@ impl Seen {
 
     /// Returns the files of the base that `by` stands for: a file, or the
     /// tests beneath a folder that the base holds.
-    fn files_of<'b>(&'b self, by: &'b By) -> &'b [FileId<Base>] {
+    pub(crate) fn files_of<'b>(&'b self, by: &'b By) -> &'b [FileId<Base>] {
         match by {
             By::File(file) => std::slice::from_ref(file),
             By::Folder(at) => self.folders.get(*at).map_or(&[][..], |(_, tests)| tests),

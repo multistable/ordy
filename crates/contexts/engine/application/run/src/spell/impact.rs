@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The spelling of the tests that a change owes: the engine's answer, as the published result of `impact`, each ground and each test with its sentence (section 3 of `docs/spec/impact.md`); `written.rs` spells it as a decision's record.
+//! The spelling of the tests that a change owes: the engine's answer, as the published result of `impact`, each ground and each test with its sentence (section 3 of `docs/spec/impact.md`); `widened.rs` spells its part `widened`, and `written.rs` the whole as a decision's record.
 
 use formats::{
     Ground, GroundBy, Link, PROGRAM, Pull, Reachable, ReachableBy, Refusal, Shown, Suite, echo,
@@ -20,7 +20,7 @@ use crate::question::Sure;
 const TEST: &str = "--test";
 
 /// What to do of a ground of no recording.
-const RUN_ALL: &str = "Give `--recording`, or the policy's `recording`, a fresh recording of a whole run of the suite, as the workflow that makes one writes it; until then run every test, `tests` and `causes` saying which the change owes at least, to run first.";
+const RUN_ALL: &str = "Give `--recording`, or the policy's `recording`, a fresh recording of a whole run of the suite, as the workflow that makes one writes it; until then run every test, those that `first` names before the others, where it names any.";
 
 /// What to do of a ground of changed files that are not read whole.
 const MEND: &str = "Mend each file of `paths` so that the whole of it reads as Python: `ordy profile` lists it under `unread`, as not admitted or capped.";
@@ -41,6 +41,10 @@ pub struct Reaching {
     /// The file that pulls the most tests, of the causes that the head holds
     /// and that are no test, where one is.
     pub standing: Option<String>,
+    /// The test whose chain a next action may ask for: the nearest that the
+    /// change surely reaches by one, else the first of those that the result
+    /// lists that has one, where one is.
+    pub nearest: Option<String>,
 }
 
 /// Returns the notes for standard error of a run that read the recording
@@ -66,7 +70,7 @@ fn notes(deprecation: Option<&Deprecation>) -> Vec<String> {
 }
 
 /// Returns `count` as the published language writes a number.
-fn counted(count: usize) -> u64 {
+pub(super) fn counted(count: usize) -> u64 {
     u64::try_from(count).unwrap_or(u64::MAX)
 }
 
@@ -227,7 +231,7 @@ fn reaches(path: &str, sure: Sure, end: &End, hops: usize) -> String {
             format!("`{path}` {reaches} a list of `{end}`, whose entries the change touches.")
         }
         (End::UnresolvedCall { called, line, .. }, 0) => format!(
-            "`{path}` calls `{called}` on line {line} with a module's name that is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines, with the module's name in place of `<module>`, or `# ordy: loads()` where it is no `.py` file that git lists, would say what it loads."
+            "`{path}` calls `{called}` on line {line} with a module's name that is not worked out, so it may load any file."
         ),
         (
             End::UnresolvedCall {
@@ -237,7 +241,7 @@ fn reaches(path: &str, sure: Sure, end: &End, hops: usize) -> String {
             },
             _,
         ) => format!(
-            "`{path}` {reaches} `{end}`, whose call of `{called}` on line {line} loads a module whose name is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines, with the module's name in place of `<module>`, or `# ordy: loads()` where it is no `.py` file that git lists, would say what it loads."
+            "`{path}` {reaches} `{end}`, whose call of `{called}` on line {line} loads a module whose name is not worked out, so it may load any file."
         ),
     }
 }
@@ -320,9 +324,20 @@ fn tests(impacted: &Impacted) -> Vec<Reachable> {
         .collect()
 }
 
+/// Returns the path of the test whose chain says the most of `impacted`: the
+/// nearest that the change surely reaches by one, else the first owed that has
+/// one.
+fn nearest(impacted: &Impacted) -> Option<String> {
+    let chained = |test: &&Owed| matches!(test.why, Owing::Reached { .. } | Owing::Recorded { .. });
+    let certain = impacted.certain().into_iter().find(chained);
+    let test = certain.or_else(|| impacted.tests.iter().find(chained))?;
+    Some(test.path.clone())
+}
+
 /// Returns `impacted` as the published result, as the program at `version`
 /// writes it.
 fn spelled(impacted: &Impacted, version: &str) -> formats::Impact {
+    let certain = impacted.certain();
     formats::Impact {
         producer: format!("{PROGRAM} {version}"),
         commit: impacted.commit.clone(),
@@ -336,12 +351,16 @@ fn spelled(impacted: &Impacted, version: &str) -> formats::Impact {
                 commit: read.commit.clone(),
                 unmodelled: read.unmodelled.map(counted),
             }),
+        untouched: impacted.untouched,
         grounds: impacted.grounds.iter().map(ground).collect(),
         suite: Suite {
             total: counted(impacted.suite.len()),
             owed: counted(impacted.tests.len()),
+            certain: counted(certain.len()),
         },
+        first: Shown::of(certain.iter().map(|test| test.path.clone()).collect()),
         tests: Shown::of(tests(impacted)),
+        widened: impacted.widened.as_ref().map(super::widened::widened),
         causes: Shown::of(
             impacted
                 .causes
@@ -422,6 +441,7 @@ pub fn impact(
         .map(|impacted| Reaching {
             impact: spelled(&impacted, version),
             decided: asking.chained.then(|| Written::of(&impacted, version)),
+            nearest: nearest(&impacted),
             standing: impacted.standing,
         })
         .map_err(|unimpacted| {

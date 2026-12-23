@@ -75,6 +75,10 @@
         "commit"
       ]
     },
+    "untouched": {
+      "description": "Present where the change is empty, touching no file that git lists; the decision is then `narrowed`, and the tests owed are those that the repository's policy owes on every change.",
+      "const": true
+    },
     "decision": {
       "enum": [
         "narrowed",
@@ -89,7 +93,7 @@
       }
     },
     "suite": {
-      "description": "How many tests the suite holds, the head's test modules or those of them that the repository's policy chooses among, and how many of them the change owes, for any reason.",
+      "description": "How many tests the suite holds, the head's test modules or those of them that the repository's policy chooses among, how many of them the change owes, for any reason, and how many of those it surely reaches: it touches them, or a chain of certain hops joins them to it.",
       "type": "object",
       "properties": {
         "total": {
@@ -99,12 +103,46 @@
         "owed": {
           "type": "integer",
           "minimum": 0
+        },
+        "certain": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "required": [
         "total",
         "owed"
       ]
+    },
+    "first": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "count",
+        "total",
+        "truncated",
+        "tests"
+      ],
+      "description": "The tests that the change surely reaches, by their paths, in the order in which to run them: the nearest first, then by path. Absent where there is none."
     },
     "tests": {
       "type": "object",
@@ -133,6 +171,9 @@
         "truncated",
         "tests"
       ]
+    },
+    "widened": {
+      "$ref": "#/$defs/Widened"
     },
     "causes": {
       "type": "object",
@@ -368,6 +409,112 @@
           "length"
         ]
       }
+    },
+    "Widened": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "description": "A file that may load any file: its path; its calls that load a module whose name is not worked out, absent where the file is not read whole; how many of the tests reach it; and how many of them are left once it and each file before it are settled.",
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "calls": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  },
+                  "calls": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "line": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "called": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "line",
+                        "called"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "count",
+                  "total",
+                  "truncated",
+                  "calls"
+                ]
+              },
+              "tests": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "left": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "tests",
+              "left"
+            ]
+          }
+        },
+        "tests": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "says": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fix": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "count",
+        "total",
+        "truncated",
+        "files",
+        "tests",
+        "says",
+        "fix"
+      ],
+      "description": "The tests owed only since they reach a file that may load any file: how many, the same in a sentence, how to settle the files, and the files, the one that the most of those tests reach first."
     },
     "Hop": {
       "description": "One hop of a chain: the file it leaves and its line, the file, package or path it reaches, its certainty, its hop word where its edge has one, as every edge of a graph does and a use that a recording shows does not, and its mechanism, `recorded` for such a use.",

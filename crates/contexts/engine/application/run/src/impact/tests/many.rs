@@ -27,7 +27,7 @@ fn lent(tree: &[(String, String)]) -> Vec<(&str, &str)> {
 ///
 /// Expected behavior:
 /// - asked with none, 2,000 tests are owed, each 151 hops from the edited module, which alone pulls them;
-/// - 20 of them are named, in the order of their paths, and the answer says that it is cut;
+/// - 20 of them are named, in the order of their paths, and the answer says that it is cut; and 20 of those that it surely reaches, which are all;
 /// - no test holds a chain, and the result is shorter than 8,000 bytes;
 /// - asked about the last test, that one alone is named, with its 151 hops.
 #[test]
@@ -65,7 +65,15 @@ fn a_change_that_thousands_of_tests_reach_is_one_short_line() {
     let one = asked(Some("tests/test_1999.py")).impact;
 
     let value = whole.value();
-    assert_eq!(value["suite"].to_string(), r#"{"total":2000,"owed":2000}"#);
+    assert_eq!(
+        value["suite"].to_string(),
+        r#"{"total":2000,"owed":2000,"certain":2000}"#
+    );
+    let first = &value["first"];
+    assert_eq!(
+        (&first["count"], &first["total"]),
+        (&20.into(), &2000.into())
+    );
     assert_eq!(
         value["causes"]["causes"].to_string(),
         r#"[{"end":"chain/m150.py","tests":2000}]"#

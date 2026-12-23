@@ -94,6 +94,9 @@ pub struct Impacted {
     pub working: bool,
     /// The base.
     pub base: BaseAsked,
+    /// Whether the change is empty: git lists no difference between the head
+    /// and any base (2.10 of `docs/spec/impact.md`).
+    pub untouched: bool,
     /// Every path that the change touches against any base, of every kind
     /// of file, in the order of the paths.
     pub changed: Vec<String>,
@@ -113,6 +116,9 @@ pub struct Impacted {
     /// The tests owed, or owed at least where a ground is given, in the
     /// order of their paths.
     pub tests: Vec<Owed>,
+    /// The tests owed only for files that may load any file, with those
+    /// files, where there is such a test.
+    pub widened: Option<Widened>,
     /// The files that the tests' chains end at, the one that the most end
     /// at first, then by path.
     pub causes: Vec<Cause>,
@@ -124,6 +130,62 @@ pub struct Impacted {
     pub untested: Vec<String>,
     /// The test asked about, where one was.
     pub asked: Option<Sought>,
+}
+
+impl Impacted {
+    /// Returns the tests that the change surely reaches, in the order in
+    /// which to run them: one that it touches, as one with no hop, and each
+    /// whose chain is certain, by how many hops it has, and then by path
+    /// (3.7 of `docs/spec/impact.md`).
+    #[must_use]
+    pub fn certain(&self) -> Vec<&Owed> {
+        let near = |test: &'_ Owed| match &test.why {
+            Owing::Changed => Some(0),
+            Owing::Reached { sure, hops, .. } | Owing::Recorded { sure, hops, .. } => {
+                (*sure == Sure::Certain).then_some(*hops)
+            }
+            Owing::Unrecorded | Owing::Stage { .. } => None,
+        };
+        let mut certain: Vec<(usize, &Owed)> = self
+            .tests
+            .iter()
+            .filter_map(|test| Some((near(test)?, test)))
+            .collect();
+        // The sort keeps the order of the paths between two as near.
+        certain.sort_by_key(|(hops, _)| *hops);
+        certain.into_iter().map(|(_, test)| test).collect()
+    }
+}
+
+/// The tests that a change owes only for files that may load any file (3.8
+/// of `docs/spec/impact.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Widened {
+    /// How many tests are owed so.
+    pub tests: usize,
+    /// The files, the one that the most of those tests reach first, then by
+    /// path.
+    pub files: Vec<Widening>,
+    /// How many of `files`, from the first, are to be settled before the
+    /// count of those tests falls the furthest.
+    pub falls: usize,
+}
+
+/// A file that may load any file and that a test owed for such files alone
+/// reaches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Widening {
+    /// The path of the file.
+    pub path: String,
+    /// Its calls that load a module whose name is not worked out, each its
+    /// line and what is called, in the order of the lines; none where the
+    /// file is not read whole.
+    pub calls: Option<Vec<(std::num::NonZeroU32, String)>>,
+    /// How many of those tests reach it.
+    pub tests: usize,
+    /// How many of those tests are left once it and each file before it are
+    /// settled.
+    pub left: usize,
 }
 
 /// Why every test is owed, whatever the graph says (3.2 of

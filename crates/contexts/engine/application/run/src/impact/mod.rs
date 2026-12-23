@@ -18,7 +18,7 @@ mod tests;
 
 pub use answer::{
     Asking, Cause, Deprecation, End, Ground, Impacted, Impacting, Input, Link, Owed, Owing,
-    RecordingRead, Sought, Unimpacted, Unrecorded,
+    RecordingRead, Sought, Unimpacted, Unrecorded, Widened, Widening,
 };
 pub(crate) use asked::path;
 pub(crate) use joined::{Against, Given, impacted};
@@ -26,4 +26,4 @@ pub(crate) use keys::{KEY, KEYS, PolicyRow, Takes, unknown};
 pub(crate) use policy::{
     DAY, HOUR, LONGEST, SHARE, STANDS, policy, unmatched, unmatched_declarations,
 };
-pub(crate) use touched::{digests, touched, touches};
+pub(crate) use touched::{digests, folders, nested, touched, touches, without};

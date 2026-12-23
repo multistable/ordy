@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
+use super::widened::Widened;
 use crate::record::{base_value, shown_value};
 use crate::{Base, Edge, Hop, Shown, TestedBy, UnnarrowedBy};
 
@@ -35,13 +36,22 @@ pub struct Impact {
     pub base: Base,
     /// The recording read, where one was given and reads, fresh or not.
     pub recording: Option<RecordingRead>,
+    /// Whether the change is empty, touching no file that git lists; the
+    /// result holds `untouched` only where it is.
+    pub untouched: bool,
     /// Each ground on which the decision is everything: none where it is
     /// narrowed.
     pub grounds: Vec<Ground>,
     /// The suite, counted.
     pub suite: Suite,
+    /// The tests that the change surely reaches, by their paths, the
+    /// nearest first; the result holds `first` only where there is one.
+    pub first: Shown<String>,
     /// The tests owed, in the order of their paths, or the one asked about.
     pub tests: Shown<Reachable>,
+    /// The tests owed only for files that may load any file, with those
+    /// files, where there is such a test.
+    pub widened: Option<Widened>,
     /// What pulls the tests owed, the most first.
     pub causes: Shown<Pull>,
     /// The files that the change touches, tests apart, and no test reaches, in the order of their paths.
@@ -114,6 +124,8 @@ pub struct Suite {
     pub total: u64,
     /// How many of them the change owes.
     pub owed: u64,
+    /// How many of those it surely reaches.
+    pub certain: u64,
 }
 
 /// A test that a change can reach.
@@ -291,17 +303,20 @@ impl Impact {
     ///         shallow: false,
     ///     },
     ///     recording: None,
+    ///     untouched: false,
     ///     grounds: vec![Ground {
     ///         by: GroundBy::Unrecorded,
     ///         says: "No recording was read.".to_owned(),
     ///         fix: "Run every test.".to_owned(),
     ///     }],
-    ///     suite: Suite { total: 2, owed: 1 },
+    ///     suite: Suite { total: 2, owed: 1, certain: 1 },
+    ///     first: Shown::of(vec!["test_a.py".to_owned()]),
     ///     tests: Shown::of(vec![Reachable {
     ///         path: "test_a.py".to_owned(),
     ///         by: ReachableBy::Changed,
     ///         says: "The change touches `test_a.py`.".to_owned(),
     ///     }]),
+    ///     widened: None,
     ///     causes: Shown::of(vec![Pull { end: "test_a.py".to_owned(), tests: 1 }]),
     ///     untested: Shown::of(Vec::new()),
     /// };
@@ -310,6 +325,7 @@ impl Impact {
     ///     impact.value()["tests"].to_string(),
     ///     r#"{"count":1,"total":1,"truncated":false,"tests":[{"path":"test_a.py","by":"changed","says":"The change touches `test_a.py`."}]}"#
     /// );
+    /// assert_eq!(impact.value()["first"]["tests"][0], "test_a.py");
     /// assert_eq!(impact.value().get("working"), None);
     /// ```
     #[must_use]
@@ -326,17 +342,32 @@ impl Impact {
             "commit": self.commit,
             "working": true,
             "base": base_value(&self.base),
+            "untouched": true,
             "decision": decision,
             "grounds": grounds,
-            "suite": { "total": self.suite.total, "owed": self.suite.owed },
+            "suite": {
+                "total": self.suite.total,
+                "owed": self.suite.owed,
+                "certain": self.suite.certain,
+            },
+            "first": shown_value(&self.first, "tests", |path| json!(path)),
             "tests": shown_value(&self.tests, "tests", Reachable::value),
+            "widened": self.widened.as_ref().map(Widened::value),
             "causes": shown_value(&self.causes, "causes", |pull| {
                 json!({ "end": pull.end, "tests": pull.tests })
             }),
             "untested": shown_value(&self.untested, "files", |file| json!(file)),
         });
-        if let Some(fields) = value.as_object_mut().filter(|_| !self.working) {
-            fields.shift_remove("working");
+        let held = [
+            ("working", self.working),
+            ("untouched", self.untouched),
+            ("first", self.first.total() > 0),
+            ("widened", self.widened.is_some()),
+        ];
+        for (field, _) in held.iter().filter(|(_, held)| !held) {
+            if let Some(fields) = value.as_object_mut() {
+                fields.shift_remove(*field);
+            }
         }
         if let (Some(recording), Some(fields)) = (&self.recording, value.as_object_mut()) {
             let mut read = Map::new();

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering of the tests that a change can reach: the head and the base, the decision with its grounds, how many tests are owed, the files that pull them, each test with its sentence and its chain, and the files that no test reaches (section 5 of `docs/spec/impact.md`), made from the output alone.
+//! The rendering of the tests that a change can reach: the head and the base, what to run, the files that hold tests owed for a load alone, the decision with its grounds, the files that pull the tests, each test with its sentence and its chain, and the files that no test reaches (section 5 of `docs/spec/impact.md`), made from the output alone.
 
 use std::fmt::Write as _;
 
@@ -46,14 +46,94 @@ fn more(rendering: &mut String, part: &Value) -> Option<()> {
     Some(())
 }
 
+/// Returns whether `result` holds the decision that the tests owed alone are to run.
+fn narrowed(result: &Value) -> bool {
+    result.get("decision").and_then(Value::as_str) == Some("narrowed")
+}
+
+/// Writes what to run: that the change is empty, where it is; else the tests that it surely reaches, the nearest first, a path to a line, and after them every test, or the others owed, with how many.
+fn run(rendering: &mut String, result: &Value) -> Option<()> {
+    let suite = result.get("suite")?;
+    let (total, owed) = (number(suite, "total")?, number(suite, "owed")?);
+    if result.get("untouched") == Some(&Value::Bool(true)) {
+        let owed = match owed {
+            0 => "no test is owed".to_owned(),
+            some => format!(
+                "{} owed, by the repository's policy alone",
+                counted(some, "test is", "tests are")
+            ),
+        };
+        let _ = writeln!(
+            rendering,
+            "the change touches no file that git lists: {owed}"
+        );
+        return Some(());
+    }
+    let first = result.get("first");
+    let certain = first.and_then(|first| number(first, "total")).unwrap_or(0);
+    if let Some(first) = first {
+        let tests = counted(certain, "test", "tests");
+        let _ = writeln!(
+            rendering,
+            "run first: {tests} that the change surely reaches, the nearest first"
+        );
+        for path in items(first, "tests") {
+            let _ = writeln!(rendering, "  {}", plain(path.as_str()?));
+        }
+        more(rendering, first)?;
+    }
+    let lead = if certain > 0 { "then" } else { "run" };
+    let others = owed.saturating_sub(certain);
+    let rest = match (narrowed(result), others) {
+        (false, _) => format!("{lead} every test of the {total}, of which the change owes {owed}"),
+        (true, 0) if certain > 0 => format!("and no other test of the {total}"),
+        (true, 0) => format!("run no test of the {total}: the change owes none"),
+        (true, some) => {
+            let other = if certain > 0 { "other " } else { "" };
+            let tests = if some == 1 { "test" } else { "tests" };
+            format!("{lead} the {other}{some} {tests} owed, of the {total}")
+        }
+    };
+    let _ = writeln!(rendering, "{rest}");
+    Some(())
+}
+
+/// Writes what `part` says of the tests owed only for files that may load any file: each file that it names, with the lines of its calls and how many tests are left after it, and how to settle them.
+fn widened(rendering: &mut String, part: &Value) -> Option<()> {
+    let _ = writeln!(rendering, "{}", text(part, "says")?);
+    for file in items(part, "files") {
+        let at = match file.get("calls") {
+            None => ", not read whole".to_owned(),
+            Some(calls) => {
+                let lines: Vec<String> = items(calls, "calls")
+                    .filter_map(|call| number(call, "line"))
+                    .map(|line| line.to_string())
+                    .collect();
+                let left = number(calls, "total")?.saturating_sub(number(calls, "count")?);
+                let more = if left > 0 {
+                    format!(" and {left} more")
+                } else {
+                    String::new()
+                };
+                format!(":{}{more}", lines.join(", "))
+            }
+        };
+        let left = number(file, "left")?;
+        let _ = writeln!(rendering, "  {}{at}: {left} left", text(file, "path")?);
+    }
+    more(rendering, part)?;
+    let _ = writeln!(rendering, "  fix: {}", text(part, "fix")?);
+    Some(())
+}
+
 /// Writes the decision, and each ground on which it is everything, with its fix.
 fn grounds(rendering: &mut String, result: &Value) -> Option<()> {
-    let decision = text(result, "decision")?;
-    let run = match decision.as_str() {
-        "narrowed" => "the tests owed are to run",
-        _ => "every test is to run",
+    let why = if narrowed(result) {
+        "narrowed: no other test is to run"
+    } else {
+        "everything, since"
     };
-    let _ = writeln!(rendering, "{decision}: {run}");
+    let _ = writeln!(rendering, "{why}");
     for ground in items(result, "grounds") {
         let _ = writeln!(
             rendering,
@@ -88,7 +168,7 @@ fn causes(rendering: &mut String, part: &Value) -> Option<()> {
 /// Writes the tests that `part` names, each its sentence, and its chain where it holds one.
 fn tests(rendering: &mut String, part: &Value) -> Option<()> {
     if number(part, "total")? > 0 {
-        rendering.push_str("reached\n");
+        rendering.push_str("owed\n");
     }
     for test in items(part, "tests") {
         let _ = writeln!(rendering, "  {}", text(test, "says")?);
@@ -111,25 +191,26 @@ fn untested(rendering: &mut String, part: &Value) -> Option<()> {
     more(rendering, part)
 }
 
-/// Returns the rendering of `output` when it is a result of `impact`, and `None` for any other output: the head and the base, the decision with each ground, how many tests of the suite are owed, what pulls them, the tests named, the changed files that no test reaches, and the commands that may follow.
+/// Returns the rendering of `output` when it is a result of `impact`, and `None` for any other output: the head and the base, what to run, the files that hold tests owed for a load alone, the decision with each ground, what pulls the tests, those named, where they alone are to run or one was asked about, the changed files that no test reaches, and the commands that may follow.
 pub(crate) fn rendering(output: &Output) -> Option<String> {
-    let Outcome::Result { result, .. } = output.outcome() else {
+    let Outcome::Result { args, result } = output.outcome() else {
         return None;
     };
     if output.command().strip_prefix(PROGRAM)?.trim_start() != "impact" {
         return None;
     }
     let mut rendering = first(result)?;
-    grounds(&mut rendering, result)?;
-    let suite = result.get("suite")?;
-    let _ = writeln!(
-        rendering,
-        "{} of {} can be reached by the change",
-        number(suite, "owed")?,
-        counted(number(suite, "total")?, "test", "tests")
-    );
-    causes(&mut rendering, result.get("causes")?)?;
-    tests(&mut rendering, result.get("tests")?)?;
+    run(&mut rendering, result)?;
+    if let Some(part) = result.get("widened") {
+        widened(&mut rendering, part)?;
+    }
+    if result.get("untouched").is_none() {
+        grounds(&mut rendering, result)?;
+        causes(&mut rendering, result.get("causes")?)?;
+    }
+    if narrowed(result) || args.contains_key("test") {
+        tests(&mut rendering, result.get("tests")?)?;
+    }
     untested(&mut rendering, result.get("untested")?)?;
     following(&mut rendering, output);
     Some(rendering)
