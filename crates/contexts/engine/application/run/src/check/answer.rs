@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A check's answer and its refusals, in the engine's own words (`docs/spec/check.md`).
 
-use declarations::{Emptied, Of};
+use declarations::{Emptied, Of, RuleChange};
 use rules::{Mode, Place, Split, Unmatched};
 
 use crate::profile::Profile;
@@ -325,6 +325,8 @@ pub struct Judged {
     /// The findings of the declarations, in the order of the rules, and of
     /// one rule its patterns before the rule itself.
     pub declarations: Vec<Misdeclared>,
+    /// What the change did to what the base's rule files declare.
+    pub rule_changes: RuleChanges,
     /// The new breaches named, in the order of their codes and then their
     /// fingerprints.
     pub new: Vec<Finding>,
@@ -338,6 +340,19 @@ pub struct Judged {
     /// Whether the top holds import-linter's contracts, as `--compat` finds
     /// them, and they read.
     pub contracts: bool,
+}
+
+/// What a change did to what the rule files of its base declare (3.12 of
+/// `docs/spec/check.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RuleChanges {
+    /// Each rule change, in the order of their codes, then their words,
+    /// their keys and their places: none where the change altered nothing
+    /// that the base declares.
+    Listed(Vec<RuleChange>),
+    /// A tree of the base holds a configuration or a local file that does
+    /// not read, or is refused, so that no rule change is listed.
+    Unread,
 }
 
 /// A local file that a check read: its path, the units whose folder holds

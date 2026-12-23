@@ -114,6 +114,76 @@
         }
       ]
     },
+    "rule_changes": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "description": "A rule change: a place of a rule file of the base that the change altered, what it did there, the rule, the units, the template, the local file or the default rule that the place belongs to, the key that it is about, where the place stands and one line.",
+            "type": "object",
+            "properties": {
+              "says": {
+                "enum": [
+                  "removed",
+                  "declined",
+                  "changed",
+                  "added"
+                ]
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "says",
+              "code",
+              "file",
+              "line",
+              "message"
+            ]
+          }
+        },
+        "unread": {
+          "const": true
+        }
+      },
+      "required": [
+        "count",
+        "total",
+        "truncated",
+        "changes"
+      ],
+      "description": "What the change did to what the base's rule files declare: each rule change, a place removed, changed, declined or added to, with no direction claimed; it refuses nothing. `unread` where a tree of the base holds a rule file that does not read, which counts none."
+    },
     "rules": {
       "type": "object",
       "properties": {

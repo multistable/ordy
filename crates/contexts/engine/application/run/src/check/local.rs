@@ -21,11 +21,13 @@ const PROJECT: &str = "pyproject.toml";
 const TABLE: [&str; 2] = ["tool", "ordy"];
 
 /// The local files and their findings: what each declares, in the order of
-/// their paths, and a finding of each `[tool.ordy]` beneath the top.
-pub(crate) type Locals = (Vec<Local>, Vec<Misdeclared>);
+/// their paths, each file's document by its path, which a rule change
+/// compares (3.12 of `docs/spec/check.md`), and a finding of each
+/// `[tool.ordy]` beneath the top.
+pub(crate) type Locals = (Vec<Local>, Vec<(String, Document)>, Vec<Misdeclared>);
 
 /// Returns the local files of `tree`, which `through` reads through its
-/// links, each read by `projects`, in the order of their paths, among the
+/// links, each read by `projects`, with its document, in the order of their paths, among the
 /// files that the codebase's reading may read, so none in an environment
 /// (1.80 of `docs/spec/graph.md`): every `ordy.toml` beneath the top, read
 /// as a local file; and a finding,
@@ -46,6 +48,7 @@ pub(crate) fn locals(
     refused: &impl Fn(TreeError) -> Unjudged,
 ) -> Result<Locals, Unjudged> {
     let mut locals = Vec::new();
+    let mut documents = Vec::new();
     let mut found = Vec::new();
     for file in crate::build::standing(through) {
         let Some(path) = file.path.text() else {
@@ -73,8 +76,9 @@ pub(crate) fn locals(
             })?
             .unwrap_or_default();
         locals.push(read(&document, path)?);
+        documents.push((path.to_owned(), document));
     }
-    Ok((locals, found))
+    Ok((locals, documents, found))
 }
 
 /// Returns what `document`, the local file at `path`, declares.

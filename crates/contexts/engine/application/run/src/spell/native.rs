@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The spelling of a check in the native reading: the engine's judgement of a change, as a record (section 4 of `docs/spec/check.md`, `docs/spec/record.md`).
+//! The spelling of a check in the native reading: the engine's judgement of a change, as a record, its rule changes in `native/changes.rs` (section 4 of `docs/spec/check.md`, `docs/spec/record.md`).
 
 use formats::{
     Base, BaseFrom, Configuration, Counts, Lines, Mode, PROGRAM, Place, Record, RuleRecord, Shown,
@@ -15,6 +15,8 @@ use crate::check::{self, Finding, Judged, Judgement, Named};
 use crate::engine::{Asked, Engine};
 use crate::question::Sure;
 use crate::resolve::BaseAsked;
+
+pub(super) mod changes;
 
 /// What a check in the native reading answers, in the published language:
 /// its record, and whether the top holds import-linter's contracts, so
@@ -164,8 +166,9 @@ fn shown<T, I>(total: usize, named: &[T], item: impl Fn(&T) -> I) -> Shown<I> {
     Shown::naming(total, named.iter().map(item).collect())
 }
 
-/// Returns `judged` as a record, as the program at `version` writes it.
-fn recorded(judged: &Judged, version: &str) -> Record {
+/// Returns `judged` as a record, as the program at `version` writes it,
+/// naming as many rule changes as `named` says.
+fn recorded(judged: &Judged, (named, version): (Named, &str)) -> Record {
     let profile = profiled(&judged.profile, version);
     Record {
         producer: format!("{PROGRAM} {version}"),
@@ -202,6 +205,7 @@ fn recorded(judged: &Judged, version: &str) -> Record {
             }
         })),
         declarations: judged.declarations.iter().map(declaration).collect(),
+        rule_changes: changes::spelled(&judged.rule_changes, named),
         profile: Some(Lines {
             files: profile.files,
             cycles: profile.cycles,
@@ -239,7 +243,7 @@ pub fn native(
     engine
         .judge(asked, base, named)
         .map(|judged| Native {
-            record: recorded(&judged, version),
+            record: recorded(&judged, (named, version)),
             contracts: judged.contracts,
         })
         .map_err(|unjudged| Box::new(Refused::unjudged(asked.folder(), unjudged)))

@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use super::held::held;
 use super::parts::{
     accepted, base, configuration, counts, declaration, declared, lines, local_files, masked, paid,
-    shown, unaccepted, undecided,
+    rule_changes, shown, unaccepted, undecided,
 };
 use crate::depth::levels;
 use crate::version::reads_as;
@@ -403,6 +403,7 @@ impl Record {
             .map(|part| shown(part, "paid", "paid", paid))
             .transpose()?;
         let profile = fields.get("profile").map(lines).transpose()?;
+        let rule_changes = fields.get("rule_changes").map(rule_changes).transpose()?;
         let record = Self {
             producer,
             commit,
@@ -414,6 +415,7 @@ impl Record {
             rules: rules.ordered(|rule| rule.id.clone()),
             findings: findings.ordered(|found| (found.code.clone(), found.fingerprint.clone())),
             declarations,
+            rule_changes,
             owed,
             unaccepted,
             paid,
