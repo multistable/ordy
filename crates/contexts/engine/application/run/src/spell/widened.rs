@@ -7,7 +7,7 @@ use super::impact::counted;
 use crate::impact::{Widened, Widening};
 
 /// How to settle a file by its calls.
-const DECLARE: &str = "On a line of each call of `calls` write the comment `# ordy: loads(<module>)`, with the name of the module that the call loads in place of `<module>`, or several with a comma between, or `# ordy: loads()` where it loads none of the repository's modules.";
+const DECLARE: &str = "On a line of each call of `calls` write the comment `# ordy: loads(<module>)`, with the name of the module that the call loads in place of `<module>`, or several with a comma between, or `# ordy: loads()` where that is no `.py` file that git lists.";
 
 /// How to settle a file that is not read whole.
 const MEND: &str = "Mend each file that has no `calls` so that the whole of it reads as Python: `ordy profile` lists it under `unread`.";

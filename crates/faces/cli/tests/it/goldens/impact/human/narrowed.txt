@@ -24,7 +24,7 @@ then the other 3 tests owed, of the 214
   shop/task_16.py:4: 1 left
   shop/task_17.py:4: 1 left
   … and 2 more
-  fix: On a line of each call of `calls` write the comment `# ordy: loads(<module>)`, with the name of the module that the call loads in place of `<module>`, or several with a comma between, or `# ordy: loads()` where it loads none of the repository's modules.
+  fix: On a line of each call of `calls` write the comment `# ordy: loads(<module>)`, with the name of the module that the call loads in place of `<module>`, or several with a comma between, or `# ordy: loads()` where that is no `.py` file that git lists.
 narrowed: no other test is to run
 pulled by
   shop/hub.py: 3 tests

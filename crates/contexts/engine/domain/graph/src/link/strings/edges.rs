@@ -279,7 +279,8 @@ struct Read<'file, 'given, 'under> {
     /// Whether a file bears each name asked for exactly, read so far.
     borne: BTreeMap<String, bool>,
     /// The line of each declaration read so far that lists a text that is
-    /// no dotted name, or a name that falls short, which settles no call
+    /// no dotted name, or a name that falls short or that only a basedir
+    /// that the file is not read through holds, which settles no call
     /// (2.86).
     short: Vec<NonZeroU32>,
     /// Whether an edge of an open start, or of a call listing modules,
@@ -345,11 +346,15 @@ impl Read<'_, '_, '_> {
             from: None,
         };
         let folded = linking.read_through(self.file, &asked);
-        if ask.by == By::Declared && folded.falls_short() {
-            self.short.extend(ask.line);
-        }
-        if ask.by == By::Declared && !folded.missing.is_empty() {
-            builder.declared_missing(path, ask.line, &ask.name);
+        if ask.by == By::Declared {
+            let is_unread =
+                !folded.is_whole() && linking.basedirs.holds_unread(self.file, &ask.name);
+            if folded.falls_short() || is_unread {
+                self.short.extend(ask.line);
+            }
+            if !folded.missing.is_empty() {
+                builder.declared_missing(path, ask.line, &ask.name);
+            }
         }
         for (target, _, certainty) in folded.edges {
             if !self.is_own(linking, target) {
