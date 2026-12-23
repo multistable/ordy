@@ -179,9 +179,9 @@ impl<'s, 'bytes, R: Role> Search<'s, 'bytes, R> {
             if let Some(reached) = next.get_mut(first..) {
                 reached.sort_unstable();
             }
-            for package in ways.out_of(file) {
+            ways.outward(file, &mut walked, |package| {
                 self.mark(Node::External(package), next_layer, Some(file));
-            }
+            });
         }
         self.walked = walked;
         self.layers.push(next);
@@ -311,8 +311,9 @@ impl<'s, 'bytes, R: Role> Search<'s, 'bytes, R> {
     /// types only, then a certain one before a possible one, then one that
     /// keeps a line before one that keeps none, then one by an import
     /// statement before any other, then by the mechanism's label; into a
-    /// package, the edge of the first hop word (3.11, 3.17).
-    /// On the certain view every edge is certain.
+    /// package too (3.11, 3.17), of whose certain edges only a statement's
+    /// and a declaration's may stand beside each other. On the certain view
+    /// every edge is certain.
     fn shown(&self, file: FileId<R>, next: Node<R>) -> Option<Hop<R>> {
         let view = &self.ways.view;
         match next {
@@ -346,7 +347,10 @@ impl<'s, 'bytes, R: Role> Search<'s, 'bytes, R> {
             Node::External(package) => self
                 .ways
                 .followed_into(file, package)
-                .min_by_key(|edge| edge.loads)
+                .min_by_key(|edge| {
+                    let lineless = view.graph().external_line(*edge).is_none();
+                    (edge.loads, edge.means.certainty(), lineless, edge.means)
+                })
                 .map(Hop::External),
         }
     }
@@ -358,8 +362,8 @@ impl<R: Role> Search<'_, '_, R> {
         self.layer(node) > 0
     }
 
-    /// Returns whether the search met an edge row that it did not follow
-    /// for its certainty alone, from a file that it walked from: on a view
+    /// Returns whether the search met an edge that it did not follow for its
+    /// certainty alone, from a file that it walked from: on a view
     /// of the certain graph, a possible edge that the possible graph would
     /// follow.
     pub(super) fn passed_a_possible_edge(&self) -> bool {

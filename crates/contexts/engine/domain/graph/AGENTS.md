@@ -29,7 +29,7 @@ Owns:
 - **linking**: reading a codebase, `Codebase`, of `Written` files into a graph by `link`, numbered `LINKER`, reading `LINKER_READS`; in pieces on a **spread**, `Spread`, `link_spread`; **read alike**, `read_alike`; **relinking** some files alone into their **rows**, `Relinking`, `Rows`; a **path change**, `PathChange`, its base's **name layer**, `NameLayer`, the files it **may move**, `may_move`, whole or **beside**, `moves`, the **names moved**, `names_moved`, `Within`, its **head** written from the base, `head_overlay`.
 - **names asked**: what each file's lookups asked, how, `AskedBy`, as bytes, `Asks`.
 - **id**: a file's, mechanism's, unit's or external package's place in its graph's order, `FileId`, `MechanismId`, `UnitId`, `ExternalId`.
-- **edge into an external package**: a file's statement naming one, with its hop word, `External`.
+- **edge into an external package**: a statement, declaration or call naming one, `Means`, `External`.
 - **manner**: an edge's certainty, hop word and mechanism together, in a 4-byte number.
 - **edge row**: a file's edges of one manner and one line.
 - **target set**: the two or more files an edge row goes to; a row into one holds it.

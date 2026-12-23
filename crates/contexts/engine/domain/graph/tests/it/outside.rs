@@ -4,9 +4,9 @@
 use std::collections::BTreeSet;
 
 use fastrand::Rng;
-use ordy_graph::{External, Given, Graph, Head, Loads, Snapshot};
+use ordy_graph::{External, Given, Graph, Head, Loads, Means, Snapshot};
 
-use crate::drawn::{content, hop_word};
+use crate::drawn::{content, entry, hop_word};
 
 /// Returns each dotted name of `graph` that gives something, in order,
 /// once with each file that it gives, by its path, or once with none for
@@ -32,8 +32,8 @@ fn given(graph: &Graph<'_, Head>) -> Vec<(String, Option<String>)> {
 /// Expected behavior:
 /// - the dotted names that give something are the module names and the further names drawn, in their order, each with the file drawn for it or a package with no file, and each asked alone gives the same;
 /// - the external packages are the import roots drawn, in their order, each once;
-/// - the edges from each file into external packages are those drawn for it, by their import root and then their hop word, each once;
-/// - the edges into each external package are those from each file that go into it, by their file and then their hop word;
+/// - the edges from each file into external packages are those drawn for it, by their import root, then their hop word and then their means, each once;
+/// - the edges into each external package are those from each file that go into it, by their file, then their hop word and then their means;
 /// - the missing imports of each file are those drawn for it, by their name and then their hop word, each once, and the graph counts them all.
 #[test]
 fn what_a_frozen_graph_keeps_of_names_and_of_the_outside_is_what_was_drawn() {
@@ -82,16 +82,17 @@ fn what_a_frozen_graph_keeps_of_names_and_of_the_outside_is_what_was_drawn() {
         let mut missing = 0;
         for file in graph.files() {
             let of_file = path(file);
-            let entering: Vec<(&str, Loads)> = graph
+            let root = |edge: &External<Head>| graph.import_root(edge.package).unwrap();
+            let entering: Vec<(&str, (Loads, Means))> = graph
                 .externals_from(file)
-                .map(|edge| (graph.import_root(edge.package).unwrap(), edge.loads))
+                .map(|edge| (root(&edge), (edge.loads, edge.means)))
                 .collect();
             let drawn = content
                 .externals
                 .iter()
                 .filter(|(path, _, _)| *path == of_file);
             let drawn: BTreeSet<_> = drawn
-                .map(|(_, root, loads)| (*root, hop_word(*loads)))
+                .map(|(_, root, drawn)| (*root, entry(*drawn)))
                 .collect();
             assert_eq!(
                 entering,

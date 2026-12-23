@@ -48,7 +48,7 @@ pub mod written;
 
 pub use graph::{
     Certainty, EVERY, Edge, Edges, External, File, Files, Followed, Graph, Kind, Loads, Malformed,
-    Mechanism, Point, Unit,
+    Means, Mechanism, Point, Unit,
 };
 pub use laws::{Implementation, Model};
 pub use rules::{

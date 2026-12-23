@@ -8,7 +8,7 @@ use super::ignored::Ignored;
 use super::intern::Interner;
 use super::sets::Sets;
 use super::unresolved::UnresolvedCall;
-use crate::edge::{Certainty, Loads};
+use crate::edge::{Certainty, Loads, Means};
 use crate::graph::Fails;
 use crate::kind::Kind;
 use crate::name::first_part;
@@ -54,10 +54,9 @@ pub(super) struct Outside {
     pub(super) path: u32,
     /// The package's dotted name, or the missing import's name.
     pub(super) name: Box<str>,
-    /// The hop word of where its statement stands.
+    /// The hop word of where the file writes it.
     pub(super) loads: Loads,
-    /// The line of the statement that gives it; none where no statement
-    /// does.
+    /// The line on which the file writes it; none where it has none.
     pub(super) line: Option<NonZeroU32>,
 }
 
@@ -157,8 +156,8 @@ pub struct Builder {
     /// it gives, or none for a package with no file.
     pub(super) given: Vec<(Box<str>, Option<u32>)>,
     /// The edges into external packages, each named by its package's
-    /// import root.
-    pub(super) entering: Vec<Outside>,
+    /// import root, with its means.
+    pub(super) entering: Vec<(Outside, Means)>,
     /// The missing imports.
     pub(super) missing: Vec<(Outside, Fails)>,
     /// Each statement that names an external package: its path, where it
@@ -280,13 +279,31 @@ impl Builder {
     /// (2.26 of `docs/spec/graph.md`). An edge given twice is one edge,
     /// and keeps the least line that it was given with.
     pub fn external(&mut self, path: &str, package: &str, loads: Loads, line: Option<NonZeroU32>) {
+        self.external_by(path, package, (loads, Means::Statement), line);
+    }
+
+    /// Gives an edge from the file at `path` into the external package
+    /// named `package`, as [`Builder::external`] does, with the hop word of
+    /// where the file names the package and the means by which it does: an
+    /// import statement, a declaration of loads or a call that loads a
+    /// module by its name (2.26, 2.74 and 2.85 of `docs/spec/graph.md`).
+    /// Two edges of one file into one package are two where their hop words
+    /// or their means are.
+    pub fn external_by(
+        &mut self,
+        path: &str,
+        package: &str,
+        (loads, means): (Loads, Means),
+        line: Option<NonZeroU32>,
+    ) {
         if let Some(path) = self.path(path) {
-            self.entering.push(Outside {
+            let given = Outside {
                 path,
                 name: package.into(),
                 loads,
                 line,
-            });
+            };
+            self.entering.push((given, means));
         }
     }
 

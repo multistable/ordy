@@ -9,7 +9,7 @@ use super::builder::{Builder, Drawn, Outside};
 use super::declared::{Form, Kept};
 use super::intern::Interner;
 use super::unresolved::UnresolvedCall;
-use crate::edge::{Certainty, Loads};
+use crate::edge::{Certainty, Entry, Loads, Means};
 
 /// What takes the content that linking gives of each file: its edges, its
 /// edges into external packages, the statements that name the outside,
@@ -27,9 +27,9 @@ pub(crate) trait Takes {
         line: Option<NonZeroU32>,
     );
 
-    /// Takes an edge into an external package, as [`Builder::external`]
+    /// Takes an edge into an external package, as [`Builder::external_by`]
     /// does.
-    fn external(&mut self, path: &str, package: &str, loads: Loads, line: Option<NonZeroU32>);
+    fn external(&mut self, path: &str, package: &str, entry: Entry, line: Option<NonZeroU32>);
 
     /// Takes a statement naming an external package, as
     /// [`Builder::statement_entering`] does.
@@ -64,8 +64,8 @@ impl Takes for Builder {
         Self::edges(self, from, to, certainty, loads, mechanism, line);
     }
 
-    fn external(&mut self, path: &str, package: &str, loads: Loads, line: Option<NonZeroU32>) {
-        Self::external(self, path, package, loads, line);
+    fn external(&mut self, path: &str, package: &str, entry: Entry, line: Option<NonZeroU32>) {
+        self.external_by(path, package, entry, line);
     }
 
     fn statement_entering(&mut self, path: &str, package: &str, at: (u32, u32)) {
@@ -126,7 +126,7 @@ pub(crate) struct Piece {
     /// The groups of edges.
     groups: Vec<Group>,
     /// The edges into external packages.
-    entering: Vec<Outside>,
+    entering: Vec<(Outside, Means)>,
     /// The statements that name an external package.
     entered: Vec<(u32, (u32, u32), Box<str>)>,
     /// The statements that write a missing import.
@@ -207,11 +207,11 @@ impl Builder {
     /// Gives this builder what `piece` took beside its edges, each list in
     /// its order, each path by the number that `ours` gives it here.
     fn absorb_beside(&mut self, piece: Piece, ours: &dyn Fn(u32) -> Option<u32>) {
-        for mut entering in piece.entering {
+        for (mut entering, means) in piece.entering {
             match ours(entering.path) {
                 Some(path) => {
                     entering.path = path;
-                    self.entering.push(entering);
+                    self.entering.push((entering, means));
                 }
                 None => self.full = true,
             }
@@ -306,14 +306,20 @@ impl Takes for Giving<'_> {
         });
     }
 
-    fn external(&mut self, path: &str, package: &str, loads: Loads, line: Option<NonZeroU32>) {
-        let path = self.number(path);
-        self.piece.entering.push(Outside {
-            path,
+    fn external(
+        &mut self,
+        path: &str,
+        package: &str,
+        (loads, means): Entry,
+        line: Option<NonZeroU32>,
+    ) {
+        let given = Outside {
+            path: self.number(path),
             name: package.into(),
             loads,
             line,
-        });
+        };
+        self.piece.entering.push((given, means));
     }
 
     fn statement_entering(&mut self, path: &str, package: &str, at: (u32, u32)) {

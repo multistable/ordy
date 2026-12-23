@@ -44,7 +44,9 @@ fn calling(mut facts: Facts, calls: Vec<(Callee, Option<Anchor>, Values)>) -> Fa
 /// name, on line 16 beside a declaration that lists `pkg.plugins.a` and an
 /// outside package, which settles the call, and on line 17 beside one that
 /// lists `pkg.models` and `pkg.typo`, which gives nothing, and leaves it
-/// unresolved; `pkg.plugins.a` imports `pkg.models` by
+/// unresolved; it imports a module of `httpx` by its name, patches a name of
+/// `requests` and looks `ujson` up, none of which the codebase holds;
+/// `pkg.plugins.a` imports `pkg.models` by
 /// `__import__` of a relative name, and by another a name above the top of
 /// its package, unresolved.
 pub(super) fn of_calls() -> Input {
@@ -76,6 +78,9 @@ pub(super) fn of_calls() -> Input {
             (Callee::Program, None, known("pkg.no-file.__main__")),
             (Callee::ImportModule, None, any()),
             (Callee::ImportModule, None, any()),
+            (Callee::ImportModule, None, known("httpx.client")),
+            (Callee::Patch, None, known("requests.get")),
+            (Callee::FindSpec, None, known("ujson")),
         ],
     );
     let declare = |arguments: [&str; 2], line: u32| Pragma {

@@ -29,8 +29,7 @@ pub enum Node<R: Role> {
 pub enum Hop<R: Role> {
     /// An edge from a file to a file.
     File(Edge<R>),
-    /// An edge from a file into an external package, which is certain and
-    /// by an import statement.
+    /// An edge from a file into an external package.
     External(External<R>),
     /// A missing import by which a file writes a missing name (1.16 of
     /// `docs/spec/selector.md`), which goes to no node: certain, or
@@ -67,7 +66,7 @@ impl<R: Role> Hop<R> {
         match self {
             Self::File(edge) => edge.certainty,
             Self::Missing(missing) => missing.certainty,
-            Self::External(_) => Certainty::Certain,
+            Self::External(edge) => edge.means.certainty(),
         }
     }
 

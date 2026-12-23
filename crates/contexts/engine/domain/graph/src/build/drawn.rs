@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use super::builder::Builder;
-use crate::edge::{Certainty, Loads};
+use crate::edge::{Certainty, Entry, Loads};
 use crate::graph::Fails;
 use crate::overlay::Gives;
 
@@ -21,8 +21,8 @@ pub(crate) type GivenEdge<'builder> = (
 );
 
 /// One edge into an external package as it was given: the path it goes
-/// from, the package's name, its hop word and its line.
-pub(crate) type GivenEntering<'builder> = (&'builder str, &'builder str, Loads, Option<NonZeroU32>);
+/// from, the package's name, its hop word with its means, and its line.
+pub(crate) type GivenEntering<'builder> = (&'builder str, &'builder str, Entry, Option<NonZeroU32>);
 
 /// One missing import as it was given: the path of its file, its name,
 /// its hop word, its line and how it fails.
@@ -59,11 +59,11 @@ impl Builder {
     /// given, each as many times as it was given.
     pub(crate) fn given_entering(&self) -> Vec<GivenEntering<'_>> {
         let mut given = Vec::with_capacity(self.entering.len());
-        for edge in &self.entering {
+        for (edge, means) in &self.entering {
             given.push((
                 self.paths.text(edge.path),
                 &*edge.name,
-                edge.loads,
+                (edge.loads, *means),
                 edge.line,
             ));
         }

@@ -10,7 +10,7 @@ use model::written::{AsRead, External, Missing, read};
 use ordy_graph::{Graph, Head};
 
 use crate::drawn::content;
-use crate::link::{as_modelled, hop_word, linked};
+use crate::link::{as_modelled, hop_word, linked, meant};
 use crate::written::{Written, written};
 
 /// The line that each thing of one sort keeps, or none.
@@ -32,6 +32,7 @@ fn asked(graph: &Graph<'_, Head>) -> (Lines<Edge>, Lines<External>, Lines<Missin
                 file: file.clone(),
                 package: package.to_owned(),
                 loads: hop_word(edge.loads),
+                means: meant(edge.means),
             };
             external.insert(entering, graph.external_line(edge));
         }

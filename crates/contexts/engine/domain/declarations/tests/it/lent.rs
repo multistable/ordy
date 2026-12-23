@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a check asks of a head beside judging it, through one atoms of the head lent to all that ask: each rule held to its unit, each grant weighed, and what of each rule's declaration matches nothing, each as through atoms of its own (1.23, 13.12, 13.13 and 15.5 of `docs/spec/rules.md`).
 
-use graph::{Atoms, BuildError, Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
+use graph::{Atoms, BuildError, Builder, Certainty, Graph, Head, Kind, Loads, Means, Snapshot};
 use model::declarations as drawn;
 use model::laws::{
     Hand, Mix, Random, graph as drawn_graph, nested, rule as drawn_rule, selector as drawn_selector,
@@ -45,9 +45,19 @@ fn frozen(graph: &model::Graph) -> Result<Snapshot, BuildError> {
         builder.unit(&unit.name, &files);
     }
     for edge in graph.externals() {
-        builder.external(&edge.file, &edge.package, loads(edge.loads), None);
+        let entry = (loads(edge.loads), by(edge.means));
+        builder.external_by(&edge.file, &edge.package, entry, None);
     }
     builder.freeze()
+}
+
+/// Returns `means` in the engine's words.
+const fn by(means: model::graph::Means) -> Means {
+    match means {
+        model::graph::Means::Statement => Means::Statement,
+        model::graph::Means::Declaration => Means::Declaration,
+        model::graph::Means::Call => Means::Call,
+    }
 }
 
 /// Returns `loads` in the engine's words.

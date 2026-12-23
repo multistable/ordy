@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a file's strings and declarations load, by hand: a literal, a folded string's known values after each anchor, the start of an open value, a declaration of loads and one of another verb, and the hop word and line of each (2.69 to 2.76 of `docs/spec/graph.md`); `declared.rs`, the hop word of a declaration where it stands (2.73); `basedirs.rs`, what a test's strings and declarations load through pytest's basedirs (2.82); `names.rs`, the names that two more anchors give and the files beneath one package of two whose names share a start; `called.rs`, what a file's calls that name modules load, and the calls whose names it does not work out (2.83 to 2.86); `programs.rs`, what the programs that a file runs load (2.87, 2.88); `settled.rs`, which declarations settle a call whose name its file does not work out (2.86).
+//! What a file's strings and declarations load, by hand: a literal, a folded string's known values after each anchor, the start of an open value, a declaration of loads and one of another verb, and the hop word and line of each (2.69 to 2.76 of `docs/spec/graph.md`); `declared.rs`, the hop word of a declaration where it stands (2.73); `basedirs.rs`, what a test's strings and declarations load through pytest's basedirs (2.82); `names.rs`, the names that two more anchors give and the files beneath one package of two whose names share a start; `outside.rs`, the external packages that a call and a declaration name (2.70, 2.71, 2.74, 2.85); `called.rs`, what a file's calls that name modules load, and the calls whose names it does not work out (2.83 to 2.86); `programs.rs`, what the programs that a file runs load (2.87, 2.88); `settled.rs`, which declarations settle a call whose name its file does not work out (2.86).
 
 use std::num::NonZeroU32;
 
@@ -15,6 +15,7 @@ mod basedirs;
 mod called;
 mod declared;
 mod names;
+mod outside;
 mod programs;
 mod settled;
 

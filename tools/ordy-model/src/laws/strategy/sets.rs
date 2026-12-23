@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Trees and the selectors of the whole selector page: a graph of nested folders, units and external packages, a selector of every atom and operator, and a rule whose sets hold globs, units, files and sets to avoid.
 
-use crate::graph::{Edge, External, Graph, Kind, Point, Unit};
+use crate::graph::{Edge, External, Graph, Kind, Means, Point, Unit};
 use crate::rules::{Form, Rule, Side, Subject};
 use crate::selector::{Own, Selector};
 
@@ -104,17 +104,18 @@ pub fn tree(random: &mut Random, mix: Mix) -> Graph {
     units.retain(|unit| !unit.files.is_empty() || random.one_in(2));
     let tests = files.iter().filter(|_| random.one_in(4)).cloned().collect();
     let graph = Graph::unchecked(files, edges, units).tested(tests);
-    super::missing::missing(graph.leading_out(externals))
+    super::missing::meant(super::missing::missing(graph.leading_out(externals)), mix)
 }
 
-/// Returns an edge from `file` into `package`, its hop word drawn as
-/// [`edge`] draws one.
+/// Returns an edge from `file` into `package` by an import statement, its
+/// hop word drawn as [`edge`] draws one.
 fn outside(random: &mut Random, file: &str, package: &str) -> External {
     let Edge { loads, .. } = edge(random, file, file, Mix::AllCertain);
     External {
         file: file.to_owned(),
         package: package.to_owned(),
         loads,
+        means: Means::Statement,
     }
 }
 
