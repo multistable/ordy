@@ -59,7 +59,7 @@ BROKEN web-loads-no-store: shop/web/pages.py can now load shop/store/api.py.
   declared: ordy.toml:2
   why: A page is drawn from the domain alone.
   fix: Pass the rows in from the caller.
-and 1 more new breach, counted and not named: 1 of web-loads-no-store
+and 1 more new breach, not shown here: 1 of web-loads-no-store
 …
   web-loads-no-store: 3 new, 0 owed, 0 paid
 refused: a held rule has a new certain breach, or was not judged
@@ -85,11 +85,12 @@ to = "ext:sqlite3"
 
 ```text
   api-speaks-no-sql: 0 new, 1 owed, 0 paid
+    owed: shop/store/api.py can load sqlite3
 …
 passed
 ```
 
-Under each rule the check names the first three breaches that it owes and says how many more there are; its line of JSON, which it prints without `--human`, holds more of them. `ordy why`, at the end of this section, shows how one comes about. A breach is **paid** once a change takes its import away.
+Under each rule the check shows the first breaches that it owes, three at most, and says how many more there are. Its line of JSON, which it prints without `--human`, lists more. Where the code owes a great many, some rules' are `not shown here`. `ordy why`, at the end of this section, shows how one comes about. A breach is **paid** once a change takes its import away.
 
 Where a rule's `from` could already load its `to`, two things are new all the same: an import straight from the one into the other, and a route of imports where only a package's `__init__.py` joined them before. Another way round, through other files, stays owed, since the one could load the other already. Here the import goes straight:
 
