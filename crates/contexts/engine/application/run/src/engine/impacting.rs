@@ -122,10 +122,10 @@ where
         let (snapshots, touched) = bases
             .iter()
             .map(|(at_base, (snapshot, was, _))| {
+                let touched = impact::touched((tree, &said), (at_base, was));
                 let changes = tree
                     .changed_since(at_base)
                     .map_err(refused(folder, Side::Base))?;
-                let touched = impact::touched((tree, &said), (at_base, was), &changes.changed);
                 let changes = impact::without(changes, kept.as_deref());
                 untouched &= changes.is_empty();
                 let listed =

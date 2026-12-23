@@ -4,11 +4,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Certainty, FileId, Graph, Head, Position, Selector, Signs};
-use ports::{Tree, TreePath, edited};
+use ports::{Tree, TreePath};
 use rules::{Declaration, Form, Grain, Mode, Rule, universe_files};
 
 use super::answer::Unjudged;
 use crate::build::Said;
+use crate::resolve::edited;
 
 /// Returns the files of `rule`'s universe on `head` whose own imports could
 /// make a breach of it: those that an edge goes to, which a route may pass,

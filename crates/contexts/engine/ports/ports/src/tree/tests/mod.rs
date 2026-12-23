@@ -3,7 +3,7 @@
 //! each expected value is written out from the rules that the types' docs
 //! state: `path.rs` holds how a path is taken, refused and written,
 //! `changes.rs` the plain comparison of two trees and what is made of its
-//! answer, `ends.rs` which files differ by more than their line ends,
+//! answer, `ends.rs` a file read but for its line ends,
 //! `memory.rs` what the in-memory form refuses, `history.rs` what a
 //! history in memory answers of its commits, `texts.rs` each
 //! refusal's text, `through.rs` a tree's entries with its links read

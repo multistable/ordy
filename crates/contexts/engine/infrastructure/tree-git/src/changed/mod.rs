@@ -8,15 +8,13 @@
 //! counted as git counts them, and never move. The moves alone read no
 //! token of a path that both trees hold, so a working tree hashes only the
 //! files that a change added, though it lists the disk again. A working
-//! tree's files are hashed and measured as they stand on disk, and no
-//! attribute of the repository is read, nor its `core.autocrlf` or
+//! tree's files are hashed and measured by the bytes that the tree gives,
+//! and no attribute of the repository is read, nor its `core.autocrlf` or
 //! `core.eol`, since an answer that changes with who asks cannot be
-//! compared, cached or replayed: where `core.autocrlf` or the
-//! repository's attributes convert line ends, `core.eol` with them for a
-//! file that the attribute `text` marks, a move can differ from git's. A
-//! file that stays at its path and whose line ends alone differ from a
-//! commit's is no change of a working tree all the same, which
-//! `Changes::but_for_line_ends` tells from its bytes.
+//! compared, cached or replayed: a file that git wrote with other line
+//! ends is its index's object, so a move of it that the index records is
+//! git's, and one that no index records is measured as it stands on disk,
+//! where it can differ from git's.
 //!
 //! `renames.rs` tells what changed, or the moves alone, and pairs what
 //! left the base's paths with what reached the head's: the same bytes

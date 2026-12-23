@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Whether a file of a working tree differs by more than the line ends that `git` wrote it with, held to what `git diff` says of it (2.1 of `docs/spec/impact.md`).
+//! What a file of a working tree holds whose line ends `git` wrote anew as it checked it out, held to what `git diff` says of it (1.81 of `docs/spec/graph.md`).
 
 use std::path::Path;
 
-use ports::{Changes, TreePath};
+use ordy_tree_git::Repository;
+use ports::{Changes, Tree, TreePath};
 use ports_suite::tree::{Folder, Prepared};
 
 use super::asked::{changed, changed_by_git, write};
@@ -42,6 +43,18 @@ fn read(top: &Path, name: &str) -> Vec<u8> {
     std::fs::read(top.join(name)).expect("the file is read")
 }
 
+/// Returns the bytes that the working tree at `top` gives for the file `name`.
+#[expect(
+    clippy::expect_used,
+    reason = "what prepares a test fails as an assertion does, by a panic: only tests call it"
+)]
+fn given(top: &Path, name: &str) -> Vec<u8> {
+    let opened = Repository::open(top).expect("the folder is a repository");
+    let tree = opened.working_tree().expect("it has a working tree");
+    let path = TreePath::new(name).expect("the path is a path");
+    tree.bytes(&path).expect("the file is given")
+}
+
 /// Returns the change of each of `names` and of nothing else.
 #[expect(
     clippy::expect_used,
@@ -61,6 +74,7 @@ fn only(names: &[&str]) -> Changes {
 ///
 /// Expected behavior:
 /// - `git` writes `data.csv` with CRLF in each, and `image.bin` as the commit holds it;
+/// - the tree gives `data.csv` with LF, as the commit holds it;
 /// - nothing is changed in either, as `git diff` says;
 /// - then `data.csv` and `image.bin` alone are, as `git diff` says.
 #[test]
@@ -75,6 +89,7 @@ fn a_file_that_git_wrote_with_other_line_ends_is_no_change_and_an_edit_of_one_is
 
         assert_eq!(read(top, "data.csv"), b"a,b\r\n1,2\r\n");
         assert_eq!(read(top, "image.bin"), b"\0a\nb\n");
+        assert_eq!(given(top, "data.csv"), b"a,b\n1,2\n");
         assert_eq!(changed(top), Changes::default());
         assert_eq!(changed_by_git(home, top), []);
     }
@@ -88,24 +103,34 @@ fn a_file_that_git_wrote_with_other_line_ends_is_no_change_and_an_edit_of_one_is
     assert_eq!(changed_by_git(home, top), edited.changed);
 }
 
-/// No setting and no attribute of `git` is read for it: a file whose line ends alone differ is no change where `git`, told of neither, lists it, whichever of the two holds the CRLF.
+/// No setting and no attribute of `git` is read for it: a file whose LF an edit wrote as CRLF, and nothing else, holds what the index records until `git` records the edit, though `git`, told of neither, lists it; and a file whose recorded CRLF became LF, which `git` never writes, is changed.
 ///
-/// Scenario: a checkout that states `core.autocrlf` to be false and has no attribute, in which `run.sh` is written with CRLF and `dos.txt`, which the commit holds with CRLF, with LF.
+/// Scenario: a checkout that states `core.autocrlf` to be false and has no attribute, in which `run.sh` is written with CRLF, `dos.txt`, which the commit holds with CRLF, with LF, and `new.txt`, which no commit holds, with CRLF; and then `run.sh` is added to the index.
 ///
 /// Expected behavior:
-/// - nothing is changed, where `git diff` names the two.
+/// - `dos.txt` alone is changed at first and `new.txt` added, where `git diff` names `run.sh` too;
+/// - `run.sh` is changed as well once the index holds it with CRLF, as `git diff` says;
+/// - the file that no commit holds is given as it stands on disk.
 #[test]
-fn a_file_whose_line_ends_alone_differ_is_no_change_whatever_git_is_told() {
+fn an_edit_of_line_ends_alone_is_seen_once_git_records_it_whatever_git_is_told() {
     let folder = text_and_binary("ends-untold", "");
     let (home, top) = (folder.home(), folder.path());
     write(top, "run.sh", "exit 0\r\n");
     write(top, "dos.txt", "one\ntwo\n");
+    write(top, "new.txt", "new\r\n");
+    let with_new = |names: &[&str]| Changes {
+        added: only(&["new.txt"]).changed,
+        ..only(names)
+    };
 
-    assert_eq!(changed(top), Changes::default());
-    assert_eq!(
-        changed_by_git(home, top),
-        only(&["dos.txt", "run.sh"]).changed
-    );
+    let edited = (changed(top), changed_by_git(home, top));
+    let _ = git(home, top, &["add", "run.sh"]);
+    let recorded = (changed(top), changed_by_git(home, top));
+
+    let both = with_new(&["dos.txt", "run.sh"]);
+    assert_eq!(edited, (with_new(&["dos.txt"]), both.changed.clone()));
+    assert_eq!(recorded, (both.clone(), both.changed));
+    assert_eq!(given(top, "new.txt"), b"new\r\n");
 }
 
 /// A submodule whose files `git` wrote with other line ends than its commit holds is unmoved, and one with an edit beside them is not.

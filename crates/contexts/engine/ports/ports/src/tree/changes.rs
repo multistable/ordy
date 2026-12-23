@@ -4,12 +4,10 @@
 
 use std::collections::BTreeMap;
 
-use super::ends::edited;
 use super::entry::{Entry, Stands, Token};
 use super::error::TreeError;
 use super::path::TreePath;
 use super::port::Tree;
-use super::revision::Revision;
 
 /// Holds what changed from one tree, the base, to another, the head.
 ///
@@ -28,8 +26,7 @@ pub struct Changes {
     /// The paths that both hold, where what stands there differs: other
     /// bytes, another target, a nested tree in which something moved, a
     /// file where a link stood and the like, or the same file, executable
-    /// in one tree alone. Where one of the two is a working tree, a file
-    /// whose line ends alone differ is none.
+    /// in one tree alone.
     pub changed: Vec<TreePath>,
     /// The files that left one path of the base and stand at another of
     /// the head, in the order of the paths they left.
@@ -76,14 +73,12 @@ impl Changes {
     /// A path of one tree alone is removed or added, and a path of both is
     /// changed where what stands there, its link's target, its file's token
     /// or whether it may be run ([`Tree::executable`]), or its nested
-    /// tree's token ([`Tree::nested`]) differs, less the files whose line
-    /// ends alone do ([`Changes::but_for_line_ends`]).
-    ///
-    /// Then a removed file and an added file of one token are a move that
-    /// carried its bytes whole, paired in the order of their paths where
-    /// several share the token. An empty file never moves, since nothing
-    /// tells one empty file from another: it is removed, and the other
-    /// added. So the one file of each pair is read.
+    /// tree's token ([`Tree::nested`]) differs. Then a removed file and an
+    /// added file of one token are a move that carried its bytes whole,
+    /// paired in the order of their paths where several share the token. An
+    /// empty file never moves, since nothing tells one empty file from
+    /// another: it is removed, and the other added. So the one file of each
+    /// pair is read.
     ///
     /// # Errors
     ///
@@ -116,29 +111,7 @@ impl Changes {
                 (false, Stood::Link(_) | Stood::Nested) => changes.added.push(path.clone()),
             }
         }
-        changes
-            .but_for_line_ends(base, head)
-            .paired(head, left, arrived)
-    }
-
-    /// Returns these changes, of `base` and `head`, without each file that
-    /// both hold and that differs by its line ends alone ([`edited`]),
-    /// where one of the two is a working tree, and as they are where both
-    /// are fixed revisions.
-    ///
-    /// Git writes a file's line ends anew as it checks the file out, where
-    /// a setting or an attribute asks for it, and holds the file as clean:
-    /// so other line ends in a working tree tell of no edit, where those of
-    /// two revisions, which a history holds as they are, do. A file that
-    /// one tree alone says may be run stays.
-    #[must_use]
-    pub fn but_for_line_ends<B: Tree, H: Tree>(mut self, base: &B, head: &H) -> Self {
-        if [base.revision(), head.revision()].contains(&Revision::Working) {
-            self.changed.retain(|path| {
-                base.executable(path) != head.executable(path) || edited((head, path), (base, path))
-            });
-        }
-        self
+        changes.paired(head, left, arrived)
     }
 
     /// Returns these changes with each removed file of `left` and each
