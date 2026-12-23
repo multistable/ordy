@@ -50,3 +50,25 @@ try   ordy describe check
         "refused: A word of the command line is not text.\n  place: 2\n  fix: Give each word of the command line as text, in UTF-8: the word at `place` is not.\n"
     );
 }
+
+/// A command that may follow a refusal is rendered with its steering characters as their escapes, since it can name a file of the repository.
+///
+/// Scenario: a refusal is rendered whose one next action asks about a file whose name holds an escape character and a bidirectional override.
+///
+/// Expected behavior:
+/// - the line after `try` shows both as `\u` and four hexadecimal digits;
+/// - the rendering holds neither character.
+#[test]
+fn a_command_that_may_follow_is_rendered_with_its_steering_characters_escaped() {
+    let next = NextAction::new("ordy reach //a\u{1b}[2J\u{202e}.py", "Ask about the file.");
+    let outcome = Outcome::Refusal {
+        args: None,
+        refusal: Refusal::unknown_folder("nope"),
+    };
+
+    let rendering = render(&Output::new("ordy reach", outcome, vec![next]));
+
+    let last = rendering.lines().last().unwrap();
+    assert_eq!(last, r"try   ordy reach //a\u001b[2J\u202e.py");
+    assert!(!rendering.contains(['\u{1b}', '\u{202e}']));
+}
