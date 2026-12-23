@@ -49,8 +49,8 @@ enum Held {
     File(Vec<u8>),
     /// A link's target.
     Link(Vec<u8>),
-    /// A nested tree.
-    Nested,
+    /// A nested tree, with what it holds.
+    Nested(Vec<u8>),
 }
 
 impl MemoryTree {
@@ -109,14 +109,29 @@ impl MemoryTree {
         self.with(path, Held::Link(target.into()))
     }
 
-    /// Returns the tree with a nested tree at `path`, in place of what
-    /// stood at that path.
+    /// Returns the tree with a nested tree at `path` that holds nothing, in
+    /// place of what stood at that path.
     ///
     /// # Errors
     ///
     /// As [`MemoryTree::with_file`].
     pub fn with_nested(self, path: TreePath) -> Result<Self, TreeError> {
-        self.with(path, Held::Nested)
+        self.with_nested_holding(path, [])
+    }
+
+    /// Returns the tree with a nested tree at `path` that holds what `held`
+    /// stands for, in place of what stood at that path: two nested trees
+    /// hold the same files exactly where their `held` are equal.
+    ///
+    /// # Errors
+    ///
+    /// As [`MemoryTree::with_file`].
+    pub fn with_nested_holding(
+        self,
+        path: TreePath,
+        held: impl Into<Vec<u8>>,
+    ) -> Result<Self, TreeError> {
+        self.with(path, Held::Nested(held.into()))
     }
 
     /// Returns the tree with `held` at `path`, or the refusal of a path
@@ -154,7 +169,9 @@ impl MemoryTree {
     fn file(&self, path: &TreePath) -> Result<&Vec<u8>, TreeError> {
         match self.held.get(path) {
             Some(Held::File(bytes)) => Ok(bytes),
-            Some(Held::Link(_) | Held::Nested) => Err(TreeError::NotAFile { path: path.clone() }),
+            Some(Held::Link(_) | Held::Nested(_)) => {
+                Err(TreeError::NotAFile { path: path.clone() })
+            }
             None => Err(TreeError::NoSuchFile { path: path.clone() }),
         }
     }
@@ -174,7 +191,7 @@ impl Tree for MemoryTree {
                 stands: match held {
                     Held::File(_) => Stands::File,
                     Held::Link(target) => Stands::Link(target.clone()),
-                    Held::Nested => Stands::Nested,
+                    Held::Nested(_) => Stands::Nested,
                 },
             })
             .collect())
@@ -189,6 +206,13 @@ impl Tree for MemoryTree {
 
     fn bytes(&self, path: &TreePath) -> Result<Vec<u8>, TreeError> {
         self.file(path).cloned()
+    }
+
+    fn nested(&self, path: &TreePath) -> Option<Token> {
+        match self.held.get(path)? {
+            Held::Nested(held) => Some(Token::new(held.clone())),
+            Held::File(_) | Held::Link(_) => None,
+        }
     }
 
     fn place(&self) -> Option<Place> {

@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use facts::{
-    Anchor, Body, Callee, Change, Clause, Defined, Extent, Facts, Guard, Imported, Origin, Values,
-    Within,
+    Anchor, Body, Callee, Change, Clause, Defined, Extent, Facts, Guard, Imported, Origin, Pragma,
+    Values, Within,
 };
 use ordy_graph::{
     Builder, Certainty, Codebase, Found, Given, Graph, Head, Kind, LazyMode, Loads, Rooted, Way,
@@ -14,7 +14,7 @@ use ordy_graph::{
 };
 
 /// Every line of the census: what linking reads, then what it gives.
-pub(crate) const CENSUS: [&str; 100] = [
+pub(crate) const CENSUS: [&str; 101] = [
     "a package's file",
     "a module",
     "a source file",
@@ -85,6 +85,7 @@ pub(crate) const CENSUS: [&str; 100] = [
     "a call after an anchor",
     "a call of `patch`",
     "a call of `resolve_name`",
+    "a call beside a declaration of loads",
     "an edge certain at import",
     "an edge certain later",
     "an edge certain for types",
@@ -244,8 +245,8 @@ fn strings(path: &str, facts: &Facts, lines: &mut BTreeSet<&'static str>) {
 
 /// Returns the lines of what linking reads of the calls that name modules
 /// in `facts`: one that lists modules and one that imports one, each by a
-/// known name and by an open one, one after an anchor, and `patch`'s and
-/// `resolve_name`'s.
+/// known name and by an open one, one after an anchor, `patch`'s and
+/// `resolve_name`'s, and one on whose lines a declaration of loads stands.
 fn calls(facts: &Facts, lines: &mut BTreeSet<&'static str>) {
     for call in &facts.calls {
         let lists = matches!(call.callee, Callee::WalkPackages | Callee::IterModules);
@@ -263,6 +264,11 @@ fn calls(facts: &Facts, lines: &mut BTreeSet<&'static str>) {
         }
         if call.callee == Callee::ResolveName {
             lines.insert("a call of `resolve_name`");
+        }
+        let its = call.place.line..=call.last;
+        let beside = |pragma: &&Pragma| pragma.verb == "loads" && its.contains(&pragma.place.line);
+        if facts.pragmas.iter().find(beside).is_some() {
+            lines.insert("a call beside a declaration of loads");
         }
     }
 }

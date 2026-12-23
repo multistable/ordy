@@ -7,7 +7,7 @@ use std::path::Path;
 use declarations::{
     Attached, Declarations, Found, Grants, Placed, Resolved, Says, Taken, Why, resolve,
 };
-use graph::{Alignment, Atoms, Base, Builder, FileId, Forest, Graph, Head};
+use graph::{Alignment, Atoms, Base, Builder, FileId, Forest, Graph, Head, Snapshot};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
 use super::asked::Asked;
@@ -18,7 +18,7 @@ use crate::Because;
 use crate::build;
 use crate::check::{self, Judged, LocalFile, Misdeclared, Named, Unjudged, Wrong};
 use crate::impact;
-use crate::resolve::{self, Side, refused, unbuilt};
+use crate::resolve::{self, Side, Unresolved, refused, unbuilt};
 
 /// Returns the moves from the base's tree `base` to the head's tree `head`,
 /// as the trees tell them, each from a path of the base to a path of the
@@ -270,15 +270,26 @@ pub(super) fn policed(
     let Some((configured, Some((table, paths)), _)) = read else {
         return Ok(None);
     };
-    let empty = Builder::default()
+    let empty = empty(folder)?;
+    let policy = impact::policy(&configured.file, (table, paths), &Graph::of(&empty))?;
+    Ok(Some((policy, configured.file.clone())))
+}
+
+/// Returns the graph of no file, which a check and an impact read a policy
+/// on.
+///
+/// # Errors
+///
+/// [`Unanswered::Unbuilt`](crate::question::Unanswered::Unbuilt), of the
+/// head, where it cannot be built: a fault of the engine's own.
+pub(super) fn empty(folder: &str) -> Result<Snapshot, Unresolved> {
+    Builder::default()
         .freeze()
         .map_err(|refused| crate::question::Unanswered::Unbuilt {
             folder: folder.to_owned(),
             why: refused.to_string(),
         })
-        .map_err(unbuilt(Side::Head))?;
-    let policy = impact::policy(&configured.file, (table, paths), &Graph::of(&empty))?;
-    Ok(Some((policy, configured.file.clone())))
+        .map_err(unbuilt(Side::Head))
 }
 
 /// Returns `attached`, a local file as the head places it, as the check

@@ -2,6 +2,7 @@
 //! The dotted names that a file asks for by its strings, its calls that name modules and its declarations, and the calls whose names it does not work out, read from its facts and its module name alone (2.69 to 2.75 and 2.83 to 2.86 of `docs/spec/graph.md`).
 
 use std::num::NonZeroU32;
+use std::ops::RangeInclusive;
 
 use facts::{Anchor, Call, Callee, Facts, Imported, Origin, Values};
 
@@ -58,26 +59,50 @@ pub(super) struct Ask {
     pub(super) line: Option<NonZeroU32>,
 }
 
-/// What a file asks for: the names, each declaration of ordy's own of
-/// another verb, by that verb and its line (2.75), each call that loads a
-/// module whose name the file does not work out, by its line and what is
-/// called (2.86), each call that is so unless a file bears each name
+/// A call that loads a module whose name the file does not work out, unless
+/// a declaration on its lines settles it (2.86).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Open {
+    /// The lines that the call is written on.
+    pub(super) lines: RangeInclusive<NonZeroU32>,
+    /// What is called.
+    pub(super) called: String,
+}
+
+impl Open {
+    /// Returns whether a declaration says what the call loads: one of loads
+    /// stands on its lines, `declared` holding the line of each, and none
+    /// there lists a name that the codebase holds a part of and not the
+    /// whole, or that is no dotted name, `short` holding the line of each
+    /// that does.
+    pub(super) fn is_settled(&self, declared: &[NonZeroU32], short: &[NonZeroU32]) -> bool {
+        let here = |lines: &[NonZeroU32]| lines.iter().any(|line| self.lines.contains(line));
+        here(declared) && !here(short)
+    }
+}
+
+/// What a file asks for: the names, the line of each declaration of loads,
+/// each declaration of ordy's own of another verb, by that verb and its
+/// line (2.75), each call that loads a module whose name the file does not
+/// work out (2.86), each call that is so unless a file bears each name
 /// that it asks for exactly (2.85), and each child pytest's paths (2.88).
 #[derive(Debug, Default)]
 pub(super) struct Asks {
     /// The names.
     pub(super) names: Vec<Ask>,
+    /// The line of each declaration of loads, one that lists no name among
+    /// them.
+    pub(super) declared: Vec<NonZeroU32>,
     /// The declarations of another verb.
     pub(super) other: Vec<(String, Option<NonZeroU32>)>,
     /// The calls whose names the file does not work out.
-    pub(super) unresolved: Vec<(NonZeroU32, String)>,
+    pub(super) open: Vec<Open>,
     /// The calls whose names are worked out only where a file bears each
-    /// name exactly: the names, the line and what is called.
-    pub(super) exact: Vec<(Vec<String>, NonZeroU32, String)>,
-    /// The paths that each child pytest is given, with its hop word, its
-    /// line and what is called, none where a declaration on its lines says
-    /// what it loads.
-    pub(super) pytest: Vec<(Vec<String>, Loads, NonZeroU32, Option<String>)>,
+    /// name exactly, each after its names.
+    pub(super) exact: Vec<(Vec<String>, Open)>,
+    /// The paths that each child pytest is given, with its hop word and the
+    /// call, which is not worked out where a path names nothing.
+    pub(super) pytest: Vec<(Vec<String>, Loads, Open)>,
 }
 
 /// Returns whether `name` is a dotted name that an import statement can
@@ -262,24 +287,18 @@ const fn function(callee: Callee) -> &'static str {
 /// Gives `asks` what each call of the file of `facts`, whose module name is
 /// `named`, asks for (`called`), each at the hop word that `loads` gives
 /// where it stands and on its line; and each call that asks for less than
-/// it may load, or whose anchor gives no name, as unresolved (2.86),
-/// unless it is `iter_modules`'s, which imports nothing, or a declaration
-/// of loads stands on a line that it is written on, which says what it
-/// loads; one that imports a name as the file that bears it exactly is
-/// unresolved where no file does (2.85), which its edges decide, and a
-/// program never is so (2.87).
+/// it may load, or whose anchor gives no name, as not worked out (2.86),
+/// unless it is `iter_modules`'s, which imports nothing; one that imports
+/// a name as the file that bears it exactly is so where no file does
+/// (2.85), which its edges decide, and a program never is so (2.87).
+/// Whether a declaration settles such a call is decided once its names are
+/// read.
 fn calls(
     facts: &Facts,
     named: Option<&Named<'_>>,
     loads: &dyn Fn(Option<u32>) -> Loads,
     asks: &mut Asks,
 ) {
-    let declared: Vec<NonZeroU32> = facts
-        .pragmas
-        .iter()
-        .filter(|pragma| pragma.tool == TOOL && pragma.verb == LOADS)
-        .map(|pragma| pragma.place.line)
-        .collect();
     for call in &facts.calls {
         let start = match call.start {
             None => Some(String::new()),
@@ -292,14 +311,13 @@ fn calls(
             .map(|(name, _)| name.clone())
             .collect();
         let (loads, line) = (loads(call.within), Some(call.place.line));
-        // A child pytest is given paths, which no lookup of a name reads;
-        // what is called is kept where a path that names nothing leaves it
-        // unresolved, unless a declaration on its lines says what it loads.
+        let written = call.called.as_deref().unwrap_or(function(call.callee));
+        let open = Open {
+            lines: call.place.line..=call.last,
+            called: written.to_owned(),
+        };
+        // A child pytest is given paths, which no lookup of a name reads.
         if call.callee == Callee::Pytest {
-            let lines = call.place.line..=call.last;
-            let written = call.called.as_deref().unwrap_or(function(call.callee));
-            let unresolved =
-                (!declared.iter().any(|line| lines.contains(line))).then(|| written.to_owned());
             // pytest's own `__main__`, where the codebase holds pytest.
             asks.names.push(Ask {
                 name: "pytest.__main__".to_owned(),
@@ -307,11 +325,9 @@ fn calls(
                 loads,
                 line,
             });
-            if let Values::Known(paths) = &call.value {
-                let at = (paths.clone(), loads, call.place.line, unresolved);
-                asks.pytest.push(at);
-            } else if let Some(written) = unresolved {
-                asks.unresolved.push((call.place.line, written));
+            match &call.value {
+                Values::Known(paths) => asks.pytest.push((paths.clone(), loads, open)),
+                Values::Open { .. } => asks.open.push(open),
             }
             continue;
         }
@@ -321,16 +337,13 @@ fn calls(
             loads,
             line,
         }));
-        let lines = call.place.line..=call.last;
-        if call.callee == Callee::IterModules || declared.iter().any(|line| lines.contains(line)) {
+        if call.callee == Callee::IterModules {
             continue;
         }
-        let written = call.called.as_deref().unwrap_or(function(call.callee));
         if !every {
-            asks.unresolved.push((call.place.line, written.to_owned()));
+            asks.open.push(open);
         } else if !exactly.is_empty() {
-            asks.exact
-                .push((exactly, call.place.line, written.to_owned()));
+            asks.exact.push((exactly, open));
         }
     }
 }
@@ -343,8 +356,8 @@ fn calls(
 /// each at the hop word of where it stands, read as a statement's is,
 /// with no lazy import (2.6), and on its line; and each name that a
 /// declaration of loads lists, at the hop word of where the declaration
-/// stands, read so, and on the line of its `#`; and the calls that are
-/// unresolved (`calls`).
+/// stands, read so, and on the line of its `#`; and the calls that are not
+/// worked out (`calls`), with the lines of the declarations of loads.
 pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
     let mut asks = Asks::default();
     let loads = |within: Option<u32>| {
@@ -407,6 +420,7 @@ pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
                 line,
             });
             asks.names.extend(declared);
+            asks.declared.push(pragma.place.line);
         } else {
             asks.other.push((pragma.verb.clone(), line));
         }

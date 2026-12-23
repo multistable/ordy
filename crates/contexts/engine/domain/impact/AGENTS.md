@@ -25,7 +25,7 @@ Owns:
 - **recording**: what one recorded run of the suite was seen to use, at one revision, asked by path, `Recording`, with what was recorded, `Recorded`.
 - **actor**: who made a use that a recording holds: a test, a folder whose tests were being collected, the run as a whole, or a file of the codebase, `Actor`.
 - **use**: what an actor did with a path: opened, loaded, listed or checked, `Use`; a path's uses, `Used`.
-- **touches**: each path that a change touches, with how, the folders whose entries it touches or that it adds or removes, and the paths that are no text, `Touches`, `Touch`.
+- **touches**: each path that a change touches, with how, the folders whose entries it touches or that it adds or removes, the paths that are no text, and those at which either tree holds a nested one, another repository's, `Touches`, `Touch`.
 - **seen**: what a recording shows of one change against one base, `Seen`: the edges it joins, the paths beyond the base and what the run touched.
 - **group**: the group of a default input, `Group`.
 - **policy**: a repository's own policy of selection, `Policy`, its entries, `Declared`, `Owes` and `StandsFor`, the paths an entry holds, `Paths`, what a path stands for, `Stand`, and what its stage adds, `Staged`.

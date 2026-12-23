@@ -5,20 +5,20 @@ use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
 use ::impact::{Policy, Ran, Recording, fresh};
-use graph::{Alignment, Builder, Graph, Head, Selector, Snapshot};
+use graph::{Alignment, Graph, Head, Selector};
 use ports::{
-    Caches, Changes, Entry, Parser, Projects, RecordingFile, Recordings, Revisions, Stamp, Tree,
-    TreeError, TreePath, WorkingTrees,
+    Caches, Changes, Entry, Parser, Projects, RecordingFile, Recordings, Revisions, Stamp, Stands,
+    Tree, TreeError, TreePath, WorkingTrees,
 };
 
 use super::asked::Asked;
 use super::building::{Building, through};
+use super::judging::empty;
 use crate::Because;
 use crate::check::{self, Unjudged};
 use crate::impact::{
     self, Asking, Deprecation, Given, Impacted, Impacting, Unimpacted, Unrecorded,
 };
-use crate::question::Unanswered;
 use crate::resolve::{self, Side, Unresolved, refused, unbuilt};
 
 /// How many seconds an hour holds.
@@ -134,7 +134,8 @@ where
                 }
                 let there = here.as_ref().map(|_| folders(&listed));
                 let held = (here.as_ref(), there.as_ref());
-                let paths = impact::touches(&changes, (&touched, &said, was), held);
+                let paths = impact::touches(&changes, (&touched, &said, was), held)
+                    .with_nested(nested(&entries).chain(nested(&listed)));
                 Ok((snapshot, (touched, paths)))
             })
             .collect::<Result<(Vec<_>, Vec<_>), Unresolved>>()?;
@@ -389,23 +390,6 @@ fn policied(
     Ok((policy.clone(), Some((configured.file.clone(), policy))))
 }
 
-/// Returns the graph of no file, which a policy is read on, as a check
-/// reads it.
-///
-/// # Errors
-///
-/// [`Unanswered::Unbuilt`], of the head, where it cannot be built: a fault
-/// of the engine's own.
-fn empty(folder: &str) -> Result<Snapshot, Unresolved> {
-    Builder::default()
-        .freeze()
-        .map_err(|refused| Unanswered::Unbuilt {
-            folder: folder.to_owned(),
-            why: refused.to_string(),
-        })
-        .map_err(unbuilt(Side::Head))
-}
-
 /// Returns the file of the recording to read, from where the command runs:
 /// the one that `given` names, else the policy's, from the repository's
 /// top, `folder`; with its path from the top, where it stands beneath it.
@@ -441,6 +425,15 @@ fn listing(at_base: &impl Tree, here: Option<&BTreeSet<String>>) -> Result<Vec<E
         return at_base.entries();
     }
     Ok(Vec::new())
+}
+
+/// Returns the path of each entry of `entries` at which another repository's
+/// tree stands.
+fn nested(entries: &[Entry]) -> impl Iterator<Item = String> {
+    let nested = entries
+        .iter()
+        .filter(|entry| entry.stands == Stands::Nested);
+    nested.filter_map(|entry| entry.path.text().map(str::to_owned))
 }
 
 /// Returns the path from the repository's top, `folder`, of the file at

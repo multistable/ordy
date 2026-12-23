@@ -277,9 +277,9 @@ fn a_name_that_is_no_identifier_gives_an_edge_to_the_file_that_bears_it_exactly(
 /// are no identifiers.
 const FILES_AND: [&str; 3] = ["pkg/0001-x.py", "0002_top.py", "pkg/my-dir/c.py"];
 
-/// A call that loads a module whose name linking does not work out is unresolved, unless a declaration of loads stands on a line that it is written on: one whose value gives a name that is not read, or whose anchor gives no name; `iter_modules` imports nothing, and a value after an anchor that gives a dotted start, or with a dotted start of its own, is worked out.
+/// A call that loads a module whose name linking does not work out is unresolved, unless a declaration of loads that settles it stands on a line that it is written on: one whose value gives a name that is not read, or whose anchor gives no name; `iter_modules` imports nothing, and a value after an anchor that gives a dotted start, or with a dotted start of its own, is worked out.
 ///
-/// Scenario: `app.py`, a module at the top, calls `importlib.import_module` of any string on line 2; `walk_packages` of any string on line 3; `iter_modules` of any string on line 4; `find_spec` of an open value starting with `plug` on line 5; `import_module` of `.sub`, relative, on line 6; `import_module` of any string from line 7 to line 9, with `# ordy: loads(pkg.a)` on line 8; `import_module` of any string after `__name__` and a dot on line 10; `import_module` of an open value starting with `pkg.` on line 11; `import_module` of any string after `__name__` alone on line 12; `import_module` of `x` after `__package__`, which a module at the top has empty, on line 13; and `import_module` of `pkg.0001_initial`, whose last part starts with a digit, on line 14. Its graph is linked beside the files of `FILES`.
+/// Scenario: `app.py`, a module at the top, calls `importlib.import_module` of any string on line 2; `walk_packages` of any string on line 3; `iter_modules` of any string on line 4; `find_spec` of an open value starting with `plug` on line 5; `import_module` of `.sub`, relative, on line 6; `import_module` of any string from line 7 to line 9, with `# ordy: loads(pkg.models)` on line 8; `import_module` of any string after `__name__` and a dot on line 10; `import_module` of an open value starting with `pkg.` on line 11; `import_module` of any string after `__name__` alone on line 12; `import_module` of `x` after `__package__`, which a module at the top has empty, on line 13; and `import_module` of `pkg.0001_initial`, whose last part starts with a digit, on line 14. Its graph is linked beside the files of `FILES`.
 ///
 /// Expected behavior:
 /// - the calls of lines 2, 3, 5, 6, 12, 13 and 14 are unresolved, each by its file, its line and what is called, in order;
@@ -328,7 +328,7 @@ fn a_call_whose_name_is_not_worked_out_is_unresolved_unless_a_declaration_says_w
         import(Some(Anchor::Package), known(&["x"]), 13),
         import(None, known(&["pkg.0001_initial"]), 14),
     ];
-    facts.pragmas = vec![pragma("ordy", "loads", &["pkg.a"], 8)];
+    facts.pragmas = vec![pragma("ordy", "loads", &["pkg.models"], 8)];
     facts.pragmas_within = vec![None];
 
     let found = built(&facts, &[]).unresolved_calls();
