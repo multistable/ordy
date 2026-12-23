@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy describe", "ordy init", "ordy profile"]
+text = "`ordy rules`, which is no command, offers the two that its word opens, `ordy rules migrate` and `ordy rules freeze`, where it offered three others by their spelling; and so does `ordy describe rules`. The description of `ordy init` says that it writes for a repository that declares nothing, since it is refused where a configuration holds any key but `format_version`, `decline` and `impact`, one that gives no rule, as `roots`, among them."

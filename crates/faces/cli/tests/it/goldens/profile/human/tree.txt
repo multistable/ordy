@@ -3,7 +3,7 @@ what, and says what loads what and which tests a change owes.
 usage  ordy <command>
   check          Check a change against the default rules and the declared ones
   impact         Decide which tests a change owes
-  init           Write the first rules of a repository that declares none
+  init           Write the first rules of a repository that declares nothing
   why            Prove whether one set of files can load another
   reach          List what a set of files can load
   dependents     List what can load a set of files or external packages

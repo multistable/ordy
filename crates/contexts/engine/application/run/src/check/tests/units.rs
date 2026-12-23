@@ -148,7 +148,8 @@ fn a_rule_whose_member_units_nest_is_judged_on_no_graph_and_told() {
 ///
 /// Expected behavior:
 /// - the rule is judged and kept;
-/// - the members read, each time that one is collected or compared, are 512 at most: the 64 collected once, and 7 at most compared for each of the 64 asked whether `sales` is a member; comparing each with every member would read 4,160, and collecting the members again for each would read more.
+/// - the members read, each time that one is collected or compared, are 512 at most: the 64 collected once, and 7 at most compared for each of the 64 asked whether `sales` is a member; comparing each with every member would read 4,160, and collecting the members again for each would read more;
+/// - a member is counted as collected where `members` of `check/nesting.rs` collects it, and nowhere else: a change that read the rule's set again by another call would pass this test, however often it read it.
 #[test]
 fn a_rule_of_many_member_units_finds_whether_a_unit_above_is_a_member_by_halves() {
     let packages: Vec<String> = (0..64)

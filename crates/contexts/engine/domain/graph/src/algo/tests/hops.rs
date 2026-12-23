@@ -166,11 +166,12 @@ fn a_hop_shows_an_import_statement_before_another_mechanism_of_equal_standing() 
 
 /// A hop into an external package shows an edge as a hop between two files does: the hop word first, then a certain edge before a possible one, then one that keeps a line before one that keeps none, then an import statement's before a declaration's.
 ///
-/// Scenario: `t.py` has edges into four packages: into `both`, at import, by a statement on line 9 and a declaration on line 2; into `bare`, at import, by a statement with no line and a declaration on line 3; into `sure`, at import, by a call on line 1 and a declaration on line 5; and into `soon`, by a statement on line 4, later, and a call on line 6, at import. The chain from `t.py` to each on the possible graph, up to `mentioned`.
+/// Scenario: `t.py` has edges into five packages: into `both`, at import, by a statement on line 9 and a declaration on line 2; into `bare`, at import, by a statement with no line and a declaration on line 3; into `sure`, at import, by a call on line 1 and a declaration on line 5; into `thin`, at import, by a statement with no line and a call on line 1; and into `soon`, by a statement on line 4, later, and a call on line 6, at import. The chain from `t.py` to each on the possible graph, up to `mentioned`.
 ///
 /// Expected behavior:
 /// - the hop into `both` shows the statement, on line 9, and the one into `bare` the declaration, on line 3;
-/// - the hop into `sure` shows the declaration, on line 5, and the one into `soon` the call, on line 6.
+/// - the hop into `sure` shows the declaration, on line 5, and the one into `thin` the statement, which is certain, though it keeps no line and the call keeps one;
+/// - the hop into `soon` shows the call, on line 6.
 #[test]
 fn a_hop_into_a_package_shows_an_edge_in_the_order_of_any_hop() {
     let (statement, declaration, call) = (Means::Statement, Means::Declaration, Means::Call);
@@ -182,6 +183,8 @@ fn a_hop_into_a_package_shows_an_edge_in_the_order_of_any_hop() {
         ("bare", (at_import, declaration), 3),
         ("sure", (at_import, call), 1),
         ("sure", (at_import, declaration), 5),
+        ("thin", (at_import, statement), 0),
+        ("thin", (at_import, call), 1),
         ("soon", (later, statement), 4),
         ("soon", (at_import, call), 6),
     ];
@@ -195,7 +198,7 @@ fn a_hop_into_a_package_shows_an_edge_in_the_order_of_any_hop() {
     let view = graph.view(Certainty::Possible, &Followed::up_to(Point::Mentioned));
     let start = Set::of_files(graph.file("t.py"), []);
 
-    let shown = ["both", "bare", "sure", "soon"].map(|package| {
+    let shown = ["both", "bare", "sure", "thin", "soon"].map(|package| {
         let end = Set::of_files([], graph.external(package));
         let chains = view.chains(&start, &end, &Set::of_files([], []));
         match chains.first().map(|chain| chain.hops.as_slice()) {
@@ -212,6 +215,7 @@ fn a_hop_into_a_package_shows_an_edge_in_the_order_of_any_hop() {
             Some((statement, Some(9))),
             Some((declaration, Some(3))),
             Some((declaration, Some(5))),
+            Some((statement, None)),
             Some((call, Some(6))),
         ]
     );
