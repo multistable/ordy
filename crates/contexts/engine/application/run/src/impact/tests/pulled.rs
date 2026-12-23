@@ -137,11 +137,11 @@ fn a_declaration_that_holds_a_missing_name_leaves_its_call_not_worked_out() {
 
 /// A declaration of a slip below a name that another folder of tests holds leaves its call not worked out, so that a fresh whole recording leaves out no test that reaches it.
 ///
-/// Scenario: `tests` and `other/tests` hold a `conftest.py` each and no `__init__.py`; `other/tests` holds `shared.py` and the package `kit`, which holds `part.py`. `tests/test_alone.py` loads a module by a name that it makes as it runs, on line 3, beside a declaration of loads, and three tests load nothing; a recording of a whole run an hour before the base names the four. The members are a file that the change edits and the declaration: `other/tests/shared.py` under `shared.tpyo` and under `shared`, and `other/tests/kit/part.py` under `kit.prt` and under `kit.part`.
+/// Scenario: `tests` and `other/tests` hold a `conftest.py` each and no `__init__.py`; `other/tests` holds `shared.py` and the package `kit`, which holds `part.py`. `tests/test_alone.py` loads a module by a name that it makes as it runs, on line 3, beside a declaration of loads, and three tests load nothing; a recording of a whole run an hour before the base names the four. The members are a file that the change edits and the declaration: `other/tests/shared.py` under `shared.tpyo`, and `other/tests/kit/part.py` under `kit.prt`; and, for each right name, the file that it does not name: `other/tests/kit/part.py` under `shared`, and `other/tests/shared.py` under `kit.part`.
 ///
 /// Expected behavior:
-/// - each answer is narrowed, with no ground, and owes `tests/test_alone.py` alone;
-/// - under each slip it is owed for its call on line 3, and under each right name by its chain to the file edited, possibly.
+/// - each answer has no ground and owes no test but `tests/test_alone.py`;
+/// - under each slip it is owed for its call on line 3; under each right name it is not owed, its call settled on a file that the change leaves alone.
 #[test]
 fn a_slip_below_a_name_that_another_folder_of_tests_holds_leaves_its_call_not_worked_out() {
     let owed_under = |edited: &str, name: &str| {
@@ -168,25 +168,24 @@ fn a_slip_below_a_name_that_another_folder_of_tests_holds_leaves_its_call_not_wo
         owed_under(shared, "shared.tpyo"),
         owed_under(part, "kit.prt"),
     ];
-    let right = [owed_under(shared, "shared"), owed_under(part, "kit.part")];
+    let right = [owed_under(part, "shared"), owed_under(shared, "kit.part")];
 
     let by_its_call =
         "tests/test_alone.py possible 0 unresolved tests/test_alone.py:3 importlib.import_module";
     assert_eq!(slips, [[by_its_call], [by_its_call]]);
-    let by_its_chain = |edited: &str| [format!("tests/test_alone.py possible 1 {edited}")];
-    assert_eq!(right, [shared, part].map(by_its_chain));
+    assert_eq!(right, [Vec::<String>::new(), Vec::new()]);
 }
 
 /// A declaration of a slip below a package that stands beside `src` leaves its call not worked out, whether the tests' folder is its own basedir or a package whose basedir is the project's folder; the name spelled right settles it.
 ///
-/// Scenario: the project's inferred roots are its folder and `src`, which holds the package `shop`; the package `lib`, beside `src`, holds `thing.py`. `tests/test_alone.py` loads a module by a name that it makes as it runs, on line 3, beside a declaration of loads, and two tests load nothing; a recording of a whole run an hour before the base names the three. The change edits `lib/thing.py`. The members are the declaration, `lib.tpyo` and `lib.thing`, each with `tests` holding no `__init__.py` and holding one.
+/// Scenario: the project's inferred roots are its folder and `src`, which holds the package `shop`; the package `lib`, beside `src`, holds `thing.py`. `tests/test_alone.py` loads a module by a name that it makes as it runs, on line 3, beside a declaration of loads, and two tests load nothing; a recording of a whole run an hour before the base names the three. The members are the declaration with the file that the change edits: `lib.tpyo` with `lib/thing.py`, and `lib.thing` with `src/shop/rates.py`, which it does not name; each with `tests` holding no `__init__.py` and holding one.
 ///
 /// Expected behavior:
-/// - each answer is narrowed, with no ground, and owes `tests/test_alone.py` alone;
-/// - under `lib.tpyo` it is owed for its call on line 3, and under `lib.thing` by its chain to `lib/thing.py`, certain, either way.
+/// - each answer has no ground and owes no test but `tests/test_alone.py`;
+/// - under `lib.tpyo` it is owed for its call on line 3, and under `lib.thing` it is not owed, its call settled on `lib/thing.py`, which the change leaves alone, either way.
 #[test]
 fn a_slip_below_a_package_beside_src_leaves_its_call_not_worked_out() {
-    let owed_under = |name: &str, package: bool| {
+    let owed_under = |(edited, name): (&str, &str), package: bool| {
         let call = format!(
             "import importlib\n\nloaded = importlib.import_module(name())  # ordy: loads({name})\n"
         );
@@ -200,19 +199,19 @@ fn a_slip_below_a_package_beside_src_leaves_its_call_not_worked_out() {
             ("tests/test_b.py", ""),
         ];
         base.extend(package.then_some(("tests/__init__.py", "")));
-        let head = with(&base, "lib/thing.py", "THING = 2\n");
+        let head = with(&base, edited, "EDITED = 2\n");
         after_a_whole_run(&base, &head)
     };
+    let (slip, right) = (
+        ("lib/thing.py", "lib.tpyo"),
+        ("src/shop/rates.py", "lib.thing"),
+    );
 
-    let slips = [owed_under("lib.tpyo", false), owed_under("lib.tpyo", true)];
-    let right = [
-        owed_under("lib.thing", false),
-        owed_under("lib.thing", true),
-    ];
+    let slips = [owed_under(slip, false), owed_under(slip, true)];
+    let right = [owed_under(right, false), owed_under(right, true)];
 
     let by_its_call =
         "tests/test_alone.py possible 0 unresolved tests/test_alone.py:3 importlib.import_module";
     assert_eq!(slips, [[by_its_call], [by_its_call]]);
-    let by_its_chain = "tests/test_alone.py 1 lib/thing.py";
-    assert_eq!(right, [[by_its_chain], [by_its_chain]]);
+    assert_eq!(right, [Vec::<String>::new(), Vec::new()]);
 }
