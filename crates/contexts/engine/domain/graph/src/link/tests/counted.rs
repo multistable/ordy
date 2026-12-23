@@ -6,7 +6,7 @@ use super::super::order::{NOTHING, counted};
 use super::super::walk::Lookups;
 use super::super::{Codebase, IMPORT_STATEMENT, LazyMode, PARENT_PACKAGE, Written, link};
 use super::{defines, from, loaded, may, module, says, stated, sure};
-use crate::{Graph, Head, Kind};
+use crate::{Graph, Head, Kind, Loads, Means};
 use facts::{Call, Callee, Facts, Place, Values};
 use std::num::NonZeroU32;
 
@@ -203,7 +203,7 @@ fn linking_asks_of_the_holders_of_a_package_once_and_not_once_for_each_project_f
 ///
 /// Expected behavior:
 /// - the codebase whose `__init__.py` call puts as many questions as the one whose `__init__.py` do not, and reads 32 prefixes more: `pkgutil`, once with each project first. A file reads its own module name only where one of its names gives a file, so that no `__init__.py` reads its own on the orders that count for it, its root first among the 32;
-/// - the two graphs are the same.
+/// - the graph of the one that calls is that of the other with one thing more: from each `__init__.py`, a possible edge at import into the external package `pkgutil`, by the call, on line 2.
 #[test]
 fn a_portion_whose_call_gives_no_file_reads_nothing_of_its_own_name() {
     let calling = |mut made: Made| {
@@ -238,9 +238,20 @@ fn a_portion_whose_call_gives_no_file_reads_nothing_of_its_own_name() {
 
     let (plain, of_the_plain) = linked(&stacked(32));
     let (called, of_the_called) = linked(&calling(stacked(32)));
+    let given = over(&stacked(32), |codebase| {
+        let mut builder = link(codebase).unwrap();
+        let by_the_call = (Loads::AtImport, Means::Call);
+        for file in &codebase.files {
+            if file.path.ends_with("__init__.py") {
+                builder.external_by(file.path, "pkgutil", by_the_call, NonZeroU32::new(2));
+            }
+        }
+        builder.freeze().unwrap().as_bytes().to_vec()
+    });
 
     assert_eq!(called, (plain.0, plain.1 + 32));
-    assert!(of_the_called == of_the_plain, "the two graphs differ");
+    assert!(of_the_called == given, "the two graphs differ");
+    assert!(of_the_called != of_the_plain, "the call gives no edge");
 }
 
 /// Ways that are alike are made one by a visit of each file that each of them met, and by one reading of each way's files.

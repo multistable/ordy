@@ -51,7 +51,7 @@ pub(crate) fn hop<R: Role>(graph: &Graph<'_, R>, hop: &Hopped<R>) -> Hop {
             graph.line(*edge),
             graph.label(edge.mechanism).unwrap_or_default(),
         ),
-        Hopped::External(edge) => (graph.external_line(*edge), graph::IMPORT_STATEMENT),
+        Hopped::External(edge) => (graph.external_line(*edge), edge.means.mechanism()),
         Hopped::Missing(missing) => (graph.written_line(*missing), graph::IMPORT_STATEMENT),
     };
     let imports = match hop {

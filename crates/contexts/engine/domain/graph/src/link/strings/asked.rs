@@ -9,7 +9,7 @@ use facts::{Anchor, Call, Callee, Facts, Imported, Origin, Values};
 use super::super::hop::{MainGuard, standing};
 use super::super::names::{Named, writable};
 use super::super::statement::{asked, from_the_top};
-use crate::edge::Loads;
+use crate::edge::{Loads, Means};
 use crate::name::first_part;
 
 /// The word of ordy's own declarations: `ordy` of `# ordy: loads(a.b)`.
@@ -45,14 +45,19 @@ pub(super) enum By {
     ProgramExact,
 }
 
-/// One dotted name that a file asks for: how, at which hop word, and on
-/// which line.
+/// One dotted name that a file asks for: how, by what it names an external
+/// package, at which hop word, and on which line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Ask {
     /// The name, as the file gives it.
     pub(super) name: String,
     /// How the file asks for it.
     pub(super) by: By,
+    /// By what the name names an external package, where its first part
+    /// gives nothing: a declaration, or a call that loads a module by it;
+    /// none for a text that no such call takes, which names none (2.70, 2.74
+    /// and 2.85).
+    pub(super) means: Option<Means>,
     /// The hop word of where it is written.
     pub(super) loads: Loads,
     /// The line on which it is written.
@@ -284,6 +289,25 @@ const fn function(callee: Callee) -> &'static str {
     }
 }
 
+/// Returns by what a name that a call of `callee` gives names an external
+/// package: the call, where it loads the module of that name; none for one
+/// that only looks a module up or lists modules, and for a program, whose
+/// modules another process loads (2.85).
+const fn loading(callee: Callee) -> Option<Means> {
+    match callee {
+        Callee::ImportModule
+        | Callee::Import
+        | Callee::ImportOrSkip
+        | Callee::ResolveName
+        | Callee::Patch => Some(Means::Call),
+        Callee::FindSpec
+        | Callee::WalkPackages
+        | Callee::IterModules
+        | Callee::Program
+        | Callee::Pytest => None,
+    }
+}
+
 /// Gives `asks` what each call of the file of `facts`, whose module name is
 /// `named`, asks for (`called`), each at the hop word that `loads` gives
 /// where it stands and on its line; and each call that asks for less than
@@ -322,6 +346,7 @@ fn calls(
             asks.names.push(Ask {
                 name: "pytest.__main__".to_owned(),
                 by: By::Program,
+                means: loading(call.callee),
                 loads,
                 line,
             });
@@ -334,6 +359,7 @@ fn calls(
         asks.names.extend(found.into_iter().map(|(name, by)| Ask {
             name,
             by,
+            means: loading(call.callee),
             loads,
             line,
         }));
@@ -372,6 +398,7 @@ pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
         asks.names.push(Ask {
             name: literal.text.clone(),
             by: By::String,
+            means: None,
             loads: loads(literal.within),
             line: Some(literal.place.line),
         });
@@ -389,6 +416,7 @@ pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
             asks.names.push(Ask {
                 name,
                 by,
+                means: None,
                 loads,
                 line,
             });
@@ -416,6 +444,7 @@ pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
             let declared = pragma.arguments.iter().map(|argument| Ask {
                 name: argument.clone(),
                 by: By::Declared,
+                means: Some(Means::Declaration),
                 loads,
                 line,
             });

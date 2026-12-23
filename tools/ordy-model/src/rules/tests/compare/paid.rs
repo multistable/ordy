@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a head pays of its base's breaches, the cause of each new breach, and the external packages of the two paired (7.6 to 7.10 of `docs/spec/rules.md`); `joined.rs` holds what a new breach whose cause is empty joined (7.9).
 
-use crate::graph::{Certainty, Edge, External, Followed, Graph, Loads, Point};
+use crate::graph::{Certainty, Edge, External, Followed, Graph, Loads, Means, Point};
 use crate::rules::{
     Compared, Forbids, Form, Identity, Moves, Rule, State, Step, Universe, compared, judge, paired,
 };
@@ -277,6 +277,7 @@ fn naming(graph: Graph, externals: &[(&str, &str)]) -> Graph {
                     file: file.to_owned(),
                     package: package.to_owned(),
                     loads: Loads::AtImport,
+                    means: Means::Statement,
                 })
                 .collect(),
         )

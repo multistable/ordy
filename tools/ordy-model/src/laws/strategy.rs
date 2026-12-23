@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use crate::graph::{
-    Certainty, Edge, External, Followed, Graph, IMPORT_STATEMENT, Kind, Loads, Mechanism, Missing,
-    Point, Unit,
+    Certainty, Edge, External, Followed, Graph, IMPORT_STATEMENT, Kind, Loads, Means, Mechanism,
+    Missing, Point, Unit,
 };
 use crate::rules::{Forbids, Form, Grain, Rule, Side, Subject};
 use crate::selector::{Own, Selector};
@@ -61,7 +61,7 @@ pub enum Mix {
 
 /// The labels of the mechanisms that the strategies give edges and name in
 /// the edges that a rule or a selector follows.
-pub const MECHANISMS: [&str; 3] = [IMPORT_STATEMENT, "parent package", "folded string"];
+pub const MECHANISMS: [&str; 3] = [IMPORT_STATEMENT, "parent package", "string"];
 
 /// The external packages that the files of [`graph`] may name, each by
 /// its import root alone, since a dotted name needs a namespace package of
@@ -81,7 +81,8 @@ const OUTSIDE: [&str; 4] = ["google", "googleapis", "httpx", "absent"];
 /// units; then each file a test file once in four; and last, from each file
 /// once in four, an edge into one of the external packages `google`,
 /// `googleapis` and `httpx`, each as likely, with a hop word drawn as
-/// [`edge`] draws one; then its missing imports, as `missing.rs` draws them.
+/// [`edge`] draws one; then its missing imports, and by what each file names
+/// its packages, as `missing.rs` draws them.
 #[must_use]
 pub fn graph(random: &mut Random, mix: Mix) -> Graph {
     let files: Vec<String> = (0..2 + random.below(5))
@@ -120,13 +121,14 @@ pub fn graph(random: &mut Random, mix: Mix) -> Graph {
                 file: file.clone(),
                 package: package.to_owned(),
                 loads: facts(random).0,
+                means: Means::Statement,
             });
         }
     }
     let graph = Graph::unchecked(files, given, units)
         .tested(tests)
         .leading_out(externals);
-    missing::missing(graph)
+    missing::meant(missing::missing(graph), mix)
 }
 
 /// Returns an edge from `from` to `to`: of a certainty that is always

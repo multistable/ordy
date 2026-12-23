@@ -55,8 +55,8 @@ pub(crate) struct Content<'given> {
     /// The external packages' import roots, rising, none twice.
     pub(crate) externals: Vec<&'given str>,
     /// The edges into external packages: the file, the package and the
-    /// byte of the hop word, rising, none twice, each with the number that
-    /// keeps its line.
+    /// byte of the hop word and the means, rising, none twice, each with the
+    /// number that keeps its line.
     pub(crate) entering: Vec<(u32, u32, u8, u32)>,
     /// The missing imports: the file, the name and the byte of the hop
     /// word, rising, none twice, each with the number that keeps its line

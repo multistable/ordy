@@ -11,7 +11,7 @@ use super::layout::EXTERNALS;
 use super::layout::{NONE, Section};
 use super::read::Texts;
 use super::read::{Sections, between, place};
-use crate::edge::Loads;
+use crate::edge::{Loads, entry_of};
 use crate::graph::Fails;
 use crate::name::{after_dots, first_part, is_dotted, is_missing_name, is_one_part, parent};
 
@@ -103,8 +103,8 @@ fn paired(
 /// names stand in order, none twice, each no dotted name of the snapshot,
 /// of one part, or of several parts of which the first is one; each
 /// file's edges go into packages of the snapshot, by
-/// their package and then their hop word, none twice, with a line or none
-/// for each; and each package has an edge into it.
+/// their package, then their hop word and then their means, none twice,
+/// with a line or none for each; and each package has an edge into it.
 fn entering(sections: &Sections<'_>, files: usize) -> Result<(), OpenError> {
     let text = Section::ExternalNameText;
     let packages = bounded(sections, Section::ExternalNameOffsets)?;
@@ -152,7 +152,7 @@ fn entering(sections: &Sections<'_>, files: usize) -> Result<(), OpenError> {
             if package >= packages {
                 return Err(refused(Section::ExternalTargets, Fault::OutOfRange));
             }
-            if Loads::of(*byte).is_none() {
+            if entry_of(*byte).is_none() {
                 return Err(refused(Section::ExternalLoads, Fault::Unknown));
             }
             if before.is_some_and(|before| before >= (package, *byte)) {

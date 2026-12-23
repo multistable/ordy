@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use crate::graph::{Certainty, Edge, IMPORT_STATEMENT, Loads};
+use crate::graph::{Certainty, Edge, IMPORT_STATEMENT, Loads, Means};
 use crate::written::{AsRead, External, Import, Missing, PARENT_PACKAGE};
 
 use super::reading::{bound, edge, module, name, reading, relative};
@@ -78,6 +78,7 @@ pub(super) fn external(package: &str, loads: Loads) -> External {
         file: MAIN.to_owned(),
         package: package.to_owned(),
         loads,
+        means: Means::Statement,
     }
 }
 

@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use crate::graph::{Certainty, Edge, External, File, IMPORT_STATEMENT, Loads};
+use crate::graph::{Certainty, Edge, External, File, IMPORT_STATEMENT, Loads, Means};
 
 use super::borne::{Borne, borne};
 use super::certainty::certainty;
@@ -304,6 +304,7 @@ impl AsRead {
             file: file.clone(),
             package,
             loads: import.loads,
+            means: Means::Statement,
         };
         keep_line(&mut self.external_lines, external.clone(), import.line);
         self.external.insert(external);

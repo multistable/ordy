@@ -3,7 +3,7 @@
 
 use crate::graph::{
     Certainty, Edge, Edges, External, Files, Graph, IMPORT_STATEMENT, Kind, Loads, Malformed,
-    Point, Unit, unit_graph,
+    Means, Point, Unit, unit_graph,
 };
 
 use Certainty::{Certain, Possible};
@@ -136,6 +136,7 @@ fn outward(file: &str, package: &str) -> External {
         file: file.to_owned(),
         package: package.to_owned(),
         loads: Loads::AtImport,
+        means: Means::Statement,
     }
 }
 

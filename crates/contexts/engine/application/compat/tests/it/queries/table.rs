@@ -3,13 +3,14 @@
 
 use std::num::NonZeroU32;
 
-use graph::{Builder, Certainty, Fails, Graph, Head, Kind, Loads, Snapshot};
+use graph::{Builder, Certainty, Fails, Graph, Head, Kind, Loads, Means, Snapshot};
 use ordy_compat::{Externals, ModuleGraph, Scope, TypeChecking, Unbuilt, Unqueried};
 
 /// Returns the graph of a codebase whose package `shop` stands in `src`,
 /// beside a module `tools`, with two files whose names grimp's finder
 /// names no module by, and a copy of one of its modules outside the path:
-/// `shop.cart` imports `shop` possibly, and the external package `attrs`.
+/// `shop.cart` imports `shop` possibly, and the external package `attrs`,
+/// loads `httpx` by a call and declares that it loads `yaml`.
 #[expect(
     clippy::unwrap_used,
     reason = "a graph that a test draws and that does not build fails the test, as an assertion does: only the tests draw one"
@@ -38,15 +39,18 @@ fn codebase() -> Snapshot {
         None,
     );
     builder.external("src/shop/cart.py", "attrs", Loads::AtImport, None);
+    for (package, means) in [("httpx", Means::Call), ("yaml", Means::Declaration)] {
+        builder.external_by("src/shop/cart.py", package, (Loads::AtImport, means), None);
+    }
     Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap()
 }
 
-/// The module graph holds the modules that grimp's finder names in the root packages on the path, a squashed module for each external package where asked, and each import between them followed as certain.
+/// The module graph holds the modules that grimp's finder names in the root packages on the path, a squashed module for each external package that a statement names where asked, and each import between them followed as certain.
 ///
-/// Scenario: the package `shop` in `src`, holding `cart.py`, `cart.v2.py` and `.cart.py`, with a copy of `cart.py` outside the path and `tools.py` beside the package; read with the external packages and without them.
+/// Scenario: the package `shop` in `src`, holding `cart.py`, `cart.v2.py` and `.cart.py`, with a copy of `cart.py` outside the path and `tools.py` beside the package; `cart.py` imports `attrs` by a statement, loads `httpx` by a call and declares that it loads `yaml`; read with the external packages and without them.
 ///
 /// Expected behavior:
-/// - with them, the modules are `attrs`, squashed, `shop` and `shop.cart`, which imports both: a name with a second dot or opening with one is no module;
+/// - with them, the modules are `attrs`, squashed, `shop` and `shop.cart`, which imports both: a name with a second dot or opening with one is no module, and nor is a package that a call or a declaration alone names;
 /// - without them, `shop` and `shop.cart`, which imports `shop`;
 /// - a root package not on the path is refused in import-linter's words.
 #[test]

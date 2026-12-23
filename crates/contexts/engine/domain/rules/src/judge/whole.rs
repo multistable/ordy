@@ -106,12 +106,15 @@ pub(super) fn judged<R: Role>(
 }
 
 /// Returns whether the two readings of `graph` are of one graph: where no
-/// edge between files and no missing import is possible (2.68 of
-/// `docs/spec/graph.md`).
+/// edge between files, no edge into an external package and no missing
+/// import is possible (2.68 and 2.85 of `docs/spec/graph.md`).
 pub(super) fn one_graph<R: Role>(graph: &Graph<'_, R>) -> bool {
     !graph.files().any(|file| {
         let possible = |certainty: Certainty| certainty == Certainty::Possible;
         graph.edges_from(file).any(|edge| possible(edge.certainty))
+            || graph
+                .externals_from(file)
+                .any(|edge| possible(edge.means.certainty()))
             || graph
                 .writing_from(file)
                 .any(|import| possible(import.certainty))

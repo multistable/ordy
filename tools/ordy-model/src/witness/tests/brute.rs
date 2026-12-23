@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::graph::{Certainty, Followed, Graph, IMPORT_STATEMENT};
+use crate::graph::{Certainty, Followed, Graph, Means};
 use crate::selector::{Node, Nodes};
 use crate::witness::Hop;
 
@@ -19,11 +19,12 @@ fn edges(graph: &Graph, certainty: Certainty, followed: &Followed) -> BTreeSet<H
                 .is_none_or(|named| named.is_empty() || named.contains(&edge.mechanism))
     });
     let outside = graph.externals().iter().filter(|edge| {
-        followed.up_to.includes(edge.loads)
+        (certainty == Certainty::Possible || edge.means != Means::Call)
+            && followed.up_to.includes(edge.loads)
             && followed
                 .mechanisms
                 .as_ref()
-                .is_none_or(|named| named.is_empty() || named.contains(IMPORT_STATEMENT))
+                .is_none_or(|named| named.is_empty() || named.contains(edge.means.mechanism()))
     });
     files
         .map(|edge| Hop {
@@ -36,9 +37,9 @@ fn edges(graph: &Graph, certainty: Certainty, followed: &Followed) -> BTreeSet<H
         .chain(outside.map(|edge| Hop {
             from: edge.file.clone(),
             to: Node::External(edge.package.clone()),
-            certainty: Certainty::Certain,
+            certainty: edge.means.certainty(),
             loads: edge.loads,
-            mechanism: IMPORT_STATEMENT.to_owned(),
+            mechanism: edge.means.mechanism().to_owned(),
         }))
         .collect()
 }

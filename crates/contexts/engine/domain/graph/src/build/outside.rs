@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use super::builder::Builder;
 use super::error::BuildError;
 use super::freeze::rank;
+use crate::edge::entry_byte;
 use crate::line;
 use crate::name::{after_dots, first_part, is_dotted, is_missing_name, is_one_part};
 use crate::snapshot::EXTERNALS;
@@ -19,8 +20,8 @@ fn gives(given: &[(&str, Option<u32>)], name: &str) -> bool {
 }
 
 /// The external packages' names in order, and the edges into them:
-/// each by its file, its package and the byte of its hop word, in order,
-/// with the number that keeps its line.
+/// each by its file, its package and the byte of its hop word and its
+/// means, in order, with the number that keeps its line.
 type Entering<'given> = (Vec<&'given str>, Vec<(u32, u32, u8, u32)>);
 
 /// The missing imports: each by its file, its name and the byte of its
@@ -67,15 +68,15 @@ impl Builder {
         let stranger = self
             .entering
             .iter()
-            .filter(|edge| rank(files, edge.path).is_none())
-            .map(|edge| self.paths.text(edge.path))
+            .filter(|(edge, _)| rank(files, edge.path).is_none())
+            .map(|(edge, _)| self.paths.text(edge.path))
             .min();
         if let Some(path) = stranger {
             return Err(BuildError::External {
                 path: path.to_owned(),
             });
         }
-        let roots: BTreeSet<&str> = self.entering.iter().map(|edge| &*edge.name).collect();
+        let roots: BTreeSet<&str> = self.entering.iter().map(|(edge, _)| &*edge.name).collect();
         let roots: Vec<&str> = roots.into_iter().collect();
         let named = |name: &str| {
             let rooted = is_one_part(name) || gives(given, first_part(name));
@@ -93,20 +94,20 @@ impl Builder {
         let mut edges: Vec<(u32, u32, u8, u32)> = self
             .entering
             .iter()
-            .filter_map(|edge| {
+            .filter_map(|(edge, means)| {
                 let package = roots.binary_search(&&*edge.name).ok()?;
                 Some((
                     rank(files, edge.path)?,
                     u32::try_from(package).ok()?,
-                    edge.loads.byte(),
+                    entry_byte((edge.loads, *means)),
                     line::word(edge.line),
                 ))
             })
             .collect();
-        edges.sort_unstable_by_key(|(file, package, loads, line)| {
-            (*file, *package, *loads, line::rank(*line))
+        edges.sort_unstable_by_key(|(file, package, entry, line)| {
+            (*file, *package, *entry, line::rank(*line))
         });
-        edges.dedup_by_key(|(file, package, loads, _)| (*file, *package, *loads));
+        edges.dedup_by_key(|(file, package, entry, _)| (*file, *package, *entry));
         Ok(Some((roots, edges)))
     }
 

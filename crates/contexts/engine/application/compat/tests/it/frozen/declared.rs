@@ -2,7 +2,7 @@
 //! Declarations written by hand, frozen: what has a flat form is written as the contract that keeps it, read back by compat's own reader, and the rest is listed, each by its rule's id and how.
 
 use declarations::{Entry, Table, Value, read};
-use graph::{Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
+use graph::{Builder, Certainty, Graph, Head, Kind, Loads, Means, Snapshot};
 use ordy_compat::{Frozen, Given, Listing, freeze, migrate_modules, normalized};
 
 use crate::cases::{Listed, built};
@@ -59,7 +59,7 @@ pub(super) fn document(tables: &[(&str, Table)], more: &[(&str, Value)]) -> Tabl
     Table { line: 1, entries }
 }
 
-/// Returns the graph of the source files `files`, each with the module name that it bears, none where it is empty, the folder above it a package whether or not a file is its own, and of `imports`, each an import statement from a file to a file, or to the external package that `ext:` names, frozen.
+/// Returns the graph of the source files `files`, each with the module name that it bears, none where it is empty, the folder above it a package whether or not a file is its own, and of `imports`, each an import statement from a file to a file, or to the external package that `ext:` names, or a call of a file that loads the external package that `call:` names, frozen.
 #[expect(
     clippy::unwrap_used,
     reason = "a graph that a test draws and that does not build fails the test, as an assertion does"
@@ -76,8 +76,11 @@ pub(super) fn tree(files: &[(&str, &str)], imports: &[(&str, &str)]) -> Snapshot
         }
     }
     for (from, to) in imports {
-        match to.strip_prefix("ext:") {
-            Some(package) => builder.external(from, package, Loads::AtImport, None),
+        match to.split_once(':') {
+            Some(("call", package)) => {
+                builder.external_by(from, package, (Loads::AtImport, Means::Call), None);
+            }
+            Some((_, package)) => builder.external(from, package, Loads::AtImport, None),
             None => builder.edge(
                 from,
                 to,

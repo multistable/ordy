@@ -114,7 +114,7 @@ fn unheld<'a>(
     let out = if naming {
         named_outside(base, &universe, point)
     } else {
-        leaving(base, &rule.followed, &universe)
+        leaving(base, certainty, &rule.followed, &universe)
     };
     let written = written(base, &universe, (point, certainty));
     move |step: &Step| match &step.to {
@@ -194,7 +194,8 @@ fn straight(rule: &Rule, head: &Graph, breach: &Breach) -> Vec<Step> {
                     && named(head, positive, &universe, point).contains(&(file.clone(), to.clone()))
             }
             (Node::External(package), Forbids::Reaching) => {
-                leaving(head, &rule.followed, &universe).contains(&(file.clone(), package.clone()))
+                leaving(head, positive, &rule.followed, &universe)
+                    .contains(&(file.clone(), package.clone()))
             }
             (Node::External(package), Forbids::Naming) => {
                 named_outside(head, &universe, point).contains(&(file.clone(), package.clone()))

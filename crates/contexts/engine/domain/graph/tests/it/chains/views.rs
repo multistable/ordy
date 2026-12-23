@@ -3,13 +3,13 @@
 
 use std::collections::BTreeSet;
 
-use model::graph::{Certainty as Sure, Edge as Drawn, Followed as Follows};
+use model::graph::{Certainty as Sure, Edge as Drawn, External, Followed as Follows, Means};
 use model::laws::{Model, Random};
 use model::selector::{Node as Named, Nodes};
 use model::{Implementation, Witness as Modelled};
 use ordy_graph::{BuildError, Builder, Certainty, Graph, Head, Kind, Set, Snapshot, View, Witness};
 
-use super::{Case, Written, engine_hops, engine_set, loads, model_hops, named};
+use super::{Case, Written, by, engine_hops, engine_set, loads, model_hops, named};
 
 /// The files that a view is read within: every file, the source files
 /// alone, or a set of them drawn.
@@ -65,8 +65,8 @@ impl Universe {
     /// Returns the graph that the model reads for a view of `graph` within
     /// the universe, read at `certainty`: the graph of its files alone,
     /// which holds the edges into external packages from its files, and of
-    /// the certain edges alone on the certain graph; the model's refusal
-    /// where it makes no graph.
+    /// the certain edges alone, of either sort, on the certain graph; the
+    /// model's refusal where it makes no graph.
     fn graph(
         &self,
         graph: &model::Graph,
@@ -80,9 +80,17 @@ impl Universe {
             .filter(|edge| certainty == Certainty::Possible || edge.certainty == Sure::Certain)
             .cloned()
             .collect();
+        let outside = within
+            .externals()
+            .iter()
+            .filter(|edge| {
+                certainty == Certainty::Possible || edge.means.certainty() == Sure::Certain
+            })
+            .cloned()
+            .collect();
         model::Graph::new(within.files().to_vec(), edges, within.units().to_vec())
             .and_then(|kept| kept.with_tests(within.tests().to_vec()))
-            .and_then(|kept| kept.with_externals(within.externals().to_vec()))
+            .and_then(|kept| kept.with_externals(outside))
     }
 
     /// Returns the nodes of `nodes` that the universe holds of `graph`:
@@ -134,7 +142,8 @@ fn unlined(graph: &model::Graph) -> Result<Snapshot, BuildError> {
         {
             builder.package(first);
         }
-        builder.external(&edge.file, &edge.package, loads(edge.loads), None);
+        let entry = (loads(edge.loads), by(edge.means));
+        builder.external_by(&edge.file, &edge.package, entry, None);
     }
     builder.freeze()
 }
@@ -177,16 +186,24 @@ fn of_model(case: &Case, chain: &Modelled, lines: Lines) -> Chain {
     (chain.start.clone(), hops)
 }
 
-/// Returns `read` with each of its edges between files made certain, so
-/// that the model's witness on it is the chain on the possible graph alone,
-/// the shortest route whether or not a certain one joins the two; the
-/// model's refusal where it makes no graph.
-fn flattened(read: &model::Graph) -> Result<model::Graph, model::Malformed> {
-    let edges: BTreeSet<Drawn> = read
-        .edges()
-        .iter()
+/// Returns `read` with the edges alone that `follows` follows, of either
+/// sort, each made certain, so that the model's witness on it by every edge
+/// is the shortest route on the possible graph, whether or not a certain
+/// one joins the two; the model's refusal where it makes no graph.
+fn flattened(read: &model::Graph, follows: &Follows) -> Result<model::Graph, model::Malformed> {
+    let edges = read.edges().iter().filter(|edge| follows.follows(edge));
+    let edges: BTreeSet<Drawn> = edges
         .map(|edge| Drawn {
             certainty: Sure::Certain,
+            ..edge.clone()
+        })
+        .collect();
+    let outside: BTreeSet<External> = read
+        .externals()
+        .iter()
+        .filter(|edge| follows.follows_out(edge, Sure::Possible))
+        .map(|edge| External {
+            means: Means::Statement,
             ..edge.clone()
         })
         .collect();
@@ -196,7 +213,7 @@ fn flattened(read: &model::Graph) -> Result<model::Graph, model::Malformed> {
         read.units().to_vec(),
     )
     .and_then(|kept| kept.with_tests(read.tests().to_vec()))
-    .and_then(|kept| kept.with_externals(read.externals().to_vec()))
+    .and_then(|kept| kept.with_externals(outside.into_iter().collect()))
 }
 
 /// A chain's route: its start, and the node that each hop goes to.
@@ -241,7 +258,7 @@ fn reach_of(read: &model::Graph, follows: &Follows, file: &str) -> Nodes {
     edges.extend(
         read.externals()
             .iter()
-            .filter(|edge| follows.follows_out(edge))
+            .filter(|edge| follows.follows_out(edge, Sure::Possible))
             .map(|edge| {
                 (
                     Named::File(edge.file.clone()),
@@ -351,7 +368,7 @@ fn asked(seed: u64, held: &mut Held) -> Result<(), String> {
                 held.possible += usize::from(hops.iter().any(|hop| hop.2 == Sure::Possible));
             }
             held.batched += usize::from(wanted.len() >= 2);
-            let flat = flattened(&read).map_err(|fault| format!("{fault:?}"))?;
+            let flat = flattened(&read, &case.follows).map_err(|fault| format!("{fault:?}"))?;
             let chains: Vec<Route> = view
                 .chains(&from_set, &to_set, &avoided_set)
                 .iter()
@@ -361,7 +378,7 @@ fn asked(seed: u64, held: &mut Held) -> Result<(), String> {
                 .iter()
                 .filter_map(|node| {
                     let to = Nodes::from([node.clone()]);
-                    Model.witness(&flat, &from, &to, &case.follows, &avoided)
+                    Model.witness(&flat, &from, &to, &model::EVERY, &avoided)
                 })
                 .map(|chain| plain(of_model(&case, &chain, Lines::Dropped)))
                 .collect();

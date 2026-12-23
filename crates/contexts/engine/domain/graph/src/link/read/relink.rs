@@ -27,7 +27,7 @@ use super::super::walk::Lookups;
 use super::super::{pytest, strings};
 use super::{Declaring, Files, Linking, missing};
 use crate::build::{Builder, kept_once};
-use crate::edge::{Certainty, Loads, Manner, rows_of};
+use crate::edge::{Certainty, Entry, Loads, Manner, Means, rows_of};
 use crate::graph::Fails;
 use crate::kind::Kind;
 use crate::line;
@@ -39,8 +39,8 @@ use crate::roots::Found;
 pub type Row = (String, Certainty, Loads, String, Option<NonZeroU32>);
 
 /// One edge of a file linked into an external package: the package's
-/// name, its hop word and its line.
-pub type Entering = (String, Loads, Option<NonZeroU32>);
+/// name, its hop word, its means and its line.
+pub type Entering = (String, Loads, Means, Option<NonZeroU32>);
 
 /// One missing import of a file linked: its name, its hop word, its line
 /// and how it fails.
@@ -360,18 +360,18 @@ fn kept(
             rows.edges = kept_edges(&given);
         }
     }
-    let mut entering: BTreeMap<&str, Vec<(&str, Loads, u32)>> = BTreeMap::new();
-    for (from, name, loads, line) in builder.given_entering() {
-        let edge = (name, loads, line::word(line));
+    let mut entering: BTreeMap<&str, Vec<(&str, Entry, u32)>> = BTreeMap::new();
+    for (from, name, entry, line) in builder.given_entering() {
+        let edge = (name, entry, line::word(line));
         entering.entry(from).or_default().push(edge);
     }
     for (from, mut given) in entering {
-        given.sort_unstable_by_key(|(name, loads, line)| (*name, *loads, line::rank(*line)));
-        given.dedup_by_key(|(name, loads, _)| (*name, *loads));
+        given.sort_unstable_by_key(|(name, entry, line)| (*name, *entry, line::rank(*line)));
+        given.dedup_by_key(|(name, entry, _)| (*name, *entry));
         if let Some(rows) = rows.get_mut(from) {
             let held = given
                 .into_iter()
-                .map(|(name, loads, at)| (name.to_owned(), loads, line::of(at)));
+                .map(|(name, (loads, means), at)| (name.to_owned(), loads, means, line::of(at)));
             rows.externals = held.collect();
         }
     }
