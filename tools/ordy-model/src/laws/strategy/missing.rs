@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The missing imports that a drawn graph's files write, drawn from a stream of their own so that every other draw stays as it was (1.16 of `docs/spec/selector.md`).
+//! What a drawn graph's files write of what the codebase does not hold, drawn from streams of their own so that every other draw stays as it was: the missing imports (1.16 of `docs/spec/selector.md`), and by what a file names each external package (2.70 and 2.74 of `docs/spec/graph.md`).
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use crate::graph::{Certainty, Declared};
+use crate::graph::{Certainty, Declared, External, Means};
 
-use super::{Graph, Missing, Random, facts};
+use super::{Graph, Missing, Mix, Random, facts};
 
 /// The names that [`missing`] draws a missing import of: two under the
 /// codebase's package `pkg`, one under the other, and one with a dot in
@@ -16,13 +16,17 @@ const MISSING: [&str; 3] = ["pkg.gone", "pkg.gone.sub", ".rel"];
 /// what is drawn from it leaves the stream of every other draw as it was,
 /// and each law's cases stay those they were before missing names and
 /// before a forbid's grants, a forbid that holds none seeding it as it did
-/// before they were, and a missing import that declares no extension
-/// module as it did before that could be drawn.
+/// before they were, a missing import that declares no extension
+/// module as it did before that could be drawn, and an edge into a package
+/// as it did before its means were drawn.
 pub(super) fn stream_of(drawn: &impl std::fmt::Debug) -> Random {
     let mut hasher = DefaultHasher::new();
     format!("{drawn:?}")
         .replace(", granted: []", "")
         .replace(", declared: Nothing", "")
+        .replace(", means: Statement", "")
+        .replace(", means: Declaration", "")
+        .replace(", means: Call", "")
         .hash(&mut hasher);
     Random::new(hasher.finish())
 }
@@ -73,10 +77,38 @@ pub(super) fn missing(graph: Graph) -> Graph {
     graph.writing(imports, named)
 }
 
-/// Returns `graph` with the certainty of each of its missing imports
-/// turned once in four, drawn from a stream of its own (see
-/// [`stream_of`]): what a change makes that adds or drops the rule that
-/// ignores the file of a missing part (2.68 of `docs/spec/graph.md`).
+/// Returns `graph` with each of its edges into external packages by an
+/// import statement once in two, by a declaration once in four, and once
+/// in four by a call, a possible edge, for [`Mix::Mixed`], and by a
+/// declaration for [`Mix::AllCertain`]; drawn from a stream of its own (see
+/// [`stream_of`]).
+#[must_use]
+pub(super) fn meant(graph: Graph, mix: Mix) -> Graph {
+    let random = &mut stream_of(&graph.externals());
+    let externals = graph
+        .externals()
+        .iter()
+        .map(|edge| {
+            let means = match (random.below(4), mix) {
+                (0, Mix::Mixed) => Means::Call,
+                (0, Mix::AllCertain) | (1, _) => Means::Declaration,
+                _ => Means::Statement,
+            };
+            External {
+                means,
+                ..edge.clone()
+            }
+        })
+        .collect();
+    graph.leading_out(externals)
+}
+
+/// Returns `graph` with the certainty of each of its missing imports, and
+/// of each of its edges into external packages, turned once in four, drawn
+/// from a stream of its own (see [`stream_of`]): what a change makes that
+/// adds or drops the rule that ignores the file of a missing part (2.68 of
+/// `docs/spec/graph.md`), or that writes a call of a package's name in
+/// place of its import, or its import in place of the call (2.70).
 #[must_use]
 pub(super) fn turned(graph: Graph) -> Graph {
     let random = &mut stream_of(&graph);
@@ -95,6 +127,21 @@ pub(super) fn turned(graph: Graph) -> Graph {
             }
         })
         .collect();
+    let externals = graph
+        .externals()
+        .iter()
+        .map(|edge| {
+            let means = match (random.one_in(4), edge.means) {
+                (true, Means::Statement | Means::Declaration) => Means::Call,
+                (true, Means::Call) => Means::Statement,
+                (false, means) => means,
+            };
+            External {
+                means,
+                ..edge.clone()
+            }
+        })
+        .collect();
     let named = graph.named_files().clone();
-    graph.writing(missing, named)
+    graph.leading_out(externals).writing(missing, named)
 }

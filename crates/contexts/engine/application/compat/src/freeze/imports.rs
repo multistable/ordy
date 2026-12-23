@@ -43,7 +43,7 @@ impl Imports {
                 .filter_map(|edge| module(edge.to));
             let outward = graph
                 .externals_from(file)
-                .filter(|entering| point.includes(entering.loads))
+                .filter(|entering| entering.is_by_a_statement() && point.includes(entering.loads))
                 .filter_map(|entering| graph.external_name(entering.package));
             for to in into.chain(outward).filter(|to| *to != from) {
                 imports

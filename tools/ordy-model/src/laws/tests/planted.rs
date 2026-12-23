@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::graph::{Certainty, Edge, File, Files, Graph, Point, chain, unit_graph};
+use crate::graph::{Certainty, Edge, External, File, Files, Graph, Point, chain, unit_graph};
 use crate::laws::{Implementation, Model};
 use crate::rules::{
     self, Breach, Declared, Form, Grain, Holds, Identity, Judgment, Member, OnUnits, Proof, Rule,
@@ -115,6 +115,7 @@ fn read_unflipped(rule: &Rule, graph: &Graph, reading: Reading<'_>) -> Result<Fo
                     siblings_flipped: &others,
                 };
                 let routes = graph.followed(reading.positive, &rule.followed);
+                let follows = |edge: &External| rule.followed.follows_out(edge, reading.positive);
                 for reached in set(to, graph, reading, Some(binding))?.nodes(graph) {
                     let route = match &reached {
                         Node::File(file) => chain(files, &Files::from([file.clone()]), &routes),
@@ -122,9 +123,7 @@ fn read_unflipped(rule: &Rule, graph: &Graph, reading: Reading<'_>) -> Result<Fo
                             let entering: Files = graph
                                 .externals()
                                 .iter()
-                                .filter(|edge| {
-                                    edge.package == *package && rule.followed.follows_out(edge)
-                                })
+                                .filter(|edge| edge.package == *package && follows(edge))
                                 .map(|edge| edge.file.clone())
                                 .collect();
                             chain(files, &entering, &routes).map(|mut route| {

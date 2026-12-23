@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The tests of a path that names a folder, a glob, a unit given by a glob, and an external package (1.2, 1.3 and 1.8 to 1.15 of `docs/spec/selector.md`).
 
-use crate::graph::{External, Graph, Kind, Loads, Malformed, Unit};
+use crate::graph::{External, Graph, Kind, Loads, Malformed, Means, Unit};
 use crate::laws::{Implementation, Model};
 use crate::selector::{Node, Selector, Set};
 
@@ -38,6 +38,7 @@ fn graph() -> Graph {
                 file: file.to_owned(),
                 package: package.to_owned(),
                 loads: Loads::AtImport,
+                means: Means::Statement,
             })
             .to_vec(),
     )
@@ -216,6 +217,7 @@ fn an_edge_into_a_package_from_no_file_makes_no_graph() {
         file: "b.py".to_owned(),
         package: "httpx".to_owned(),
         loads: Loads::AtImport,
+        means: Means::Statement,
     }]);
 
     assert_eq!(refused, Err(Malformed::External("b.py".to_owned())));

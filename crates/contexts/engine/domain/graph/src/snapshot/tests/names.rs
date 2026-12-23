@@ -176,7 +176,7 @@ fn what_stands_in_an_order_among_the_names_and_the_outside_is_refused_out_of_it(
         ),
         (
             "an external edge twice",
-            &[Set(ExternalTargets, 2, 0), Byte(ExternalLoads, 2, 1)],
+            &[Set(ExternalTargets, 2, 0), Byte(ExternalLoads, 2, 6)],
             ExternalTargets,
         ),
         (
@@ -217,17 +217,22 @@ fn what_stands_in_an_order_among_the_names_and_the_outside_is_refused_out_of_it(
 
 /// A hop word of the outside that is none, and a number that names no file or no package, are refused.
 ///
-/// Scenario: the members are 4 changes of the small graph, of 3 files and 2 external packages, each sealed again: the hop word of the first edge into an external package, and of the second missing import, made 3, the first byte that stands for none; what the first dotted name gives made 3, the first number past the files; and the package of the first edge made 2, the first past the packages.
+/// Scenario: the members are 5 changes of the small graph, of 3 files and 2 external packages, each sealed again: the byte of the first edge into an external package made 12, the hop word 3, which stands for none, by an import statement, and made 3, at import by the means 3, which stands for none; the hop word of the second missing import made 3; what the first dotted name gives made 3, the first number past the files; and the package of the first edge made 2, the first past the packages.
 ///
 /// Expected behavior:
 /// - the small graph opens as it is;
-/// - each hop word is refused as `Unknown`, at the hop words that it changed;
+/// - each hop word and the means is refused as `Unknown`, at the hop words that it changed;
 /// - each number is refused as `OutOfRange`, at the section that it changed.
 #[test]
 fn a_hop_word_that_is_none_and_a_number_that_names_nothing_are_refused_in_the_outside() {
-    let unknown: [Planted; 2] = [
+    let unknown: [Planted; 3] = [
         (
-            "an external hop word of 3",
+            "an external hop word of 3, by a statement",
+            &[Byte(ExternalLoads, 0, 12)],
+            ExternalLoads,
+        ),
+        (
+            "an external edge at import, by a means of 3",
             &[Byte(ExternalLoads, 0, 3)],
             ExternalLoads,
         ),
@@ -285,7 +290,7 @@ fn a_module_name_that_is_past_the_names_is_refused_and_a_file_with_none_is_not()
 fn an_external_package_that_no_edge_goes_into_is_refused_as_unused() {
     let planted: [Planted; 1] = [(
         "no edge into `pytest`",
-        &[Set(ExternalTargets, 2, 0), Byte(ExternalLoads, 2, 2)],
+        &[Set(ExternalTargets, 2, 0), Byte(ExternalLoads, 2, 8)],
         ExternalNameOffsets,
     )];
 

@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use crate::graph::{Certainty, Edge, IMPORT_STATEMENT, Loads};
+use crate::graph::{Certainty, Edge, IMPORT_STATEMENT, Loads, Means};
 use crate::written::{
     AsRead, Bound, Codebase, Entering, External, Found, Import, Imported, Missing, Origin,
     PARENT_PACKAGE, Statement, Writing, read,
@@ -202,6 +202,7 @@ fn an_external_package_is_a_node_by_its_import_root_and_a_missing_import_names_n
         file: "q.py".to_owned(),
         package: package.to_owned(),
         loads: Loads::AtImport,
+        means: Means::Statement,
     };
     assert_eq!(
         read.external.iter().cloned().collect::<Vec<_>>(),

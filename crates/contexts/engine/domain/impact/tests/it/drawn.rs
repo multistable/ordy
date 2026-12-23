@@ -3,8 +3,10 @@
 
 use std::collections::BTreeSet;
 
-use graph::{Alignment, Base, Builder, Certainty, Edge, Graph, Head, Kind, Loads, Role, Snapshot};
-use model::graph::{Certainty as Sure, Loads as When};
+use graph::{
+    Alignment, Base, Builder, Certainty, Edge, Graph, Head, Kind, Loads, Means, Role, Snapshot,
+};
+use model::graph::{Certainty as Sure, Loads as When, Means as Known};
 use model::impact::{self, Chain as Drawn, End};
 use model::laws::{Case, Outcome, change, check};
 use model::{Hop, Node};
@@ -46,7 +48,8 @@ pub(crate) fn given(graph: &model::Graph) -> Builder {
         builder.package(space);
     }
     for edge in graph.externals() {
-        builder.external(&edge.file, &edge.package, loads(edge.loads), None);
+        let entry = (loads(edge.loads), by(edge.means));
+        builder.external_by(&edge.file, &edge.package, entry, None);
     }
     builder
 }
@@ -56,6 +59,15 @@ const fn certainty(certainty: Sure) -> Certainty {
     match certainty {
         Sure::Certain => Certainty::Certain,
         Sure::Possible => Certainty::Possible,
+    }
+}
+
+/// Returns `means` in the engine's words.
+const fn by(means: Known) -> Means {
+    match means {
+        Known::Statement => Means::Statement,
+        Known::Declaration => Means::Declaration,
+        Known::Call => Means::Call,
     }
 }
 

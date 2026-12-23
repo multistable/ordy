@@ -52,6 +52,7 @@ pub(super) fn rows(graph: &Graph<'_, Head>, unresolved: &[UnresolvedCall], path:
                 .unwrap_or_default()
                 .to_owned(),
             external.loads,
+            external.means,
             graph.external_line(external),
         )
     });

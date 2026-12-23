@@ -7,7 +7,9 @@ use fastrand::Rng;
 
 use super::sample::{frozen, frozen_again, parts, resealed};
 use crate::Fails;
-use crate::{Builder, Certainty, Fault, Graph, Head, Kind, Loads, OpenError, Section, Snapshot};
+use crate::{
+    Builder, Certainty, Fault, Graph, Head, Kind, Loads, Means, OpenError, Section, Snapshot,
+};
 
 /// Returns what opening `bytes` says: nothing, or why they are no snapshot.
 fn opened(bytes: &[u8]) -> Result<(), OpenError> {
@@ -258,10 +260,11 @@ fn drawn(rng: &mut Rng) -> Vec<u8> {
             builder.unit(&format!("u{at}"), &[path]);
         }
         if rng.bool() {
-            builder.external(
+            let entry = rng.usize(0..9);
+            builder.external_by(
                 path,
                 ["httpx", "pytest"][rng.usize(0..2)],
-                hop_words[rng.usize(0..3)],
+                (hop_words[entry / 3], Means::ALL[entry % 3]),
                 NonZeroU32::new(rng.u32(0..4)),
             );
         }

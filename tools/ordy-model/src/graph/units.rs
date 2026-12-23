@@ -36,6 +36,7 @@ pub fn unit_graph(graph: &Graph) -> Graph {
                 file,
                 package: edge.package.clone(),
                 loads: edge.loads,
+                means: edge.means,
             })
         })
         .collect();

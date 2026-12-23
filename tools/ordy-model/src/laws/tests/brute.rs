@@ -150,7 +150,7 @@ fn forbidden(
     let every = edges(graph, reading.0, reading.2, reading.3);
     let routes = (&every, &avoided);
     let names = named(graph, reading.0, reading.3, reading.2.up_to);
-    let leaves = leaving(graph, reading.2, reading.3);
+    let leaves = leaving(graph, reading.0, reading.2, reading.3);
     let outside = named_outside(graph, reading.3, reading.2.up_to);
     for hand in in_hand(subject, graph, reading)? {
         let own = &hand.on_reading.0;

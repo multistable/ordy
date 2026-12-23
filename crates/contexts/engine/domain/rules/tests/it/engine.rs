@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use graph::{
-    Alignment, Atoms, Base, Certainty, Cut, Followed, Graph, Head, Hop, Loads, Node, Point, Role,
-    Selector, Signs,
+    Alignment, Atoms, Base, Certainty, Cut, Followed, Graph, Head, Hop, Loads, Means, Node, Point,
+    Role, Selector, Signs,
 };
 use model::graph::{Certainty as Sure, Files, IMPORT_STATEMENT};
 use model::laws::{Implementation, Model};
@@ -40,6 +40,15 @@ const fn sure(certainty: Certainty) -> Sure {
     match certainty {
         Certainty::Certain => Sure::Certain,
         Certainty::Possible => Sure::Possible,
+    }
+}
+
+/// Returns `means` in the engine's words.
+const fn by(means: model::graph::Means) -> Means {
+    match means {
+        model::graph::Means::Statement => Means::Statement,
+        model::graph::Means::Declaration => Means::Declaration,
+        model::graph::Means::Call => Means::Call,
     }
 }
 

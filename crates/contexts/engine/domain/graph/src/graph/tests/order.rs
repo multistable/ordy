@@ -9,7 +9,9 @@ use fastrand::Rng;
 use crate::algo::{Nodes, Ways, dependents, importers, imports, reach};
 use crate::graph::edges::shuffled;
 use crate::row::Row;
-use crate::{Builder, Certainty, Followed, Graph, Head, Kind, Loads, Point, Set, View};
+use crate::{
+    Builder, Certainty, External, Followed, Graph, Head, Kind, Loads, Means, Point, Set, View,
+};
 
 /// The labels that drawn edges are given.
 const LABELS: [&str; 3] = ["import statement", "parent package", "star import"];
@@ -20,7 +22,7 @@ const PACKAGES: [&str; 2] = ["httpx", "rich"];
 /// Returns a graph drawn from `rng`, frozen: up to 12 files of both kinds,
 /// up to 6 edges from each of every certainty, hop word and label, each on
 /// one of the lines 1 to 3 or on none, and up to 2 edges from each into the
-/// two external packages; so that a file's edge rows of one mechanism and one
+/// two external packages, of every hop word and means; so that a file's edge rows of one mechanism and one
 /// hop word often go to several target sets, and one target set is often
 /// several files' edge rows'.
 fn drawn(rng: &mut Rng) -> crate::Snapshot {
@@ -50,7 +52,9 @@ fn drawn(rng: &mut Rng) -> crate::Snapshot {
         }
         for _ in 0..rng.usize(0..=2) {
             let package = PACKAGES[rng.usize(0..2)];
-            builder.external(&path(from), package, loads[rng.usize(0..3)], None);
+            let entry = rng.usize(0..9);
+            let entry = (loads[entry / 3], Means::ALL[entry % 3]);
+            builder.external_by(&path(from), package, entry, None);
         }
     }
     builder.freeze().unwrap()
@@ -322,14 +326,16 @@ fn by_every_edge(
 ) -> Nodes<Head> {
     let back = going == Going::Back;
     let graph = ways.view.graph();
-    let outward = |loads| ways.outward.is_some_and(|point| point.includes(loads));
+    let certain = ways.view.certainty() == Certainty::Certain;
+    let outward = |edge: &External<Head>| {
+        ways.outward.is_some_and(|point| point.includes(edge.loads))
+            && !(certain && edge.means == Means::Call)
+    };
     let (mut files, mut externals) = from;
     let mut frontier: Vec<_> = files.iter().collect();
     if back {
         for file in graph.files().filter(|file| ways.view.holds(*file)) {
-            let into = graph
-                .externals_from(file)
-                .filter(|edge| outward(edge.loads));
+            let into = graph.externals_from(file).filter(outward);
             if into
                 .map(|edge| edge.package)
                 .any(|package| externals.contains(package))
@@ -352,9 +358,7 @@ fn by_every_edge(
             }
         }
         if !back && ways.view.holds(file) {
-            let into = graph
-                .externals_from(file)
-                .filter(|edge| outward(edge.loads));
+            let into = graph.externals_from(file).filter(outward);
             for edge in into {
                 externals.insert(edge.package);
             }

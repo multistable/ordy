@@ -7,23 +7,46 @@ use facts::Raised;
 
 use super::files::ids;
 use super::view::Graph;
-use crate::edge::{Certainty, Loads};
+use crate::edge::{Certainty, Loads, Means, entry_byte, entry_of};
 use crate::id::{ExternalId, FileId, Role};
 use crate::line;
 use crate::name::first_part;
 use crate::snapshot::{Section, between, place};
 
-/// An edge into an external package: the file `from` has a statement that
-/// names the package, a node that is no file. No edge leaves a package,
-/// and no view follows an edge into one.
+/// An edge into an external package: the file `from` names the package, a
+/// node that is no file, by an import statement, a declaration of loads or a
+/// call that loads a module by its name. No edge leaves a package.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct External<R: Role> {
-    /// The file whose statement names the package.
+    /// The file that names the package.
     pub from: FileId<R>,
     /// The package.
     pub package: ExternalId<R>,
-    /// The hop word of where the statement stands.
+    /// The hop word of where the file names it.
     pub loads: Loads,
+    /// What of the file names it.
+    pub means: Means,
+}
+
+impl<R: Role> External<R> {
+    /// Returns the edge from `from` into `package` whose hop word and means
+    /// `byte` keeps; none where it keeps none.
+    fn kept(from: FileId<R>, package: ExternalId<R>, byte: u8) -> Option<Self> {
+        let (loads, means) = entry_of(byte)?;
+        Some(Self {
+            from,
+            package,
+            loads,
+            means,
+        })
+    }
+
+    /// Returns whether an import statement gives the edge, the one means
+    /// that the compatible reading reads (2.76 of `docs/spec/graph.md`).
+    #[must_use]
+    pub fn is_by_a_statement(&self) -> bool {
+        self.means == Means::Statement
+    }
 }
 
 /// A missing import of a file: a statement that names something that
@@ -235,8 +258,8 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
     }
 
     /// Returns the edges that go from `file` into external packages, by
-    /// their package and then their hop word; none for a file that the
-    /// graph does not hold.
+    /// their package, then their hop word and then their means; none for a
+    /// file that the graph does not hold.
     pub fn externals_from(
         &self,
         file: FileId<R>,
@@ -251,17 +274,13 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
             .iter()
             .zip(loads)
             .filter_map(move |(package, byte)| {
-                Some(External {
-                    from: file,
-                    package: ExternalId::new(package.get()),
-                    loads: Loads::of(*byte)?,
-                })
+                External::kept(file, ExternalId::new(package.get()), *byte)
             })
     }
 
-    /// Returns the edges from `file` into `package`, by their hop word,
-    /// found by binary search among the file's edges into packages, which
-    /// stand by their package.
+    /// Returns the edges from `file` into `package`, by their hop word and
+    /// then their means, found by binary search among the file's edges into
+    /// packages, which stand by their package.
     pub(crate) fn externals_between(
         &self,
         file: FileId<R>,
@@ -279,19 +298,13 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
             .get(first..after.max(first))
             .unwrap_or_default()
             .iter()
-            .filter_map(move |byte| {
-                Some(External {
-                    from: file,
-                    package,
-                    loads: Loads::of(*byte)?,
-                })
-            })
+            .filter_map(move |byte| External::kept(file, package, *byte))
     }
 
-    /// Returns the edges into `package`, by their file and then their hop
-    /// word; none for a package that the graph does not hold. The first
-    /// ask of a graph's snapshot derives the edges into every package,
-    /// once.
+    /// Returns the edges into `package`, by their file, then their hop word
+    /// and then their means; none for a package that the graph does not
+    /// hold. The first ask of a graph's snapshot derives the edges into
+    /// every package, once.
     pub fn externals_to(
         &self,
         package: ExternalId<R>,
@@ -301,11 +314,8 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
         let edges = self.entering().edges_into(place(package.index()));
         edges.iter().filter_map(move |edge| {
             let after = offsets.partition_point(|start| start.get() <= *edge);
-            Some(External {
-                from: FileId::new(u32::try_from(after.checked_sub(1)?).ok()?),
-                package,
-                loads: Loads::of(*loads.get(place(*edge))?)?,
-            })
+            let from = FileId::new(u32::try_from(after.checked_sub(1)?).ok()?);
+            External::kept(from, package, *loads.get(place(*edge))?)
         })
     }
 
@@ -380,9 +390,9 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
     }
 
     /// Returns the line that `edge`, an edge into an external package,
-    /// keeps: the least line of the statements of its file that give it
-    /// (2.32 of `docs/spec/graph.md`); none where no statement gives it,
-    /// and for an edge that the graph does not hold.
+    /// keeps: the least line of what of its file gives it (2.32 of
+    /// `docs/spec/graph.md`); none where nothing with a line does, and for
+    /// an edge that the graph does not hold.
     #[must_use]
     pub fn external_line(&self, edge: External<R>) -> Option<NonZeroU32> {
         let offsets = self.sections.numbers(Section::ExternalOffsets);
@@ -390,7 +400,7 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
         let packages = self.sections.numbers(Section::ExternalTargets);
         let loads = self.sections.bytes(Section::ExternalLoads);
         let lines = self.sections.numbers(Section::ExternalLines);
-        let asked = (edge.package.index(), edge.loads.byte());
+        let asked = (edge.package.index(), entry_byte((edge.loads, edge.means)));
         let at = range.into_iter().find(|at| {
             let held = packages.get(*at).zip(loads.get(*at));
             held.is_some_and(|(package, byte)| (package.get(), *byte) == asked)

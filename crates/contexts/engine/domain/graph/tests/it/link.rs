@@ -8,7 +8,9 @@ use model::graph::{self, Edge};
 use model::written::{
     Fails, Given as Looked, PARENT_PACKAGE, Raised, look_up, module_name, read_ignoring, writable,
 };
-use ordy_graph::{Builder, Certainty, Codebase, Graph, Head, Loads, Snapshot, link_ignoring};
+use ordy_graph::{
+    Builder, Certainty, Codebase, Graph, Head, Loads, Means, Snapshot, link_ignoring,
+};
 
 use crate::written::{Written, written};
 
@@ -69,6 +71,15 @@ pub(crate) const fn hop_word(loads: Loads) -> graph::Loads {
         Loads::AtImport => graph::Loads::AtImport,
         Loads::Later => graph::Loads::Later,
         Loads::ForTypes => graph::Loads::ForTypes,
+    }
+}
+
+/// Returns the model's word for `means`.
+pub(crate) const fn meant(means: Means) -> graph::Means {
+    match means {
+        Means::Statement => graph::Means::Statement,
+        Means::Declaration => graph::Means::Declaration,
+        Means::Call => graph::Means::Call,
     }
 }
 

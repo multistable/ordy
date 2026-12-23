@@ -199,10 +199,10 @@ impl Overlay {
     }
 
     /// Assumes that the file at `from` has the edges into external packages
-    /// `edges`, each the package's name, its hop word and its line, in place
-    /// of every one that the graph gives it, as a freeze keeps them: of one
-    /// package and hop word given more than once, the least line, a line
-    /// before none. Where the graph holds no file at `from`, it is a file
+    /// `edges`, each the package's name, its hop word, its means and its line,
+    /// in place of every one that the graph gives it, as a freeze keeps them:
+    /// of one package, hop word and means given more than once, the least
+    /// line, a line before none. Where the graph holds no file at `from`, it is a file
     /// added. A package that only the edges given away went into is named no
     /// more. Given twice, the edges given last are kept.
     ///

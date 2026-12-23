@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The cause of a new breach: the hops of its proof whose edges the base does not hold as the rule follows them, and whether a breach is new because its member or what it reaches joined the rule's sets (7.8 and 7.9 of `docs/spec/rules.md`), each file of the head read as the base's file paired with it (7.11).
 
-use crate::graph::{File, Files, Graph};
+use crate::graph::{File, Files, Graph, Means};
 use crate::selector::{Node, Reading, Selector, Unbound, names, set};
 
 use super::super::breach::{Breach, Identity, Member, Proof};
@@ -118,9 +118,9 @@ pub(super) fn holding<'a>(
                 .is_some_and(|to| edges.contains(&(from.to_owned(), to.to_owned()))),
             Node::External(package) => graph.externals().iter().any(|edge| {
                 let followed = if naming {
-                    rule.followed.up_to.includes(edge.loads)
+                    edge.means == Means::Statement && rule.followed.up_to.includes(edge.loads)
                 } else {
-                    rule.followed.follows_out(edge)
+                    rule.followed.follows_out(edge, positive)
                 };
                 edge.file == from && packages.pairs(&edge.package, package) && followed
             }),

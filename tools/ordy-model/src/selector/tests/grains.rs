@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::graph::{Certainty, Edge, External, Graph, Loads, Unit};
+use crate::graph::{Certainty, Edge, External, Graph, Loads, Means, Unit};
 use crate::laws::{Implementation, Model};
 use crate::selector::{Node, Selector, Set};
 
@@ -26,6 +26,7 @@ fn graph() -> Graph {
         file: "a/1.py".to_owned(),
         package: "httpx".to_owned(),
         loads: Loads::AtImport,
+        means: Means::Statement,
     }])
     .unwrap()
 }

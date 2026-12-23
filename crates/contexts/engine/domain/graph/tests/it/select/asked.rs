@@ -12,6 +12,8 @@ use ordy_graph::{
     Loads, Point, Selector, Set, Signs,
 };
 
+use crate::drawn::by;
+
 /// The folders that a selector is spelled from.
 const HOMES: [&str; 3] = ["", "app", "lib"];
 
@@ -94,7 +96,8 @@ fn frozen(graph: &model::Graph) -> Result<ordy_graph::Snapshot, ordy_graph::Buil
         {
             builder.package(first);
         }
-        builder.external(&edge.file, &edge.package, loads(edge.loads), None);
+        let entry = (loads(edge.loads), by(edge.means));
+        builder.external_by(&edge.file, &edge.package, entry, None);
     }
     for import in graph.missing() {
         if let Some((first, _)) = import.name.split_once('.')

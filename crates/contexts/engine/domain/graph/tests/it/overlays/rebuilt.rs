@@ -9,7 +9,7 @@ use ordy_graph::{
 };
 
 use super::assumed::{Assumed, STATEMENT, drawn_line};
-use crate::drawn::{Content, hop_word};
+use crate::drawn::{Content, entry, hop_word};
 
 /// Returns `content` given to a builder in its order, each edge, edge into
 /// an external package and missing import with a line drawn from `rng` or
@@ -48,8 +48,8 @@ pub(crate) fn lined(content: &Content, rng: &mut Rng) -> Result<Snapshot, BuildE
             None => builder.package(name),
         }
     }
-    for (path, root, loads) in &content.externals {
-        builder.external(path, root, hop_word(*loads), drawn_line(rng));
+    for (path, root, drawn) in &content.externals {
+        builder.external_by(path, root, entry(*drawn), drawn_line(rng));
     }
     for (path, name, loads) in &content.missing {
         builder.missing(
@@ -112,7 +112,8 @@ pub(crate) fn rebuilt(
             .filter(|_| !assumed.entering.contains_key(path));
         for external in entering {
             let name = graph.external_name(external.package)?;
-            builder.external(path, name, external.loads, graph.external_line(external));
+            let entry = (external.loads, external.means);
+            builder.external_by(path, name, entry, graph.external_line(external));
         }
         let kept = graph
             .missing_from(file)
@@ -185,8 +186,8 @@ pub(crate) fn recomputed(
         }
     }
     for (from, edges) in &assumed.entering {
-        for (name, loads, line) in edges {
-            builder.external(from, name, *loads, *line);
+        for (name, loads, means, line) in edges {
+            builder.external_by(from, name, (*loads, *means), *line);
         }
     }
     for (from, to) in &assumed.adds {

@@ -27,7 +27,7 @@ fn possible(to: &str, label: &str, line: u32) -> Owned {
 
 /// Returns a call of `callee`, written `written`, at the top level from
 /// the first of `lines` to the last, of `value` after `start`.
-fn call(
+pub(super) fn call(
     callee: Callee,
     written: &str,
     start: Option<Anchor>,

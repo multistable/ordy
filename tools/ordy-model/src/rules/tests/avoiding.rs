@@ -2,7 +2,7 @@
 //! A forbid and an acyclic rule with a set to avoid, against 1.32 to 1.34, 1.23 and 4.2 of `docs/spec/rules.md`.
 
 use crate::graph::Certainty::{Certain, Possible};
-use crate::graph::{EVERY, External, Followed, Graph, Loads};
+use crate::graph::{EVERY, External, Followed, Graph, Loads, Means};
 use crate::rules::{
     Breach, Forbids, Form, Holds, Identity, Member, Proof, Route, Rule, Universe, Unmatched,
     Verdict, declared, holds, judge,
@@ -29,6 +29,7 @@ fn written() -> Graph {
         file: "c".to_owned(),
         package: "httpx".to_owned(),
         loads: Loads::AtImport,
+        means: Means::Statement,
     }])
     .unwrap()
 }

@@ -65,7 +65,7 @@ const STEPS: [(&[Change], Section, Fault); 20] = [
         Fault::Given,
     ),
     (
-        &[Set(ExternalTargets, 2, 0), Byte(ExternalLoads, 2, 2)],
+        &[Set(ExternalTargets, 2, 0), Byte(ExternalLoads, 2, 8)],
         ExternalNameOffsets,
         Fault::Unused,
     ),

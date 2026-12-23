@@ -179,7 +179,7 @@ pub use build::{
     AskedBy, Borne, BuildError, Builder, Declarations, DeclaredLoad, Ignored, Statements,
     UnresolvedCall, Way,
 };
-pub use edge::{Certainty, Edge, Loads};
+pub use edge::{Certainty, Edge, Loads, Means};
 /// The class that Python raises for an import's failure, which [`Fails`]
 /// keeps (2.60 of `docs/spec/graph.md`).
 pub use facts::Raised;
