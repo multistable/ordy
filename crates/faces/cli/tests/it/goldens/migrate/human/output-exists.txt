@@ -1,19 +1,5 @@
-format_version: 1
-ok: false
-command: ordy rules migrate
-args:
-  folder: stood
-error:
-  code: refused
-  reason: output_exists
-  message: A file stands where the command would make one.
-  details:
-    file: lib/ordy.toml
-fix: Move or delete the file, and ask again: the command never writes over a file.
-next_actions:
-  -
-    command: ordy describe rules migrate
-    description: Describe `rules migrate`: its template, its parameters and its refusals.
-  -
-    command: ordy describe
-    description: List every leaf of the tree, and the options that every command takes.
+refused: A file stands where the command would make one.
+  file: lib/ordy.toml
+  fix: Move or delete the file, and ask again: the command never writes over a file.
+try   ordy describe rules migrate
+      ordy describe

@@ -19,7 +19,7 @@ pub struct UnresolvedCall {
     pub line: u64,
     /// What is called, as written.
     pub called: String,
-    /// How many tests reach the file: those that every change that leaves the file alone owes for the call (12.2 of `docs/spec/profile.md`).
+    /// How many tests reach the file: those that every change that leaves the file alone, but an empty one, owes for the call (12.2 of `docs/spec/profile.md`).
     pub tests: u64,
 }
 
