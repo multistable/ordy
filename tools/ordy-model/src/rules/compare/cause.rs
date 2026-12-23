@@ -74,25 +74,23 @@ fn stepped(route: &[File], last: usize, avoided: &Files, files: &Moved) -> bool 
     })
 }
 
-/// Returns the cause of `breach`, a new breach of `rule` on the head: each
-/// hop of its proof whose edge `base` does not hold as the rule follows
-/// it, between the base's files that `files` pairs with the hop's, on the
-/// graph of the rule's universe there and on the reading that found the
-/// breach, an edge into an external package by the packages that
+/// Returns whether `base` holds `step`, a hop of the head, as `rule`
+/// follows it, between the base's files that `files` pairs with the hop's,
+/// on the graph of the rule's universe there and on the reading of a breach
+/// of `certainty`, an edge into an external package by the packages that
 /// `packages` pairs with the one that it reaches (7.8, 7.10, 7.11), and a
 /// hop into a missing name by a missing import that that reading holds: a
 /// possible one, at an ignored path, only on the strict reading (2.68 of
 /// `docs/spec/graph.md`). A forbid with `direct = true` follows what files
 /// name (1.13).
-#[must_use]
-pub fn cause(
-    rule: &Rule,
+pub(super) fn holding<'a>(
+    rule: &'a Rule,
     base: &Graph,
-    breach: &Breach,
-    (packages, files): (&Paired, &Moved),
-) -> Vec<Step> {
+    certainty: crate::graph::Certainty,
+    (packages, files): (&'a Paired, &'a Moved),
+) -> impl Fn(&Step) -> bool + 'a {
     let graph = rule.universe.of(base);
-    let reading = match breach.certainty {
+    let reading = match certainty {
         crate::graph::Certainty::Certain => lenient(),
         crate::graph::Certainty::Possible => strict(),
     }
@@ -109,7 +107,8 @@ pub fn cause(
     } else {
         graph.followed(reading.positive, &rule.followed)
     };
-    let held = |step: &Step| {
+    let positive = reading.positive;
+    move |step: &Step| {
         let Some(from) = files.base(&step.from) else {
             return false;
         };
@@ -129,10 +128,23 @@ pub fn cause(
                 import.file == from
                     && import.name == *name
                     && rule.followed.up_to.includes(import.loads)
-                    && import.certainty <= reading.positive
+                    && import.certainty <= positive
             }),
         }
-    };
+    }
+}
+
+/// Returns the cause of `breach`, a new breach of `rule` on the head: each
+/// hop of its proof whose edge `base` does not hold as the rule follows it,
+/// as `holding` reads the base (7.8, 7.10, 7.11).
+#[must_use]
+pub fn cause(
+    rule: &Rule,
+    base: &Graph,
+    breach: &Breach,
+    (packages, files): (&Paired, &Moved),
+) -> Vec<Step> {
+    let held = holding(rule, base, breach.certainty, (packages, files));
     let every = steps(breach);
     #[cfg(test)]
     if super::super::fault::carries(super::super::fault::Fault::CausesWithEveryHop) {

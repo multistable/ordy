@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The line that says what a breach is, in the words of what its rule judges: what its members load, what they name, or the cycle that they close and the members that it passes.
+//! The line that says what a breach is, in the words of what its rule judges: what its members load, what they name, or the cycle that they close and the members that it passes; and, of one that a straight import alone makes new, that its member could load what it reaches before.
 
 use graph::Point;
-use rules::{Declaration, Forbidden, Identity, State};
+use rules::{Declaration, Forbidden, Identity, Member, State};
 
 /// Returns the line that says what the breach `identity` of the rule that
 /// `declaration` declares is, with `now` where its state is new: of an
@@ -44,6 +44,49 @@ pub(super) fn message(
             Point::Loaded => format!("{first} can {now}load {second}."),
             Point::Mentioned => format!(
                 "{first} can {now}reach {second}, counting what is imported for types only."
+            ),
+        },
+    }
+}
+
+/// Returns the line that says what the breach `identity` of the rule that
+/// `declaration` declares is, where an import straight from `file` into
+/// what it reaches alone makes it new, the base owing it (7.17 of
+/// `docs/spec/rules.md`): that its member could load what it reaches
+/// before, and imports it straight now, from `file` where the member is a
+/// unit.
+pub(super) fn straight(declaration: &Declaration, identity: &Identity, file: &str) -> String {
+    let [first, second] = identity.fingerprint();
+    let point = declaration.rule.followed.point();
+    let from = match identity {
+        Identity::Forbid {
+            member: Member::Unit(_),
+            ..
+        } => format!(" from {file}"),
+        Identity::Forbid {
+            member: Member::File(_),
+            ..
+        }
+        | Identity::Acyclic { .. } => String::new(),
+    };
+    match identity {
+        Identity::Acyclic { .. }
+        | Identity::Forbid {
+            reached: Forbidden::Missing(_),
+            ..
+        } => message(declaration, (identity, &[]), State::New),
+        Identity::Forbid { .. } if declaration.rule.names() => {
+            format!("{first} named {second} before, and now names it{from} too.")
+        }
+        Identity::Forbid { .. } => match point {
+            Point::AtImport => format!(
+                "{first} could load {second} at import before, and now imports it straight{from}."
+            ),
+            Point::Loaded => {
+                format!("{first} could load {second} before, and now imports it straight{from}.")
+            }
+            Point::Mentioned => format!(
+                "{first} could reach {second} before, counting what is imported for types only, and now imports it straight{from}."
             ),
         },
     }

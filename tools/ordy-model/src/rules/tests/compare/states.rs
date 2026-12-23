@@ -17,22 +17,23 @@ fn states(compared: &[(Breach, State)]) -> Vec<(crate::graph::Certainty, State)>
         .collect()
 }
 
-/// A head's breach is owed where the base has a breach of its identity in the same reading, whatever its chain, and new otherwise.
+/// A head's breach is owed where the base has a breach of its identity in the same reading, whatever its chain short of a straight hop, and new otherwise.
 ///
-/// Scenario: a forbid of `a` to `c` and `d`. The base has certain edges `a` to `b` and `b` to `c`, and a possible edge `b` to `d`: it owes `a` with `c` for certain and `a` with `d` possibly. A first head adds a certain edge `a` to `c`; a second makes `b` to `d` certain. Each head is compared with the base, and the first with itself.
+/// Scenario: a forbid of `a` to `c` and `d`. The base has certain edges `a` to `b`, `b` to `e` and `e` to `c`, and a possible edge `b` to `d`: it owes `a` with `c` for certain and `a` with `d` possibly. A first head adds a certain edge `b` to `c`, which no file of the member leaves; a second makes `b` to `d` certain. Each head is compared with the base, and the first with itself.
 ///
 /// Expected behavior:
-/// - on the first head, `a` with `c` is certain and owed though its chain is now `a`, `c`, and `a` with `d` is possible and owed;
+/// - on the first head, `a` with `c` is certain and owed though its chain is now `a`, `b`, `c`, and `a` with `d` is possible and owed;
 /// - on the second head, `a` with `c` is certain and owed, and `a` with `d` is certain and new, since the base has it as possible alone;
 /// - the first head compared with itself owes both.
 #[test]
 fn a_head_s_breach_is_owed_by_its_identity_in_the_same_reading_and_new_otherwise() {
-    let files = ["a", "b", "c", "d"];
+    let files = ["a", "b", "c", "d", "e"];
     let base = graph(
         &files,
         &[
             ("a", "b", Certain),
-            ("b", "c", Certain),
+            ("b", "e", Certain),
+            ("e", "c", Certain),
             ("b", "d", Possible),
         ],
         &[],
@@ -41,8 +42,9 @@ fn a_head_s_breach_is_owed_by_its_identity_in_the_same_reading_and_new_otherwise
         &files,
         &[
             ("a", "b", Certain),
+            ("b", "e", Certain),
+            ("e", "c", Certain),
             ("b", "c", Certain),
-            ("a", "c", Certain),
             ("b", "d", Possible),
         ],
         &[],
@@ -51,7 +53,8 @@ fn a_head_s_breach_is_owed_by_its_identity_in_the_same_reading_and_new_otherwise
         &files,
         &[
             ("a", "b", Certain),
-            ("b", "c", Certain),
+            ("b", "e", Certain),
+            ("e", "c", Certain),
             ("b", "d", Certain),
         ],
         &[],
@@ -81,6 +84,7 @@ fn a_head_s_breach_is_owed_by_its_identity_in_the_same_reading_and_new_otherwise
         on_shorter.first().map(|(breach, _)| &breach.proof),
         Some(&crate::rules::Proof::Chain(vec![
             "a".to_owned(),
+            "b".to_owned(),
             "c".to_owned()
         ]))
     );

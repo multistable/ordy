@@ -43,6 +43,12 @@ pub(super) struct GivenOrder;
 /// where 7.4 of the rules page alone decides.
 pub(super) struct WholeBreach;
 
+/// Wrong for `a_head_is_compared_with_its_base_by_identity`: a head's breach is owed wherever the base has a breach of
+/// its identity on the same reading and no upper side's count has risen,
+/// blind to a forbid's straight hop that the base does not hold, so that it
+/// is wrong where 7.17 of the rules page alone decides.
+pub(super) struct IdentityAlone;
+
 /// It crashes when asked to judge.
 pub(super) struct Crashing;
 
@@ -332,6 +338,48 @@ impl Implementation for WholeBreach {
                 } else {
                     State::New
                 };
+                (breach, state)
+            })
+            .collect())
+    }
+    fn declared(
+        &self,
+        rule: &Rule,
+        base: Option<&Graph>,
+        head: &Graph,
+    ) -> Result<Declared, Unbound> {
+        Model.declared(rule, base, head)
+    }
+}
+
+impl Implementation for IdentityAlone {
+    fn select(&self, graph: &Graph, selector: &Selector) -> Result<Files, Unbound> {
+        Model.select(graph, selector)
+    }
+    fn judge(&self, graph: &Graph, rule: &Rule) -> Result<Judgment, Unbound> {
+        Model.judge(graph, rule)
+    }
+    fn holds(&self, rule: &Rule) -> Holds {
+        Model.holds(rule)
+    }
+    fn on_units(&self, graph: &Graph, rule: &Rule) -> Result<OnUnits, Unbound> {
+        Model.on_units(graph, rule)
+    }
+    fn compare(
+        &self,
+        rule: &Rule,
+        base: &Graph,
+        head: &Graph,
+    ) -> Result<Vec<(Breach, State)>, Unbound> {
+        let on_strict = read(rule, base, rules::strict())?;
+        let on_lenient = read(rule, base, rules::lenient())?;
+        let packages = rules::paired(base, head);
+        Ok(Model
+            .judge(head, rule)?
+            .breaches
+            .into_iter()
+            .map(|breach| {
+                let state = rules::state(&breach, &on_strict, &on_lenient, &packages);
                 (breach, state)
             })
             .collect())

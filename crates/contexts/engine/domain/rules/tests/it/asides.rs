@@ -115,7 +115,7 @@ const fn certain(certain: usize) -> Split {
 /// Expected behavior:
 /// - with `b` to `c` masked: one certain breach new, `a.py` to `c.py` by its own import, none owed and none paid;
 /// - with both masked: no breach at all, the verdict kept;
-/// - with no exception: one owed and none new, as on a rule with nothing set aside.
+/// - with no exception: one new and none owed, as on a rule with nothing set aside, since the base owes `a.py` to `c.py` and the head adds `a` to `c` straight (7.17 of `docs/spec/rules.md`).
 #[test]
 fn an_exception_s_cut_is_the_rule_s_on_each_graph() {
     let (base, head) = (frozen(&["ab", "bc"]), frozen(&["ab", "bc", "ac"]));
@@ -160,7 +160,7 @@ fn an_exception_s_cut_is_the_rule_s_on_each_graph() {
     assert_eq!(both.verdict, ordy_rules::Verdict::Kept);
     assert_eq!(
         (none.new, none.owed, none.paid),
-        (certain(0), certain(1), certain(0))
+        (certain(1), certain(0), certain(0))
     );
 }
 

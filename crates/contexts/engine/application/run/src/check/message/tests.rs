@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The line of a breach of each form, at each point, new and owed.
+//! The line of a breach of each form, at each point, new and owed, and of one that a straight import alone makes new.
 
 use graph::{Followed, Kind, Point, Selector};
 use rules::{
@@ -7,7 +7,7 @@ use rules::{
     Universe,
 };
 
-use super::message;
+use super::{message, straight};
 
 /// Returns the declaration of a rule `stated` of the form `form`, up to `point`.
 fn declared(form: Form, point: Point) -> Declaration {
@@ -159,5 +159,76 @@ fn the_line_of_a_cycle_that_passes_members_names_them() {
     assert_eq!(
         three,
         "shop/a and shop/b load each other at import, through shop/c, shop/d and shop/e."
+    );
+}
+
+/// Returns the declaration of a forbid `stated` of every source file, that
+/// judges as `forbids` says, up to `point`.
+fn forbid(forbids: Forbids, point: Point) -> Declaration {
+    let form = Form::Forbid {
+        subject: sources(),
+        to: Selector::of_kind(Kind::Source),
+        forbids,
+        avoiding: None,
+        granted: Vec::new(),
+    };
+    declared(form, point)
+}
+
+/// The line of an owed breach that a straight import alone makes new says that its member could load what it reaches before and imports it straight now, from the import's file where the member is a unit (7.17 of `docs/spec/rules.md`).
+///
+/// Scenario: a breach by `shop/a.py` of `lib/b.py` of a forbid that judges loading, at each of the three points; one by the unit `shop` of `lib/b.py`, its import from `shop/a.py`, of a forbid at `loaded` and of one that judges naming; and one by `shop/a.py` of the missing name `shop.gone`; each made new by a straight import alone.
+///
+/// Expected behavior:
+/// - each line is the one below;
+/// - a missing name's line is the line of any new breach of it.
+#[test]
+fn the_line_of_a_breach_that_a_straight_import_makes_new_says_its_member_could_load_it_before() {
+    let points = [Point::AtImport, Point::Loaded, Point::Mentioned];
+    let reached = |member, reached| Identity::Forbid {
+        rule: "stated".to_owned(),
+        member,
+        reached,
+    };
+    let file = reached(
+        Member::File("shop/a.py".to_owned()),
+        Forbidden::File("lib/b.py".to_owned()),
+    );
+    let unit = reached(
+        Member::Unit("shop".to_owned()),
+        Forbidden::File("lib/b.py".to_owned()),
+    );
+    let missing = reached(
+        Member::File("shop/a.py".to_owned()),
+        Forbidden::Missing("shop.gone".to_owned()),
+    );
+
+    let loads = points.map(|point| straight(&forbid(Forbids::Reaching, point), &file, "shop/a.py"));
+    let of_a_unit = [Forbids::Reaching, Forbids::Naming]
+        .map(|forbids| straight(&forbid(forbids, Point::Loaded), &unit, "shop/a.py"));
+    let nothing = straight(
+        &forbid(Forbids::Naming, Point::Mentioned),
+        &missing,
+        "shop/a.py",
+    );
+
+    assert_eq!(
+        loads,
+        [
+            "shop/a.py could load lib/b.py at import before, and now imports it straight.",
+            "shop/a.py could load lib/b.py before, and now imports it straight.",
+            "shop/a.py could reach lib/b.py before, counting what is imported for types only, and now imports it straight.",
+        ]
+    );
+    assert_eq!(
+        of_a_unit,
+        [
+            "shop could load lib/b.py before, and now imports it straight from shop/a.py.",
+            "shop named lib/b.py before, and now names it from shop/a.py too.",
+        ]
+    );
+    assert_eq!(
+        nothing,
+        "shop/a.py imports shop.gone, which names nothing in the codebase."
     );
 }

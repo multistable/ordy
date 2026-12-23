@@ -2,4 +2,4 @@
 kind = "removed"
 breaks = true
 surfaces = ["set.v1"]
-text = "`set.v1` is removed: `ordy reach`, `ordy dependents` and `ordy query` write `set.v2`, which holds version 1's fields under the version `2`; a reader of version 1 reads it as before, save that, where the question's sets hold a call, it reads a member's `certainty` by version 2's meaning, since there a member that version 1 called `certain` may be `possible`."
+text = "`set.v1` is removed: `ordy reach`, `ordy dependents` and `ordy query` write `set.v2`, which holds version 1's fields under the version `2`."
