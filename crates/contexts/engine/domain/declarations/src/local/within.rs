@@ -38,6 +38,14 @@ pub struct Held {
     pub found: Vec<Found>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread's rules held to their units read a unit's
+    /// files: from the graph, by the unit's name, or from what they read
+    /// there, to ask whether another unit holds them.
+    static UNITS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Why a rule that speaks of no pair with an end in its unit is judged on
 /// no graph.
 const OUTSIDE: &str = "The rule speaks for one unit, and no end of it, an acyclic rule's members or a forbid's first set or second, holds only files of that unit on the head, so it speaks of pairs with no end there and is not judged.";
@@ -58,6 +66,10 @@ pub fn within<R: Role>(atoms: &Atoms<'_, R>, scoped: &[Within], rules: &[Declara
     let mut held = Held::default();
     let mut told: Vec<(String, String)> = Vec::new();
     let mut units: BTreeMap<&str, Set<R>> = BTreeMap::new();
+    let mut insides = Insides {
+        every: None,
+        of: BTreeMap::new(),
+    };
     let by_id = rules.iter().map(|rule| (rule.rule.id.as_str(), rule));
     let by_id: BTreeMap<&str, &Declaration> = by_id.collect();
     for each in scoped {
@@ -68,7 +80,12 @@ pub fn within<R: Role>(atoms: &Atoms<'_, R>, scoped: &[Within], rules: &[Declara
         let unit = units
             .entry(&each.unit)
             .or_insert_with(|| files_of(graph, &each.unit));
-        match narrowed(atoms, &declared.rule, (&each.unit, unit), &within) {
+        match narrowed(
+            atoms,
+            &declared.rule,
+            (&each.unit, unit),
+            (&within, &mut insides),
+        ) {
             Scope::Inside(rule) => {
                 held.narrowed.insert(each.rule.clone(), *rule);
             }
@@ -114,6 +131,8 @@ fn outside(
 
 /// Returns the files of the unit named `name` on `graph`.
 fn files_of<R: Role>(graph: &Graph<'_, R>, name: &str) -> Set<R> {
+    #[cfg(test)]
+    UNITS_READ.with(|read| read.set(read.get() + 1));
     let every = Followed::up_to(rules_point());
     let signs = widest(&every);
     Selector::unit(name)
@@ -137,6 +156,17 @@ const fn widest(followed: &Followed) -> Signs<'_> {
     }
 }
 
+/// What the rules held to their units read of the graph's units, each
+/// once: the name and files of each unit of the graph, in the order of the
+/// graph's units, once a rule of units asks them; and, by the name of each
+/// unit that a rule of units speaks for, the units whose files it holds.
+struct Insides<'g, R: Role> {
+    /// The name and files of each unit of the graph.
+    every: Option<Vec<(&'g str, Set<R>)>>,
+    /// The selector of the units inside each unit, by its name.
+    of: BTreeMap<String, Selector>,
+}
+
 /// What a rule that speaks for one unit is on a head.
 enum Scope {
     /// An end of it lies inside the unit: the rule with that end narrowed
@@ -149,12 +179,13 @@ enum Scope {
 /// Returns `rule`, of the unit named `name` whose files are `unit`, held
 /// to that unit on the graph of `atoms`, its sets read through them within
 /// `universe`, the files of its universe; an end that cannot be read with
-/// no member in hand lies inside no unit.
-fn narrowed<R: Role>(
-    atoms: &Atoms<'_, R>,
+/// no member in hand lies inside no unit; `insides` keeps what rules of
+/// units have read of the graph's units.
+fn narrowed<'g, R: Role>(
+    atoms: &Atoms<'g, R>,
     rule: &Rule,
     (name, unit): (&str, &Set<R>),
-    universe: &Set<R>,
+    (universe, insides): (&Set<R>, &mut Insides<'g, R>),
 ) -> Scope {
     let graph = atoms.graph();
     let signs = widest(&rule.followed);
@@ -173,7 +204,7 @@ fn narrowed<R: Role>(
     match &mut held.form {
         Form::Forbid { subject, to, .. } => {
             if inside(&subject.set) {
-                narrow(graph, subject, (name, unit), &own);
+                narrow(graph, subject, (name, unit), (&own, insides));
             } else if inside(to) {
                 *to = to.clone().and(own);
             } else {
@@ -184,7 +215,7 @@ fn narrowed<R: Role>(
             if !inside(&subject.set) {
                 return Scope::Outside;
             }
-            narrow(graph, subject, (name, unit), &own);
+            narrow(graph, subject, (name, unit), (&own, insides));
         }
     }
     Scope::Inside(Box::new(held))
@@ -193,28 +224,53 @@ fn narrowed<R: Role>(
 /// Narrows `subject` to the unit named `name`, whose files are `unit` and
 /// whose selector of files is `own`: a subject of files to its files of the
 /// unit, and one of units to the units whose files the unit holds, so that
-/// its grain stays its sort.
-fn narrow<R: Role>(
-    graph: &Graph<'_, R>,
+/// its grain stays its sort. The units inside a unit are worked out once
+/// for each unit, and kept in `insides`.
+fn narrow<'g, R: Role>(
+    graph: &Graph<'g, R>,
     subject: &mut Subject,
     (name, unit): (&str, &Set<R>),
-    own: &Selector,
+    (own, insides): (&Selector, &mut Insides<'g, R>),
 ) {
     match subject.grain {
         Grain::Files => subject.set = subject.set.clone().and(own.clone()),
         Grain::Units => {
-            let inside = graph.units().filter_map(|held| {
-                let named = graph.unit_name(held)?;
-                let files = files_of(graph, named);
-                let mut each = files.files(graph).peekable();
-                let some = each.peek().is_some();
-                (some && each.all(|file| unit.holds_file(graph, file))).then_some(named)
+            let units = insides.of.get(name).cloned().unwrap_or_else(|| {
+                let units = inside(graph, (name, unit), &mut insides.every);
+                insides.of.insert(name.to_owned(), units.clone());
+                units
             });
-            let units = inside
-                .map(Selector::unit)
-                .reduce(Selector::or)
-                .unwrap_or_else(|| Selector::unit(name));
             subject.set = subject.set.clone().and(units);
         }
     }
 }
+
+/// Returns the selector of the units whose files the unit named `name`,
+/// whose files are `unit`, holds on `graph`, or of the unit alone where it
+/// holds none; each unit's files read from `every`, which the first unit
+/// asked fills once with the name and files of each unit of the graph, in
+/// the order of the graph's units.
+fn inside<'g, R: Role>(
+    graph: &Graph<'g, R>,
+    (name, unit): (&str, &Set<R>),
+    every: &mut Option<Vec<(&'g str, Set<R>)>>,
+) -> Selector {
+    let every = every.get_or_insert_with(|| {
+        let named = graph.units().filter_map(|held| graph.unit_name(held));
+        named.map(|named| (named, files_of(graph, named))).collect()
+    });
+    let inside = every.iter().filter_map(|(named, files)| {
+        #[cfg(test)]
+        UNITS_READ.with(|read| read.set(read.get() + 1));
+        let mut each = files.files(graph).peekable();
+        let some = each.peek().is_some();
+        (some && each.all(|file| unit.holds_file(graph, file))).then_some(*named)
+    });
+    inside
+        .map(Selector::unit)
+        .reduce(Selector::or)
+        .unwrap_or_else(|| Selector::unit(name))
+}
+
+#[cfg(test)]
+mod tests;

@@ -20,6 +20,21 @@ use crate::build::IgnoredAt;
 /// `docs/spec/selector.md`).
 const UNBOUND: &str = "The rule holds `self` or `siblings(self)` where no member is in hand: in the set that gives its members, or in the set to avoid. Name that set by its paths, units and kinds, and keep the two for the second set.";
 
+#[cfg(test)]
+thread_local! {
+    /// How many units this thread's rules compared, asking whether a unit
+    /// above one of their members is a member too.
+    static COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Returns how many units this thread's rules compared, asking whether a
+/// unit above one of their members is a member too, and starts the count
+/// again.
+#[cfg(test)]
+pub(crate) fn compared() -> usize {
+    COMPARED.with(std::cell::Cell::take)
+}
+
 /// What [`ruled_with`] judges: the declared rules and those that units
 /// make, each rule held to its unit, by its id, judged in place of the one
 /// declared (15.5 of `docs/spec/rules.md`), and the exceptions and the
@@ -269,7 +284,9 @@ fn nothing(head: &Atoms<'_, Head>, rule: &Declaration) -> Vec<Misdeclared> {
 /// Returns the two units of the subject of `rule` on `head` of which the
 /// first holds the second, where the rule's members are units and two of
 /// them nest: such a rule is judged on no graph (13.10 of
-/// `docs/spec/rules.md`).
+/// `docs/spec/rules.md`). The members come in the order of their names,
+/// which is the order of their ids, so that whether a unit above one is a
+/// member is found by halves.
 fn nesting(head: &Graph<'_, Head>, rule: &Rule) -> Option<(String, String)> {
     let subject = rule.form.subject();
     if subject.grain != Grain::Units || !subject.set.names_units() {
@@ -282,10 +299,18 @@ fn nesting(head: &Graph<'_, Head>, rule: &Rule) -> Option<(String, String)> {
     };
     let set = subject.set.set(head, signs, None).ok()?;
     let units: Vec<UnitId<Head>> = set.units(head).collect();
+    let member = |outer: UnitId<Head>| {
+        let compared = units.binary_search_by(|unit| {
+            #[cfg(test)]
+            COMPARED.with(|compared| compared.set(compared.get() + 1));
+            unit.cmp(&outer)
+        });
+        compared.is_ok()
+    };
     units.iter().find_map(|unit| {
         let mut above = head.unit_parent(*unit);
         while let Some(outer) = above {
-            if units.contains(&outer) {
+            if member(outer) {
                 let name = |unit| head.unit_name(unit).unwrap_or_default().to_owned();
                 return Some((name(outer), name(*unit)));
             }
