@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A forbid's owed breach made new where the change joins its pair by imports and the base joined it only through a package's `__init__.py`, as its rule by imports calls it new, counted and built by a check and compared alone on changes written by hand: its proof and its cause that rule's, a standing accept that does not take it on, and a rule with no rule by imports compared as before (7.17 and 16.6 of `docs/spec/rules.md`, 4.2 of `docs/spec/record.md`).
+//! A forbid's owed breach made new where the change joins its pair by imports and the base joined it only through a package's `__init__.py`, as its rule by imports calls it new, counted and built by a check and compared alone on changes written by hand: its proof and its cause that rule's, a standing accept that does not take it on, an exception that masks its import from that rule too, and a rule with no rule by imports compared as before (7.17 and 16.6 of `docs/spec/rules.md`, 4.2 of `docs/spec/record.md`).
 
 use std::num::NonZeroU32;
 
 use graph::{
-    Alignment, Base, Builder, Certainty, Followed, Graph, Head, Hop, Kind, Loads, Point, Selector,
-    Snapshot,
+    Alignment, Base, Builder, Certainty, Cut, Followed, Graph, Head, Hop, Kind, Loads, Node, Point,
+    Selector, Snapshot,
 };
 use ordy_rules::{
     Accept, Aside, Changes, Forbids, Form, Grain, Proof, Rule, Split, Standing, State, Subject,
@@ -170,6 +170,33 @@ fn stated(rule: Rule, (base, head): (&Snapshot, &Snapshot)) -> Vec<(State, State
             (stated.state, stated.by_identity, cause)
         })
         .collect()
+}
+
+/// Returns what a check counts of `rule` on the change from `base` to
+/// `head`, with an exception of the rule that masks the import from `from`
+/// to `to`, two paths, on the head, and on the base too where it `stands`
+/// there.
+#[expect(
+    clippy::unwrap_used,
+    reason = "what prepares a test fails as an assertion does, by a panic: only tests call it"
+)]
+fn excepted(
+    rule: Rule,
+    (base, head): (&Snapshot, &Snapshot),
+    ((from, to), stands): ((&str, &str), bool),
+) -> Standing {
+    let (base, head): (Graph<'_, Base>, Graph<'_, Head>) = (Graph::of(base), Graph::of(head));
+    let on_head = Cut::of([(head.file(from).unwrap(), Node::File(head.file(to).unwrap()))]);
+    let on_base = Cut::of([(base.file(from).unwrap(), Node::File(base.file(to).unwrap()))]);
+    let aligned = [Alignment::of(base, head)];
+    let rules = [rule];
+    let asides = [Aside {
+        head: on_head,
+        bases: if stands { vec![on_base] } else { Vec::new() },
+        ..Aside::default()
+    }];
+    let changes = Changes::set_aside(&head, &aligned, (&rules, &asides));
+    changes.standing(0).unwrap()
 }
 
 /// Returns `certain` certain breaches.
@@ -370,4 +397,30 @@ fn a_standing_accept_does_not_take_on_a_breach_new_by_imports_and_a_new_one_does
         (added.new, added.owed, added.accepted, taken_by_added),
         (certain(0), certain(1), certain(1), vec![1])
     );
+}
+
+/// An exception that masks the import by which a change joins the pair by imports masks it from the rule by imports too: the breach stays owed, whether the exception is new or the base declares it too, and is new with no exception.
+///
+/// Scenario: the change of the first test, which adds `pkg/content.py` to `pkg/decoders.py`, counted by the forbid of `pkg/models.py` to `pkg/decoders.py` on what it loads with an exception of that import on the head alone; then with the exception on the base too; then with none.
+///
+/// Expected behavior:
+/// - with the exception on the head alone: none new and one owed;
+/// - with the exception on both graphs: none new and one owed;
+/// - with none: one new and none owed.
+#[test]
+fn an_exception_that_masks_the_import_leaves_the_breach_owed() {
+    let base = frozen(&[("pkg/models.py", "pkg/content.py")]);
+    let head = frozen(&[
+        ("pkg/models.py", "pkg/content.py"),
+        ("pkg/content.py", "pkg/decoders.py"),
+    ]);
+    let masked = ("pkg/content.py", "pkg/decoders.py");
+
+    let new = excepted(loading("pkg/decoders.py"), (&base, &head), (masked, false));
+    let standing = excepted(loading("pkg/decoders.py"), (&base, &head), (masked, true));
+    let (none, _, _) = said(loading("pkg/decoders.py"), (&base, &head), Vec::new());
+
+    assert_eq!((new.new, new.owed), (certain(0), certain(1)));
+    assert_eq!((standing.new, standing.owed), (certain(0), certain(1)));
+    assert_eq!((none.new, none.owed), (certain(1), certain(0)));
 }

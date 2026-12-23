@@ -135,7 +135,7 @@ impl Rule {
     /// Returns the rule **by imports**: the same rule following each
     /// mechanism that it follows but `parent package`, or each that this
     /// version reads but that one where it names none, so that none of its
-    /// routes takes a hop through a package's `__init__.py` alone (7.17 of
+    /// routes takes a hop by a parent package (7.17 of
     /// `docs/spec/rules.md`). None of a forbid with `direct = true`, which
     /// follows import statements alone, nor of an acyclic rule, nor of a
     /// rule that follows no edge by a parent package or none but those.

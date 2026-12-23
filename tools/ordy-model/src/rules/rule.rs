@@ -153,7 +153,7 @@ impl Rule {
 
     /// Returns the rule **by imports**: the same rule following each
     /// mechanism that it follows but `parent package`, so that each of its
-    /// routes takes no hop through a package's `__init__.py` alone (7.17).
+    /// routes takes no hop by a parent package (7.17).
     /// A rule that names no mechanism follows each label of an edge of
     /// `graphs` but that one. None of a forbid with `direct = true`, which
     /// follows import statements alone, nor of a rule of another form, nor
