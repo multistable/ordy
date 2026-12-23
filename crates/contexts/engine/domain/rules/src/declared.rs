@@ -159,3 +159,6 @@ fn named<R: Role>(atoms: &Atoms<'_, R>, position: Position<'_>) -> impl Iterator
         .map_or_else(Vec::new, |set| set.files(atoms.graph()).collect());
     files.into_iter()
 }
+
+#[cfg(test)]
+mod tests;

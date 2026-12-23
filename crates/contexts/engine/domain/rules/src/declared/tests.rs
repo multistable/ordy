@@ -2,7 +2,9 @@
 //! A forbid whose second set names files with no module name, on a graph written by hand: the first such file named, and every rule whose second set names a module, or more than files, passed over (1.39 of `docs/spec/rules.md`).
 
 use graph::{Atoms, Builder, Followed, Graph, Head, Kind, Point, Selector, Snapshot};
-use ordy_rules::{Forbids, Form, Grain, Rule, Subject, Universe, unimportable};
+
+use super::unimportable;
+use crate::rule::{Forbids, Form, Grain, Rule, Subject, Universe};
 
 type Fault = Box<dyn std::error::Error>;
 

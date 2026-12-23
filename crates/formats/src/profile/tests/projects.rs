@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The list by project, as it is written and as a reader reads it and refuses it: what holds within the list, and what holds between it and the other lists of the roots (9.7 to 9.9, 2.9 and 2.10 of `docs/spec/profile.md`); `entry.rs` and `flat.rs` beside it hold more of each.
+//! The list by project, as it is written and as a reader reads it and refuses it: what holds within the list, and what holds between it and the other lists of the roots (9.7 to 9.9, 2.9 and 2.10 of `docs/spec/profile.md`); `entry.rs` and `flat.rs` beside it hold more of each, and `projects/rooted.rs` a project rooted at its folder and then its `src`.
 
 use serde_json::{Value, json};
 
 use super::example::{DETAIL, example, expected_at, meets, planted, whole};
 use super::flat::{ADDS, FIRST, HELD_DROPPED, HELD_PASSED, HELD_USED};
 use crate::Profile;
+
+mod rooted;
 
 /// The list by project, by its path in a profile.
 const FIELD: &str = "roots.by_project";
@@ -161,37 +163,6 @@ fn a_reader_refuses_a_project_whose_roots_do_not_hold_together() {
         .map(|roots| said(move |profile| projects(profile)[0]["used"] = whole("roots", &roots)));
 
     assert_eq!(refused, [Some(GIVES); 8]);
-}
-
-/// A reader reads a project whose roots are inferred as its own folder and then its folder `src`.
-///
-/// Scenario: the example's profile is read with its roots changed to the top, `src` and `tools`, each inferred, nothing dropped, and its top's project, `pyproject.toml`, rooted at the top and then `src`, each inferred.
-///
-/// Expected behavior:
-/// - the profile is read, its top's project with the two roots, in that order.
-#[test]
-fn a_reader_reads_a_project_inferred_at_its_folder_and_then_its_src() {
-    let both = json!([inferred("."), inferred("src")]);
-    let twice = planted(|profile| {
-        let roots = json!([inferred("."), inferred("src"), inferred("tools")]);
-        profile["roots"]["used"] = whole("roots", &roots);
-        profile["roots"]["dropped"] = whole("roots", &json!([]));
-        projects(profile)[0] = project("pyproject.toml", &both, &json!([]));
-    });
-
-    let read = Profile::read(&twice).map(|profile| {
-        let top = profile.roots.by_project.items().first().cloned();
-        top.map(|project| {
-            project
-                .used
-                .items()
-                .iter()
-                .map(|root| root.folder.clone())
-                .collect::<Vec<_>>()
-        })
-    });
-
-    assert_eq!(read, Ok(Some(vec![".".to_owned(), "src".to_owned()])));
 }
 
 /// A reader refuses a project whose roots dropped are not its own: one stated by another file, or one of a folder that is a stated root of the project's own; and it reads a project that drops its own inferred root.

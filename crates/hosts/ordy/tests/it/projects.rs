@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The program over the files of a repository's projects: each project's `pyproject.toml` read for the roots that it states, a stated root dropped named with the file that states it, and a project passed over named with why.
+//! The program over the files of a repository's projects: each project's `pyproject.toml` read for the roots that it states, a stated root dropped named with the file that states it, and a project passed over named with why; in `projects/roots.rs`, the roots inferred and given.
 
 use std::path::Path;
 
 use formats::{DroppedRoot, Listed, RootSource, Why};
 
 use crate::profile::{fresh, placed, profiled, ran};
+
+mod roots;
 
 /// Makes a repository at `folder` that holds each of `files`, none recorded, as the user whose home is `home`; returns whether `git` made it.
 pub(crate) fn repository(

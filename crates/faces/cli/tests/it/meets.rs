@@ -140,9 +140,13 @@ fn each_question_lists_every_reason_that_the_page_names_in_its_order() {
 const REVISION: &str = "--at HEAD";
 
 /// Returns the twelve refusals of a current folder that an engine gives, each with the reason that it is spelled as: the eight of the folder, the configuration's two among them, and the four of a revision that its history gives for `HEAD`.
-fn of_the_folder() -> [(Unanswered, Reason); 12] {
+fn of_the_folder() -> impl Iterator<Item = (Unanswered, Reason)> {
+    of_the_tree().into_iter().chain(of_the_history())
+}
+
+/// Returns the eight refusals of a current folder's tree that an engine gives, each with the reason that it is spelled as, the configuration's two among them.
+fn of_the_tree() -> [(Unanswered, Reason); 8] {
     let folder = |folder: &str| folder.to_owned();
-    let id = || folder("0123456789abcdef0123456789abcdef01234567");
     [
         (
             Unanswered::NoRepository {
@@ -201,6 +205,14 @@ fn of_the_folder() -> [(Unanswered, Reason); 12] {
             },
             Reason::UnbuiltGraph,
         ),
+    ]
+}
+
+/// Returns the four refusals of a revision that a current folder's history gives for `HEAD`, each with the reason that it is spelled as.
+fn of_the_history() -> [(Unanswered, Reason); 4] {
+    let folder = |folder: &str| folder.to_owned();
+    let id = || folder("0123456789abcdef0123456789abcdef01234567");
+    [
         (
             Unanswered::NoSuchRevision {
                 folder: folder("."),

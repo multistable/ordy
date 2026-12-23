@@ -263,11 +263,9 @@ where
     }
 
     /// Returns the graph of `at_base`, a base's tree of the folder at
-    /// `folder`, listed as [`Building::built`] lists it, under each of
-    /// `roots`, the head's, that holds a file of the base's codebase, since
-    /// one that holds none names no file there; under those that its
-    /// projects state or that are inferred where none does (2.9 of
-    /// `docs/spec/check.md`).
+    /// `folder`, listed as [`Building::built`] lists it, under each of the
+    /// head's `roots` that holds a file of the base's codebase, or as its
+    /// projects root it where none does (2.9 of `docs/spec/check.md`).
     ///
     /// # Errors
     ///
