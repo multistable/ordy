@@ -27,9 +27,10 @@ pub(super) struct Folded {
     pub(super) external: Vec<String>,
     /// The missing imports, each by its name.
     pub(super) missing: Vec<String>,
-    /// Whether the file's basedirs hold the first part of the name and no
-    /// reading gives the whole of it, whether or not a missing import is
-    /// written, which is named from the roots (2.79).
+    /// Whether a basedir that the file is read through, its own or another,
+    /// holds the first part of the name and no reading gives the whole of
+    /// it, whether or not a missing import is written, which is named from
+    /// the roots (2.79, 2.80).
     pub(super) short: bool,
     /// Whether some way looks the missing part up in a module (2.61).
     pub(super) in_a_module: bool,
@@ -326,8 +327,8 @@ impl Folded {
     /// later one, on some reading: one that writes a missing import, one
     /// whose folder with no `__init__.py` something outside the codebase
     /// may add to, so that it names an external package by more than its
-    /// first part, or one through the file's basedirs. A declaration that
-    /// lists such a name settles no call (2.86).
+    /// first part, or one through a basedir, the file's own or another. A
+    /// declaration that lists such a name settles no call (2.86).
     pub(super) fn falls_short(&self) -> bool {
         let of_a_folder = self.external.iter().any(|name| name.contains('.'));
         self.short || of_a_folder || !self.missing.is_empty()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The tests that a change can reach, asked of repositories that `git` made: the case `docs/spec/cases/u05-selection.md`, whose tests are its first layer's, and its recording given at version 0, deprecated; a submodule moved, given a recording of a whole run; and one change asked with the cache empty and warm, of the working tree and of the history alone.
+//! The tests that a change can reach, asked of repositories that `git` made: the case `docs/spec/cases/u05-selection.md`, whose tests are its first layer's, and its recording given at version 0, deprecated; a submodule moved, added and removed, given a recording of a whole run, as `submodule.rs` makes it; and one change asked with the cache empty and warm, of the working tree and of the history alone.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -7,6 +7,10 @@ use std::process::Output;
 
 use formats::Outcome;
 use toml::de::DeTable;
+
+mod submodule;
+
+use submodule::{ALONE, Submoduled};
 
 use super::{answered, at, block, made, tables, text};
 use crate::lines::{committed, git};
@@ -314,65 +318,29 @@ fn a_change_is_answered_the_same_whatever_the_cache_holds_and_of_the_history_as_
 /// - with `sub` left empty the answer is narrowed, and owes nothing.
 #[test]
 fn a_submodule_in_which_something_moved_is_a_changed_path_that_no_recording_explains() {
-    let (top, home) = fresh("impacted-submodule").unwrap();
-    let sub = top.join("sub");
-    assert!(committed(&sub, &home, &[("data.txt", "1\n")]).unwrap());
-    let alone = "tests/test_alone.py";
-    let files = [
-        (alone, "def test_alone():\n    assert 1\n"),
-        (
-            "tests/test_reads.py",
-            "def test_reads():\n    assert open('sub/data.txt')\n",
-        ),
-        ("tests/test_a.py", ""),
-        ("tests/test_b.py", ""),
-        ("tests/test_c.py", ""),
-    ];
-    assert!(committed(&top, &home, &files).unwrap());
-    let variables = [("HOME", home.as_path())];
-    let commit = ran("git", &["rev-parse", "HEAD"], &top, &variables).unwrap();
-    let commit = String::from_utf8(commit.stdout).unwrap();
-    let actors = files.map(|(test, _)| format!("{{\"test\":\"{test}\"}}"));
-    let recording = format!(
-        "{{\"format_version\":1,\"producer\":\"by-hand 1\",\"name\":\"r1\",\"commit\":\"{}\",\"whole\":true,\"actors\":[{}]}}\n{}",
-        commit.trim(),
-        actors.join(","),
-        "{\"path\":\".\",\"listed\":[0]}\n{\"path\":\"sub\",\"checked\":[0]}\n{\"path\":\"sub/data.txt\",\"opened\":[1]}\n",
-    );
-    let recording = placed(&home, "run.jsonl", &recording).unwrap();
-    let asked = |words: &[&str]| {
-        let given = [OsStr::new("--recording"), recording.as_os_str()];
-        let words = ["impact"].iter().chain(words).map(OsStr::new).chain(given);
-        let words: Vec<&OsStr> = words.collect();
-        let printed = ran(env!("CARGO_BIN_EXE_ordy"), &words, &top, &variables).unwrap();
-        let fields = [
-            "decision",
-            "grounds.0.by",
-            "grounds.0.paths.paths",
-            "grounds.1",
-        ];
-        (held(&printed, &fields).unwrap().join(" "), tests(&printed))
-    };
-    let step = |folder: &Path, words: &[&str]| assert!(git(folder, &home, words).unwrap());
+    let made = Submoduled::made("impacted-submodule").unwrap();
+    let (top, sub) = (&made.top, &made.sub);
+    let asked = |words: &[&str]| made.asked(words).unwrap();
     let record = ["commit", "--quiet", "--no-verify", "--all", "-m", "step"];
+    let recorded = |folder: &Path| assert!(made.step(folder, &record).unwrap());
 
-    placed(&top, alone, "def test_alone():\n    assert 2\n").unwrap();
+    placed(top, ALONE, "def test_alone():\n    assert 2\n").unwrap();
     let unmoved = asked(&["--base", "HEAD"]);
-    placed(&sub, "data.txt", "2\n").unwrap();
+    placed(sub, "data.txt", "2\n").unwrap();
     let edited = asked(&["--base", "HEAD"]);
-    step(&sub, &record);
+    recorded(sub);
     let moved = asked(&["--base", "HEAD"]);
-    placed(&sub, "more.txt", "3\n").unwrap();
+    placed(sub, "more.txt", "3\n").unwrap();
     let added = asked(&["--base", "HEAD"]);
     std::fs::remove_file(sub.join("more.txt")).unwrap();
-    step(&top, &record);
+    recorded(top);
     let of_the_tree = asked(&["--base", "HEAD~1"]);
     let of_the_history = asked(&["--at", "HEAD", "--base", "HEAD~1"]);
-    std::fs::remove_dir_all(&sub).unwrap();
-    std::fs::create_dir(&sub).unwrap();
+    std::fs::remove_dir_all(sub).unwrap();
+    std::fs::create_dir(sub).unwrap();
     let left_empty = asked(&["--base", "HEAD"]);
 
-    let owed = vec![format!("{alone} changed")];
+    let owed = vec![format!("{ALONE} changed")];
     let narrowed = "\"narrowed\" nothing nothing nothing".to_owned();
     assert_eq!(unmoved, (narrowed.clone(), owed.clone()));
     let everything = "\"everything\" \"unread\" [\"sub\"] nothing".to_owned();
@@ -381,4 +349,33 @@ fn a_submodule_in_which_something_moved_is_a_changed_path_that_no_recording_expl
         assert_eq!(answer, (everything.clone(), owed.clone()), "{at}");
     }
     assert_eq!(left_empty, (narrowed, Vec::new()));
+}
+
+/// A submodule that one of the two trees holds and the other does not is a path that the change touches, whichever of them holds it, and nothing that a recording shows of the submodule's own path, of a file in it or of a list of its folder explains it.
+///
+/// Scenario: a repository records five tests that load nothing and the submodule `sub`, and a recording of a whole run at that commit shows `tests/test_alone.py` checking `sub` and listing the top, and another test opening `sub/data.txt`. `sub` is taken from the disk and the index; and once that is recorded, a repository is made at `sub` again and added. `impact` is asked with the recording after each of the two: of the working tree against `HEAD`, and, once the step is recorded, of `--at HEAD` against `HEAD~1`.
+///
+/// Expected behavior:
+/// - each of the four answers is `everything`, by `unread` at `sub` alone, and owes `tests/test_alone.py`, by the recording.
+#[test]
+fn a_submodule_that_one_tree_alone_holds_is_a_changed_path_that_no_recording_explains() {
+    let made = Submoduled::made("impacted-submodule-alone").unwrap();
+    let both_ways = || {
+        assert!(made.step(&made.top, &["add", "--all"]).unwrap());
+        let of_the_tree = made.asked(&["--base", "HEAD"]).unwrap();
+        let record = ["commit", "--quiet", "--no-verify", "-m", "step"];
+        assert!(made.step(&made.top, &record).unwrap());
+        let of_the_history = made.asked(&["--at", "HEAD", "--base", "HEAD~1"]).unwrap();
+        [of_the_tree, of_the_history]
+    };
+
+    std::fs::remove_dir_all(&made.sub).unwrap();
+    let removed = both_ways();
+    assert!(committed(&made.sub, &made.home, &[("data.txt", "1\n")]).unwrap());
+    let added = both_ways();
+
+    let everything = "\"everything\" \"unread\" [\"sub\"] nothing".to_owned();
+    let answer = (everything, vec![format!("{ALONE} recorded")]);
+    assert_eq!(removed, [answer.clone(), answer.clone()]);
+    assert_eq!(added, [answer.clone(), answer]);
 }
