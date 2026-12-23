@@ -47,7 +47,7 @@ use census::{CENSUS, census, of_file};
 /// digest moved with nothing that it gives changed, by the toolchain, the
 /// reader of TOML's own words, the seal or the inputs, is written again at
 /// the same number, with the reason in that change.
-const PINNED: (u32, &str) = (2, "d7595b84ede55ccb");
+const PINNED: (u32, &str) = (3, "3ddcf5d3ee17a0be");
 
 /// The cases: each a project's file written in the forms that projects'
 /// files are written in; then two that name a backend that is not read, by
