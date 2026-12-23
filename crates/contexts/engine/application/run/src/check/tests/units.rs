@@ -7,6 +7,7 @@ use ports::MemoryProjects;
 use super::declared::{OWN, asked, declaring, rule, set, text};
 use super::{engine, history, judged};
 
+use crate::check::nesting::members_read;
 use crate::check::{Verdict, Wrong};
 
 mod accepting;
@@ -139,6 +140,50 @@ fn a_rule_whose_member_units_nest_is_judged_on_no_graph_and_told() {
         .map(|rule| (rule.id.as_str(), rule.verdict))
         .collect();
     assert_eq!(verdicts, [("apart", Some(Verdict::Kept)), ("nested", None)]);
+}
+
+/// A rule whose members are many units, none of which nest, finds whether the unit above each is a member by halves: the members that it reads grow with the members times their halvings, and not with their square.
+///
+/// Scenario: `shop/*` and `shop/sales/*` are units, open; `sales` holds the 64 packages `p00` to `p63`, and an acyclic rule's members are `unit:p*`, the 64, each beneath `sales`, which is not one of them.
+///
+/// Expected behavior:
+/// - the rule is judged and kept;
+/// - the members read, each time that one is collected or compared, are 512 at most: the 64 collected once, and 7 at most compared for each of the 64 asked whether `sales` is a member; comparing each with every member would read 4,160, and collecting the members again for each would read more.
+#[test]
+fn a_rule_of_many_member_units_finds_whether_a_unit_above_is_a_member_by_halves() {
+    let packages: Vec<String> = (0..64)
+        .map(|at| format!("shop/sales/p{at:02}/__init__.py"))
+        .collect();
+    let mut files: Vec<(&str, &str)> = vec![
+        ("shop/__init__.py", ""),
+        ("shop/sales/__init__.py", ""),
+        ("ordy.toml", OWN),
+    ];
+    files.extend(packages.iter().map(|path| (path.as_str(), "")));
+    let units = |line, glob| {
+        rule(
+            "units",
+            line,
+            vec![text("match", line, glob), set("open", line)],
+        )
+    };
+    let document = declaring(vec![
+        units(1, "shop/*"),
+        units(3, "shop/sales/*"),
+        rule(
+            "acyclic",
+            5,
+            vec![text("id", 5, "many"), text("members", 5, "unit:p*")],
+        ),
+    ]);
+    let projects = MemoryProjects::new().with_document(OWN.as_bytes(), &[], Ok(Some(document)));
+    let _ = members_read();
+
+    let judged = judged(&engine(&files, history(&files, &files), projects)).unwrap();
+
+    let many = judged.rules.iter().find(|rule| rule.id == "many");
+    assert_eq!(many.map(|rule| rule.verdict), Some(Some(Verdict::Kept)));
+    assert!(members_read() <= 64 + 64 * 7);
 }
 
 /// A level's name that names no unit of its match matches nothing and refuses the check, and every other rule is judged all the same.
