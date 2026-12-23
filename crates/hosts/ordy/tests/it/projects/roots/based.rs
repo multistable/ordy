@@ -76,6 +76,37 @@ fn a_change_that_adds_roots_owes_the_breach_its_base_holds_under_them() {
     );
 }
 
+/// A change that adds `roots` and nothing else owes a forbid's breach whose straight import only those roots let the program see: the base, read under them first, holds the breach and its straight hop (7.17 of `docs/spec/rules.md`).
+///
+/// Scenario: a repository's first revision holds `src/pkg/a.py`, which imports `t`, `lib/t.py`, and an `ordy.toml` that forbids `src/pkg/a.py` to reach `lib/t.py`, so that `t` names no file of it under the roots that it infers; its second writes `roots = ["src", "lib"]` at the top of that `ordy.toml`, and nothing else. The program is asked `check --base HEAD~1 --at HEAD`.
+///
+/// Expected behavior:
+/// - the repository is made, with its two revisions;
+/// - the check exits `0`, with no new finding and the rule's breach owed, from `src/pkg/a.py` straight to `lib/t.py`.
+#[test]
+fn a_change_that_adds_roots_alone_owes_a_straight_breach_of_its_base() {
+    let rule = "[[forbid]]\nid = \"a-loads-no-t\"\nfrom = \"src/pkg/a.py\"\nto = \"lib/t.py\"\n";
+    let base = [
+        ("ordy.toml", rule),
+        ("src/pkg/a.py", "import t\n"),
+        ("lib/t.py", "T = 1\n"),
+    ];
+    let rooted = format!("roots = [\"src\", \"lib\"]\n{rule}");
+    let written = [("ordy.toml", rooted.as_str())];
+    let (folder, home, made) = changed("based-straight", &base, (&written, &[])).unwrap();
+
+    let checked = checked(&folder, &home).unwrap();
+
+    assert!(made);
+    assert_eq!(
+        checked,
+        (
+            Some(0),
+            Ok((Vec::new(), vec![print(&["src/pkg/a.py", "lib/t.py"])]))
+        )
+    );
+}
+
 /// A change that moves its one root's folder, and gives the key `roots` its new name, owes the cycle that the base holds under its own root.
 ///
 /// Scenario: a repository's first revision holds an `ordy.toml` of `roots = ["src2"]`, `src2/pkg/__init__.py`, and `src2/pkg/a.py` and `src2/pkg/b.py`, which import each other from `pkg`; its second moves the three files to `src`, and its `ordy.toml` holds `roots = ["src"]`. The program is asked `check --base HEAD~1 --at HEAD`.
