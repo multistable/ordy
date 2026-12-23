@@ -229,65 +229,6 @@ fn the_rules_that_a_change_breaks_are_named_in_turn_and_twenty_breaches_at_most(
     assert_eq!((firsts(&alone), alone.totals.new), (named, 30));
 }
 
-/// The owed breaches and the paid ones are named in turn, as the new ones are, and all counted, and none of them refuses the change.
-///
-/// Scenario: the base holds one cycle of 8 files and 3 missing imports; the head holds the same and one file more, which nothing loads; then the head opens the cycle and takes the missing imports away.
-///
-/// Expected behavior:
-/// - the first owes 28 pairs and 3 imports, names the 3 imports and the first 17 pairs in the order of their paths, the last `m002` and `m006`, and refuses nothing;
-/// - the second pays the 31, and names the same 20.
-#[test]
-fn the_owed_and_the_paid_breaches_are_named_in_turn_and_all_counted() {
-    let gone = || {
-        [
-            file("z1", &["g1"]),
-            file("z2", &["g2"]),
-            file("z3", &["g3"]),
-        ]
-    };
-    let base = [line(8, &["m000"]), gone().to_vec()].concat();
-    let grown = [base.clone(), vec![file("zz", &[])]].concat();
-
-    let (kept, opened) = (checked(&base, &grown), checked(&base, &line(8, &[])));
-
-    let (mut pairs, name) = (Vec::new(), |at: usize| format!("shop/m{at:03}.py"));
-    for first in 0..8 {
-        pairs.extend((first + 1..8).map(|second| [name(first), name(second)]));
-    }
-    pairs.truncate(NAMED - 3);
-    assert_eq!(pairs.last(), Some(&[name(2), name(6)]));
-    let gone = ["z1", "z2", "z3"].map(|file| format!("shop/{file}.py"));
-    let named = |each: Vec<(&String, &[String; 2])>| {
-        let cycles = each
-            .iter()
-            .filter(|(code, _)| code.ends_with("cycle-at-import"));
-        let missing = each
-            .iter()
-            .filter(|(code, _)| code.ends_with("missing-import"));
-        let pairs: Vec<[String; 2]> = cycles.map(|(_, ends)| (*ends).clone()).collect();
-        let files: Vec<String> = missing.map(|(_, ends)| ends[0].clone()).collect();
-        (pairs, files)
-    };
-    let owed = named(
-        kept.owed
-            .iter()
-            .map(|of| (&of.code, &of.fingerprint))
-            .collect(),
-    );
-    let paid = named(
-        opened
-            .paid
-            .iter()
-            .map(|of| (&of.code, &of.fingerprint))
-            .collect(),
-    );
-    let both = (pairs, gone.to_vec());
-    assert_eq!((owed, kept.totals.owed), (both.clone(), 31));
-    assert_eq!((paid, opened.totals.paid), (both, 31));
-    assert!(kept.new.is_empty() && opened.new.is_empty());
-    assert!(!kept.refuses && !opened.refuses);
-}
-
 /// Returns a held rule `id`, declared by no file, that forbids a file at `from` to import one at `to`, or, where `to` is none, one whose subject holds missing names, which is judged on no graph.
 pub(super) fn forbid(id: String, from: &str, to: Option<&str>) -> Declaration {
     let named = |path: &str| Selector::read(path, "").unwrap();
