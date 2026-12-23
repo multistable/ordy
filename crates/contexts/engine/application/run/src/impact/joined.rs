@@ -322,8 +322,8 @@ fn named(read: Option<Recording>, unmodelled: Option<usize>) -> Option<Recording
 /// for; and with what `recording` shows, where it explains the change, or why
 /// it does not, naming it wherever it reads. `resolved` holds the commits,
 /// `working` whether the head is the working tree, `untouched` whether the
-/// change is empty, so that neither a file that may load any file nor a
-/// recording owes a test, and no ground is asked (2.10 of
+/// change is empty, so that the selection is given no change and the policy
+/// alone owes a test, and no ground is asked (2.10 of
 /// `docs/spec/impact.md`), `test` the test asked about, where one is, and
 /// `chained` whether each test owed is given with its chain.
 ///
@@ -354,10 +354,10 @@ pub(crate) fn impacted(
         .iter()
         .copied()
         .chain(said.unresolved.iter().map(|each| each.file.as_str()))
-        .filter(|_| !untouched)
         .collect();
     let changes: Vec<Change<'_, '_, '_>> = bases
         .iter()
+        .filter(|_| !untouched)
         .map(|(aligned, touched, touches)| {
             let touched = touched.iter().map(String::as_str);
             let change = Change::new(aligned, touched, loads_any.iter().copied());

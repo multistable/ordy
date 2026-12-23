@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The tests that a change can reach, asked of repositories that `git` made: the case `docs/spec/cases/u05-selection.md`, whose tests are its first layer's, and its recording given at version 0, deprecated; a submodule moved, added and removed, given a recording of a whole run, as `submodule.rs` makes it; one change asked with the cache empty and warm, of the working tree and of the history alone; and a change that git lists nothing of.
+//! The tests that a change can reach, asked of repositories that `git` made: the case `docs/spec/cases/u05-selection.md`, whose tests are its first layer's, and its recording given at version 0, deprecated; a submodule moved, added and removed, given a recording of a whole run, as `submodule.rs` makes it; one change asked with the cache empty and warm, of the working tree and of the history alone; a change that git lists nothing of; and, as `rooted.rs` asks it, a change of the roots that the configuration gives.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -8,6 +8,7 @@ use std::process::Output;
 use formats::Outcome;
 use toml::de::DeTable;
 
+mod rooted;
 mod submodule;
 
 use submodule::{ALONE, Submoduled};
