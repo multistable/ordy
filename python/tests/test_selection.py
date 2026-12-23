@@ -370,6 +370,51 @@ def test_a_decision_of_the_working_tree_narrows_while_the_tree_is_as_it_decided(
     assert passed == ["test_a.py"]
 
 
+@pytest.mark.parametrize(
+    ("texts", "ran"),
+    [
+        ((b"x = 2\ny = 3\n", b"x = 2\r\ny = 3\r\n"), ["test_a.py"]),
+        ((b"x = 2\r\ny = 3\r\n", b"x = 2\ny = 3\n"), ["test_a.py"]),
+        ((b"x = 2\ny = 3\n", b"x = 2\r\ny = 4\r\n"), sorted(SUITE)),
+        ((b"x = 2\r\ny = 3\n", b"x = 2\ny = 3\n"), sorted(SUITE)),
+        ((b"\0x\n", b"\0x\r\n"), sorted(SUITE)),
+    ],
+    ids=["LF read at CRLF", "CRLF read at LF", "an edit beside", "mixed ends", "a binary file"],
+)
+def test_a_decision_of_the_working_tree_is_read_in_a_checkout_of_other_line_ends(
+    pytester: pytest.Pytester,
+    commit: Commit,
+    texts: tuple[bytes, bytes],
+    ran: list[str],
+    assert_ran: Ran,
+) -> None:
+    """A decision made where git writes LF narrows where it writes CRLF, and the reverse.
+
+    Scenario: the decision of a working tree states the digest of an edited
+    file's bytes; the checkout that reads it holds the same edit at the other
+    line ends, each way round; another edit beside them; the edit at LF where
+    the decision read one line end as CRLF and one as LF; and a file with a
+    zero byte, whose one LF is a CRLF.
+
+    Expected behavior:
+    - each way round, `test_a.py` alone runs;
+    - of the three others, the three modules run, and the run names the file.
+    """
+    decided, held = texts
+    made = working(pytester.path, commit)
+    digests = {"shop.py": hashlib.sha256(decided).hexdigest()}
+    fields = {"changed": ["gone.py", "shop.py"], "digests": digests}
+    write(pytester.path, base=made, commit=made, working=True, **fields)
+    (pytester.path / "shop.py").write_bytes(held)
+
+    run, passed = select(pytester)
+
+    assert_ran(run, passed=len(ran))
+    assert passed == ran
+    moved = "the checkout has moved since the decision, at `shop.py`." in run.stdout.str()
+    assert moved == (ran == sorted(SUITE))
+
+
 @pytest.mark.parametrize("owed", [["test_b.py"], []], ids=["one test", "none"])
 def test_a_decision_of_an_empty_change_runs_what_the_policy_owes_alone(
     pytester: pytest.Pytester, commit: Commit, owed: list[str], assert_ran: Ran

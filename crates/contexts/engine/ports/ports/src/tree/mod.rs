@@ -5,12 +5,14 @@
 //! named, `entry.rs` what stands at a place, `place.rs` where a tree
 //! stands and a file's stamp, `revision.rs` which state of
 //! the files a tree is, `changes.rs` what changed between two trees,
+//! `ends.rs` the reading of a file but for its line ends,
 //! `error.rs` each request that cannot be answered, `memory.rs` the
 //! in-memory form, and `through.rs` the reading of a tree through its
 //! links, from its entries alone, which no adapter does: the application
 //! reads a codebase from it.
 
 mod changes;
+mod ends;
 mod entry;
 mod error;
 mod ignoring;
@@ -25,6 +27,7 @@ mod through;
 mod tests;
 
 pub use changes::{Carried, Changes, Moved};
+pub use ends::{is_binary, lf_ends};
 pub use entry::{Entry, Stands, Token};
 pub use error::TreeError;
 pub use ignoring::Ignoring;

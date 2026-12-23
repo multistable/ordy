@@ -3,17 +3,13 @@
 
 use std::collections::BTreeMap;
 
-use ports::{Tree, TreeError, TreePath};
+use ports::{Tree, TreeError, TreePath, is_binary};
 
 /// The modulus of a span's hash.
 const HASH_BASE: u32 = 107_927;
 
 /// The most bytes that one span holds.
 const LONGEST: u32 = 64;
-
-/// How many of a file's first bytes are looked at for a zero byte, which
-/// makes the file binary.
-const FIRST_FEW_BYTES: usize = 8000;
 
 /// The score of a file taken whole for another.
 pub(super) const MAX_SCORE: u64 = 60_000;
@@ -35,7 +31,7 @@ impl Spans {
     /// file that holds no zero byte among its first 8,000, a carriage
     /// return before a line feed is left out.
     fn of(bytes: &[u8]) -> Self {
-        let text = !bytes.iter().take(FIRST_FEW_BYTES).any(|byte| *byte == 0);
+        let text = !is_binary(bytes);
         let mut spans: Vec<(u32, u64)> = Vec::new();
         let (mut one, mut two, mut length) = (0_u32, 0_u32, 0_u32);
         let mut rest = bytes.iter().peekable();
