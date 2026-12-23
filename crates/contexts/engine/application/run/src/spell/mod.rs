@@ -26,7 +26,7 @@ pub use init::{Drafting, init};
 pub use migrate::{Migrating, migrate};
 pub use native::{Native, native};
 pub use profile::{profile, snapshot};
-pub use question::{Answered, dependents, reach, why};
+pub use question::{Answered, dependents, query, reach, why};
 pub use refused::Refused;
 pub use rule_file::rule_files;
 pub use written::Written;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The program's questions over a working tree: `ordy why`, `ordy reach` and `ordy dependents` of a repository that `git` made, asked from its top and from a folder below it, and, in `revision.rs`, at a revision of its history, read by the engine that the program composes, and following the edges by a string and by a declaration; a selector that a question cannot read, refused in the program's words, and, in `unread.rs`, cut within the line's bound; and the reach of tests that import their helpers by bare names, held to what pytest ran, and of programs that load modules by calls that name them, held to what `CPython` loaded.
+//! The program's questions over a working tree: `ordy why`, `ordy reach`, `ordy dependents` and, in `queried.rs`, `ordy query` of a repository that `git` made, asked from its top and from a folder below it, and, in `revision.rs`, at a revision of its history, read by the engine that the program composes, and following the edges by a string and by a declaration; a selector that a question cannot read, refused in the program's words, and, in `unread.rs`, cut within the line's bound; and the reach of tests that import their helpers by bare names, held to what pytest ran, and of programs that load modules by calls that name them, held to what `CPython` loaded.
 
 use std::path::Path;
 
@@ -8,6 +8,7 @@ use formats::Outcome;
 use crate::profile::{fresh, placed, ran};
 
 mod looped;
+mod queried;
 mod ran;
 mod revision;
 mod unread;
@@ -161,7 +162,7 @@ fn the_program_answers_each_question_from_the_top_and_from_a_folder_below_it() {
 }
 
 /// The files of a shop whose loads a string and a declaration alone give: `app.py` names `shop.plugins.a` in a string that it imports by `importlib`, and `shop/run.py` declares that a call of its loads `shop.cart`.
-const LOADED: [(&str, &str); 6] = [
+pub(super) const LOADED: [(&str, &str); 6] = [
     ("pyproject.toml", "[project]\nname = \"shop\"\n"),
     ("shop/__init__.py", ""),
     ("shop/cart.py", ""),

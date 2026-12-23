@@ -52,11 +52,11 @@ files = ["tests/test_ledger.py"]
 
 The answers are sketches:
 
-- **Sketch, [`output.md`](../output.md) 6.1:** the command `query` and the answers below, since the output page's tree holds no `query`; `dependents` and its `--only` are stated (section 1 of [`questions.md`](../questions.md)), and its answer waits for the line with the import cut.
+- **Sketch, [`graph.md`](../graph.md) 5:** the answers below, since `query` takes no `--cut`; `dependents` and its `--only` are stated (section 1 of [`questions.md`](../questions.md)), and its answer waits for the line with the import cut.
 - **Sketch, [`selector.md`](../selector.md) 5:** which command reads a selector as `query` does; the first layer writes each set in the pages' words.
 
 ```toml layer-2
-waits_for = ["output.md 6.1", "graph.md 5", "rules.md 9", "selector.md 5"]
+waits_for = ["graph.md 5", "rules.md 9", "selector.md 5"]
 
 [tree]
 "shop/cart.py" = "from kernel import util\n"

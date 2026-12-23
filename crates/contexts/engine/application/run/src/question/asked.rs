@@ -82,6 +82,18 @@ pub enum Unasked {
         /// The question, as the program wrote it.
         posed: Box<Posed>,
     },
+    /// The selector of a query holds a unit, at any depth, which a
+    /// question does not know, since it reads no configuration.
+    HoldsUnits {
+        /// The selector's canonical form.
+        selector: String,
+    },
+    /// The selector of a query holds missing names, which a query does not
+    /// list, since no edge reaches one.
+    HoldsMissing {
+        /// The selector's canonical form.
+        selector: String,
+    },
 }
 
 impl fmt::Display for Unasked {
@@ -99,6 +111,14 @@ impl fmt::Display for Unasked {
             Self::NamesNothing { name, .. } => write!(
                 formatter,
                 "`{name}` names nothing of the graph. Name a file or a package of it."
+            ),
+            Self::HoldsUnits { selector } => write!(
+                formatter,
+                "`{selector}` holds a unit, which a question does not know. Name the files by their paths."
+            ),
+            Self::HoldsMissing { selector } => write!(
+                formatter,
+                "`{selector}` holds missing names, which a query does not list. Leave `missing:` out."
             ),
         }
     }

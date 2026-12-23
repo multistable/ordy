@@ -14,7 +14,11 @@ const NO_IMPORTER: &str = "importers(//tests/test_cart.py)";
 fn set(unasked: &Unasked) -> Option<&str> {
     match unasked {
         Unasked::NamesNothing { selector, .. } => Some(selector),
-        Unasked::Unanswered(_) | Unasked::NoPoint { .. } | Unasked::NoSelector { .. } => None,
+        Unasked::Unanswered(_)
+        | Unasked::NoPoint { .. }
+        | Unasked::NoSelector { .. }
+        | Unasked::HoldsUnits { .. }
+        | Unasked::HoldsMissing { .. } => None,
     }
 }
 

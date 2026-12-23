@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The answers of the questions: what `why` returns, the witness that one set reaches another, and what `reach` and `dependents` return, a set's members with how surely, as the page `docs/spec/questions.md` states them.
+//! The answers of the questions: what `why` returns, the witness that one set reaches another, and what `reach`, `dependents` and `query` return, a set's members with how surely, as the page `docs/spec/questions.md` states them.
 //!
 //! [`chain`] holds the result of `why`, [`members`] that of `reach` and
 //! `dependents`, and [`schema`] their committed schemas.

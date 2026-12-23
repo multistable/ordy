@@ -60,6 +60,10 @@ pub(crate) fn run(
                 (answered.answer.value(), next)
             })
         }
+        Of::Query => ::run::query(engine, &here, &question, asking.version).map(|answered| {
+            let next = after_members(of, &answered.answer, &answered.found);
+            (answered.answer.value(), next)
+        }),
     };
     match answered {
         Ok((result, next)) => (Outcome::Result { args, result }, next),

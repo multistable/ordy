@@ -835,16 +835,15 @@ def test_select_answers_the_set_that_a_selector_names(opened: Opened) -> None:
     """`select` answers the set that a selector names, each member certain or possible.
 
     Scenario: on the store, a folder less a file; the reach of
-    `store/cart.py`, written as a selector; what is left of the store once
-    that reach is taken away; and the missing names, of which there are none.
+    `store/cart.py`, written as a selector; and what is left of the store
+    once that reach is taken away.
 
     Expected behavior:
     - the first lists the folder's other files, certain, under its canonical
       form and the point `mentioned`;
     - the second is what `reach` answers, member for member;
     - the third lists `store/gift.py` possibly, since the reach that it is
-      taken from may not hold it, and never `store/cart.py`;
-    - the fourth lists nothing.
+      taken from may not hold it, and never `store/cart.py`.
     """
     opened(STORE)
     graph = Graph.open()
@@ -852,7 +851,6 @@ def test_select_answers_the_set_that_a_selector_names(opened: Opened) -> None:
     folder = graph.select("store except store/cart.py")
     reach = graph.select("reach(store/cart.py)")
     left = graph.select("store except reach(store/cart.py)")
-    missing = graph.select("missing:")
 
     others = ("store/__init__.py", "store/gift.py", "store/tax.py", "store/words.py")
     assert (folder.selector, folder.when) == ("//store except //store/cart.py", "mentioned")
@@ -864,7 +862,100 @@ def test_select_answers_the_set_that_a_selector_names(opened: Opened) -> None:
         File("store/tax.py", "certain"),
         File("store/words.py", "certain"),
     )
-    assert (missing.files.total, missing.packages.total) == (0, 0)
+
+
+SELECTED: Final[list[tuple[str, str | None]]] = [
+    ("store except store/cart.py", None),
+    ("reach(store/cart.py, when=at-import)", None),
+    ("reach(tests/test_app.py) except reach(store/cart.py)", None),
+    ("tag:core union units(app.py)", "invalid_selector"),
+    ("units(app.py)", "holds_units"),
+    ("files(units(app.py))", "holds_units"),
+    ("units(missing:)", "holds_units"),
+    ("missing:", "holds_missing"),
+    ("reach(missing:gone)", "holds_missing"),
+    ("store/crat.py union missing:", "holds_missing"),
+    ("store/crat.py", "names_nothing"),
+]
+"""Each selector selected, with the reason that it is refused for, in the order of 7.6, or none."""
+
+
+@pytest.mark.parametrize(("selector", "reason"), SELECTED)
+def test_select_is_answered_and_refused_as_query_answers_it(
+    opened: Opened, selector: str, reason: str | None
+) -> None:
+    """`select` answers a selector field for field as `ordy query` does, and refuses it as it does.
+
+    Scenario: on the store, each selector is selected of the graph and
+    queried of the program: a folder less a file, a reach with a point, a
+    reach less a reach; a set that no selector writes beside units; units
+    alone, inside `files(...)` and beside missing names; missing names
+    alone, inside a call and beside a name that names nothing; and a path
+    that names nothing.
+
+    Expected behavior:
+    - where the line is a result, the answer holds its fields, each under its
+      name, but for the three that say what wrote it and the two that say how
+      it cut a list;
+    - where it is a refusal, `select` raises it with the line's reason, code,
+      message, details and fix, in the order `invalid_selector`,
+      `holds_units`, `holds_missing`, `names_nothing`, where several hold.
+    """
+    opened(STORE)
+    graph = Graph.open()
+    line = asked(("query", (selector,), {}))
+
+    if "error" in line:
+        with pytest.raises(Refused) as raised:
+            graph.select(selector)
+        refused = raised.value
+        assert refused.reason == reason
+        assert line["error"] == {
+            "code": refused.code,
+            "reason": refused.reason,
+            "message": refused.message,
+            "details": refused.details,
+        }
+        assert line["fix"] == refused.fix
+        return
+    assert reason is None
+    result = cast("dict[str, dict[str, object]]", line["result"])
+    for writer in ("format_version", "producer", "revision"):
+        del result[writer]
+    for sort in ("files", "packages"):
+        del result[sort]["count"], result[sort]["truncated"]
+    assert spelled(graph.select(selector)) == result
+
+
+def test_one_selector_gives_each_member_one_certainty_whichever_question_lists_it(
+    opened: Opened,
+) -> None:
+    """A member is as sure in a reach as in the set that the reach's selector names.
+
+    Scenario: on the store, where `tests/test_app.py` loads `store/gift.py`
+    surely through its conftest and `store/cart.py` names it in a string that
+    it may load, the reach of `tests/test_app.py` less the reach of
+    `store/cart.py` is asked of the graph and of the program, and its
+    selector is selected.
+
+    Expected behavior:
+    - the selector is `reach(//tests/test_app.py) except reach(//store/cart.py)`;
+    - the reach lists `store/gift.py` possibly, since the set taken away may
+      hold it, and so do the program's line and the set selected;
+    - the set selected lists the reach's files and packages, each as surely.
+    """
+    opened(STORE)
+    graph = Graph.open()
+
+    reach = graph.reach("tests/test_app.py", exclude="reach(store/cart.py)")
+    line = asked(("reach", ("tests/test_app.py",), {"exclude": "reach(store/cart.py)"}))
+    chosen = graph.select(reach.selector)
+
+    assert reach.selector == "reach(//tests/test_app.py) except reach(//store/cart.py)"
+    assert File("store/gift.py", "possible") in reach.files.members
+    result = cast("dict[str, dict[str, object]]", line["result"])
+    assert result["files"]["members"] == spelled(reach.files.members)
+    assert (chosen.files, chosen.packages) == (reach.files, reach.packages)
 
 
 def test_a_set_of_more_than_a_hundred_files_lists_every_one(opened: Opened) -> None:

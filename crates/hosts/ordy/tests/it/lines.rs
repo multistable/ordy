@@ -428,9 +428,9 @@ fn what_a_killed_run_left_is_given_its_mode_back_and_removed() {
 ///
 /// Expected behavior:
 /// - the repositories are made, and `/tmp` is in no repository on this machine;
-/// - the leaves that meet such reasons are `why`, `reach` and `dependents`;
+/// - the leaves that meet such reasons are `why`, `reach`, `dependents` and `query`;
 /// - each example run from `/tmp` is refused `no_repository`, each run from `shop.git` `bare_repository`, and each run at a revision with the reason of its folder's history, each with its reason's exit;
-/// - the reasons set apart, for each of the three, are `inside_repository`, `unreadable_folder`, `not_a_tree` and `unbuilt_graph`, which `cli`'s stand-in proves.
+/// - the reasons set apart, for each of the four, are `inside_repository`, `unreadable_folder`, `not_a_tree` and `unbuilt_graph`, which `cli`'s stand-in proves.
 #[test]
 fn each_question_is_refused_for_the_folder_where_the_program_runs() {
     let (room, home) =
@@ -476,7 +476,7 @@ fn each_question_is_refused_for_the_folder_where_the_program_runs() {
 
     assert_eq!(made, [true; 17]);
     assert_tmp_is_in_no_repository(&home);
-    assert_eq!(leaves, ["why", "reach", "dependents"]);
+    assert_eq!(leaves, ["why", "reach", "dependents", "query"]);
     assert_eq!(wrong, Vec::<String>::new());
     let apart = [
         "inside_repository",
@@ -484,5 +484,5 @@ fn each_question_is_refused_for_the_folder_where_the_program_runs() {
         "not_a_tree",
         "unbuilt_graph",
     ];
-    assert_eq!(set_apart, [apart, apart, apart].concat());
+    assert_eq!(set_apart, [apart, apart, apart, apart].concat());
 }

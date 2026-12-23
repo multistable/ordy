@@ -8,5 +8,5 @@
 mod answered;
 mod opened;
 
-pub use answered::{Answered, dependents, reach, why};
+pub use answered::{Answered, dependents, query, reach, why};
 pub(super) use answered::{edge, hop};

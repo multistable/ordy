@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The spelling of the questions `why`, `reach` and `dependents`: the published chain and set with what a next action may name, and each refusal by the part as its leaf's template writes it.
+//! The spelling of the questions `why`, `reach`, `dependents` and `query`: the published chain and set with what a next action may name, and each refusal by the part as its leaf's template writes it.
 
 use formats::{Code, Reason};
 
@@ -10,7 +10,7 @@ use crate::question::{
     Chain, Counted, Found, Hop, HopWord, Members, Part, Question, Sure, Unasked, Witness,
 };
 use crate::spell::refused::quoting;
-use crate::spell::{dependents, reach, why};
+use crate::spell::{dependents, query, reach, why};
 
 /// Returns the question asked of `asked`.
 fn asking(asked: &str) -> Question {
@@ -183,6 +183,82 @@ fn each_refusal_of_a_question_names_the_part_as_its_template_writes_it() {
     assert_eq!(asked.nearest, ["//a.py union //a.py"]);
     assert_eq!(unbuilt.refusal.known(), Some(Reason::UnbuiltGraph));
     assert_eq!(unbuilt.refusal.details()["folder"], ".");
+}
+
+/// A query's answer is spelled as the published set, and its refusals by its one part, `<selector>`, with the selector's canonical form.
+///
+/// Scenario: an engine in memory answers `query a.py` with `a.py` certain; refuses `query 'units(a.py)'` as a set of units, `query missing:` as one that holds missing names, and `query b.py` as its name naming nothing.
+///
+/// Expected behavior:
+/// - the answer is the set of `//a.py`, at `mentioned`, its one file certain;
+/// - the first refusal is `holds_units` and the second `holds_missing`, each under `invalid_input`, its `option` `<selector>` and its `selector` the canonical form, offering nothing beside it;
+/// - the third is `names_nothing`, its `option` `<selector>`.
+#[test]
+fn a_query_is_spelled_as_the_set_and_its_refusals_by_its_selector() {
+    let set = Members {
+        selector: "//a.py".to_owned(),
+        when: "mentioned".to_owned(),
+        files: Counted::of(vec![("a.py".to_owned(), Sure::Certain)]),
+        packages: Counted::of(Vec::new()),
+        found: Found::default(),
+    };
+    let engine = InMemory::new()
+        .with_query(".", asking("a.py"), Ok(set))
+        .with_query(
+            ".",
+            asking("units(a.py)"),
+            Err(Unasked::HoldsUnits {
+                selector: "units(//a.py)".to_owned(),
+            }),
+        )
+        .with_query(
+            ".",
+            asking("missing:"),
+            Err(Unasked::HoldsMissing {
+                selector: "missing:".to_owned(),
+            }),
+        )
+        .with_query(
+            ".",
+            asking("b.py"),
+            Err(Unasked::NamesNothing {
+                part: Part::Asked,
+                selector: "//b.py".to_owned(),
+                name: "//b.py".to_owned(),
+                nearest: Vec::new(),
+                posed: Box::default(),
+            }),
+        );
+    let here = Asked::here();
+
+    let answered = query(&engine, &here, &asking("a.py"), AT).unwrap();
+    let units = query(&engine, &here, &asking("units(a.py)"), AT).unwrap_err();
+    let missing = query(&engine, &here, &asking("missing:"), AT).unwrap_err();
+    let nothing = query(&engine, &here, &asking("b.py"), AT).unwrap_err();
+
+    let value = answered.answer.value();
+    assert_eq!(
+        (value["selector"].as_str(), value["when"].as_str()),
+        (Some("//a.py"), Some("mentioned"))
+    );
+    assert_eq!(
+        value["files"].to_string(),
+        r#"{"count":1,"total":1,"certain":1,"truncated":false,"members":[{"path":"a.py","certainty":"certain"}]}"#
+    );
+    for (refused, reason, selector) in [
+        (&units, Reason::HoldsUnits, "units(//a.py)"),
+        (&missing, Reason::HoldsMissing, "missing:"),
+    ] {
+        assert_eq!(
+            (refused.refusal.known(), refused.refusal.code()),
+            (Some(reason), Code::InvalidInput)
+        );
+        assert_eq!(refused.refusal.details()["option"], "<selector>");
+        assert_eq!(refused.refusal.details()["selector"], selector);
+        assert_eq!(refused.nearest, Vec::<String>::new());
+    }
+    assert_eq!(nothing.refusal.known(), Some(Reason::NamesNothing));
+    assert_eq!(nothing.refusal.details()["option"], "<selector>");
 }
 
 /// A why's quotes are written at the lengths that the published language halves from its own, the first of which is the domain's: `formats`' `QUOTE` and `declarations`' `QUOTED` are one length.

@@ -15,8 +15,8 @@ use crate::{Edge, HopWord, PROGRAM};
 /// The committed JSON Schema of `why`'s result, version 1, as its file holds it.
 pub const CHAIN_SCHEMA: &str = include_str!("../../schemas/chain.v1.json");
 
-/// The committed JSON Schema of `reach`'s and `dependents`' result, version 1, as its file holds it.
-pub const SET_SCHEMA: &str = include_str!("../../schemas/set.v1.json");
+/// The committed JSON Schema of `reach`'s, `dependents`' and `query`'s result, version 2, as its file holds it.
+pub const SET_SCHEMA: &str = include_str!("../../schemas/set.v2.json");
 
 /// The dialect that the schemas are written in.
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -107,7 +107,7 @@ pub fn set_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("set.v{SET_VERSION}"),
         "title": "Set",
-        "description": "What `reach` and `dependents` return: what wrote it, which state of the files it read, the canonical form of the set answered, the point, and the set's files and external packages, each with whether a chain of certain edges joins it. Version 1.",
+        "description": "What `reach`, `dependents` and `query` return: what wrote it, which state of the files it read, the canonical form of the set answered, the point of each call in it that gives none, and the set's files and external packages, each certain where the selector's lenient reading names it too, and possible where its strict reading alone does. Version 2.",
         "type": "object",
         "properties": {
             "format_version": { "const": SET_VERSION },
