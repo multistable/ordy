@@ -101,7 +101,7 @@ fn asked(
 }
 
 /// Returns what [`asked`] does, the working tree being `head`.
-fn asked_of(
+pub(super) fn asked_of(
     base: &[(&str, &str)],
     head: MemoryTree,
     hours: i64,

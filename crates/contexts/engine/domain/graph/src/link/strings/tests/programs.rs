@@ -141,13 +141,13 @@ fn a_module_of_dash_m_that_is_no_dotted_name_is_looked_up_exactly() {
     assert_eq!(found, []);
 }
 
-/// A child pytest gives a possible edge by `child program` to the file that each of its paths names and to each test module and conftest beneath a folder that one names, but not to a helper there; a path that names nothing, or any string, leaves it unresolved, as `pytest`, unless a declaration of loads stands on its line.
+/// A child pytest gives a possible edge by `child program` to the file that each of its paths names and to each test module and conftest beneath a folder that one names, but not to a helper there; a path that names nothing, or any string, leaves it unresolved, as `pytest`, unless a declaration of loads that settles it stands on its line.
 ///
-/// Scenario: beside `tests/test_a.py`, `tests/unit/test_b.py`, `tests/unit/b_test.py`, `tests/unit/conftest.py` and `tests/unit/helpers.py`, `app.py` runs pytest on line 2 given `./tests/test_a.py` and `tests/unit/`, on line 3 given `tests/missing.py`, on line 4 given any string, and on line 5 given `tests/gone.py`, with a declaration of loads on line 5; the edges and the unresolved calls of `app.py` are read.
+/// Scenario: beside `tests/test_a.py`, `tests/unit/test_b.py`, `tests/unit/b_test.py`, `tests/unit/conftest.py` and `tests/unit/helpers.py`, `app.py` runs pytest on line 2 given `./tests/test_a.py` and `tests/unit/`, on line 3 given `tests/missing.py`, on line 4 given any string, and on lines 5 and 6 given `tests/gone.py`, with a declaration of loads on each, of `tests.unit.helpers` on line 5 and of `tests.gone`, which gives nothing, on line 6; the edges and the unresolved calls of `app.py` are read.
 ///
 /// Expected behavior:
-/// - by `child program`, possible and at import, from line 2: to `tests/test_a.py`, `tests/unit/test_b.py`, `tests/unit/b_test.py` and `tests/unit/conftest.py`;
-/// - the child pytests of lines 3 and 4 are unresolved, as `pytest`; that of line 5 is not.
+/// - by `child program`, possible and at import, from line 2: to `tests/test_a.py`, `tests/unit/test_b.py`, `tests/unit/b_test.py` and `tests/unit/conftest.py`; and by `declared` from line 5, certain, to `tests/unit/helpers.py`;
+/// - the child pytests of lines 3, 4 and 6 are unresolved, as `pytest`; that of line 5 is not.
 #[test]
 fn a_child_pytest_gives_edges_to_the_tests_that_its_paths_name() {
     let paths = [
@@ -167,9 +167,13 @@ fn a_child_pytest_gives_edges_to_the_tests_that_its_paths_name() {
         program(Callee::Pytest, known(&["tests/missing.py"]), 3),
         program(Callee::Pytest, open(""), 4),
         program(Callee::Pytest, known(&["tests/gone.py"]), 5),
+        program(Callee::Pytest, known(&["tests/gone.py"]), 6),
     ];
-    app.pragmas = vec![pragma("ordy", "loads", &["tests.gone"], 5)];
-    app.pragmas_within = vec![None];
+    app.pragmas = vec![
+        pragma("ordy", "loads", &["tests.unit.helpers"], 5),
+        pragma("ordy", "loads", &["tests.gone"], 6),
+    ];
+    app.pragmas_within = vec![None; 2];
 
     let edges = edges_in(&paths, &app, &[], "app.py");
     let found = built_of(&paths, &app, &[]).unresolved_calls();
@@ -179,15 +183,20 @@ fn a_child_pytest_gives_edges_to_the_tests_that_its_paths_name() {
         ran("tests/unit/b_test.py", 2),
         ran("tests/unit/conftest.py", 2),
         ran("tests/unit/test_b.py", 2),
+        edge(
+            "tests/unit/helpers.py",
+            "declared",
+            Certainty::Certain,
+            Loads::AtImport,
+            5,
+        ),
     ];
     expected.sort_unstable();
     assert_eq!(edges, expected);
+    let lines = [3, 4, 6];
     assert_eq!(
         found,
-        [
-            unresolved("app.py", 3, "pytest"),
-            unresolved("app.py", 4, "pytest"),
-        ]
+        lines.map(|line| unresolved("app.py", line, "pytest"))
     );
 }
 

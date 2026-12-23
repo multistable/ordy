@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
 
 use encoded::Writer;
+use gix::bstr::ByteSlice;
 use ports::{
     Changes, Entry, Ignoring, Moved, Place, Revision, Stamp, Token, Tree, TreeError, TreePath,
 };
@@ -15,6 +16,7 @@ use super::disk::{Disk, Links, looked};
 use super::failure::unreadable;
 use super::fold::Fold;
 use super::index;
+use super::nested;
 use super::rules::{self, Excludes};
 use super::working;
 
@@ -52,7 +54,9 @@ use super::working;
 /// disk, with no filter applied, which costs one read of the file. Such a
 /// token is as strong as git's own ids of its objects, and decides only
 /// whether a file changed: what is known of a file is kept under the
-/// content id of its bytes.
+/// content id of its bytes. A nested tree's token is the commit that its
+/// own repository stands at, as `commit` of `nested.rs` says, read when it
+/// is asked.
 ///
 /// The tree stands at its repository's common folder, the one that git
 /// keeps for all its worktrees, and at its top, each as the system writes
@@ -123,6 +127,9 @@ pub struct GitTree {
     seen: RwLock<BTreeMap<TreePath, Seen>>,
     /// The folder that the working tree stands in.
     top: PathBuf,
+    /// How many repositories the tree was reached through, each nested in
+    /// the one before: none for a tree that a caller asked for.
+    within: usize,
     /// What the tree remembers of the disk's folders, one request at a
     /// time.
     disk: Mutex<Disk>,
@@ -185,6 +192,7 @@ impl GitTree {
             #[cfg(unix)]
             held: handles::Folder::at(&top).ok(),
             top,
+            within: 0,
             place,
             seen: RwLock::default(),
             hash: repository.object_hash(),
@@ -201,6 +209,12 @@ impl GitTree {
             threads,
             ahead: OnceLock::new(),
         })
+    }
+
+    /// Returns the same tree, as one reached through `within` repositories.
+    pub(super) const fn within(mut self, within: usize) -> Self {
+        self.within = within;
+        self
     }
 
     /// Returns the threads that a listing reads ahead on, started at the
@@ -321,6 +335,14 @@ impl Tree for GitTree {
 
     fn tokens(&self, paths: &[TreePath]) -> Result<Vec<Token>, TreeError> {
         working::tokens(self.hash, &mut *self.disk()?, paths)
+    }
+
+    fn nested(&self, path: &TreePath) -> Option<Token> {
+        let recorded = self.index.entry_by_path(path.as_bytes().as_bstr());
+        let recorded = recorded.filter(|entry| entry.mode == gix::index::entry::Mode::COMMIT);
+        let pinned = recorded.map(|entry| Token::new(entry.id.to_string()));
+        let place = gix::path::from_byte_slice(path.as_bytes()).ok()?;
+        nested::commit(&self.top, &self.top.join(place), pinned, self.within)
     }
 
     fn bytes(&self, path: &TreePath) -> Result<Vec<u8>, TreeError> {

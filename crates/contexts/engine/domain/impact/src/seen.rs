@@ -43,6 +43,10 @@ pub struct Touches {
     /// Each path that the change touches that is no text, spelled as the
     /// tree escapes it, which no recording names and nothing explains.
     pub(crate) escaped: BTreeSet<String>,
+    /// Each path at which one of the two trees holds another repository's
+    /// tree, which no recording explains: it names the files beneath the
+    /// path, and the change does not say which of them it touches.
+    pub(crate) nested: BTreeSet<String>,
 }
 
 impl Touches {
@@ -84,6 +88,7 @@ impl Touches {
             folders,
             lacked,
             escaped: BTreeSet::new(),
+            nested: BTreeSet::new(),
         }
     }
 
@@ -93,6 +98,15 @@ impl Touches {
     #[must_use]
     pub fn with_escaped(mut self, escaped: impl IntoIterator<Item = String>) -> Self {
         self.escaped.extend(escaped);
+        self
+    }
+
+    /// Returns the paths that `self` holds, where one of the two trees holds
+    /// another repository's tree at each path of `nested`, so that no use
+    /// that a recording shows explains one of them that the change touches.
+    #[must_use]
+    pub fn with_nested(mut self, nested: impl IntoIterator<Item = String>) -> Self {
+        self.nested.extend(nested);
         self
     }
 
@@ -163,8 +177,9 @@ pub(crate) struct Seen {
     /// The path of each test of the head that the recording names as an
     /// actor.
     pub(crate) named: BTreeSet<String>,
-    /// Each touched path that a touched use explains: one by an actor that
-    /// owes a test, a list of the whole tree apart.
+    /// Each touched path that a touched use explains, one by an actor that
+    /// owes a test, a list of the whole tree apart; none at which another
+    /// repository's tree stands.
     pub(crate) explained: BTreeSet<String>,
     /// How many loads of a file of the base by a test or a folder that
     /// joins the walk no static edge explains, as [`Seen::unmodelled`]
@@ -246,6 +261,7 @@ impl Seen {
             let users: Vec<Who> = listed.iter().filter_map(who).collect();
             seen.joined((WHOLE, true), &users, base);
         }
+        seen.explained.retain(|path| !touches.nested.contains(path));
         seen.beyond.sort_by(|(one, ..), (other, ..)| one.cmp(other));
         seen
     }

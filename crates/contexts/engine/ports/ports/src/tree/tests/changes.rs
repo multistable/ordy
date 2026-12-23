@@ -3,7 +3,7 @@
 //! answer.
 
 use super::given::{Put, files, path, tree};
-use crate::tree::{Carried, Changes, Moved, Tree};
+use crate::tree::{Carried, Changes, MemoryTree, Moved, Revision, Tree};
 
 /// Returns the move from `from` to `to` that carried its bytes as `carried` says.
 fn moved(from: &str, to: &str, carried: Carried) -> Moved {
@@ -261,6 +261,38 @@ fn a_place_where_another_thing_stands_is_changed_and_a_link_or_a_nested_tree_is_
             added: vec![path("copy.txt"), path("new"), path("new_tree")],
             removed: vec![path("gone_tree"), path("old")],
             changed: vec![path("link"), path("swap"), path("vendor")],
+            moved: Vec::new(),
+        })
+    );
+}
+
+/// A nested tree in which something moved is changed.
+///
+/// Scenario: a base holds the nested trees `kept`, `moved` and `gone`, each of which holds `one`; the head holds `kept` as it was, `moved` holding `two`, and `new` holding what `gone` held.
+///
+/// Expected behavior:
+/// - `moved` is changed, `gone` removed and `new` added, with no move, and `kept` is not among the changes.
+#[test]
+fn a_nested_tree_in_which_something_moved_is_changed() {
+    let holding = |put: [(&str, &str); 3]| {
+        let empty = MemoryTree::new(Revision::Working);
+        put.into_iter().try_fold(empty, |tree, (at, held)| {
+            tree.with_nested_holding(path(at), held)
+        })
+    };
+    let base = holding([("gone", "one"), ("kept", "one"), ("moved", "one")]);
+    let base = base.expect("the base can hold them");
+    let head = holding([("kept", "one"), ("moved", "two"), ("new", "one")]);
+    let head = head.expect("the head can hold them");
+
+    let changes = head.changed_since(&base);
+
+    assert_eq!(
+        changes,
+        Ok(Changes {
+            added: vec![path("new")],
+            removed: vec![path("gone")],
+            changed: vec![path("moved")],
             moved: Vec::new(),
         })
     );

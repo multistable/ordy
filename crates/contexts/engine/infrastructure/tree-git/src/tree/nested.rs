@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Whether a folder of a working tree holds a repository of its own, told
-//! from what git reads to tell one and from nothing outside the tree.
+//! from what git reads to tell one and from nothing outside the tree; and
+//! the commit that such a repository stands at.
 //!
 //! Git tells a repository by a folder's `.git` (`is_git_directory` and
 //! `is_nonbare_repository_dir` of its `setup.c`): the entry itself, a
@@ -39,12 +40,26 @@
 //! library finds none; so is one whose `.git` file holds more than is
 //! read of one, and one whose `commondir` holds no path or cannot be
 //! read, at which git stops.
+//!
+//! Whether something moved in a nested repository is asked by a comparison
+//! alone, and never by a listing. The repository is then opened as any
+//! other is, by its own folder ([`Repository::open`]), which refuses one
+//! whose files state another working tree, so that no nested tree leads
+//! back to a tree above it.
 
 use std::path::{Path, PathBuf};
 
 use gix::discover::DOT_GIT_DIR as DOT_GIT;
+use ports::{Revision, Revisions, Token, Tree};
 
 use super::place::{Stood, at_most, stood};
+use super::repository::Repository;
+
+/// How many repositories a tree stands within, each in the one before, at
+/// the most, for something moved in one that it holds to be told: one
+/// deeper is told by no comparison, so that no depth of a tree passes the
+/// stack.
+const DEEPEST: usize = 8;
 
 /// How many bytes are read of a `.git` that is a file: as many as the
 /// library reads of one.
@@ -71,6 +86,38 @@ pub(super) fn holds_a_repository(top: &Path, own: Option<&Path>, place: &Path) -
         Ok(Stood::Inside(stands)) => own != Some(stands.as_path()) && told(top, place, &stands),
         Ok(Stood::Outside) => true,
         Ok(Stood::Nowhere) | Err(_) => false,
+    }
+}
+
+/// Returns the token of the nested tree that stands at `place`, a folder of
+/// the working tree whose top is `top`: the commit that its repository
+/// stands at, as a revision records it, where the files of its working
+/// tree are those of that commit, as git holds a submodule with work of its
+/// own to be changed; and `pinned`, the commit at which the index records
+/// it, where no repository stands there, as git holds a submodule that is
+/// not checked out to be unmoved. None where its repository cannot be read,
+/// holds no commit, or holds work that no commit does, and where the
+/// working tree stands itself within `within` repositories, [`DEEPEST`] or
+/// more.
+pub(super) fn commit(
+    top: &Path,
+    place: &Path,
+    pinned: Option<Token>,
+    within: usize,
+) -> Option<Token> {
+    if !holds_a_repository(top, own(top).as_deref(), place) {
+        return pinned;
+    }
+    if within >= DEEPEST {
+        return None;
+    }
+    let nested = Repository::open(place).ok()?;
+    let recorded = nested.tree("HEAD").ok()?;
+    let standing = nested.working_tree().ok()?.within(within + 1);
+    let moved = standing.changed_since(&recorded).ok()?;
+    match recorded.revision() {
+        Revision::Fixed(commit) if moved.is_empty() => Some(Token::new(commit)),
+        Revision::Fixed(_) | Revision::Working => None,
     }
 }
 
