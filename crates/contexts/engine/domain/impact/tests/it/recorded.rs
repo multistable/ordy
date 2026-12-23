@@ -4,7 +4,9 @@
 use graph::Certainty;
 use ordy_impact::{Actor, Reason, Start, Step, Touch};
 
-use crate::asked::{Asked, built, frozen, reasons, recorded, recording, selected, touched};
+use crate::asked::{
+    Asked, built, frozen, reasons, recorded, recording, selected, selected_over, touched,
+};
 
 /// Opening and loading are touched by a path's contents and its existence, and checking by its existence, and by its contents only where nobody opened or loaded it.
 ///
@@ -325,6 +327,49 @@ fn a_recorded_load_is_walked_as_an_edge_after_the_graph_s() {
     };
     assert_eq!(first, Some(hop));
     assert_eq!(selection.ran, ["app/core.py"]);
+}
+
+/// No use that a recording shows of the path at which another repository's tree stands explains a change of it, nor does a list of its folder, though each owes the test that made it: the recording names the files beneath the path, and the change does not say which of them it touches.
+///
+/// Scenario: three tests that nothing loads; a recording in which `test_a.py` checked `sub`, `test_b.py` listed the folder `libs`, and `test_c.py` opened `sub/data.txt`; the change edits `sub` and removes `libs/old`, asked with a file at each of the two, and with another repository's tree.
+///
+/// Expected behavior:
+/// - each way `test_a.py` is owed by `sub` and `test_b.py` by the list of `libs`, and `test_c.py`, whose file the change does not name, is not;
+/// - with files, every touched path is explained; with the trees of other repositories, neither is.
+#[test]
+fn no_recorded_use_explains_a_change_of_another_repository_s_tree() {
+    let tests = ["test_a.py", "test_b.py", "test_c.py"];
+    let graph = frozen(&tests, &[]);
+    let actors = tests.map(|test| Actor::Test(test.to_owned())).into();
+    let recording = recording(
+        actors,
+        &[
+            ("libs", [&[], &[], &[1], &[]]),
+            ("sub", [&[], &[], &[], &[0]]),
+            ("sub/data.txt", [&[2], &[], &[], &[]]),
+        ],
+    );
+    let trees = ["libs/old", "sub"];
+    let asked = Asked {
+        graph: &graph,
+        touched: &[],
+        touches: &[(trees[0], Touch::Removed), (trees[1], Touch::Edited)],
+        held: &["libs"],
+    };
+
+    let of_files = selected(&asked, &recording);
+    let of_trees = selected_over(&asked, &recording, (&[], &trees));
+
+    let listed = recorded(1, Start::Listed("libs".to_owned()));
+    let checked = recorded(1, touched("sub"));
+    for selection in [&of_files, &of_trees] {
+        assert_eq!(
+            reasons(selection),
+            [("test_a.py", &checked), ("test_b.py", &listed)]
+        );
+    }
+    assert_eq!(of_files.unexplained, [] as [&str; 0]);
+    assert_eq!(of_trees.unexplained, trees);
 }
 
 /// A load of a file of the graph by a test or a folder that no static edge explains is counted, and the count widens nothing.

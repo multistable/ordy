@@ -73,12 +73,18 @@ impl Through {
             .map(|other| reading(Some(other)))
             .filter(Folded::names_a_file)
             .collect();
+        let mut whole = gives.is_whole() || !others.is_empty();
         if self.deciding.is_some() {
-            gives.through_a_basedir(reading(None), &others);
+            let roots = reading(None);
+            whole |= roots.is_whole();
+            gives.through_a_basedir(roots, &others);
         }
         if let Some(portion) = self.portion {
-            gives.possibly(reading(Some(portion)));
+            let beside = reading(Some(portion));
+            whole |= beside.is_whole();
+            gives.possibly(beside);
         }
+        gives.short = !whole && (self.deciding.is_some() || self.portion.is_some());
         for also in others {
             gives.possibly(also);
         }

@@ -227,7 +227,7 @@ fn reaches(path: &str, sure: Sure, end: &End, hops: usize) -> String {
             format!("`{path}` {reaches} a list of `{end}`, whose entries the change touches.")
         }
         (End::UnresolvedCall { called, line, .. }, 0) => format!(
-            "`{path}` calls `{called}` on line {line} with a module's name that is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines would say what it loads."
+            "`{path}` calls `{called}` on line {line} with a module's name that is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines, with the module's name in place of `<module>`, would say what it loads."
         ),
         (
             End::UnresolvedCall {
@@ -237,7 +237,7 @@ fn reaches(path: &str, sure: Sure, end: &End, hops: usize) -> String {
             },
             _,
         ) => format!(
-            "`{path}` {reaches} `{end}`, whose call of `{called}` on line {line} loads a module whose name is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines would say what it loads."
+            "`{path}` {reaches} `{end}`, whose call of `{called}` on line {line} loads a module whose name is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines, with the module's name in place of `<module>`, would say what it loads."
         ),
     }
 }

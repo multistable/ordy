@@ -27,6 +27,10 @@ pub(super) struct Folded {
     pub(super) external: Vec<String>,
     /// The missing imports, each by its name.
     pub(super) missing: Vec<String>,
+    /// Whether the file's basedirs hold the first part of the name and no
+    /// reading gives the whole of it, whether or not a missing import is
+    /// written, which is named from the roots (2.79).
+    pub(super) short: bool,
     /// Whether some way looks the missing part up in a module (2.61).
     pub(super) in_a_module: bool,
     /// The class that the statement's failure raises: a plain
@@ -234,6 +238,7 @@ pub(super) fn folded<'ways>(
         missing: std::iter::once(asked.name.clone())
             .filter(|_| writes_missing)
             .collect(),
+        short: false,
         in_a_module: writes_missing && in_a_module,
         raised,
         on_the_way: on_the_way.into_iter().filter(|_| writes_missing).collect(),
@@ -309,6 +314,23 @@ impl Folded {
     pub(super) fn names_a_file(&self) -> bool {
         let named = self.edges.iter().any(|edge| edge.1 == IMPORT_STATEMENT);
         named && self.external.is_empty() && self.missing.is_empty()
+    }
+
+    /// Whether this gives the whole name, a module or a folder, with no
+    /// external package and no missing import.
+    pub(super) fn is_whole(&self) -> bool {
+        self.external.is_empty() && self.missing.is_empty()
+    }
+
+    /// Whether the codebase holds the first part of the name and lacks a
+    /// later one, on some reading: one that writes a missing import, one
+    /// whose folder with no `__init__.py` something outside the codebase
+    /// may add to, so that it names an external package by more than its
+    /// first part, or one through the file's basedirs. A declaration that
+    /// lists such a name settles no call (2.86).
+    pub(super) fn falls_short(&self) -> bool {
+        let of_a_folder = self.external.iter().any(|name| name.contains('.'));
+        self.short || of_a_folder || !self.missing.is_empty()
     }
 
     /// Takes in each edge that `also`, a reading through a basedir that

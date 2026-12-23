@@ -29,8 +29,8 @@ reached
   The change leaves `tests/test_00.py` alone and moves what it loads.
   `tests/test_01.py` is not read whole, so it may load any file.
   `tests/test_02.py` may reach `shop/legacy.py`, which is not read whole, so it may load any file.
-  `tests/test_03.py` may reach `shop/plugins.py`, whose call of `importlib.import_module` on line 7 loads a module whose name is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines would say what it loads.
-  `tests/test_04.py` calls `__import__` on line 3 with a module's name that is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines would say what it loads.
+  `tests/test_03.py` may reach `shop/plugins.py`, whose call of `importlib.import_module` on line 7 loads a module whose name is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines, with the module's name in place of `<module>`, would say what it loads.
+  `tests/test_04.py` calls `__import__` on line 3 with a module's name that is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines, with the module's name in place of `<module>`, would say what it loads.
   `tests/test_05.py` reaches `shop/part_05.py`, which the change leaves alone and whose imports it moves.
   `tests/test_06.py` reaches `shop/part_06.py`, which the change leaves alone and whose imports it moves.
   `tests/test_07.py` reaches `shop/part_07.py`, which the change leaves alone and whose imports it moves.

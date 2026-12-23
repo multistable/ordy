@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
-use super::asked::{Ask, By, asks, dotted};
+use super::asked::{Ask, Asks, By, Open, asks, dotted};
 use super::pytest::{asked, ran};
 use crate::build::{AskedBy, Takes};
 use crate::edge::{Certainty, Loads};
@@ -56,7 +56,8 @@ pub(crate) type Beneath<'b> = dyn Fn(usize, usize) -> bool + 'b;
 
 /// Gives `builder` the edges of each file's strings and declarations, what
 /// its declarations write that gives no edge (2.69 to 2.76), and each call
-/// whose names it does not work out (2.86); the edges go to each
+/// whose names it does not work out and that no declaration settles (2.86);
+/// the edges go to each
 /// file that a name gives, as the name of an import is looked up, through
 /// the basedir that the file stands in and others too (2.82), at the
 /// end and on the way, save the file itself and the files that it loads
@@ -78,14 +79,18 @@ pub(crate) fn give(
             continue;
         }
         let named = linking.named.get(file).cloned().flatten();
-        let asks = asks(written.facts, named.as_ref());
-        for (verb, line) in &asks.other {
+        let Asks {
+            names,
+            declared,
+            other,
+            mut open,
+            exact,
+            pytest,
+        } = asks(written.facts, named.as_ref());
+        for (verb, line) in &other {
             builder.declared_other(written.path, *line, verb);
         }
-        for (line, called) in &asks.unresolved {
-            builder.unresolved_call(written.path, *line, called);
-        }
-        for (paths, loads, line, called) in &asks.pytest {
+        for (paths, loads, call) in &pytest {
             for at in asked(linking, paths) {
                 linking.asks.push((file, at, AskedBy::Open));
             }
@@ -97,14 +102,11 @@ pub(crate) fn give(
                 Certainty::Possible,
                 *loads,
                 PROGRAM,
-                Some(*line),
+                Some(*call.lines.start()),
             );
-            if let (false, Some(called)) = (every, called) {
-                builder.unresolved_call(written.path, *line, called);
+            if !every {
+                open.push(call.clone());
             }
-        }
-        if asks.names.is_empty() {
-            continue;
         }
         let mut read = Read {
             file,
@@ -113,16 +115,24 @@ pub(crate) fn give(
             own: None,
             under: &mut under,
             borne: BTreeMap::new(),
+            short: Vec::new(),
             beneath,
         };
         let mut edges = Edges::new();
-        for ask in &once(asks.names) {
+        for ask in &once(names) {
             read.one(linking, builder, ask, &mut edges);
         }
-        for (names, line, called) in &asks.exact {
-            if !names.iter().all(|name| read.borne.get(name) == Some(&true)) {
-                builder.unresolved_call(written.path, *line, called);
-            }
+        let Read { borne, short, .. } = read;
+        let unborne = |(names, open): (Vec<String>, Open)| {
+            let whole = names.iter().all(|name| borne.get(name) == Some(&true));
+            (!whole).then_some(open)
+        };
+        open.extend(exact.into_iter().filter_map(unborne));
+        for call in open
+            .iter()
+            .filter(|call| !call.is_settled(&declared, &short))
+        {
+            builder.unresolved_call(written.path, *call.lines.start(), &call.called);
         }
         put_edges(builder, written.path, edges, &|target| linking.path(target));
     }
@@ -268,6 +278,10 @@ struct Read<'file, 'given, 'under> {
     under: &'under mut Under,
     /// Whether a file bears each name asked for exactly, read so far.
     borne: BTreeMap<String, bool>,
+    /// The line of each declaration read so far that lists a text that is
+    /// no dotted name, or a name that falls short, which settles no call
+    /// (2.86).
+    short: Vec<NonZeroU32>,
     /// Whether an edge of an open start, or of a call listing modules,
     /// from the file at a place to the file at another is given.
     beneath: &'under Beneath<'under>,
@@ -284,6 +298,24 @@ impl Read<'_, '_, '_> {
         own.contains(&target)
     }
 
+    /// Keeps among `edges` the edges of `ask`, whose name is read part by
+    /// part, each part the file or the folder that bears it exactly, and
+    /// whether each part is borne.
+    fn exact(&mut self, linking: &mut Linking<'_, '_>, ask: &Ask, edges: &mut Edges) {
+        // The name is asked whole, so that a file added at it moves its asker (`changed/`).
+        linking
+            .asks
+            .push((self.file, ask.name.clone(), AskedBy::Roots));
+        let (files, borne) = exactly(linking, self.file, &ask.name);
+        self.borne.insert(ask.name.clone(), borne);
+        for target in files {
+            if !self.is_own(linking, target) {
+                let edge = (target, ask.loads, label_of(ask.by));
+                keep(edges, edge, (Certainty::Possible, ask.line));
+            }
+        }
+    }
+
     /// Keeps among `edges` the edges of `ask`, and gives `builder` the edges
     /// to the files under a package that it names, where it is the start of
     /// an open folded string, and the name where a declaration lists it and
@@ -295,25 +327,15 @@ impl Read<'_, '_, '_> {
         ask: &Ask,
         edges: &mut Edges,
     ) {
-        let path = self.path;
-        let label = label_of(ask.by);
         if matches!(ask.by, By::Exact | By::ProgramExact) {
-            // The name is asked whole, so that a file added at it moves its asker (`changed/`).
-            linking
-                .asks
-                .push((self.file, ask.name.clone(), AskedBy::Roots));
-            let (files, borne) = exactly(linking, self.file, &ask.name);
-            self.borne.insert(ask.name.clone(), borne);
-            for target in files {
-                if !self.is_own(linking, target) {
-                    let edge = (target, ask.loads, label);
-                    keep(edges, edge, (Certainty::Possible, ask.line));
-                }
-            }
+            self.exact(linking, ask, edges);
             return;
         }
+        let path = self.path;
+        let label = label_of(ask.by);
         if !dotted(&ask.name) {
             if ask.by == By::Declared {
+                self.short.extend(ask.line);
                 builder.declared_missing(path, ask.line, &ask.name);
             }
             return;
@@ -323,6 +345,12 @@ impl Read<'_, '_, '_> {
             from: None,
         };
         let folded = linking.read_through(self.file, &asked);
+        if ask.by == By::Declared && folded.falls_short() {
+            self.short.extend(ask.line);
+        }
+        if ask.by == By::Declared && !folded.missing.is_empty() {
+            builder.declared_missing(path, ask.line, &ask.name);
+        }
         for (target, _, certainty) in folded.edges {
             if !self.is_own(linking, target) {
                 let certainty = match ask.by {
@@ -336,9 +364,6 @@ impl Read<'_, '_, '_> {
                 };
                 keep(edges, (target, ask.loads, label), (certainty, ask.line));
             }
-        }
-        if ask.by == By::Declared && !folded.missing.is_empty() {
-            builder.declared_missing(path, ask.line, &ask.name);
         }
         if !matches!(ask.by, By::Open | By::Discovery) {
             return;

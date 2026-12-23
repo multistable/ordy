@@ -68,13 +68,23 @@ pub(crate) fn selected(asked: &Asked<'_>, recording: &Recording) -> Selection {
 
 /// Returns what [`selected`] does, the files of `any` being those that may load any file.
 pub(crate) fn selected_beside(asked: &Asked<'_>, recording: &Recording, any: &[&str]) -> Selection {
+    selected_over(asked, recording, (any, &[]))
+}
+
+/// Returns what [`selected_beside`] does, another repository's tree standing at each path of `nested`.
+pub(crate) fn selected_over(
+    asked: &Asked<'_>,
+    recording: &Recording,
+    (any, nested): (&[&str], &[&str]),
+) -> Selection {
     let head: Graph<'_, Head> = Graph::of(asked.graph);
     let aligned = Alignment::of(Graph::of(asked.graph), head);
     let paths = asked
         .touches
         .iter()
         .map(|(path, touch)| ((*path).to_owned(), *touch));
-    let touches = Touches::new(paths, |folder, _| asked.held.contains(&folder));
+    let nested = nested.iter().map(|path| (*path).to_owned());
+    let touches = Touches::new(paths, |folder, _| asked.held.contains(&folder)).with_nested(nested);
     let change = Change::new(&aligned, asked.touched.iter().copied(), any.iter().copied());
     let change = change.recorded(touches, Some(recording));
     select(&head, &[change], Chains::Kept)

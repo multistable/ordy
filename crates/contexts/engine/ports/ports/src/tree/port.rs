@@ -170,6 +170,17 @@ pub trait Tree {
         None
     }
 
+    /// Returns the token of the nested tree at `path`, by which a
+    /// comparison tells whether something moved in it: two nested trees
+    /// that one adapter gave of one place carry equal tokens only where
+    /// they hold the same files. None where the tree cannot tell what the
+    /// nested tree holds, which a comparison takes for other than any
+    /// token, where no nested tree stands there, and by default.
+    fn nested(&self, path: &TreePath) -> Option<Token> {
+        let _ = path;
+        None
+    }
+
     /// Returns what changed from `base` to this tree: what was added,
     /// removed, changed and moved.
     ///

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The tests that a change can reach, asked of repositories that `git` made: the case `docs/spec/cases/u05-selection.md`, whose tests are its first layer's, and its recording given at version 0, deprecated; and one change asked with the cache empty and warm, of the working tree and of the history alone.
+//! The tests that a change can reach, asked of repositories that `git` made: the case `docs/spec/cases/u05-selection.md`, whose tests are its first layer's, and its recording given at version 0, deprecated; a submodule moved, given a recording of a whole run; and one change asked with the cache empty and warm, of the working tree and of the history alone.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -9,7 +9,7 @@ use formats::Outcome;
 use toml::de::DeTable;
 
 use super::{answered, at, block, made, tables, text};
-use crate::lines::git;
+use crate::lines::{committed, git};
 use crate::profile::{fresh, placed, ran};
 
 /// The case of a selection, as the tree holds it.
@@ -302,4 +302,83 @@ fn a_change_is_answered_the_same_whatever_the_cache_holds_and_of_the_history_as_
     assert_eq!(held(&of_history, &fields[1..]).unwrap(), ["nothing"]);
     let all = ["base", "commit", "grounds", "suite", "tests", "causes"];
     assert_eq!(held(&of_history, &all).unwrap(), held(&cold, &all).unwrap());
+}
+
+/// A submodule in which something moved is a path that the change touches, and nothing that a recording shows of the submodule's own path explains it, so that the answer owes every test; one that is where the base has it is no change, checked out or not.
+///
+/// Scenario: a repository records five tests that load nothing, `tests/test_alone.py` and `tests/test_reads.py`, which opens `sub/data.txt`, among them, and the submodule `sub`, whose one commit holds `data.txt`; a recording of a whole run at that commit shows `test_reads.py` opening `sub/data.txt`, and `test_alone.py` checking `sub` and listing the top. `impact --base HEAD` is asked with it of the working tree, `test_alone.py` edited; then with `sub/data.txt` edited too, then with that edit recorded in the submodule, then with a file added there, not recorded. The repository records the submodule's new commit, and `impact --base HEAD~1` is asked of the working tree and of `--at HEAD`; last, `sub` left an empty folder, as a clone that fetches no submodule leaves it, `impact --base HEAD` is asked.
+///
+/// Expected behavior:
+/// - with `sub` where the base has it, the answer is narrowed and owes `tests/test_alone.py`, changed;
+/// - with an edit, a commit or a new file in the submodule, and with the new commit recorded, of the tree and of the history, the answer is `everything`, by `unread` at `sub` alone;
+/// - with `sub` left empty the answer is narrowed, and owes nothing.
+#[test]
+fn a_submodule_in_which_something_moved_is_a_changed_path_that_no_recording_explains() {
+    let (top, home) = fresh("impacted-submodule").unwrap();
+    let sub = top.join("sub");
+    assert!(committed(&sub, &home, &[("data.txt", "1\n")]).unwrap());
+    let alone = "tests/test_alone.py";
+    let files = [
+        (alone, "def test_alone():\n    assert 1\n"),
+        (
+            "tests/test_reads.py",
+            "def test_reads():\n    assert open('sub/data.txt')\n",
+        ),
+        ("tests/test_a.py", ""),
+        ("tests/test_b.py", ""),
+        ("tests/test_c.py", ""),
+    ];
+    assert!(committed(&top, &home, &files).unwrap());
+    let variables = [("HOME", home.as_path())];
+    let commit = ran("git", &["rev-parse", "HEAD"], &top, &variables).unwrap();
+    let commit = String::from_utf8(commit.stdout).unwrap();
+    let actors = files.map(|(test, _)| format!("{{\"test\":\"{test}\"}}"));
+    let recording = format!(
+        "{{\"format_version\":1,\"producer\":\"by-hand 1\",\"name\":\"r1\",\"commit\":\"{}\",\"whole\":true,\"actors\":[{}]}}\n{}",
+        commit.trim(),
+        actors.join(","),
+        "{\"path\":\".\",\"listed\":[0]}\n{\"path\":\"sub\",\"checked\":[0]}\n{\"path\":\"sub/data.txt\",\"opened\":[1]}\n",
+    );
+    let recording = placed(&home, "run.jsonl", &recording).unwrap();
+    let asked = |words: &[&str]| {
+        let given = [OsStr::new("--recording"), recording.as_os_str()];
+        let words = ["impact"].iter().chain(words).map(OsStr::new).chain(given);
+        let words: Vec<&OsStr> = words.collect();
+        let printed = ran(env!("CARGO_BIN_EXE_ordy"), &words, &top, &variables).unwrap();
+        let fields = [
+            "decision",
+            "grounds.0.by",
+            "grounds.0.paths.paths",
+            "grounds.1",
+        ];
+        (held(&printed, &fields).unwrap().join(" "), tests(&printed))
+    };
+    let step = |folder: &Path, words: &[&str]| assert!(git(folder, &home, words).unwrap());
+    let record = ["commit", "--quiet", "--no-verify", "--all", "-m", "step"];
+
+    placed(&top, alone, "def test_alone():\n    assert 2\n").unwrap();
+    let unmoved = asked(&["--base", "HEAD"]);
+    placed(&sub, "data.txt", "2\n").unwrap();
+    let edited = asked(&["--base", "HEAD"]);
+    step(&sub, &record);
+    let moved = asked(&["--base", "HEAD"]);
+    placed(&sub, "more.txt", "3\n").unwrap();
+    let added = asked(&["--base", "HEAD"]);
+    std::fs::remove_file(sub.join("more.txt")).unwrap();
+    step(&top, &record);
+    let of_the_tree = asked(&["--base", "HEAD~1"]);
+    let of_the_history = asked(&["--at", "HEAD", "--base", "HEAD~1"]);
+    std::fs::remove_dir_all(&sub).unwrap();
+    std::fs::create_dir(&sub).unwrap();
+    let left_empty = asked(&["--base", "HEAD"]);
+
+    let owed = vec![format!("{alone} changed")];
+    let narrowed = "\"narrowed\" nothing nothing nothing".to_owned();
+    assert_eq!(unmoved, (narrowed.clone(), owed.clone()));
+    let everything = "\"everything\" \"unread\" [\"sub\"] nothing".to_owned();
+    let answers = [edited, moved, added, of_the_tree, of_the_history];
+    for (at, answer) in answers.into_iter().enumerate() {
+        assert_eq!(answer, (everything.clone(), owed.clone()), "{at}");
+    }
+    assert_eq!(left_empty, (narrowed, Vec::new()));
 }
