@@ -109,16 +109,42 @@ const fn package_atom(name: &str) -> Position<'_> {
     Position::External(name)
 }
 
+/// Returns the paths that the dotted name `name` stands for, where an
+/// import statement of it names files of `graph`: each such file by its
+/// path, in the order of their paths, a package's `__init__` file by its
+/// folder; none otherwise.
+fn module(graph: &Graph<'_, Head>, name: &str) -> Vec<String> {
+    let files = graph.files_of(graph.gives(name)).into_iter();
+    let paths = files
+        .filter_map(|file| graph.path(file))
+        .map(|path| match path.rsplit_once('/') {
+            Some((folder, "__init__.py" | "__init__.pyi")) => folder,
+            Some(_) | None => path,
+        });
+    paths.fold(Vec::new(), |mut each, path| {
+        if !each.iter().any(|kept| kept == path) {
+            each.push(path.to_owned());
+        }
+        each
+    })
+}
+
 /// Returns the graph's names nearest to `name`, which names nothing of
 /// `graph`, with the atom that writes them: its files, by their paths from
-/// the top, where it is one path that is no glob; its packages, by their
-/// names, where it is one external package; none otherwise. A file whose
-/// path holds a double quote, which no selector writes, is passed over.
+/// the top, where it is one path that is no glob, and the paths that it
+/// stands for alone where it is a dotted name that names a module; its
+/// packages, by their names, where it is one external package; none
+/// otherwise. A path that holds a double quote, which no selector writes,
+/// is passed over.
 fn near(graph: &Graph<'_, Head>, name: &Selector) -> (Vec<String>, Atom) {
     if let Some(path) = name.path() {
-        let files = graph.files().filter_map(|file| graph.path(file));
-        let near = nearest(files, path).into_iter();
-        return (near.filter(|near| !near.contains('"')).collect(), path_atom);
+        let mut near = module(graph, path);
+        if near.is_empty() {
+            near = nearest(graph.files().filter_map(|file| graph.path(file)), path);
+        }
+        near.truncate(NEAREST);
+        near.retain(|near| !near.contains('"'));
+        return (near, path_atom);
     }
     let near = name.package().map_or_else(Vec::new, |package| {
         let names = graph

@@ -158,6 +158,7 @@ jobs:
 ```text
 …
   shop/prices-stay-pure: 0 new, 1 owed, 0 paid
+    owed: shop/prices.py can reach shop/database.py, counting what is imported for types only
 passed
 …
 ```
