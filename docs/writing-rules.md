@@ -1,0 +1,578 @@
+# Writing rules
+
+How to say in `ordy.toml` what may import what. Each kind of rule stands here once, in its smallest form, with an import that it refuses and what `ordy check --human` then prints of that rule, `…` standing for lines left out between. ordy's own tests run every example. Any alpha may change the words of the output.
+
+| You want to say | Write | Section |
+|---|---|---|
+| This part must never load that one, by any route | `[[forbid]]` | 1 |
+| This part must never import that one itself | `direct = true` | 2 |
+| This part must start without that one | `when = "at-import"` | 3 |
+| That part is reached through its front door alone | `avoiding` | 4 |
+| This part must not depend on that library | `to = "ext:…"` | 5 |
+| These files must not load each other in a cycle | `[[acyclic]]` | 6 |
+| This folder names its imports, and what others may import of it | `[[units]]` | 7 |
+| These parts stand in an order | `layers`, `levels` | 8 |
+| Every folder like these keeps one shape | `[templates.<name>]` | 9 |
+| The team that owns a folder writes its rules there | an `ordy.toml` in the folder | 10 |
+
+Sections 11 to 13 are for when a check has refused a change: the two rules that hold with no configuration, what a rule may let through, and a finding that surprises you.
+
+The examples share one small project. Each folder also holds an empty `__init__.py`.
+
+```text
+shop/web/pages.py      from shop.domain import prices
+shop/domain/orders.py  from shop.domain import prices
+shop/domain/prices.py  TAX = 2
+shop/store/api.py      from shop.store import tables
+shop/store/tables.py   import sqlite3
+```
+
+A rule stands in `ordy.toml` at the top of the repository, or under `[tool.ordy]` in `pyproject.toml`. A check judges a change: what the code already breaks is **owed** and passes, and what the change breaks is **new** and refuses it, with the exit `4`. So you can write the rule that you want before the code keeps it. The files and folders that a rule names must be there.
+
+## 1. One part never loads another
+
+A `[[forbid]]` follows every import, through any number of files. Use it for what must stay true however the code between changes.
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "web-loads-no-store"
+from = "shop/web"
+to = "shop/store"
+why = "A page is drawn from the domain alone."
+fix = "Pass the rows in from the caller."
+```
+
+The page never mentions the store. One line in a file that it imports is enough:
+
+```python
+# shop/domain/prices.py
+from shop.store import api
+```
+
+```text
+BROKEN web-loads-no-store: shop/web/pages.py can now load shop/store/__init__.py.
+…
+BROKEN web-loads-no-store: shop/web/pages.py can now load shop/store/api.py.
+  shop/web/pages.py:1 imports shop/domain/prices.py (at import, import statement)
+  shop/domain/prices.py:2 imports shop/store/api.py (at import, import statement)  (added by the change)
+  declared: ordy.toml:2
+  why: A page is drawn from the domain alone.
+  fix: Pass the rows in from the caller.
+and 1 more new breach, counted and not named: 1 of web-loads-no-store
+…
+  web-loads-no-store: 3 new, 0 owed, 0 paid
+refused: a held rule has a new certain breach, or was not judged
+```
+
+`why` and `fix` are yours to write, and optional: they are what a person or an agent reads at the moment that the rule stops them.
+
+`from` and `to` take a file, a folder, a glob such as `shop/*/api.py`, or a list of them. Paths start at the top of the repository.
+
+## 2. One part never imports another itself
+
+With `direct = true` the rule reads the import statements of `from` and follows nothing. Use it where being loaded along the way is fine, and knowing the other part's names is not.
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "web-names-no-store"
+from = "shop/web"
+to = "shop/store"
+direct = true
+```
+
+```python
+# shop/web/pages.py
+from shop.store import api
+```
+
+```text
+BROKEN web-names-no-store: shop/web/pages.py now names shop/store/api.py.
+  shop/web/pages.py:2 imports shop/store/api.py (at import, import statement)  (added by the change)
+  declared: ordy.toml:2
+```
+
+The import of section 1, in `shop/domain/prices.py`, passes this rule:
+
+```python
+# shop/domain/prices.py
+from shop.store import api
+```
+
+```text
+  web-names-no-store: 0 new, 0 owed, 0 paid
+passed
+```
+
+It counts an import under `if TYPE_CHECKING:` too, since the file then knows the name. The rule of section 1 does not, since nothing is loaded.
+
+## 3. One part starts without another
+
+With `when = "at-import"` the rule counts only what loads as the module itself is imported. Use it to keep a program quick to start, or a small module light.
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "domain-starts-light"
+from = "shop/domain"
+to = "shop/store"
+when = "at-import"
+```
+
+```python
+# shop/domain/prices.py
+from shop.store import api
+```
+
+```text
+BROKEN domain-starts-light: shop/domain/prices.py can now load shop/store/api.py at import.
+  shop/domain/prices.py:2 imports shop/store/api.py (at import, import statement)  (added by the change)
+  declared: ordy.toml:2
+```
+
+The same import inside a function runs later, and passes:
+
+```python
+# shop/domain/prices.py
+def stored():
+    from shop.store import api
+
+    return api
+```
+
+```text
+  domain-starts-light: 0 new, 0 owed, 0 paid
+…
+passed
+```
+
+## 4. Through the front door alone
+
+`avoiding` names the way that is allowed: the rule finds only a route that goes round it. Use it to give a part one public module.
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "store-through-its-api"
+from = "shop/web"
+to = "shop/store/tables.py"
+avoiding = "shop/store/api.py"
+```
+
+```python
+# shop/web/pages.py
+from shop.store import tables
+```
+
+```text
+BROKEN store-through-its-api: shop/web/pages.py can now load shop/store/tables.py.
+  shop/web/pages.py:2 imports shop/store/tables.py (at import, import statement)  (added by the change)
+  declared: ordy.toml:2
+```
+
+```python
+# shop/web/pages.py
+from shop.store import api
+```
+
+```text
+  store-through-its-api: 0 new, 0 owed, 0 paid
+passed
+```
+
+Where a folder should say this of all that it holds, `publishes` of section 7 is shorter.
+
+## 5. Not that library
+
+`ext:` names a package that is not yours, by the name that you import.
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "domain-speaks-no-sql"
+from = "shop/domain"
+to = ["ext:sqlite3", "ext:sqlalchemy"]
+```
+
+```python
+# shop/domain/prices.py
+import sqlalchemy
+```
+
+```text
+BROKEN domain-speaks-no-sql: shop/domain/prices.py can now load sqlalchemy.
+  shop/domain/prices.py:2 imports ext:sqlalchemy (at import, import statement)  (added by the change)
+  declared: ordy.toml:2
+```
+
+## 6. No cycles
+
+Every new cycle of imports that run as modules load is refused already, by a rule that needs no configuration (section 11). Write an `[[acyclic]]` to hold more: here, imports inside functions count too.
+
+```toml
+# ordy.toml
+[[acyclic]]
+id = "domain-has-no-cycle"
+members = "shop/domain"
+```
+
+```python
+# shop/domain/prices.py
+def latest():
+    from shop.domain import orders
+
+    return orders
+```
+
+```text
+BROKEN domain-has-no-cycle: shop/domain/orders.py and shop/domain/prices.py now load each other.
+  shop/domain/orders.py:1 imports shop/domain/prices.py (at import, import statement)
+  shop/domain/prices.py:3 imports shop/domain/orders.py (later, import statement)  (added by the change)
+  declared: ordy.toml:2
+```
+
+## 7. A folder that says what it imports and what it offers
+
+A `[[units]]` makes a folder closed. `reads` lists what it may import from outside itself, and `publishes` what others may import of it. What neither lists is refused. Use it where you would rather list what is allowed than what is not.
+
+Each path is read from the folder itself, so `../domain` is its neighbour.
+
+```toml
+# ordy.toml
+[[units]]
+match = "shop/web"
+reads = ["../domain"]
+
+[[units]]
+match = "shop/store"
+publishes = ["api.py"]
+```
+
+The page imports what it does not list, and what the store does not offer:
+
+```python
+# shop/web/pages.py
+from shop.store import tables
+```
+
+```text
+BROKEN store/publishes: shop/web/pages.py now names shop/store/tables.py.
+  shop/web/pages.py:2 imports shop/store/tables.py (at import, import statement)  (added by the change)
+  declared: ordy.toml:6
+BROKEN web/reads: shop/web/pages.py now names shop/store/tables.py.
+  shop/web/pages.py:2 imports shop/store/tables.py (at import, import statement)  (added by the change)
+  declared: ordy.toml:2
+```
+
+Both rules look at import statements alone, as `direct = true` does. A package from outside the repository needs no entry.
+
+[`ordy init`](spec/init.md) writes these tables for a repository that has none, with what each folder imports today.
+
+## 8. An order from top to bottom
+
+`layers` puts the parts inside one folder in an order, top first. A part may load those beneath it, and none above.
+
+```toml
+# ordy.toml
+[[units]]
+match = "shop"
+layers = ["web", "domain", "store"]
+open = true
+```
+
+```python
+# shop/store/api.py
+from shop.domain import prices
+```
+
+```text
+BROKEN shop/layers/store: shop/store/api.py can now load shop/domain/prices.py.
+  shop/store/api.py:2 imports shop/domain/prices.py (at import, import statement)  (added by the change)
+  declared: ordy.toml:2
+```
+
+`open = true` leaves out the two rules of section 7, so that the order is all this table says.
+
+Two parts on one level go in a list of their own, `["web", ["domain", "store"]]`, and may not load each other. `levels` gives the same order to the folders that a `match` names, by their names:
+
+```toml
+# ordy.toml
+[[units]]
+match = "shop/*"
+levels = ["web", "domain", "store"]
+open = true
+```
+
+```python
+# shop/store/api.py
+from shop.domain import prices
+```
+
+```text
+BROKEN store/levels: shop/store/api.py can now load shop/domain/prices.py.
+  shop/store/api.py:2 imports shop/domain/prices.py (at import, import statement)  (added by the change)
+  declared: ordy.toml:2
+```
+
+## 9. One shape for every folder like these
+
+A template says once what each folder of a match keeps. Its paths are read from each folder, so `.` is the folder in hand. A folder that is added later has the rules from its first commit.
+
+```toml
+# ordy.toml
+[templates.part]
+open = true
+
+[[templates.part.forbid]]
+id = "sends-no-request"
+from = "."
+to = "ext:requests"
+
+[[units]]
+match = "shop/*"
+template = "part"
+```
+
+```python
+# shop/domain/prices.py
+import requests
+```
+
+```text
+BROKEN domain/sends-no-request: shop/domain/prices.py can now load requests.
+  shop/domain/prices.py:2 imports ext:requests (at import, import statement)  (added by the change)
+  declared: ordy.toml:5
+```
+
+## 10. Rules beside the code
+
+A folder that is a unit may hold an `ordy.toml` of its own, so that the people who own the code own its rules. It can speak only of imports into or out of that folder.
+
+```toml
+# ordy.toml
+[[units]]
+match = "shop/store"
+open = true
+```
+
+```toml
+# shop/store/ordy.toml
+[[forbid]]
+id = "knows-no-page"
+from = "."
+to = "../web"
+```
+
+```python
+# shop/store/api.py
+from shop.web import pages
+```
+
+```text
+BROKEN store/knows-no-page: shop/store/api.py can now load shop/web/pages.py.
+  shop/store/api.py:2 imports shop/web/pages.py (at import, import statement)  (added by the change)
+  declared: shop/store/ordy.toml:2
+```
+
+## 11. The two rules that you did not write
+
+With no configuration at all, `ordy check` holds two **default rules**.
+
+`ordy/no-cycle-at-import` refuses two files that each load the other as they are imported:
+
+```python
+# shop/domain/prices.py
+from shop.domain import orders
+```
+
+```text
+BROKEN ordy/no-cycle-at-import: shop/domain/orders.py and shop/domain/prices.py now load each other at import.
+  shop/domain/orders.py:1 imports shop/domain/prices.py (at import, import statement)
+  shop/domain/prices.py:2 imports shop/domain/orders.py (at import, import statement)  (added by the change)
+  fix: Move what both files need into a module that imports neither, or import it where it is used.
+```
+
+`ordy/no-missing-import` refuses an import of your own code that names nothing:
+
+```python
+# shop/domain/prices.py
+import shop.domain.discounts
+```
+
+```text
+BROKEN ordy/no-missing-import: shop/domain/prices.py imports shop.domain.discounts, which names nothing in the codebase.
+  shop/domain/prices.py:2 imports missing:shop.domain.discounts (at import, import statement)  (added by the change)
+```
+
+A repository for which one of them is wrong turns it off, for every change, with one line at the top of `ordy.toml`:
+
+```toml
+# ordy.toml
+decline = ["ordy/no-missing-import"]
+```
+
+```python
+# shop/domain/prices.py
+import shop.domain.discounts
+```
+
+```text
+  ordy/no-cycle-at-import: 0 new, 0 owed, 0 paid
+passed
+```
+
+That is a decision about the rule, for the people who own the repository. It is no answer to one finding, and neither is anything in the next section: a [coding agent](coding-agents.md) that meets a finding changes the import, or says that the rule looks wrong.
+
+## 12. What a rule lets through
+
+An `[[exceptions]]` says that one import is part of the design. The rule no longer sees it.
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "web-names-no-store"
+from = "shop/web"
+to = "shop/store"
+direct = true
+
+[[exceptions]]
+rule = "web-names-no-store"
+from = "shop/web/pages.py"
+to = "shop/store/api.py"
+why = "The admin page shows the stored rows."
+```
+
+```python
+# shop/web/pages.py
+from shop.store import api
+```
+
+```text
+  web-names-no-store: 0 new, 0 owed, 0 paid
+    1 import masked by its exceptions
+passed
+```
+
+An `[[accept]]` says that it is a debt, and whose. The rule still counts it.
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "web-names-no-store"
+from = "shop/web"
+to = "shop/store"
+direct = true
+
+[[accept]]
+rule = "web-names-no-store"
+from = "shop/web/pages.py"
+to = "shop/store/api.py"
+why = "The page moves to the domain with the new prices."
+owner = "web"
+```
+
+```python
+# shop/web/pages.py
+from shop.store import api
+```
+
+```text
+  web-names-no-store: 0 new, 1 owed (1 accepted), 0 paid
+passed
+```
+
+Neither can wait unused: one that matches nothing refuses the check, so each goes in with its import and out with it. What the code broke before the rule was written needs no `[[accept]]`; it is owed already.
+
+## 13. When a finding surprises you
+
+**The import is in a file that you did not think of.** Python runs a package's `__init__.py` before any module inside it, so one import there is an import by every file of the package:
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "domain-loads-no-store"
+from = "shop/domain"
+to = "shop/store"
+```
+
+```python
+# shop/__init__.py
+from shop.store import api
+```
+
+```text
+BROKEN domain-loads-no-store: shop/domain/orders.py can now load shop/store/api.py.
+  shop/domain/orders.py:1 imports shop/__init__.py (at import, parent package)
+  shop/__init__.py:1 imports shop/store/api.py (at import, import statement)  (added by the change)
+  declared: ordy.toml:2
+```
+
+The finding is right: `import shop.domain.orders` now loads `sqlite3` too. Where the rule should follow only what is written as an import, say so with `mechanisms`:
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "domain-loads-no-store"
+from = "shop/domain"
+to = "shop/store"
+mechanisms = ["import statement"]
+```
+
+```python
+# shop/__init__.py
+from shop.store import api
+```
+
+```text
+  domain-loads-no-store: 0 new, 0 owed, 0 paid
+…
+passed
+```
+
+**The code broke the rule before, and the change is refused.** In the project above, `shop/store/api.py` loads `sqlite3` through `tables.py`. A rule against it is owed one breach, and the check passes:
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "api-speaks-no-sql"
+from = "shop/store/api.py"
+to = "ext:sqlite3"
+```
+
+```text
+  api-speaks-no-sql: 0 new, 1 owed, 0 paid
+…
+passed
+```
+
+An import straight from the one into the other is new all the same, so that a debt cannot grow a shorter way:
+
+```python
+# shop/store/api.py
+import sqlite3
+```
+
+```text
+BROKEN api-speaks-no-sql: shop/store/api.py could load sqlite3 before, and now imports it straight.
+  shop/store/api.py:2 imports ext:sqlite3 (at import, import statement)  (added by the change)
+  declared: ordy.toml:2
+```
+
+Three commands show what a rule sees, before you write it or after it refuses:
+
+| Question | Command |
+|---|---|
+| Which files does this name? | `ordy query 'shop/*/api.py' --human` |
+| How does this part load that one? | `ordy why shop/store --to ext:sqlite3 --human` |
+| How much of a new rule does the code break already? | `ordy check --base HEAD --human` |
+
+## 14. The other keys
+
+| Key | What it does |
+|---|---|
+| `mode = "report"` | The rule prints what it finds and refuses nothing. |
+| `possible = "hold"` | The rule refuses what the code may load too, such as a module that `importlib.import_module` is given by its name. |
+| `tests = true` | The rule judges the test files too. |
+
+[The configuration's page](spec/documents.md#3-the-keys) lists every key, and [the selector's page](spec/selector.md#8-the-written-form) everything that a `from` or a `to` can say. An editor that reads JSON Schema checks the file as you type with [its schema](../crates/formats/schemas/configuration.v1.json).

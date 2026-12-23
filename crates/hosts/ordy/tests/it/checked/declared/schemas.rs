@@ -163,7 +163,7 @@ fn example((page, text, opening): (&str, &str, &str), path: &str) -> Shown {
 
 /// Each rule file that a page shows, and each that a case of the specification gives a tree, meets its schema where the program reads it, and does not where the program refuses it.
 ///
-/// Scenario: the examples of `docs/spec/documents.md`, of `README.md` and of `docs/from-import-linter.md`, and every `ordy.toml` and `[tool.ordy]` of the second layers of the cases, are each judged by the schema of the file's place, and then stand alone in a repository that the program checks.
+/// Scenario: the examples of `docs/spec/documents.md`, of `README.md`, of `docs/from-import-linter.md` and of `docs/writing-rules.md`, and every `ordy.toml` and `[tool.ordy]` of the second layers of the cases, are each judged by the schema of the file's place, and then stand alone in a repository that the program checks.
 ///
 /// Expected behavior:
 /// - the program refuses two alone, those of the cases U8 and U9, whose `[[bound]]` a later version reads, and they do not meet the schema;
@@ -186,6 +186,7 @@ fn each_rule_file_that_the_pages_show_meets_its_schema_where_the_program_reads_i
         .filter(|(_, _, text)| text.contains("format_version"));
     let versioned: Vec<&str> = versioned.map(|(page, _, _)| page.as_str()).collect();
     assert_eq!(versioned, ["documents.md"]);
+    shown.extend(crate::checked::written::rule_files());
     shown.extend(cases().unwrap());
     let room = Room::changed("schema-shown", &[("shop/a.py", "")]).unwrap();
     let schemas = Schemas::new().unwrap();

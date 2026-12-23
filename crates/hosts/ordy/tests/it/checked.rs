@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The check of a change in its native reading, asked of clones that `git` made: a fresh clone, checked against its remote's default branch, uncommitted work that the check reads, work whose new cycle is possible alone, a file that the work moves, and a clone whose remote records no default branch; in `declared.rs`, the rules that a configuration declares; in `drafted.rs`, those that a draft writes; in `ends.rs`, clones whose files `git` writes with CRLF; in `first_hour.rs`, the first minute of a case, over the history that it states; in `followed.rs`, what stands at the top and a draft or a migration follows; and, in `moved.rs`, the case of a contract moved into a rule.
+//! The check of a change in its native reading, asked of clones that `git` made: a fresh clone, checked against its remote's default branch, uncommitted work that the check reads, work whose new cycle is possible alone, a file that the work moves, and a clone whose remote records no default branch; in `declared.rs`, the rules that a configuration declares; in `drafted.rs`, those that a draft writes; in `ends.rs`, clones whose files `git` writes with CRLF; in `first_hour.rs`, the first minute of a case, over the history that it states; in `followed.rs`, what stands at the top and a draft or a migration follows; in `moved.rs`, the case of a contract moved into a rule; and, in `written.rs`, each example of the page on writing rules.
 
 use std::path::Path;
 use std::process::Output;
@@ -15,6 +15,7 @@ mod ends;
 mod first_hour;
 mod followed;
 mod moved;
+mod written;
 
 /// The files of the repository that every clone below is made from: two modules that load each other at import, and two more, `c.py` importing `d.py`, which imports nothing.
 const FILES: [(&str, &str); 4] = [

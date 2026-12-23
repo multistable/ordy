@@ -43,6 +43,8 @@ In a real codebase the path is longer and harder to spot. In Django, importing o
 
 You don't have to clean up first. A rule about your code can already be broken when you write it: `ordy check` reports the old breaches and fails only on new ones, among them an import added from a rule's `from` straight into its `to`, even where the two were already joined through other files. So you can declare the architecture you want, not just the one you have, and what it breaks stops growing from the first day. The files and folders a rule names do have to exist.
 
+[Writing rules](https://github.com/multistable/ordy/blob/main/docs/writing-rules.md) shows every kind of rule, each with an import it refuses.
+
 A rule that only lives in a document can be false from the start. [A 2026 study](https://arxiv.org/abs/2611.29916) of import rules written down for AI agents found that nearly one in five was already broken on the day it was written, and almost all of those stayed broken.
 
 If you use [import-linter](https://github.com/import-linter/import-linter), you already have rules like these. `ordy check --compat` reads the contracts you already have and judges the whole codebase by them. [A few things](https://github.com/multistable/ordy/blob/main/docs/spec/compat.md) differ, such as contract types you wrote yourself, which it doesn't run.
