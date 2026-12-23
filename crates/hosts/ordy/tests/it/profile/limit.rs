@@ -35,7 +35,7 @@ fn reason_or_says(folder: &Path, home: &Path, words: &[&str]) -> Result<Vec<Stri
 
 /// Every path that a caller gives and that every system refuses as too long is answered with the same reason on every system: the folder of each command is one that cannot be read, a recording given does not read, in the system's words; `--config` and `--test` name nothing, since neither is asked of the system; and `--out`, which names a folder to make, is refused as one that cannot be written.
 ///
-/// Scenario: in a folder of its own, `git` makes a repository of the shop's seven files and records them. The program is run in it, as the user whose home the test made, with two paths that every system refuses as too long: a name of 300 letters, and a path of 2,100 folders of one letter, longer than 4,096 bytes, each name of which is within the limit. It is asked `profile` of each; `impact` of the first; `check` of the second; `check --compat --config` of the first; and, against `HEAD`, `impact --test` of the first, `impact --recording` of the first and `impact --out` of the first.
+/// Scenario: in a folder of its own, `git` makes a repository of the shop's seven files and records them. The program is run in it, as the user whose home the test made, with two paths that every system refuses as too long: a name of 300 letters, and a path of 2,100 folders of one letter, longer than 4,096 bytes, each name of which is within the limit. It is asked `profile` of each; `impact` of the first; `check` of the second; `check --compat --config` of the first; and, against `HEAD`, `impact --test` of the first, `impact --out` of the first and, once a file is added, so that there is a change to answer for, `impact --recording` of the first.
 ///
 /// Expected behavior:
 /// - the repository is made, and its files recorded;
@@ -80,6 +80,7 @@ fn every_path_that_every_system_refuses_as_too_long_is_answered_alike() {
         .iter()
         .map(|(words, _)| reason_or_says(&top, &home, words))
         .collect();
+    placed(&top, "notes.txt", "A change.\n").unwrap();
     let recorded = reason_or_says(
         &top,
         &home,

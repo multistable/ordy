@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use facts::ContentId;
 use impact::{Touch, Touches};
-use ports::{Changes, Standing, Tree, TreePath};
+use ports::{Changes, Entry, Standing, Stands, Tree, TreePath};
 
 use crate::build::Said;
 use crate::resolve::edited;
@@ -34,6 +34,49 @@ pub(crate) fn touched<H: Tree, B: Tree>(
         })
         .map(str::to_owned)
         .collect()
+}
+
+/// Returns `changes` without the path `left`, where one is given: a file
+/// that the change does not touch whatever stands there.
+pub(crate) fn without(mut changes: Changes, left: Option<&str>) -> Changes {
+    let Some(left) = left else {
+        return changes;
+    };
+    let other = |path: &TreePath| path.text() != Some(left);
+    changes.added.retain(other);
+    changes.removed.retain(other);
+    changes.changed.retain(other);
+    changes
+        .moved
+        .retain(|moved| other(&moved.from) && other(&moved.to));
+    changes
+}
+
+/// Returns each folder below the top that `entries` stand in.
+pub(crate) fn folders(entries: &[Entry]) -> BTreeSet<String> {
+    let mut folders = BTreeSet::new();
+    for entry in entries {
+        let Some(path) = entry.path.text() else {
+            continue;
+        };
+        let mut at = path;
+        while let Some((folder, _)) = at.rsplit_once('/') {
+            if !folders.insert(folder.to_owned()) {
+                break;
+            }
+            at = folder;
+        }
+    }
+    folders
+}
+
+/// Returns the path of each entry of `entries` at which another repository's
+/// tree stands.
+pub(crate) fn nested(entries: &[Entry]) -> impl Iterator<Item = String> {
+    let nested = entries
+        .iter()
+        .filter(|entry| entry.stands == Stands::Nested);
+    nested.filter_map(|entry| entry.path.text().map(str::to_owned))
 }
 
 /// Returns every path that a change touches, as `changes` tells it, each

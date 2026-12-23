@@ -71,12 +71,13 @@ impl Changes {
     ///
     /// A path of one tree alone is removed or added, and a path of both is
     /// changed where what stands there, its link's target, its file's token
-    /// or its nested tree's ([`Tree::nested`]) differs. Then a removed file
-    /// and an added file of one token are a move that carried its bytes
-    /// whole, paired in the order of their paths where several share the
-    /// token. An empty file never moves, since nothing tells one empty file
-    /// from another: it is removed, and the other added. So the one file of
-    /// each pair is read.
+    /// or whether it may be run ([`Tree::executable`]), or its nested
+    /// tree's token ([`Tree::nested`]) differs. Then a removed file and an
+    /// added file of one token are a move that carried its bytes whole,
+    /// paired in the order of their paths where several share the token. An
+    /// empty file never moves, since nothing tells one empty file from
+    /// another: it is removed, and the other added. So the one file of each
+    /// pair is read.
     ///
     /// # Errors
     ///
@@ -92,6 +93,9 @@ impl Changes {
             match (after.get(path), was) {
                 (Some(is), _) if is != was => changes.changed.push(path.clone()),
                 (Some(_), Stood::Nested) if base.nested(path) != head.nested(path) => {
+                    changes.changed.push(path.clone());
+                }
+                (Some(_), Stood::File(_)) if base.executable(path) != head.executable(path) => {
                     changes.changed.push(path.clone());
                 }
                 (Some(_), _) => {}

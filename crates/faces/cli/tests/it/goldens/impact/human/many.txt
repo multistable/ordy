@@ -1,8 +1,36 @@
 impact of 5e1f9b2c0d4a against main, at 9a0b1c2d3e4f, in a cut history
-everything: every test is to run
+run first: 21 tests that the change surely reaches, the nearest first
+  tests/test_00.py
+  tests/test_05.py
+  tests/test_06.py
+  tests/test_07.py
+  tests/test_08.py
+  tests/test_09.py
+  tests/test_10.py
+  tests/test_11.py
+  tests/test_12.py
+  tests/test_13.py
+  tests/test_14.py
+  tests/test_15.py
+  tests/test_16.py
+  tests/test_17.py
+  tests/test_18.py
+  tests/test_19.py
+  tests/test_20.py
+  tests/test_21.py
+  tests/test_22.py
+  tests/test_23.py
+  … and 1 more
+then every test of the 900, of which the change owes 25
+4 tests are owed only since they reach a file that may load any file. With the first of the 4 files settled, 3 tests are left owed so.
+  shop/legacy.py, not read whole: 3 left
+  shop/plugins.py:7: 2 left
+  tests/test_01.py, not read whole: 1 left
+  tests/test_04.py:3: 0 left
+  fix: On a line of each call of `calls` write the comment `# ordy: loads(<module>)`, with the name of the module that the call loads in place of `<module>`, or several with a comma between, or `# ordy: loads()` where it loads none of the repository's modules. Mend each file that has no `calls` so that the whole of it reads as Python: `ordy profile` lists it under `unread`.
+everything, since
   unrecorded: No recording of a run of the suite is given, so what a test uses besides the modules that it loads, such as a data file that it opens, is not known.
-    fix: Give `--recording`, or the policy's `recording`, a fresh recording of a whole run of the suite, as the workflow that makes one writes it; until then run every test, `tests` and `causes` saying which the change owes at least, to run first.
-25 of 900 tests can be reached by the change
+    fix: Give `--recording`, or the policy's `recording`, a fresh recording of a whole run of the suite, as the workflow that makes one writes it; until then run every test, those that `first` names before the others, where it names any.
 pulled by
   tests/test_00.py: 1 test
   tests/test_01.py: 1 test
@@ -24,28 +52,6 @@ pulled by
   shop/part_17.py: 1 test
   shop/part_18.py: 1 test
   shop/part_19.py: 1 test
-  … and 5 more
-reached
-  The change leaves `tests/test_00.py` alone and moves what it loads.
-  `tests/test_01.py` is not read whole, so it may load any file.
-  `tests/test_02.py` may reach `shop/legacy.py`, which is not read whole, so it may load any file.
-  `tests/test_03.py` may reach `shop/plugins.py`, whose call of `importlib.import_module` on line 7 loads a module whose name is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines, with the module's name in place of `<module>`, would say what it loads.
-  `tests/test_04.py` calls `__import__` on line 3 with a module's name that is not worked out, so it may load any file; `# ordy: loads(<module>)` on that call's lines, with the module's name in place of `<module>`, would say what it loads.
-  `tests/test_05.py` reaches `shop/part_05.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_06.py` reaches `shop/part_06.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_07.py` reaches `shop/part_07.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_08.py` reaches `shop/part_08.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_09.py` reaches `shop/part_09.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_10.py` reaches `shop/part_10.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_11.py` reaches `shop/part_11.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_12.py` reaches `shop/part_12.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_13.py` reaches `shop/part_13.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_14.py` reaches `shop/part_14.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_15.py` reaches `shop/part_15.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_16.py` reaches `shop/part_16.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_17.py` reaches `shop/part_17.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_18.py` reaches `shop/part_18.py`, which the change leaves alone and whose imports it moves.
-  `tests/test_19.py` reaches `shop/part_19.py`, which the change leaves alone and whose imports it moves.
   … and 5 more
 no test reaches
   shop/new_00.py

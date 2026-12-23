@@ -119,6 +119,8 @@ pub struct GitTree {
     read: Mutex<Vec<u8>>,
     /// Which spellings of a name the repository holds to be one.
     fold: Fold,
+    /// What says of a file that it may be run.
+    marks: Marks,
     /// Where the tree stands.
     place: Place,
     /// What the last listing saw of each file that it holds, by its path:
@@ -144,6 +146,21 @@ pub struct GitTree {
     held: Option<handles::Folder>,
 }
 
+/// Names what says of a file of a working tree that it may be run, as git
+/// reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Marks {
+    /// The file's own mode on the disk: the bit of its owner.
+    OfTheDisk,
+    /// The mode at which the index records the file, and none for a file
+    /// that it does not hold: where the repository's own `core.fileMode` is
+    /// false, or the system keeps no such bit.
+    OfTheIndex,
+}
+
+/// The bit of a mode on the disk that says that a file's owner may run it.
+const OWNER_RUNS: u32 = 0o100;
+
 /// Says what a listing saw of a file that it holds.
 enum Seen {
     /// The listing looked at the file, through the names of the folders
@@ -151,8 +168,8 @@ enum Seen {
     Looked(Stamp),
     /// The listing took the file from a folder taken from a memory, and
     /// did not look at it: what the system says of its path when its
-    /// stamp is first asked, once, which no read trusts, since that look
-    /// passes no folder's names.
+    /// stamp is first asked or its token read, once, which no read trusts,
+    /// since that look may pass no folder's names.
     Recalled(OnceLock<Stamp>),
 }
 
@@ -169,14 +186,14 @@ impl GitTree {
     /// folder `top`, folds names as `fold` says, and ignores what the file
     /// `stated` names, a path from the top, where the way to it stays
     /// under the top, beside what its own files name, in which a link
-    /// stands as `links` says, and whose listing reads ahead on `threads`
-    /// threads.
+    /// stands as `links` says and a file may be run as `marks` says, and
+    /// whose listing reads ahead on `threads` threads.
     pub(super) fn working(
         repository: &gix::Repository,
         top: PathBuf,
         fold: Fold,
         stated: Option<&Path>,
-        links: Links,
+        (links, marks): (Links, Marks),
         threads: NonZeroUsize,
     ) -> Result<Self, TreeError> {
         let index = index::judged(repository)?;
@@ -205,6 +222,7 @@ impl GitTree {
             outside,
             read: Mutex::default(),
             fold,
+            marks,
             disk,
             threads,
             ahead: OnceLock::new(),
@@ -334,7 +352,15 @@ impl Tree for GitTree {
     }
 
     fn tokens(&self, paths: &[TreePath]) -> Result<Vec<Token>, TreeError> {
-        working::tokens(self.hash, &mut *self.disk()?, paths)
+        // A file taken from a memory is looked at here at the latest, so its
+        // stamp is kept, and no question of its mode looks again.
+        let seen = self.seen.read().ok();
+        let looked = |path: &TreePath, stamp: Stamp| {
+            if let Some(Seen::Recalled(asked)) = seen.as_ref().and_then(|seen| seen.get(path)) {
+                asked.get_or_init(|| stamp);
+            }
+        };
+        working::tokens(self.hash, &mut *self.disk()?, paths, looked)
     }
 
     fn nested(&self, path: &TreePath) -> Option<Token> {
@@ -345,12 +371,25 @@ impl Tree for GitTree {
         nested::commit(&self.top, &self.top.join(place), pinned, self.within)
     }
 
+    fn executable(&self, path: &TreePath) -> bool {
+        match self.marks {
+            Marks::OfTheDisk => self
+                .stamp(path)
+                .is_some_and(|stamp| stamp.mode & OWNER_RUNS != 0),
+            Marks::OfTheIndex => {
+                let recorded = self.index.entry_by_path(path.as_bytes().as_bstr());
+                recorded.is_some_and(|it| it.mode == gix::index::entry::Mode::FILE_EXECUTABLE)
+            }
+        }
+    }
+
     fn bytes(&self, path: &TreePath) -> Result<Vec<u8>, TreeError> {
         if let Some(read) = self.as_listed(path) {
             return read;
         }
         // The memory of the disk is let go before the bytes are read.
-        let place = working::place(&mut *self.disk()?, path)?;
+        let found = self.disk()?.stands(path)?;
+        let place = working::place(found, path)?;
         working::read(&place, path)
     }
 

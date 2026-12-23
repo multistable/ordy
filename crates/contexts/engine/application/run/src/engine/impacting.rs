@@ -7,8 +7,8 @@ use std::path::{Component, Path, PathBuf};
 use ::impact::{Policy, Ran, Recording, fresh};
 use graph::{Alignment, Builder, Graph, Head, Selector};
 use ports::{
-    Caches, Changes, Entry, Parser, Projects, RecordingFile, Recordings, Revisions, Stamp, Stands,
-    Tree, TreeError, TreePath, WorkingTrees,
+    Caches, Entry, Parser, Projects, RecordingFile, Recordings, Revisions, Stamp, Tree, TreeError,
+    TreePath, WorkingTrees,
 };
 
 use super::asked::Asked;
@@ -120,8 +120,8 @@ where
         let recording = self.recording_of(tree, history, (file.as_deref(), bound), commits);
         deprecation.clone_from(&recording.deprecation);
         // The folders of each side matter only to a use that a recording shows.
-        let here = recording.explains().then(|| folders(&entries));
-        let mut moved = None;
+        let here = recording.explains().then(|| impact::folders(&entries));
+        let (mut moved, mut untouched) = (None, true);
         let (snapshots, touched) = bases
             .iter()
             .map(|(at_base, (snapshot, was, _))| {
@@ -129,16 +129,17 @@ where
                 let changes = tree
                     .changed_since(at_base)
                     .map_err(refused(folder, Side::Base))?;
-                let changes = without(changes, kept.as_deref());
+                let changes = impact::without(changes, kept.as_deref());
+                untouched &= changes.is_empty();
                 let listed =
                     listing(at_base, here.as_ref()).map_err(refused(folder, Side::Base))?;
                 if moved.is_none() {
                     moved = self.policy_moved(folder, (at_base, &listed), (&stated, &empty));
                 }
-                let there = here.as_ref().map(|_| folders(&listed));
+                let there = here.as_ref().map(|_| impact::folders(&listed));
                 let held = (here.as_ref(), there.as_ref());
                 let paths = impact::touches(&changes, (&touched, &said, was), held)
-                    .with_nested(nested(&entries).chain(nested(&listed)));
+                    .with_nested(impact::nested(&entries).chain(impact::nested(&listed)));
                 Ok((snapshot, (touched, paths)))
             })
             .collect::<Result<(Vec<_>, Vec<_>), Unresolved>>()?;
@@ -163,7 +164,7 @@ where
         let mut impacted = impact::impacted(
             (&head, &said),
             &bases,
-            (resolved, working),
+            (resolved, working, untouched && moved.is_none()),
             asked,
             (recording, (&policy, moved.as_deref())),
         )?;
@@ -430,15 +431,6 @@ fn listing(at_base: &impl Tree, here: Option<&BTreeSet<String>>) -> Result<Vec<E
     Ok(Vec::new())
 }
 
-/// Returns the path of each entry of `entries` at which another repository's
-/// tree stands.
-fn nested(entries: &[Entry]) -> impl Iterator<Item = String> {
-    let nested = entries
-        .iter()
-        .filter(|entry| entry.stands == Stands::Nested);
-    nested.filter_map(|entry| entry.path.text().map(str::to_owned))
-}
-
 /// Returns the path from the repository's top, `folder`, of the file at
 /// `file`, each read from where the command runs and made whole from it,
 /// where it stands beneath the top: a recording's file, which the change
@@ -459,38 +451,4 @@ fn within(folder: &str, file: &Path) -> Option<String> {
     let (top, file) = (parts(Path::new(folder))?, parts(file)?);
     let rest = file.strip_prefix(top.as_slice())?;
     (!rest.is_empty() && !rest.iter().any(|part| part == "..")).then(|| rest.join("/"))
-}
-
-/// Returns `changes` without the path `left`, where one is given: a file
-/// that the change does not touch whatever stands there.
-fn without(mut changes: Changes, left: Option<&str>) -> Changes {
-    let Some(left) = left else {
-        return changes;
-    };
-    let other = |path: &TreePath| path.text() != Some(left);
-    changes.added.retain(other);
-    changes.removed.retain(other);
-    changes.changed.retain(other);
-    changes
-        .moved
-        .retain(|moved| other(&moved.from) && other(&moved.to));
-    changes
-}
-
-/// Returns each folder below the top that `entries` stand in.
-fn folders(entries: &[Entry]) -> BTreeSet<String> {
-    let mut folders = BTreeSet::new();
-    for entry in entries {
-        let Some(path) = entry.path.text() else {
-            continue;
-        };
-        let mut at = path;
-        while let Some((folder, _)) = at.rsplit_once('/') {
-            if !folders.insert(folder.to_owned()) {
-                break;
-            }
-            at = folder;
-        }
-    }
-    folders
 }

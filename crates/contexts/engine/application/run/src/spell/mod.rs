@@ -14,6 +14,7 @@ mod profile;
 mod question;
 mod refused;
 mod rule_file;
+mod widened;
 mod written;
 
 #[cfg(test)]

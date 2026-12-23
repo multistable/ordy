@@ -298,6 +298,28 @@ fn a_nested_tree_in_which_something_moved_is_changed() {
     );
 }
 
+/// A file that one tree alone holds as one that may be run is changed, though its bytes are the same.
+///
+/// Scenario: two trees hold `run.sh`, `kept.sh` and `plain.txt` with the same bytes; both say that `kept.sh` may be run, and the head alone says so of `run.sh`.
+///
+/// Expected behavior:
+/// - `run.sh` is changed and nothing else is, whichever tree is the head;
+/// - the base compared with itself changed in nothing.
+#[test]
+fn a_file_that_one_tree_alone_says_may_be_run_is_changed() {
+    let files = files(&[("kept.sh", "one"), ("plain.txt", "one"), ("run.sh", "one")]);
+    let base = files.with_executable(path("kept.sh"));
+    let head = base.clone().with_executable(path("run.sh"));
+    let only = Changes {
+        changed: vec![path("run.sh")],
+        ..Changes::default()
+    };
+
+    assert_eq!(head.changed_since(&base), Ok(only.clone()));
+    assert_eq!(base.changed_since(&head), Ok(only));
+    assert_eq!(base.changed_since(&base), Ok(Changes::default()));
+}
+
 /// With no guess, a move that carried its bytes whole stays, and a move told by likeness is a removal and an addition.
 ///
 /// Scenario: changes that hold `x` added, `y` removed, a move from `a` to `b` that carried its bytes whole and a move from `c` to `d` told by likeness are asked for with no guess, and with no move.

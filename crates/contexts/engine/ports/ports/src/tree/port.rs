@@ -181,6 +181,14 @@ pub trait Tree {
         None
     }
 
+    /// Returns whether the file at `path` is one that may be run, the one
+    /// bit of a file's mode that a history keeps. False where no file stands
+    /// there, and by default.
+    fn executable(&self, path: &TreePath) -> bool {
+        let _ = path;
+        false
+    }
+
     /// Returns what changed from `base` to this tree: what was added,
     /// removed, changed and moved.
     ///

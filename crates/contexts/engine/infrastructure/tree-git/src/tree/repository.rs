@@ -16,6 +16,7 @@ use super::disk::Links;
 use super::failure::written;
 use super::fold::Fold;
 use super::handle::GitTree;
+use super::handle::Marks;
 use super::refused::{elsewhere, inside, of_a_linked_tree, refused};
 
 /// The setting of git's that names an exclude file.
@@ -25,6 +26,10 @@ const EXCLUDES: &str = "core.excludesFile";
 /// where it is not stated, and false where git, as it made the
 /// repository, found that the system has none.
 const LINKS: &str = "core.symlinks";
+
+/// The setting by which a repository says whether the disk's mark that a
+/// file may be run is one to read.
+const MODES: &str = "core.fileMode";
 
 /// The openings of a path that a configuration states which stand for a
 /// place that git finds by who runs it, and that lies outside every
@@ -114,6 +119,8 @@ pub struct Repository {
     /// How its own configuration says that a link of the index stands in
     /// the working tree.
     links: Links,
+    /// What says of a tracked file that it may be run.
+    marks: Marks,
 }
 
 impl Repository {
@@ -186,7 +193,7 @@ impl Repository {
             Some(_) => return Err(elsewhere(&what(), stating(&inner))),
             None => None,
         };
-        let (fold, stated, links) = {
+        let (fold, stated, links, marks) = {
             let own = inner.config_snapshot();
             let fold = Fold {
                 case: own.boolean("core.ignoreCase").unwrap_or(false),
@@ -197,7 +204,12 @@ impl Repository {
             } else {
                 Links::AsText
             };
-            (fold, stated(own.string(EXCLUDES)), links)
+            let marks = if cfg!(unix) && own.boolean(MODES).unwrap_or(true) {
+                Marks::OfTheDisk
+            } else {
+                Marks::OfTheIndex
+            };
+            (fold, stated(own.string(EXCLUDES)), links, marks)
         };
         Ok(Self {
             inner,
@@ -206,6 +218,7 @@ impl Repository {
             fold,
             stated,
             links,
+            marks,
         })
     }
 
@@ -235,7 +248,7 @@ impl Repository {
                 top.clone(),
                 self.fold,
                 self.stated.as_deref(),
-                self.links,
+                (self.links, self.marks),
                 threads,
             ),
             None => Err(TreeError::NoWorkingTree {

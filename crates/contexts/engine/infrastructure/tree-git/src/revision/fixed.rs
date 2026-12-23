@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The type of a tree at a fixed revision.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ports::{
     Changes, Entry, Ignoring, Moved, Place, Revision, Stamp, Stands, Token, Tree, TreeError,
@@ -44,6 +44,8 @@ pub struct FixedTree {
     objects: BTreeMap<TreePath, gix::ObjectId>,
     /// The commit that each nested tree is recorded at, by its path.
     nested: BTreeMap<TreePath, gix::ObjectId>,
+    /// The path of each file that is recorded as one that may be run.
+    executable: BTreeSet<TreePath>,
     /// The repository's objects.
     store: Objects,
 }
@@ -75,6 +77,7 @@ pub(crate) fn fixed(repository: &gix::Repository, name: &str) -> Result<FixedTre
         entries,
         files,
         nested,
+        executable,
     } = listed(&store, repository.object_hash(), &revision, tree)?;
     let common = repository.common_dir();
     let common = std::fs::canonicalize(common).unwrap_or_else(|_| common.to_path_buf());
@@ -88,6 +91,7 @@ pub(crate) fn fixed(repository: &gix::Repository, name: &str) -> Result<FixedTre
         entries,
         objects: files,
         nested,
+        executable,
         store,
     })
 }
@@ -137,6 +141,10 @@ impl Tree for FixedTree {
 
     fn nested(&self, path: &TreePath) -> Option<Token> {
         self.nested.get(path).map(|id| Token::new(id.to_string()))
+    }
+
+    fn executable(&self, path: &TreePath) -> bool {
+        self.executable.contains(path)
     }
 
     fn place(&self) -> Option<Place> {

@@ -40,6 +40,8 @@ pub struct MemoryTree {
     files: Option<String>,
     /// Which rule ignores each path that a rule ignores.
     ignoring: BTreeMap<TreePath, Ignoring>,
+    /// The paths whose file, where one stands there, may be run.
+    executable: BTreeSet<TreePath>,
 }
 
 /// What stands at a path of a tree in memory.
@@ -63,7 +65,16 @@ impl MemoryTree {
             place: None,
             files: None,
             ignoring: BTreeMap::new(),
+            executable: BTreeSet::new(),
         }
+    }
+
+    /// Returns the same tree, the file at `path`, where one stands there, as
+    /// one that may be run ([`Tree::executable`]).
+    #[must_use]
+    pub fn with_executable(mut self, path: TreePath) -> Self {
+        self.executable.insert(path);
+        self
     }
 
     /// Returns the same tree, as one whose files a history holds under
@@ -213,6 +224,10 @@ impl Tree for MemoryTree {
             Held::Nested(held) => Some(Token::new(held.clone())),
             Held::File(_) | Held::Link(_) => None,
         }
+    }
+
+    fn executable(&self, path: &TreePath) -> bool {
+        self.executable.contains(path) && self.file(path).is_ok()
     }
 
     fn place(&self) -> Option<Place> {

@@ -2,6 +2,7 @@
 //! The tests that a change owes, joined: what the domain's selection says of the head and each base, with what a fresh recording shows, and the grounds on which every test is owed (`docs/spec/impact.md`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
 
 use graph::{Alignment, Graph, Head, Selector};
 use impact::{
@@ -15,7 +16,7 @@ use crate::resolve::Resolved;
 
 use super::answer::{
     Cause, Deprecation, End, Ground, Impacted, Input, Link, Owed, Owing, RecordingRead, Unimpacted,
-    Unrecorded,
+    Unrecorded, Widened, Widening,
 };
 use super::asked;
 
@@ -149,6 +150,13 @@ fn standing(head: &Graph<'_, Head>, causes: &[impact::Cause]) -> Option<String> 
         .map(str::to_owned)
 }
 
+impl From<impact::Cause> for Cause {
+    fn from(cause: impact::Cause) -> Self {
+        let impact::Cause { start, tests } = cause;
+        Self { start, tests }
+    }
+}
+
 /// Returns every path that the change touches against any of `bases`, of
 /// every kind of file, a path that is no text as the tree writes it.
 fn changed(bases: &[Against<'_, '_>]) -> BTreeSet<String> {
@@ -269,6 +277,34 @@ fn owed(
         .collect()
 }
 
+/// Returns the tests of `selection` that are owed only for files that may load
+/// any file, with those files, each that is read whole, as `unread` says which
+/// is not, with the calls of it that `said` names.
+fn widened(
+    selection: &Selection,
+    changes: &[Change<'_, '_, '_>],
+    (said, unread): (&Said, &BTreeSet<&str>),
+) -> Option<Widened> {
+    let widened = selection.widened(changes)?;
+    let mut calls: BTreeMap<&str, Vec<(NonZeroU32, String)>> = BTreeMap::new();
+    for call in &said.unresolved {
+        let calls = calls.entry(call.file.as_str()).or_default();
+        calls.push((call.line, call.called.clone()));
+    }
+    let files = widened.files.into_iter().map(|file| Widening {
+        calls: (!unread.contains(file.path.as_str()))
+            .then(|| calls.remove(file.path.as_str()).unwrap_or_default()),
+        path: file.path,
+        tests: file.tests,
+        left: file.left,
+    });
+    Some(Widened {
+        tests: widened.tests,
+        files: files.collect(),
+        falls: widened.falls,
+    })
+}
+
 /// Returns what an answer names of the recording `read`, where one was read: its name and commit, and `unmodelled`, its count of loads that no edge explains, where it explains the change.
 fn named(read: Option<Recording>, unmodelled: Option<usize>) -> Option<RecordingRead> {
     read.map(|recording| RecordingRead {
@@ -278,15 +314,18 @@ fn named(read: Option<Recording>, unmodelled: Option<usize>) -> Option<Recording
     })
 }
 
-/// Returns the tests that the change of `head` against each of `bases`
-/// owes, with what `said` says of the head's codebase: each file of it not
-/// read whole that the change leaves alone is one that may load any file,
-/// and so is each file with a call that loads a module whose name it does
-/// not work out (2.86 of `docs/spec/graph.md`), which no change of it owes
-/// every test for; and with what `recording` shows, where it explains the
-/// change, or why it does not, naming it wherever it reads. `resolved` holds the commits, `working`
-/// whether the head is the working tree, `test` the test asked about, where
-/// one is, and `chained` whether each test owed is given with its chain.
+/// Returns the tests that the change of `head` against each of `bases` owes,
+/// with what `said` says of the head's codebase: each file of it not read
+/// whole that the change leaves alone is one that may load any file, and so
+/// is each file with a call that loads a module whose name it does not work
+/// out (2.86 of `docs/spec/graph.md`), which no change of it owes every test
+/// for; and with what `recording` shows, where it explains the change, or why
+/// it does not, naming it wherever it reads. `resolved` holds the commits,
+/// `working` whether the head is the working tree, `untouched` whether the
+/// change is empty, so that neither a file that may load any file nor a
+/// recording owes a test, and no ground is asked (2.10 of
+/// `docs/spec/impact.md`), `test` the test asked about, where one is, and
+/// `chained` whether each test owed is given with its chain.
 ///
 /// # Errors
 ///
@@ -296,7 +335,7 @@ fn named(read: Option<Recording>, unmodelled: Option<usize>) -> Option<Recording
 pub(crate) fn impacted(
     (head, said): (&Graph<'_, Head>, &Said),
     bases: &[Against<'_, '_>],
-    (resolved, working): (Resolved, bool),
+    (resolved, working, untouched): (Resolved, bool, bool),
     (test, chained): (Option<&Selector>, bool),
     (recording, (policy, moved)): (Given, (&Policy, Option<&str>)),
 ) -> Result<Impacted, Unimpacted> {
@@ -306,7 +345,7 @@ pub(crate) fn impacted(
         .chain(&said.capped)
         .map(String::as_str)
         .collect();
-    let explains = recording.explains();
+    let explains = recording.explains() && !untouched;
     let Given {
         read, unrecorded, ..
     } = recording;
@@ -315,6 +354,7 @@ pub(crate) fn impacted(
         .iter()
         .copied()
         .chain(said.unresolved.iter().map(|each| each.file.as_str()))
+        .filter(|_| !untouched)
         .collect();
     let changes: Vec<Change<'_, '_, '_>> = bases
         .iter()
@@ -344,7 +384,12 @@ pub(crate) fn impacted(
         staged: &staged,
         moved,
     };
-    let grounds = grounds((&unread, bases), &selection, unrecorded.as_ref(), policed);
+    let grounds = if untouched {
+        Vec::new()
+    } else {
+        grounds((&unread, bases), &selection, unrecorded.as_ref(), policed)
+    };
+    let widened = widened(&selection, &changes, (said, &unread));
     let Selection {
         tests,
         causes,
@@ -358,19 +403,15 @@ pub(crate) fn impacted(
         commit: resolved.head,
         working,
         base: resolved.base,
+        untouched,
         changed: every.into_iter().collect(),
         digests: None,
         recording: named(read, explains.then_some(unmodelled)),
         grounds,
         suite: suite.into_iter().collect(),
         tests,
-        causes: causes
-            .into_iter()
-            .map(|cause| Cause {
-                start: cause.start,
-                tests: cause.tests,
-            })
-            .collect(),
+        widened,
+        causes: causes.into_iter().map(Cause::from).collect(),
         standing,
         untested,
         asked,
