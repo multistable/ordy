@@ -168,10 +168,11 @@ fn rule_schema(modes: &[&str], verdicts: &[&str]) -> Value {
                     "installed": whole(),
                     "caught": whole(),
                     "in_a_module": whole(),
+                    "extension_module": whole(),
                     "no_module_name": whole(),
                     "installers": shown("files", &text())
                 },
-                "required": ["total", "installed", "caught", "in_a_module", "no_module_name", "installers"]
+                "required": ["total", "installed", "caught", "in_a_module", "extension_module", "no_module_name", "installers"]
             },
             "refused": text(),
             "accepted": split(),

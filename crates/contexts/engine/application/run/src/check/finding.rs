@@ -10,7 +10,7 @@ use super::answer::{Accepting, Finding, IgnoredPath};
 use super::aside::SetAside;
 use super::message::{message, straight};
 use crate::build::IgnoredAt;
-use crate::question::{Sure, hop, word};
+use crate::question::{Hop, Sure, hop, word};
 
 /// Returns how surely a breach of `certainty` holds.
 const fn sure(certainty: Certainty) -> Sure {
@@ -94,8 +94,13 @@ pub(super) fn found(
 /// would stand and the rule that ignores it, where it is a possible breach
 /// of a missing name whose missing import `ignored` holds (2.68 of
 /// `docs/spec/graph.md`), and, where its rule is a default rule, with the
-/// fix that the program says of such a breach; as it is otherwise.
-pub(super) fn at_an_ignored_path(mut finding: Finding, ignored: &[IgnoredAt]) -> Finding {
+/// fix that the program says of such a breach; of a default rule, with the
+/// fix said of a missing import whose stub `graph` leaves (2.90 there); as
+/// it is otherwise.
+pub(super) fn at_an_ignored_path(
+    mut finding: Finding,
+    (graph, ignored): (&Graph<'_, Head>, &[IgnoredAt]),
+) -> Finding {
     let [hop] = finding.chain.as_slice() else {
         return finding;
     };
@@ -117,8 +122,21 @@ pub(super) fn at_an_ignored_path(mut finding: Finding, ignored: &[IgnoredAt]) ->
             file: each.by.file.clone(),
             line: each.by.line.get(),
         });
+    } else if finding.place.is_none() && left(graph, hop, name) {
+        finding.fix = Some(rules::A_STUB_LEFT.to_owned());
     }
     finding
+}
+
+/// Returns whether `hop`, into the missing name `name`, is written by a
+/// missing import whose stub `head` leaves (2.90 of `docs/spec/graph.md`).
+fn left(head: &Graph<'_, Head>, hop: &Hop, name: &str) -> bool {
+    let missing = head
+        .file(&hop.file)
+        .into_iter()
+        .flat_map(|file| head.missing_from(file));
+    let mut written = missing.filter(|each| each.name == name && word(each.loads) == hop.when);
+    written.any(|each| head.stub_left(each))
 }
 
 /// Returns the accept of the rule at `place` among those of `set` that

@@ -321,11 +321,13 @@ impl<'given> Lookup<'given> {
         self.folders.get(usize::try_from(place.folder).ok()?)
     }
 
-    /// Returns the paths at which the file of the missing part `part` would
-    /// stand in the places of `path`, where it is looked up (2.68): in each
-    /// place's folder, the module `part.py` and the package
-    /// `part/__init__.py`. None for a part that is empty, the first of a
-    /// relative name that goes beyond the top of its package.
+    /// Returns where the file of the missing part `part` would stand in the
+    /// places of `path`, where it is looked up: in each place's folder, the
+    /// path of `part` there, to which `.py` gives the module's file and
+    /// `/__init__.py` the package's (2.68), and beside which a stub or a
+    /// Cython source declares an extension module (2.90). None for a part
+    /// that is empty, the first of a relative name that goes beyond the top
+    /// of its package.
     pub(super) fn would_be(&self, path: &Path, part: &str) -> Vec<String> {
         if part.is_empty() {
             return Vec::new();
@@ -341,14 +343,7 @@ impl<'given> Lookup<'given> {
                 format!("{folder}/{name}")
             }
         };
-        folders
-            .flat_map(|folder| {
-                [
-                    under(folder, &format!("{part}.py")),
-                    under(folder, &format!("{part}/__init__.py")),
-                ]
-            })
-            .collect()
+        folders.map(|folder| under(folder, part)).collect()
     }
 
     /// Returns the names that the folders of `path` hold, each once, in

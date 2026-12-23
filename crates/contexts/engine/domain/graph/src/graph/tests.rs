@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The tests of the frozen graph's reading: the order of each list, an id that names nothing, and that reading changes nothing; `names.rs` holds those of the names, the external packages and the missing imports, `lines.rs` those of the line that each edge and each missing import is asked, and `order.rs` the law that no answer depends on the order in which the edges are read.
+//! The tests of the frozen graph's reading: the order of each list, an id that names nothing, and that reading changes nothing; `names.rs` holds those of the names, the external packages and the missing imports, `lines.rs` those of the line that each edge and each missing import is asked, `order.rs` the law that no answer depends on the order in which the edges are read, and `left.rs` those of what the tree declares a missing import and of the stubs that a change leaves.
 
+mod left;
 mod lines;
 mod names;
 mod order;

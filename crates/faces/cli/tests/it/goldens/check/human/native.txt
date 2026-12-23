@@ -3,7 +3,7 @@ checked the working tree over 5e1f9b2c0d4a against HEAD~1, at 9a0b1c2d3e4f, with
   not read whole: 0 files not admitted, 0 files capped; 0 environments left out
   ordy/no-cycle-at-import: 0 new, 1 owed, 0 paid
   ordy/no-missing-import: 0 new, 0 owed, 0 paid
-    0 missing imports left undecided: 0 installed, 0 caught, 0 looked up in a module, 0 by a file with no module name
+    0 missing imports left undecided: 0 installed, 0 caught, 0 looked up in a module, 0 into an extension module, 0 by a file with no module name
 passed
 try   ordy check --compat
       ordy describe check

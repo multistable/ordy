@@ -3,7 +3,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use crate::graph::Certainty;
+use crate::graph::{Certainty, Declared};
 
 use super::{Graph, Missing, Random, facts};
 
@@ -16,11 +16,13 @@ const MISSING: [&str; 3] = ["pkg.gone", "pkg.gone.sub", ".rel"];
 /// what is drawn from it leaves the stream of every other draw as it was,
 /// and each law's cases stay those they were before missing names and
 /// before a forbid's grants, a forbid that holds none seeding it as it did
-/// before they were.
+/// before they were, and a missing import that declares no extension
+/// module as it did before that could be drawn.
 pub(super) fn stream_of(drawn: &impl std::fmt::Debug) -> Random {
     let mut hasher = DefaultHasher::new();
     format!("{drawn:?}")
         .replace(", granted: []", "")
+        .replace(", declared: Nothing", "")
         .hash(&mut hasher);
     Random::new(hasher.finish())
 }
@@ -31,8 +33,10 @@ pub(super) fn stream_of(drawn: &impl std::fmt::Debug) -> Random {
 /// in four, installed once in four and possible, at an ignored path, once
 /// in four;
 /// and each file given a module name
-/// but once in five; all
-/// drawn from a stream of its own (see [`stream_of`]).
+/// but once in five; and then each missing import declared an extension
+/// module once in four, after every other draw, so that each case draws
+/// what it drew before that could be; all drawn from a stream of its own
+/// (see [`stream_of`]).
 #[must_use]
 pub(super) fn missing(graph: Graph) -> Graph {
     let random = &mut stream_of(&graph);
@@ -51,6 +55,7 @@ pub(super) fn missing(graph: Graph) -> Graph {
                 } else {
                     Certainty::Certain
                 },
+                declared: Declared::Nothing,
             });
         }
     }
@@ -60,6 +65,11 @@ pub(super) fn missing(graph: Graph) -> Graph {
         .filter(|_| !random.one_in(5))
         .cloned()
         .collect();
+    for import in &mut imports {
+        if random.one_in(4) {
+            import.declared = Declared::ExtensionModule;
+        }
+    }
     graph.writing(imports, named)
 }
 

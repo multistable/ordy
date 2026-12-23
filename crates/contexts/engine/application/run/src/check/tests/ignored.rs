@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A missing import whose file would stand at a path that the repository's own ignore rules ignore: a possible breach of the default rule, with the path and the rule that ignores it, which fails no check (2.68 of `docs/spec/graph.md`, 11.3 of `docs/spec/rules.md`, 4.1 of `docs/spec/check.md`); and one that the base reads at an ignored path and the head at none, whose hop the base does not hold (7.8 of `docs/spec/rules.md`).
 
+mod left;
+
 use std::num::NonZeroU32;
 
 use ports::{MemoryProjects, MemoryRevisions, MemoryTree, Revision, TreePath};

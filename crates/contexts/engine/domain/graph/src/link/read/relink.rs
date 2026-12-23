@@ -25,7 +25,7 @@ use super::super::order::Orders;
 use super::super::pytest::{Basedirs, Folders};
 use super::super::walk::Lookups;
 use super::super::{pytest, strings};
-use super::{Files, Linking, missing};
+use super::{Declaring, Files, Linking, missing};
 use crate::build::{Builder, kept_once};
 use crate::edge::{Certainty, Loads, Manner, rows_of};
 use crate::graph::Fails;
@@ -215,17 +215,18 @@ impl<'paths> Relinking<'paths> {
     /// linked; or the files whose facts linking asked for and were not
     /// given, those whose edges at import a missing import's being
     /// installed reads among them (2.62 of `docs/spec/graph.md`); `ignored`
-    /// says which paths the repository's own rules ignore (2.68). Where
-    /// every file whose facts linking asks for is given, each file linked
-    /// has what [`link_ignoring`](super::link_ignoring) gives it.
+    /// says which paths the repository's own rules ignore (2.68) and
+    /// `declaring` which may declare an extension module (2.90). Where every
+    /// file whose facts linking asks for is given, each file linked has
+    /// what [`link_spread`](super::link_spread) gives it under the two.
     pub fn relink<'facts>(
         &self,
         linked: &BTreeSet<&str>,
         facts: &dyn Fn(&str) -> Option<&'facts Facts>,
-        ignored: &dyn Fn(&str) -> bool,
+        (ignored, declaring): (&dyn Fn(&str) -> bool, &Declaring<'_>),
     ) -> Relinked {
         let none = BTreeSet::new();
-        self.relink_beside((linked, (&none, &none)), facts, ignored)
+        self.relink_beside((linked, (&none, &none)), facts, (ignored, declaring))
     }
 
     /// Returns what [`Relinking::relink`] gives, but that each file of
@@ -236,7 +237,7 @@ impl<'paths> Relinking<'paths> {
         &self,
         (linked, (beside, added)): (&BTreeSet<&str>, (&BTreeSet<&str>, &BTreeSet<&str>)),
         facts: &dyn Fn(&str) -> Option<&'facts Facts>,
-        ignored: &dyn Fn(&str) -> bool,
+        (ignored, declaring): (&dyn Fn(&str) -> bool, &Declaring<'_>),
     ) -> Relinked {
         let given: Vec<Option<&Facts>> = self.files.iter().map(|(path, _)| facts(path)).collect();
         let unread = self.files.iter().zip(&given);
@@ -301,7 +302,7 @@ impl<'paths> Relinking<'paths> {
             pending,
             (installs.collect(), &at_import),
             &paths,
-            ignored,
+            (ignored, declaring),
         );
         let kept = |from: &str, to: &str| !beside.contains(from) || added.contains(to);
         Relinked::Linked(rows_of_linked(&linking, &places, &builder, &kept))

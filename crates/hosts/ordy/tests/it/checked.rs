@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The check of a change in its native reading, asked of clones that `git` made: a fresh clone, checked against its remote's default branch, uncommitted work that the check reads, work whose new cycle is possible alone, a file that the work moves, and a clone whose remote records no default branch; in `declared.rs`, the rules that a configuration declares; in `drafted.rs`, those that a draft writes; in `ends.rs`, clones whose files `git` writes with CRLF; in `first_hour.rs`, the first minute of a case, over the history that it states; in `followed.rs`, what stands at the top and a draft or a migration follows; and, in `moved.rs`, the case of a contract moved into a rule.
+//! The check of a change in its native reading, asked of clones that `git` made: a fresh clone, checked against its remote's default branch, uncommitted work that the check reads, work whose new cycle is possible alone, a file that the work moves, a clone whose remote records no default branch, and work that imports a module which its stub declares, and a slip beside it; in `declared.rs`, the rules that a configuration declares; in `drafted.rs`, those that a draft writes; in `ends.rs`, clones whose files `git` writes with CRLF; in `first_hour.rs`, the first minute of a case, over the history that it states; in `followed.rs`, what stands at the top and a draft or a migration follows; and, in `moved.rs`, the case of a contract moved into a rule.
 
 use std::path::Path;
 use std::process::Output;
@@ -305,4 +305,46 @@ fn an_unread_change_of_long_paths_names_each_cut_as_far_as_the_bound_needs() {
     assert_eq!(refusal.details()["truncated"], false);
     assert_eq!(detail("count"), "10");
     assert!(printed.stdout.len() <= 4096, "{}", printed.stdout.len());
+}
+
+/// Work that imports a module which its stub declares, a module that a build compiles, is no missing import that the check refuses, and exits `0`; a slip beside the stub is refused, and exits `4` (2.90 of `docs/spec/graph.md`).
+///
+/// Scenario: in two fresh clones of the repository, work that no commit holds adds the package `fast`, its `__init__.py`, the stub `fast/_fast.pyi` of the module that a build makes, and `fast/other.py`, which writes `from fast._fast import go` in the first clone and `from fast._fastt import go` in the second. The program is asked `check` in each, with no base named.
+///
+/// Expected behavior:
+/// - the first check exits `0`; the missing rule finds nothing new, and leaves one import undecided, into an extension module;
+/// - the second exits `4`, its one new finding `fast/other.py`'s import of `fast._fastt.go`, and leaves nothing undecided.
+#[test]
+fn work_that_imports_a_module_which_its_stub_declares_exits_zero_and_a_slip_beside_it_four() {
+    let checked = |name: &str, import: &str| {
+        let (clone, home, made) = cloned(name).unwrap();
+        for (path, text) in [
+            ("fast/__init__.py", ""),
+            ("fast/_fast.pyi", "def go() -> None: ...\n"),
+            ("fast/other.py", import),
+        ] {
+            placed(&clone, path, text).unwrap();
+        }
+        let printed = asked(&clone, &home, &["check"]).unwrap();
+        let record = recorded(&printed).unwrap();
+        let missing = record
+            .rules
+            .items()
+            .iter()
+            .find(|rule| rule.id == "ordy/no-missing-import")
+            .and_then(|rule| rule.undecided.as_ref())
+            .map(|undecided| (undecided.total, undecided.extension_module));
+        let new = fingerprints(&record).0;
+        (made, printed.status.code(), new, missing)
+    };
+
+    let declared = checked("checked-declared", "from fast._fast import go\n");
+    let slipped = checked("checked-slipped", "from fast._fastt import go\n");
+
+    assert_eq!(
+        declared,
+        (true, Some(0), Vec::<Vec<String>>::new(), Some((1, 1)))
+    );
+    let slip = vec!["fast/other.py".to_owned(), "fast._fastt.go".to_owned()];
+    assert_eq!(slipped, (true, Some(4), vec![slip], Some((0, 0))));
 }
