@@ -93,16 +93,18 @@ class Head:
 
         A file that git tracks and that differs, in the working tree or in the
         index, and a file that git neither tracks nor ignores are each one;
-        the paths are from the top, in their order.
+        the paths are from the top, in their order. A file that holds its text
+        with CRLF where `since` holds it with LF does not differ, though no
+        setting of the repository tells git so.
 
         Raises:
             CheckoutError: git knows no revision `since`.
 
         """
-        # A revision is never read as an option, whatever it is spelt as.
-        differ = _git(
-            self.top, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", since, "--"
-        )
+        # A revision is never read as an option, whatever it is spelt as. With
+        # `core.autocrlf` as `input`, git reads each CRLF of a text as LF before it compares.
+        words = ("--name-only", "--no-renames", "-z", "--end-of-options", since, "--")
+        differ = _git(self.top, "diff", *words, options=("-c", "core.autocrlf=input"))
         new = _git(self.top, "ls-files", "--others", "--exclude-standard", "-z")
         return sorted({*differ.split("\0"), *new.split("\0")} - {""})
 
@@ -142,8 +144,16 @@ def read(folder: str) -> Checkout:
     return Checkout(top=top, commit=commit, files=files)
 
 
-def _git(folder: str, *words: str, given: str = "", accepted: tuple[int, ...] = (0,)) -> str:
+def _git(
+    folder: str,
+    *words: str,
+    given: str = "",
+    accepted: tuple[int, ...] = (0,),
+    options: tuple[str, ...] = (),
+) -> str:
     """Returns what git prints for `words`, run in `folder` with `given` as its input.
+
+    `options` are git's own, which stand before the command that `words` open with.
 
     Raises:
         CheckoutError: git is not installed, or it exits with no status of `accepted`.
@@ -155,7 +165,7 @@ def _git(folder: str, *words: str, given: str = "", accepted: tuple[int, ...] = 
         raise CheckoutError(message)
     # Each word is this module's own, and the folder is the one that the run started in.
     run = subprocess.run(  # noqa: S603
-        [program, "-C", folder, *words],
+        [program, "-C", folder, *options, *words],
         input=given,
         capture_output=True,
         check=False,

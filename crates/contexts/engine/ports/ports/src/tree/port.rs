@@ -203,6 +203,10 @@ pub trait Tree {
     /// changed in a folder since an earlier run is told by the tokens that
     /// the run recorded, and not by this comparison.
     ///
+    /// Where one of the two is a working tree, a file that both hold and
+    /// that differs by its line ends alone is not changed
+    /// ([`Changes::but_for_line_ends`]), since git may have written them.
+    ///
     /// A move is the adapter's best knowledge, and each says how it is
     /// known ([`Carried`](super::changes::Carried)): the same bytes at
     /// another path, or other bytes that the adapter takes for the same

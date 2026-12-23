@@ -13,7 +13,10 @@
 //! `core.eol`, since an answer that changes with who asks cannot be
 //! compared, cached or replayed: where `core.autocrlf` or the
 //! repository's attributes convert line ends, `core.eol` with them for a
-//! file that the attribute `text` marks, a move can differ from git's.
+//! file that the attribute `text` marks, a move can differ from git's. A
+//! file that stays at its path and whose line ends alone differ from a
+//! commit's is no change of a working tree all the same, which
+//! `Changes::but_for_line_ends` tells from its bytes.
 //!
 //! `renames.rs` tells what changed, or the moves alone, and pairs what
 //! left the base's paths with what reached the head's: the same bytes

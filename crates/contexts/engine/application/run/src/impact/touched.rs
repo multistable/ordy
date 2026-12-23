@@ -5,10 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use facts::ContentId;
 use impact::{Touch, Touches};
-use ports::{Changes, Entry, Standing, Stands, Tree, TreePath};
+use ports::{Changes, Entry, Standing, Stands, Tree, TreePath, edited};
 
 use crate::build::Said;
-use crate::resolve::edited;
 
 /// Returns the path of each file that one of two codebases holds and the
 /// other lacks, or that the two hold with other bytes once each CRLF is read
@@ -16,10 +15,14 @@ use crate::resolve::edited;
 /// `base` and what `was` says. Each file was read when its graph was built,
 /// or for the key of a graph kept, so a file whose content id is the same on
 /// both is read no more. Every file of a codebase has one, since a graph is
-/// kept only with the content id of each file that it read.
+/// kept only with the content id of each file that it read. Nor is one read
+/// that stands at one path of both trees and that `changed` lacks, the paths
+/// that the two hold otherwise, in their order: its line ends alone differ,
+/// which the comparison of the trees has read.
 pub(crate) fn touched<H: Tree, B: Tree>(
     (tree, said): (&H, &Said),
     (base, was): (&B, &Said),
+    changed: &[TreePath],
 ) -> BTreeSet<String> {
     let (ours, theirs) = (said.files(), was.files());
     let paths: BTreeSet<&str> = ours.keys().chain(theirs.keys()).copied().collect();
@@ -27,7 +30,8 @@ pub(crate) fn touched<H: Tree, B: Tree>(
         .into_iter()
         .filter(|path| match (ours.get(path), theirs.get(path)) {
             (Some(of), Some(then)) => {
-                let same = said.contents.get(*of) == was.contents.get(*then);
+                let same = said.contents.get(*of) == was.contents.get(*then)
+                    || (of == then && changed.binary_search(of).is_err());
                 !same && edited((tree, of), (base, then))
             }
             (None, _) | (_, None) => true,

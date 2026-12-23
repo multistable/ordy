@@ -54,7 +54,10 @@ fn empty() -> Stood {
 /// A path of one tree alone is removed or added, and a path of both is
 /// changed where what stands there differs, or something moved in the
 /// nested tree there, as [`Tree::nested`] of each tells, or one tree alone
-/// holds the file there as one that may be run ([`Tree::executable`]).
+/// holds the file there as one that may be run ([`Tree::executable`]);
+/// but not where one of the two is a working tree and the file's line ends
+/// alone differ ([`Changes::but_for_line_ends`]).
+///
 /// Then what the base alone holds is paired with what the head alone
 /// holds, as git's rename detection pairs them with its defaults, its
 /// similarity at 50%, and with no copy and no empty file: each pair of two
@@ -114,7 +117,7 @@ pub(crate) fn between<B: Tree, H: Tree>(base: &B, head: &H) -> Result<Changes, T
             .map(|(path, _)| path)
             .filter(|path| !reached.contains(path)),
     );
-    Ok(changes.sorted())
+    Ok(changes.but_for_line_ends(base, head).sorted())
 }
 
 /// Returns the moves from `base` to `head`, two trees of one repository,

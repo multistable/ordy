@@ -102,7 +102,7 @@ fn holding(revision: Revision, files: &[(&str, &str)], held: &str) -> MemoryTree
 
 /// A change that git lists is never empty, though it changes the text of no module: the tests owed for a load stay owed.
 ///
-/// Scenario: beside a file that may load any file and a test that loads it, the base holds `run.sh` and a submodule at `vendored`. The members are four heads: `shop/rates.py` with its line ends as CRLF; `run.sh` as a file that may be run; `shop/rates.py` as one; and the submodule holding other files.
+/// Scenario: beside a file that may load any file and a test that loads it, the base holds `run.sh` and a submodule at `vendored`. The members are four heads: the commit `c2`, with the line ends of `shop/rates.py` as CRLF; and the working tree with `run.sh` as a file that may be run, with `shop/rates.py` as one, and with the submodule holding other files.
 ///
 /// Expected behavior:
 /// - no answer is empty, and each owes `tests/test_plugins.py` for the call on line 3;
@@ -115,22 +115,32 @@ fn a_change_of_line_ends_of_a_mode_or_of_a_submodule_is_not_empty() {
         let head = holding(Revision::Working, &files, "one");
         head.with_executable(TreePath::new(path).unwrap())
     };
+    let recorded = || Asked::at(FOLDER).at_revision("c2");
     let heads = [
-        (holding(Revision::Working, &ends, "one"), vec![]),
-        (runs("run.sh"), vec!["run.sh"]),
-        (runs("shop/rates.py"), vec![]),
-        (holding(Revision::Working, &files, "two"), vec!["vendored"]),
+        (
+            holding(Revision::Working, &files, "one"),
+            recorded(),
+            vec![],
+        ),
+        (runs("run.sh"), Asked::at(FOLDER), vec!["run.sh"]),
+        (runs("shop/rates.py"), Asked::at(FOLDER), vec![]),
+        (
+            holding(Revision::Working, &files, "two"),
+            Asked::at(FOLDER),
+            vec!["vendored"],
+        ),
     ];
 
-    for (at, (head, changed)) in heads.into_iter().enumerate() {
-        let base = holding(Revision::Fixed("c1".to_owned()), &files, "one");
+    for (at, (head, asked, changed)) in heads.into_iter().enumerate() {
+        let commit = |id: &str, files| holding(Revision::Fixed(id.to_owned()), files, "one");
         let history = ports::MemoryRevisions::new()
-            .with("c1", base)
+            .with("c1", commit("c1", &files))
+            .with_parents("c2", commit("c2", &ends), &["c1"])
             .named("HEAD", "c1")
             .named("origin/main", "c1")
             .with_default("origin/main");
         let impacted = engine_of(head, history, MemoryProjects::new())
-            .impact(&Asked::at(FOLDER), &Asking::of(None, None))
+            .impact(&asked, &Asking::of(None, None))
             .unwrap();
 
         assert!(!impacted.untouched, "{at}");
@@ -142,4 +152,30 @@ fn a_change_of_line_ends_of_a_mode_or_of_a_submodule_is_not_empty() {
             "{at}"
         );
     }
+}
+
+/// A working tree whose files differ from the base's by their line ends alone, of a module and of a file that is no Python alike, is an empty change: it may be what git checked out.
+///
+/// Scenario: beside a file that may load any file and a test that loads it, the base holds `run.sh`, and the working tree holds `shop/rates.py` and `run.sh` with their line ends as CRLF; then `run.sh` with another line too.
+///
+/// Expected behavior:
+/// - the first is empty and says nothing of a change;
+/// - the second is not, and `run.sh` alone is changed.
+#[test]
+fn a_working_tree_whose_line_ends_alone_differ_is_an_empty_change() {
+    let files = with(&plugged(), "run.sh", "exit 0\n");
+    let python = with(&files, "shop/rates.py", "RATE = 1\r\n");
+    let ends = with(&python, "run.sh", "exit 0\r\n");
+    let edited = with(&python, "run.sh", "exit 1\r\n");
+    let asked = |head: &[(&str, &str)]| {
+        engine(head, history(&files, head), MemoryProjects::new())
+            .impact(&Asked::at(FOLDER), &Asking::of(None, None))
+            .unwrap()
+    };
+
+    let (turned, edited) = (asked(&ends), asked(&edited));
+
+    assert!(says_nothing(&turned), "{turned:?}");
+    assert!(!edited.untouched);
+    assert_eq!(edited.changed, ["run.sh"]);
 }

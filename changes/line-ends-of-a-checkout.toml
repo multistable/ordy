@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy impact", "ordy check", "ordy.selection"]
+text = "A file of the working tree that differs from its commit by its line ends alone is no change for `ordy impact`, as it was none for `ordy check` where it is Python: git writes a text's line ends anew as it checks it out, on Windows by default, so that a clean checkout answered `everything` for each file that is no Python. A file that git holds as binary, with a zero byte among its first 8,000, is compared by its bytes, by both commands. Two commits are compared as before. And the selection of tests narrows by a decision that was made in a checkout of other line ends."
