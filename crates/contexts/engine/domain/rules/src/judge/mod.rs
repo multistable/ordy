@@ -17,9 +17,11 @@
 //! `units.rs` asks the
 //! unit graph where its cost bound says that it pays; `steps.rs` finds
 //! which of an exception's imports are breaches or steps of one, by the
-//! walks of `steps/walks.rs` and, of an acyclic rule, `steps/cycles.rs`;
-//! `reading.rs` holds the two readings, and `whole.rs` judges a rule set
-//! with them.
+//! walks of `steps/walks.rs` and, of an acyclic rule, `steps/cycles.rs`,
+//! and `steps/straight.rs` the imports that are alone a route of a
+//! forbid's breach on a head, which a comparison makes new where the base
+//! holds none; `reading.rs` holds the two readings, and `whole.rs` judges
+//! a rule set with them.
 
 mod alone;
 mod asked;
@@ -44,6 +46,7 @@ pub(crate) use columns::WORD;
 pub(crate) use counted::{Counted, Tally, tallied};
 pub(crate) use cycles::{Acyclic, cycle};
 pub(crate) use reading::Reading;
+pub(crate) use steps::straight::Straight;
 pub use steps::{Imports, Stepping, steps};
 pub use units::{OnUnits, on_units};
 pub use whole::{judge, judge_all, judge_all_without};

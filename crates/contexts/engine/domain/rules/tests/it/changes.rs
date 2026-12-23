@@ -4,16 +4,18 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use graph::{Alignment, Base, Certainty, Graph, Head, Hop, Unbound};
+use graph::{Alignment, Base, Certainty, Graph, Head, Hop, Node, Unbound, Witness};
 use model::laws::{self, Case, Mix, Outcome, Random, check};
 use ordy_rules::{
-    Breach, Built, Changes, Form, Handle, Identity, Judgment, Rule, Split, Standing, State,
+    Breach, Built, Changes, Form, Handle, Identity, Judgment, Proof, Rule, Split, Standing, State,
     compare, defaults, judge_all,
 };
 
 use crate::components::{acyclic, tangled};
 use crate::engine::{frozen, rule};
 use crate::joined::joined;
+
+mod straight;
 
 /// A breach of the head with its cause.
 type Caused = (Breach<Head>, Vec<Hop<Head>>);
@@ -32,10 +34,15 @@ pub(crate) struct Whole {
     pub(crate) paid: Vec<Identity>,
     /// The new breaches that stand for the others.
     leads: Vec<Caused>,
+    /// The identities of the new breaches that a straight hop alone makes
+    /// new (7.17).
+    straight: Vec<Identity>,
 }
 
-/// What one graph of the base says of a breach: its state, and its cause.
-type Against = (State, Vec<Hop<Head>>);
+/// What one graph of the base says of a breach: its state, its state by
+/// its identity alone, its cause, and its straight hops that the graph does
+/// not hold.
+type Against = (State, State, Vec<Hop<Head>>, Vec<Hop<Head>>);
 
 /// Returns how many of `breaches` are of each certainty.
 fn counted(breaches: impl Iterator<Item = Certainty>) -> Split {
@@ -51,9 +58,12 @@ fn counted(breaches: impl Iterator<Item = Certainty>) -> Split {
 
 /// Returns what comparing `head` with the base of each of `aligned`, every
 /// breach listed and built, says of `rule`: a breach is owed where some
-/// graph of the base owes it, the cause of a new one is each hop that is
-/// in its cause against every one, and a paid one is certain where some
-/// graph holds it as certain (7.13).
+/// graph of the base owes it by its identity, but new where it has a
+/// straight hop that no graph of the base holds, the first such its cause
+/// and its proof that hop alone (7.17, 4.2 of `docs/spec/record.md`); the
+/// cause of another new one is each hop that is in its cause against every
+/// one, and a paid one is certain where some graph holds it as certain
+/// (7.13).
 pub(crate) fn whole(
     head: &Graph<'_, Head>,
     aligned: &[Alignment<'_, '_>],
@@ -72,7 +82,12 @@ pub(crate) fn whole(
             let compared = compared?;
             for stated in compared.head {
                 let of = states.entry(stated.breach.identity.clone()).or_default();
-                of.push((stated.state, stated.cause));
+                of.push((
+                    stated.state,
+                    stated.by_identity,
+                    stated.cause,
+                    stated.straight,
+                ));
             }
             for breach in compared.paid {
                 let entry = paid.entry(breach.identity.clone());
@@ -86,14 +101,28 @@ pub(crate) fn whole(
     };
     let mut breaches: Vec<&Breach<Head>> = judgment.breaches.iter().collect();
     breaches.sort_by_key(|breach| breach.identity.fingerprint());
-    let (mut new, mut owed) = (Vec::new(), Vec::new());
+    let (mut new, mut owed, mut straight) = (Vec::new(), Vec::new(), Vec::new());
     for breach in breaches {
         let against = states.remove(&breach.identity).unwrap_or_default();
-        if against.iter().any(|(state, _)| *state == State::Owed) {
-            owed.push((breach.clone(), Vec::new()));
+        if against
+            .iter()
+            .any(|(_, by_identity, ..)| *by_identity == State::Owed)
+        {
+            let unheld =
+                |hop: &&Hop<Head>| against.iter().all(|(.., straight)| straight.contains(hop));
+            match against
+                .first()
+                .and_then(|(.., straight)| straight.iter().find(unheld))
+            {
+                Some(hop) => {
+                    new.push((alone(breach, *hop), vec![*hop]));
+                    straight.push(breach.identity.clone());
+                }
+                None => owed.push((breach.clone(), Vec::new())),
+            }
             continue;
         }
-        let mut causes = against.into_iter().map(|(_, cause)| cause);
+        let mut causes = against.into_iter().map(|(_, _, cause, _)| cause);
         let first = causes.next().unwrap_or_default();
         let others: Vec<Vec<Hop<Head>>> = causes.collect();
         let in_each = |hop: &Hop<Head>| others.iter().all(|cause| cause.contains(hop));
@@ -115,7 +144,24 @@ pub(crate) fn whole(
         owed,
         paid,
         leads,
+        straight,
     })
+}
+
+/// Returns `breach` proved by `hop` alone: a chain of that one hop, or the
+/// hop of a forbid with `direct = true`.
+fn alone(breach: &Breach<Head>, hop: Hop<Head>) -> Breach<Head> {
+    let proof = match &breach.proof {
+        Proof::Hop(_) => Proof::Hop(hop),
+        Proof::Chain(_) | Proof::Cycle { .. } => Proof::Chain(Witness {
+            start: Node::File(hop.from()),
+            hops: vec![hop],
+        }),
+    };
+    Breach {
+        proof,
+        ..breach.clone()
+    }
 }
 
 /// Returns how many hops the proof of `breach` holds.
@@ -192,7 +238,11 @@ pub(crate) fn differs(
             whole.standing
         ));
     }
-    let owed = pairs(changes.built(&changes.owed(at, every)));
+    let owed = changes.built(&changes.owed(at, every));
+    if owed.iter().any(|built| built.straight) {
+        return Some("an owed breach is said to be made new by a straight hop".to_owned());
+    }
+    let owed = pairs(owed);
     if owed != whole.owed {
         return Some(format!("owed {owed:?} is not {:?}", whole.owed));
     }
@@ -207,7 +257,15 @@ pub(crate) fn differs(
     }
     let leads = changes.leads(at);
     let new = leads.iter().all(|lead: &Handle| lead.state == State::New);
-    let built = pairs(changes.built(leads));
+    let built = changes.built(leads);
+    let said = |built: &Built| built.straight == whole.straight.contains(&built.breach.identity);
+    if !built.iter().all(said) {
+        return Some(
+            "a lead is said to be made new by a straight hop where it is not, or not where it is"
+                .to_owned(),
+        );
+    }
+    let built = pairs(built);
     (built != whole.leads || !new).then(|| format!("the leads {built:?} are not {:?}", whole.leads))
 }
 

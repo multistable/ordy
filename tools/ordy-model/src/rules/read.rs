@@ -127,7 +127,7 @@ pub fn read_without(
 /// # Errors
 ///
 /// Returns [`Unbound`] where a set names the member in hand.
-fn grants(
+pub(super) fn grants(
     granted: &[Grant],
     graph: &Graph,
     reading: Reading<'_>,
@@ -143,7 +143,7 @@ fn grants(
 /// where a grant does not let them: those that no grant of `granted`, each
 /// the files of its path and of its `to`, holds in its `to` where its path
 /// holds `reached` (13.5).
-fn ungranted(files: &Files, reached: &Node, granted: &[(Files, Files)]) -> Files {
+pub(super) fn ungranted(files: &Files, reached: &Node, granted: &[(Files, Files)]) -> Files {
     let Node::File(reached) = reached else {
         return files.clone();
     };
@@ -181,7 +181,7 @@ pub(super) fn avoided(
 /// says, name it on `named`, the edges into packages those that `followed`
 /// follows: a chain, or one hop, to a file or into an external package
 /// (section 3's table, 1.32, 1.34); `None` where they do not.
-fn proved(
+pub(super) fn proved(
     (graph, cut, positive): (&Graph, &Cut, Certainty),
     (reached, forbids): (&Node, Forbids),
     files: &Files,
