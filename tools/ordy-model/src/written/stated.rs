@@ -257,8 +257,8 @@ fn setuptools(folder: &str, file: &Table, beside: &[Beside]) -> Result<Reading, 
             Beside::File(found) | Beside::Link(found) => found == name,
         })
     };
-    let names = root.is_some() || matches!(packages, Packages::Found(Some(_)));
-    let not_read = (!names && (stands("setup.py") || stands("setup.cfg")))
+    let folder_named = root.is_some() || matches!(packages, Packages::Found(Some(_)));
+    let not_read = (!folder_named && (stands("setup.py") || stands("setup.cfg")))
         || dirs.iter().any(|(name, _)| !name.is_empty())
         || modules.as_ref().is_some_and(Vec::is_empty)
         || match &packages {

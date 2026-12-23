@@ -92,9 +92,9 @@ fn not_read(
     packages: &Packages,
     root: Option<&String>,
 ) -> Option<String> {
-    let names =
+    let folder_named =
         root.is_some() || matches!(packages, Packages::Found(Some(wheres)) if !wheres.is_empty());
-    if !names && let Some(own) = own_beside(beside) {
+    if !folder_named && let Some(own) = own_beside(beside) {
         return Some(format!("`{own}` stands beside the file"));
     }
     let named = dirs
