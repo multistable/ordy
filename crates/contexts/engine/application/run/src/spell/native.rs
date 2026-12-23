@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The spelling of a check in the native reading: the engine's judgement of a change, as a record (section 4 of `docs/spec/check.md`, `docs/spec/record.md`).
+//! The spelling of a check in the native reading: the engine's judgement of a change, as a record, its rule changes in `native/changes.rs` (section 4 of `docs/spec/check.md`, `docs/spec/record.md`).
 
 use formats::{
     Base, BaseFrom, Configuration, Counts, Lines, Mode, PROGRAM, Place, Record, RuleRecord, Shown,
@@ -7,7 +7,6 @@ use formats::{
 };
 use rules::Split;
 
-use super::changes;
 use super::declared::declaration;
 use super::profile::spelled as profiled;
 use super::question::hop;
@@ -16,6 +15,8 @@ use crate::check::{self, Finding, Judged, Judgement, Named};
 use crate::engine::{Asked, Engine};
 use crate::question::Sure;
 use crate::resolve::BaseAsked;
+
+pub(super) mod changes;
 
 /// What a check in the native reading answers, in the published language:
 /// its record, and whether the top holds import-linter's contracts, so

@@ -4,7 +4,7 @@
 use declarations::{Altered, Part, RuleChange};
 use rules::{Mode, Place};
 
-use super::super::changes::spelled;
+use super::super::native::changes::spelled;
 use crate::check::{Finding, Judged, Named, RuleChanges, Totals};
 use crate::engine::{Asked, InMemory};
 use crate::profile::{Files, Profile, Unread};

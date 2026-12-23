@@ -10,7 +10,7 @@ use crate::check::{self, Named};
 /// base's rule files declare, as a record's `rule_changes`, naming as many
 /// as `named` says: none where the change altered nothing that the base
 /// declares, as a record says nothing of what holds no item.
-pub(super) fn spelled(changes: &check::RuleChanges, named: Named) -> Option<RuleChanges> {
+pub(in crate::spell) fn spelled(changes: &check::RuleChanges, named: Named) -> Option<RuleChanges> {
     let (unread, listed) = match changes {
         check::RuleChanges::Listed(listed) if listed.is_empty() => return None,
         check::RuleChanges::Listed(listed) => (false, listed.as_slice()),
