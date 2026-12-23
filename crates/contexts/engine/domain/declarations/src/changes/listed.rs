@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rule changes of a head against the trees of its base, where every tree gives them, in their order (3.12 of `docs/spec/check.md`).
+//! The rule changes of a head against the trees of its base, where any tree gives them, in their order (3.12 of `docs/spec/check.md`).
 
 use super::compared;
 use super::stood::{Stood, decided};
@@ -8,8 +8,8 @@ use crate::resolve::Resolved;
 
 /// Returns each rule change of the head, whose rule files are `head` and
 /// whose declarations resolved on its paths make `made`, against the trees
-/// of the base `bases`, where every one of them gives it, as the first
-/// gives it, in the order of their words, `removed`, `declined`, `changed`,
+/// of the base `bases`, where any of them gives it, as the first that gives
+/// it gives it, in the order of their words, `removed`, `declined`, `changed`,
 /// then `added`, so that a bound never hides a rule that is gone behind
 /// additions, then of their places, their codes and their keys (3.12 of
 /// `docs/spec/check.md`): none where no base is given. A rule that the head
@@ -39,18 +39,14 @@ pub fn rule_changes(
         }
         changes
     });
-    let Some(first) = each.next() else {
-        return Vec::new();
-    };
-    let others: Vec<Vec<RuleChange>> = each.collect();
-    let mut changes: Vec<RuleChange> = first
-        .into_iter()
-        .filter(|change| {
-            others
-                .iter()
-                .all(|other| other.iter().any(|each| each.same(change)))
-        })
-        .collect();
+    let mut changes: Vec<RuleChange> = each.next().unwrap_or_default();
+    for other in each {
+        for change in other {
+            if !changes.iter().any(|kept| kept.same(&change)) {
+                changes.push(change);
+            }
+        }
+    }
     changes.sort_by(|one, other| {
         let key = |change: &RuleChange| {
             (

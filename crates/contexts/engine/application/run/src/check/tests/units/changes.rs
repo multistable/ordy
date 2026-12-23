@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a check finds that its change did to what the base's rule files declare: each rule change, which refuses nothing; a default that a first configuration declines; an exception and a local file's grant listed where what they loosen stood on the base's own paths; a base that does not read, said and never refusing; and two merge bases, of which a rule change is listed where both give it (3.11, 3.12 of `docs/spec/check.md`).
+//! What a check finds that its change did to what the base's rule files declare: each rule change, which refuses nothing; a default that a first configuration declines; an exception and a local file's grant listed where what they loosen stood on the base's own paths; a base that does not read, said and never refusing; a unit that the change moves, paired with the base's by its files; and two merge bases, of which a rule change is listed where either gives it (3.11, 3.12 of `docs/spec/check.md`).
 
 use declarations::{Altered, Entry, Table, Value};
 use ports::{MemoryProjects, MemoryRevisions};
@@ -148,6 +148,44 @@ fn an_addition_is_listed_where_what_it_loosens_stood_on_the_base_s_paths() {
     );
 }
 
+/// A local file's grant beside a unit that the change moves is listed: the unit stood where the unit that its files are paired with, across the move, stands on the base.
+///
+/// Scenario: the root declares the units of `shop/*` on both; the base holds `shop/domain/a.py`; the head moves it, its bytes the same, to `shop/core/a.py`, and adds `shop/core/ordy.toml`, which reads `../infra` at line 1.
+///
+/// Expected behavior:
+/// - one rule change: `added` of `reads` at `shop/core/ordy.toml`'s line 1, coded `//shop/core`.
+#[test]
+fn a_grant_beside_a_unit_that_the_change_moves_is_listed() {
+    let root = || declaring(vec![rule("units", 10, vec![text("match", 11, "shop/*")])]);
+    let tree = |unit: &'static str| {
+        vec![
+            ("shop/__init__.py", ""),
+            ("shop/infra/__init__.py", ""),
+            ("shop/infra/x.py", "x = 1\n"),
+            (unit, "import shop.infra.x\n"),
+        ]
+    };
+    let reads = top(vec![text("reads", 1, "../infra")]);
+    let locals = [("shop/core/ordy.toml", "# core\n", reads)];
+
+    let judged = checked_apart(
+        (&tree("shop/domain/a.py"), &tree("shop/core/a.py")),
+        (Some(root()), root()),
+        (&[], &locals),
+    );
+
+    assert_eq!(
+        listed(&judged),
+        [(
+            "added",
+            "//shop/core".to_owned(),
+            Some("reads".to_owned()),
+            "shop/core/ordy.toml".to_owned(),
+            1
+        )]
+    );
+}
+
 /// A base whose rule files do not read lists no rule change and says so, and refuses nothing of the check.
 ///
 /// Scenario: the base's root declares the forbid held, and an exception of it that holds `mark`, which this version refuses; the head's lowers the forbid to `report`.
@@ -171,14 +209,15 @@ fn a_base_whose_rule_files_do_not_read_lists_none_and_says_so() {
     assert!(!judged.refuses);
 }
 
-/// With two merge bases, a rule change is listed where both give it.
+/// With two merge bases, a rule change is listed where either gives it, so that a rule that one side of a criss-cross declares is not lost to the other.
 ///
-/// Scenario: a criss-cross whose merge bases are `c2` and `c3`: `c2`'s root declares the forbid held and the forbid `spare`, `c3`'s the forbid held alone; the head's lowers the forbid to `report` and declares no `spare`.
+/// Scenario: a criss-cross whose merge bases are `c2` and `c3`: `c2`'s root declares the forbid held alone, `c3`'s the forbid held and the forbid `spare`; the head's lowers the forbid to `report` and declares no `spare`.
 ///
 /// Expected behavior:
-/// - one rule change: `changed` of the forbid's `mode`; `spare`, which `c3` does not declare, is not `removed`.
+/// - `removed` of `spare`, at `c3`'s line 10, though the first tree, `c2`, does not declare it;
+/// - `changed` of the forbid's `mode`, at line 3.
 #[test]
-fn with_two_merge_bases_a_rule_change_is_listed_where_both_give_it() {
+fn with_two_merge_bases_a_rule_change_is_listed_where_either_gives_it() {
     let (first, second, own) = ("# c2\n", "# c3\n", "# head\n");
     let (_, spare) = forbid();
     let spare = Table {
@@ -193,12 +232,12 @@ fn with_two_merge_bases_a_rule_change_is_listed_where_both_give_it() {
             .collect(),
     };
     let projects = MemoryProjects::new()
+        .with_document(first.as_bytes(), &[], Ok(Some(declaring(vec![forbid()]))))
         .with_document(
-            first.as_bytes(),
+            second.as_bytes(),
             &[],
             Ok(Some(declaring(vec![forbid(), ("forbid", spare)]))),
         )
-        .with_document(second.as_bytes(), &[], Ok(Some(declaring(vec![forbid()]))))
         .with_document(
             own.as_bytes(),
             &[],
@@ -219,14 +258,12 @@ fn with_two_merge_bases_a_rule_change_is_listed_where_both_give_it() {
     let judged = judged(&engine(&head, history, projects)).unwrap();
 
     assert_eq!(judged.base.commits, ["c2", "c3"]);
+    let file = "ordy.toml".to_owned();
     assert_eq!(
         listed(&judged),
-        [(
-            "changed",
-            RULE.to_owned(),
-            Some("mode".to_owned()),
-            "ordy.toml".to_owned(),
-            3
-        )]
+        [
+            ("removed", "spare".to_owned(), None, file.clone(), 10),
+            ("changed", RULE.to_owned(), Some("mode".to_owned()), file, 3),
+        ]
     );
 }

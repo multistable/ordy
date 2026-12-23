@@ -6,6 +6,8 @@ use ordy_declarations::{
     resolve, rule_changes,
 };
 
+mod defaults;
+mod paired;
 mod stood;
 
 /// The paths of the files of a tree, the same on the base and on the head.
@@ -82,17 +84,47 @@ fn files(file: &str, entries: Vec<Entry>, locals: Vec<(&str, Table)>) -> Result<
     })
 }
 
-/// Returns the rule changes of `head` against `bases`, whose files are at `was` and the head's at `is`, as a check lists them, with how many times what stood in a tree of the base was asked.
+/// Returns the rule changes of `head` against `bases`, whose files are at `was` and the head's at `is`, each file of the head paired with the base's at its path, as a check lists them, with how many times what stood in a tree of the base was asked.
 fn listed(
     bases: &[&RuleFiles],
     head: &RuleFiles,
+    paths: (&[&str], &[&str]),
+) -> (Vec<RuleChange>, usize) {
+    moved(bases, head, paths, &[])
+}
+
+/// Returns the base's path of the head's file at `path`: where `moves` moves one there, the path that it moves from.
+fn paired<'p>(path: &'p str, moves: &[(&'p str, &'p str)]) -> &'p str {
+    moves
+        .iter()
+        .find(|(_, to)| *to == path)
+        .map_or(path, |(from, _)| from)
+}
+
+/// Returns what [`listed`] returns, each file of the head paired with the base's across `moves`, each from a path of the base to one of the head, and at its path otherwise, as 13.1 of `docs/spec/rules.md` carries the head's units onto the base.
+fn moved(
+    bases: &[&RuleFiles],
+    head: &RuleFiles,
     (was, is): (&[&str], &[&str]),
+    moves: &[(&str, &str)],
 ) -> (Vec<RuleChange>, usize) {
     let made = resolve(&head.declarations, is);
+    let carried: Vec<(&str, Vec<&str>)> = made
+        .units
+        .iter()
+        .map(|unit| {
+            let files = unit.files.iter().filter_map(|at| is.get(*at));
+            let on_base = files.map(|path| paired(path, moves));
+            (
+                unit.name.as_str(),
+                on_base.filter(|path| was.contains(path)).collect(),
+            )
+        })
+        .collect();
     let mut asked = 0;
     let changes = rule_changes(bases, (head, &made), |at| {
         asked += 1;
-        bases.get(at).map(|base| Stood::on(base, was))
+        bases.get(at).map(|base| Stood::on(base, was, &carried))
     });
     (changes, asked)
 }
@@ -369,15 +401,15 @@ fn a_place_of_a_template_is_one_rule_change_however_many_rules_it_gives() -> Res
     Ok(())
 }
 
-/// With two trees of the base, a rule change is listed where both give it, once, at the first's place.
+/// With two trees of the base, a rule change is listed where either gives it, once, at the place of the first that gives it.
 ///
-/// Scenario: the first base declares `keep-a`, held, at line 1 and `keep-b` at line 6; the second declares `keep-a`, held, at line 1 and `keep-b` at line 11, and the head lowers `keep-a` and drops `keep-b`; then, a third base that lacks `keep-b`.
+/// Scenario: the first base declares `keep-a`, held, at line 1 and `keep-b` at line 6; the second declares `keep-a`, held, at line 1 and `keep-b` at line 11, and the head lowers `keep-a` and drops `keep-b`; then, a third base that lacks `keep-b`, before the first and after it.
 ///
 /// Expected behavior:
 /// - against the first two: `removed` of `keep-b` at the first's line 6, then `changed` of `keep-a`'s `mode`;
-/// - against the first and the third: `changed` alone.
+/// - against the first and the third, in either order: the same, `keep-b` removed at the first's line 6, though the third does not declare it.
 #[test]
-fn a_rule_change_is_listed_where_every_tree_of_the_base_gives_it() -> Result<(), Fault> {
+fn a_rule_change_is_listed_where_any_tree_of_the_base_gives_it() -> Result<(), Fault> {
     let sets = || (text("shop/domain"), text("shop/infra"));
     let kept = || forbid(1, "keep-a", sets(), &[("mode", text("hold"))]);
     let first = files(
@@ -410,16 +442,12 @@ fn a_rule_change_is_listed_where_every_tree_of_the_base_gives_it() -> Result<(),
         Vec::new(),
     )?;
 
-    assert_eq!(
-        said(&checked(&[&first, &second], &head)),
-        [
-            one("removed", "keep-b", None, ("ordy.toml", 6)),
-            one("changed", "keep-a", Some("mode"), ("ordy.toml", 5)),
-        ]
-    );
-    assert_eq!(
-        said(&checked(&[&first, &third], &head)),
-        [one("changed", "keep-a", Some("mode"), ("ordy.toml", 5))]
-    );
+    let both = [
+        one("removed", "keep-b", None, ("ordy.toml", 6)),
+        one("changed", "keep-a", Some("mode"), ("ordy.toml", 5)),
+    ];
+    assert_eq!(said(&checked(&[&first, &second], &head)), both);
+    assert_eq!(said(&checked(&[&first, &third], &head)), both);
+    assert_eq!(said(&checked(&[&third, &first], &head)), both);
     Ok(())
 }

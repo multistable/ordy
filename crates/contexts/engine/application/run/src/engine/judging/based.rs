@@ -6,7 +6,7 @@ use graph::{Base, Graph};
 use ports::{Caches, Parser, Projects, Revisions, Tree, WorkingTrees};
 
 use super::super::building::{Building, through};
-use crate::check::RuleChanges;
+use crate::check::{Moves, RuleChanges};
 
 impl<W, P, J, C, R> Building<W, P, J, C, R>
 where
@@ -69,23 +69,29 @@ fn standing(based: &[Option<RuleFiles>], asides: &[Placed]) -> Vec<bool> {
 /// files and what its declarations make on its paths: each rule change, or
 /// that a tree's rule files do not read (3.12 of `docs/spec/check.md`).
 /// What stood in a tree is resolved on the paths of its graph in `graphs`,
-/// only where the head adds an exception, an accept or a local file's
-/// grant against it.
+/// which holds the head's units carried there (13.1 of
+/// `docs/spec/rules.md`), only where the head adds an exception, an accept
+/// or a local file's grant against it.
 pub(super) fn rule_changes(
     based: &[Option<RuleFiles>],
     head: (&RuleFiles, &Resolved),
-    graphs: &[Graph<'_, Base>],
+    graphs: &[(Graph<'_, Base>, &Moves)],
 ) -> RuleChanges {
     let Some(read) = based.iter().map(Option::as_ref).collect::<Option<Vec<_>>>() else {
         return RuleChanges::Unread;
     };
     let stood = |at: usize| {
-        let (files, graph) = (read.get(at)?, graphs.get(at)?);
-        let paths: Vec<&str> = graph
-            .files()
-            .map(|file| graph.path(file).unwrap_or_default())
+        let (files, (graph, _)) = (read.get(at)?, graphs.get(at)?);
+        let path = |file| graph.path(file).unwrap_or_default();
+        let paths: Vec<&str> = graph.files().map(path).collect();
+        let carried: Vec<(&str, Vec<&str>)> = graph
+            .units()
+            .filter_map(|unit| {
+                let files = graph.unit_files(unit).map(path).collect();
+                Some((graph.unit_name(unit)?, files))
+            })
             .collect();
-        Some(Stood::on(files, &paths))
+        Some(Stood::on(files, &paths, &carried))
     };
     RuleChanges::Listed(declarations::rule_changes(&read, head, stood))
 }

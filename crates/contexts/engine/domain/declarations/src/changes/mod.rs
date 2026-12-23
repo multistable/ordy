@@ -5,14 +5,17 @@
 //! configuration's document and each local file's, with what they declare.
 //! [`rule_changes`], in `listed.rs`, compares each tree of the base with the
 //! head place by place, in `compared.rs`, each value in its normal form, in
-//! `normal.rs`, and lists a [`RuleChange`], in `change.rs`, where every tree
-//! of the base gives it: an exception, an accept and a local file's grant
-//! added only where what [`Stood`] in the tree, in `stood.rs`, says that
-//! it loosens what stood.
+//! `normal.rs`, a key that one side leaves out at its default, in
+//! `defaulted.rs`, and lists a [`RuleChange`], in `change.rs`, where any
+//! tree of the base gives it: an exception, an accept and a local file's
+//! grant added only where what [`Stood`] in the tree, in `stood.rs`, says
+//! that it loosens what stood.
 
 mod change;
 mod compared;
+mod defaulted;
 mod files;
+mod held;
 mod listed;
 mod normal;
 mod stood;
@@ -20,4 +23,4 @@ mod stood;
 pub use change::{Added, Altered, Part, RuleChange};
 pub use files::RuleFiles;
 pub use listed::rule_changes;
-pub use stood::Stood;
+pub use stood::{Carried, Stood};

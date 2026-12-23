@@ -25,9 +25,7 @@ pub(super) enum Normal {
 
 /// Returns `text`, a text of a set, a match, a grant or a path, read from
 /// the folder at `home`, in its canonical form, as an answer echoes it, or
-/// as written where it does not read so from there: a grant's `..` that
-/// climbs past the top, read from each unit's folder, is written as it is
-/// on both sides.
+/// as written where it does not read so from there.
 pub(super) fn canonical(text: &str, home: &str) -> String {
     Selector::read(text, home).map_or_else(|_| text.to_owned(), |read| read.to_string())
 }

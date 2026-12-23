@@ -331,15 +331,15 @@ fn where_what_stood_is_not_given_every_addition_is_listed() -> Result<(), Fault>
     Ok(())
 }
 
-/// With two trees of the base, an exception is listed where its rule stood in both.
+/// With two trees of the base, an exception is listed where its rule stood in either.
 ///
 /// Scenario: the first tree of the base declares the forbid `keep-a`, the second none; the head declares `keep-a` and an exception of it.
 ///
 /// Expected behavior:
-/// - against the first twice, the exception at line 20;
-/// - against the first and the second, nothing: on the second, `keep-a` is a rule that the change adds.
+/// - against the first and the second, in either order, the exception at line 20: on the second, `keep-a` is a rule that the change adds, and on the first one that stood;
+/// - against the second twice, nothing.
 #[test]
-fn with_two_trees_of_the_base_an_exception_is_listed_where_its_rule_stood_in_both()
+fn with_two_trees_of_the_base_an_exception_is_listed_where_its_rule_stood_in_either()
 -> Result<(), Fault> {
     let first = files("ordy.toml", vec![forbids(&["keep-a"])], Vec::new())?;
     let second = files("ordy.toml", Vec::new(), Vec::new())?;
@@ -352,18 +352,18 @@ fn with_two_trees_of_the_base_an_exception_is_listed_where_its_rule_stood_in_bot
         Vec::new(),
     )?;
 
-    let (twice, _) = listed(&[&first, &first], &head, (PATHS, PATHS));
     let (apart, _) = listed(&[&first, &second], &head, (PATHS, PATHS));
+    let (turned, _) = listed(&[&second, &first], &head, (PATHS, PATHS));
+    let (neither, _) = listed(&[&second, &second], &head, (PATHS, PATHS));
 
-    assert_eq!(
-        said(&twice),
-        [one(
-            "added",
-            "keep-a",
-            Some("exceptions"),
-            ("ordy.toml", 20)
-        )]
-    );
-    assert_eq!(said(&apart), []);
+    let excepted = [one(
+        "added",
+        "keep-a",
+        Some("exceptions"),
+        ("ordy.toml", 20),
+    )];
+    assert_eq!(said(&apart), excepted);
+    assert_eq!(said(&turned), excepted);
+    assert_eq!(said(&neither), []);
     Ok(())
 }

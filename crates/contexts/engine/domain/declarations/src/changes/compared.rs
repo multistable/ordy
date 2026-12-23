@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 
 use graph::Selector;
-use rules::Place;
 
+use super::defaulted::defaulted;
+use super::held::{Held, at, top};
 use super::normal::{Normal, canonical, granted, holds, normal};
 use super::{Added, Altered, Part, RuleChange, RuleFiles};
 use crate::document::{Table, Value};
@@ -44,41 +45,6 @@ const GIVEN: [(&str, Keyed); 2] = [
     ("acyclic", Keyed::TemplateAcyclic),
 ];
 
-/// A table of one side's rule file: its file, the folder that its texts
-/// are read from, the table and its kind.
-#[derive(Clone, Copy)]
-struct Held<'d> {
-    /// The file, by its path from the top.
-    file: &'d str,
-    /// The folder that its texts are read from: the file's.
-    home: &'d str,
-    /// The table.
-    table: &'d Table,
-    /// Its kind.
-    keyed: Keyed,
-}
-
-impl<'d> Held<'d> {
-    /// Returns the table `table` of the same file, of the kind `keyed`.
-    const fn of(self, table: &'d Table, keyed: Keyed) -> Self {
-        Self {
-            table,
-            keyed,
-            ..self
-        }
-    }
-
-    /// Returns the place of its key `key`, or of the table where it holds
-    /// none.
-    fn place(self, key: &str) -> Place {
-        let line = self
-            .table
-            .entry(key)
-            .map_or(self.table.line, |entry| entry.line);
-        at(self.file, line)
-    }
-}
-
 /// Returns the rule changes of `head` against `base`, one tree of the
 /// base, in the order in which it finds them.
 pub(super) fn against(base: &RuleFiles, head: &RuleFiles) -> Vec<RuleChange> {
@@ -89,14 +55,9 @@ pub(super) fn against(base: &RuleFiles, head: &RuleFiles) -> Vec<RuleChange> {
     units(&mut changes, was, is);
     templates(&mut changes, was, is);
     for (path, document) in &head.locals {
-        let is = Held {
-            file: path,
-            home: folder_of(path),
-            table: document,
-            keyed: Keyed::Local,
-        };
+        let is = Held::local(path, document);
         let was = base.locals.iter().find(|(file, _)| file == path);
-        let was = was.map(|(_, document)| is.of(document, Keyed::Local));
+        let was = was.map(|(path, document)| Held::local(path, document));
         let code = Selector::written_path(folder_of(path));
         grants(&mut changes, (&Part::Local(path.clone()), &code), was, is);
     }
@@ -120,24 +81,6 @@ pub(super) fn against(base: &RuleFiles, head: &RuleFiles) -> Vec<RuleChange> {
         }
     }
     changes
-}
-
-/// Returns the place at `line` of `file`.
-fn at(file: &str, line: u32) -> Place {
-    Place {
-        file: file.to_owned(),
-        line,
-    }
-}
-
-/// Returns the configuration's top of `files`, where one stands.
-fn top(files: &RuleFiles) -> Option<Held<'_>> {
-    files.root.as_ref().map(|(file, table)| Held {
-        file,
-        home: "",
-        table,
-        keyed: Keyed::Top,
-    })
 }
 
 /// Returns each table of the list of tables that `table` holds at `key`.
@@ -198,7 +141,7 @@ fn declined(changes: &mut Vec<RuleChange>, was: Option<Held<'_>>, is: Option<Hel
                 altered: Altered::Declined,
                 of: Part::Top,
                 code: written,
-                place: at(is.file, line),
+                place: at(is.file.path, line),
             });
         }
     }
@@ -212,12 +155,7 @@ type Declared<'d> = BTreeMap<(Option<&'d str>, &'d str), Held<'d>>;
 fn declared(files: &RuleFiles) -> Declared<'_> {
     let mut rules = BTreeMap::new();
     let locals = files.locals.iter().map(|(path, document)| {
-        let held = Held {
-            file: path,
-            home: folder_of(path),
-            table: document,
-            keyed: Keyed::Local,
-        };
+        let held = Held::local(path, document);
         (Some(path.as_str()), held)
     });
     for (local, held) in top(files)
@@ -286,7 +224,7 @@ fn compare(
         return;
     };
     let Some(is) = is else {
-        changes.push(change(Altered::Removed, at(was.file, was.table.line)));
+        changes.push(change(Altered::Removed, at(was.file.path, was.table.line)));
         return;
     };
     let mut keys: Vec<&str> = was
@@ -303,7 +241,13 @@ fn compare(
             let entry = held.table.entry(key)?;
             Some(normal(&entry.value, holds(held.keyed, key), held.home))
         };
-        if value(was) != value(is) {
+        let differs = match (value(was), value(is)) {
+            (Some(one), Some(other)) => one != other,
+            (Some(_), None) => !defaulted(was.file, was.table, key),
+            (None, Some(_)) => !defaulted(is.file, is.table, key),
+            (None, None) => false,
+        };
+        if differs {
             changes.push(change(Altered::Changed(key.to_owned()), is.place(key)));
         }
     }
@@ -323,7 +267,7 @@ fn grants(
         altered: Altered::Added(added),
         of: of.clone(),
         code: code.to_owned(),
-        place: at(is.file, line),
+        place: at(is.file.path, line),
     };
     for key in ["reads", "publishes"] {
         let Some(entry) = is.table.entry(key) else {
@@ -395,7 +339,7 @@ fn units(changes: &mut Vec<RuleChange>, was: Option<Held<'_>>, is: Option<Held<'
     };
     let mut theirs: Vec<(Vec<String>, Held<'_>)> = is.map_or_default(|is| {
         tables(is.table, "units")
-            .map(|table| (matched(table), is.of(table, Keyed::Units)))
+            .map(|table| (matched(table), is.unit(table, Keyed::Units)))
             .collect()
     });
     for table in tables(was.table, "units") {
@@ -403,7 +347,7 @@ fn units(changes: &mut Vec<RuleChange>, was: Option<Held<'_>>, is: Option<Held<'
         let paired = theirs.iter().position(|(other, _)| *other == key);
         let is = paired.map(|at| theirs.remove(at).1);
         let code = written(is.map_or(table, |is| is.table)).join(", ");
-        let was = was.of(table, Keyed::Units);
+        let was = was.unit(table, Keyed::Units);
         compare(changes, (&Part::Units, &code), (Some(was), is), &UNITS);
         if let Some(is) = is {
             grants(changes, (&Part::Units, &code), Some(was), is);
@@ -419,7 +363,7 @@ fn template<'d>(top: Held<'d>, name: &str) -> Option<Held<'d>> {
         return None;
     };
     match templates.entry(name).map(|entry| &entry.value) {
-        Some(Value::Table(table)) => Some(top.of(table, Keyed::Template)),
+        Some(Value::Table(table)) => Some(top.unit(table, Keyed::Template)),
         Some(
             Value::Text(_) | Value::Whole(_) | Value::Boolean(_) | Value::List(_) | Value::Other(_),
         )
