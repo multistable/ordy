@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy why", "ordy reach", "ordy dependents", "ordy impact", "registry.v1"]
+text = "A name of a question that names nothing and is written as a dotted module name, as `shop.orders`, is offered as the files that the lookup gives for it, a package as its folder, in place of the paths nearest to it by spelling; and the fix of `names_nothing` says how a file, a folder, a unit and an external package are written. `ordy check --human` lists under a rule the first three owed breaches that no accept takes on, and says how many rules more the record counts and what it tells of them; `ordy impact --human` says how many paths a ground holds past those that it names."
