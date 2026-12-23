@@ -119,7 +119,6 @@ fn units(
         "levels" => levels(&one.levels) == levels(&other.levels),
         "when" => whens(one) == whens(other),
         "mechanisms" => mechanisms(&one.mechanisms) == mechanisms(&other.mechanisms),
-        "open" => one.open == other.open,
         "exhaustive" => exhaustive(one) == exhaustive(other),
         "mode" | "possible" => moded(key, one.mode, other.mode),
         _ => return None,

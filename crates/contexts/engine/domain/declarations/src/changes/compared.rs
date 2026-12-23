@@ -148,8 +148,13 @@ type Declared<'d> = BTreeMap<(Option<&'d str>, &'d str), Held<'d>>;
 /// reader made of it.
 fn declared(files: &RuleFiles) -> Declared<'_> {
     let read = &files.declarations;
-    let rule = |id: &str| read.rules.iter().find(|rule| rule.rule.id == id);
-    let top = top(files).map_or_default(|top| by_id(top, |id| rule(id).map(Meant::declared)));
+    let named: BTreeMap<&str, _> = read
+        .rules
+        .iter()
+        .map(|rule| (rule.rule.id.as_str(), rule))
+        .collect();
+    let top = top(files)
+        .map_or_default(|top| by_id(top, |id| named.get(id).copied().map(Meant::declared)));
     let mut rules: Declared<'_> = top
         .into_iter()
         .map(|(id, held)| ((None, id), held))

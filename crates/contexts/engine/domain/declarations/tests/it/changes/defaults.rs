@@ -6,7 +6,7 @@ use ordy_declarations::{Fault, Value};
 use super::{checked, files, forbid, one, said, table, tables, templated, text, texts, units};
 
 /// The labels of every mechanism, as `mechanisms` writes them.
-const EVERY: [&str; 8] = [
+pub(super) const EVERY: [&str; 8] = [
     "import statement",
     "parent package",
     "conftest",
