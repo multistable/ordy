@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A change of the roots that the configuration gives, in a file that git lists and in one that it ignores (2.10 of `docs/spec/impact.md`).
+//! A change of the roots that the configuration gives, in a file that git lists and in one that it ignores (2.10 of `docs/spec/impact.md`), and one that turns them around, whose base is a graph under each list (1.1 there).
 
 use super::{held, tests};
 use crate::lines::committed;
@@ -49,4 +49,43 @@ fn a_change_of_the_roots_is_empty_only_where_git_ignores_the_configuration() {
     );
     let empty = "true \"narrowed\" nothing nothing".to_owned();
     assert_eq!(ignored, (empty, vec![]));
+}
+
+/// A change that turns its roots around owes the test whose import the head's order gives another file: the base is a graph under the head's roots and one under its own, and only the second holds the import that moved.
+///
+/// Scenario: a repository records an `ordy.toml` that gives the roots `lib`, `src` and `tests`, `lib/x.py`, `src/x.py`, and `tests/test_b.py`, which imports `x`. Its working tree then writes the roots as `src`, `lib` and `tests`, and nothing else; and then does so and edits `lib/x.py` too. `impact --base HEAD` is asked of the working tree each time.
+///
+/// Expected behavior:
+/// - each answer owes `tests/test_b.py` as reached, whose `x` is `src/x.py` at the head and `lib/x.py` under the base's own roots.
+#[test]
+fn a_change_that_turns_the_roots_around_owes_the_test_whose_import_moved() {
+    let roots = |listed: &str| format!("format_version = 1\nroots = {listed}\n");
+    let answered = |name: &str, edited: Option<(&str, &str)>| {
+        let (top, home) = fresh(name).unwrap();
+        let own = roots(r#"["lib", "src", "tests"]"#);
+        let files = [
+            ("ordy.toml", own.as_str()),
+            ("lib/x.py", "X = 1\n"),
+            ("src/x.py", "X = 2\n"),
+            ("tests/test_b.py", "import x\n"),
+        ];
+        assert!(committed(&top, &home, &files).unwrap());
+        placed(&top, "ordy.toml", &roots(r#"["src", "lib", "tests"]"#)).unwrap();
+        if let Some((path, text)) = edited {
+            placed(&top, path, text).unwrap();
+        }
+        let words = ["impact", "--base", "HEAD"];
+        let variables = [("HOME", home.as_path())];
+        let printed = ran(env!("CARGO_BIN_EXE_ordy"), &words, &top, &variables).unwrap();
+        tests(&printed)
+    };
+
+    let turned = answered("impacted-roots-turned", None);
+    let edited = answered(
+        "impacted-roots-turned-edited",
+        Some(("lib/x.py", "X = 3\n")),
+    );
+
+    let reached = vec!["tests/test_b.py reached".to_owned()];
+    assert_eq!((turned, edited), (reached.clone(), reached));
 }
