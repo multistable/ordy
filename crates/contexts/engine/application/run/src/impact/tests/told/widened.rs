@@ -54,6 +54,36 @@ fn a_file_that_holds_tests_is_named_with_its_calls_or_as_one_not_read_whole() {
     assert_eq!(none, None);
 }
 
+/// The calls of a file stand in the order of their lines, whatever each calls.
+///
+/// Scenario: `shop/plugins.py` loads modules whose names it makes as it runs, by `importlib.import_module` on line 3, by `__import__` on line 4 and by `importlib.import_module` on line 5; `tests/test_plugins.py` loads it, and the change edits `shop/rates.py`.
+///
+/// Expected behavior:
+/// - `shop/plugins.py` is named with its three calls, those of lines 3, 4 and 5.
+#[test]
+fn the_calls_of_a_file_stand_in_the_order_of_their_lines() {
+    let thrice =
+        format!("{PLUGINS}other = __import__(name())\nagain = importlib.import_module(name())\n");
+    let base = with(&plugged(), "shop/plugins.py", &thrice);
+    let head = with(&base, "shop/rates.py", "RATE = 2\n");
+
+    let answer = asked(&base, &head, None).widened.unwrap();
+
+    let calls = answer.files[0].calls.as_deref().unwrap();
+    let by_line: Vec<_> = calls
+        .iter()
+        .map(|(line, name)| (line.get(), name.as_str()))
+        .collect();
+    assert_eq!(
+        by_line,
+        [
+            (3, "importlib.import_module"),
+            (4, "__import__"),
+            (5, "importlib.import_module"),
+        ]
+    );
+}
+
 /// A change that no file that may load any file holds a test of says nothing of such files, one that no test reaches among them.
 ///
 /// Scenario: `shop/plugins.py` may load any file and no test reaches it; the change edits `shop/rates.py`.

@@ -370,6 +370,35 @@ def test_a_decision_of_the_working_tree_narrows_while_the_tree_is_as_it_decided(
     assert passed == ["test_a.py"]
 
 
+@pytest.mark.parametrize("owed", [["test_b.py"], []], ids=["one test", "none"])
+def test_a_decision_of_an_empty_change_runs_what_the_policy_owes_alone(
+    pytester: pytest.Pytester, commit: Commit, owed: list[str], assert_ran: Ran
+) -> None:
+    """A decision of a working tree in which nothing changed runs what the policy owes, no more.
+
+    Scenario: nothing moved since the commit; the decision of the working
+    tree names no path changed and holds no digest, `digests` there and
+    empty; it owes one test by a stage of the policy, and then none.
+
+    Expected behavior:
+    - the test owed alone runs, and none where none is owed; each run exits
+      with `0`, and counts the others as not collected.
+    """
+    made = commit(pytester.path, {**SUITE, "shop.py": "x = 1\n"})
+    tests = [{"path": path, "by": "stage", "says": "The policy owes it."} for path in owed]
+    folder = pytester.path
+    write(folder, base=made, commit=made, working=True, changed=[], digests={}, tests=tests)
+
+    run, passed = select(pytester)
+
+    assert_ran(run, 0)
+    assert passed == owed
+    left = len(SUITE) - len(owed)
+    run.stdout.fnmatch_lines(
+        [f"Test files that it chose among and does not owe, not collected: {left}."]
+    )
+
+
 @pytest.mark.parametrize(
     ("moved", "said"),
     [

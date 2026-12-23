@@ -24,8 +24,9 @@ pub struct Changes {
     /// The paths that the base holds and the head does not.
     pub removed: Vec<TreePath>,
     /// The paths that both hold, where what stands there differs: other
-    /// bytes, another target, a nested tree in which something moved, or a
-    /// file where a link stood and the like.
+    /// bytes, another target, a nested tree in which something moved, a
+    /// file where a link stood and the like, or the same file, executable
+    /// in one tree alone.
     pub changed: Vec<TreePath>,
     /// The files that left one path of the base and stand at another of
     /// the head, in the order of the paths they left.
