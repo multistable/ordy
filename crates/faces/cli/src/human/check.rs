@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering of a check in the native reading: the base and the configuration, the head's profile in a few lines, each new breach that the record names with its chain and its cause, how many more there are and of which rules, each finding of the declarations, each rule change, each rule's counts, and the exit's word (section 6 of `docs/spec/check.md`), made from the output alone.
+//! The rendering of a check in the native reading: the base and the configuration, the head's profile in a few lines, each new breach that the record names with its chain and its cause, how many more there are and of which rules, each finding of the declarations, each rule change, each rule's counts with the first of its owed breaches that no accept takes on, how many rules more are counted, and the exit's word (section 6 of `docs/spec/check.md`), made from the output alone.
 
 use std::fmt::Write as _;
 
@@ -11,6 +11,9 @@ use serde_json::Value;
 
 /// How many characters of a commit's id the rendering shows.
 const SHORT: usize = 12;
+
+/// How many owed breaches of a rule that no accept takes on the rendering shows, at most.
+const OWED: usize = 3;
 
 /// Returns `many`, then `word`, or its plural, `words`, where `many` is not one.
 pub(super) fn counted(many: u64, word: &str, words: &str) -> String {
@@ -189,11 +192,74 @@ fn rest(text: &mut String, record: &Record) {
     );
 }
 
-/// Writes one rule's counts to `text`: the owed that its accepts take on among them, and the imports that its exceptions mask, where it has any; with the missing imports that it leaves undecided.
-fn counts(text: &mut String, rule: &RuleRecord) {
-    let split = |split: &formats::Split| split.certain.saturating_add(split.possible);
+/// Returns `, through` the package's `__init__` file that the chain of `finding` goes through between its two ends, with the mechanism of the hop that reaches it, where it goes through one; nothing otherwise.
+fn through(finding: &Finding) -> String {
+    let between = finding
+        .chain
+        .split_last()
+        .map_or(&[][..], |(_, before)| before);
+    let init = |path: &str| {
+        matches!(
+            path.rsplit('/').next(),
+            Some("__init__.py" | "__init__.pyi")
+        )
+    };
+    between
+        .iter()
+        .find(|hop| init(&hop.imports))
+        .map_or_else(String::new, |hop| {
+            format!(
+                ", through {} ({})",
+                plain(&hop.imports),
+                plain(&hop.mechanism)
+            )
+        })
+}
+
+/// Writes to `text` the first owed breaches of `rule`, as `record` names them, that no accept takes on, [`OWED`] at most, each its message and the package's `__init__` file that its chain goes through; then how many more there are, and how many of them the line names. A rule whose owed breaches are each accepted, or that was not judged, gets no line.
+fn owed(text: &mut String, record: &Record, rule: &RuleRecord) {
+    let (Some(counts), None) = (&rule.counts, &rule.refused) else {
+        return;
+    };
+    let unaccepted = counts
+        .owed
+        .total()
+        .saturating_sub(rule.accepted.map_or(0, formats::Split::total));
+    let mine = |finding: &&Finding| finding.code == rule.id && finding.state == State::Owed;
+    let named: Vec<&Finding> = record
+        .owed
+        .iter()
+        .flat_map(|owed| owed.items().iter().filter(mine))
+        .collect();
+    for finding in named.iter().take(OWED) {
+        let message = plain(&finding.message);
+        let message = message.strip_suffix('.').unwrap_or(&message);
+        let _ = writeln!(text, "    owed: {message}{}", through(finding));
+    }
+    let shown = u64::try_from(named.len().min(OWED)).unwrap_or(u64::MAX);
+    let more = unaccepted.saturating_sub(shown);
+    if more == 0 {
+        return;
+    }
+    let listed = u64::try_from(named.len())
+        .unwrap_or(u64::MAX)
+        .saturating_sub(shown);
+    let tail = match listed.min(more) {
+        0 => "counted and not named".to_owned(),
+        all if all == more => "which the JSON line lists".to_owned(),
+        some => format!("of which the JSON line lists {some}"),
+    };
+    let _ = if shown == 0 {
+        writeln!(text, "    {more} owed that no accept takes on, {tail}")
+    } else {
+        writeln!(text, "    and {more} more owed, {tail}")
+    };
+}
+
+/// Writes one rule's counts to `text`: the owed that its accepts take on among them, the first of those that none takes on, as `record` names them, and the imports that its exceptions mask, where it has any; with the missing imports that it leaves undecided.
+fn counts(text: &mut String, record: &Record, rule: &RuleRecord) {
     let accepted = rule.accepted.as_ref().map_or_else(String::new, |accepted| {
-        format!(" ({} accepted)", split(accepted))
+        format!(" ({} accepted)", accepted.total())
     });
     let _ = match (&rule.counts, &rule.refused) {
         (_, Some(why)) => writeln!(text, "  {}: not judged: {}", plain(&rule.id), plain(why)),
@@ -201,12 +267,13 @@ fn counts(text: &mut String, rule: &RuleRecord) {
             text,
             "  {}: {} new, {} owed{accepted}, {} paid",
             plain(&rule.id),
-            split(&counts.new),
-            split(&counts.owed),
-            split(&counts.paid),
+            counts.new.total(),
+            counts.owed.total(),
+            counts.paid.total(),
         ),
         (None, None) => writeln!(text, "  {}", plain(&rule.id)),
     };
+    owed(text, record, rule);
     if let (Some(masked), None) = (rule.masked, &rule.refused) {
         let _ = writeln!(
             text,
@@ -226,6 +293,43 @@ fn counts(text: &mut String, rule: &RuleRecord) {
             undecided.no_module_name,
         );
     }
+}
+
+/// Writes to `text` how many rules `record` counts and does not name, where there are any, and what the record tells of them: that each is kept, or how many new and owed breaches they hold among them, and whether it tells that each was judged. It names first the rules with a new breach, then those not judged (4.6 of `docs/spec/check.md`): past a named rule judged with no new breach, no rule that it does not name has either.
+fn unnamed(text: &mut String, record: &Record) {
+    let rules = &record.rules;
+    let more = counted(
+        rules.total().saturating_sub(rules.count()),
+        "more rule",
+        "more rules",
+    );
+    if rules.total() <= rules.count() {
+        return;
+    }
+    let named = |part: fn(formats::Counts) -> formats::Split| {
+        let each = rules.items().iter().filter_map(|rule| rule.counts);
+        each.map(|counts| part(counts).total()).sum::<u64>()
+    };
+    let new = record
+        .findings
+        .total()
+        .saturating_sub(named(|counts| counts.new));
+    let owed = record.owed.as_ref().map_or(0, formats::Shown::total);
+    let owed = owed.saturating_sub(named(|counts| counts.owed));
+    let last = rules.items().last();
+    let judged = last.is_some_and(|rule| {
+        rule.verdict != Verdict::NotJudged
+            && rule.counts.is_some_and(|counts| counts.new.total() == 0)
+    });
+    let told = match (record.base.as_ref(), new, owed, judged) {
+        (None, ..) => String::new(),
+        (Some(_), 0, 0, true) => ": each kept".to_owned(),
+        (Some(_), new, owed, true) => format!(": {new} new and {owed} owed breaches among them"),
+        (Some(_), new, owed, false) => format!(
+            ": {new} new and {owed} owed breaches among them, and which were judged is not told"
+        ),
+    };
+    let _ = writeln!(text, "and {more}, counted and not named{told}");
 }
 
 /// Writes onto `text` a finding of the declarations: where the rule is declared and what was found, then each place that it relates, and then what to do.
@@ -305,7 +409,7 @@ fn why(record: &Record) -> Option<&'static str> {
     Some("a rule that the record does not name refuses the change")
 }
 
-/// Returns the rendering of `output` when it is a check's record in the native reading, and `None` for any other output: the first line, the profile's lines, each new breach that it names, how many more there are and of which rules, each finding of the declarations, each rule change, each rule's counts, and the exit's word, `refused` and why where the record says that the run refuses the change and `--exit-zero` was not given, and `passed` otherwise; then the commands that may follow.
+/// Returns the rendering of `output` when it is a check's record in the native reading, and `None` for any other output: the first line, the profile's lines, each new breach that it names, how many more there are and of which rules, each finding of the declarations, each rule change, each rule's counts with the first of its owed breaches that no accept takes on, how many rules more are counted and what the record tells of them, and the exit's word, `refused` and why where the record says that the run refuses the change and `--exit-zero` was not given, and `passed` otherwise; then the commands that may follow.
 pub(crate) fn rendering(output: &Output) -> Option<String> {
     let Outcome::Result { args, result } = output.outcome() else {
         return None;
@@ -332,8 +436,9 @@ pub(crate) fn rendering(output: &Output) -> Option<String> {
         altered(&mut text, changes);
     }
     for rule in record.rules.items() {
-        counts(&mut text, rule);
+        counts(&mut text, &record, rule);
     }
+    unnamed(&mut text, &record);
     let zero = args.get("exit_zero").and_then(Value::as_bool) == Some(true);
     let _ = match why(&record) {
         Some(why) if !zero => writeln!(text, "refused: {why}"),

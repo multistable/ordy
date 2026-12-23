@@ -36,14 +36,19 @@ fn first(result: &Value) -> Option<String> {
     ))
 }
 
-/// Writes how many items `part` holds past those that it names, where it holds more.
-fn more(rendering: &mut String, part: &Value) -> Option<()> {
+/// Writes how many items `part` holds past those that it names, where it holds more, at the margin of its items.
+fn more_at(rendering: &mut String, part: &Value, margin: &str) -> Option<()> {
     let left = number(part, "total")?.saturating_sub(number(part, "count")?);
     if left > 0 {
         // A `String` takes every write, so neither this nor the writes below can fail.
-        let _ = writeln!(rendering, "  … and {left} more");
+        let _ = writeln!(rendering, "{margin}… and {left} more");
     }
     Some(())
+}
+
+/// Writes how many items `part` holds past those that it names, where it holds more, at the margin of a list's items.
+fn more(rendering: &mut String, part: &Value) -> Option<()> {
+    more_at(rendering, part, "  ")
 }
 
 /// Returns whether `result` holds the decision that the tests owed alone are to run.
@@ -126,7 +131,7 @@ fn widened(rendering: &mut String, part: &Value) -> Option<()> {
     Some(())
 }
 
-/// Writes the decision, and each ground on which it is everything, with its fix.
+/// Writes the decision, and each ground on which it is everything, with the paths that it names, how many more it holds, and its fix.
 fn grounds(rendering: &mut String, result: &Value) -> Option<()> {
     let why = if narrowed(result) {
         "narrowed: no other test is to run"
@@ -141,12 +146,11 @@ fn grounds(rendering: &mut String, result: &Value) -> Option<()> {
             text(ground, "by")?,
             text(ground, "says")?
         );
-        for path in ground
-            .get("paths")
-            .into_iter()
-            .flat_map(|paths| items(paths, "paths"))
-        {
-            let _ = writeln!(rendering, "    {}", plain(path.as_str()?));
+        if let Some(paths) = ground.get("paths") {
+            for path in items(paths, "paths") {
+                let _ = writeln!(rendering, "    {}", plain(path.as_str()?));
+            }
+            more_at(rendering, paths, "    ")?;
         }
         let _ = writeln!(rendering, "    fix: {}", text(ground, "fix")?);
     }

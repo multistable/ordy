@@ -388,3 +388,45 @@ fn a_nearest_file_whose_path_holds_a_double_quote_is_not_offered() {
         ))
     );
 }
+
+/// A path that is a dotted name for which the lookup gives files is offered as the paths that it stands for alone: a module by its file's path, a package by its folder (5.5 of `docs/spec/questions.md`).
+///
+/// Scenario: a graph of `shop/__init__.py`, `shop/order.py`, `shop/orders.py` and `shop/cart/__init__.py`, each given by its dotted name: `reach shop.orders`; `reach shop.cart`; and `reach shop.kart`, for which the lookup gives nothing.
+///
+/// Expected behavior:
+/// - the first is refused for its set, `//shop.orders`, offering `//shop/orders.py` alone, and not `//shop/order.py`, which is as near to it by its path;
+/// - the second offers `//shop/cart` alone;
+/// - the third offers three files, by the measure on their paths.
+#[test]
+fn a_dotted_name_of_a_module_is_offered_as_its_path_and_a_package_as_its_folder() {
+    let mut builder = Builder::default();
+    for (path, name) in [
+        ("shop/__init__.py", "shop"),
+        ("shop/order.py", "shop.order"),
+        ("shop/orders.py", "shop.orders"),
+        ("shop/cart/__init__.py", "shop.cart"),
+    ] {
+        builder.file(path, Kind::Source);
+        builder.module(path, name);
+    }
+    let snapshot: Snapshot = builder.freeze().unwrap();
+    let empty = nothing();
+    let offered = |asked: &str| {
+        let read = Read::of(&asking(asked, None), "", &Graph::of(&empty));
+        let graph = Graph::<Head>::of(&snapshot);
+        let refused =
+            read.and_then(|read| reached(&graph, &read, Direction::Reach, Counted::FIRST));
+        nothing_named(refused).map(|(_, name, nearest)| (name, nearest))
+    };
+
+    let (module, package, other) = (
+        offered("shop.orders"),
+        offered("shop.cart"),
+        offered("shop.kart"),
+    );
+
+    let one = |name: &str, path: &str| Some((name.to_owned(), vec![path.to_owned()]));
+    assert_eq!(module, one("//shop.orders", "//shop/orders.py"));
+    assert_eq!(package, one("//shop.cart", "//shop/cart"));
+    assert_eq!(other.map(|(_, nearest)| nearest.len()), Some(3));
+}
