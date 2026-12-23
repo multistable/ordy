@@ -71,7 +71,7 @@ fn the_example_record_of_the_page_is_read_and_meets_the_schema() {
 }
 
 /// Each table of the page, by its place in the schema: its fields, in the page's order, and those always present.
-const TABLES: [(&str, &[&str], &[&str]); 8] = [
+const TABLES: [(&str, &[&str], &[&str]); 9] = [
     (
         "",
         &[
@@ -83,6 +83,7 @@ const TABLES: [(&str, &[&str], &[&str]); 8] = [
             "base",
             "configuration",
             "declarations",
+            "rule_changes",
             "rules",
             "findings",
             "owed",
@@ -98,6 +99,11 @@ const TABLES: [(&str, &[&str], &[&str]); 8] = [
             "rules",
             "findings",
         ],
+    ),
+    (
+        "/properties/rule_changes/properties/changes/items",
+        &["says", "code", "name", "file", "line", "message"],
+        &["says", "code", "file", "line", "message"],
     ),
     (
         "/$defs/Rule",
@@ -169,17 +175,18 @@ const TABLES: [(&str, &[&str], &[&str]); 8] = [
 
 /// The schema gives each table of the page its fields, and lists as required those that the page gives as always present.
 ///
-/// Scenario: the committed schema is read for the names of the properties and the required names of a record, a rule's record, where a rule is declared, a finding of the declarations, a base, a finding's, a span and a hop.
+/// Scenario: the committed schema is read for the names of the properties and the required names of a record, a rule change, a rule's record, where a rule is declared, a finding of the declarations, a base, a finding's, a span and a hop.
 ///
 /// Expected behavior:
-/// - a record's fields are those of section 2, all required but `working`, `base`, `configuration`, `declarations`, `owed`, `unaccepted`, `paid` and `profile`;
+/// - a record's fields are those of section 2, all required but `working`, `base`, `configuration`, `declarations`, `rule_changes`, `owed`, `unaccepted`, `paid` and `profile`;
+/// - a rule change holds the fields of 2.5, all required but `name`;
 /// - a rule's record holds the fields of section 3, `id`, `mode` and `verdict` required;
 /// - where a rule is declared, and a finding of the declarations, hold the fields of 2.4, all required but the finding's `name` and `related`;
 /// - a base holds `asked`, `from`, `commits` and `shallow`, all required;
 /// - a finding's fields are those of section 4, all required but `declared`, `cause`, `why`, `fix`, `ignored_path` and `accept`;
 /// - a span holds `file` and `line`, and a hop `file`, `line`, `imports`, `edge`, `when` and `mechanism`, all required;
 /// - the line of a span and of a hop is a whole number from 1;
-/// - each bounded part, `rules`, `findings`, `owed` and `paid`, and a rule's `installers`, requires its `count`, its `total`, its `truncated` and its items, and bounds neither `count` nor the items by a number.
+/// - each bounded part, `rules`, `findings`, `owed`, `paid` and `rule_changes`, and a rule's `installers`, requires its `count`, its `total`, its `truncated` and its items, and bounds neither `count` nor the items by a number.
 #[test]
 fn the_schema_gives_each_table_of_the_page_its_fields_and_requires_those_always_present() {
     let schema: Value = serde_json::from_str(RECORD_SCHEMA).unwrap();
@@ -201,6 +208,7 @@ fn the_schema_gives_each_table_of_the_page_its_fields_and_requires_those_always_
         ("/properties/findings", "findings"),
         ("/properties/owed", "findings"),
         ("/properties/paid", "paid"),
+        ("/properties/rule_changes", "changes"),
         (installers, "files"),
     ] {
         let part = schema.pointer(at).unwrap();
@@ -214,13 +222,14 @@ fn the_schema_gives_each_table_of_the_page_its_fields_and_requires_those_always_
 
 /// The schema gives each field whose values the page lists exactly those values.
 ///
-/// Scenario: the committed schema is read for the `enum` of a rule's mode and verdict, of a finding's mode, verdict and state, and of a hop's edge.
+/// Scenario: the committed schema is read for the `enum` of a rule's mode and verdict, of a finding's mode, verdict and state, of a hop's edge, and of what a rule change says.
 ///
 /// Expected behavior:
 /// - the modes are `report` and `hold`, for a rule and for a finding;
 /// - a rule's verdicts are `kept`, `possibly_broken`, `broken` and `not_judged`, and a finding's `broken` and `possibly_broken`;
 /// - the states are `new`, `owed`, `accepted` and `design`;
-/// - an edge is `certain` or `possible`.
+/// - an edge is `certain` or `possible`;
+/// - a rule change says `removed`, `declined`, `changed` or `added`.
 #[test]
 fn the_schema_gives_each_field_whose_values_the_page_lists_exactly_those_values() {
     let schema: Value = serde_json::from_str(RECORD_SCHEMA).unwrap();
@@ -244,6 +253,10 @@ fn the_schema_gives_each_field_whose_values_the_page_lists_exactly_those_values(
     assert_eq!(
         values("/$defs/Hop/properties/edge"),
         json!(["certain", "possible"])
+    );
+    assert_eq!(
+        values("/properties/rule_changes/properties/changes/items/properties/says"),
+        json!(["removed", "declined", "changed", "added"])
     );
 }
 

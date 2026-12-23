@@ -6,7 +6,8 @@ use serde_json::{Map, Value, json};
 use crate::profile::used_value;
 use crate::{
     Base, Configuration, Counts, DeclarationFinding, Finding, IgnoredPath, Lines, LocalFile, Mode,
-    Paid, Place, RECORD_VERSION, Record, RuleRecord, Shown, Split, Undecided,
+    Paid, Place, RECORD_VERSION, Record, RuleChange, RuleChanges, RuleRecord, Shown, Split,
+    Undecided,
 };
 
 /// Returns `shown`, a bounded part of a record, as a JSON value: `count`, `total`, `truncated`, and its items under `key`, each written by `item`.
@@ -77,6 +78,29 @@ fn declaration(found: &DeclarationFinding) -> Value {
         fields.insert("related".to_owned(), Value::Array(related.collect()));
     }
     fields
+}
+
+/// Returns `changes`, a record's `rule_changes`, as a JSON value: a bounded part whose items stand under `changes`, with `unread` where it is `true`.
+fn rule_changes(changes: &RuleChanges) -> Value {
+    let mut part = shown(&changes.changes, "changes", rule_change);
+    if let (true, Some(fields)) = (changes.unread, part.as_object_mut()) {
+        fields.insert("unread".to_owned(), json!(true));
+    }
+    part
+}
+
+/// Returns `change`, a rule change, as a JSON value.
+fn rule_change(change: &RuleChange) -> Value {
+    let mut fields = Map::new();
+    fields.insert("says".to_owned(), json!(change.says.name()));
+    fields.insert("code".to_owned(), json!(change.code));
+    if let Some(name) = &change.name {
+        fields.insert("name".to_owned(), json!(name));
+    }
+    fields.insert("file".to_owned(), json!(change.place.file));
+    fields.insert("line".to_owned(), json!(change.place.line));
+    fields.insert("message".to_owned(), json!(change.message));
+    Value::Object(fields)
 }
 
 /// Returns `rule`'s record as a JSON value.
@@ -252,6 +276,9 @@ impl Record {
                 declared.insert("files".to_owned(), Value::Array(files));
             }
             fields.insert("declarations".to_owned(), Value::Object(declared));
+        }
+        if let Some(changes) = &self.rule_changes {
+            fields.insert("rule_changes".to_owned(), rule_changes(changes));
         }
         fields.insert("rules".to_owned(), shown(&self.rules, "rules", rule));
         let found = shown(&self.findings, "findings", finding);

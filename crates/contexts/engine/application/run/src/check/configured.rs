@@ -134,8 +134,9 @@ fn document(
 pub(crate) type Table = (Tool, Vec<String>);
 
 /// What a configuration holds: the file, the policy of `impact`, where it
-/// states one, and the rules that it declares.
-pub(crate) type Read = (Configured, Option<Table>, Declarations);
+/// states one, the rules that it declares, and its document, which a
+/// rule change compares (3.12 of `docs/spec/check.md`).
+pub(crate) type Read = (Configured, Option<Table>, Declarations, Document);
 
 /// Returns the first key of `document`, the configuration of the file
 /// `file`, that this version does not know, in the order in which the file
@@ -320,7 +321,7 @@ pub(crate) fn held(
         table,
         declined: declarations.declined.clone(),
     };
-    Ok(Some((configured, impact, declarations)))
+    Ok(Some((configured, impact, declarations, document)))
 }
 
 /// Returns the refusal of `fault`, of the key `roots` of the configuration

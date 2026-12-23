@@ -2,8 +2,8 @@
 //! A check in the native reading, in the engine's own words.
 
 pub use crate::check::{
-    Configured, Finding, IgnoredPath, Judged, Judgement, Misdeclared, Paid, Totals, Undecided,
-    Unjudged, Verdict, Wrong,
+    Configured, Finding, IgnoredPath, Judged, Judgement, Misdeclared, Paid, RuleChanges, Totals,
+    Undecided, Unjudged, Verdict, Wrong,
 };
 pub use crate::resolve::{BaseAsked, Side, Unresolved};
 /// What a declared rule states of itself, what of it may match nothing,

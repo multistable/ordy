@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering of a check in the native reading: the base and the configuration, the profile's lines, each new breach with its cause, each rule's counts, and the exit's word.
+//! The rendering of a check in the native reading: the base and the configuration, the profile's lines, each new breach with its cause, each rule change, each rule's counts, and the exit's word.
 
 use formats::{Outcome, Output};
 use serde_json::{Map, Value, json};
@@ -359,4 +359,49 @@ fn a_rule_s_accepted_breaches_and_masked_imports_are_rendered_by_its_counts() {
     5 imports masked by its exceptions
 ";
     assert!(rendered.contains(lines), "{rendered}");
+}
+
+/// Each rule change that a record names is rendered after the findings of the declarations, its word, its place and its message, `removed` said to stand on the base; how many more are counted is said; and a record whose base did not read says so; none refuses the change.
+///
+/// Scenario: the page's example result, the record saying that the run refuses nothing, with `rule_changes` naming two of three rule changes, a `removed` at line 6 and a `changed` at line 3, is rendered; then the same with `rule_changes` `unread` and none.
+///
+/// Expected behavior:
+/// - the first holds each change's two lines, then `and 1 more rule change, counted and not named`, and ends with `passed`;
+/// - the second holds the line that says that a rule file of the base does not read, and ends with `passed`.
+#[test]
+fn each_rule_change_is_rendered_with_its_place_and_an_unread_base_is_said() {
+    let rendered = |changes: Value| {
+        let mut result = example();
+        result["refuses"] = json!(false);
+        result["rule_changes"] = changes;
+        rendered_check(result)
+    };
+    let change = |says: &str, line: u64, message: &str| json!({ "says": says, "code": "shop/no-http", "file": "ordy.toml", "line": line, "message": message });
+
+    let listed = rendered(json!({
+        "count": 2, "total": 3, "truncated": true,
+        "changes": [
+            change("removed", 6, "The base declares the rule `shop/no-http` here, and the head does not."),
+            change("changed", 3, "The `mode` of the rule `shop/no-http` differs from the base's."),
+        ],
+    }));
+    let none: [Value; 0] = [];
+    let unread = rendered(json!({
+        "unread": true, "count": 0, "total": 0, "truncated": false, "changes": none,
+    }));
+
+    let lines = "
+removed at ordy.toml:6 on the base
+  The base declares the rule `shop/no-http` here, and the head does not.
+changed at ordy.toml:3
+  The `mode` of the rule `shop/no-http` differs from the base's.
+and 1 more rule change, counted and not named
+";
+    assert!(listed.contains(lines), "{listed}");
+    assert!(listed.ends_with("passed\n"), "{listed}");
+    assert!(
+        unread.contains("\nrule changes not listed: a rule file of the base does not read\n"),
+        "{unread}"
+    );
+    assert!(unread.ends_with("passed\n"), "{unread}");
 }
