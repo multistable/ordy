@@ -440,3 +440,57 @@ fn a_forbid_into_a_script_that_a_child_program_runs_is_judged() {
     );
     assert!(!declared.fix.contains("`roots`"), "{declared:?}");
 }
+
+/// A forbid into a package's `__init__.py` below a folder whose name no import can write is `unimportable`, and its fix names the key `roots`: a root at that folder would name the package.
+///
+/// Scenario: a repository's one revision holds `src/pkg/__init__.py`, `src/pkg/b.py` and `x-y/good/__init__.py`, which nothing imports; its working tree's `ordy.toml` forbids `src/pkg/b.py` to reach `x-y/good/__init__.py`, which has no module name, since `x-y` is no identifier. The program is asked `check --base HEAD`.
+///
+/// Expected behavior:
+/// - the repository is made;
+/// - the check exits `4`, with one finding of the declarations, `unimportable`, of the rule at line 1, refusing, whose message names `//x-y/good/__init__.py` and whose fix names `roots`, and not files that the code can load.
+#[test]
+fn a_forbid_into_a_package_below_a_folder_no_import_can_name_is_given_the_fix_of_roots() {
+    let (folder, home) = fresh("roots-dashed").unwrap();
+    let files = [
+        ("src/pkg/__init__.py", ""),
+        ("src/pkg/b.py", "B = 1\n"),
+        ("x-y/good/__init__.py", "\"\"\"Good.\"\"\"\n"),
+    ];
+    let made = committed(&folder, &home, &files).unwrap();
+    let rule = "[[forbid]]\nid = \"b-reaches-no-good\"\nfrom = \"src/pkg/b.py\"\nto = \"x-y/good/__init__.py\"\n";
+    placed(&folder, "ordy.toml", rule).unwrap();
+
+    let words = ["check", "--base", "HEAD"];
+    let printed = ran(
+        env!("CARGO_BIN_EXE_ordy"),
+        &words,
+        &folder,
+        &[("HOME", &home)],
+    )
+    .unwrap();
+    let record = recorded(&printed).unwrap();
+
+    assert!(made);
+    assert_eq!(printed.status.code(), Some(4), "{record:?}");
+    let [declared] = &record.declarations[..] else {
+        panic!("one finding of the declarations: {:?}", record.declarations);
+    };
+    assert_eq!(
+        (
+            declared.code.as_str(),
+            declared.says.as_str(),
+            declared.declared.line,
+            declared.refuses
+        ),
+        ("b-reaches-no-good", formats::UNIMPORTABLE, 1, true)
+    );
+    assert!(
+        declared.message.contains("`//x-y/good/__init__.py`"),
+        "{declared:?}"
+    );
+    assert!(declared.fix.contains("`roots`"), "{declared:?}");
+    assert!(
+        !declared.fix.contains("files that the code can load"),
+        "{declared:?}"
+    );
+}

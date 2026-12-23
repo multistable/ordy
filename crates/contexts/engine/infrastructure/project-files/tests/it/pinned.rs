@@ -47,7 +47,7 @@ use census::{CENSUS, census, of_file};
 /// digest moved with nothing that it gives changed, by the toolchain, the
 /// reader of TOML's own words, the seal or the inputs, is written again at
 /// the same number, with the reason in that change.
-const PINNED: (u32, &str) = (1, "d71c430f308fca6b");
+const PINNED: (u32, &str) = (2, "d7595b84ede55ccb");
 
 /// The cases: each a project's file written in the forms that projects'
 /// files are written in; then two that name a backend that is not read, by
@@ -64,7 +64,7 @@ const CASES: [&str; 17] = [
     "[build-system]\nbuild-backend = \"poetry.core.masonry.api\"\n\n[tool.poetry]\nname = \"demo\"\n\n[[tool.poetry.packages]]\ninclude = \"pkg\"\nfrom = \"lib\"\n\n[[tool.poetry.packages]]\ninclude = \"tools\"\n",
     "[build-system]\nbuild-backend = \"uv_build\"\ntool.uv.build-backend.module-root = \"lib\"\n",
     "[build-system]\nbuild-backend = \"pdm.backend\"\n[tool.pdm.build]\npackage-dir = \"src\"\n",
-    "[build-system]\nrequires = [\"maturin>=1.0\"]\nbuild-backend = \"maturin\"\n",
+    "[build-system]\nrequires = ['maturin>=1.16.0,<2']\nbuild-backend = 'maturin'\n\n[tool.maturin]\npython-source = \"python\"\nmodule-name = \"demo._native\"\nbindings = 'pyo3'\n",
     "[tool.ruff]\nline-length = 100\n[tool.pytest.ini_options]\naddopts = \"-ra\"\n",
     "[build-system]\nbuild-backend = \"hatchling.build\"\n[tool.hatch.build]\ndev-mode-dirs = [\".\", \"src\"]\n",
     "[build-system]\nbuild-backend = \"an.exceedingly.long.build.backend.that.no.reader.knows:build\"\n",
@@ -178,7 +178,7 @@ fn digest(written: &[String]) -> String {
 
 /// What the reader gives over the fixed inputs moves only with the reader's number, as the pin beside `READER` holds them.
 ///
-/// Scenario: the inputs are every file that names one of the eleven backends of `model.rs`, or none, and gives one of its nineteen keys one of its twenty-four values, for a project at `p`; every file of two of its twenty-seven statements, for a project at the top; seventeen cases written in the forms of projects' files, among them a backend not read named past the length that the reader quotes and by a name that holds a backtick and a backslash, a module of flit's named `foo`, a file that opens with a byte order mark and a module named by a date, at the top and at `p`; bytes that are not UTF-8 and bytes that are no TOML; each in each of the seven trees around its project that `model.rs` gives, and each case also beside both of setuptools' own files and beside `foo_utils.py` and `foo-docs/`. Each is read, and each reading is written as Rust writes it for debugging, and sealed, each after its length.
+/// Scenario: the inputs are every file that names one of the twelve backends of `model.rs`, or none, and gives one of its twenty-one keys one of its twenty-four values, for a project at `p`; every file of two of its thirty statements, for a project at the top; seventeen cases written in the forms of projects' files, among them a backend not read named past the length that the reader quotes and by a name that holds a backtick and a backslash, a module of flit's named `foo`, a file that opens with a byte order mark and a module named by a date, at the top and at `p`; bytes that are not UTF-8 and bytes that are no TOML; each in each of the seven trees around its project that `model.rs` gives, and each case also beside both of setuptools' own files and beside `foo_utils.py` and `foo-docs/`. Each is read, and each reading is written as Rust writes it for debugging, and sealed, each after its length.
 ///
 /// Expected behavior:
 /// - where the digest differs from the pin's and `READER` is the pin's number, the test fails, naming both digests and the number, and gives the two ways on: a raise where what the reader gives changed, or the line to write at the same number where nothing did, with the reason in the change;

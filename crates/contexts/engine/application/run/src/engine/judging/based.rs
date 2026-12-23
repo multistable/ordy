@@ -20,19 +20,24 @@ where
     /// Returns the rule files of each tree of `bases`, the base's trees of
     /// the folder at `folder`, read as the head's are: none of one whose
     /// configuration or a local file does not read or is refused, which
-    /// refuses nothing of the check (3.11 of `docs/spec/check.md`).
+    /// refuses nothing of the check (3.11 of `docs/spec/check.md`); and of
+    /// each of `asides`, the head's exceptions and accepts, whether it is
+    /// standing, as [`standing`] says.
     pub(super) fn based<T: Tree, S>(
         &self,
         folder: &str,
         bases: &[(T, S)],
-    ) -> Vec<Option<RuleFiles>> {
+        asides: &[Placed],
+    ) -> (Vec<Option<RuleFiles>>, Vec<bool>) {
         let read = |tree: &T| {
             let entries = self.entries_of(folder, tree).ok()?;
             let listed = through(folder, &entries).ok()?;
             let (_, files, _, _) = self.configured_on((tree, &listed), folder).ok()?;
             Some(files)
         };
-        bases.iter().map(|(tree, _)| read(tree)).collect()
+        let files: Vec<_> = bases.iter().map(|(tree, _)| read(tree)).collect();
+        let standing = standing(&files, asides);
+        (files, standing)
     }
 }
 
@@ -44,7 +49,7 @@ where
 /// owes and growth is new: a check that cannot read the base loosens
 /// nothing (3.11 of `docs/spec/check.md`). Where the head holds no accept,
 /// the one aside that standing changes, none is.
-pub(super) fn standing(based: &[Option<RuleFiles>], asides: &[Placed]) -> Vec<bool> {
+fn standing(based: &[Option<RuleFiles>], asides: &[Placed]) -> Vec<bool> {
     let accept = |placed: &Placed| matches!(placed.aside.taken, Taken::Accept { .. });
     if !asides.iter().any(accept) {
         return vec![false; asides.len()];

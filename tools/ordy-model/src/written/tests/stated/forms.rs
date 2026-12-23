@@ -83,7 +83,7 @@ const HATCH_FORMS: [&[&str]; 6] = [
 
 /// A project of another backend whose file is of a form that this version does not read is not read, and its roots are inferred.
 ///
-/// Scenario: projects at the tree's top, each with its package under `lib` unless said: of the backend `maturin`, its package in its folder; of hatchling, giving each of the build's `sources`, `only-include` and `dev-mode-exact` and the wheel's `sources`, `only-include` and `dev-mode-dirs`; giving the wheel's `dev-mode-dirs` of `src` beside the build's of `lib`, which a build in place passes over for the wheel's; and of flit-core, whose module `nowhere` stands in no folder, its package in its folder, and whose module `demo_pkg` stands both under `src` and in its folder.
+/// Scenario: projects at the tree's top, each with its package under `lib` unless said: of the backend `mesonpy`, its package in its folder; of hatchling, giving each of the build's `sources`, `only-include` and `dev-mode-exact` and the wheel's `sources`, `only-include` and `dev-mode-dirs`; giving the wheel's `dev-mode-dirs` of `src` beside the build's of `lib`, which a build in place passes over for the wheel's; and of flit-core, whose module `nowhere` stands in no folder, its package in its folder, and whose module `demo_pkg` stands both under `src` and in its folder.
 ///
 /// Expected behavior:
 /// - each of the ten is read as not read;
@@ -91,7 +91,7 @@ const HATCH_FORMS: [&[&str]; 6] = [
 #[test]
 fn a_form_of_another_backend_that_this_version_does_not_read_leaves_the_root_inferred() {
     let flit = |name: &str| file(Some("flit_core.buildapi"), vec![(MODULE, text(name))]);
-    let mut cases: Vec<(Value, &[&str])> = vec![(file(Some("maturin"), Vec::new()), FLAT)];
+    let mut cases: Vec<(Value, &[&str])> = vec![(file(Some("mesonpy"), Vec::new()), FLAT)];
     cases.extend(
         HATCH_FORMS
             .iter()

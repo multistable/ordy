@@ -13,13 +13,14 @@ use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 use super::asked::Asked;
 use super::building::{Building, through};
 use super::contracts::contracts;
+use super::heads::with_trees;
 use super::scoped::scoped;
 use crate::Because;
 use crate::build;
 use crate::check::{self, Judged, LocalFile, Misdeclared, Named, Unjudged, Wrong};
 use crate::impact;
 use crate::resolve::{self, Side, Unresolved, refused, unbuilt};
-use based::{rule_changes, standing};
+use based::rule_changes;
 
 mod based;
 
@@ -90,9 +91,8 @@ where
         let projects = &self.outside().projects;
         let entries = self.entries_of(folder, tree).map_err(unbuilt(Side::Head))?;
         let listed = through(folder, &entries).map_err(unbuilt(Side::Head))?;
-        let (configuration, files, policy, beneath) =
-            self.configured_on((tree, &listed), folder)?;
-        let declarations = &files.declarations;
+        let (configuration, own, policy, beneath) = self.configured_on((tree, &listed), folder)?;
+        let declarations = &own.declarations;
         let roots = self.roots_of((tree, &listed), folder, asked.roots())?;
         let resolved = resolve::resolved(history, folder, asked.revision(), base)?;
         let (snapshot, said, linked) = self
@@ -101,12 +101,17 @@ where
         let (mut bases, mut snapshots, mut moved) = (Vec::new(), Vec::new(), Vec::new());
         for commit in &resolved.base.commits {
             let at_base = history.tree(commit).map_err(refused(folder, Side::Base))?;
-            let (snapshot, said, _) = self
+            let built = self
                 .base_built(folder, &at_base, (&roots, asked.roots()))
                 .map_err(unbuilt(Side::Base))?;
-            moved.push(moves(tree, &at_base).map_err(refused(folder, Side::Head))?);
-            bases.push((at_base, said));
-            snapshots.push(snapshot);
+            let pairs = moves(tree, &at_base).map_err(refused(folder, Side::Head))?;
+            for (at_base, (snapshot, said, _)) in
+                with_trees(folder, (history, commit), at_base, built)?
+            {
+                moved.push(pairs.clone());
+                bases.push((at_base, said));
+                snapshots.push(snapshot);
+            }
         }
         let head = Graph::of(&snapshot);
         if let Some(policy) = &policy {
@@ -140,13 +145,11 @@ where
         };
         let changed = check::changed((tree, &said), &bases, &unread, named, named_at);
         check::unread_refused(folder, changed)?;
-        let graphs: Vec<(Graph<'_, Base>, &check::Moves)> =
-            base_graphs.into_iter().zip(&moved).collect();
+        let graphs: Vec<_> = base_graphs.into_iter().zip(&moved).collect();
         let outside = (said.installers.as_slice(), linked.ignored.as_slice());
         let mut told = findings(&atoms, &made, &weighed);
         told.extend(scope.found.iter().map(misdeclared).chain(beneath));
-        let base_files = self.based(folder, &bases);
-        let standing = standing(&base_files, &made.asides);
+        let (base_files, standing) = self.based(folder, &bases, &made.asides);
         let declared = (
             &rules[..],
             &made_rules[..],
@@ -165,7 +168,7 @@ where
             totals: checked.totals,
             rules: checked.rules,
             declarations: checked.declarations,
-            rule_changes: rule_changes(&base_files, (&files, &made), &plain),
+            rule_changes: rule_changes(&base_files, (&own, &made), &plain),
             new: checked.new,
             owed: checked.owed,
             paid: checked.paid,
