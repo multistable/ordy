@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The external packages that a file's calls and declarations name, by hand: by the name of each call that loads a module, by none of a call that only looks one up or lists them, nor by a text that no call takes; by the closed parts of an open value and of a name that is no identifier; the package that a namespace package lacks a part of; none through a basedir that decides; and a declaration's, certain (2.70, 2.71, 2.74, 2.82 and 2.85 of `docs/spec/graph.md`).
+//! The external packages that a file's calls and declarations name, by hand: by the name of each call that loads a module, by none of a call that only looks one up or lists them, nor by a text that no call takes, nor by one that Python refuses for what follows its `:`, which names no file either; by the closed parts of an open value and of a name that is no identifier; the package that a namespace package lacks a part of; none through a basedir that decides; and a declaration's, certain (2.70, 2.71, 2.74, 2.82 and 2.85 of `docs/spec/graph.md`).
 
 use std::num::NonZeroU32;
 
 use facts::{Body, Callee, Enclosure, Facts, Within};
 
-use super::called::call;
-use super::{built_of, known, literal, nothing, open, pragma};
+use super::called::{call, possible};
+use super::{FILES, built, built_of, edges_of, known, literal, nothing, open, pragma};
 use crate::Certainty::{Certain, Possible};
 use crate::{Graph, Head, Loads, Means};
 
@@ -75,6 +75,44 @@ fn a_call_that_loads_a_module_gives_an_edge_into_the_package_that_its_name_names
         ("yaml", 3),
     ];
     assert_eq!(out, expected.map(|(name, line)| by_a_call(name, line)));
+}
+
+/// A text whose part after its `:` is neither empty nor a dotted name, given to `resolve_name` or as `patch`'s target less its last part, gives no edge, to a file or into an external package, and leaves its call with nothing to work out, since Python refuses it and imports nothing.
+///
+/// Scenario: `app.py` calls `resolve_name` on line 2 of `https://api.example.com/v1/x`, on line 3 of `localhost:8000/a.b`, on line 4 of `redis://cache.local:6379/0`, on line 5 of `pkg.models:8000/x`, whose part before the `:` is a file's name, and on line 6 of `pkg.models:a:b`; `patch` on line 7 of `C:\\work\\cfg.ini` and on line 8 of `https://example.com/u`; then `resolve_name` on line 9 of `pkg.models:`, on line 10 of `httpx:class`, and `patch` on line 11 of `rich:Table.x-y`.
+///
+/// Expected behavior:
+/// - no edge comes from lines 2 to 8, and no call is unresolved;
+/// - from line 9, whose part after the `:` is empty, an edge goes to `pkg/models.py`, and one to its package;
+/// - from line 10, where a keyword is a name of an object, an edge goes into `httpx`, and from line 11, whose last part `patch` cuts off, one into `rich`.
+#[test]
+fn a_text_that_is_no_name_after_its_colon_names_nothing_as_python_refuses_it() {
+    let texts = [
+        (Callee::ResolveName, "https://api.example.com/v1/x"),
+        (Callee::ResolveName, "localhost:8000/a.b"),
+        (Callee::ResolveName, "redis://cache.local:6379/0"),
+        (Callee::ResolveName, "pkg.models:8000/x"),
+        (Callee::ResolveName, "pkg.models:a:b"),
+        (Callee::Patch, "C:\\work\\cfg.ini"),
+        (Callee::Patch, "https://example.com/u"),
+        (Callee::ResolveName, "pkg.models:"),
+        (Callee::ResolveName, "httpx:class"),
+        (Callee::Patch, "rich:Table.x-y"),
+    ];
+    let mut app = nothing();
+    let calls = (2..).zip(texts);
+    app.calls = calls
+        .map(|(line, (callee, text))| call(callee, "f", None, known(&[text]), (line, line)))
+        .collect();
+
+    let edges = edges_of(&app, &[], "app.py");
+    let packages = outside(&FILES, "app.py", &app);
+    let found = built(&app, &[]).unresolved_calls();
+
+    let to = |file| possible(file, "string", 9);
+    assert_eq!(edges, [to("pkg/__init__.py"), to("pkg/models.py")]);
+    assert_eq!(packages, [by_a_call("httpx", 10), by_a_call("rich", 11)]);
+    assert_eq!(found, []);
 }
 
 /// A call whose name is not whole gives the package that its closed parts name, and none where they name none.

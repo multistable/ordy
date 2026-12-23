@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy impact"]
+text = "A Python file that git holds as binary at the base or at the head alone, with a zero byte among its first 8,000, is compared by its bytes, as one that it holds so at both is: where its line ends alone moved that byte, the change was not seen to touch it."

@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 use std::ops::RangeInclusive;
 
-use facts::{Anchor, Call, Callee, Facts, Imported, Origin, Values};
+use facts::{Anchor, Call, Callee, Facts, Imported, Origin, Values, identifier};
 
 use super::super::hop::{MainGuard, standing};
 use super::super::names::{Named, writable};
@@ -169,6 +169,17 @@ fn from_the_package(text: &str, named: Option<&Named<'_>>) -> Option<String> {
     from_the_top(&Origin::Relative { level, module }, named).ok()
 }
 
+/// Returns the module that `pkgutil.resolve_name` imports, given `text`: the
+/// whole of it, or the part before its first `:`; none where what follows
+/// that `:` is neither empty nor identifiers joined by dots, as in
+/// `https://a.b`, which `resolve_name` refuses, importing nothing (2.85).
+fn resolving(text: &str) -> Option<&str> {
+    let Some((module, object)) = text.split_once(':') else {
+        return Some(text);
+    };
+    (object.is_empty() || object.split('.').all(identifier)).then_some(module)
+}
+
 /// Returns the names that `call` asks for, its value read after `start`,
 /// the name that its anchor gives, or the empty text, in a file whose
 /// module name is `named` (2.83 to 2.85), and whether it asks for every
@@ -176,7 +187,8 @@ fn from_the_package(text: &str, named: Option<&Named<'_>>) -> Option<String> {
 /// that each name that it gives starts with, the part of its start before
 /// the last dot, and every file under it; one that imports a module asks
 /// for each known name, the module of `patch`'s target, its target but for
-/// its last part, and of `resolve_name`'s the part before a `:`, and for an
+/// its last part, and of `resolve_name`'s the part before a `:`, and nothing
+/// where `resolve_name` refuses what follows it (`resolving`); and for an
 /// open value the package that its start names, as an open folded string
 /// does; a relative name of `__import__` is read from the file's package
 /// first. A name that gives no dotted name to read, as a relative one of
@@ -204,24 +216,7 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
         call.callee,
         Callee::ImportModule | Callee::Import | Callee::ImportOrSkip | Callee::FindSpec
     );
-    let module = |name: String| -> Option<String> {
-        let before = |name: String| {
-            name.split_once(':')
-                .map_or(name.clone(), |(module, _)| module.to_owned())
-        };
-        match call.callee {
-            Callee::Patch => package(&name).map(before),
-            Callee::ResolveName => Some(before(name)),
-            Callee::WalkPackages
-            | Callee::IterModules
-            | Callee::ImportModule
-            | Callee::Import
-            | Callee::ImportOrSkip
-            | Callee::FindSpec
-            | Callee::Program
-            | Callee::Pytest => Some(name),
-        }
-    };
+    let by_resolve_name = matches!(call.callee, Callee::Patch | Callee::ResolveName);
     let read: Vec<(Option<String>, By)> = match &call.value {
         Values::Known(strings) if lists => strings
             .iter()
@@ -229,8 +224,14 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
             .collect(),
         Values::Known(strings) => strings
             .iter()
-            .map(|string| {
-                let name = whole(string).and_then(module);
+            .filter_map(|string| {
+                let patches = call.callee == Callee::Patch;
+                let given = |text: String| if patches { package(&text) } else { Some(text) };
+                let name = match whole(string).and_then(given) {
+                    // A text that `resolve_name` refuses loads nothing.
+                    Some(text) if by_resolve_name => Some(resolving(&text)?.to_owned()),
+                    name => name,
+                };
                 let exactly = by_the_system && name.as_deref().is_some_and(exact);
                 let by = if exactly {
                     By::Exact
@@ -243,7 +244,7 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
                     // reads any part, after refusing a relative name.
                     By::ProgramExact
                 };
-                (name, by)
+                Some((name, by))
             })
             .collect(),
         Values::Open { prefix, .. } => {
