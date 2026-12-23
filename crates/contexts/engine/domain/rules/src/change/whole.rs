@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Every rule of a set judged on a head and on each graph of its base: what it counts of each, the breaches that stand for the new ones, and a breach built where it is asked for.
 
-use graph::{Alignment, Base, Certainty, Cut, Graph, Head, Hop, Packages, Unbound};
+use graph::{Alignment, Certainty, Cut, Graph, Head, Packages, Unbound};
 
 use super::aside::Aside;
+use super::built::{Built, caused, causes};
 use super::groups::Walked;
 use super::listed::Listed;
 use super::mutual::{Mutual, mutual};
 use super::tangled::{Tangled, tangled};
 use crate::breach::{Breach, Identity};
 use crate::compare::{Across, Causes, State};
+use crate::judge::Straight;
 use crate::rule::Rule;
 use crate::verdict::Verdict;
 
@@ -55,9 +57,11 @@ impl Split {
 pub struct Standing {
     /// Its verdict on the head.
     pub verdict: Verdict,
-    /// The head's breaches that no graph of the base owes.
+    /// The head's breaches that no graph of the base owes, and those of a
+    /// forbid that one owes with a straight hop that none holds (7.17).
     pub new: Split,
-    /// The head's breaches that some graph of the base owes.
+    /// The head's breaches that some graph of the base owes, but those of a
+    /// forbid with a straight hop that no graph of the base holds.
     pub owed: Split,
     /// The base's breaches that the head pays, each counted once, as
     /// certain where some graph of the base holds it as certain.
@@ -102,21 +106,6 @@ pub(super) enum Which {
     Members(usize, usize),
     /// The breach at a place of the rule's judgment.
     At(usize),
-}
-
-/// A breach of the head, built: with its proof and, where it is new, what
-/// the change adds to it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Built {
-    /// The breach.
-    pub breach: Breach<Head>,
-    /// Its cause: each hop of its proof that no graph of the base holds,
-    /// in the proof's order (7.8, 7.13); none of an owed breach.
-    pub cause: Vec<Hop<Head>>,
-    /// The import that the change adds between the breach's own two ends,
-    /// the first of its cause that is one, where there is one: the breach
-    /// stands for what that import causes.
-    pub import: Option<Hop<Head>>,
 }
 
 /// One rule judged, or its set that names the member in hand where none
@@ -197,7 +186,8 @@ impl<'a> Changes<'a> {
     /// Returns `rules` judged as [`Changes::of`] judges them, each with
     /// what `asides`, at its own place, sets aside of it: each rule is
     /// judged with its cut on each graph, as it is judged with none, a
-    /// forbid with a cut alone; and the pairs that an accept names are
+    /// forbid with a cut alone, and its straight hops are read on the head
+    /// without that cut (7.17); and the pairs that an accept names are
     /// listed alone, each that it takes on accepted, owed and never new
     /// (16.4 to 16.6 and 16.8 of `docs/spec/rules.md`). A rule past the end
     /// of `asides` has none.
@@ -228,7 +218,16 @@ impl<'a> Changes<'a> {
             .zip(&packages)
             .map(|(aligned, packages)| Across { aligned, packages })
             .collect();
-        let mut listed = Listed::all(head, &across, &listed, &set).into_iter();
+        let cuts = listed
+            .iter()
+            .zip(&set)
+            .map(|(rule, aside)| (rule, aside.head.clone()));
+        let cuts = cuts.filter(|(_, cut)| !cut.is_empty());
+        let mut straight =
+            Straight::new(head).without(cuts.map(|(rule, cut)| (rule.id.clone(), cut)).collect());
+        let mut causes = causes(aligned, &packages, (rules, asides));
+        let reads = (&mut straight, causes.as_mut_slice());
+        let mut listed = Listed::all(head, &across, (&listed, &set), reads).into_iter();
         let mut taken: Vec<Vec<usize>> = Vec::new();
         let mut each: Vec<Result<Of<'a>, Unbound>> = Vec::new();
         for (at, rule) in rules.iter().enumerate() {
@@ -274,19 +273,7 @@ impl<'a> Changes<'a> {
     /// Returns what the base holds of a breach, read for each graph of it,
     /// nothing asked yet.
     fn causes(&self) -> Vec<Causes<'_>> {
-        let pairs = self.aligned.iter().zip(&self.packages).enumerate();
-        pairs
-            .map(|(at, (aligned, packages))| {
-                let cuts: Vec<(String, Cut<Base>)> = self
-                    .rules
-                    .iter()
-                    .zip(self.asides)
-                    .map(|(rule, aside)| (rule.id.clone(), aside.base(at)))
-                    .filter(|(_, cut)| !cut.is_empty())
-                    .collect();
-                Causes::new(aligned, packages).without(cuts)
-            })
-            .collect()
+        causes(self.aligned, &self.packages, (self.rules, self.asides))
     }
 
     /// Returns the leads of each rule, in the order of the rules.
@@ -384,7 +371,8 @@ impl<'a> Changes<'a> {
                 let rule = self.rules.get(handle.rule)?;
                 let of = self.each.get(handle.rule)?.as_ref().ok()?;
                 let breach = of.built(rule, &self.head, *handle)?;
-                Some(caused(rule, breach, handle.state, &mut causes))
+                let straight = of.straight(*handle);
+                Some(caused(rule, (breach, straight), handle.state, &mut causes))
             })
             .collect()
     }
@@ -416,6 +404,15 @@ impl Of<'_> {
         }
     }
 
+    /// Returns whether a straight hop alone makes `handle`'s breach new
+    /// (7.17): never of an acyclic rule.
+    fn straight(&self, handle: Handle) -> bool {
+        match self {
+            Self::Tangled(_) | Self::Mutual(_) => false,
+            Self::Listed(listed) => listed.straight(handle),
+        }
+    }
+
     /// Returns the breach of `handle`, of `rule`, proved on `head`.
     fn built(&self, rule: &Rule, head: &Walked<'_, Head>, handle: Handle) -> Option<Breach<Head>> {
         match self {
@@ -429,34 +426,4 @@ impl Of<'_> {
 /// Returns the cut of the rule at `at`, `cut`, where it holds an edge.
 fn cutting<R: graph::Role>(at: usize, cut: &Cut<R>) -> super::groups::Cutting<'_, R> {
     (!cut.is_empty()).then_some((at, cut))
-}
-
-/// Returns `breach`, of `rule`, built, with what the head adds to it
-/// against every one of `causes` where its `state` is new.
-fn caused(rule: &Rule, breach: Breach<Head>, state: State, causes: &mut [Causes<'_>]) -> Built {
-    let against: Vec<Vec<Hop<Head>>> = match state {
-        State::New => causes
-            .iter_mut()
-            .map(|cause| cause.of(rule, &breach))
-            .collect(),
-        State::Owed | State::Accepted => Vec::new(),
-    };
-    let cause: Vec<Hop<Head>> = against
-        .split_first()
-        .map_or_else(Vec::new, |(first, others)| {
-            first
-                .iter()
-                .filter(|hop| others.iter().all(|cause| cause.contains(hop)))
-                .copied()
-                .collect()
-        });
-    let import = breach.proof.routes().find_map(|route| match route {
-        [hop] if cause.contains(hop) => Some(*hop),
-        _ => None,
-    });
-    Built {
-        breach,
-        cause,
-        import,
-    }
 }

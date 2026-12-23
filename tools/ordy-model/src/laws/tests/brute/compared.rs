@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Section 7 of the rules page read a second time by brute force, from its definitions alone: each breach of the head with its state and cause, what of the base is paid, and the external packages of the two paired.
+//! Section 7 of the rules page read a second time by brute force, from its definitions alone: each breach of the head with its state and cause, a forbid's straight hops among them, what of the base is paid, and the external packages of the two paired.
 
 use std::collections::BTreeSet;
 
@@ -11,7 +11,8 @@ use crate::rules::{
 use crate::selector::Node;
 
 use super::super::hops::{edges, leaving, named, named_outside, written};
-use super::{Found, judged, universe};
+use super::super::sets::{flipped, nodes};
+use super::{Found, judged, members, universe};
 
 /// The names of the external packages that the base names, then those that
 /// the head names.
@@ -84,12 +85,18 @@ fn hops(route: &[String], last: fn(String) -> Node) -> Vec<Step> {
     steps
 }
 
-/// Returns the cause of `breach`, a new breach of `rule` on the head, as
-/// 7.8 defines it: each hop of its proof whose edge the base does not hold,
-/// as the rule follows edges or as its files name them, on the graph of the
-/// rule's universe there and at the breach's certainty, a hop into a package
-/// by a package paired with it.
-fn cause(rule: &Rule, base: &Graph, names: &Names, breach: &Breach) -> Vec<Step> {
+/// Returns whether `base` does not hold `step`, a hop of a breach of `rule`
+/// of `certainty`, as 7.8 defines it: an edge that the base does not have as
+/// the rule follows edges or as its files name them, on the graph of the
+/// rule's universe there and at that certainty, a hop into a package by no
+/// package paired with it, a hop into a missing name by no missing import
+/// that writes it.
+fn unheld<'a>(
+    rule: &Rule,
+    base: &'a Graph,
+    names: &'a Names,
+    certainty: Certainty,
+) -> impl Fn(&Step) -> bool + 'a {
     let universe = universe(rule, base);
     let naming = matches!(
         rule.form,
@@ -98,7 +105,7 @@ fn cause(rule: &Rule, base: &Graph, names: &Names, breach: &Breach) -> Vec<Step>
             ..
         }
     );
-    let (point, certainty) = (rule.followed.up_to, breach.certainty);
+    let point = rule.followed.up_to;
     let held = if naming {
         named(base, certainty, &universe, point)
     } else {
@@ -109,6 +116,20 @@ fn cause(rule: &Rule, base: &Graph, names: &Names, breach: &Breach) -> Vec<Step>
     } else {
         leaving(base, &rule.followed, &universe)
     };
+    let written = written(base, &universe, (point, certainty));
+    move |step: &Step| match &step.to {
+        Node::File(to) => !held.contains(&(step.from.clone(), to.clone())),
+        Node::External(new) => !out
+            .iter()
+            .any(|(file, old)| *file == step.from && paired(names, old, new)),
+        Node::Missing(name) => !written.contains(&(step.from.clone(), name.clone())),
+    }
+}
+
+/// Returns the cause of `breach`, a new breach of `rule` on the head, as
+/// 7.8 defines it: each hop of its proof that the base does not hold.
+fn cause(rule: &Rule, base: &Graph, names: &Names, breach: &Breach) -> Vec<Step> {
+    let unheld = unheld(rule, base, names, breach.certainty);
     let steps = match (&breach.proof, &breach.identity) {
         (Proof::Chain(route), Identity::Forbid { reached, .. }) => match reached {
             Node::External(_) => hops(route, Node::External),
@@ -122,17 +143,76 @@ fn cause(rule: &Rule, base: &Graph, names: &Names, breach: &Breach) -> Vec<Step>
             .collect(),
         _ => Vec::new(),
     };
-    steps
-        .into_iter()
-        .filter(|step| match &step.to {
-            Node::File(to) => !held.contains(&(step.from.clone(), to.clone())),
-            Node::External(new) => !out
-                .iter()
-                .any(|(file, old)| *file == step.from && paired(names, old, new)),
-            Node::Missing(name) => {
-                let held = written(base, &universe, (point, certainty));
-                !held.contains(&(step.from.clone(), name.clone()))
+    steps.into_iter().filter(|step| unheld(step)).collect()
+}
+
+/// Returns the straight hops of `breach`, a breach of `rule` on `head`, as
+/// 7.17 defines them, by their files' paths: of a forbid's breach whose
+/// member does not hold the file that it reaches, each file of the member
+/// on the breach's reading with an edge that the rule follows into that
+/// file or into that package, or, with `direct = true`, that names it by
+/// one edge and that no grant lets name it, or that writes that missing
+/// name. A set to avoid takes no step of a route of one hop.
+fn straight(rule: &Rule, head: &Graph, breach: &Breach) -> Vec<Step> {
+    let (
+        Form::Forbid {
+            subject,
+            forbids,
+            granted,
+            ..
+        },
+        Identity::Forbid {
+            member, reached, ..
+        },
+    ) = (&rule.form, &breach.identity)
+    else {
+        return Vec::new();
+    };
+    let universe = universe(rule, head);
+    let (positive, negative) = match breach.certainty {
+        Certainty::Certain => (Certainty::Certain, Certainty::Possible),
+        Certainty::Possible => (Certainty::Possible, Certainty::Certain),
+    };
+    let reading = (positive, negative, &rule.followed, &universe);
+    let Some(own) =
+        members(subject, head, reading).and_then(|members| members.get(member).cloned())
+    else {
+        return Vec::new();
+    };
+    let point = rule.followed.up_to;
+    let alone = |file: &String| -> bool {
+        match (reached, forbids) {
+            (Node::File(to), Forbids::Reaching) => edges(head, positive, &rule.followed, &universe)
+                .contains(&(file.clone(), to.clone())),
+            (Node::File(to), Forbids::Naming) => {
+                let granted = granted.iter().any(|grant| {
+                    let read = |set| nodes(set, head, flipped(reading), None).map(|nodes| nodes.0);
+                    read(&grant.path).is_some_and(|path| path.contains(to))
+                        && read(&grant.to).is_some_and(|by| by.contains(file))
+                });
+                !granted
+                    && named(head, positive, &universe, point).contains(&(file.clone(), to.clone()))
             }
+            (Node::External(package), Forbids::Reaching) => {
+                leaving(head, &rule.followed, &universe).contains(&(file.clone(), package.clone()))
+            }
+            (Node::External(package), Forbids::Naming) => {
+                named_outside(head, &universe, point).contains(&(file.clone(), package.clone()))
+            }
+            (Node::Missing(name), Forbids::Naming) => {
+                written(head, &universe, (point, positive)).contains(&(file.clone(), name.clone()))
+            }
+            (Node::Missing(_), Forbids::Reaching) => false,
+        }
+    };
+    if matches!(reached, Node::File(file) if own.contains(file)) {
+        return Vec::new();
+    }
+    own.iter()
+        .filter(|file| alone(file))
+        .map(|file| Step {
+            from: file.clone(),
+            to: reached.clone(),
         })
         .collect()
 }
@@ -142,8 +222,10 @@ fn cause(rule: &Rule, base: &Graph, names: &Names, breach: &Breach) -> Vec<Step>
 /// strict reading's breaches and then the lenient one's: each breach of the
 /// head's judgment, new where the base's breaches on its reading have none
 /// of its identity or an upper side's count has risen (7.2, 7.3), its cause
-/// where it is new; and each breach of the base's judgment that the head's
-/// breaches on its reading have none of (7.6).
+/// where it is new, or, of a forbid's breach that the base owes, where the
+/// head has a straight hop of it that the base does not hold, the first such
+/// hop its cause (7.17); and each breach of the base's judgment that the
+/// head's breaches on its reading have none of (7.6).
 pub(super) fn holds(
     rule: &Rule,
     (base, head): (&Graph, &Graph),
@@ -171,9 +253,15 @@ pub(super) fn holds(
             ) if *now > then => State::New,
             (Some(_), _, _) => State::Owed,
         };
-        let cause = match state {
-            State::New => cause(rule, base, &names, &breach),
-            State::Owed => Vec::new(),
+        let (state, cause) = match state {
+            State::New => (State::New, cause(rule, base, &names, &breach)),
+            State::Owed => match straight(rule, head, &breach)
+                .into_iter()
+                .find(|step| unheld(rule, base, &names, breach.certainty)(step))
+            {
+                Some(first) => (State::New, vec![first]),
+                None => (State::Owed, Vec::new()),
+            },
         };
         stated.push(Stated {
             breach,

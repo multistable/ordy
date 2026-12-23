@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A head's breaches against a base's, under the head's rule: new or owed, what of the base is paid, and the cause of each new breach (7.1 to 7.7 of `docs/spec/rules.md`).
+//! A head's breaches against a base's, under the head's rule: new or owed, what of the base is paid, and the cause of each new breach (7.1 to 7.8 and 7.17 of `docs/spec/rules.md`).
 
 use std::collections::BTreeMap;
 
@@ -10,14 +10,17 @@ use super::super::breach::{Breach, Identity, Proof};
 use super::super::read::read;
 use super::super::rule::{Rule, Side};
 use super::super::verdict::{judge, lenient, strict};
-use super::cause::{Step, cause};
-use super::moved::{Moves, moved, named};
+use super::cause::{Step, cause, holding};
+use super::moved::{Moved, Moves, moved, named};
 use super::paired::{Paired, paired};
+use super::straight::straight;
 
 /// The state of a head's breach (7.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
-    /// The base has no breach of its identity, or its count has risen.
+    /// The base has no breach of its identity, or its count has risen, or,
+    /// of a forbid, the head has a straight hop of it that the base does
+    /// not hold (7.17).
     New,
     /// The base has a breach of its identity.
     Owed,
@@ -31,10 +34,12 @@ pub struct Stated {
     /// Its state (7.2, 7.3).
     pub state: State,
     /// The hops of its proof that the base does not hold, in the proof's
-    /// order (7.8); none for an owed breach and a breach of a bound. Where
-    /// no package of either graph is paired with two of the other's, a new
-    /// breach with no cause is one whose member, or what it reaches, is new
-    /// to the rule's sets (7.9), though such a breach may have a cause too.
+    /// order (7.8); none for an owed breach and a breach of a bound; of a
+    /// forbid's breach whose identity the base holds, the first straight
+    /// hop of it that the base does not hold (7.17). Where no package of
+    /// either graph is paired with two of the other's, a new breach with no
+    /// cause is one whose member, or what it reaches, is new to the rule's
+    /// sets (7.9), though such a breach may have a cause too.
     pub cause: Vec<Step>,
 }
 
@@ -71,7 +76,9 @@ pub fn compare(rule: &Rule, base: &Graph, head: &Graph) -> Result<Vec<(Breach, S
 /// their paths and across `moves`: each breach of the head with its state
 /// and cause, and each breach of the base that is paid (section 7), each
 /// breach compared by its identity named in the other graph's paths
-/// (7.11, 7.12).
+/// (7.11, 7.12), and a forbid's breach that the base owes so new where the
+/// head has a straight hop of it that the base does not hold, the first
+/// such hop its cause (7.17).
 ///
 /// # Errors
 ///
@@ -97,9 +104,12 @@ pub fn compared(
             };
             state(&breach, &on_base.0, &on_base.1, &packages)
         });
-        let cause = match state {
-            State::New => cause(rule, base, &breach, (&packages, &files)),
-            State::Owed => Vec::new(),
+        let (state, cause) = match state {
+            State::New => (State::New, cause(rule, base, &breach, (&packages, &files))),
+            State::Owed => match added(rule, (base, head), &breach, (&packages, &files))? {
+                Some(first) => (State::New, vec![first]),
+                None => (State::Owed, Vec::new()),
+            },
         };
         stated.push(Stated {
             breach,
@@ -122,6 +132,31 @@ pub fn compared(
         })
         .collect();
     Ok(Compared { head: stated, paid })
+}
+
+/// Returns the first straight hop of `breach`, a breach of `rule` on
+/// `head` whose identity `base` holds, that the base does not hold, its
+/// files paired as `files` pairs them and its packages as `packages` does;
+/// none where every one is held (7.17).
+///
+/// # Errors
+///
+/// Returns [`Unbound`] where the rule holds `self` or `siblings(self)` where
+/// no member is in hand.
+pub fn added(
+    rule: &Rule,
+    (base, head): (&Graph, &Graph),
+    breach: &Breach,
+    (packages, files): (&Paired, &Moved),
+) -> Result<Option<Step>, Unbound> {
+    #[cfg(test)]
+    if super::super::fault::carries(super::super::fault::Fault::OwesAStraightHop) {
+        return Ok(None);
+    }
+    let based = holding(rule, base, breach.certainty, (packages, files));
+    Ok(straight(rule, head, breach)?
+        .into_iter()
+        .find(|step| !based(step)))
 }
 
 /// Returns the proof of the breach of `on` whose identity is `identity`

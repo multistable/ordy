@@ -35,8 +35,8 @@ mod tests;
 
 pub use breach::{Breach, Identity, Member, Proof};
 pub use compare::{
-    Compared, Moved, Moves, Paired, State, Stated, Step, cause, compare, compared, is_paid, joined,
-    moved, named, paired, state, steps,
+    Compared, Moved, Moves, Paired, State, Stated, Step, added, cause, compare, compared, is_paid,
+    joined, moved, named, paired, state, steps, straight,
 };
 pub use cut::Cut;
 pub use declared::{Declared, Unmatched, declared};

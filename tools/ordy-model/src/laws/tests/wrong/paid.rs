@@ -61,12 +61,18 @@ impl WrongPaid {
                 };
                 rules::state(&breach, &on_base.0, &on_base.1, &packages)
             });
-            let cause = match (state, self.0) {
-                (State::Owed, _) => Vec::new(),
-                (State::New, Paying::EveryHop) => rules::steps(&breach),
-                (State::New, Paying::OnTheStrictReading | Paying::ByNameAlone) => {
-                    rules::cause(rule, base, &breach, (&packages, &files))
-                }
+            let straight = match state {
+                State::Owed => rules::added(rule, (base, head), &breach, (&packages, &files))?,
+                State::New => None,
+            };
+            let (state, cause) = match (state, straight, self.0) {
+                (State::Owed, None, _) => (State::Owed, Vec::new()),
+                (State::Owed, Some(first), _) => (State::New, vec![first]),
+                (State::New, _, Paying::EveryHop) => (State::New, rules::steps(&breach)),
+                (State::New, _, Paying::OnTheStrictReading | Paying::ByNameAlone) => (
+                    State::New,
+                    rules::cause(rule, base, &breach, (&packages, &files)),
+                ),
             };
             stated.push(Stated {
                 breach,

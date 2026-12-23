@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each law, run on the model, where it holds, and on the implementation that is wrong for it, where it is seen to fail; `laws/configured.rs` holds the laws of what a configuration declares, `laws/declared.rs` the law of what matches nothing, `laws/paid.rs` that of what a head pays and causes, and `laws/sets.rs` those of sets that hold packages or units and of sets to avoid.
+//! Each law, run on the model, where it holds, and on the implementation that is wrong for it, where it is seen to fail; `laws/configured.rs` holds the laws of what a configuration declares, `laws/declared.rs` the law of what matches nothing, `laws/identity.rs` that of two graphs compared by identity, `laws/paid.rs` that of what a head pays and causes, and `laws/sets.rs` those of sets that hold packages or units and of sets to avoid.
 
 use crate::laws::{
     Implementation, Model, Outcome, Random, a_cut_leaves_out_its_edges_alone,
@@ -19,12 +19,13 @@ use super::wrong::names::{Hop, WrongHop};
 use super::wrong::universe::{Judged, WrongUniverse};
 use super::wrong::wider::{Row, WrongWider};
 use super::wrong::{
-    EveryRuleOnSmaller, EveryRuleOnUnits, ForwardDependents, GivenOrder, SignBlind, WholeBreach,
+    EveryRuleOnSmaller, EveryRuleOnUnits, ForwardDependents, GivenOrder, SignBlind,
 };
 
 mod chains;
 mod configured;
 mod declared;
+mod identity;
 mod paid;
 mod sets;
 
@@ -176,23 +177,6 @@ fn no_answer_depends_on_order_on_the_model_and_one_does_on_chains_that_follow_th
         ),
         "{wrong:?}"
     );
-    assert_eq!(wrong.exit(), 1);
-}
-
-/// The law of two graphs compared, section 7 of the rules page, holds on the model, and fails on an implementation that owes a head's breach only where the base has the same breach, proof and all.
-///
-/// Scenario: `a_head_is_compared_with_its_base_by_identity` runs over the seeds 0 to 1999, its strategy `strategy::rule` with a base of `strategy::graph` and a head of `strategy::changed`, on the model, and on `WholeBreach`.
-///
-/// Expected behavior:
-/// - on the model it holds, enough of its met cases able to fail, and exits `0`;
-/// - on `WholeBreach` it is broken at 7.4 of the rules page, a breach whose proof differs on the base being owed, and exits `1`.
-#[test]
-fn two_graphs_compare_by_identity_on_the_model_and_not_on_a_comparison_of_whole_breaches() {
-    let (model, wrong) = on_both(a_head_is_compared_with_its_base_by_identity, &WholeBreach);
-
-    assert!(met(&model), "{model:?}");
-    assert_eq!(model.exit(), 0);
-    assert_eq!(broken_statement(&wrong), Some("rules 7.4"), "{wrong:?}");
     assert_eq!(wrong.exit(), 1);
 }
 

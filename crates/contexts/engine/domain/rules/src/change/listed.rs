@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The breaches of a forbid, each counted by its identity and its certainty as the judgment finds it, and by its standing against every graph of the base, its proof built only where it is asked for (7.2, 7.6, 7.13 and 7.14 of `docs/spec/rules.md`).
+//! The breaches of a forbid, each counted by its identity and its certainty as the judgment finds it, and by its standing against every graph of the base, an owed one made new by a straight hop that no graph of the base holds, its proof built only where it is asked for (7.2, 7.6, 7.13, 7.14 and 7.17 of `docs/spec/rules.md`).
 
 use std::collections::BTreeMap;
 
@@ -8,8 +8,8 @@ use graph::{Base, Certainty, Graph, Head, Hop, Unbound};
 use super::aside::Aside;
 use super::whole::{Handle, Split, Standing, Which};
 use crate::breach::{Breach, Identity, Proof};
-use crate::compare::{Across, Causes, Certainties, State};
-use crate::judge::{Counted, Tally, tallied};
+use crate::compare::{Across, Causes, Certainties, Read, State};
+use crate::judge::{Counted, Straight, Tally, tallied};
 use crate::rule::Rule;
 
 /// One rule's breaches, counted.
@@ -22,6 +22,9 @@ pub(super) struct Listed<'a> {
     /// The place among the rule's accepts of the first that takes on each
     /// breach of the head, in their order, where one does.
     accepted_by: Vec<Option<usize>>,
+    /// The proof of each new breach of the head, in their order, that a
+    /// straight hop makes new: that hop alone (7.17).
+    straight: Vec<Option<Proof<Head>>>,
     /// The head's judgment of the rule, which proves a breach of it.
     proved: Box<Tally<'a, Head>>,
     /// The base's breaches that the head pays, each once, in the order of
@@ -31,6 +34,10 @@ pub(super) struct Listed<'a> {
     /// the order of its accepts.
     pub(super) taken: Vec<usize>,
 }
+
+/// A breach of the head with its state, the place of the first accept
+/// that takes it on, and the straight hop that makes it new.
+type Stood = (Counted<Head>, State, Option<usize>, Option<Hop<Head>>);
 
 /// Returns each breach of `tally` by its identity, with its certainty.
 fn certainties<'t, R: graph::Role>(tally: &'t Tally<'_, R>) -> Certainties<'t> {
@@ -66,12 +73,13 @@ impl<'a> Listed<'a> {
     /// base, paired with it as `across` says, each with its cut on each
     /// graph and its accepts as `asides`, at its own place, says, as a check
     /// counts them: no breach of a base proved, and none of the head but
-    /// where it is asked for.
+    /// where it is asked for, the straight hops of an owed one read by
+    /// `straight` on the head and by `causes` on each graph of the base.
     pub(super) fn all(
         head: &Graph<'a, Head>,
         across: &[Across<'_>],
-        rules: &[Rule],
-        asides: &[&Aside],
+        (rules, asides): (&[Rule], &[&Aside]),
+        (straight, causes): (&mut Straight<'_>, &mut [Causes<'_>]),
     ) -> Vec<Result<Self, Unbound>> {
         if rules.is_empty() {
             return Vec::new();
@@ -99,18 +107,24 @@ impl<'a> Listed<'a> {
                 let accepts = asides
                     .get(at)
                     .map_or(&[][..], |aside| aside.accepts.as_slice());
-                Ok(Self::of(tally?, &bases, accepts))
+                let rule = rules.get(at).ok_or(Unbound)?;
+                let read = (&mut *straight, &mut *causes);
+                Ok(Self::of((rule, tally?), &bases, accepts, read))
             })
             .collect()
     }
 
-    /// Returns the breaches of `tally`, a rule's on the head, against the
-    /// rule's on each graph of `bases`, each that one of `accepts` takes on
-    /// accepted: owed, and never new (16.6 of `docs/spec/rules.md`).
+    /// Returns the breaches of `tally`, `rule`'s on the head, against the
+    /// rule's on each graph of `bases`, an owed one new where it has a
+    /// straight hop that `straight` reads on the head and that each of
+    /// `causes` reads as added on its graph of the base (7.17), and each that
+    /// one of `accepts` takes on accepted: owed, and never new (16.6 of
+    /// `docs/spec/rules.md`).
     fn of(
-        mut tally: Tally<'a, Head>,
+        (rule, mut tally): (&Rule, Tally<'a, Head>),
         bases: &[(&Tally<'_, Base>, Across<'_>)],
         accepts: &[crate::change::Accept],
+        (straight, causes): (&mut Straight<'_>, &mut [Causes<'_>]),
     ) -> Self {
         let on_bases: Vec<Certainties<'_>> = bases
             .iter()
@@ -130,34 +144,51 @@ impl<'a> Listed<'a> {
         let mut paid: Vec<Identity> = paid.into_keys().cloned().collect();
         paid.sort_by(|one, other| one.fingerprint().cmp(&other.fingerprint()));
         let mut taken = vec![0; accepts.len()];
-        let mut head: Vec<(Counted<Head>, State, Option<usize>)> =
-            std::mem::take(&mut tally.breaches)
-                .into_iter()
-                .map(|breach| {
-                    let owed = bases.iter().zip(&on_bases).any(|((_, across), on_base)| {
-                        across.owes(on_base, (&breach.identity, breach.certainty))
-                    });
-                    let mut by = None;
-                    let stood = if owed { State::Owed } else { State::New };
-                    for (at, (count, accept)) in taken.iter_mut().zip(accepts).enumerate() {
-                        if accept.applies(&breach.identity, stood) {
-                            *count += 1;
-                            by = by.or(Some(at));
-                        }
-                    }
-                    let state = if by.is_some() { State::Accepted } else { stood };
-                    (breach, state, by)
+        let mut breaches = std::mem::take(&mut tally.breaches);
+        let owed: Vec<bool> = breaches
+            .iter()
+            .map(|breach| {
+                bases.iter().zip(&on_bases).any(|((_, across), on_base)| {
+                    across.owes(on_base, (&breach.identity, breach.certainty))
                 })
-                .collect();
+            })
+            .collect();
+        let added = added(rule, (&breaches, &owed), (straight, causes));
+        let mut head: Vec<Stood> = breaches
+            .drain(..)
+            .zip(owed)
+            .zip(added)
+            .map(|((breach, owed), added)| {
+                let mut by = None;
+                let stood = if owed && added.is_none() {
+                    State::Owed
+                } else {
+                    State::New
+                };
+                for (at, (count, accept)) in taken.iter_mut().zip(accepts).enumerate() {
+                    if accept.applies(&breach.identity, stood) {
+                        *count += 1;
+                        by = by.or(Some(at));
+                    }
+                }
+                let state = if by.is_some() { State::Accepted } else { stood };
+                let added = added.filter(|_| state == State::New);
+                (breach, state, by, added)
+            })
+            .collect();
         head.sort_by(|(one, ..), (other, ..)| {
             one.identity
                 .fingerprint()
                 .cmp(&other.identity.fingerprint())
         });
-        let accepted_by: Vec<Option<usize>> = head.iter().map(|(.., by)| *by).collect();
+        let accepted_by: Vec<Option<usize>> = head.iter().map(|(_, _, by, _)| *by).collect();
+        let straight: Vec<Option<Proof<Head>>> = head
+            .iter()
+            .map(|(.., added)| added.map(|hop| Straight::proof(rule, hop)))
+            .collect();
         let head: Vec<(Counted<Head>, State)> = head
             .into_iter()
-            .map(|(breach, state, _)| (breach, state))
+            .map(|(breach, state, ..)| (breach, state))
             .collect();
         for (breach, state) in &head {
             standing.of(*state).add(breach.certainty, 1);
@@ -169,6 +200,7 @@ impl<'a> Listed<'a> {
             standing,
             head,
             accepted_by,
+            straight,
             proved: Box::new(tally),
             paid,
             taken,
@@ -185,11 +217,14 @@ impl<'a> Listed<'a> {
         }
     }
 
-    /// Returns `breach`, a breach of the head, built with its proof.
-    fn breach(&self, breach: &Counted<Head>) -> Option<Breach<Head>> {
+    /// Returns the breach of the head at `place`, built with its proof:
+    /// of one that a straight hop makes new, that hop alone (7.17).
+    fn breach(&self, place: usize) -> Option<Breach<Head>> {
+        let (breach, _) = self.head.get(place)?;
+        let straight = self.straight.get(place).cloned().flatten();
         Some(Breach {
             identity: breach.identity.clone(),
-            proof: self.proved.proof(breach)?,
+            proof: straight.or_else(|| self.proved.proof(breach))?,
             certainty: breach.certainty,
         })
     }
@@ -220,13 +255,25 @@ impl<'a> Listed<'a> {
         causes: &mut [Causes<'_>],
     ) -> Vec<Handle> {
         let new: Vec<(&Counted<Head>, Handle)> = self.handles(at, State::New).collect();
-        let counted: Vec<&Counted<Head>> = new.iter().map(|(breach, _)| *breach).collect();
-        let found = self.proved.chains(&counted);
+        let straight = |handle: &Handle| match handle.breach {
+            Which::At(place) => self.straight.get(place).and_then(Option::as_ref),
+            Which::Pair(..) | Which::Members(..) => None,
+        };
+        let chained: Vec<&Counted<Head>> = new
+            .iter()
+            .filter(|(_, handle)| straight(handle).is_none())
+            .map(|(breach, _)| *breach)
+            .collect();
+        let found = self.proved.chains(&chained);
+        let mut found = found.iter();
         let new: Vec<(&Proof<Head>, Handle)> = new
             .iter()
-            .zip(&found)
-            .filter_map(|((breach, handle), found)| {
-                Some((found.as_ref().or(breach.built())?, *handle))
+            .filter_map(|(breach, handle)| {
+                let proof = match straight(handle) {
+                    Some(proof) => Some(proof),
+                    None => found.next().and_then(Option::as_ref),
+                };
+                Some((proof.or(breach.built())?, *handle))
             })
             .collect();
         led(&new, rule, causes)
@@ -253,13 +300,81 @@ impl<'a> Listed<'a> {
         self.paid.iter().take(many).cloned().collect()
     }
 
+    /// Returns whether a straight hop alone makes `handle`'s breach new
+    /// (7.17).
+    pub(super) fn straight(&self, handle: Handle) -> bool {
+        match (handle.state, handle.breach) {
+            (State::New, Which::At(place)) => self.straight.get(place).is_some_and(Option::is_some),
+            (
+                State::New | State::Owed | State::Accepted,
+                Which::At(_) | Which::Pair(..) | Which::Members(..),
+            ) => false,
+        }
+    }
+
     /// Returns the breach of `handle`, built with its proof.
     pub(super) fn built(&self, handle: Handle) -> Option<Breach<Head>> {
         match handle.breach {
-            Which::At(place) => self.breach(&self.head.get(place)?.0),
+            Which::At(place) => self.breach(place),
             Which::Pair(_, _) | Which::Members(_, _) => None,
         }
     }
+}
+
+/// Returns, for each of `breaches`, `rule`'s on the head, that `owed` says
+/// some graph of the base owes, the first of its straight hops that
+/// `straight` reads on the head and that each of `causes` reads as added on
+/// its graph of the base; none of another (7.17). The breaches are read
+/// member by member, so that each member's edges are read once.
+fn added(
+    rule: &Rule,
+    (breaches, owed): (&[Counted<Head>], &[bool]),
+    (straight, causes): (&mut Straight<'_>, &mut [Causes<'_>]),
+) -> Vec<Option<Hop<Head>>> {
+    let mut added = vec![None; breaches.len()];
+    let mut asked: Vec<usize> = (0..breaches.len())
+        .filter(|at| owed.get(*at).copied().unwrap_or(false))
+        .collect();
+    if asked.is_empty() {
+        return added;
+    }
+    let member = |at: &usize| {
+        breaches.get(*at).map(|breach| match &breach.identity {
+            Identity::Forbid { member, .. } => (Some(member), breach.certainty),
+            Identity::Acyclic { .. } => (None, breach.certainty),
+        })
+    };
+    asked.sort_by(|one, other| member(one).cmp(&member(other)));
+    let (mut certain, mut possible): (Option<Vec<Read<'_>>>, Option<Vec<Read<'_>>>) = (None, None);
+    for at in asked {
+        let Some(breach) = breaches.get(at) else {
+            continue;
+        };
+        let hops = straight.of(rule, (&breach.identity, breach.certainty));
+        if hops.is_empty() {
+            continue;
+        }
+        let slot = match breach.certainty {
+            Certainty::Certain => &mut certain,
+            Certainty::Possible => &mut possible,
+        };
+        let read = slot.get_or_insert_with(|| {
+            causes
+                .iter_mut()
+                .map(|cause| cause.read(rule, breach.certainty))
+                .collect()
+        });
+        let first = hops.into_iter().find(|hop| {
+            causes
+                .iter()
+                .zip(read.iter())
+                .all(|(cause, read)| cause.adds(read, hop))
+        });
+        if let Some(slot) = added.get_mut(at) {
+            *slot = first;
+        }
+    }
+    added
 }
 
 /// Returns the place of `handle`'s breach among those of its rule, in the

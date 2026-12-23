@@ -3,7 +3,8 @@
 //!
 //! `whole.rs` holds [`Changes`]: each rule judged on the head and on each
 //! graph of the base, its breaches counted new, owed and paid, and each
-//! breach that is asked for built with its proof and its cause.
+//! breach that is asked for built with its proof and its cause, as
+//! `built.rs` builds it.
 //! `tangled.rs` counts the breaches of an acyclic rule at the grain of
 //! files by the components that its members share, in both readings, which
 //! `groups.rs` finds, so that a cycle of many files costs its files and not
@@ -22,6 +23,7 @@
 //! asked for.
 
 mod aside;
+mod built;
 mod groups;
 mod listed;
 mod mutual;
@@ -31,4 +33,5 @@ mod tangled;
 mod whole;
 
 pub use aside::{Accept, Aside};
-pub use whole::{Built, Changes, Handle, Split, Standing};
+pub use built::Built;
+pub use whole::{Changes, Handle, Split, Standing};
