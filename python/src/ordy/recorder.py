@@ -218,7 +218,7 @@ class Recorder:
         if left:
             self.said.append(
                 "Left out, since they did not run whole, or a test failed, or none passed, so "
-                f"that every change owes them: {_named(left)}."
+                f"that every change but an empty one owes them: {_named(left)}."
             )
         if early:
             self.said.append(

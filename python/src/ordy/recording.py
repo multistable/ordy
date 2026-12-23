@@ -25,8 +25,8 @@ def lines(
 
     `tests` are the test modules that the recording speaks for. A use that
     another test made is left out with it, since `ordy impact` owes a test
-    that a recording does not name on every change. `early` are the modules
-    of the repository loaded before the recorder started, as
+    that a recording does not name on every change but an empty one. `early`
+    are the modules of the repository loaded before the recorder started, as
     `loaded_before` gives them.
     """
     made = _spoken(checkout, uses, tests)
