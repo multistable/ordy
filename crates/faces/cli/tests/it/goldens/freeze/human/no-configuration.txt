@@ -1,20 +1,5 @@
-format_version: 1
-ok: false
-command: ordy rules freeze
-args:
+refused: No configuration declares a rule or a unit for the command to read.
   folder: shop
-  out: flat.ini
-error:
-  code: not_found
-  reason: no_configuration
-  message: No configuration declares a rule or a unit for the command to read.
-  details:
-    folder: shop
-fix: Declare rules in the configuration at the repository's top, as `ordy rules migrate` writes them of import-linter's contracts, or ask of a folder whose configuration declares them.
-next_actions:
-  -
-    command: ordy describe rules freeze
-    description: Describe `rules freeze`: its template, its parameters and its refusals.
-  -
-    command: ordy describe
-    description: List every leaf of the tree, and the options that every command takes.
+  fix: Declare rules in the configuration at the repository's top, as `ordy rules migrate` writes them of import-linter's contracts, or ask of a folder whose configuration declares them.
+try   ordy describe rules freeze
+      ordy describe

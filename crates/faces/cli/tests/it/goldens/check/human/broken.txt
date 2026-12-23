@@ -13,7 +13,7 @@ The layered contract BROKEN (1 ignored import)
 The siblings contract BROKEN
 The mine contract NOT JUDGED: its type, `shop.Custom`, is no type of import-linter's own
 
-Contracts: 0 kept, 3 broken.
+Contracts: 0 kept, 2 broken, 1 not judged.
 
 
 ----------------

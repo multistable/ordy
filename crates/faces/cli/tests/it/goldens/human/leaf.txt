@@ -6,7 +6,7 @@ args:
 result:
   leaf:
     path: describe
-    description: Describe the command tree, or one leaf of it.
+    description: Describe the command tree or one command of it.
     template: ordy describe [<name>]
     parameters:
       type: object

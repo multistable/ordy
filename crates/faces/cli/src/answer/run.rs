@@ -139,7 +139,7 @@ fn called(tree: &Tree, line: &Line<'_>, setting: Option<&str>, version: &str) ->
         },
         Ok(set) => {
             let ((outcome, next_actions), notes) = if described {
-                (describe::run(tree, args), Vec::new())
+                (describe::help(tree, args), Vec::new())
             } else if let Some(refusal) = line.misused.clone() {
                 let path = line.command.leaf().path.as_str();
                 let outcome = Outcome::Refusal {

@@ -9,4 +9,4 @@ mod run;
 mod tests;
 
 pub(crate) use leaf::command;
-pub(crate) use run::run;
+pub(crate) use run::{help, run};
