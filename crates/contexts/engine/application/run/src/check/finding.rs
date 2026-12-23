@@ -8,7 +8,7 @@ use rules::{Built, Changes, Declaration, Handle, State};
 
 use super::answer::{Accepting, Finding, IgnoredPath};
 use super::aside::SetAside;
-use super::message::message;
+use super::message::{message, straight};
 use crate::build::IgnoredAt;
 use crate::question::{Sure, hop, word};
 
@@ -52,7 +52,8 @@ fn span(
 }
 
 /// Returns the finding of `built`, a breach of `rule` on `head` in
-/// `state`; none where its chain starts at no file.
+/// `state`, its line saying so where a straight import alone makes it new;
+/// none where its chain starts at no file.
 pub(super) fn found(
     head: &Graph<'_, Head>,
     rule: &Declaration,
@@ -65,14 +66,20 @@ pub(super) fn found(
             .map(|(place, _)| place)
             .collect()
     });
+    let span = span(head, built, &finding);
+    let message = if built.straight {
+        straight(rule, &built.breach.identity, &span.0)
+    } else {
+        message(rule, (&built.breach.identity, &finding.passed), state)
+    };
     Some(Finding {
         code: rule.rule.id.clone(),
         mode: rule.mode,
         place: rule.place.clone(),
         sure: sure(built.breach.certainty),
         new: state == State::New,
-        message: message(rule, (&built.breach.identity, &finding.passed), state),
-        span: span(head, built, &finding),
+        message,
+        span,
         chain: finding.chain.iter().map(|each| hop(head, each)).collect(),
         cause,
         why: rule.why.clone(),

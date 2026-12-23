@@ -55,6 +55,9 @@ pub(crate) enum Fault {
     /// The cause of a new breach is every hop of its proof, those that the
     /// base holds among them.
     CausesWithEveryHop,
+    /// A forbid's breach whose identity the base holds is owed, though the
+    /// head has a straight hop of it that the base does not hold.
+    OwesAStraightHop,
     /// An external package of the base is paired with one of the head by
     /// the same name alone.
     PairsNoPackage,

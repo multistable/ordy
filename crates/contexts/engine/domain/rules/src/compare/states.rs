@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each breach of the head new or owed, and the base's breaches that the head pays, each new breach with its cause, a breach compared by its identity named in the other graph's paths (7.1 to 7.12 of `docs/spec/rules.md`).
+//! Each breach of the head new or owed, and the base's breaches that the head pays, each new breach with its cause, a breach compared by its identity named in the other graph's paths, and a forbid's owed breach made new by a straight hop that the base does not hold (7.1 to 7.12 and 7.17 of `docs/spec/rules.md`).
 
 use std::collections::BTreeMap;
 
@@ -7,13 +7,16 @@ use graph::{Alignment, Base, Certainty, Head, Hop, Packages, Role, Unbound};
 
 use super::cause::Causes;
 use crate::breach::{Breach, Forbidden, Identity, Member};
+use crate::judge::Straight;
 use crate::rule::Rule;
 use crate::verdict::Judgment;
 
-/// The state of a breach of the head (7.2, 16.6).
+/// The state of a breach of the head (7.2, 7.17, 16.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
-    /// The base has no breach of its identity on its reading.
+    /// The base has no breach of its identity on its reading, or, of a
+    /// forbid, the head has a straight hop of it that the base does not
+    /// hold.
     New,
     /// The base has a breach of its identity on its reading.
     Owed,
@@ -26,14 +29,23 @@ pub enum State {
 pub struct Stated<'j> {
     /// The breach, as the head's judgment holds it.
     pub breach: &'j Breach<Head>,
-    /// Its state (7.2 to 7.4).
+    /// Its state (7.2 to 7.4, 7.17).
     pub state: State,
+    /// Its state by its identity alone (7.2 to 7.4): owed where the base
+    /// has a breach of its identity on its reading, whatever straight hops
+    /// the head adds.
+    pub by_identity: State,
     /// The hops of its proof whose edges the base does not hold, in the
-    /// proof's order (7.8); none for an owed breach. Where no package of
-    /// either graph is paired with two of the other's, a new breach with no
-    /// cause is one whose member, or what it reaches, is new to the rule's
-    /// sets (7.9), though such a breach may have a cause too.
+    /// proof's order (7.8); none for an owed breach; of a breach that a
+    /// straight hop makes new, that hop (7.17). Where no package of either
+    /// graph is paired with two of the other's, a new breach with no cause
+    /// is one whose member, or what it reaches, is new to the rule's sets
+    /// (7.9), though such a breach may have a cause too.
     pub cause: Vec<Hop<Head>>,
+    /// Of a forbid's breach, its straight hops on the head that the base
+    /// does not hold, in the order of their files' paths (7.17); none of
+    /// another breach.
+    pub straight: Vec<Hop<Head>>,
 }
 
 /// One rule's breaches of a head compared with those of its base (section
@@ -53,8 +65,10 @@ pub struct Compared<'j> {
 /// new or owed against the base's breaches on its reading, a file through
 /// the alignment's pairing of the two graphs' files, by their paths and
 /// across its moves, and an external package through the pairing of their
-/// packages, each new one with its cause; and each breach of the base that
-/// the head pays. A rule unbound on either graph is unbound here.
+/// packages, each new one with its cause, and a forbid's breach that the
+/// base owes so new where the head has a straight hop of it that the base
+/// does not hold, that hop its cause (7.17); and each breach of the base
+/// that the head pays. A rule unbound on either graph is unbound here.
 ///
 /// # Examples
 ///
@@ -107,6 +121,7 @@ pub fn compare<'j>(
 ) -> Vec<Result<Compared<'j>, Unbound>> {
     let packages = aligned.packages();
     let mut causes = Causes::new(aligned, &packages);
+    let mut straight = Straight::new(&aligned.head());
     let across = Across {
         aligned,
         packages: &packages,
@@ -115,7 +130,10 @@ pub fn compare<'j>(
         .iter()
         .zip(base.iter().zip(head))
         .map(|(rule, judged)| match judged {
-            (Ok(base), Ok(head)) => Ok(compared(rule, (base, head), across, &mut causes)),
+            (Ok(base), Ok(head)) => {
+                let reading = (&mut causes, &mut straight);
+                Ok(compared(rule, (base, head), across, reading))
+            }
             (Err(Unbound), _) | (_, Err(Unbound)) => Err(Unbound),
         })
         .collect()
@@ -280,12 +298,13 @@ impl Across<'_> {
 }
 
 /// Returns the judgments of `rule` on the base and the head compared, the
-/// graphs that `across` pairs.
+/// graphs that `across` pairs, the base read by `causes` and the head's
+/// straight hops by `straight`.
 fn compared<'j>(
     rule: &Rule,
     (base, head): (&'j Judgment<Base>, &'j Judgment<Head>),
     across: Across<'_>,
-    causes: &mut Causes<'_>,
+    (causes, straight): (&mut Causes<'_>, &mut Straight<'_>),
 ) -> Compared<'j> {
     let (on_base, on_head) = (certainties(base), certainties(head));
     let head_stated = head
@@ -293,15 +312,23 @@ fn compared<'j>(
         .iter()
         .map(|breach| {
             let owed = across.owes(&on_base, (&breach.identity, breach.certainty));
-            let (state, cause) = if owed {
-                (State::Owed, Vec::new())
-            } else {
-                (State::New, causes.of(rule, breach))
+            let read = causes.read(rule, breach.certainty);
+            let hops = straight.of(rule, (&breach.identity, breach.certainty));
+            let added: Vec<Hop<Head>> = hops
+                .into_iter()
+                .filter(|hop| causes.adds(&read, hop))
+                .collect();
+            let (by_identity, state, cause) = match (owed, added.first()) {
+                (true, None) => (State::Owed, State::Owed, Vec::new()),
+                (true, Some(first)) => (State::Owed, State::New, vec![*first]),
+                (false, _) => (State::New, State::New, causes.of(rule, breach)),
             };
             Stated {
                 breach,
                 state,
+                by_identity,
                 cause,
+                straight: added,
             }
         })
         .collect();

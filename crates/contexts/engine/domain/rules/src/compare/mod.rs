@@ -3,7 +3,8 @@
 //!
 //! `states.rs` gives each breach of the head its state and lists the
 //! breaches paid; `cause.rs` reads the cause of a new breach on the base,
-//! through the alignment of the two graphs.
+//! through the alignment of the two graphs, and whether the base holds a
+//! straight hop of an owed one.
 
 mod cause;
 mod states;
@@ -11,6 +12,6 @@ mod states;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use cause::Causes;
+pub(crate) use cause::{Causes, Read};
 pub(crate) use states::{Across, Certainties};
 pub use states::{Compared, State, Stated, compare};
