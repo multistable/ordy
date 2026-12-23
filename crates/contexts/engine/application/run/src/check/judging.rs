@@ -4,15 +4,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use declarations::Placed;
-use graph::{Alignment, Atoms, Base, Certainty, Graph, Head, Selector, Signs, UnitId, nameable};
+use graph::{Alignment, Atoms, Base, Graph, Head, Selector, nameable};
 use rules::{
-    Changes, Declaration, Grain, Handle, Mode, Rule, Split, Standing, Verdict as Judged, declared,
+    Changes, Declaration, Handle, Mode, Rule, Split, Standing, Verdict as Judged, declared,
     undecided, unimportable,
 };
 
 use super::answer::{Finding, Judgement, Misdeclared, Paid, Totals, Undecided, Verdict, Wrong};
 use super::aside::{SetAside, set_aside, taking_nothing};
 use super::finding::{accepting, at_an_ignored_path, found};
+use super::nesting::nesting;
 use crate::build::IgnoredAt;
 
 /// Why a rule that names the member in hand where none is given is judged
@@ -265,35 +266,6 @@ fn nothing(head: &Atoms<'_, Head>, rule: &Declaration) -> Vec<Misdeclared> {
             related: Vec::new(),
         })
         .collect()
-}
-
-/// Returns the two units of the subject of `rule` on `head` of which the
-/// first holds the second, where the rule's members are units and two of
-/// them nest: such a rule is judged on no graph (13.10 of
-/// `docs/spec/rules.md`).
-fn nesting(head: &Graph<'_, Head>, rule: &Rule) -> Option<(String, String)> {
-    let subject = rule.form.subject();
-    if subject.grain != Grain::Units || !subject.set.names_units() {
-        return None;
-    }
-    let signs = Signs {
-        positive: Certainty::Possible,
-        negative: Certainty::Certain,
-        followed: &rule.followed,
-    };
-    let set = subject.set.set(head, signs, None).ok()?;
-    let units: Vec<UnitId<Head>> = set.units(head).collect();
-    units.iter().find_map(|unit| {
-        let mut above = head.unit_parent(*unit);
-        while let Some(outer) = above {
-            if units.contains(&outer) {
-                let name = |unit| head.unit_name(unit).unwrap_or_default().to_owned();
-                return Some((name(outer), name(*unit)));
-            }
-            above = head.unit_parent(outer);
-        }
-        None
-    })
 }
 
 /// Returns `found`, the findings of the declarations, in the order of
