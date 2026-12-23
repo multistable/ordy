@@ -159,7 +159,7 @@ pub(super) fn configuration(json: &Map<String, Json>) -> Said {
         }
         Err(other) => return Said::Shape(format!("{other:?}")),
     };
-    let Some((_, Some((policy, paths)), _)) = read_whole else {
+    let Some((_, Some((policy, paths)), _, _)) = read_whole else {
         return Said::Read;
     };
     let empty = Builder::default().freeze().unwrap();

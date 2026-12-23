@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use ::run::compat::{Checked as Contract, Report, Verdict};
 use ::run::judged::{
-    BaseAsked, Judged, Judgement, Mode, Split, Totals, Unjudged, Unresolved, Verdict as Judging,
+    BaseAsked, Judged, Judgement, Mode, RuleChanges, Split, Totals, Unjudged, Unresolved,
+    Verdict as Judging,
 };
 use ::run::{Checked, Files, InMemory, Profile, Unchecked, Unread};
 use formats::Outcome;
@@ -84,6 +85,7 @@ fn judged(commit: &str, judgement: Judgement) -> Judged {
             paid: 0,
         },
         declarations: Vec::new(),
+        rule_changes: RuleChanges::Listed(Vec::new()),
         rules: vec![judgement],
         new: Vec::new(),
         owed: Vec::new(),

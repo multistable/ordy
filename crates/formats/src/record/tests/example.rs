@@ -78,6 +78,7 @@ pub(super) fn example() -> Record {
         }])),
         profile: None,
         declarations: Vec::new(),
+        rule_changes: None,
     }
 }
 
