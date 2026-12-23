@@ -15,7 +15,7 @@ use super::tighter::loosened;
 
 /// A template: its name, the rules that it gives each unit of a
 /// `[[units]]` that applies it, the limits of the exceptions of the
-/// structural rules of those units, and where it is declared.
+/// structural rules of those units, its own keys, and where it is declared.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Template {
     /// Its name.
@@ -24,6 +24,9 @@ pub struct Template {
     pub given: Vec<Given>,
     /// The limits of its `exceptions`.
     pub limits: Limits,
+    /// The keys that it states, read as a `[[units]]`'s are, before a
+    /// `[[units]]` that applies it states its own beside them.
+    pub keys: Units,
     /// Where it is declared: the line of its name.
     pub place: Place,
 }
@@ -128,6 +131,7 @@ pub(crate) fn applied<'d>(
             name: (*name).to_owned(),
             given: given(faults, at, file, &homes),
             limits: limits(faults, at),
+            keys: own.clone(),
             place: place.clone(),
         });
         let inherited = Inherited {

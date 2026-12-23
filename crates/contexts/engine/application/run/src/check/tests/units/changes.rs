@@ -186,6 +186,77 @@ fn a_grant_beside_a_unit_that_the_change_moves_is_listed() {
     );
 }
 
+/// A unit moved beside a new unit made at its old path holds none of the base's files, since the new unit keeps them at their paths and a copy is no move: it stood nowhere, and what its local file adds is not listed. Where the new unit keeps none of them, the moved unit holds them and stood, and its local file's grants are listed.
+///
+/// Scenario: the root declares the units of `shop/*` on both; the base holds `shop/domain` with `__init__.py`, `api.py` and `core.py`, and the local file `shop/domain/ordy.toml`, which reads `//lib/x.py`; the head moves the folder to `shop/core`, whose local file reads `//lib/x.py` and `//lib/y.py` at line 1, and makes a new `shop/domain` holding the same three files; then the same, the new `shop/domain` holding `__init__.py` alone.
+///
+/// Expected behavior:
+/// - no rule change;
+/// - where the new unit holds `__init__.py` alone: `added` of `reads`, coded `//shop/core`, at `shop/core/ordy.toml`'s line 1, once for each of its two texts.
+#[test]
+fn a_unit_moved_beside_a_new_unit_at_its_old_path_stood_nowhere() {
+    let root = || declaring(vec![rule("units", 10, vec![text("match", 11, "shop/*")])]);
+    let lib = [
+        ("shop/__init__.py", ""),
+        ("lib/x.py", "x = 1\n"),
+        ("lib/y.py", "y = 1\n"),
+    ];
+    let unit = |folder: [&'static str; 3]| {
+        let bytes = ["", "a = 1\n", "c = 1\n"];
+        folder.into_iter().zip(bytes).collect::<Vec<_>>()
+    };
+    let domain = unit([
+        "shop/domain/__init__.py",
+        "shop/domain/api.py",
+        "shop/domain/core.py",
+    ]);
+    let core = unit([
+        "shop/core/__init__.py",
+        "shop/core/api.py",
+        "shop/core/core.py",
+    ]);
+    let reads = |texts: &[&str]| {
+        let items = texts
+            .iter()
+            .map(|each| (1, Value::Text((*each).to_owned())));
+        top(vec![Entry {
+            key: "reads".to_owned(),
+            line: 1,
+            value: Value::List(items.collect()),
+        }])
+    };
+    let base_locals = [(
+        "shop/domain/ordy.toml",
+        "# domain\n",
+        reads(&["//lib/x.py"]),
+    )];
+    let locals = [(
+        "shop/core/ordy.toml",
+        "# core\n",
+        reads(&["//lib/x.py", "//lib/y.py"]),
+    )];
+    let base = [lib.as_slice(), &domain].concat();
+    let checked = |kept: &[(&'static str, &'static str)]| {
+        let head = [lib.as_slice(), &core, kept].concat();
+        let judged = checked_apart(
+            (&base, &head),
+            (Some(root()), root()),
+            (&base_locals, &locals),
+        );
+        listed(&judged)
+    };
+    let added = (
+        "added",
+        "//shop/core".to_owned(),
+        Some("reads".to_owned()),
+        "shop/core/ordy.toml".to_owned(),
+        1,
+    );
+
+    assert_eq!(checked(&domain), []);
+    assert_eq!(checked(&domain[..1]), [added.clone(), added]);
+}
+
 /// A base whose rule files do not read lists no rule change and says so, and refuses nothing of the check.
 ///
 /// Scenario: the base's root declares the forbid held, and an exception of it that holds `mark`, which this version refuses; the head's lowers the forbid to `report`.

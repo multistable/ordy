@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 
 use graph::Selector;
 
-use super::defaulted::defaulted;
 use super::held::{Held, at, top};
-use super::normal::{Normal, canonical, granted, holds, normal};
+use super::meant::Meant;
+use super::normal::{Normal, canonical, granted, normal};
 use super::{Added, Altered, Part, RuleChange, RuleFiles};
 use crate::document::{Table, Value};
-use crate::keys::Keyed;
 use crate::local::folder_of;
+use crate::templates::Template;
 
 /// The keys of a rule that no comparison reads: its identity, and its
 /// words.
@@ -34,16 +34,9 @@ const TEMPLATE: [&str; 7] = [
     "acyclic",
 ];
 
-/// The keys of the configuration's top, and of a local file's, that hold
-/// rules, with their tables' kind.
-const RULES: [(&str, Keyed); 2] = [("forbid", Keyed::Forbid), ("acyclic", Keyed::Acyclic)];
-
-/// The keys of a template that hold the rules that it gives, with their
-/// tables' kind.
-const GIVEN: [(&str, Keyed); 2] = [
-    ("forbid", Keyed::TemplateForbid),
-    ("acyclic", Keyed::TemplateAcyclic),
-];
+/// The keys of the configuration's top, of a local file's and of a
+/// template that hold rules.
+const RULES: [&str; 2] = ["forbid", "acyclic"];
 
 /// Returns the rule changes of `head` against `base`, one tree of the
 /// base, in the order in which it finds them.
@@ -55,9 +48,9 @@ pub(super) fn against(base: &RuleFiles, head: &RuleFiles) -> Vec<RuleChange> {
     units(&mut changes, was, is);
     templates(&mut changes, was, is);
     for (path, document) in &head.locals {
-        let is = Held::local(path, document);
+        let is = Held::local(path, document, &head.declarations);
         let was = base.locals.iter().find(|(file, _)| file == path);
-        let was = was.map(|(path, document)| Held::local(path, document));
+        let was = was.map(|(path, document)| Held::local(path, document, &base.declarations));
         let code = Selector::written_path(folder_of(path));
         grants(&mut changes, (&Part::Local(path.clone()), &code), was, is);
     }
@@ -128,7 +121,7 @@ fn declined(changes: &mut Vec<RuleChange>, was: Option<Held<'_>>, is: Option<Hel
     let ids = |held: Held<'_>| {
         held.table
             .entry("decline")
-            .map_or_default(|entry| granted(&entry.value, entry.line, None, ""))
+            .map_or_default(|entry| granted(&entry.value, entry.line, Some("")))
     };
     let had: Vec<Normal> = was
         .map_or_default(ids)
@@ -141,7 +134,7 @@ fn declined(changes: &mut Vec<RuleChange>, was: Option<Held<'_>>, is: Option<Hel
                 altered: Altered::Declined,
                 of: Part::Top,
                 code: written,
-                place: at(is.file.path, line),
+                place: at(is.file, line),
             });
         }
     }
@@ -151,34 +144,37 @@ fn declined(changes: &mut Vec<RuleChange>, was: Option<Held<'_>>, is: Option<Hel
 /// local file, none of the configuration's, and its table's `id`.
 type Declared<'d> = BTreeMap<(Option<&'d str>, &'d str), Held<'d>>;
 
-/// Returns the rules that `files` declare.
+/// Returns the rules that `files` declare, each with what the check's
+/// reader made of it.
 fn declared(files: &RuleFiles) -> Declared<'_> {
-    let mut rules = BTreeMap::new();
-    let locals = files.locals.iter().map(|(path, document)| {
-        let held = Held::local(path, document);
-        (Some(path.as_str()), held)
-    });
-    for (local, held) in top(files)
-        .map(|held| (None, held))
+    let read = &files.declarations;
+    let rule = |id: &str| read.rules.iter().find(|rule| rule.rule.id == id);
+    let top = top(files).map_or_default(|top| by_id(top, |id| rule(id).map(Meant::declared)));
+    let mut rules: Declared<'_> = top
         .into_iter()
-        .chain(locals)
-    {
-        for (id, rule) in by_id(held, RULES) {
-            rules.insert((local, id), rule);
+        .map(|(id, held)| ((None, id), held))
+        .collect();
+    for (path, document) in &files.locals {
+        let local = read.locals.iter().find(|local| local.file == *path);
+        let given = |id: &str| local?.given.iter().find(|given| given.id == id);
+        let held = Held::local(path, document, read);
+        for (id, held) in by_id(held, |id| given(id).map(Meant::given)) {
+            rules.insert((Some(path.as_str()), id), held);
         }
     }
     rules
 }
 
-/// Returns each rule of the table `held`, at the keys and of the kinds of
-/// `kinds`, by its `id`.
-fn by_id<'d>(held: Held<'d>, kinds: [(&str, Keyed); 2]) -> BTreeMap<&'d str, Held<'d>> {
+/// Returns each rule of the table `held` by its `id`, with what `meant`
+/// says that the reader made of the rule of that id.
+fn by_id<'d>(
+    held: Held<'d>,
+    meant: impl Fn(&str) -> Option<Meant<'d>>,
+) -> BTreeMap<&'d str, Held<'d>> {
     let mut rules = BTreeMap::new();
-    for (key, keyed) in kinds {
-        for table in tables(held.table, key) {
-            if let Some(id) = text(table, "id") {
-                rules.insert(id, held.of(table, keyed));
-            }
+    for table in RULES.into_iter().flat_map(|key| tables(held.table, key)) {
+        if let Some(id) = text(table, "id") {
+            rules.insert(id, held.of(table, meant(id)));
         }
     }
     rules
@@ -207,7 +203,9 @@ fn rules(changes: &mut Vec<RuleChange>, (was, is): (&Declared<'_>, &Declared<'_>
 
 /// Adds to `changes`, of the place `of` of the code `code`, its removal
 /// where `was`, the base's table, stands and `is`, the head's, does not,
-/// and each key of both but those of `apart` whose value differs.
+/// and each key of both but those of `apart` that means another thing on
+/// the head: as each side's reader made it, where its value alone does not
+/// say what it means, and its value in its normal form otherwise.
 fn compare(
     changes: &mut Vec<RuleChange>,
     (of, code): (&Part, &str),
@@ -224,7 +222,7 @@ fn compare(
         return;
     };
     let Some(is) = is else {
-        changes.push(change(Altered::Removed, at(was.file.path, was.table.line)));
+        changes.push(change(Altered::Removed, at(was.file, was.table.line)));
         return;
     };
     let mut keys: Vec<&str> = was
@@ -239,15 +237,11 @@ fn compare(
     for key in keys.into_iter().filter(|key| !apart.contains(key)) {
         let value = |held: Held<'_>| {
             let entry = held.table.entry(key)?;
-            Some(normal(&entry.value, holds(held.keyed, key), held.home))
+            Some(normal(&entry.value, held.home))
         };
-        let differs = match (value(was), value(is)) {
-            (Some(one), Some(other)) => one != other,
-            (Some(_), None) => !defaulted(was.file, was.table, key),
-            (None, Some(_)) => !defaulted(is.file, is.table, key),
-            (None, None) => false,
-        };
-        if differs {
+        let meant = was.meant.zip(is.meant);
+        let same = meant.and_then(|(one, other)| one.same(other, key));
+        if !same.unwrap_or_else(|| value(was) == value(is)) {
             changes.push(change(Altered::Changed(key.to_owned()), is.place(key)));
         }
     }
@@ -267,25 +261,23 @@ fn grants(
         altered: Altered::Added(added),
         of: of.clone(),
         code: code.to_owned(),
-        place: at(is.file.path, line),
+        place: at(is.file, line),
     };
     for key in ["reads", "publishes"] {
         let Some(entry) = is.table.entry(key) else {
             continue;
         };
         let items = |held: Held<'_>| {
-            held.table.entry(key).map_or_default(|entry| {
-                granted(&entry.value, entry.line, holds(held.keyed, key), held.home)
-            })
+            held.table
+                .entry(key)
+                .map_or_default(|entry| granted(&entry.value, entry.line, held.home))
         };
         let had: Vec<Normal> = was
             .map_or_default(items)
             .into_iter()
             .map(|(_, item, _)| item)
             .collect();
-        for (line, item, (text, to)) in
-            granted(&entry.value, entry.line, holds(is.keyed, key), is.home)
-        {
+        for (line, item, (text, to)) in granted(&entry.value, entry.line, is.home) {
             if !had.contains(&item) {
                 let grant = Added::Grant {
                     key: key.to_owned(),
@@ -322,10 +314,10 @@ fn written(table: &Table) -> Vec<String> {
     let Some(entry) = table.entry("match") else {
         return Vec::new();
     };
-    let items = granted(&entry.value, entry.line, None, "");
+    let items = granted(&entry.value, entry.line, Some(""));
     items
         .into_iter()
-        .map(|(_, _, (text, _))| canonical(&text, ""))
+        .map(|(_, _, (text, _))| canonical(&text, Some("")))
         .collect()
 }
 
@@ -333,13 +325,21 @@ fn written(table: &Table) -> Vec<String> {
 /// head's top `is` does not declare, by its match, and, of each that both
 /// declare, each key whose value differs and each grant that the base's
 /// lacks.
-fn units(changes: &mut Vec<RuleChange>, was: Option<Held<'_>>, is: Option<Held<'_>>) {
+fn units<'d>(changes: &mut Vec<RuleChange>, was: Option<Held<'d>>, is: Option<Held<'d>>) {
     let Some(was) = was else {
         return;
     };
+    let declared = |held: Held<'d>, table: &'d Table| {
+        let read = held
+            .read
+            .units
+            .iter()
+            .find(|units| units.place.line == table.line);
+        held.of(table, read.map(Meant::units)).unit()
+    };
     let mut theirs: Vec<(Vec<String>, Held<'_>)> = is.map_or_default(|is| {
         tables(is.table, "units")
-            .map(|table| (matched(table), is.unit(table, Keyed::Units)))
+            .map(|table| (matched(table), declared(is, table)))
             .collect()
     });
     for table in tables(was.table, "units") {
@@ -347,7 +347,7 @@ fn units(changes: &mut Vec<RuleChange>, was: Option<Held<'_>>, is: Option<Held<'
         let paired = theirs.iter().position(|(other, _)| *other == key);
         let is = paired.map(|at| theirs.remove(at).1);
         let code = written(is.map_or(table, |is| is.table)).join(", ");
-        let was = was.unit(table, Keyed::Units);
+        let was = declared(was, table);
         compare(changes, (&Part::Units, &code), (Some(was), is), &UNITS);
         if let Some(is) = is {
             grants(changes, (&Part::Units, &code), Some(was), is);
@@ -356,19 +356,31 @@ fn units(changes: &mut Vec<RuleChange>, was: Option<Held<'_>>, is: Option<Held<'
 }
 
 /// Returns the template named `name` of the top `top`, where it declares
-/// one.
+/// one, with what the reader made of it.
 fn template<'d>(top: Held<'d>, name: &str) -> Option<Held<'d>> {
     let Some(Value::Table(templates)) = top.table.entry("templates").map(|entry| &entry.value)
     else {
         return None;
     };
     match templates.entry(name).map(|entry| &entry.value) {
-        Some(Value::Table(table)) => Some(top.unit(table, Keyed::Template)),
+        Some(Value::Table(table)) => {
+            let meant = read(top, name).map(Meant::template);
+            Some(top.of(table, meant).unit())
+        }
         Some(
             Value::Text(_) | Value::Whole(_) | Value::Boolean(_) | Value::List(_) | Value::Other(_),
         )
         | None => None,
     }
+}
+
+/// Returns what the reader of the side of `held` made of its template
+/// named `name`.
+fn read<'d>(held: Held<'d>, name: &str) -> Option<&'d Template> {
+    held.read
+        .templates
+        .iter()
+        .find(|template| template.name == name)
 }
 
 /// Returns the code of the template named `name` of the top `top`: the
@@ -383,7 +395,7 @@ fn applying(top: Held<'_>, name: &str) -> String {
 /// head's top `is` does not declare, by its name, and, of each that both
 /// declare, each key whose value differs, each grant that the base's
 /// lacks, and each of its rules as [`rules`] adds those of a file.
-fn templates(changes: &mut Vec<RuleChange>, was: Option<Held<'_>>, is: Option<Held<'_>>) {
+fn templates<'d>(changes: &mut Vec<RuleChange>, was: Option<Held<'d>>, is: Option<Held<'d>>) {
     let Some(was) = was else {
         return;
     };
@@ -402,8 +414,12 @@ fn templates(changes: &mut Vec<RuleChange>, was: Option<Held<'_>>, is: Option<He
             continue;
         };
         grants(changes, (&of, &code), Some(ours), theirs);
-        let given = by_id(theirs, GIVEN);
-        for (id, rule) in by_id(ours, GIVEN) {
+        let meant = |held: Held<'d>, id: &str| {
+            let given = read(held, name)?.given.iter().find(|given| given.id == id);
+            given.map(Meant::given)
+        };
+        let given = by_id(theirs, |id| meant(theirs, id));
+        for (id, rule) in by_id(ours, |id| meant(ours, id)) {
             let of = Part::TemplateRule(name.to_owned(), id.to_owned());
             compare(
                 changes,

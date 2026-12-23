@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a declaration means, not what it spells: a key at its default is the key left out, both ways; a key that the head drops away from its default, and levels reordered, are changed; and a path is compared as the documents resolve it (3.12 of `docs/spec/check.md`).
+//! What a declaration means, not what it spells: a key at its default is the key left out, both ways; a key that the head drops away from its default, and levels reordered, are changed; and a path is compared as the documents resolve it, a `[[units]]`'s from its text alone (3.12 of `docs/spec/check.md`).
 
 use ordy_declarations::{Fault, Value};
 
@@ -171,6 +171,44 @@ fn a_path_is_compared_as_the_documents_resolve_it() -> Result<(), Fault> {
             &shop("../domain/", "./a.py")?
         )),
         []
+    );
+    Ok(())
+}
+
+/// A path of a `[[units]]` is read from its text alone, against each unit's folder: a trailing `/` or `/.` changes nothing however far it climbs, and one that climbs further, into a folder of whatever name, is another path.
+///
+/// Scenario: the units of `a/b/c/d/e/f/g/h/i/*` read `../../../../../../../../..`, nine parts up, and on the head the same with a trailing `/`, or with `/.`; and the units of `shop/*` read `../infra`, and on the head `../../ordy-unit-7/infra`.
+///
+/// Expected behavior:
+/// - of the trailing `/` and `/.`: no rule change;
+/// - of the folder climbed into: `added` of `reads` at line 3, coded `//shop/*`.
+#[test]
+fn a_path_of_units_is_read_from_its_text_alone() -> Result<(), Fault> {
+    let deep = |reads: &str| {
+        let keys = [
+            ("match", text("a/b/c/d/e/f/g/h/i/*")),
+            ("reads", texts(3, &[reads])),
+        ];
+        let units = tables("units", vec![table(1, &keys)]);
+        files("ordy.toml", vec![units], Vec::new())
+    };
+    let shop = |reads: &str| {
+        let units = tables("units", vec![units(1, &[reads], &[])]);
+        files("ordy.toml", vec![units], Vec::new())
+    };
+    let up = "../../../../../../../../..";
+
+    assert_eq!(said(&checked(&[&deep(up)?], &deep(&format!("{up}/"))?)), []);
+    assert_eq!(
+        said(&checked(&[&deep(up)?], &deep(&format!("{up}/."))?)),
+        []
+    );
+    assert_eq!(
+        said(&checked(
+            &[&shop("../infra")?],
+            &shop("../../ordy-unit-7/infra")?
+        )),
+        [one("added", "//shop/*", Some("reads"), ("ordy.toml", 3))]
     );
     Ok(())
 }
