@@ -124,9 +124,9 @@ fn an_external_package_stands_above_the_first_level_that_may_not_reach_it() {
     }
 }
 
-/// An external package that no module of the root packages imports any more is not written in a contract of levels, since import-linter refuses the whole file for one.
+/// An external package that no module of the root packages imports any more by a statement is not written in a contract of levels, since import-linter refuses the whole file for one.
 ///
-/// Scenario: an `independence` contract of `app.a`, `app.store` and `httpx`, and a `layers` contract of `httpx` above `app.store`, each migrated where `store` imports `httpx`, and then frozen where no file does, and where only `tools`, which is no root package, does.
+/// Scenario: an `independence` contract of `app.a`, `app.store` and `httpx`, and a `layers` contract of `httpx` above `app.store`, each migrated where `store` imports `httpx`, and then frozen where no file does, where only `tools`, which is no root package, does, and where `store` loads `httpx` by a call alone.
 ///
 /// Expected behavior:
 /// - each frozen file names `app.store` and not `httpx`, and its contract is kept.
@@ -136,6 +136,7 @@ fn an_external_package_that_no_root_package_imports_is_not_written() {
     let before = Graph::<Head>::of(&before);
     let gone = tree(&FILES, &[]);
     let elsewhere = tree(&FILES, &[("tools/c.py", "ext:httpx")]);
+    let called = tree(&FILES, &[("app/store.py", "call:httpx")]);
     let contracts = [
         file("independence", &["app.a", "app.store", "httpx"]),
         file("layers", &["httpx", "app.store"]),
@@ -144,7 +145,7 @@ fn an_external_package_that_no_root_package_imports_is_not_written() {
     for given in contracts {
         let migration = migrate_modules(&before, &Given::Ini(given)).unwrap();
         let declarations = super::declared(&migration);
-        for snapshot in [&gone, &elsewhere] {
+        for snapshot in [&gone, &elsewhere, &called] {
             let graph = Graph::<Head>::of(snapshot);
             let text = freeze(&graph, &declarations).text;
 

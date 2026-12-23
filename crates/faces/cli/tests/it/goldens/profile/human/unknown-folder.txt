@@ -1,19 +1,5 @@
-format_version: 1
-ok: false
-command: ordy profile
-args:
+refused: The path that was asked about names no folder.
   folder: nope
-error:
-  code: not_found
-  reason: unknown_folder
-  message: The path that was asked about names no folder.
-  details:
-    folder: nope
-fix: Give the path of a folder that is there, or give none to ask about the current folder.
-next_actions:
-  -
-    command: ordy describe profile
-    description: Describe `profile`: its template, its parameters and its refusals.
-  -
-    command: ordy describe
-    description: List every leaf of the tree, and the options that every command takes.
+  fix: Give the path of a folder that is there, or give none to ask about the current folder.
+try   ordy describe profile
+      ordy describe

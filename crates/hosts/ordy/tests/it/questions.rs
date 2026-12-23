@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The program's questions over a working tree: `ordy why`, `ordy reach`, `ordy dependents` and, in `queried.rs`, `ordy query` of a repository that `git` made, asked from its top and from a folder below it, and, in `revision.rs`, at a revision of its history, read by the engine that the program composes, and following the edges by a string and by a declaration; a selector that a question cannot read, refused in the program's words, and, in `unread.rs`, cut within the line's bound; and the reach of tests that import their helpers by bare names, held to what pytest ran, and of programs that load modules by calls that name them, held to what `CPython` loaded.
+//! The program's questions over a working tree: `ordy why`, `ordy reach`, `ordy dependents` and, in `queried.rs`, `ordy query` of a repository that `git` made, asked from its top and from a folder below it, and, in `revision.rs`, at a revision of its history, read by the engine that the program composes, and following the edges by a string and by a declaration, into libraries too in `called.rs`; a selector that a question cannot read, refused in the program's words, and, in `unread.rs`, cut within the line's bound; and the reach of tests that import their helpers by bare names, held to what pytest ran, and of programs that load modules by calls that name them, held to what `CPython` loaded.
 
 use std::path::Path;
 
@@ -7,6 +7,7 @@ use formats::Outcome;
 
 use crate::profile::{fresh, placed, ran};
 
+mod called;
 mod looped;
 mod queried;
 mod ran;

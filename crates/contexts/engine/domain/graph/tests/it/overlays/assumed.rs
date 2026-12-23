@@ -10,7 +10,7 @@ use ordy_graph::{
 };
 
 use super::rebuilt::kind_of;
-use crate::drawn::{Content, hop_word};
+use crate::drawn::{Content, entry, hop_word};
 
 /// The label of an import statement, which an import added is known by.
 pub(crate) const STATEMENT: &str = "import statement";
@@ -223,8 +223,8 @@ pub(crate) fn given_whole(graph: &Graph<'_, Head>, rng: &mut Rng) -> Assumed {
         let mut edges = BTreeSet::new();
         for _ in 0..rng.usize(0..=3) {
             let name = rng.choice(&packages).copied().unwrap_or("aaa_drawn");
-            let loads = hop_word(rng.usize(0..3));
-            edges.insert((name.to_owned(), loads, drawn_line(rng)));
+            let (loads, means) = entry(rng.usize(0..9));
+            edges.insert((name.to_owned(), loads, means, drawn_line(rng)));
         }
         assumed.entering.insert(from, edges);
     }

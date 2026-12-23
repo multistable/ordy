@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::graph::Certainty::Certain;
-use crate::graph::{EVERY, External, Followed, Graph, Loads};
+use crate::graph::{EVERY, External, Followed, Graph, Loads, Means};
 use crate::rules::{Cut, Forbids, Form, Identity, Rule, Universe, Verdict, judge, judge_without};
 use crate::selector::{Node, Selector};
 
@@ -28,6 +28,7 @@ fn written() -> Graph {
         file: "b".to_owned(),
         package: "httpx".to_owned(),
         loads: Loads::AtImport,
+        means: Means::Statement,
     }])
     .unwrap()
 }

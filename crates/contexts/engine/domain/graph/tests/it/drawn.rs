@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use fastrand::Rng;
 use ordy_graph::Fails;
-use ordy_graph::{BuildError, Builder, Certainty, Kind, Loads, Snapshot};
+use ordy_graph::{BuildError, Builder, Certainty, Kind, Loads, Means, Snapshot};
 
 /// The paths that a drawn graph takes its files from: names that differ
 /// in case, in the characters around `.` in the order of bytes, in depth,
@@ -89,7 +89,7 @@ pub(crate) struct Content {
     /// package with no file.
     pub(crate) given: Vec<(String, Option<String>)>,
     /// The edges into external packages, some of them twice: each path,
-    /// the package's import root and the hop word.
+    /// the package's import root, and the hop word with the means.
     pub(crate) externals: Vec<(String, &'static str, usize)>,
     /// The missing imports, some of them twice: each path, the name and
     /// the hop word.
@@ -111,6 +111,27 @@ pub(crate) const fn hop_word(loads: usize) -> Loads {
         0 => Loads::AtImport,
         1 => Loads::Later,
         _ => Loads::ForTypes,
+    }
+}
+
+/// Returns the hop word and the means that `drawn`, of 0 to 8, stands for:
+/// the hop word that a third of it does, and by what the file names the
+/// package, 0 a statement, 1 a declaration, 2 a call.
+pub(crate) const fn entry(drawn: usize) -> (Loads, Means) {
+    let means = match drawn % 3 {
+        0 => Means::Statement,
+        1 => Means::Declaration,
+        _ => Means::Call,
+    };
+    (hop_word(drawn / 3), means)
+}
+
+/// Returns `means` in the engine's words.
+pub(crate) const fn by(means: model::graph::Means) -> Means {
+    match means {
+        model::graph::Means::Statement => Means::Statement,
+        model::graph::Means::Declaration => Means::Declaration,
+        model::graph::Means::Call => Means::Call,
     }
 }
 
@@ -191,7 +212,7 @@ pub(crate) fn content(rng: &mut Rng) -> Content {
         let entering = (
             one(rng, &paths).to_owned(),
             one(rng, &ROOTS),
-            rng.usize(0..3),
+            rng.usize(0..9),
         );
         content.externals.push(entering);
     }
@@ -335,7 +356,7 @@ impl Content {
                 },
                 Given::External(at) => {
                     if let Some((path, root, loads)) = self.externals.get(at) {
-                        builder.external(path, root, hop_word(*loads), None);
+                        builder.external_by(path, root, entry(*loads), None);
                     }
                 }
                 Given::Missing(at) => {

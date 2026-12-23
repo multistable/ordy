@@ -4,9 +4,9 @@
 use std::collections::BTreeSet;
 
 use graph::{Builder, Fails, Kind, Snapshot};
-use model::graph::Kind as Of;
+use model::graph::{Declared as Declares, Kind as Of};
 
-use super::{certainty, loads};
+use super::{by, certainty, loads};
 
 /// Returns `graph` given to a builder and frozen, then opened: the first
 /// part of a dotted name of an external package, or of a missing name, a
@@ -53,7 +53,8 @@ pub(crate) fn frozen(graph: &model::Graph) -> Snapshot {
         builder.package(namespace);
     }
     for edge in graph.externals() {
-        builder.external(&edge.file, &edge.package, loads(edge.loads), None);
+        let entry = (loads(edge.loads), by(edge.means));
+        builder.external_by(&edge.file, &edge.package, entry, None);
     }
     for (at, file) in graph.files().iter().enumerate() {
         if graph.named_files().contains(file) {
@@ -65,6 +66,10 @@ pub(crate) fn frozen(graph: &model::Graph) -> Snapshot {
             caught: import.caught,
             in_a_module: import.in_a_module,
             installed: import.installed,
+            declared: match import.declared {
+                Declares::Nothing => graph::Declared::Nothing,
+                Declares::ExtensionModule => graph::Declared::Stub,
+            },
             certainty: certainty(import.certainty),
             ..Fails::default()
         };

@@ -1,6 +1,6 @@
 # From import-linter
 
-For a team whose import-linter contracts stand in `.importlinter` or in `[tool.importlinter]` of `pyproject.toml`: install ordy, judge your contracts as they are, move them into ordy's own rules, and check every pull request. Each output below is ordy 0.1.0-alpha.7's, shortened only where `…` stands; any alpha may change it.
+For a team whose import-linter contracts stand in `.importlinter`, in `[tool.importlinter]` of `pyproject.toml` or in `importlinter.toml`: install ordy, judge your contracts as they are, move them into ordy's own rules, and check every pull request. Each output below is ordy 0.1.0-alpha.7's, shortened only where `…` stands; any alpha may change it.
 
 The example is a small project whose `.importlinter` holds two contracts. `shop/web.py` imports `shop.orders` and `shop.prices`, and `shop/orders.py` imports `shop.database`.
 
@@ -168,4 +168,5 @@ To keep judging your contracts' file as well, add `- run: ordy check --compat --
 
 - `ordy check` judges a change: a breach that the base already holds is owed, and only a new one refuses. `--compat` judges the whole tree, as import-linter does.
 - `--compat` runs nothing of import-linter: a contract of a type you wrote yourself is not judged. [The compatible reading's page](spec/compat.md) names the rest.
-- Migrated and then frozen, your contracts come back as they were, their names and comments aside, but for what the migration lists and the nine differences that [section 8.2 of the migration's page](spec/migrate.md#8-the-round-trip) names.
+- `--compat` judges as import-linter 2.15 does, and as 2.18 does where 2.18 reads a file otherwise: a team on 2.18 gets 2.18's answer, and a file that 2.18 refuses for an unknown option, a boolean that is neither word or no contract at all is refused, or its contract not judged ([1.1 there](spec/compat.md#1-what-it-holds-to)).
+- Migrated and then frozen, your contracts come back as they were, their names and comments aside, but for what the migration lists and the ten differences that [section 8.2 of the migration's page](spec/migrate.md#8-the-round-trip) names.

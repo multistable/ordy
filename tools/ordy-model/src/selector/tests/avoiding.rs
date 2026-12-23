@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The tests of a set to avoid (3.21 to 3.27 of `docs/spec/selector.md`).
 
-use crate::graph::{Certainty, Edge, External, Files, Followed, Graph, Loads, Point, Unit};
+use crate::graph::{Certainty, Edge, External, Files, Followed, Graph, Loads, Means, Point, Unit};
 use crate::laws::{Implementation, Model};
 use crate::selector::{Own, Reading, Selector, evaluate};
 
@@ -251,6 +251,7 @@ fn avoiding_a_package_changes_nothing() {
             file: "a.py".to_owned(),
             package: "httpx".to_owned(),
             loads: Loads::AtImport,
+            means: Means::Statement,
         }])
         .unwrap();
     let httpx = || Selector::external("httpx");

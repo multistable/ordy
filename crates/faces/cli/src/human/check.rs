@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering of a check in the native reading: the base and the configuration, the head's profile in a few lines, each new breach that the record names with its chain and its cause, how many more there are and of which rules, each finding of the declarations, each rule's counts, and the exit's word (section 6 of `docs/spec/check.md`), made from the output alone.
+//! The rendering of a check in the native reading: the base and the configuration, the head's profile in a few lines, each new breach that the record names with its chain and its cause, how many more there are and of which rules, each finding of the declarations, each rule change, each rule's counts, and the exit's word (section 6 of `docs/spec/check.md`), made from the output alone.
 
 use std::fmt::Write as _;
 
 use formats::{
-    DeclarationFinding, Edge, Finding, Outcome, Output, PROGRAM, Record, RuleRecord, State,
-    Verdict, plain,
+    Altered, DeclarationFinding, Edge, Finding, Outcome, Output, PROGRAM, Record, RuleChanges,
+    RuleRecord, State, Verdict, plain,
 };
 use serde_json::Value;
 
@@ -217,11 +217,12 @@ fn counts(text: &mut String, rule: &RuleRecord) {
     if let Some(undecided) = &rule.undecided {
         let _ = writeln!(
             text,
-            "    {} left undecided: {} installed, {} caught, {} looked up in a module, {} by a file with no module name",
+            "    {} left undecided: {} installed, {} caught, {} looked up in a module, {} into an extension module, {} by a file with no module name",
             counted(undecided.total, "missing import", "missing imports"),
             undecided.installed,
             undecided.caught,
             undecided.in_a_module,
+            undecided.extension_module,
             undecided.no_module_name,
         );
     }
@@ -249,6 +250,41 @@ fn misdeclared(text: &mut String, found: &DeclarationFinding) {
     let _ = writeln!(text, "  fix: {}", plain(&found.fix));
 }
 
+/// Writes onto `text` what the change did to what the base's rule files declare: each rule change that the record names, its word, where it stands and what was altered, and how many more it counts; or, where a tree of the base did not read, that none is listed (3.12 of `docs/spec/check.md`).
+fn altered(text: &mut String, changes: &RuleChanges) {
+    if changes.unread {
+        let _ = writeln!(
+            text,
+            "rule changes not listed: a rule file of the base does not read"
+        );
+        return;
+    }
+    for change in changes.changes.items() {
+        let on = if change.says == Altered::Removed {
+            " on the base"
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            text,
+            "{} at {}:{}{on}\n  {}",
+            change.says.name(),
+            plain(&change.place.file),
+            change.place.line,
+            plain(&change.message),
+        );
+    }
+    let shown = &changes.changes;
+    let more = shown.total().saturating_sub(shown.count());
+    if more > 0 {
+        let _ = writeln!(
+            text,
+            "and {}, counted and not named",
+            counted(more, "more rule change", "more rule changes"),
+        );
+    }
+}
+
 /// Returns why the check of `record` refuses the change, in the exit's words, where the record says that it refuses it, and `None` where it refuses nothing (5.1 of `docs/spec/check.md`). The record decides: the words name the first cause that the rules and the declarations that it names show, a held rule's new certain breach or its not being judged, a new possible breach of a rule that holds them too, or a declaration that names what is not in the codebase, and else say that a rule that it does not name refuses.
 fn why(record: &Record) -> Option<&'static str> {
     if !record.refuses {
@@ -269,7 +305,7 @@ fn why(record: &Record) -> Option<&'static str> {
     Some("a rule that the record does not name refuses the change")
 }
 
-/// Returns the rendering of `output` when it is a check's record in the native reading, and `None` for any other output: the first line, the profile's lines, each new breach that it names, how many more there are and of which rules, each finding of the declarations, each rule's counts, and the exit's word, `refused` and why where the record says that the run refuses the change and `--exit-zero` was not given, and `passed` otherwise; then the commands that may follow.
+/// Returns the rendering of `output` when it is a check's record in the native reading, and `None` for any other output: the first line, the profile's lines, each new breach that it names, how many more there are and of which rules, each finding of the declarations, each rule change, each rule's counts, and the exit's word, `refused` and why where the record says that the run refuses the change and `--exit-zero` was not given, and `passed` otherwise; then the commands that may follow.
 pub(crate) fn rendering(output: &Output) -> Option<String> {
     let Outcome::Result { args, result } = output.outcome() else {
         return None;
@@ -291,6 +327,9 @@ pub(crate) fn rendering(output: &Output) -> Option<String> {
     rest(&mut text, &record);
     for found in &record.declarations {
         misdeclared(&mut text, found);
+    }
+    if let Some(changes) = &record.rule_changes {
+        altered(&mut text, changes);
     }
     for rule in record.rules.items() {
         counts(&mut text, rule);

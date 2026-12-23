@@ -3,10 +3,12 @@
 
 use super::sample::{LOOKED_UP, frozen, parts};
 use crate::line::numbered as line;
-use crate::{Certainty, Edge, Fails, Given, Graph, Head, Kind, Loads, Section, Snapshot};
+use crate::{
+    Certainty, Edge, Fails, FileId, Given, Graph, Head, Kind, Loads, Means, Section, Snapshot,
+};
 
 /// The seal of the small graph's snapshot.
-const SEAL: [u8; 8] = [0x16, 0x05, 0x9e, 0x01, 0x70, 0x85, 0xab, 0x78];
+const SEAL: [u8; 8] = [0x2f, 0xf0, 0xa7, 0x21, 0xb5, 0xa4, 0x21, 0x17];
 
 /// Where each section of the small graph starts and how many bytes it
 /// holds, in the table's order: the first starts where the 28 bytes of the
@@ -92,6 +94,19 @@ fn a_freeze_writes_the_small_graph_as_the_bytes_written_out_by_hand() {
     assert_eq!(parts().assembled(), expected);
 }
 
+/// Returns each edge of `graph` from `file` into an external package: the package's import root, the edge's hop word and its means.
+fn entering<'graph>(
+    graph: &'graph Graph<'_, Head>,
+    file: FileId<Head>,
+) -> Vec<(&'graph str, Loads, Means)> {
+    let edges = graph.externals_from(file);
+    let read = edges.map(|edge| {
+        let root = graph.import_root(edge.package).unwrap();
+        (root, edge.loads, edge.means)
+    });
+    read.collect()
+}
+
 /// The bytes written out by hand open as the small graph.
 ///
 /// Scenario: the 914 bytes written out are opened as a snapshot and read as a graph of the head, and each of its lists is read.
@@ -104,7 +119,7 @@ fn a_freeze_writes_the_small_graph_as_the_bytes_written_out_by_hand() {
 /// - the units are `lib`, of `a.py` and `b.py`, and `old`, of no file; `t.py` is in no unit;
 /// - the module names are `a` for `a.py` and `pkg.b` for `b.py`, and `t.py` has none;
 /// - the dotted names that give something are `a`, which gives `a.py`, `pkg`, which gives a package with no file, and `pkg.b`, which gives `b.py`;
-/// - the external packages are `httpx` and `pytest`: an edge goes into `httpx` from `a.py` at import, and from `t.py` into `httpx` later and into `pytest` at import;
+/// - the external packages are `httpx` and `pytest`: an edge goes into `httpx` from `a.py` at import, by a statement, and from `t.py` into `httpx` later, by a call, and into `pytest` at import, by a declaration;
 /// - the missing imports are two, both of `a.py` and of `pkg.gone`: at import, then later.
 #[test]
 fn the_bytes_written_out_by_hand_open_as_the_small_graph() {
@@ -169,18 +184,12 @@ fn the_bytes_written_out_by_hand_open_as_the_small_graph() {
     );
     let roots: Vec<_> = graph.externals().map(|id| graph.import_root(id)).collect();
     assert_eq!(roots, [Some("httpx"), Some("pytest")]);
-    let entering = |file| -> Vec<_> {
-        let edges = graph.externals_from(file);
-        edges
-            .map(|edge| (graph.import_root(edge.package).unwrap(), edge.loads))
-            .collect()
-    };
-    assert_eq!(entering(a), [("httpx", Loads::AtImport)]);
-    assert_eq!(entering(b), []);
-    assert_eq!(
-        entering(t),
-        [("httpx", Loads::Later), ("pytest", Loads::AtImport)]
-    );
+    let stated = ("httpx", Loads::AtImport, Means::Statement);
+    let called = ("httpx", Loads::Later, Means::Call);
+    let declared = ("pytest", Loads::AtImport, Means::Declaration);
+    assert_eq!(entering(&graph, a), [stated]);
+    assert_eq!(entering(&graph, b), []);
+    assert_eq!(entering(&graph, t), [called, declared]);
     let missing = |file| {
         graph
             .missing_from(file)

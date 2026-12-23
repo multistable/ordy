@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy.recorder", "import ordy"]
+text = "The recorder says of the test modules that it left out that every change but an empty one owes them, as `ordy impact` answers since a change that touches nothing owes only what the policy owes on every change. The words of a call's `tests` in the package say the same."

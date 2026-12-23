@@ -2,7 +2,7 @@
 //! A forbid whose second set names an external package, against 1.30 and 1.31, the tables of sections 2 and 3, and 6.6 of `docs/spec/rules.md`.
 
 use crate::graph::Certainty::{Certain, Possible};
-use crate::graph::{EVERY, Edge, External, Followed, Graph, IMPORT_STATEMENT, Loads, Point};
+use crate::graph::{EVERY, Edge, External, Followed, Graph, IMPORT_STATEMENT, Loads, Means, Point};
 use crate::rules::{
     Breach, Forbids, Form, Identity, Member, OnUnits, Proof, Rule, Universe, Verdict, judge,
     on_units,
@@ -17,6 +17,7 @@ fn into(file: &str, package: &str, loads: Loads) -> External {
         file: file.to_owned(),
         package: package.to_owned(),
         loads,
+        means: Means::Statement,
     }
 }
 

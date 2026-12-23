@@ -21,13 +21,13 @@ fn unresolved(file: &str, line: u32, called: &str) -> UnresolvedCall {
 }
 
 /// Returns a possible edge at import by `label` to `to`, on `line`.
-fn possible(to: &str, label: &str, line: u32) -> Owned {
+pub(super) fn possible(to: &str, label: &str, line: u32) -> Owned {
     edge(to, label, Certainty::Possible, Loads::AtImport, line)
 }
 
 /// Returns a call of `callee`, written `written`, at the top level from
 /// the first of `lines` to the last, of `value` after `start`.
-fn call(
+pub(super) fn call(
     callee: Callee,
     written: &str,
     start: Option<Anchor>,

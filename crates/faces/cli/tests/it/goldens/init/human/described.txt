@@ -6,7 +6,7 @@ args:
 result:
   leaf:
     path: init
-    description: Write the first configuration of a repository that declares no rule: a unit for each folder and module of the first level of its package tree that holds two or more, each closed, with `reads` and `publishes` as wide as its import statements need today, so that every rule is kept and the next dependency that the code does not have is a new breach. No file is written over, and nothing is written where a configuration declares something.
+    description: Write the first rules of a repository that declares nothing: a unit for each folder and module of the first level of its package tree that holds two or more, each closed, with `reads` and `publishes` as wide as its import statements need today, so that every rule is kept and the next dependency that the code does not have is a new breach. No file is written over, and nothing is written where a configuration declares something.
     template: ordy init [<folder>]
     parameters:
       type: object

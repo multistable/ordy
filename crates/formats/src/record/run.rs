@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     Base, Configuration, Counts, DeclarationFinding, Edge, HopWord, Lines, LocalFile, Mode, Paid,
-    Place, Shown, Split, State, Undecided, Verdict,
+    Place, RuleChanges, Shown, Split, State, Undecided, Verdict,
 };
 
 /// The version of the record's format, which every record carries as `format_version`.
@@ -34,6 +34,8 @@ pub struct Record {
     pub local_files: Vec<LocalFile>,
     /// Each finding of the declarations, in the order of their codes and then their messages: the record's `declarations.findings`.
     pub declarations: Vec<DeclarationFinding>,
+    /// What the change did to what the base's rule files declare, where the run compared its head with a base and said it.
+    pub rule_changes: Option<RuleChanges>,
     /// The rules that the run was asked to judge, those that it names in the order of their ids.
     pub rules: Shown<RuleRecord>,
     /// The breaches that the run found and that are not owed, those that it names in the order of their codes and then their fingerprints.

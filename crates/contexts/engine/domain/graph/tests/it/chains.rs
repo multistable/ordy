@@ -14,6 +14,8 @@ use ordy_graph::{
     Point, Set, Snapshot,
 };
 
+use crate::drawn::by;
+
 mod views;
 
 /// A hop as both sides write it: the file it leaves, the node it reaches,
@@ -38,8 +40,9 @@ struct Lines {
     /// Of each edge between files: its two files, its mechanism, its hop
     /// word and how surely it was given.
     inside: BTreeMap<(String, String, String, model::graph::Loads, Sure), NonZeroU32>,
-    /// Of each edge into a package: its file, the package and its hop word.
-    outside: BTreeMap<(String, String, model::graph::Loads), NonZeroU32>,
+    /// Of each edge into a package: its file, the package, its mechanism
+    /// and its hop word.
+    outside: BTreeMap<(String, String, String, model::graph::Loads), NonZeroU32>,
 }
 
 /// Returns `graph` with no edge into an external package of one part that
@@ -134,8 +137,14 @@ fn frozen(graph: &model::Graph) -> Result<(Snapshot, Lines), BuildError> {
             builder.package(first);
         }
         let line = numbered(at);
-        builder.external(&edge.file, &edge.package, loads(edge.loads), Some(line));
-        let key = (edge.file.clone(), edge.package.clone(), edge.loads);
+        let entry = (loads(edge.loads), by(edge.means));
+        builder.external_by(&edge.file, &edge.package, entry, Some(line));
+        let key = (
+            edge.file.clone(),
+            edge.package.clone(),
+            edge.means.mechanism().to_owned(),
+            edge.loads,
+        );
         lines.outside.entry(key).or_insert(line);
     }
     Ok((builder.freeze()?, lines))
@@ -174,7 +183,10 @@ fn engine_hops(graph: &Graph<'_, Head>, hops: &[Hop<Head>]) -> Vec<Written> {
                     graph.label(edge.mechanism).unwrap_or_default().to_owned(),
                     graph.line(*edge),
                 ),
-                Hop::External(edge) => ("import statement".to_owned(), graph.external_line(*edge)),
+                Hop::External(edge) => (
+                    edge.means.mechanism().to_owned(),
+                    graph.external_line(*edge),
+                ),
                 Hop::Missing(missing) => {
                     ("import statement".to_owned(), graph.written_line(*missing))
                 }
@@ -212,7 +224,12 @@ fn model_hops(lines: &Lines, hops: &[model::Hop]) -> Vec<Written> {
                     .copied(),
                 Named::External(package) => lines
                     .outside
-                    .get(&(hop.from.clone(), package.clone(), hop.loads))
+                    .get(&(
+                        hop.from.clone(),
+                        package.clone(),
+                        hop.mechanism.clone(),
+                        hop.loads,
+                    ))
                     .copied(),
                 Named::Missing(_) => None,
             };

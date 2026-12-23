@@ -5,7 +5,8 @@
 //! words; [`configured`] the configuration at the top, with what it
 //! declares; [`unread`] the files that the change touches and the head
 //! does not read whole; [`judging`] the rules judged on both graphs and
-//! compared; and [`message`] the line that says what a breach is.
+//! compared; [`nesting`] whether a rule's member units nest; and
+//! [`message`] the line that says what a breach is.
 
 mod answer;
 mod aside;
@@ -14,6 +15,7 @@ mod finding;
 mod judging;
 mod local;
 mod message;
+mod nesting;
 mod paired;
 mod unread;
 
@@ -21,8 +23,8 @@ mod unread;
 pub(crate) mod tests;
 
 pub use answer::{
-    Configured, Finding, IgnoredPath, Judged, Judgement, LocalFile, Misdeclared, Paid, Totals,
-    Undecided, Unjudged, Unset, Verdict, Wrong,
+    Configured, Finding, IgnoredPath, Judged, Judgement, LocalFile, Misdeclared, Paid, RuleChanges,
+    Totals, Undecided, Unjudged, Unset, Verdict, Wrong,
 };
 pub(crate) use configured::{Read, Standing, configuration, held, holding, rooted, standing};
 pub use judging::Named;

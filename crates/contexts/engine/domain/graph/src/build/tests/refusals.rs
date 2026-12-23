@@ -4,7 +4,7 @@
 use super::given::{edge, labelled};
 use crate::build::intern::Interner;
 use crate::{BuildError, Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
-use crate::{Fails, Raised};
+use crate::{Declared, Fails, Raised};
 
 /// How a missing import fails where nothing catches it and it is looked up
 /// in no module.
@@ -13,6 +13,7 @@ const NONE: Fails = Fails {
     in_a_module: false,
     raised: Raised::ModuleNotFoundError,
     installed: false,
+    declared: Declared::Nothing,
     certainty: Certainty::Certain,
 };
 

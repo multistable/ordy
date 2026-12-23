@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::graph::{Certainty, Edges, File, Files, Followed, Graph, Loads, Point};
+use crate::graph::{Certainty, Edges, File, Files, Followed, Graph, Loads, Means, Point};
 
 /// Edges into external packages: each a file and the package's dotted name.
 pub(super) type Leaving = BTreeSet<(File, String)>;
@@ -69,33 +69,46 @@ pub(super) fn named(graph: &Graph, certainty: Certainty, universe: &Files, point
 }
 
 /// Returns the edges into external packages of `graph` from files of
-/// `universe` that `followed` follows: each whose hop word the point
-/// includes, where no mechanism is named or the import statement is, a set
-/// of none naming none, since an edge into a package is by an import
-/// statement (2.26 of the graph page, 3.17 of the selector page).
-pub(super) fn leaving(graph: &Graph, followed: &Followed, universe: &Files) -> Leaving {
-    let by_a_statement = match &followed.mechanisms {
-        Some(named) if !named.is_empty() => named.contains("import statement"),
-        Some(_) | None => true,
+/// `universe` that `followed` follows, read at `certainty`: each by a
+/// statement or a declaration, or each edge, whose hop word the point
+/// includes, where no mechanism is named or its own is, a set of none
+/// naming none (2.26, 2.70 and 2.74 of the graph page, 3.17 of the selector
+/// page).
+pub(super) fn leaving(
+    graph: &Graph,
+    certainty: Certainty,
+    followed: &Followed,
+    universe: &Files,
+) -> Leaving {
+    let label = |means: Means| match means {
+        Means::Statement => "import statement",
+        Means::Declaration => "declared",
+        Means::Call => "string",
     };
     graph
         .externals()
         .iter()
-        .filter(|edge| by_a_statement && universe.contains(&edge.file))
+        .filter(|edge| universe.contains(&edge.file))
+        .filter(|edge| certainty == Certainty::Possible || edge.means != Means::Call)
+        .filter(|edge| match &followed.mechanisms {
+            Some(named) if !named.is_empty() => named.contains(label(edge.means)),
+            Some(_) | None => true,
+        })
         .filter(|edge| includes(followed.up_to, edge.loads))
         .map(|edge| (edge.file.clone(), edge.package.clone()))
         .collect()
 }
 
 /// Returns the edges into external packages of `graph` from files of
-/// `universe` that a file names up to `point`: each whose hop word the
-/// page lists for the point, whatever mechanisms are followed (2.12 to
-/// 2.16 and 2.26 of the graph page).
+/// `universe` that a file names up to `point`: each by an import statement
+/// whose hop word the page lists for the point, whatever mechanisms are
+/// followed (2.12 to 2.16 and 2.26 of the graph page).
 pub(super) fn named_outside(graph: &Graph, universe: &Files, point: Point) -> Leaving {
     graph
         .externals()
         .iter()
         .filter(|edge| universe.contains(&edge.file) && includes(point, edge.loads))
+        .filter(|edge| edge.means == Means::Statement)
         .map(|edge| (edge.file.clone(), edge.package.clone()))
         .collect()
 }
@@ -103,7 +116,8 @@ pub(super) fn named_outside(graph: &Graph, universe: &Files, point: Point) -> Le
 /// Returns the missing names that files of `universe` write up to
 /// `point` on the graph of `certainty`, each with the file: each missing
 /// import whose hop word the page lists for the point, not caught, its
-/// missing part looked up in no module, of a file that has a module name
+/// missing part looked up in no module, nothing on its way installing
+/// names and declared no extension module, of a file that has a module name
 /// (1.16 of the selector page), and, on the certain graph, whose missing
 /// part's file would stand at no ignored path (2.68 of the graph page).
 pub(super) fn written(
@@ -116,6 +130,7 @@ pub(super) fn written(
         .iter()
         .filter(|import| universe.contains(&import.file) && includes(point, import.loads))
         .filter(|import| !import.caught && !import.in_a_module && !import.installed)
+        .filter(|import| !import.declared.is_a_module())
         .filter(|import| import.certainty <= certainty)
         .filter(|import| graph.named_files().contains(&import.file))
         .map(|import| (import.file.clone(), import.name.clone()))

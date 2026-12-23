@@ -360,7 +360,7 @@ impl Tree for GitTree {
                 asked.get_or_init(|| stamp);
             }
         };
-        working::tokens(self.hash, &mut *self.disk()?, paths, looked)
+        working::tokens(self.hash, &self.index, &mut *self.disk()?, paths, looked)
     }
 
     fn nested(&self, path: &TreePath) -> Option<Token> {
@@ -384,19 +384,24 @@ impl Tree for GitTree {
     }
 
     fn bytes(&self, path: &TreePath) -> Result<Vec<u8>, TreeError> {
-        if let Some(read) = self.as_listed(path) {
-            return read;
-        }
-        // The memory of the disk is let go before the bytes are read.
-        let found = self.disk()?.stands(path)?;
-        let place = working::place(found, path)?;
-        working::read(&place, path)
+        let bytes = if let Some(read) = self.as_listed(path) {
+            read?
+        } else {
+            // The memory of the disk is let go before the bytes are read.
+            let found = self.disk()?.stands(path)?;
+            working::read(&working::place(found, path)?, path)?
+        };
+        Ok(working::held(self.hash, &self.index, path, bytes))
     }
 
     fn place(&self) -> Option<Place> {
         Some(self.place.clone())
     }
 
+    /// Gives what the system says of the file, and nothing of the index:
+    /// where the index records a file anew with other line ends alone, the
+    /// stamp stays, though the file then holds other bytes. What an earlier
+    /// run kept under it is of the same text, which a parser reads alike.
     fn stamp(&self, path: &TreePath) -> Option<Stamp> {
         {
             let seen = self.seen.read().ok()?;

@@ -1,0 +1,28 @@
+Check a change against the default rules and the declared ones, on the graph of
+its head and of its base, and exit 4 where a held rule has a new certain breach;
+or, with `--compat`, check import-linter's contracts as import-linter judges
+them. The default rules, `ordy/no-cycle-at-import` and `ordy/no-missing-import`,
+hold beside the rules that the repository declares, and where it declares none;
+`decline` in the configuration turns one off.
+usage  ordy check [<folder>] [--base <revision>] [--at <revision>] [--exit-zero]
+       [--compat] [--config <file>]
+  <folder>           The top of the repository whose change is checked; the
+                     current folder when none is given.
+  --base <revision>  The revision whose merge bases with the head are the base;
+                     the default branch of the history's remote when none is
+                     given.
+  --at <revision>    The revision whose files are the head, read from the
+                     history; the working tree as it stands when none is given.
+  --exit-zero        Exit 0 after a result, whatever it holds.
+  --compat           Check in the compatible reading, as import-linter 2.15 and
+                     2.18 judge the contracts.
+  --config <file>    In the compatible reading, the file of import-linter's
+                     contracts, by its path from the top; else the first of
+                     `setup.cfg`, `.importlinter`, `pyproject.toml` and
+                     `importlinter.toml` that holds them.
+examples
+  ordy check --base HEAD~1
+  ordy check --compat --config .importlinter
+exits  of a refused command: 1 failed, 2 usage, 3 not found, 6 invalid input; it
+       says what happened and what to do
+more   ordy describe check, for each refusal and the JSON Schema of the result

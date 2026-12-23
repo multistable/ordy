@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The parts of a record that a check writes beside its rules and its findings: the base and where it came from, the configuration read, each rule's counts and the missing imports that it left undecided, the shape of a bounded part, and the head's profile in a few lines.
 
-use crate::{Bounded, Cycles, Files, Listed, Missing, UsedRoot};
+use crate::{Altered, Bounded, Cycles, Files, Listed, Missing, UsedRoot};
 
 /// How many items [`Shown::of`] names at most: it counts the rest. A reader holds no part to it, since how many a record names is its producer's choice.
 pub const SHOWN: usize = 20;
@@ -164,6 +164,39 @@ pub const OVER_LIMIT: &str = "over_limit";
 /// breach of.
 pub const ACCEPT_MATCHES_NOTHING: &str = "accept_matches_nothing";
 
+/// A rule change, an item of the record's `rule_changes`: a place of a
+/// rule file of the base that the change altered (2.5 of
+/// `docs/spec/record.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleChange {
+    /// What the change did there.
+    pub says: Altered,
+    /// The rule, the `[[units]]`, the template, the local file or the
+    /// default rule that the place belongs to, as the page codes it.
+    pub code: String,
+    /// The key that it is about: of a change, the key whose value differs,
+    /// and of an addition, the key that holds what was added.
+    pub name: Option<String>,
+    /// Where the place stands: on the base, of [`Altered::Removed`], and on
+    /// the head otherwise.
+    pub place: Place,
+    /// What was altered, as one line that stands alone.
+    pub message: String,
+}
+
+/// The record's `rule_changes`: what a change did to what the base's rule
+/// files declare.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleChanges {
+    /// Whether a tree of the base holds a configuration or a local file that
+    /// does not read, so that no rule change is counted.
+    pub unread: bool,
+    /// The rule changes, those that it names in the order of their words,
+    /// `removed`, `declined`, `changed` and `added`, then their places,
+    /// their codes and their names.
+    pub changes: Shown<RuleChange>,
+}
+
 /// How many breaches of one standing a rule has: certain and possible.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Split {
@@ -203,6 +236,8 @@ pub struct Undecided {
     pub caught: u64,
     /// How many are looked up in a module.
     pub in_a_module: u64,
+    /// How many the tree declares an extension module.
+    pub extension_module: u64,
     /// How many stand in a file with no module name.
     pub no_module_name: u64,
     /// The files of the head that install names, in the order of their paths.

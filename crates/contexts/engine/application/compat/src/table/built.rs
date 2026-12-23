@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU32;
 
-use graph::{Builder, Certainty, Graph, IMPORT_STATEMENT, Kind, Loads, Role, Snapshot};
+use graph::{Builder, Certainty, External, Graph, IMPORT_STATEMENT, Kind, Loads, Role, Snapshot};
 
 use super::Table;
 use super::resolve::{Reader, Target};
@@ -81,7 +81,8 @@ fn read_onto<R: Role>(
             };
             each(&from, reader.taken_from(to), (edge.loads, graph.line(edge)));
         }
-        for entering in graph.externals_from(*file) {
+        let entering = graph.externals_from(*file);
+        for entering in entering.filter(External::is_by_a_statement) {
             let Some(package) = graph.external_name(entering.package) else {
                 continue;
             };

@@ -327,7 +327,9 @@ fn the_context_moves_with_each_input_of_linking_that_is_not_the_tree() {
 #[test]
 fn the_context_moves_with_the_files_that_the_build_reads() {
     let packages = |roots: &str| {
-        let text = format!("[importlinter]\nroot_packages =\n{roots}\n");
+        let text = format!(
+            "[importlinter]\nroot_packages =\n{roots}\n\n[importlinter:contract:any]\nname = any\n"
+        );
         compat::Packages::of(&compat::options(&compat::Given::Ini(text)).unwrap().unwrap())
     };
     let read = [

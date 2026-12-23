@@ -75,11 +75,11 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
                 "type": "boolean"
             },
             "compat": {
-                "description": "Check in the compatible reading, as import-linter 2.15 judges the contracts.",
+                "description": "Check in the compatible reading, as import-linter 2.15 and 2.18 judge the contracts.",
                 "type": "boolean"
             },
             "config": {
-                "description": "In the compatible reading, the file of import-linter's contracts, by its path from the top; else the first of `setup.cfg`, `.importlinter` and `pyproject.toml` that holds them.",
+                "description": "In the compatible reading, the file of import-linter's contracts, by its path from the top; else the first of `setup.cfg`, `.importlinter`, `pyproject.toml` and `importlinter.toml` that holds them.",
                 "type": "string",
                 "maxLength": ECHO + 1
             }
@@ -89,7 +89,7 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
     let result = json!({ "anyOf": [record_schema(), compatible_schema()] });
     let leaf = Leaf {
         path: PATH.to_owned(),
-        description: "Check a change: hold the default rules, and the rules that the repository declares, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them.".to_owned(),
+        description: "Check a change against the default rules and the declared ones, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them. The default rules, `ordy/no-cycle-at-import` and `ordy/no-missing-import`, hold beside the rules that the repository declares, and where it declares none; `decline` in the configuration turns one off.".to_owned(),
         template: "ordy check [<folder>] [--base <revision>] [--at <revision>] [--exit-zero] [--compat] [--config <file>]".to_owned(),
         parameters: serde_json::from_value(parameters).unwrap_or_default(),
         result: serde_json::from_value(result).unwrap_or_default(),

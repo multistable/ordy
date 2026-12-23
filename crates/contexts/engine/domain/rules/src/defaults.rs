@@ -19,6 +19,11 @@ pub const NO_MISSING_IMPORT: &str = "ordy/no-missing-import";
 /// ignore, as a file that a build writes (11.4).
 pub const AT_AN_IGNORED_PATH: &str = "Commit the file that the name names, which the repository's ignore rules leave out of its history, or import a module that exists.";
 
+/// What to do with a possible breach of [`NO_MISSING_IMPORT`] whose missing
+/// part a stub alone declares, where the change takes away the module's
+/// source that its base held (11.4).
+pub const A_STUB_LEFT: &str = "The change takes the module's source away, and its stub stands: import a module that exists, or keep the source; if a build now makes the module, nothing is to be done.";
+
 /// Returns the default rules, `ordy/no-cycle-at-import` and then
 /// `ordy/no-missing-import` (11.1 to 11.4): the one acyclic over the source
 /// files at the grain of files, following the edges at import of import

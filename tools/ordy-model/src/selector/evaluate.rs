@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use crate::graph::{
-    Certainty, Edges, External, Files, Followed, Graph, Point, dependents_avoiding, importers,
-    imports, reach_avoiding,
+    Certainty, Edges, External, Files, Followed, Graph, Means, Point, dependents_avoiding,
+    importers, imports, reach_avoiding,
 };
 
 use super::named::{Join, Node, Nodes, Set};
@@ -198,23 +198,24 @@ type Hops = BTreeSet<(Node, Node)>;
 
 /// Returns the edges that a route follows on the graph that `reading` reads
 /// at a positive place: those of `followed`, with the edges into external
-/// packages, each certain and by an import statement (3.17).
+/// packages that it follows there (3.17).
 fn routed(graph: &Graph, reading: Reading<'_>, followed: &Followed) -> Hops {
     let outside = graph
         .externals()
         .iter()
-        .filter(|edge| followed.follows_out(edge));
+        .filter(|edge| followed.follows_out(edge, reading.positive));
     hops(graph.followed(reading.positive, followed), outside)
 }
 
 /// Returns what the files of `graph` name, as [`names`] gives it, with the
-/// external packages that they name up to the same point (3.17, 3.20).
+/// external packages that a statement of theirs names up to the same point
+/// (3.17, 3.20).
 fn naming(graph: &Graph, reading: Reading<'_>, own: Option<Point>) -> Hops {
     let point = own.unwrap_or(reading.followed.up_to);
     let outside = graph
         .externals()
         .iter()
-        .filter(|edge| point.includes(edge.loads));
+        .filter(|edge| edge.means == Means::Statement && point.includes(edge.loads));
     hops(names(graph, reading, own), outside)
 }
 

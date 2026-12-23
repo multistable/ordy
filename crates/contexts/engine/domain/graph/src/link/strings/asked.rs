@@ -4,12 +4,12 @@
 use std::num::NonZeroU32;
 use std::ops::RangeInclusive;
 
-use facts::{Anchor, Call, Callee, Facts, Imported, Origin, Values};
+use facts::{Anchor, Call, Callee, Facts, Imported, Origin, Values, identifier};
 
 use super::super::hop::{MainGuard, standing};
 use super::super::names::{Named, writable};
 use super::super::statement::{asked, from_the_top};
-use crate::edge::Loads;
+use crate::edge::{Loads, Means};
 use crate::name::first_part;
 
 /// The word of ordy's own declarations: `ordy` of `# ordy: loads(a.b)`.
@@ -45,14 +45,19 @@ pub(super) enum By {
     ProgramExact,
 }
 
-/// One dotted name that a file asks for: how, at which hop word, and on
-/// which line.
+/// One dotted name that a file asks for: how, by what it names an external
+/// package, at which hop word, and on which line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Ask {
     /// The name, as the file gives it.
     pub(super) name: String,
     /// How the file asks for it.
     pub(super) by: By,
+    /// By what the name names an external package, where its first part
+    /// gives nothing: a declaration, or a call that loads a module by it;
+    /// none for a text that no such call takes, which names none (2.70, 2.74
+    /// and 2.85).
+    pub(super) means: Option<Means>,
     /// The hop word of where it is written.
     pub(super) loads: Loads,
     /// The line on which it is written.
@@ -164,6 +169,17 @@ fn from_the_package(text: &str, named: Option<&Named<'_>>) -> Option<String> {
     from_the_top(&Origin::Relative { level, module }, named).ok()
 }
 
+/// Returns the module that `pkgutil.resolve_name` imports, given `text`: the
+/// whole of it, or the part before its first `:`; none where what follows
+/// that `:` is neither empty nor identifiers joined by dots, as in
+/// `https://a.b`, which `resolve_name` refuses, importing nothing (2.85).
+fn resolving(text: &str) -> Option<&str> {
+    let Some((module, object)) = text.split_once(':') else {
+        return Some(text);
+    };
+    (object.is_empty() || object.split('.').all(identifier)).then_some(module)
+}
+
 /// Returns the names that `call` asks for, its value read after `start`,
 /// the name that its anchor gives, or the empty text, in a file whose
 /// module name is `named` (2.83 to 2.85), and whether it asks for every
@@ -171,7 +187,8 @@ fn from_the_package(text: &str, named: Option<&Named<'_>>) -> Option<String> {
 /// that each name that it gives starts with, the part of its start before
 /// the last dot, and every file under it; one that imports a module asks
 /// for each known name, the module of `patch`'s target, its target but for
-/// its last part, and of `resolve_name`'s the part before a `:`, and for an
+/// its last part, and of `resolve_name`'s the part before a `:`, and nothing
+/// where `resolve_name` refuses what follows it (`resolving`); and for an
 /// open value the package that its start names, as an open folded string
 /// does; a relative name of `__import__` is read from the file's package
 /// first. A name that gives no dotted name to read, as a relative one of
@@ -199,24 +216,7 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
         call.callee,
         Callee::ImportModule | Callee::Import | Callee::ImportOrSkip | Callee::FindSpec
     );
-    let module = |name: String| -> Option<String> {
-        let before = |name: String| {
-            name.split_once(':')
-                .map_or(name.clone(), |(module, _)| module.to_owned())
-        };
-        match call.callee {
-            Callee::Patch => package(&name).map(before),
-            Callee::ResolveName => Some(before(name)),
-            Callee::WalkPackages
-            | Callee::IterModules
-            | Callee::ImportModule
-            | Callee::Import
-            | Callee::ImportOrSkip
-            | Callee::FindSpec
-            | Callee::Program
-            | Callee::Pytest => Some(name),
-        }
-    };
+    let by_resolve_name = matches!(call.callee, Callee::Patch | Callee::ResolveName);
     let read: Vec<(Option<String>, By)> = match &call.value {
         Values::Known(strings) if lists => strings
             .iter()
@@ -224,8 +224,14 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
             .collect(),
         Values::Known(strings) => strings
             .iter()
-            .map(|string| {
-                let name = whole(string).and_then(module);
+            .filter_map(|string| {
+                let patches = call.callee == Callee::Patch;
+                let given = |text: String| if patches { package(&text) } else { Some(text) };
+                let name = match whole(string).and_then(given) {
+                    // A text that `resolve_name` refuses loads nothing.
+                    Some(text) if by_resolve_name => Some(resolving(&text)?.to_owned()),
+                    name => name,
+                };
                 let exactly = by_the_system && name.as_deref().is_some_and(exact);
                 let by = if exactly {
                     By::Exact
@@ -238,7 +244,7 @@ fn called(call: &Call, start: &str, named: Option<&Named<'_>>) -> (Vec<(String, 
                     // reads any part, after refusing a relative name.
                     By::ProgramExact
                 };
-                (name, by)
+                Some((name, by))
             })
             .collect(),
         Values::Open { prefix, .. } => {
@@ -284,6 +290,25 @@ const fn function(callee: Callee) -> &'static str {
     }
 }
 
+/// Returns by what a name that a call of `callee` gives names an external
+/// package: the call, where it loads the module of that name; none for one
+/// that only looks a module up or lists modules, and for a program, whose
+/// modules another process loads (2.85).
+const fn loading(callee: Callee) -> Option<Means> {
+    match callee {
+        Callee::ImportModule
+        | Callee::Import
+        | Callee::ImportOrSkip
+        | Callee::ResolveName
+        | Callee::Patch => Some(Means::Call),
+        Callee::FindSpec
+        | Callee::WalkPackages
+        | Callee::IterModules
+        | Callee::Program
+        | Callee::Pytest => None,
+    }
+}
+
 /// Gives `asks` what each call of the file of `facts`, whose module name is
 /// `named`, asks for (`called`), each at the hop word that `loads` gives
 /// where it stands and on its line; and each call that asks for less than
@@ -322,6 +347,7 @@ fn calls(
             asks.names.push(Ask {
                 name: "pytest.__main__".to_owned(),
                 by: By::Program,
+                means: loading(call.callee),
                 loads,
                 line,
             });
@@ -334,6 +360,7 @@ fn calls(
         asks.names.extend(found.into_iter().map(|(name, by)| Ask {
             name,
             by,
+            means: loading(call.callee),
             loads,
             line,
         }));
@@ -372,6 +399,7 @@ pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
         asks.names.push(Ask {
             name: literal.text.clone(),
             by: By::String,
+            means: None,
             loads: loads(literal.within),
             line: Some(literal.place.line),
         });
@@ -389,6 +417,7 @@ pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
             asks.names.push(Ask {
                 name,
                 by,
+                means: None,
                 loads,
                 line,
             });
@@ -416,6 +445,7 @@ pub(super) fn asks(facts: &Facts, named: Option<&Named<'_>>) -> Asks {
             let declared = pragma.arguments.iter().map(|argument| Ask {
                 name: argument.clone(),
                 by: By::Declared,
+                means: Some(Means::Declaration),
                 loads,
                 line,
             });

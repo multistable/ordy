@@ -102,7 +102,7 @@ class UnresolvedCall:
     """What is called, as written."""
 
     tests: int
-    """How many tests reach the file: every change that leaves the file alone owes them."""
+    """How many tests reach the file: owed by each change that leaves it alone, but an empty one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,9 +254,9 @@ class Graph:
 
         Each is a call that loads a module by a name that its file does not
         work out, with how many tests reach the file, which every change
-        that leaves the file alone owes. The list names the first 100 at
-        most, in the order of their paths, then of their lines, then of what
-        is called, and says how many there are.
+        that leaves the file alone, but an empty one, owes. The list names
+        the first 100 at most, in the order of their paths, then of their
+        lines, then of what is called, and says how many there are.
         """
         return self._unresolved
 

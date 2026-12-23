@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The missing imports that linking keeps once every file is read: each
 //! installed where a file on its way reaches at import one that installs
-//! names (2.62), and ignored at the least path at which its file would
-//! stand that a rule ignores (2.68 of `docs/spec/graph.md`).
+//! names (2.62), ignored at the least path at which its file would stand
+//! that a rule ignores (2.68), and an extension module where a stub or a
+//! Cython source declares one where its file would stand (2.90 of
+//! `docs/spec/graph.md`).
 
 use std::collections::BTreeMap;
 
 use super::super::fold::Pending;
+use super::declaring::Declaring;
 use crate::build::Builder;
 use crate::edge::Certainty;
 use crate::graph::Fails;
@@ -14,15 +17,16 @@ use crate::graph::Fails;
 /// Gives `builder` each missing import of `pending`: installed where a
 /// file on its way reaches at import one that installs names, `installs`
 /// saying which files do and `at_import` holding the edges at import, each
-/// a file's place and its target's; and ignored where `ignored` ignores a
+/// a file's place and its target's; ignored where `ignored` ignores a
 /// path at which its file would stand, `paths` giving each file's path by
-/// its place and each path asked once.
+/// its place and each path asked once; and an extension module where
+/// `declaring` declares one where its file would stand.
 pub(super) fn put<'paths>(
     builder: &mut Builder,
     pending: Vec<Pending>,
     (installs, at_import): (Vec<bool>, &[(usize, usize)]),
     paths: &dyn Fn(usize) -> Option<&'paths str>,
-    ignored: &dyn Fn(&str) -> bool,
+    (ignored, declaring): (&dyn Fn(&str) -> bool, &Declaring<'_>),
 ) {
     let tainted = tainted(installs, at_import);
     // Each path is asked once, whichever missing imports would have
@@ -41,12 +45,20 @@ pub(super) fn put<'paths>(
                 .entry(at.clone())
                 .or_insert_with(|| ignored(at.as_str()))
         };
-        let at = missing.would_be.iter().filter(|at| asked(at)).min();
-        if let Some(at) = at {
+        let files = missing.would_be.iter().flat_map(|at| {
+            let module = format!("{at}.py");
+            [module, format!("{at}/__init__.py")]
+        });
+        let at = files.filter(|at| asked(at)).min();
+        if let Some(at) = &at {
             builder.ignored_at(path, &missing.name, missing.loads, at);
         }
+        // A Cython source in any folder is before a stub alone, and a stub
+        // before nothing.
+        let each = missing.would_be.iter().map(|at| declaring.declares(at));
         let fails = Fails {
             installed,
+            declared: each.max().unwrap_or_default(),
             certainty: if at.is_some() {
                 Certainty::Possible
             } else {

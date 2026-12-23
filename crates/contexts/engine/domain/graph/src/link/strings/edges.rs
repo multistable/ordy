@@ -8,7 +8,7 @@ use std::rc::Rc;
 use super::asked::{Ask, Asks, By, Open, asks, dotted};
 use super::pytest::{asked, ran};
 use crate::build::{AskedBy, Takes};
-use crate::edge::{Certainty, Loads};
+use crate::edge::{Certainty, Loads, Means};
 use crate::line::{rank, word};
 use crate::link::codebase::TOP;
 use crate::link::fold::{Edges, keep, put_edges};
@@ -54,8 +54,10 @@ type Under = BTreeMap<Vec<u32>, Rc<[usize]>>;
 /// the file at one place to the file at another is given.
 pub(crate) type Beneath<'b> = dyn Fn(usize, usize) -> bool + 'b;
 
-/// Gives `builder` the edges of each file's strings and declarations, what
-/// its declarations write that gives no edge (2.69 to 2.76), and each call
+/// Gives `builder` the edges of each file's strings and declarations, into
+/// files and into the external packages that its declarations and the calls
+/// that load a module by its name name (2.74, 2.85), what its declarations
+/// write that gives no edge (2.69 to 2.76), and each call
 /// whose names it does not work out and that no declaration settles (2.86);
 /// the edges go to each
 /// file that a name gives, as the name of an import is looked up, through
@@ -138,18 +140,29 @@ pub(crate) fn give(
     }
 }
 
-/// Returns the files that `name`, which the file at `file` asks for
-/// exactly, gives on the way, up to a part that nothing bears, and at its
-/// end, and whether a file or a folder bears each of its parts on every
-/// way (2.85, 2.87): the parts before
+/// What a name asked for exactly gives.
+#[derive(Default)]
+struct Exactly {
+    /// The files on the way, up to a part that nothing bears, and at its
+    /// end.
+    files: BTreeSet<usize>,
+    /// The external packages that the parts before the first that no import
+    /// statement can write name.
+    packages: Vec<String>,
+    /// Whether a file or a folder bears each of its parts on every way.
+    borne: bool,
+}
+
+/// Returns what `name`, which the file at `file` asks for exactly, gives
+/// (2.85, 2.87): the parts before
 /// the first that no import statement can write are looked up as an
 /// import's are, and each part from it on as the import system looks it
 /// up, by the name of its file or folder alone, in the folders of the
 /// package before it, or in the roots for the first part.
-fn exactly(linking: &mut Linking<'_, '_>, file: usize, name: &str) -> (BTreeSet<usize>, bool) {
+fn exactly(linking: &mut Linking<'_, '_>, file: usize, name: &str) -> Exactly {
     let parts: Vec<&str> = name.split('.').collect();
     let written = parts.iter().take_while(|part| writable(part)).count();
-    let mut files = BTreeSet::new();
+    let mut given = Exactly::default();
     let mut paths = Vec::new();
     if written == 0 {
         paths.push(linking.lookups.index().at_the_roots());
@@ -161,9 +174,10 @@ fn exactly(linking: &mut Linking<'_, '_>, file: usize, name: &str) -> (BTreeSet<
         let folded = linking.read_through(file, &asked);
         // Python imports each package on the way before it looks up the
         // next part, so those found are loaded where a later part is not.
-        files.extend(folded.edges.iter().map(|(target, ..)| *target));
+        given.files = folded.edges.iter().map(|(target, ..)| *target).collect();
+        given.packages = folded.external;
         if !folded.missing.is_empty() {
-            return (files, false);
+            return given;
         }
         let deciding = linking.deciding(file, &asked);
         let mut readings = vec![linking.outcomes(file, &asked, deciding)];
@@ -172,7 +186,7 @@ fn exactly(linking: &mut Linking<'_, '_>, file: usize, name: &str) -> (BTreeSet<
         }
         for (_, way) in readings.iter().flat_map(Outcomes::ways) {
             if way.lacks.is_some() {
-                return (files, false);
+                return given;
             }
             paths.push(way.path.clone());
         }
@@ -182,7 +196,7 @@ fn exactly(linking: &mut Linking<'_, '_>, file: usize, name: &str) -> (BTreeSet<
         let mut next = Vec::new();
         for path in &paths {
             let held = match index.named_in(path, part) {
-                Taken::Nothing => return (files, false),
+                Taken::Nothing => return given,
                 Taken::One(stands, below) => vec![(stands, below)],
                 Taken::Choices(choices) => choices
                     .into_iter()
@@ -190,22 +204,24 @@ fn exactly(linking: &mut Linking<'_, '_>, file: usize, name: &str) -> (BTreeSet<
                     .collect(),
             };
             for (stands, below) in held {
-                files.extend(stands.file());
+                given.files.extend(stands.file());
                 next.push(below);
             }
         }
         paths = next;
     }
-    (files, true)
+    given.borne = true;
+    given
 }
 
 /// Returns `asks` with each ask but a declaration's once for its name, its
-/// way and its hop word, at its least line, and each declaration as it is:
+/// way, its means and its hop word, at its least line, and each declaration as it is:
 /// what each of the others gives is possible, and of one certainty an edge
 /// keeps its least line (2.32), so that a name that a file writes many
 /// times, as its calls do at each place, is read once.
 fn once(asks: Vec<Ask>) -> Vec<Ask> {
-    let mut least: BTreeMap<(String, By, Loads), Option<NonZeroU32>> = BTreeMap::new();
+    let mut least: BTreeMap<(String, By, Option<Means>, Loads), Option<NonZeroU32>> =
+        BTreeMap::new();
     let mut kept = Vec::new();
     for ask in asks {
         if ask.by == By::Declared {
@@ -213,15 +229,17 @@ fn once(asks: Vec<Ask>) -> Vec<Ask> {
             continue;
         }
         let line = least
-            .entry((ask.name, ask.by, ask.loads))
+            .entry((ask.name, ask.by, ask.means, ask.loads))
             .or_insert(ask.line);
         if rank(word(ask.line)) < rank(word(*line)) {
             *line = ask.line;
         }
     }
-    kept.extend(least.into_iter().map(|((name, by, loads), line)| Ask {
+    let once = least.into_iter();
+    kept.extend(once.map(|((name, by, means, loads), line)| Ask {
         name,
         by,
+        means,
         loads,
         line,
     }));
@@ -299,17 +317,37 @@ impl Read<'_, '_, '_> {
         own.contains(&target)
     }
 
+    /// Gives `builder` an edge into each of `packages`, the external
+    /// packages that the name of `ask` names, where the ask is one by which
+    /// a file names any (2.74, 2.85).
+    fn outside(&self, builder: &mut impl Takes, ask: &Ask, packages: &[String]) {
+        let Some(means) = ask.means else {
+            return;
+        };
+        for package in packages {
+            builder.external(self.path, package, (ask.loads, means), ask.line);
+        }
+    }
+
     /// Keeps among `edges` the edges of `ask`, whose name is read part by
     /// part, each part the file or the folder that bears it exactly, and
-    /// whether each part is borne.
-    fn exact(&mut self, linking: &mut Linking<'_, '_>, ask: &Ask, edges: &mut Edges) {
+    /// whether each part is borne; and gives `builder` those into the
+    /// external packages that it names.
+    fn exact(
+        &mut self,
+        linking: &mut Linking<'_, '_>,
+        builder: &mut impl Takes,
+        ask: &Ask,
+        edges: &mut Edges,
+    ) {
         // The name is asked whole, so that a file added at it moves its asker (`changed/`).
         linking
             .asks
             .push((self.file, ask.name.clone(), AskedBy::Roots));
-        let (files, borne) = exactly(linking, self.file, &ask.name);
-        self.borne.insert(ask.name.clone(), borne);
-        for target in files {
+        let given = exactly(linking, self.file, &ask.name);
+        self.borne.insert(ask.name.clone(), given.borne);
+        self.outside(builder, ask, &given.packages);
+        for target in given.files {
             if !self.is_own(linking, target) {
                 let edge = (target, ask.loads, label_of(ask.by));
                 keep(edges, edge, (Certainty::Possible, ask.line));
@@ -317,10 +355,11 @@ impl Read<'_, '_, '_> {
         }
     }
 
-    /// Keeps among `edges` the edges of `ask`, and gives `builder` the edges
-    /// to the files under a package that it names, where it is the start of
-    /// an open folded string, and the name where a declaration lists it and
-    /// it names nothing.
+    /// Keeps among `edges` the edges of `ask`, and gives `builder` those into
+    /// the external packages that it names, the edges to the files under a
+    /// package that it names, where it is the start of an open folded
+    /// string, and the name where a declaration lists it and it names
+    /// nothing.
     fn one(
         &mut self,
         linking: &mut Linking<'_, '_>,
@@ -329,7 +368,7 @@ impl Read<'_, '_, '_> {
         edges: &mut Edges,
     ) {
         if matches!(ask.by, By::Exact | By::ProgramExact) {
-            self.exact(linking, ask, edges);
+            self.exact(linking, builder, ask, edges);
             return;
         }
         let path = self.path;
@@ -346,6 +385,7 @@ impl Read<'_, '_, '_> {
             from: None,
         };
         let folded = linking.read_through(self.file, &asked);
+        self.outside(builder, ask, &folded.external);
         if ask.by == By::Declared {
             let is_unread =
                 !folded.is_whole() && linking.basedirs.holds_unread(self.file, &ask.name);

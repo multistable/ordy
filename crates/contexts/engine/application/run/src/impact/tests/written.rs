@@ -293,3 +293,34 @@ fn a_head_written_from_its_base_is_the_head_linked_whole_byte_for_byte() {
         assert!(written == linked, "range {at}: the bytes differ");
     }
 }
+
+/// A range whose change adds or removes a stub or a Cython source is answered with the head linked whole, since whether a missing import of a file that the change does not relink is an extension module may turn on it (2.90 of `docs/spec/graph.md`); one that edits a stub is written from its base, and is the head linked whole byte for byte.
+///
+/// Scenario: over `shop`, `shop/uses.py` imports `shop._fast`, which no file of the codebase gives. One change adds `shop/_fast.pyi`; one, from a base that holds it, removes it; one adds `shop/_fast.pyx`; and one edits `shop/_fast.pyi`. Each head is asked of its commit against its merge base, by an engine that writes heads, and the last by one that links every head whole too.
+///
+/// Expected behavior:
+/// - the first three heads are linked whole, none written from its base, each counted `extension modules`;
+/// - the fourth is written from its base, and its bytes are those of the head linked whole.
+#[test]
+fn a_range_that_adds_or_removes_a_stub_or_a_cython_source_is_answered_with_the_head_linked_whole() {
+    let uses = with(&SHOP, "shop/uses.py", "import shop._fast\n");
+    let stubbed = with(&uses, "shop/_fast.pyi", "def go() -> None: ...\n");
+    let cython = with(&uses, "shop/_fast.pyx", "def go():\n    pass\n");
+    let edited = with(&stubbed, "shop/_fast.pyi", "def go(n: int) -> None: ...\n");
+    let whole = |(base, head): (&Files<'_>, &Files<'_>)| {
+        let writing = engine(head, history(base, head), MemoryProjects::new());
+        let _ = seen_heads();
+        let asked = Asked::at(FOLDER).at_revision("c2");
+        writing.impact(&asked, &Asking::of(None, None)).unwrap();
+        let [written, _] = seen_heads();
+        let had = writing.heads_had().get("extension modules").copied();
+        (written.is_empty(), had)
+    };
+
+    let ranges = [(&uses, &stubbed), (&stubbed, &uses), (&uses, &cython)];
+    let answered = ranges.map(|(base, head)| whole((base, head)));
+    let [written, linked] = snapshots(&stubbed, &edited, &[]);
+
+    assert_eq!(answered, [(true, Some(1)); 3]);
+    assert!(!written.is_empty() && written == linked);
+}

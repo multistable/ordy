@@ -129,9 +129,15 @@ fn report(result: &Value) -> Option<String> {
             plain(id)
         );
     }
-    let kept = count(result, "kept")?;
-    let other = count(result, "broken")? + count(result, "not_judged")?;
-    let _ = writeln!(rendering, "\nContracts: {kept} kept, {other} broken.");
+    let (kept, broken_count) = (count(result, "kept")?, count(result, "broken")?);
+    let not_judged = match count(result, "not_judged")? {
+        0 => String::new(),
+        many => format!(", {many} not judged"),
+    };
+    let _ = writeln!(
+        rendering,
+        "\nContracts: {kept} kept, {broken_count} broken{not_judged}."
+    );
     let broken_ones: Vec<&Value> = items(result, "contracts")
         .filter(|each| text(each, "verdict").as_deref() == Some("broken"))
         .collect();

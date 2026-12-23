@@ -20,10 +20,11 @@ mod units;
 mod tests;
 
 pub use edges::{
-    Certainty, EVERY, Edge, Edges, External, Followed, IMPORT_STATEMENT, Loads, Mechanism, Point,
+    Certainty, EVERY, Edge, Edges, External, Followed, IMPORT_STATEMENT, Loads, Means, Mechanism,
+    Point,
 };
 pub use given::{File, Files, Graph, Kind, Malformed, Unit};
-pub use missing::Missing;
+pub use missing::{Declared, Missing};
 pub use route::{
     chain, chain_avoiding, components, dependents, dependents_avoiding, importers, imports, reach,
     reach_avoiding,

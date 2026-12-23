@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The tests of external packages on routes and by name (3.17 to 3.20 of `docs/spec/selector.md`).
 
-use crate::graph::{Certainty, Edge, External, Followed, Graph, IMPORT_STATEMENT, Loads, Point};
+use crate::graph::{
+    Certainty, Edge, External, Followed, Graph, IMPORT_STATEMENT, Loads, Means, Point,
+};
 use crate::laws::{Implementation, Model};
 use crate::selector::{Node, Selector, Set};
 
@@ -26,6 +28,7 @@ fn graph() -> Graph {
                 file: file.to_owned(),
                 package: package.to_owned(),
                 loads,
+                means: Means::Statement,
             })
             .to_vec(),
     )

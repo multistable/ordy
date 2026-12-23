@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 use super::read::{optional, refuse, text};
 use crate::profile::{bounded, count, cycles, listed, object, used_root};
 use crate::{
-    Base, BaseFrom, Configuration, Counts, DeclarationFinding, Files, Lines, LocalFile, Missing,
-    Paid, Place, RecordError, Related, Shown, Split, Undecided,
+    Altered, Base, BaseFrom, Configuration, Counts, DeclarationFinding, Files, Lines, LocalFile,
+    Missing, Paid, Place, RecordError, Related, RuleChange, RuleChanges, Shown, Split, Undecided,
 };
 
 /// What a bounded part of a record must hold, said once for each.
@@ -222,6 +222,42 @@ pub(super) fn declaration(part: &Value) -> Result<DeclarationFinding, RecordErro
     })
 }
 
+/// Returns what `part`, a record's `rule_changes`, holds: its rule changes,
+/// a bounded part whose items stand under `changes`, in the order of their
+/// words, then their places, their codes and their names, and whether it
+/// is `unread`.
+pub(super) fn rule_changes(part: &Value) -> Result<RuleChanges, RecordError> {
+    let changes = shown(part, "changes", "rule_changes", rule_change)?;
+    let unread = match part.get("unread") {
+        None => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return Err(refuse("rule_changes.unread", "`true`, or absent")),
+    };
+    let changes = changes.ordered(|change| {
+        let place = (change.place.file.clone(), change.place.line);
+        (change.says, place, change.code.clone(), change.name.clone())
+    });
+    Ok(RuleChanges { unread, changes })
+}
+
+/// Returns the rule change that `part` states.
+fn rule_change(part: &Value) -> Result<RuleChange, RecordError> {
+    const FIELD: &str = "rule_changes.changes";
+    const SAYS: &str = "`removed`, `declined`, `changed` or `added`";
+    let fields = part.as_object().ok_or(refuse(FIELD, "a list of objects"))?;
+    let says = text(fields, "says", "rule_changes.changes.says")
+        .ok()
+        .and_then(|said| Altered::named(&said))
+        .ok_or(refuse("rule_changes.changes.says", SAYS))?;
+    Ok(RuleChange {
+        says,
+        code: text(fields, "code", "rule_changes.changes.code")?,
+        name: optional(fields, "name", "rule_changes.changes.name")?,
+        place: place(part, FIELD)?,
+        message: text(fields, "message", "rule_changes.changes.message")?,
+    })
+}
+
 /// Returns a place that a finding of the declarations relates, as `part`
 /// states it: `code`, `file`, `line` and `message`.
 fn related(part: &Value) -> Result<Related, RecordError> {
@@ -303,6 +339,7 @@ pub(super) fn undecided(part: &Value) -> Result<Undecided, RecordError> {
         installed: whole(fields, "installed", field)?,
         caught: whole(fields, "caught", field)?,
         in_a_module: whole(fields, "in_a_module", field)?,
+        extension_module: whole(fields, "extension_module", field)?,
         no_module_name: whole(fields, "no_module_name", field)?,
         installers: shown(installers, "files", "rules.undecided.installers", |file| {
             file.as_str()

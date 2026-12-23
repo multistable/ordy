@@ -360,13 +360,7 @@ pub(crate) fn written(
     let read_external: Kept = reading
         .external
         .into_iter()
-        .map(
-            |External {
-                 file,
-                 package,
-                 loads,
-             }| (file, package, loads),
-        )
+        .map(|edge: External| (edge.file, edge.package, edge.loads))
         .collect();
     let read_missing: Kept = reading
         .missing
@@ -396,6 +390,7 @@ pub(crate) fn written(
                 caught: fails.caught,
                 in_a_module: fails.in_a_module,
                 installed: fails.installed,
+                declared: model::graph::Declared::Nothing,
                 certainty: fails.certainty,
             },
         )

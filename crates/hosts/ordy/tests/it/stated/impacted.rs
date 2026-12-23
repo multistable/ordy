@@ -8,6 +8,7 @@ use std::process::Output;
 use formats::Outcome;
 use toml::de::DeTable;
 
+mod ends;
 mod rooted;
 mod submodule;
 

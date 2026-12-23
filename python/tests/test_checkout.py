@@ -201,6 +201,31 @@ def test_a_head_gives_the_paths_at_which_the_tree_differs_from_a_revision(
     assert found.moved(made) == ["in/b.py", "new.py"]
 
 
+def test_a_file_whose_line_ends_alone_are_other_than_the_commit_s_does_not_differ(
+    tmp_path: Path, commit: Commit
+) -> None:
+    """A file at CRLF where the commit holds it at LF does not differ, though git is not told so.
+
+    Scenario: a repository with no setting of line ends commits three files
+    with LF, one of them with a zero byte; the three are written with CRLF, as
+    git for Windows writes a text; then a line of one is edited beside.
+
+    Expected behavior:
+    - the file with the zero byte alone differs, since git holds it as binary;
+    - then the edited file does too.
+    """
+    made = commit(tmp_path, {"a.py": "x = 1\n", "b.csv": "a,b\n", "c.bin": "\0\n"})
+    for path, text in {"a.py": b"x = 1\r\n", "b.csv": b"a,b\r\n", "c.bin": b"\0\r\n"}.items():
+        (tmp_path / path).write_bytes(text)
+    found = checkout.head(str(tmp_path))
+
+    written = found.moved(made)
+    (tmp_path / "b.csv").write_bytes(b"a,c\r\n")
+
+    assert written == ["c.bin"]
+    assert found.moved(made) == ["b.csv", "c.bin"]
+
+
 def test_a_revision_that_git_does_not_know_is_refused_and_never_read_as_an_option(
     tmp_path: Path, commit: Commit
 ) -> None:

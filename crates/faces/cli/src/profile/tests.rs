@@ -207,13 +207,13 @@ fn a_setting_that_is_not_understood_is_refused_before_the_leaf_asks_anything() {
     assert_eq!(both.exit(), 2);
 }
 
-/// With `--human` the result is rendered as the few lines of a profile on standard output, and the refusal field by field on standard error.
+/// With `--human` the result is rendered as the few lines of a profile on standard output, and the refusal as what happened and what to do on standard error.
 ///
 /// Scenario: `profile --human` and `profile nope --human` are answered on the planted tree.
 ///
 /// Expected behavior:
 /// - the result's rendering is exactly the text below, on standard output, with exit `0`;
-/// - the refusal's rendering opens with the line's own fields, on standard error, with exit `3`.
+/// - the refusal's rendering opens with its message and the folder, on standard error, with exit `3`.
 #[test]
 fn with_human_the_result_is_rendered_as_the_few_lines_of_a_profile() {
     let result = answered(&["profile", "--human"], None);
@@ -244,7 +244,7 @@ try   ordy describe profile
         (Form::Human, Stream::Output, 0)
     );
     assert!(refusal.text().starts_with(
-        "format_version: 1\nok: false\ncommand: ordy profile\nargs:\n  folder: nope\nerror:\n  code: not_found\n  reason: unknown_folder\n"
+        "refused: The path that was asked about names no folder.\n  folder: nope\n  fix: "
     ));
     assert_eq!((refusal.stream(), refusal.exit()), (Stream::Error, 3));
 }
@@ -254,9 +254,9 @@ try   ordy describe profile
 /// Scenario: `describe`, `describe profile` and `profile nope --help` are answered on the planted tree.
 ///
 /// Expected behavior:
-/// - the tree's leaves are `describe`, `profile`, `why`, `reach`, `dependents`, `query`, `impact`, `check`, `init`, `rules migrate` and `rules freeze`, the second with the leaf's description;
+/// - the tree's leaves are `check`, `impact`, `init`, `why`, `reach`, `dependents`, `query`, `profile`, `rules migrate`, `rules freeze` and `describe`, `profile` with the leaf's description;
 /// - `describe profile` returns the leaf under `leaf`, with the path `profile`;
-/// - `profile nope --help` returns the same leaf under the command `ordy describe`, a result with exit `0`: the folder is not asked of.
+/// - `profile nope --help` returns the same leaf, its `result` by the name `profile.v2`, under the command `ordy describe`, a result with exit `0`: the folder is not asked of.
 #[test]
 fn on_a_tree_that_holds_the_leaf_describe_lists_profile_and_help_returns_its_description() {
     let listed = answered(&["describe"], None).output().value();
@@ -266,22 +266,24 @@ fn on_a_tree_that_holds_the_leaf_describe_lists_profile_and_help_returns_its_des
     assert_eq!(
         listed["result"]["tree"]["leaves"],
         json!([
-            { "path": "describe", "description": "Describe the command tree, or one leaf of it." },
-            { "path": "profile", "description": "Count what the graph of a folder's files holds, as they stand or at a revision of its history: its files of each kind, the roots it was read under, what its statements name outside it, its cycles at import, and what was not read whole; with `--snapshot`, write the graph to a file as well." },
+            { "path": "check", "description": "Check a change against the default rules and the declared ones, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them. The default rules, `ordy/no-cycle-at-import` and `ordy/no-missing-import`, hold beside the rules that the repository declares, and where it declares none; `decline` in the configuration turns one off." },
+            { "path": "impact", "description": "Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where nothing changed, or where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks." },
+            { "path": "init", "description": "Write the first rules of a repository that declares nothing: a unit for each folder and module of the first level of its package tree that holds two or more, each closed, with `reads` and `publishes` as wide as its import statements need today, so that every rule is kept and the next dependency that the code does not have is a new breach. No file is written over, and nothing is written where a configuration declares something." },
             { "path": "why", "description": "Prove whether one set of files can load another: the shortest chain of imports from the first set to the second, certain where certain edges make it, each hop with its hop word, its mechanism and its line where its edge keeps one; or no chain, where none joins them." },
-            { "path": "reach", "description": "List every file and external package that a set of files can load, each certain where the lenient reading of the answer's selector names it too and possible otherwise, so that nothing that the code could load is missed." },
-            { "path": "dependents", "description": "List every file that can load a set of files or external packages, each certain where the lenient reading of the answer's selector names it too and possible otherwise, so that nothing that could load it is missed." },
+            { "path": "reach", "description": "List what a set of files can load, each file and external package certain where the lenient reading of the answer's selector names it too and possible otherwise, so that nothing that the code could load is missed." },
+            { "path": "dependents", "description": "List what can load a set of files or external packages, each file certain where the lenient reading of the answer's selector names it too and possible otherwise, so that nothing that could load it is missed." },
             { "path": "query", "description": "List every file and external package that a selector names, each certain where the selector's lenient reading names it too and possible otherwise, so that a set can be seen before a rule or a question is given it." },
-            { "path": "impact", "description": "Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks." },
-            { "path": "check", "description": "Check a change: hold the default rules, and the rules that the repository declares, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them." },
-            { "path": "init", "description": "Write the first configuration of a repository that declares no rule: a unit for each folder and module of the first level of its package tree that holds two or more, each closed, with `reads` and `publishes` as wide as its import statements need today, so that every rule is kept and the next dependency that the code does not have is a new breach. No file is written over, and nothing is written where a configuration declares something." },
+            { "path": "profile", "description": "Count what the graph of a folder's files holds, as they stand or at a revision of its history: its files of each kind, the roots it was read under, what its statements name outside it, its cycles at import, and what was not read whole; with `--snapshot`, write the graph to a file as well." },
             { "path": "rules migrate", "description": "Write import-linter's contracts as ordy's rules, each as the rules that keep its verdict, in the configuration at the top where it declares nothing and in a local file beside the folders that a rule judges, with each ignored import as an exception or an accept; and say what was not written as it stood, all of it in the file that `--out` names. No file is written over, and nothing is written where a configuration declares something." },
-            { "path": "rules freeze", "description": "Write the rules that the repository declares as one flat file of import-linter's contracts, in its INI form, at the path that `--out` names: on what `ordy rules migrate` writes, the contracts that it read; on other rules, each that has a flat form, written as a contract; and say each rule left out, widened or narrowed, with why. Some differences are not said, and import-linter may refuse the file, so check it with `lint-imports`. The program's default rules, `decline` and `[impact]` are not frozen. No file is written over." },
+            { "path": "rules freeze", "description": "Write the declared rules as import-linter's contracts, one flat file in its INI form, at the path that `--out` names: on what `ordy rules migrate` writes, the contracts that it read; on other rules, each that has a flat form, written as a contract; and say each rule left out, widened or narrowed, with why. Some differences are not said, and import-linter may refuse the file, so check it with `lint-imports`. The program's default rules, `decline` and `[impact]` are not frozen. No file is written over." },
+            { "path": "describe", "description": "Describe the command tree or one command of it." },
         ])
     );
     assert_eq!(described["result"]["leaf"]["path"], "profile");
     assert_eq!(helped.output().value()["command"], "ordy describe");
-    assert_eq!(helped.output().value()["result"], described["result"]);
+    let mut by_name = described["result"].clone();
+    by_name["leaf"]["result"] = json!({ "$ref": "profile.v2" });
+    assert_eq!(helped.output().value()["result"], by_name);
     assert_eq!(helped.exit(), 0);
 }
 

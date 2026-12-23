@@ -5,7 +5,8 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use super::forest::Forest;
-use crate::id::Role;
+use super::left::StubsLeft;
+use crate::id::{Head, Role};
 use crate::snapshot::{Entering, Sections, Snapshot, Towards};
 
 /// A frozen graph of the role `R`, read in place from the bytes of a
@@ -26,6 +27,8 @@ pub struct Graph<'bytes, R: Role> {
     /// The units given after the freeze, in place of the snapshot's, where
     /// some are.
     pub(super) forest: Option<&'bytes Forest<R>>,
+    /// The missing imports whose stub is left, where some are.
+    pub(super) left: Option<&'bytes StubsLeft>,
     /// The role whose ids the graph gives and takes.
     role: PhantomData<fn() -> R>,
 }
@@ -38,6 +41,7 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
             sections: snapshot.sections(),
             snapshot,
             forest: None,
+            left: None,
             role: PhantomData,
         }
     }
@@ -75,6 +79,20 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
     /// derives on the first ask.
     pub(super) fn entering(&self) -> &'bytes Entering {
         self.snapshot.entering()
+    }
+}
+
+impl<'bytes> Graph<'bytes, Head> {
+    /// Returns the same head with each missing import of `left` read as
+    /// writing its missing name, possibly: the head as compared with the
+    /// bases that `left` was found against (2.90 of `docs/spec/graph.md`).
+    /// The snapshot is not changed, so a kept graph serves every base.
+    #[must_use]
+    pub const fn with_left(self, left: &'bytes StubsLeft) -> Self {
+        Self {
+            left: Some(left),
+            ..self
+        }
     }
 }
 

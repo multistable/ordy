@@ -3,12 +3,16 @@
 
 use std::collections::BTreeSet;
 
-use model::graph::{Certainty as Sure, External, Followed as Follows, Kind as Of};
+use model::graph::{
+    Certainty as Sure, Declared as Declares, External, Followed as Follows, Kind as Of,
+};
 use model::laws::{Hand, Mix, Random, followed, set, spelled, tree};
 use ordy_graph::{
-    Atoms, Binding, Builder, Certainty, Fails, FileId, Followed, Graph, Head, Kind, Loads, Point,
-    Selector, Set, Signs,
+    Atoms, Binding, Builder, Certainty, Declared, Fails, FileId, Followed, Graph, Head, Kind,
+    Loads, Point, Selector, Set, Signs,
 };
+
+use crate::drawn::by;
 
 /// The folders that a selector is spelled from.
 const HOMES: [&str; 3] = ["", "app", "lib"];
@@ -92,7 +96,8 @@ fn frozen(graph: &model::Graph) -> Result<ordy_graph::Snapshot, ordy_graph::Buil
         {
             builder.package(first);
         }
-        builder.external(&edge.file, &edge.package, loads(edge.loads), None);
+        let entry = (loads(edge.loads), by(edge.means));
+        builder.external_by(&edge.file, &edge.package, entry, None);
     }
     for import in graph.missing() {
         if let Some((first, _)) = import.name.split_once('.')
@@ -105,6 +110,10 @@ fn frozen(graph: &model::Graph) -> Result<ordy_graph::Snapshot, ordy_graph::Buil
             caught: import.caught,
             in_a_module: import.in_a_module,
             installed: import.installed,
+            declared: match import.declared {
+                Declares::Nothing => Declared::Nothing,
+                Declares::ExtensionModule => Declared::Stub,
+            },
             certainty: match import.certainty {
                 Sure::Certain => Certainty::Certain,
                 Sure::Possible => Certainty::Possible,

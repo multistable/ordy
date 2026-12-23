@@ -150,7 +150,7 @@ pub(crate) fn witness_by(
 
 /// Returns the edges between files of `graph` read at `certainty` and
 /// followed as `followed` says, with each followed edge into an external
-/// package, certain (3.17 of `docs/spec/selector.md`).
+/// package (3.17 of `docs/spec/selector.md`).
 pub(crate) fn hops(graph: &Graph, certainty: Certainty, followed: &Followed) -> Hops {
     graph
         .followed(certainty, followed)
@@ -160,7 +160,7 @@ pub(crate) fn hops(graph: &Graph, certainty: Certainty, followed: &Followed) -> 
             graph
                 .externals()
                 .iter()
-                .filter(|edge| followed.follows_out(edge))
+                .filter(|edge| followed.follows_out(edge, certainty))
                 .map(|edge| {
                     (
                         Node::File(edge.file.clone()),
@@ -176,8 +176,7 @@ pub(crate) fn hops(graph: &Graph, certainty: Certainty, followed: &Followed) -> 
 /// word, then a certain one before a possible one, then one by an import
 /// statement before any other, then by the mechanism's label (3.11), every
 /// edge of the certain graph being certain; into a
-/// package, the edge of the first hop word, certain and by an import
-/// statement (3.17).
+/// package, the first in the same order (3.17).
 #[must_use]
 pub fn shown(
     graph: &Graph,
@@ -203,9 +202,14 @@ pub fn shown(
             .externals()
             .iter()
             .filter(|edge| edge.file == *before && edge.package == *package)
-            .filter(|edge| followed.follows_out(edge))
-            .map(|edge| (edge.loads, Certainty::Certain, IMPORT_STATEMENT.to_owned()))
-            .min(),
+            .filter(|edge| followed.follows_out(edge, certainty))
+            .map(|edge| {
+                let (certainty, mechanism) = (edge.means.certainty(), edge.means.mechanism());
+                let other = mechanism != IMPORT_STATEMENT;
+                (edge.loads, certainty, other, mechanism.to_owned())
+            })
+            .min()
+            .map(|(loads, certainty, _, mechanism)| (loads, certainty, mechanism)),
         Node::Missing(_) => None,
     }
     .map(|(loads, certainty, mechanism)| Hop {

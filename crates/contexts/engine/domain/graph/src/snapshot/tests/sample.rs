@@ -2,8 +2,8 @@
 //! The one small graph that the snapshot's tests share: its content as it is given to a builder, its 32 sections written out by hand, and a snapshot put together from sections with a writer of the tests' own.
 
 use crate::line::numbered as line;
-use crate::{Builder, Certainty, Given, Graph, Head, Kind, Loads, Section, Snapshot};
-use crate::{Fails, Raised};
+use crate::{Builder, Certainty, Given, Graph, Head, Kind, Loads, Means, Section, Snapshot};
+use crate::{Declared, Fails, Raised};
 
 /// How a missing import fails that is caught and looked up in no module,
 /// raising `ModuleNotFoundError`.
@@ -12,6 +12,7 @@ pub(super) const CAUGHT: Fails = Fails {
     in_a_module: false,
     raised: Raised::ModuleNotFoundError,
     installed: false,
+    declared: Declared::Nothing,
     certainty: Certainty::Certain,
 };
 
@@ -22,6 +23,7 @@ pub(super) const LOOKED_UP: Fails = Fails {
     in_a_module: true,
     raised: Raised::ImportError,
     installed: false,
+    declared: Declared::Nothing,
     certainty: Certainty::Certain,
 };
 
@@ -35,7 +37,8 @@ pub(super) const NONE: u32 = 0xFFFF_FFFF;
 /// unit `old` of no file; the module names `a` and `pkg.b`, which give
 /// those files, and the dotted name `pkg`, which gives a package with no
 /// file; three edges into the external packages `httpx`
-/// and `pytest`; and two missing imports of `a.py`, both of `pkg.gone`:
+/// and `pytest`, one by an import statement, one by a call and one by a
+/// declaration; and two missing imports of `a.py`, both of `pkg.gone`:
 /// at import, caught by nothing and looked up in no module, and later,
 /// caught and looked up in a module. The content is given out of its
 /// order, and some of it twice: the edge from `a.py` to `b.py` at import
@@ -47,7 +50,8 @@ pub(super) const NONE: u32 = 0xFFFF_FFFF;
 pub(super) fn frozen() -> Snapshot {
     let mut builder = Builder::default();
     builder.unit("old", &[]);
-    builder.external("t.py", "pytest", Loads::AtImport, None);
+    let declared = (Loads::AtImport, Means::Declaration);
+    builder.external_by("t.py", "pytest", declared, None);
     builder.edge(
         "t.py",
         "b.py",
@@ -76,7 +80,8 @@ pub(super) fn frozen() -> Snapshot {
         "import statement",
         line(2),
     );
-    builder.external("t.py", "httpx", Loads::Later, line(12));
+    let called = (Loads::Later, Means::Call);
+    builder.external_by("t.py", "httpx", called, line(12));
     builder.file("b.py", Kind::Source);
     builder.package("pkg");
     builder.edge(
@@ -115,7 +120,7 @@ pub(super) fn frozen() -> Snapshot {
         line(9),
     );
     builder.gives("a", "a.py");
-    builder.external("t.py", "httpx", Loads::Later, line(6));
+    builder.external_by("t.py", "httpx", called, line(6));
     builder.module("a.py", "a");
     builder.freeze().unwrap()
 }
@@ -245,8 +250,10 @@ pub(super) fn parts() -> Parts {
         numbers(&[5, 0]),
         // The kinds: source, source, test.
         vec![0, 0, 1],
-        // The hop word of each edge into an external package: at import; later; at import.
-        vec![0, 1, 0],
+        // The hop word and the means of each edge into an external package:
+        // at import by a statement, 0; later by a call, 4 and 2; at import by
+        // a declaration, 1.
+        vec![0, 6, 1],
         // The hop word of each missing import: at import; later.
         vec![0, 1],
         // How each fails: caught by nothing, 1; caught, looked up in a
@@ -295,7 +302,8 @@ pub(super) fn frozen_again(graph: &Graph<'_, Head>) -> Vec<u8> {
         }
         for edge in graph.externals_from(file) {
             let root = graph.import_root(edge.package).unwrap();
-            builder.external(path(file), root, edge.loads, graph.external_line(edge));
+            let entry = (edge.loads, edge.means);
+            builder.external_by(path(file), root, entry, graph.external_line(edge));
         }
         for missing in graph.missing_from(file) {
             builder.missing(

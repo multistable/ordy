@@ -57,7 +57,7 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
                 "maxLength": ECHO + 1
             },
             "config": {
-                "description": "The file of import-linter's contracts, by its path from the top; the first of `setup.cfg`, `.importlinter` and `pyproject.toml` that holds them when none is given.",
+                "description": "The file of import-linter's contracts, by its path from the top; the first of `setup.cfg`, `.importlinter`, `pyproject.toml` and `importlinter.toml` that holds them when none is given.",
                 "type": "string",
                 "maxLength": ECHO + 1
             },

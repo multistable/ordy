@@ -64,16 +64,19 @@
 //! checkout or its skip-worktree bit says of it, and a folder that a
 //! sparse index holds in place of its files is none; the assume-unchanged
 //! bit is not consulted, since every file that is asked for is read from
-//! disk; and no filter is applied, so a file whose bytes on disk differ
-//! from its object only by a line-end or another filter reads with the
-//! bytes on disk.
+//! disk; and no filter is applied, so a file that another filter of git's
+//! than its line ends rewrote reads with the bytes on disk. A file whose
+//! line ends git wrote anew as it checked it out reads as its object does,
+//! as [`held`] says.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(unix)]
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use ports::{Entry, Ignoring, Stamp, Stands, Token, TreeError, TreePath};
+use gix::bstr::ByteSlice;
+use ports::{Entry, Ignoring, Stamp, Stands, Token, TreeError, TreePath, lf_ends};
 
 use super::disk::{AT_ONCE, Disk, Found, What};
 use super::failure::file;
@@ -187,11 +190,12 @@ fn hold(
 }
 
 /// Returns the token of the file at each of `paths`, in their order: the
-/// id that git gives the bytes that stand on disk, with no filter applied,
-/// by the object hash `hash`. Tells `looked` the stamp of each file, as it
-/// was looked at before its bytes were read.
+/// id that git gives the bytes that the file holds, as [`held`] says with
+/// `hash` and `index`. Tells `looked` the stamp of each file, as it was
+/// looked at before its bytes were read.
 pub(super) fn tokens(
     hash: gix::hash::Kind,
+    index: &gix::index::State,
     disk: &mut Disk,
     paths: &[TreePath],
     looked: impl Fn(&TreePath, Stamp),
@@ -203,12 +207,41 @@ pub(super) fn tokens(
             if let Some(stamp) = found.as_ref().and_then(|found| found.stamp) {
                 looked(path, stamp);
             }
-            let bytes = read(&place(found, path)?, path)?;
+            let bytes = held(hash, index, path, read(&place(found, path)?, path)?);
             gix::objs::compute_hash(hash, gix::objs::Kind::Blob, &bytes)
                 .map(|id| Token::new(id.as_bytes()))
                 .map_err(|error| file(path, &error))
         })
         .collect()
+}
+
+/// Returns what the file at `path` holds, whose bytes on disk are `bytes`:
+/// the object that `index` records there, where the file is that one once
+/// each CRLF is read as LF ([`lf_ends`]), and otherwise those bytes.
+///
+/// Git writes the line ends of a text anew as it checks it out, where a
+/// setting or an attribute asks for it, and only ever an LF as CRLF: so a
+/// clean checkout holds what its commit does, under the same ids. The
+/// object is known by its id, which `hash` gives the bytes so read, and is
+/// not read itself. No setting and no attribute is, since an answer that
+/// changes with who asks cannot be compared: so an edit that writes a
+/// file's LF as CRLF, and nothing else, is none until git records it.
+pub(super) fn held(
+    hash: gix::hash::Kind,
+    index: &gix::index::State,
+    path: &TreePath,
+    bytes: Vec<u8>,
+) -> Vec<u8> {
+    let Cow::Owned(read) = lf_ends(&bytes) else {
+        return bytes;
+    };
+    let recorded = index.entry_by_path(path.as_bytes().as_bstr());
+    let id = gix::objs::compute_hash(hash, gix::objs::Kind::Blob, &read);
+    if recorded.is_some_and(|entry| id.is_ok_and(|id| id == entry.id)) {
+        read
+    } else {
+        bytes
+    }
 }
 
 /// Returns where the file at `path` stands on disk, as `found` says what

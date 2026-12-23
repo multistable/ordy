@@ -12,7 +12,7 @@
 use std::cmp::Ordering;
 
 use super::paired::{Alignment, NONE, texts_paired};
-use crate::edge::{Certainty, Edge, Loads};
+use crate::edge::{Certainty, Edge, Entry, Loads};
 use crate::graph::External;
 use crate::id::{Base, FileId, Head};
 use crate::snapshot::{Section, Sections, Target, between, place, target, target_set};
@@ -294,21 +294,21 @@ impl Alignment<'_, '_> {
         packages: Option<&[u32]>,
         difference: &mut Difference,
     ) {
-        let mut was: Vec<((u32, Loads), External<Base>)> = Vec::new();
+        let mut was: Vec<((u32, Entry), External<Base>)> = Vec::new();
         for edge in self.base.externals_from(file) {
             let package = edge.package.index();
             let package = packages.map_or(Some(package), |packages| {
                 packages.get(place(package)).copied()
             });
             match package.filter(|package| *package != NONE) {
-                Some(package) => was.push(((package, edge.loads), edge)),
+                Some(package) => was.push(((package, (edge.loads, edge.means)), edge)),
                 None => difference.removed_externals.push(edge),
             }
         }
-        let is: Vec<((u32, Loads), External<Head>)> = self
+        let is: Vec<((u32, Entry), External<Head>)> = self
             .head
             .externals_from(head)
-            .map(|edge| ((edge.package.index(), edge.loads), edge))
+            .map(|edge| ((edge.package.index(), (edge.loads, edge.means)), edge))
             .collect();
         merged(
             &was,

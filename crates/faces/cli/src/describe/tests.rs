@@ -25,7 +25,7 @@ fn asked(name: &str) -> Map<String, Value> {
 ///
 /// Expected behavior:
 /// - its path is `describe`, its template `ordy describe [<name>]`, and its effect `read`;
-/// - its description is the order `Describe the command tree, or one leaf of it.`;
+/// - its description is the order `Describe the command tree or one command of it.`;
 /// - its examples are `ordy describe` and `ordy describe describe`;
 /// - its one parameter is `name`, a text of 1 to 129 characters, and it takes no other;
 /// - its `result` is the committed schema of a description, `schemas/description.v1.json`;
@@ -41,7 +41,7 @@ fn the_leaf_declares_its_template_its_parameter_its_examples_its_effect_and_its_
     );
     assert_eq!(
         leaf.description,
-        "Describe the command tree, or one leaf of it."
+        "Describe the command tree or one command of it."
     );
     assert_eq!(leaf.examples, ["ordy describe", "ordy describe describe"]);
     assert_eq!(
@@ -110,7 +110,7 @@ fn the_words_of_a_path_may_be_given_apart_and_a_long_name_is_carried_cut() {
 /// Scenario: `describe` runs on the program's tree with no argument.
 ///
 /// Expected behavior:
-/// - the result is the tree: its eleven leaves, `describe`, `profile`, `why`, `reach`, `dependents`, `query`, `impact`, `check`, `init`, `rules migrate` and `rules freeze`, each with its description, and the three options that every command takes, `--human`, `--help` and `--version`;
+/// - the result is the tree: its eleven leaves, `check`, `impact`, `init`, `why`, `reach`, `dependents`, `query`, `profile`, `rules migrate`, `rules freeze` and `describe`, each with its description, and the three options that every command takes, `--human`, `--help` and `--version`;
 /// - the arguments are returned as they were given: none;
 /// - the next actions describe each leaf, in the tree's order.
 #[test]
@@ -124,23 +124,23 @@ fn with_no_name_describe_returns_the_tree_and_the_next_actions_describe_each_lea
             result: json!({
                 "tree": {
                     "leaves": [
-                        {
-                            "path": "describe",
-                            "description": "Describe the command tree, or one leaf of it."
-                        },
+                        { "path": "check", "description": "Check a change against the default rules and the declared ones, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them. The default rules, `ordy/no-cycle-at-import` and `ordy/no-missing-import`, hold beside the rules that the repository declares, and where it declares none; `decline` in the configuration turns one off." },
+                        { "path": "impact", "description": "Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where nothing changed, or where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks." },
+                        { "path": "init", "description": "Write the first rules of a repository that declares nothing: a unit for each folder and module of the first level of its package tree that holds two or more, each closed, with `reads` and `publishes` as wide as its import statements need today, so that every rule is kept and the next dependency that the code does not have is a new breach. No file is written over, and nothing is written where a configuration declares something." },
+                        { "path": "why", "description": "Prove whether one set of files can load another: the shortest chain of imports from the first set to the second, certain where certain edges make it, each hop with its hop word, its mechanism and its line where its edge keeps one; or no chain, where none joins them." },
+                        { "path": "reach", "description": "List what a set of files can load, each file and external package certain where the lenient reading of the answer's selector names it too and possible otherwise, so that nothing that the code could load is missed." },
+                        { "path": "dependents", "description": "List what can load a set of files or external packages, each file certain where the lenient reading of the answer's selector names it too and possible otherwise, so that nothing that could load it is missed." },
+                        { "path": "query", "description": "List every file and external package that a selector names, each certain where the selector's lenient reading names it too and possible otherwise, so that a set can be seen before a rule or a question is given it." },
                         {
                             "path": "profile",
                             "description": "Count what the graph of a folder's files holds, as they stand or at a revision of its history: its files of each kind, the roots it was read under, what its statements name outside it, its cycles at import, and what was not read whole; with `--snapshot`, write the graph to a file as well."
                         },
-                        { "path": "why", "description": "Prove whether one set of files can load another: the shortest chain of imports from the first set to the second, certain where certain edges make it, each hop with its hop word, its mechanism and its line where its edge keeps one; or no chain, where none joins them." },
-                        { "path": "reach", "description": "List every file and external package that a set of files can load, each certain where the lenient reading of the answer's selector names it too and possible otherwise, so that nothing that the code could load is missed." },
-                        { "path": "dependents", "description": "List every file that can load a set of files or external packages, each certain where the lenient reading of the answer's selector names it too and possible otherwise, so that nothing that could load it is missed." },
-                        { "path": "query", "description": "List every file and external package that a selector names, each certain where the selector's lenient reading names it too and possible otherwise, so that a set can be seen before a rule or a question is given it." },
-                        { "path": "impact", "description": "Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks." },
-                        { "path": "check", "description": "Check a change: hold the default rules, and the rules that the repository declares, on the graph of its head and of its base, and exit 4 where a held rule has a new certain breach; or, with `--compat`, check import-linter's contracts as import-linter judges them." },
-                        { "path": "init", "description": "Write the first configuration of a repository that declares no rule: a unit for each folder and module of the first level of its package tree that holds two or more, each closed, with `reads` and `publishes` as wide as its import statements need today, so that every rule is kept and the next dependency that the code does not have is a new breach. No file is written over, and nothing is written where a configuration declares something." },
                         { "path": "rules migrate", "description": "Write import-linter's contracts as ordy's rules, each as the rules that keep its verdict, in the configuration at the top where it declares nothing and in a local file beside the folders that a rule judges, with each ignored import as an exception or an accept; and say what was not written as it stood, all of it in the file that `--out` names. No file is written over, and nothing is written where a configuration declares something." },
-                        { "path": "rules freeze", "description": "Write the rules that the repository declares as one flat file of import-linter's contracts, in its INI form, at the path that `--out` names: on what `ordy rules migrate` writes, the contracts that it read; on other rules, each that has a flat form, written as a contract; and say each rule left out, widened or narrowed, with why. Some differences are not said, and import-linter may refuse the file, so check it with `lint-imports`. The program's default rules, `decline` and `[impact]` are not frozen. No file is written over." },
+                        { "path": "rules freeze", "description": "Write the declared rules as import-linter's contracts, one flat file in its INI form, at the path that `--out` names: on what `ordy rules migrate` writes, the contracts that it read; on other rules, each that has a flat form, written as a contract; and say each rule left out, widened or narrowed, with why. Some differences are not said, and import-linter may refuse the file, so check it with `lint-imports`. The program's default rules, `decline` and `[impact]` are not frozen. No file is written over." },
+                        {
+                            "path": "describe",
+                            "description": "Describe the command tree or one command of it."
+                        },
                     ],
                     "options": [
                         {
@@ -161,17 +161,17 @@ fn with_no_name_describe_returns_the_tree_and_the_next_actions_describe_each_lea
         }
     );
     let leaves = [
-        "describe",
-        "profile",
+        "check",
+        "impact",
+        "init",
         "why",
         "reach",
         "dependents",
         "query",
-        "impact",
-        "check",
-        "init",
+        "profile",
         "rules migrate",
         "rules freeze",
+        "describe",
     ];
     let described: Vec<NextAction> = leaves
         .iter()
@@ -239,7 +239,7 @@ fn with_the_path_of_a_leaf_describe_returns_that_leaf_and_the_next_action_lists_
 ///
 /// Expected behavior:
 /// - the outcome is a refusal whose reason is `unknown_name`, with the name in its details, and the arguments as they were given;
-/// - the next actions describe `why`, the nearest leaf, then `init` and `profile`, the next nearest, and then list the tree.
+/// - the next actions describe `init` and `why`, equally near, in the tree's order, then `check`, the next nearest, and then list the tree.
 #[test]
 fn a_name_that_is_the_path_of_no_leaf_is_refused_unknown_name_with_the_nearest_leaf_next() {
     let (outcome, next_actions) = run(&program(), asked("nope"));
@@ -257,16 +257,16 @@ fn a_name_that_is_the_path_of_no_leaf_is_refused_unknown_name_with_the_nearest_l
         next_actions,
         [
             NextAction::new(
-                "ordy describe why",
-                "Describe `why`, the leaf nearest to what was asked."
-            ),
-            NextAction::new(
                 "ordy describe init",
                 "Describe `init`, the leaf nearest to what was asked."
             ),
             NextAction::new(
-                "ordy describe profile",
-                "Describe `profile`, the leaf nearest to what was asked."
+                "ordy describe why",
+                "Describe `why`, the leaf nearest to what was asked."
+            ),
+            NextAction::new(
+                "ordy describe check",
+                "Describe `check`, the leaf nearest to what was asked."
             ),
             NextAction::new(
                 "ordy describe",

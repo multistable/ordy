@@ -184,6 +184,7 @@ fn the_graph_that_a_rule_judges_keeps_the_edges_into_packages_of_its_own_files()
         file: file.to_owned(),
         package: package.to_owned(),
         loads: crate::graph::Loads::AtImport,
+        means: crate::graph::Means::Statement,
     };
     let graph = graph()
         .with_externals(vec![

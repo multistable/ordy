@@ -7,8 +7,8 @@ use std::sync::Arc;
 use ordy_cli::{Form, Stream, Tree, answer, tree};
 use run::compat::{Checked as Contract, Nominated, Pair, Report, Verdict};
 use run::judged::{
-    BaseAsked, Finding, Judged, Judgement, Mode, Side, Split, Totals, Undecided, Unjudged,
-    Unresolved, Verdict as Judging,
+    BaseAsked, Finding, Judged, Judgement, Mode, RuleChanges, Side, Split, Totals, Undecided,
+    Unjudged, Unresolved, Verdict as Judging,
 };
 use run::{
     Because, Checked, Cycle, Files, Hop, HopWord, InMemory, Profile, Root, Roots, Source, Sure,
@@ -194,6 +194,7 @@ fn example() -> Judged {
             paid: 0,
         },
         declarations: Vec::new(),
+        rule_changes: RuleChanges::Listed(Vec::new()),
         rules: vec![
             rule(cycle.0, Judging::Broken, 1, None),
             rule(missing.0, Judging::Kept, 0, Some(Undecided::default())),
@@ -404,7 +405,7 @@ fn every_answer_of_the_leaf_check_is_its_golden_and_exits_as_its_reading_says() 
         branches: vec!["origin/main".to_owned()],
     })));
     let overwrite = std::env::var("GOLDENS").is_ok_and(|value| value == "overwrite");
-    let cases: [(&str, &Tree, &[&str], u8, bool); 8] = [
+    let cases: [(&str, &Tree, &[&str], u8, bool); 9] = [
         ("new", &new, &["check"], 4, false),
         ("no-default-base", &no_base, &["check"], 3, true),
         ("native", &program, &["check", "--base", "HEAD~1"], 0, false),
@@ -431,6 +432,7 @@ fn every_answer_of_the_leaf_check_is_its_golden_and_exits_as_its_reading_says() 
             true,
         ),
         ("described", &program, &["describe", "check"], 0, false),
+        ("help", &program, &["check", "--help"], 0, false),
     ];
     let mut differ = Vec::new();
 

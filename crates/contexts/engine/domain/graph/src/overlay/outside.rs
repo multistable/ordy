@@ -13,13 +13,14 @@ use super::assumed::Overlay;
 use super::error::OverlayError;
 use super::files::Files;
 use super::names::Names;
+use crate::edge::entry_byte;
 use crate::line;
 use crate::name::{first_part, is_dotted, is_one_part};
 use crate::snapshot::{EXTERNALS, Section, Sections, Writer, between, place};
 
 /// An edge into an external package as a snapshot keeps it: its package's
-/// place among the names, the byte of its hop word and the number of its
-/// line.
+/// place among the names, the byte of its hop word and its means, and the
+/// number of its line.
 type Kept = (u32, u8, u32);
 
 /// The edges into external packages of a graph overlaid, and the names of
@@ -40,7 +41,8 @@ pub(super) struct Outside<'text> {
 }
 
 /// The four sections of the edges into external packages, written out:
-/// each file's count, and each edge's package, line and hop word.
+/// each file's count, and each edge's package, line, and hop word with its
+/// means.
 pub(super) struct Edges {
     /// How many edges each file overlaid has, in the order of the files.
     counts: Vec<usize>,
@@ -48,7 +50,7 @@ pub(super) struct Edges {
     targets: Vec<u32>,
     /// Each edge's line.
     lines: Vec<u32>,
-    /// Each edge's hop word.
+    /// Each edge's hop word and means.
     loads: Vec<u8>,
 }
 
@@ -186,16 +188,16 @@ impl<'text> Outside<'text> {
         for (path, edges) in &overlay.entering {
             let at = files.find(sections, path).ok_or(OverlayError::TooLarge)?;
             let mut kept: Vec<Kept> = Vec::with_capacity(edges.len());
-            for (name, loads, at_line) in edges {
+            for (name, loads, means, at_line) in edges {
                 let package = names.binary_search(&name.as_str()).ok();
                 let package = package.and_then(|at| u32::try_from(at).ok());
                 let package = package.ok_or(OverlayError::TooLarge)?;
-                kept.push((package, loads.byte(), line::word(*at_line)));
+                kept.push((package, entry_byte((*loads, *means)), line::word(*at_line)));
             }
-            kept.sort_unstable_by_key(|(package, loads, line)| {
-                (*package, *loads, line::rank(*line))
+            kept.sort_unstable_by_key(|(package, entry, line)| {
+                (*package, *entry, line::rank(*line))
             });
-            kept.dedup_by_key(|(package, loads, _)| (*package, *loads));
+            kept.dedup_by_key(|(package, entry, _)| (*package, *entry));
             self.given.insert(at, kept);
         }
         Ok(())
@@ -281,7 +283,7 @@ impl Edges {
         writer.numbers(self.lines.iter().copied());
     }
 
-    /// Writes the section of each edge's hop word.
+    /// Writes the section of each edge's hop word and means.
     pub(super) fn loads(&self, writer: &mut Writer) {
         writer.bytes(self.loads.iter().copied());
     }

@@ -134,8 +134,8 @@ pub enum Section {
     /// [`Section::ExternalTargets`] and [`Section::ExternalLoads`], and
     /// where the last file's end.
     ExternalOffsets,
-    /// For each edge into an external package, by its file, its package
-    /// and its hop word in order, the package that it goes into.
+    /// For each edge into an external package, by its file, its package,
+    /// its hop word and its means in order, the package that it goes into.
     ExternalTargets,
     /// For each edge in the order of [`Section::ExternalTargets`], the
     /// line that it keeps, or 0 where it keeps none.
@@ -155,7 +155,9 @@ pub enum Section {
     /// For each file, a byte for its kind.
     Kinds,
     /// For each edge in the order of [`Section::ExternalTargets`], a byte
-    /// for its hop word.
+    /// for its hop word and its means: four for each hop word before its
+    /// own, at import, later, then for types only, and one for each means
+    /// before its own, an import statement, a declaration, then a call.
     ExternalLoads,
     /// For each missing import, a byte for its hop word.
     MissingLoads,

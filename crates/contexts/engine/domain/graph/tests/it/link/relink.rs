@@ -10,8 +10,8 @@ use facts::{
 };
 use fastrand::Rng;
 use ordy_graph::{
-    BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Found, Graph, Head, Kind, LazyMode, Relinked,
-    Relinking, Rows, STRING, UnresolvedCall, extends_its_path, link,
+    BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Declaring, Found, Graph, Head, Kind,
+    LazyMode, Relinked, Relinking, Rows, STRING, UnresolvedCall, extends_its_path, link,
 };
 
 use crate::written::{Written, in_projects, spelled, written};
@@ -52,6 +52,7 @@ pub(super) fn rows(graph: &Graph<'_, Head>, unresolved: &[UnresolvedCall], path:
                 .unwrap_or_default()
                 .to_owned(),
             external.loads,
+            external.means,
             graph.external_line(external),
         )
     });
@@ -127,7 +128,11 @@ pub(super) fn relinked_beside<'files>(
                 .then(|| by_path.get(path).copied())
                 .flatten()
         };
-        match relinking.relink_beside((linked, (beside, added)), &given, &|_| false) {
+        match relinking.relink_beside(
+            (linked, (beside, added)),
+            &given,
+            (&|_| false, &Declaring::default()),
+        ) {
             Relinked::Linked(rows) => {
                 return Ok(Gave {
                     rows,
@@ -386,7 +391,7 @@ fn a_file_relinked_whose_facts_are_not_read_is_wanted_and_nothing_is_linked() {
         .unwrap();
         let linked: BTreeSet<&str> = paths.iter().copied().collect();
 
-        let relinked = relinking.relink(&linked, &|_| None, &|_| false);
+        let relinked = relinking.relink(&linked, &|_| None, (&|_| false, &Declaring::default()));
 
         let wanted: BTreeSet<String> = drawn.paths.iter().cloned().collect();
         assert!(

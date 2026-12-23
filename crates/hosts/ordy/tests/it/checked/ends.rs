@@ -20,7 +20,7 @@ const FILES: [(&str, &str); 3] = [
 /// # Errors
 ///
 /// Where a folder or a file cannot be made, or `git` cannot be started.
-fn cloned(
+pub(crate) fn cloned(
     name: &str,
     files: &[(&str, &str)],
     given: &[&str],

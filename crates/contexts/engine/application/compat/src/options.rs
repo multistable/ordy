@@ -1,16 +1,26 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A contract file's options as import-linter 2.15 reads them before any contract is made: the session's, and each contract's, each value one text or a list of texts (2.4 to 2.9 of `docs/spec/compat.md`).
+//! A contract file's options as import-linter reads them before any contract is made: the session's, and each contract's, each value one text or a list of texts (2.4 to 2.9 of `docs/spec/compat.md`).
 
 use std::collections::BTreeMap;
 
 use graph::Point;
 use ports::{Tool, Value};
 
+use crate::fields::boolean;
 use crate::ini::{Ini, Unread, strip};
 
 /// The section of an INI file that holds the session's options, and whose
 /// name, followed by `:`, starts each contract's section.
 const SECTION: &str = "importlinter";
+
+/// The session's options that are booleans.
+const BOOLEANS: [&str; 2] = ["include_external_packages", "exclude_type_checking_imports"];
+
+/// Why a file that holds no contract is refused.
+const NO_CONTRACT: &str = "the file holds no contract";
+
+/// Why a TOML file whose `contracts` is no array of tables is refused.
+const NO_TABLES: &str = "the file holds no contract: its `contracts` is no array of tables";
 
 /// One option's value as import-linter reads it: one text, or a list of
 /// texts.
@@ -130,44 +140,67 @@ impl Options {
         Ok(Some(Self { session, contracts }))
     }
 
-    /// Returns the options of a `pyproject.toml`'s table
-    /// `[tool.importlinter]`, as import-linter reads it: none where it is
-    /// empty; else its keys but `contracts` as the session's, and each
-    /// table of `contracts` as a contract, its id its `id` key where it has
-    /// one.
-    #[must_use]
-    pub(crate) fn of_toml(tool: &Tool) -> Option<Self> {
+    /// Returns the options of a TOML file's table of import-linter's
+    /// options, as import-linter reads it: none where it is empty; else its
+    /// keys but `contracts` as the session's, and each table of `contracts`
+    /// as a contract, its id its `id` key where it has one.
+    ///
+    /// # Errors
+    ///
+    /// As 2.18 refuses it, where `contracts` is no array of tables.
+    pub(crate) fn of_toml(tool: &Tool) -> Result<Option<Self>, String> {
         if tool.is_empty() {
-            return None;
+            return Ok(None);
         }
         let session = tool
             .iter()
             .filter(|(key, _)| key.as_str() != "contracts")
             .map(|(key, value)| (key.clone(), Raw::of_toml(value)))
             .collect();
-        let contracts = match tool.get("contracts") {
-            Some(Value::List(tables)) => tables
-                .iter()
-                .map(|table| {
-                    let options: BTreeMap<String, Raw> = match table {
-                        Value::Table(keys) => keys
-                            .iter()
-                            .map(|(key, value)| (key.clone(), Raw::of_toml(value)))
-                            .collect(),
-                        Value::Text(_) | Value::Boolean(_) | Value::Written(_) | Value::List(_) => {
-                            BTreeMap::new()
-                        }
-                    };
-                    let id = match options.get("id") {
-                        Some(Raw::One(id) | Raw::Number(id)) => Some(id.clone()),
-                        Some(Raw::Many(_) | Raw::Neither) | None => None,
-                    };
-                    Declared { id, options }
-                })
-                .collect(),
-            Some(_) | None => Vec::new(),
+        let tables = match tool.get("contracts") {
+            Some(Value::List(tables)) => tables.as_slice(),
+            None => &[],
+            Some(Value::Text(_) | Value::Boolean(_) | Value::Written(_) | Value::Table(_)) => {
+                return Err(NO_TABLES.to_owned());
+            }
         };
-        Some(Self { session, contracts })
+        let mut contracts = Vec::new();
+        for table in tables {
+            let Value::Table(keys) = table else {
+                return Err(NO_TABLES.to_owned());
+            };
+            let options: BTreeMap<String, Raw> = keys
+                .iter()
+                .map(|(key, value)| (key.clone(), Raw::of_toml(value)))
+                .collect();
+            let id = match options.get("id") {
+                Some(Raw::One(id) | Raw::Number(id)) => Some(id.clone()),
+                Some(Raw::Many(_) | Raw::Neither) | None => None,
+            };
+            contracts.push(Declared { id, options });
+        }
+        Ok(Some(Self { session, contracts }))
+    }
+
+    /// Returns these options where import-linter 2.18 reads them: each of
+    /// the session's booleans one text, `true` or `false` in any case, and
+    /// one contract at least.
+    ///
+    /// # Errors
+    ///
+    /// Each in 2.18's words where it has them: a boolean that does not
+    /// read, as `Invalid 'include_external_packages': Could not parse a
+    /// boolean from 'yes'.`; and a file that holds no contract.
+    pub(crate) fn checked(self) -> Result<Self, String> {
+        for key in BOOLEANS {
+            if let Some(raw) = self.session.get(key) {
+                boolean(raw).map_err(|refused| format!("Invalid '{key}': {refused}"))?;
+            }
+        }
+        if self.contracts.is_empty() {
+            return Err(NO_CONTRACT.to_owned());
+        }
+        Ok(self)
     }
 
     /// Returns the root packages that the session names, as import-linter
@@ -189,12 +222,14 @@ impl Options {
         }
     }
 
-    /// Returns whether the session's option `key` is `True` or `true`, as
-    /// import-linter reads `include_external_packages` and
+    /// Returns whether the session's option `key` is `true` in any case, as
+    /// import-linter 2.18 reads `include_external_packages` and
     /// `exclude_type_checking_imports`.
     #[must_use]
     pub(crate) fn says(&self, key: &str) -> bool {
-        matches!(self.session.get(key), Some(Raw::One(value)) if value == "True" || value == "true")
+        self.session
+            .get(key)
+            .is_some_and(|raw| boolean(raw) == Ok(true))
     }
 
     /// Returns the point up to which the session follows imports: every
