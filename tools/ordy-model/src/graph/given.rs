@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::edges::{Certainty, EVERY, Edge, Edges, External, Followed, IMPORT_STATEMENT, Point};
-use super::missing::{Declared, Missing};
+use super::missing::Missing;
 
 /// A file, by its path from the codebase's top, its parts joined by `/`.
 pub type File = String;
@@ -287,7 +287,7 @@ impl Graph {
             !import.caught
                 && !import.in_a_module
                 && !import.installed
-                && import.declared == Declared::Nothing
+                && !import.declared.is_a_module()
                 && self.named.contains(&import.file)
         })
     }

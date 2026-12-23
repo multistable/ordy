@@ -70,6 +70,19 @@ pub enum Declared {
     ExtensionModule,
 }
 
+impl Declared {
+    /// Whether the tree declares the part a module, which the build makes,
+    /// so that an import of it writes no missing name (1.16 of
+    /// `docs/spec/selector.md`).
+    #[must_use]
+    pub const fn is_a_module(self) -> bool {
+        match self {
+            Self::Nothing => false,
+            Self::ExtensionModule => true,
+        }
+    }
+}
+
 /// How a missing import fails (2.60 to 2.62, 2.68 and 2.90 of
 /// `docs/spec/graph.md`): whether it is caught, the class that it raises,
 /// whether code may make it, a module that binds `__path__` or a file on
@@ -139,10 +152,7 @@ impl Fails {
             | ((plain as u8) << 2)
             | ((self.installed as u8) << 3)
             | ((matches!(self.certainty, Certainty::Possible) as u8) << 4)
-            | (match self.declared {
-                Declared::Nothing => 0,
-                Declared::ExtensionModule => 32,
-            })
+            | ((self.declared.is_a_module() as u8) << 5)
     }
 
     /// Returns what `byte` keeps, where it is one that [`Fails::byte`]
@@ -332,7 +342,7 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
         range.filter_map(move |at| {
             let fails = Fails::of(*fails.get(at)?)?;
             let writes = !fails.caught && !fails.in_a_module && !fails.installed;
-            (writes && fails.declared == Declared::Nothing).then_some(())?;
+            (writes && !fails.declared.is_a_module()).then_some(())?;
             Some(MissingAt {
                 from: file,
                 loads: Loads::of(*loads.get(at)?)?,

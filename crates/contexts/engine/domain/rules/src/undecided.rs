@@ -67,14 +67,14 @@ pub fn undecided<R: Role>(graph: &Graph<'_, R>, rule: &Rule) -> Option<Undecided
         for missing in graph.missing_from(file) {
             let fails = graph.missing_fails(missing).unwrap_or_default();
             let writes = !fails.caught && !fails.in_a_module && !fails.installed;
-            if named && writes && fails.declared == Declared::Nothing {
+            if named && writes && !fails.declared.is_a_module() {
                 writing.insert(missing.name);
             }
             let reasons = imports.entry(missing.name).or_default();
             reasons.installed |= fails.installed;
             reasons.caught |= fails.caught;
             reasons.in_a_module |= fails.in_a_module;
-            if let Declared::ExtensionModule = fails.declared {
+            if fails.declared.is_a_module() {
                 reasons.declared = fails.declared;
             }
         }
@@ -87,10 +87,7 @@ pub fn undecided<R: Role>(graph: &Graph<'_, R>, rule: &Rule) -> Option<Undecided
             counted.installed += usize::from(reasons.installed);
             counted.caught += usize::from(reasons.caught);
             counted.in_a_module += usize::from(reasons.in_a_module);
-            counted.extension_module += match reasons.declared {
-                Declared::Nothing => 0,
-                Declared::ExtensionModule => 1,
-            };
+            counted.extension_module += usize::from(reasons.declared.is_a_module());
             counted.no_module_name += usize::from(!named);
         }
     }

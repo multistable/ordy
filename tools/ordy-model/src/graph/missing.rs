@@ -44,3 +44,16 @@ pub enum Declared {
     /// `.py`.
     ExtensionModule,
 }
+
+impl Declared {
+    /// Whether the tree declares the part a module, which the build makes,
+    /// so that an import of it writes no missing name (1.16 of
+    /// `docs/spec/selector.md`).
+    #[must_use]
+    pub const fn is_a_module(self) -> bool {
+        match self {
+            Self::Nothing => false,
+            Self::ExtensionModule => true,
+        }
+    }
+}

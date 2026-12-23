@@ -7,7 +7,7 @@ use facts::Facts;
 
 use super::super::{from, given, module, says};
 use crate::link::{Codebase, Declaring, LazyMode, Written, link_spread};
-use crate::{Declared, Graph, Head, InTurn, Kind, Snapshot};
+use crate::{Graph, Head, InTurn, Kind, Snapshot};
 
 /// The files of the codebase under the root `src`: the package `fast`, its
 /// plain module `models`, and the files whose imports are asked.
@@ -122,7 +122,7 @@ fn a_missing_part_that_a_stub_or_a_cython_source_declares_is_an_extension_module
             .map(|import| {
                 (
                     import.name,
-                    graph.missing_fails(import).unwrap().declared == Declared::ExtensionModule,
+                    graph.missing_fails(import).unwrap().declared.is_a_module(),
                 )
             })
             .collect()

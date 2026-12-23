@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::graph::{Certainty, Declared, Edges, File, Files, Followed, Graph, Loads, Point};
+use crate::graph::{Certainty, Edges, File, Files, Followed, Graph, Loads, Point};
 
 /// Edges into external packages: each a file and the package's dotted name.
 pub(super) type Leaving = BTreeSet<(File, String)>;
@@ -117,7 +117,7 @@ pub(super) fn written(
         .iter()
         .filter(|import| universe.contains(&import.file) && includes(point, import.loads))
         .filter(|import| !import.caught && !import.in_a_module && !import.installed)
-        .filter(|import| import.declared == Declared::Nothing)
+        .filter(|import| !import.declared.is_a_module())
         .filter(|import| import.certainty <= certainty)
         .filter(|import| graph.named_files().contains(&import.file))
         .map(|import| (import.file.clone(), import.name.clone()))
