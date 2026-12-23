@@ -369,7 +369,8 @@ fn a_configuration_that_is_a_link_left_out_or_a_folder_refuses_the_check() {
 /// - the first says that the top holds contracts, and the second that it holds none.
 #[test]
 fn the_check_says_whether_the_top_holds_import_linter_s_contracts() {
-    let contracts = "[importlinter]\nroot_package = shop\n";
+    let contracts =
+        "[importlinter]\nroot_package = shop\n\n[importlinter:contract:any]\nname = any\n";
     let held = with(&[(".importlinter", contracts)], projects("", Ok(None)));
     let none = with(&[], projects("", Ok(None)));
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A `forbidden` contract read into forbids: one for each forbidden module, from every source module, avoiding the forbidden module's files, its pairs each what import-linter's search of that pair finds and those that overlap skipped, as import-linter skips them; or, of direct imports alone, one from its source modules to its forbidden modules where no pair overlaps (4.2 of `docs/spec/compat.md`).
+//! A `forbidden` contract read into forbids: one for each forbidden module, from every source module, avoiding the forbidden module's files, its pairs each what import-linter's search of that pair finds and those that overlap skipped there, each pair of which one stands inside the other then a forbid of its own, as import-linter 2.18 checks it; or, of direct imports alone, one from its source modules to its forbidden modules where no pair overlaps (4.2 of `docs/spec/compat.md`).
 
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ use super::{
     within,
 };
 use crate::contract::Forbidden;
-use crate::modules::Modules;
+use crate::modules::{Modules, Scope};
 
 /// A module, by its name and its selector's text.
 type Named = (String, String);
@@ -83,10 +83,11 @@ pub(super) fn rules<R: Role>(
 /// module, from every source, avoiding the
 /// forbidden module's files, so that a route that goes on through them is
 /// no breach, as a layer's forbid avoids the layers above it (5.1), and
-/// whose pairs that overlap are none of its own. A pair's breaches are
-/// those of the forbid of its forbidden module from its source's files, so
-/// each pair is what a forbid of its own would find, and the sources are
-/// read once for every forbidden module.
+/// whose pairs that overlap are none of its own, a pair of which one
+/// stands inside the other then a forbid of its own ([`nested`]). A pair's
+/// breaches are those of the forbid of its forbidden module from its
+/// source's files, so each pair is what a forbid of its own would find, and
+/// the sources are read once for every forbidden module.
 ///
 /// # Errors
 ///
@@ -158,6 +159,48 @@ fn paired(
             imported: Side::Among(among(&[target])),
             overlapping: Some(scope),
         });
+        for source in from {
+            rules.extend(nested(session, id, (source, target), (scope, forbids))?);
+        }
     }
     Ok(rules)
+}
+
+/// Returns the forbid of the pair of `source` and `target` where, read as
+/// packages, one stands inside the other, as import-linter 2.18 checks it:
+/// from the inner module to the outer one less the inner, or from the outer
+/// less the inner to the inner, so that no import within the inner module
+/// is a breach; none where they are apart or the same module.
+///
+/// # Errors
+///
+/// Why a selector is refused.
+fn nested(
+    session: &Session,
+    id: &str,
+    ((source, from), (target, to)): (&Named, &Named),
+    (scope, forbids): (Scope, Forbids),
+) -> Result<Option<Paired>, String> {
+    if scope == Scope::Module || source == target || !overlap(source, target, scope) {
+        return Ok(None);
+    }
+    let less = |outer: &str, inner: &str| format!("({outer} except {inner})");
+    let (from, to) = if within(source, target) {
+        (from.clone(), less(to, from))
+    } else {
+        (less(from, to), to.clone())
+    };
+    let rule = forbid(
+        session,
+        format!("{id}/{source}/{target}"),
+        (&from, &to, Some(&to)),
+        forbids,
+    )?;
+    let side = |name: &str| Side::Among(Among::of([(name.to_owned(), scope)]));
+    Ok(Some(Paired {
+        rule,
+        importer: side(source),
+        imported: side(target),
+        overlapping: None,
+    }))
 }

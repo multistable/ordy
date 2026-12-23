@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each contract file of import-linter's own tests and of four projects, migrated to native declarations and frozen back to a flat file, reads in its normal form as it did, but for what the migration lists and the nine differences of 8.2 of `docs/spec/migrate.md`; declarations written by hand, frozen (`declared.rs`); the smallest inputs of each shape, each frozen file judged as its rules are (`judged.rs`); its root packages (`rooted.rs`); what a set or a universe leaves out (`less.rs`); contracts of levels that name external packages (`outside.rs`); what import-linter skips of a forbid's pairs, or reads beyond a unit's files (`overlapping.rs`); the files that it reads and no import statement names (`unnamed.rs`); what a file may name so that it is read whole (`whole.rs`); and the accepts of a contract that keeps siblings acyclic (`cycles.rs`).
+//! Each contract file of import-linter's own tests and of four projects, migrated to native declarations and frozen back to a flat file, reads in its normal form as it did, but for what the migration lists and the ten differences of 8.2 of `docs/spec/migrate.md`; declarations written by hand, frozen (`declared.rs`); the smallest inputs of each shape, each frozen file judged as its rules are (`judged.rs`); its root packages (`rooted.rs`); what a set or a universe leaves out (`less.rs`); contracts of levels that name external packages (`outside.rs`); what import-linter skips of a forbid's pairs, or reads beyond a unit's files (`overlapping.rs`); the files that it reads and no import statement names (`unnamed.rs`); what a file may name so that it is read whole (`whole.rs`); and the accepts of a contract that keeps siblings acyclic (`cycles.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -76,6 +76,30 @@ const NAMED: [&str; 10] = [
     "ignore_imports",
     "as_packages",
 ];
+
+/// The difference of 8.2 of `docs/spec/migrate.md` of a `forbidden`
+/// contract of a pair of which one module holds the other, which is
+/// written with its modules alone.
+const NESTED: &str = "a pair of which one module holds the other";
+
+/// The fields that such a contract is written otherwise in.
+const NESTED_FIELDS: [&str; 3] = ["source_modules", "forbidden_modules", "as_packages"];
+
+/// Returns whether `normal` is a `forbidden` contract read as packages that
+/// gives a source module and a forbidden module of which one holds the
+/// other.
+fn nests(normal: &Normal) -> bool {
+    let field = |key: &str| normal.fields.get(key).cloned().unwrap_or_default();
+    let holds = |outer: &String, inner: &String| inner.starts_with(&format!("{outer}."));
+    let (sources, targets) = (field("source_modules"), field("forbidden_modules"));
+    normal.kind == "forbidden"
+        && field("as_packages") != ["False"]
+        && sources.iter().any(|source| {
+            targets
+                .iter()
+                .any(|target| holds(source, target) || holds(target, source))
+        })
+}
 
 /// Returns whether `cause`, which a migration lists of a contract, is the
 /// cause of a difference of its field `key`: what it says is written
@@ -249,6 +273,15 @@ fn round_trip(
         return (Vec::new(), BTreeMap::new());
     };
     let frozen = freeze(graph, &declared(&migration));
+    let migrated = migration
+        .contracts
+        .iter()
+        .any(|contract| matches!(contract.state, State::Migrated));
+    if !migrated {
+        let frozen = (!frozen.contracts.is_empty())
+            .then(|| format!("{label}: frozen though none is migrated"));
+        return (frozen.into_iter().collect(), BTreeMap::new());
+    }
     let before = normalized(&given).unwrap();
     let Ok(after) = normalized(&Given::Ini(frozen.text.clone())) else {
         return (
@@ -261,14 +294,8 @@ fn round_trip(
     };
     let mut unlisted = Vec::new();
     let mut listed: BTreeMap<String, usize> = BTreeMap::new();
-    let migrated = migration
-        .contracts
-        .iter()
-        .any(|contract| matches!(contract.state, State::Migrated));
-    if migrated {
-        let tallies = (&mut unlisted, &mut listed);
-        session((graph, &migration), (&before, &after), label, tallies);
-    }
+    let tallies = (&mut unlisted, &mut listed);
+    session((graph, &migration), (&before, &after), label, tallies);
     for (at, contract) in migration.contracts.iter().enumerate() {
         let causes: BTreeSet<Cause> = migration
             .left
@@ -278,6 +305,7 @@ fn round_trip(
             .collect();
         let rules: BTreeSet<&String> = contract.rules.iter().collect();
         let written = written_in(&frozen.contracts, &rules, &contract.units);
+        let nested = matches!(contract.state, State::Migrated) && nests(&before.contracts[at]);
         let whole = |line: String| vec![("contract".to_owned(), line)];
         let differs = match (&contract.state, written.as_slice()) {
             (State::NotMigrated(_), []) => Vec::new(),
@@ -303,6 +331,9 @@ fn round_trip(
         for (key, line) in differs {
             match causes.iter().find(|cause| explains(**cause, &key)) {
                 Some(cause) => *listed.entry(format!("{cause:?}")).or_default() += 1,
+                None if nested && NESTED_FIELDS.contains(&key.as_str()) => {
+                    *listed.entry(NESTED.to_owned()).or_default() += 1;
+                }
                 None => unexplained.push(line),
             }
         }
@@ -323,7 +354,7 @@ fn round_trip(
 ///
 /// Expected behavior:
 /// - the session and each contract that the migration lists nothing of read the same, field by field, under the same id, and the frozen contract is written from the rules that the contract became;
-/// - what differs else is of a contract that the migration lists, by the migration's cause, or one of 8.2's five, of which its cases hold four: a root package of one file, which the frozen `root_packages` lack; `include_external_packages`, set where an external package is named; an optional layer that the graph holds, written as no optional one; and the id of a `layers` contract that became a unit, which the unit's name replaces;
+/// - what differs else is of a contract that the migration lists, by the migration's cause, or one of 8.2's six, of which its cases hold five: a root package of one file, which the frozen `root_packages` lack; `include_external_packages`, set where an external package is named; an optional layer that the graph holds, written as no optional one; the id of a `layers` contract that became a unit, which the unit's name replaces; and a `forbidden` contract of a pair of which one module holds the other, written with its modules alone;
 /// - a contract that is not migrated is not frozen, and more than a hundred contracts read the same.
 #[test]
 fn each_contract_of_import_linter_s_tests_freezes_back_to_itself() {

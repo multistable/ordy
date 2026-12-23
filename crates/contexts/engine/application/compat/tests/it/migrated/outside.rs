@@ -144,7 +144,7 @@ fn an_external_package_that_only_a_type_checking_import_names_is_held_where_it_i
 /// Scenario: each choice of one source or more of `app.web`, `app.a.b` and `tests.web`, forbidden each choice of one or more of the external `fastapi`, `app.store`, `app.client` and `tests`; `app.client` alone imports `fastapi`, and none of them another that is forbidden.
 ///
 /// Expected behavior:
-/// - each of the 105 contracts keeps its verdict once migrated, a rule found outside its unit being folded as a breach; but that of `tests.web` to `tests` alone, which is not migrated, since import-linter judges no pair of it.
+/// - each of the 105 contracts keeps its verdict once migrated, a rule found outside its unit being folded as a breach, that of `tests.web` to `tests` among them, which import-linter 2.18 judges less `tests.web`.
 #[test]
 fn a_forbid_keeps_its_verdict_wherever_its_ends_stand() {
     let snapshot = two_roots();
@@ -162,8 +162,7 @@ fn a_forbid_keeps_its_verdict_wherever_its_ends_stand() {
         }
     }
 
-    let unsaid = "[\"tests.web\"] to [\"tests\"]: [Some(false)], [None]";
-    assert_eq!((differing, held), (vec![unsaid.to_owned()], 105));
+    assert_eq!((differing, held), (Vec::<String>::new(), 105));
 }
 
 /// A protected contract keeps its verdict wherever its modules stand: it becomes a forbid for each of them, or one forbid for them all where the allowed importers cover each, from every other file of both root packages.

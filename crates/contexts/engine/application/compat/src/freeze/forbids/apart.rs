@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A forbid's two sets written so that import-linter judges each pair of modules that the forbid judges. It skips a pair that overlaps, two modules of which one holds the other, or, with `as_packages = False`, one module twice. So where a pair that it skips loses one of the forbid's, or what a set leaves out is skipped against one module and judged against another, both sets are written as the modules that they name at the head, each alone; and what a set leaves out that is skipped against none is listed.
+//! A forbid's two sets written so that import-linter judges each pair of modules that the forbid judges, in 2.15 and in 2.18 alike. Each skips a pair of one module twice; read as packages, 2.15 skips a pair of which one module holds the other too, where 2.18 judges it less the inner module. So where the sets hold such a pair, where a pair that it skips loses one of the forbid's, or where what a set leaves out is skipped against one module and judged against another, both sets are written as the modules that they name at the head, each alone; and what a set leaves out that is skipped against none is listed.
 
 #[cfg(test)]
 mod tests;
@@ -16,7 +16,7 @@ use crate::modules::Scope;
 use crate::translate::{overlap, within};
 
 /// Why a forbid of which import-linter would judge no pair is left out.
-const UNJUDGED: &str = "Import-linter would judge none of its pairs, since it skips a module against itself and against one that holds it, and its sets name no two modules apart that import-linter reads.";
+const UNJUDGED: &str = "Import-linter would judge none of its pairs, since it skips a module against itself, and its sets name no two modules apart that import-linter reads.";
 
 /// A forbid's two sets, as a contract writes them.
 pub(super) struct Apart {
@@ -57,10 +57,20 @@ fn modules(names: &Names, written: BTreeSet<String>) -> BTreeSet<String> {
 }
 
 impl Pairs {
-    /// Returns whether import-linter skips the pair of the modules `source`
-    /// and `target`.
+    /// Returns whether import-linter 2.15 skips the pair of the modules
+    /// `source` and `target`.
     fn skips(&self, source: &str, target: &str) -> bool {
         overlap(source, target, self.scope)
+    }
+
+    /// Returns whether a pair of the modules of `own` and `other` is one
+    /// of which one holds the other, which 2.15 skips and 2.18 judges.
+    fn nests(&self, own: &BTreeSet<String>, other: &BTreeSet<String>) -> bool {
+        own.iter().any(|one| {
+            other
+                .iter()
+                .any(|another| one != another && self.skips(one, another))
+        })
     }
 
     /// Returns the modules of `side` that stand for the file of the module
@@ -206,7 +216,8 @@ pub(super) fn apart(
         let both: Vec<&str> = members.intersection(&reached).copied().collect();
         listed.extend(shared(forbids, &both));
         let out = |side: &Modules| modules(names, side.taken.clone());
-        if pairs.loses(&members, &reached)
+        if pairs.nests(own, other)
+            || pairs.loses(&members, &reached)
             || pairs.splits(&out(&sources), (own, other))
             || pairs.splits(&out(&targets), (other, own))
         {
