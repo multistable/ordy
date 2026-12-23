@@ -233,6 +233,15 @@ a_test_for_each_fault! {
     /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
     the_brute_force_reading_is_red_where_the_model_owes_a_straight_hop => OwesAStraightHop;
 
+    /// The brute-force reading is red where the model owes a forbid's breach though its rule by imports calls it new, and one that takes its lists from the model passes.
+    ///
+    /// Scenario: the model carries the fault of `crate::rules::fault` by which a forbid's breach whose identity the base holds is owed whatever the same rule, following its mechanisms but `parent package`, calls new, while the brute-force reading runs on it over the seeds 0 to 999; then the same for the planted reading that takes its lists from the model's own code.
+    ///
+    /// Expected behavior:
+    /// - the brute-force reading does not pass: the fault is seen;
+    /// - the planted reading holds on all 1000 cases, so that a reading that reaches the model is told from one that stands apart.
+    the_brute_force_reading_is_red_where_the_model_owes_an_import_route => OwesAnImportRoute;
+
     /// The brute-force reading is red where the model pairs external packages by the same name alone, and one that takes its lists from the model passes.
     ///
     /// Scenario: the model carries the fault of `crate::rules::fault` by which a package of the base is paired with one of the head by the same name alone, never by a name that one graph extends, while the brute-force reading runs on it over the seeds 0 to 999; then the same for the planted reading that takes its lists from the model's own code.
@@ -252,9 +261,9 @@ a_test_for_each_fault! {
     the_brute_force_reading_is_red_where_the_model_s_acyclic_routes_pass_no_member => JoinsNoMember;
 }
 
-/// The eighteen pairs of a test's name and the fault that it carries,
+/// The nineteen pairs of a test's name and the fault that it carries,
 /// written out.
-const WRITTEN: [(&str, Fault); 18] = [
+const WRITTEN: [(&str, Fault); 19] = [
     (
         "the_brute_force_reading_is_red_where_the_model_names_an_acyclic_pair_in_the_wrong_order",
         Fault::SwapsAcyclicMembers,
@@ -320,6 +329,10 @@ const WRITTEN: [(&str, Fault); 18] = [
         Fault::OwesAStraightHop,
     ),
     (
+        "the_brute_force_reading_is_red_where_the_model_owes_an_import_route",
+        Fault::OwesAnImportRoute,
+    ),
+    (
         "the_brute_force_reading_is_red_where_the_model_pairs_no_package",
         Fault::PairsNoPackage,
     ),
@@ -331,13 +344,13 @@ const WRITTEN: [(&str, Fault); 18] = [
 
 /// Each test of a fault carries the fault that it names, through the helper alone: the list that the tests are written from pairs each test with its own fault, and through the helper each fault gives the brute-force reading its own outcome.
 ///
-/// Scenario: the members are the pairs of `FAULTS`, the list that the eighteen tests above are written from, each a test's name and the fault that it carries; they are compared with the eighteen pairs of `WRITTEN`, written out, and each fault is given to `named`, the match on every fault. For each fault, on a thread of its own, since a thread carries its own fault, the first reading of `BOTH` runs through `read_under`, as the tests above run it, and the brute-force reading runs again over the seeds 0 to 999 with no helper, while `carrying` makes the model carry that fault. The planted reading does not run here: each test above holds it on its 1000 cases.
+/// Scenario: the members are the pairs of `FAULTS`, the list that the nineteen tests above are written from, each a test's name and the fault that it carries; they are compared with the nineteen pairs of `WRITTEN`, written out, and each fault is given to `named`, the match on every fault. For each fault, on a thread of its own, since a thread carries its own fault, the first reading of `BOTH` runs through `read_under`, as the tests above run it, and the brute-force reading runs again over the seeds 0 to 999 with no helper, while `carrying` makes the model carry that fault. The planted reading does not run here: each test above holds it on its 1000 cases.
 ///
 /// Expected behavior:
-/// - the list holds exactly the eighteen pairs of `WRITTEN`, each test with the fault that its name says;
+/// - the list holds exactly the nineteen pairs of `WRITTEN`, each test with the fault that its name says;
 /// - the match gives each fault of the list its own test, so that no two tests carry one fault;
 /// - through the helper, each fault gives the brute-force reading the outcome that it gives with no helper;
-/// - the eighteen outcomes are each a broken law, and no two are equal, so that a helper that carried one fault for another is seen.
+/// - the nineteen outcomes are each a broken law, and no two are equal, so that a helper that carried one fault for another is seen.
 #[test]
 fn each_fault_s_test_carries_the_fault_that_it_names() {
     let alone = |fault| {
@@ -371,7 +384,7 @@ fn each_fault_s_test_carries_the_fault_that_it_names() {
             | Outcome::Crashed { .. } => None,
         })
         .collect();
-    assert_eq!(broken.len(), 18, "{outcomes:?}");
+    assert_eq!(broken.len(), 19, "{outcomes:?}");
 }
 
 /// The brute-force reading's source reaches nothing of the model but types: every `use` into `rules`, `selector` or `graph`, in any spelling, takes one type by its name, and no other path into them stands in any of its five files.

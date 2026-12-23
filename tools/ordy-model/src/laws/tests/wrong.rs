@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::graph::{Certainty, File, Files, Graph, unit_graph};
 use crate::laws::{Implementation, Model};
+use crate::rules::fault::{Fault, carrying};
 use crate::rules::{
     self, Breach, Declared, Holds, Identity, Judgment, Member, OnUnits, Proof, Rule, State, read,
 };
@@ -38,9 +39,9 @@ pub(super) struct EveryRuleOnUnits;
 /// edges in the order given finds.
 pub(super) struct GivenOrder;
 
-/// Wrong for `a_head_is_compared_with_its_base_by_identity`: a head's breach is owed only where the base's breach of
-/// its identity, on the same reading, has its proof too, so that it is wrong
-/// where 7.4 of the rules page alone decides.
+/// Wrong for `a_head_is_compared_with_its_base_by_identity`: a head's breach that the model owes is owed only where
+/// the base's breach of its identity, on the same reading, has its proof
+/// too, so that it is wrong where 7.4 of the rules page alone decides.
 pub(super) struct WholeBreach;
 
 /// Wrong for `a_head_is_compared_with_its_base_by_identity`: a head's breach is owed wherever the base has a breach of
@@ -48,6 +49,12 @@ pub(super) struct WholeBreach;
 /// blind to a forbid's straight hop that the base does not hold, so that it
 /// is wrong where 7.17 of the rules page alone decides.
 pub(super) struct IdentityAlone;
+
+/// Wrong for `a_head_is_compared_with_its_base_by_identity`: a head's breach is compared as the
+/// model compares it, a forbid's straight hop among it, but blind to what
+/// its rule by imports calls new, so that it is wrong where that alone
+/// decides, in 7.17 of the rules page.
+pub(super) struct StraightAlone;
 
 /// It crashes when asked to judge.
 pub(super) struct Crashing;
@@ -325,15 +332,15 @@ impl Implementation for WholeBreach {
         let on_strict = read(rule, base, rules::strict())?;
         let on_lenient = read(rule, base, rules::lenient())?;
         Ok(Model
-            .judge(head, rule)?
-            .breaches
+            .compare(rule, base, head)?
             .into_iter()
-            .map(|breach| {
+            .map(|(breach, state)| {
                 let same_reading = match breach.certainty {
                     Certainty::Certain => &on_lenient,
                     Certainty::Possible => &on_strict,
                 };
-                let state = if same_reading.get(&breach.identity) == Some(&breach.proof) {
+                let whole = same_reading.get(&breach.identity) == Some(&breach.proof);
+                let state = if state == State::Owed && whole {
                     State::Owed
                 } else {
                     State::New
@@ -383,6 +390,37 @@ impl Implementation for IdentityAlone {
                 (breach, state)
             })
             .collect())
+    }
+    fn declared(
+        &self,
+        rule: &Rule,
+        base: Option<&Graph>,
+        head: &Graph,
+    ) -> Result<Declared, Unbound> {
+        Model.declared(rule, base, head)
+    }
+}
+
+impl Implementation for StraightAlone {
+    fn select(&self, graph: &Graph, selector: &Selector) -> Result<Files, Unbound> {
+        Model.select(graph, selector)
+    }
+    fn judge(&self, graph: &Graph, rule: &Rule) -> Result<Judgment, Unbound> {
+        Model.judge(graph, rule)
+    }
+    fn holds(&self, rule: &Rule) -> Holds {
+        Model.holds(rule)
+    }
+    fn on_units(&self, graph: &Graph, rule: &Rule) -> Result<OnUnits, Unbound> {
+        Model.on_units(graph, rule)
+    }
+    fn compare(
+        &self,
+        rule: &Rule,
+        base: &Graph,
+        head: &Graph,
+    ) -> Result<Vec<(Breach, State)>, Unbound> {
+        carrying(Fault::OwesAnImportRoute, || Model.compare(rule, base, head))
     }
     fn declared(
         &self,

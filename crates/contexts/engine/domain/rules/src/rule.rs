@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A rule: its id, its form, its subject and its grain, the edges that it follows, and its universe (section 1 of `docs/spec/rules.md`).
 
-use graph::{Followed, Position, Selector};
+use graph::{Followed, MECHANISMS, PARENT_PACKAGE, Position, Selector};
 
 /// A rule: an id, a form, the edges that it follows, and the files that it
 /// judges (1.1, 1.2, 1.9, 1.10).
@@ -132,6 +132,40 @@ pub enum Universe {
 pub struct Named(Selector);
 
 impl Rule {
+    /// Returns the rule **by imports**: the same rule following each
+    /// mechanism that it follows but `parent package`, or each that this
+    /// version reads but that one where it names none, so that none of its
+    /// routes takes a hop through a package's `__init__.py` alone (7.17 of
+    /// `docs/spec/rules.md`). None of a forbid with `direct = true`, which
+    /// follows import statements alone, nor of an acyclic rule, nor of a
+    /// rule that follows no edge by a parent package or none but those.
+    #[must_use]
+    pub fn by_imports(&self) -> Option<Self> {
+        let Form::Forbid {
+            forbids: Forbids::Reaching,
+            ..
+        } = self.form
+        else {
+            return None;
+        };
+        let named: Vec<&str> = if self.followed.labels().len() == 0 {
+            MECHANISMS.to_vec()
+        } else {
+            self.followed.labels().collect()
+        };
+        if !named.contains(&PARENT_PACKAGE) {
+            return None;
+        }
+        let others: Vec<&str> = named
+            .into_iter()
+            .filter(|label| *label != PARENT_PACKAGE)
+            .collect();
+        (!others.is_empty()).then(|| Self {
+            followed: Followed::naming(self.followed.point(), &others),
+            ..self.clone()
+        })
+    }
+
     /// Returns whether the rule judges what its members name: a forbid with
     /// `direct = true` (1.13).
     #[must_use]

@@ -442,19 +442,22 @@ impl Implementation for Planted {
         head: &Graph,
     ) -> Result<Vec<(Breach, State)>, Unbound> {
         let (strict, lenient) = readings(rules::read, rule, base)?;
-        let blind = self.0 == Plant::CertaintyBlindOwing;
         let packages = rules::paired(base, head);
+        let model: BTreeMap<Identity, State> = Model
+            .compare(rule, base, head)?
+            .into_iter()
+            .map(|(breach, state)| (breach.identity, state))
+            .collect();
         Ok(self
             .judge(head, rule)?
             .breaches
             .into_iter()
             .map(|breach| {
-                let state = if blind {
-                    rules::state(&breach, &strict, &strict, &packages)
-                } else {
-                    rules::state(&breach, &strict, &lenient, &packages)
-                };
-                (breach, state)
+                let state = model.get(&breach.identity).copied().unwrap_or(State::New);
+                let blind = self.0 == Plant::CertaintyBlindOwing
+                    && rules::state(&breach, &strict, &lenient, &packages) == State::New
+                    && rules::state(&breach, &strict, &strict, &packages) == State::Owed;
+                (breach, if blind { State::Owed } else { state })
             })
             .collect())
     }

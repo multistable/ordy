@@ -72,6 +72,10 @@ pub type Mechanism = String;
 /// The label that [`Edge::new`] gives an edge: an import statement.
 pub const IMPORT_STATEMENT: &str = "import statement";
 
+/// The label of an edge to a package that Python loads on the way to the
+/// module that a statement names (2.7, 2.13).
+pub const PARENT_PACKAGE: &str = "parent package";
+
 /// The edges that a rule or a question follows: those up to a point, of the
 /// mechanisms named, or of every mechanism where none is named (2.9).
 #[derive(Clone, Debug, PartialEq, Eq)]

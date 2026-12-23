@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a check reads of a change, each rule's breaches counted and a breach built only where it is asked for, held equal to the whole comparison of the head with each graph of its base, which lists and builds every breach and which the laws hold to the reference model (section 7 of `docs/spec/rules.md`, 7.13 for several graphs).
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use graph::{Alignment, Base, Certainty, Graph, Head, Hop, Node, Unbound, Witness};
+use graph::{Alignment, Base, Certainty, Graph, Head, Hop, Unbound};
 use model::laws::{self, Case, Mix, Outcome, Random, check};
 use ordy_rules::{
-    Breach, Built, Changes, Form, Handle, Identity, Judgment, Proof, Rule, Split, Standing, State,
+    Breach, Built, Changes, Form, Handle, Identity, Judgment, Rule, Split, Standing, State,
     compare, defaults, judge_all,
 };
 
@@ -15,7 +16,11 @@ use crate::components::{acyclic, tangled};
 use crate::engine::{frozen, rule};
 use crate::joined::joined;
 
+mod imports;
+mod made;
 mod straight;
+
+use made::made;
 
 /// A breach of the head with its cause.
 type Caused = (Breach<Head>, Vec<Hop<Head>>);
@@ -35,8 +40,11 @@ pub(crate) struct Whole {
     /// The new breaches that stand for the others.
     leads: Vec<Caused>,
     /// The identities of the new breaches that a straight hop alone makes
-    /// new (7.17).
+    /// new, of the rule or of its rule by imports (7.17).
     straight: Vec<Identity>,
+    /// The identities of the new breaches that the rule by imports makes
+    /// new (7.17).
+    imports: Vec<Identity>,
 }
 
 /// What one graph of the base says of a breach: its state, its state by
@@ -60,10 +68,12 @@ fn counted(breaches: impl Iterator<Item = Certainty>) -> Split {
 /// breach listed and built, says of `rule`: a breach is owed where some
 /// graph of the base owes it by its identity, but new where it has a
 /// straight hop that no graph of the base holds, the first such its cause
-/// and its proof that hop alone (7.17, 4.2 of `docs/spec/record.md`); the
-/// cause of another new one is each hop that is in its cause against every
-/// one, and a paid one is certain where some graph holds it as certain
-/// (7.13).
+/// and its proof that hop alone (7.17, 4.2 of `docs/spec/record.md`), or
+/// else where the same comparison of its rule by imports calls its breach
+/// of that identity and certainty new, which gives it its proof and its
+/// cause; the cause of another new one is each hop that is in its cause
+/// against every one, and a paid one is certain where some graph holds it
+/// as certain (7.13).
 pub(crate) fn whole(
     head: &Graph<'_, Head>,
     aligned: &[Alignment<'_, '_>],
@@ -102,21 +112,20 @@ pub(crate) fn whole(
     let mut breaches: Vec<&Breach<Head>> = judgment.breaches.iter().collect();
     breaches.sort_by_key(|breach| breach.identity.fingerprint());
     let (mut new, mut owed, mut straight) = (Vec::new(), Vec::new(), Vec::new());
+    let mut imports = Vec::new();
+    let by_imports: OnceCell<Option<Whole>> = OnceCell::new();
     for breach in breaches {
         let against = states.remove(&breach.identity).unwrap_or_default();
         if against
             .iter()
             .any(|(_, by_identity, ..)| *by_identity == State::Owed)
         {
-            let unheld =
-                |hop: &&Hop<Head>| against.iter().all(|(.., straight)| straight.contains(hop));
-            match against
-                .first()
-                .and_then(|(.., straight)| straight.iter().find(unheld))
-            {
-                Some(hop) => {
-                    new.push((alone(breach, *hop), vec![*hop]));
-                    straight.push(breach.identity.clone());
+            let asked = (rule, head, aligned);
+            match made(breach, &against, asked, &by_imports) {
+                Some((caused, by_hop, by_imports)) => {
+                    new.push(caused);
+                    straight.extend(by_hop.then(|| breach.identity.clone()));
+                    imports.extend(by_imports.then(|| breach.identity.clone()));
                 }
                 None => owed.push((breach.clone(), Vec::new())),
             }
@@ -145,23 +154,8 @@ pub(crate) fn whole(
         paid,
         leads,
         straight,
+        imports,
     })
-}
-
-/// Returns `breach` proved by `hop` alone: a chain of that one hop, or the
-/// hop of a forbid with `direct = true`.
-fn alone(breach: &Breach<Head>, hop: Hop<Head>) -> Breach<Head> {
-    let proof = match &breach.proof {
-        Proof::Hop(_) => Proof::Hop(hop),
-        Proof::Chain(_) | Proof::Cycle { .. } => Proof::Chain(Witness {
-            start: Node::File(hop.from()),
-            hops: vec![hop],
-        }),
-    };
-    Breach {
-        proof,
-        ..breach.clone()
-    }
 }
 
 /// Returns how many hops the proof of `breach` holds.
@@ -239,8 +233,8 @@ pub(crate) fn differs(
         ));
     }
     let owed = changes.built(&changes.owed(at, every));
-    if owed.iter().any(|built| built.straight) {
-        return Some("an owed breach is said to be made new by a straight hop".to_owned());
+    if owed.iter().any(|built| built.straight || built.imports) {
+        return Some("an owed breach is said to be made new".to_owned());
     }
     let owed = pairs(owed);
     if owed != whole.owed {
@@ -258,10 +252,14 @@ pub(crate) fn differs(
     let leads = changes.leads(at);
     let new = leads.iter().all(|lead: &Handle| lead.state == State::New);
     let built = changes.built(leads);
-    let said = |built: &Built| built.straight == whole.straight.contains(&built.breach.identity);
+    let said = |built: &Built| {
+        let identity = &built.breach.identity;
+        built.straight == whole.straight.contains(identity)
+            && built.imports == whole.imports.contains(identity)
+    };
     if !built.iter().all(said) {
         return Some(
-            "a lead is said to be made new by a straight hop where it is not, or not where it is"
+            "a lead is said to be made new by a straight hop or by imports where it is not, or not where it is"
                 .to_owned(),
         );
     }

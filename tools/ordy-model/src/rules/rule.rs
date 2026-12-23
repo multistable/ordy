@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A rule: its id, its form, its subject and its grain, a bound's two sides as two rules, the edges that a rule follows, and its universe (section 1 of `docs/spec/rules.md`).
 
-use crate::graph::Followed;
+use std::collections::BTreeSet;
+
+use crate::graph::{Followed, Graph, Mechanism, PARENT_PACKAGE};
 use crate::selector::Selector;
 
 use super::universe::Universe;
@@ -147,5 +149,48 @@ impl Rule {
                 })
             })
             .collect()
+    }
+
+    /// Returns the rule **by imports**: the same rule following each
+    /// mechanism that it follows but `parent package`, so that each of its
+    /// routes takes no hop through a package's `__init__.py` alone (7.17).
+    /// A rule that names no mechanism follows each label of an edge of
+    /// `graphs` but that one. None of a forbid with `direct = true`, which
+    /// follows import statements alone, nor of a rule of another form, nor
+    /// of one that follows no edge by a parent package or none but those.
+    #[must_use]
+    pub fn by_imports(&self, graphs: [&Graph; 2]) -> Option<Self> {
+        let Form::Forbid {
+            forbids: Forbids::Reaching,
+            ..
+        } = self.form
+        else {
+            return None;
+        };
+        let named = match &self.followed.mechanisms {
+            Some(named) if !named.is_empty() => named.clone(),
+            Some(_) | None => graphs
+                .iter()
+                .flat_map(|graph| {
+                    let edges = graph.edges().iter().map(|edge| edge.mechanism.clone());
+                    let out = graph.externals().iter();
+                    edges.chain(out.map(|edge| edge.means.mechanism().to_owned()))
+                })
+                .collect(),
+        };
+        if !named.contains(PARENT_PACKAGE) {
+            return None;
+        }
+        let others: BTreeSet<Mechanism> = named
+            .into_iter()
+            .filter(|label| label != PARENT_PACKAGE)
+            .collect();
+        (!others.is_empty()).then(|| Self {
+            followed: Followed {
+                up_to: self.followed.up_to,
+                mechanisms: Some(others),
+            },
+            ..self.clone()
+        })
     }
 }

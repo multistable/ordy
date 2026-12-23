@@ -58,10 +58,11 @@ pub struct Standing {
     /// Its verdict on the head.
     pub verdict: Verdict,
     /// The head's breaches that no graph of the base owes, and those of a
-    /// forbid that one owes with a straight hop that none holds (7.17).
+    /// forbid that one owes with a straight hop that none holds, or that
+    /// its rule by imports calls new (7.17).
     pub new: Split,
     /// The head's breaches that some graph of the base owes, but those of a
-    /// forbid with a straight hop that no graph of the base holds.
+    /// forbid that 7.17 makes new.
     pub owed: Split,
     /// The base's breaches that the head pays, each counted once, as
     /// certain where some graph of the base holds it as certain.
@@ -187,7 +188,8 @@ impl<'a> Changes<'a> {
     /// what `asides`, at its own place, sets aside of it: each rule is
     /// judged with its cut on each graph, as it is judged with none, a
     /// forbid with a cut alone, and its straight hops are read on the head
-    /// without that cut (7.17); and the pairs that an accept names are
+    /// without that cut, and so is its rule by imports (7.17); and the pairs
+    /// that an accept names are
     /// listed alone, each that it takes on accepted, owed and never new
     /// (16.4 to 16.6 and 16.8 of `docs/spec/rules.md`). A rule past the end
     /// of `asides` has none.
@@ -361,7 +363,9 @@ impl<'a> Changes<'a> {
 
     /// Returns each breach of `handles`, handles of this rule set, built:
     /// its proof as the judgment of its rule proves it, and, of a new one,
-    /// its cause against every graph of the base.
+    /// its cause against every graph of the base; of one that its rule by
+    /// imports makes new, both as that rule's judgment and comparison give
+    /// them (7.17).
     #[must_use]
     pub fn built(&self, handles: &[Handle]) -> Vec<Built> {
         let mut causes = self.causes();
@@ -372,7 +376,10 @@ impl<'a> Changes<'a> {
                 let of = self.each.get(handle.rule)?.as_ref().ok()?;
                 let breach = of.built(rule, &self.head, *handle)?;
                 let straight = of.straight(*handle);
-                Some(caused(rule, (breach, straight), handle.state, &mut causes))
+                let by_imports = of.by_imports(*handle);
+                let made = (straight, by_imports.is_some());
+                let rule = by_imports.unwrap_or(rule);
+                Some(caused(rule, (breach, made), handle.state, &mut causes))
             })
             .collect()
     }
@@ -410,6 +417,15 @@ impl Of<'_> {
         match self {
             Self::Tangled(_) | Self::Mutual(_) => false,
             Self::Listed(listed) => listed.straight(handle),
+        }
+    }
+
+    /// Returns the rule by imports where it makes `handle`'s breach new
+    /// (7.17): never of an acyclic rule.
+    fn by_imports(&self, handle: Handle) -> Option<&Rule> {
+        match self {
+            Self::Tangled(_) | Self::Mutual(_) => None,
+            Self::Listed(listed) => listed.by_imports(handle),
         }
     }
 

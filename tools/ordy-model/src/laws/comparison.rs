@@ -26,8 +26,10 @@ pub use paid::paid_and_caused_breaches_balance;
 /// it: new where the base's breaches on the same reading lack its identity
 /// (7.2), or where an upper side's count has risen above the base's on that
 /// reading (7.3), or, of a forbid, where the head has a straight hop of it
-/// that the base does not hold (7.17); owed otherwise, whatever its proof on
-/// the base (7.4). A head compared with itself owes every breach (7.2). A
+/// that the base does not hold, or where the model's comparison of the rule
+/// by imports calls its breach of that identity and certainty new (7.17);
+/// owed otherwise, whatever its proof on the base (7.4). A head compared
+/// with itself owes every breach (7.2). A
 /// case meets the law's premise where the head has a breach, and could fail
 /// where the state of one is decided by a breach of the base.
 ///
@@ -88,7 +90,8 @@ pub fn a_head_is_compared_with_its_base_by_identity(
 /// `rule`, against the base's breaches on the same reading, with the
 /// statement that gives it: a forbid's breach that the base owes is new
 /// where the head has a straight hop of it that the base does not hold,
-/// as the model finds those hops.
+/// as the model finds those hops, or where the model's comparison of the
+/// rule by imports calls its breach of that identity and certainty new.
 ///
 /// # Errors
 ///
@@ -110,6 +113,18 @@ fn expected(
         rules::added(rule, (base, head), breach, (&packages, &files)).map_err(|_| refused(rule))?;
     if added.is_some() {
         return Ok((State::New, "rules 7.17"));
+    }
+    if let Some(by_imports) = rule.by_imports([base, head]) {
+        let compared = rules::compared(&by_imports, base, head, &Moves::default())
+            .map_err(|_| refused(rule))?;
+        let new = compared.head.iter().any(|stated| {
+            stated.state == State::New
+                && stated.breach.identity == breach.identity
+                && stated.breach.certainty == breach.certainty
+        });
+        if new {
+            return Ok((State::New, "rules 7.17"));
+        }
     }
     let upper = matches!(
         breach.identity,

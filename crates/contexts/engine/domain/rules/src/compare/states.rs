@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Each breach of the head new or owed, and the base's breaches that the head pays, each new breach with its cause, a breach compared by its identity named in the other graph's paths, and a forbid's owed breach made new by a straight hop that the base does not hold (7.1 to 7.12 and 7.17 of `docs/spec/rules.md`).
+//! Each breach of the head new or owed, and the base's breaches that the head pays, each new breach with its cause, a breach compared by its identity named in the other graph's paths, and a forbid's owed breach made new by a straight hop that the base does not hold or by what its rule by imports calls new (7.1 to 7.12 and 7.17 of `docs/spec/rules.md`).
 
 use std::collections::BTreeMap;
 
@@ -8,6 +8,7 @@ use graph::{Alignment, Base, Certainty, Head, Hop, Packages, Role, Unbound};
 use super::cause::Causes;
 use crate::breach::{Breach, Forbidden, Identity, Member};
 use crate::judge::Straight;
+use crate::judge::judge_all;
 use crate::rule::Rule;
 use crate::verdict::Judgment;
 
@@ -16,7 +17,7 @@ use crate::verdict::Judgment;
 pub enum State {
     /// The base has no breach of its identity on its reading, or, of a
     /// forbid, the head has a straight hop of it that the base does not
-    /// hold.
+    /// hold, or its rule by imports calls its breach of that identity new.
     New,
     /// The base has a breach of its identity on its reading.
     Owed,
@@ -37,7 +38,9 @@ pub struct Stated<'j> {
     pub by_identity: State,
     /// The hops of its proof whose edges the base does not hold, in the
     /// proof's order (7.8); none for an owed breach; of a breach that a
-    /// straight hop makes new, that hop (7.17). Where no package of either
+    /// straight hop makes new, that hop, and of one that its rule by imports
+    /// makes new, the cause that that comparison gives (7.17). Where no
+    /// package of either
     /// graph is paired with two of the other's, a new breach with no cause
     /// is one whose member, or what it reaches, is new to the rule's sets
     /// (7.9), though such a breach may have a cause too.
@@ -67,8 +70,10 @@ pub struct Compared<'j> {
 /// across its moves, and an external package through the pairing of their
 /// packages, each new one with its cause, and a forbid's breach that the
 /// base owes so new where the head has a straight hop of it that the base
-/// does not hold, that hop its cause (7.17); and each breach of the base
-/// that the head pays. A rule unbound on either graph is unbound here.
+/// does not hold, that hop its cause, or else where the same comparison of
+/// the rule by imports calls its breach of that identity and certainty new,
+/// with the cause that it gives (7.17); and each breach of the base that
+/// the head pays. A rule unbound on either graph is unbound here.
 ///
 /// # Examples
 ///
@@ -297,6 +302,38 @@ impl Across<'_> {
     }
 }
 
+/// What the comparison of a rule by imports calls new: each such breach by
+/// its identity and its certainty, with its cause (7.17).
+type Imported = BTreeMap<(Identity, Certainty), Vec<Hop<Head>>>;
+
+/// Returns what the comparison of `rule` by imports calls new, the graphs
+/// that `across` pairs, the base read by `causes`; nothing of a rule that
+/// has no rule by imports (7.17).
+fn imported(rule: &Rule, across: Across<'_>, causes: &mut Causes<'_>) -> Imported {
+    let Some(by_imports) = rule.by_imports() else {
+        return Imported::new();
+    };
+    let rules = std::slice::from_ref(&by_imports);
+    let (on_base, on_head) = (
+        judge_all(&across.aligned.base(), rules),
+        judge_all(&across.aligned.head(), rules),
+    );
+    let (Some(Ok(base)), Some(Ok(head))) = (on_base.first(), on_head.first()) else {
+        return Imported::new();
+    };
+    let mut straight = Straight::new(&across.aligned.head());
+    let reading = (causes, &mut straight);
+    compared(&by_imports, (base, head), across, reading)
+        .head
+        .into_iter()
+        .filter(|stated| stated.state == State::New)
+        .map(|stated| {
+            let breach = stated.breach;
+            ((breach.identity.clone(), breach.certainty), stated.cause)
+        })
+        .collect()
+}
+
 /// Returns the judgments of `rule` on the base and the head compared, the
 /// graphs that `across` pairs, the base read by `causes` and the head's
 /// straight hops by `straight`.
@@ -307,21 +344,37 @@ fn compared<'j>(
     (causes, straight): (&mut Causes<'_>, &mut Straight<'_>),
 ) -> Compared<'j> {
     let (on_base, on_head) = (certainties(base), certainties(head));
-    let head_stated = head
+    let read: Vec<(bool, Vec<Hop<Head>>)> = head
         .breaches
         .iter()
         .map(|breach| {
             let owed = across.owes(&on_base, (&breach.identity, breach.certainty));
             let read = causes.read(rule, breach.certainty);
             let hops = straight.of(rule, (&breach.identity, breach.certainty));
-            let added: Vec<Hop<Head>> = hops
+            let added = hops
                 .into_iter()
                 .filter(|hop| causes.adds(&read, hop))
                 .collect();
-            let (by_identity, state, cause) = match (owed, added.first()) {
-                (true, None) => (State::Owed, State::Owed, Vec::new()),
-                (true, Some(first)) => (State::Owed, State::New, vec![*first]),
-                (false, _) => (State::New, State::New, causes.of(rule, breach)),
+            (owed, added)
+        })
+        .collect();
+    let asked = read.iter().any(|(owed, added)| *owed && added.is_empty());
+    let imported = if asked {
+        imported(rule, across, causes)
+    } else {
+        Imported::new()
+    };
+    let head_stated = head
+        .breaches
+        .iter()
+        .zip(read)
+        .map(|(breach, (owed, added))| {
+            let key = (breach.identity.clone(), breach.certainty);
+            let (by_identity, state, cause) = match (owed, added.first(), imported.get(&key)) {
+                (true, None, None) => (State::Owed, State::Owed, Vec::new()),
+                (true, Some(first), _) => (State::Owed, State::New, vec![*first]),
+                (true, None, Some(cause)) => (State::Owed, State::New, cause.clone()),
+                (false, _, _) => (State::New, State::New, causes.of(rule, breach)),
             };
             Stated {
                 breach,
