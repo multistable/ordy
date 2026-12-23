@@ -1,25 +1,7 @@
-format_version: 1
-ok: false
-command: ordy describe
-args:
+refused: No leaf of the tree has the path that was asked about.
   name: nope
-error:
-  code: not_found
-  reason: unknown_name
-  message: No leaf of the tree has the path that was asked about.
-  details:
-    name: nope
-fix: Ask about a path of the tree: the next actions describe the nearest leaf and list every leaf.
-next_actions:
-  -
-    command: ordy describe why
-    description: Describe `why`, the leaf nearest to what was asked.
-  -
-    command: ordy describe init
-    description: Describe `init`, the leaf nearest to what was asked.
-  -
-    command: ordy describe profile
-    description: Describe `profile`, the leaf nearest to what was asked.
-  -
-    command: ordy describe
-    description: List every leaf of the tree, and the options that every command takes.
+  fix: Ask about a path of the tree: the next actions describe the nearest leaf and list every leaf.
+try   ordy describe why
+      ordy describe init
+      ordy describe profile
+      ordy describe

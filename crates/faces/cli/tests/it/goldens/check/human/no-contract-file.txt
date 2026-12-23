@@ -1,21 +1,6 @@
-format_version: 1
-ok: false
-command: ordy check
-args:
+refused: No file of import-linter's contracts was found where the command looked.
   folder: shop
-  compat: true
-error:
-  code: not_found
-  reason: no_contract_file
-  message: No file of import-linter's contracts was found where the command looked.
-  details:
-    folder: shop
-    file: setup.cfg .importlinter pyproject.toml
-fix: Write the contracts in `setup.cfg`, `.importlinter` or `pyproject.toml` at the repository's top, as import-linter reads them, or name their file with `--config`.
-next_actions:
-  -
-    command: ordy describe check
-    description: Describe `check`: its template, its parameters and its refusals.
-  -
-    command: ordy describe
-    description: List every leaf of the tree, and the options that every command takes.
+  file: setup.cfg .importlinter pyproject.toml
+  fix: Write the contracts in `setup.cfg`, `.importlinter` or `pyproject.toml` at the repository's top, as import-linter reads them, or name their file with `--config`.
+try   ordy describe check
+      ordy describe

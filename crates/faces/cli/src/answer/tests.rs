@@ -4,8 +4,9 @@
 use std::ffi::OsStr;
 
 use formats::{Code, Outcome, Reason};
+use serde_json::json;
 
-use crate::{Answered, Form, Stream, answer};
+use crate::{Answered, Form, Stream, Tree, answer};
 
 /// Returns the program's tree over an engine in memory that holds no folder.
 fn program() -> crate::Tree {
@@ -94,7 +95,7 @@ fn the_rendering_of_a_refusal_goes_to_standard_error_and_the_exit_is_the_line_s(
     assert_eq!((result.stream(), result.exit()), (Stream::Output, 0));
     assert_eq!((refusal.stream(), refusal.exit()), (Stream::Error, 3));
     assert!(result.text().starts_with("format_version: 1\nok: true\n"));
-    assert!(refusal.text().starts_with("format_version: 1\nok: false\n"));
+    assert!(refusal.text().starts_with("refused: "));
 }
 
 /// A value of the variable that is not understood is refused `invalid_setting`, with the option or without it.
@@ -284,22 +285,27 @@ fn two_values_of_the_variable_that_differ_are_written_apart() {
     assert_eq!(values, ["lo\\\\xffud", "lo\\xffud"]);
 }
 
-/// `--help` returns the description of the command that the command line names, and does not run it.
+/// `--help` returns the description of the command that the command line names, with the schema of its result by its name, and does not run it.
 ///
 /// Scenario: `describe --help`, `describe nope --help` and `--help` are answered.
 ///
 /// Expected behavior:
-/// - `describe --help` is the answer to `describe describe`, to the byte;
+/// - `describe --help` is the answer to `describe describe`, but for the leaf's `result`, which is `{"$ref": "description.v1"}`, and for the next actions, which are `ordy describe describe` and the list of the tree;
 /// - `describe nope --help` is that answer too: the leaf did not run, so `nope` is not refused;
 /// - `--help` alone is the answer to `describe`: the tree.
 #[test]
 fn help_returns_the_description_of_the_command_that_the_line_names_and_does_not_run_it() {
-    let described = answered("describe describe", None);
+    let helped = answered("describe --help", None);
 
-    assert_eq!(answered("describe --help", None), described);
-    assert_eq!(answered("describe nope --help", None), described);
+    let mut expected = answered("describe describe", None).output().value();
+    expected["result"]["leaf"]["result"] = json!({ "$ref": "description.v1" });
+    let next = [Tree::describing("describe"), Tree::listing()];
+    let next = next.map(|next| json!({ "command": next.command, "description": next.description }));
+    expected["next_actions"] = json!(next);
+    assert_eq!(helped.output().value(), expected);
+    assert_eq!(answered("describe nope --help", None), helped);
     assert_eq!(answered("--help", None), answered("describe", None));
-    assert_eq!(described.exit(), 0);
+    assert_eq!(helped.exit(), 0);
 }
 
 /// A command line that gives `--version` returns the program's version, and no leaf runs.

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["ordy describe", "description.v1", "ordy check", "ordy profile", "ordy impact"]
+text = "`<command> --help` gives the schema of the command's result by its name, as `{\"$ref\":\"record.v1\"}`, where it held the schema whole, and is less than a third of its length for `ordy check`; `ordy describe <command>` holds the schema whole, as before, and is the first next action. With `--human`, `--help` is a page that says what the command does, how to call it and what each option is; a refusal says what happened, what it is about and what to do, where it listed every field of its line; and import-linter's report counts a contract that is not judged as one, `1 kept, 0 broken, 2 not judged`, where it counted it as broken. The exits are as they were."

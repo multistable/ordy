@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering for a person: the fields it shows, and the characters it never sends; `check.rs`, a check's record in the native reading; `marked.rs`, a package of the standard library; `passed.rs`, the list of the projects passed over; `projects.rs`, the lines of the list by project; `questions.rs`, the answers of the questions; `rare.rs`, the lines that a profile of this version's own command rarely or never carries.
+//! The rendering for a person: the fields it shows, and the characters it never sends; `check.rs`, a check's record in the native reading; `marked.rs`, a package of the standard library; `passed.rs`, the list of the projects passed over; `projects.rs`, the lines of the list by project; `questions.rs`, the answers of the questions; `rare.rs`, the lines that a profile of this version's own command rarely or never carries; `help.rs`, the page of a leaf's help; `refused.rs`, a refusal.
 
 use formats::{NextAction, Outcome, Output, Refusal};
 use serde_json::{Map, json};
@@ -8,6 +8,7 @@ use crate::render;
 
 mod check;
 mod dropped;
+mod help;
 mod links;
 mod made;
 mod marked;
@@ -15,16 +16,17 @@ mod passed;
 mod projects;
 mod questions;
 mod rare;
+mod refused;
 
 use made::{package, profile, singular, two_roots, unread};
 
 /// The rendering shows each field of the line under its own name, in the line's order, and nothing else.
 ///
-/// Scenario: the refusal of `ordy describe nope`, with its arguments and one next action, is rendered.
+/// Scenario: a result with an argument, a field that holds two, and one next action, that no rendering of its own takes, is rendered.
 ///
 /// Expected behavior:
 /// - each field of the line stands on a line of its own, `name: value`, in the line's order;
-/// - the fields of `args`, of `error` and of `details` are indented under them, two spaces a level;
+/// - the fields of `args`, of `result` and of the field in it are indented under them, two spaces a level;
 /// - each next action stands under a `-`, its two fields indented.
 #[test]
 fn the_rendering_shows_each_field_of_the_line_in_order_and_nothing_else() {
@@ -32,9 +34,9 @@ fn the_rendering_shows_each_field_of_the_line_in_order_and_nothing_else() {
     args.insert("name".to_owned(), json!("nope"));
     let output = Output::new(
         "ordy describe",
-        Outcome::Refusal {
-            args: Some(args),
-            refusal: Refusal::unknown_name("nope"),
+        Outcome::Result {
+            args,
+            result: json!({ "found": { "path": "nope", "words": 1 }, "whole": true }),
         },
         vec![NextAction::new("ordy describe", "List every leaf.")],
     );
@@ -42,17 +44,15 @@ fn the_rendering_shows_each_field_of_the_line_in_order_and_nothing_else() {
     assert_eq!(
         render(&output),
         "format_version: 1
-ok: false
+ok: true
 command: ordy describe
 args:
   name: nope
-error:
-  code: not_found
-  reason: unknown_name
-  message: No leaf of the tree has the path that was asked about.
-  details:
-    name: nope
-fix: Ask about a path of the tree: the next actions describe the nearest leaf and list every leaf.
+result:
+  found:
+    path: nope
+    words: 1
+  whole: true
 next_actions:
   -
     command: ordy describe
@@ -127,10 +127,10 @@ fn the_rendering_writes_as_an_escape_every_character_that_the_line_escapes() {
         let rendering = render(&output);
 
         let shown = if output.line().contains(character) {
-            format!("    name: a{character}b\n")
+            format!("  name: a{character}b\n")
         } else {
             escaped.push(code);
-            format!("    name: a\\u{code:04x}b\n")
+            format!("  name: a\\u{code:04x}b\n")
         };
         assert!(rendering.contains(&shown), "U+{code:04X}: {rendering}");
         let lines = rendering.lines().count();
@@ -399,8 +399,8 @@ fn the_rendering_of_a_profile_writes_a_path_s_control_characters_as_their_escape
 /// Scenario: a result of `ordy profile` whose profile states the version `3`, and a refusal of `ordy profile`, are rendered.
 ///
 /// Expected behavior:
-/// - the result is rendered as its fields, opening with the line's own `format_version` and `ok`, and showing the profile's `format_version: 2` under `result`;
-/// - the refusal is rendered as its fields too.
+/// - the result is rendered as its fields, opening with the line's own `format_version` and `ok`, and showing the profile's `format_version: 3` under `result`;
+/// - the refusal is rendered as a refusal of any command is, by what happened.
 #[test]
 fn a_result_that_does_not_read_as_a_profile_is_rendered_field_by_field() {
     let mut later = profile((1, 0), 0, &[], unread(&[], &[])).value();
@@ -426,7 +426,7 @@ fn a_result_that_does_not_read_as_a_profile_is_rendered_field_by_field() {
         "format_version: 1\nok: true\ncommand: ordy profile\nargs: none\nresult:\n  format_version: 3\n"
     ));
     assert!(render(&refusal).starts_with(
-        "format_version: 1\nok: false\ncommand: ordy profile\nerror:\n  code: not_found\n  reason: unknown_folder\n"
+        "refused: The path that was asked about names no folder.\n  folder: nope\n  fix: "
     ));
 }
 
