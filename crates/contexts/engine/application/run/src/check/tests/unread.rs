@@ -130,6 +130,34 @@ fn a_binary_file_whose_line_ends_alone_differ_is_a_change() {
     assert_eq!(refused, unread);
 }
 
+/// A file that git holds as binary on one side alone, whose first zero byte the line ends move past the first 8,000 bytes on the other, is compared by its bytes, whichever side it is on.
+///
+/// Scenario: `zero.py`, which the grammar refuses, is 1,200 lines and then a zero byte: with LF ends that byte is the 7,201st, and git holds the file as binary; with CRLF ones it is the 8,401st, and git holds it as text. One change writes the LF ends as CRLF, the other the CRLF ones as LF. The check is asked of each.
+///
+/// Expected behavior:
+/// - each is refused as an unread change naming `zero.py`.
+#[test]
+fn a_file_that_is_binary_on_one_side_alone_is_compared_by_its_bytes() {
+    let ended = |end: &str| format!("{}\0{end}", format!("a = 1{end}").repeat(1_200));
+    let (lf, crlf) = (ended("\n"), ended("\r\n"));
+    let files = |text| [("shop/__init__.py", ""), ("shop/zero.py", text)];
+
+    let refused = [(&lf, &crlf), (&crlf, &lf)].map(|(base, head)| {
+        let (base, head) = (files(base), files(head));
+        judged(&engine(&head, history(&base, &head), MemoryProjects::new())).unwrap_err()
+    });
+
+    assert_eq!(
+        [&lf, &crlf].map(|text| text.find('\0')),
+        [Some(7_200), Some(8_400)]
+    );
+    let unread = Unjudged::UnreadChange {
+        folder: FOLDER.to_owned(),
+        files: vec!["shop/zero.py".to_owned()],
+    };
+    assert_eq!(refused, [unread.clone(), unread]);
+}
+
 /// The refusal names the first ten files, each cut as a caller's text is, counts them all, and says that it names fewer than there are.
 ///
 /// Scenario: the head adds twelve files that the grammar refuses, each at a path of 150 characters, past the 128 that a caller's text is cut to. The check is asked, and its refusal spelled.
