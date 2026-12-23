@@ -142,3 +142,29 @@ fn an_invalid_file_of_another_backend_passes_its_project_over_and_its_root_is_in
     assert_eq!(stated(TOP, None, &paths, &[]), Reading::Invalid);
     assert_eq!(each_held(&cases), vec![invalid(); 20]);
 }
+
+/// An invalid file of maturin passes its project over, and its root is inferred, whatever its other keys give.
+///
+/// Scenario: projects of `maturin` at the tree's top, each with its package in its folder: whose `python-source` is a list, `../x`, above the top, and `/x`, from the system's root; whose `module-name` is `a..b`, beside a `python-source` of `python` and alone; and whose `module-name` is a list.
+///
+/// Expected behavior:
+/// - each of the six is read as invalid, and the top's project is passed over for its invalid file and rooted at the top, inferred.
+#[test]
+fn an_invalid_file_of_maturin_passes_its_project_over_and_its_root_is_inferred() {
+    let source: &'static [&'static str] = &["tool", "maturin", "python-source"];
+    let name: &'static [&'static str] = &["tool", "maturin", "module-name"];
+    let maturin = |keyed: Vec<(&'static [&'static str], Value)>| file(Some("maturin"), keyed);
+    let cases: [(Value, &[&str]); 6] = [
+        (maturin(vec![(source, list(&["python"]))]), FLAT),
+        (maturin(vec![(source, text("../x"))]), FLAT),
+        (maturin(vec![(source, text("/x"))]), FLAT),
+        (
+            maturin(vec![(source, text("python")), (name, text("a..b"))]),
+            FLAT,
+        ),
+        (maturin(vec![(name, text("a..b"))]), FLAT),
+        (maturin(vec![(name, list(&["demo_pkg"]))]), FLAT),
+    ];
+
+    assert_eq!(each_held(&cases), vec![invalid(); 6]);
+}

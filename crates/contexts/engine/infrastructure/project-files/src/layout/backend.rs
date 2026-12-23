@@ -5,7 +5,7 @@ use ports::{Beside, Reading};
 
 use super::folders::one;
 use super::keys::{Table, Why, at, misread, quoted};
-use super::{flit, hatchling, poetry, setuptools};
+use super::{flit, hatchling, maturin, poetry, setuptools};
 use crate::value::Value;
 
 /// The backend of a file that names none, as pip and uv build it (1.23).
@@ -36,6 +36,7 @@ fn read(folder: &str, file: &Table, paths: &[String], beside: &[Beside]) -> Resu
         ),
         "poetry.core.masonry.api" => poetry::reading(folder, file),
         "pdm.backend" => one(folder, file, &["tool", "pdm", "build", "package-dir"]),
+        "maturin" => maturin::reading(folder, file),
         other => Ok(Reading::NotRead(format!(
             "the build backend `{}` is not read",
             quoted(other)

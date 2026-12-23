@@ -70,7 +70,7 @@ fn the_list_by_project_is_written_and_read_back() {
     assert_eq!(keys, ["used", "dropped", "passed_over", "by_project"]);
     assert_eq!(
         value["roots"]["by_project"].to_string(),
-        r#"{"count":2,"total":2,"truncated":false,"projects":[{"file":"pyproject.toml","used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":"src","source":"stated","file":"pyproject.toml"}]},"dropped":{"count":1,"total":1,"truncated":false,"roots":[{"folder":"plugins","file":"pyproject.toml"}]}},{"file":"tools/pyproject.toml","used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":"tools","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"why":"form","detail":"the build backend `maturin` is not read"}]}"#
+        r#"{"count":2,"total":2,"truncated":false,"projects":[{"file":"pyproject.toml","used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":"src","source":"stated","file":"pyproject.toml"}]},"dropped":{"count":1,"total":1,"truncated":false,"roots":[{"folder":"plugins","file":"pyproject.toml"}]}},{"file":"tools/pyproject.toml","used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":"tools","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"why":"form","detail":"the build backend `mesonpy` is not read"}]}"#
     );
     assert!(meets(&value), "{value}");
     assert_eq!(Profile::read(&value), Ok(profile));
