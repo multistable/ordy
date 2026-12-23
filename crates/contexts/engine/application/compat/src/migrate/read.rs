@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A contract file read for its migration: the options and each contract as the compatible reading makes them, and what the file's comments say of each, the lines above its section and above each of its ignored imports, whose label, `# <label>[ (<note>)]: <reason>`, says what the import is written as.
 
-use crate::contract::{Contract, Form, made};
+use crate::contract::{Contract, Form, IGNORED, made};
 use crate::fields::{Import, import};
 use crate::given::Given;
 use crate::ini::{Ini, Kept};
@@ -9,9 +9,6 @@ use crate::options::{Options, Raw};
 
 /// The section of the session, and the prefix of a contract's.
 const SECTION: &str = "importlinter";
-
-/// The key of a contract's ignored imports.
-const IGNORES: &str = "ignore_imports";
 
 /// The key of the words that import-linter shows for a broken contract.
 const GUIDANCE: &str = "broken_contract_guidance";
@@ -99,7 +96,7 @@ fn noted(ini: &Ini, name: &str) -> Notes {
                     key = Some(of.as_str());
                     labelled = Labelled::default();
                 }
-                if of == IGNORES
+                if (of == IGNORED.0 || of == IGNORED.1)
                     && !text.is_empty()
                     && let Ok(read) = import(text)
                 {

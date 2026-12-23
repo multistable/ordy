@@ -187,6 +187,23 @@ fn kopf_s_contracts_are_judged_as_import_linter_judged_them() {
     assert!(found > 0);
 }
 
+/// kopf's contracts with their ignored imports under the name of 2.18 are judged as under the name of 2.15, as import-linter 2.18 judges them.
+///
+/// Scenario: kopf's cases, each `ignore_imports` of each reading written `ignored_imports`; each read and checked.
+///
+/// Expected behavior:
+/// - each contract of each reading is judged as import-linter 2.15 judged it under the old name, each leaving out as many ignored imports, as 2.18 does on kopf's tree.
+#[test]
+fn kopf_s_contracts_under_the_new_name_are_judged_as_under_the_old() {
+    let cases = include_str!("../corpus/kopf.cases").replace("ignore_imports", "ignored_imports");
+
+    let (differing, found) = differing(&cases);
+
+    assert_eq!(differing, Vec::<String>::new());
+    assert!(found > 0);
+    assert!(cases.contains("| ignored_imports ="));
+}
+
 /// usethis's contracts are judged as import-linter 2.15 judged them, as written, without their ignored imports, and turned around, its exhaustive ones among them.
 ///
 /// Scenario: the graph that import-linter built of usethis, its `.importlinter` as import-linter read it, and the same contracts with no ignored imports, then turned around, and then turned around and not exhaustive; each read and checked.
