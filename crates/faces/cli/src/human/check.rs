@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering of a check in the native reading: the base and the configuration, the head's profile in a few lines, each new breach that the record names with its chain and its cause, how many more there are and of which rules, each finding of the declarations, each rule's counts, how a default rule with a new breach is turned off, and the exit's word (section 6 of `docs/spec/check.md`), made from the output alone.
+//! The rendering of a check in the native reading: the base and the configuration, the head's profile in a few lines, each new breach that the record names with its chain and its cause, how many more there are and of which rules, each finding of the declarations, each rule's counts, and the exit's word (section 6 of `docs/spec/check.md`), made from the output alone.
 
 use std::fmt::Write as _;
 
@@ -189,28 +189,8 @@ fn rest(text: &mut String, record: &Record) {
     );
 }
 
-/// Returns the line that declines the default rule `id`, beside each default rule that the configuration of `record` declines already, and where it stands: in that configuration, or in the `ordy.toml` that the repository has yet to write.
-fn declining(record: &Record, id: &str) -> String {
-    let configuration = record.configuration.as_ref();
-    let declined = configuration.map_or(&[][..], |read| &read.declined);
-    let ids: Vec<String> = declined
-        .iter()
-        .map(String::as_str)
-        .chain([id])
-        .map(|id| format!("\"{}\"", plain(id)))
-        .collect();
-    let place = configuration.map_or_else(
-        || "at the top of ordy.toml".to_owned(),
-        |read| match &read.table {
-            Some(table) => format!("in [{}] of {}", plain(table), plain(&read.file)),
-            None => format!("at the top of {}", plain(&read.file)),
-        },
-    );
-    format!("`decline = [{}]` {place}", ids.join(", "))
-}
-
-/// Writes one rule's counts to `text`: the owed that its accepts take on among them, and the imports that its exceptions mask, where it has any; with the missing imports that it leaves undecided, and, of a default rule with a new breach, how a repository turns it off.
-fn counts(text: &mut String, record: &Record, rule: &RuleRecord) {
+/// Writes one rule's counts to `text`: the owed that its accepts take on among them, and the imports that its exceptions mask, where it has any; with the missing imports that it leaves undecided.
+fn counts(text: &mut String, rule: &RuleRecord) {
     let split = |split: &formats::Split| split.certain.saturating_add(split.possible);
     let accepted = rule.accepted.as_ref().map_or_else(String::new, |accepted| {
         format!(" ({} accepted)", split(accepted))
@@ -243,14 +223,6 @@ fn counts(text: &mut String, record: &Record, rule: &RuleRecord) {
             undecided.caught,
             undecided.in_a_module,
             undecided.no_module_name,
-        );
-    }
-    let new = rule.counts.map_or(0, |counts| counts.new.total());
-    if rule.declared.is_none() && new > 0 {
-        let _ = writeln!(
-            text,
-            "    a default rule: a repository turns it off with {}",
-            declining(record, &rule.id),
         );
     }
 }
@@ -321,7 +293,7 @@ pub(crate) fn rendering(output: &Output) -> Option<String> {
         misdeclared(&mut text, found);
     }
     for rule in record.rules.items() {
-        counts(&mut text, &record, rule);
+        counts(&mut text, rule);
     }
     let zero = args.get("exit_zero").and_then(Value::as_bool) == Some(true);
     let _ = match why(&record) {
