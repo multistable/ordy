@@ -220,7 +220,7 @@ fn each_example_of_the_page_on_writing_rules_prints_what_the_page_shows() {
     assert_eq!((examples.len(), sections.len()), (23, 13));
 }
 
-/// The page's project keeps the rules of every example before the change, so that what the page shows is of the change alone; and rules that set an import aside are refused until the change brings it.
+/// The page's project passes the check under the rules of every example before the change, so that what the page shows is of the change alone; and rules that set an import aside are refused until the change brings it.
 ///
 /// Scenario: for each example of the page whose rules no example before it had, the rules stand in the working tree with no change, and the program is asked `check --base HEAD --human`.
 ///
@@ -228,7 +228,7 @@ fn each_example_of_the_page_on_writing_rules_prints_what_the_page_shows() {
 /// - each check exits `0`, but those of the exception and of the accept, which exit `4`, since either matches nothing yet;
 /// - there are two of these.
 #[test]
-fn the_project_of_the_page_on_writing_rules_keeps_each_rule_before_the_change() {
+fn the_project_of_the_page_on_writing_rules_passes_under_each_rule_before_the_change() {
     let (folder, home) = room("writing-rules-kept").unwrap();
     let project = project();
     let mut examples = examples();

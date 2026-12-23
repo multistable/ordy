@@ -15,7 +15,7 @@ How to say in `ordy.toml` what may import what. Each kind of rule stands here on
 | Every folder like these keeps one shape | `[templates.<name>]` | 9 |
 | The team that owns a folder writes its rules there | an `ordy.toml` in the folder | 10 |
 
-Sections 11 to 13 are for when a check has refused a change: the two rules that hold with no configuration, what a rule may let through, and a finding that surprises you.
+Sections 11 to 13 hold the rest: the two rules that hold with no configuration, the imports that a repository decides to let through, and the findings that surprise people.
 
 The examples share one small project. Each folder also holds an empty `__init__.py`.
 
