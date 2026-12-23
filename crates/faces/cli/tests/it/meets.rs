@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use formats::{Outcome, Reason};
 use ordy_cli::{answer, tree};
-use run::{InMemory, Unanswered};
+use run::{Because, InMemory, Unanswered};
 
 use crate::spelt::stated;
 
@@ -52,10 +52,10 @@ const OF_A_POINT: &str = "invalid_point";
 /// Scenario: the reasons of 5.3 of the page on the output, but for `unknown_command`, which a line to a leaf never meets, then those of 4.7 of the page on the questions, are read in the order that the pages write them; those of 4.6, the current folder's, are read too; `why`, `reach`, `dependents` and `query` are read from the program's tree.
 ///
 /// Expected behavior:
-/// - the pages give twenty reasons, `invalid_word` first and `names_nothing` last, `invalid_path` before `missing_objects`, and `holds_units` and `holds_missing` after `invalid_selector`;
-/// - each of the ten reasons of 4.6 is among them;
-/// - `why`, `reach` and `dependents` each name in `errors` those twenty but `holds_units` and `holds_missing`, eighteen, in that order; `query` names them but `invalid_point`, nineteen, in that order;
-/// - each question meets those ten where the current folder is, and states no line for them.
+/// - the pages give twenty-two reasons, `invalid_word` first and `names_nothing` last, `invalid_path` before `missing_objects`, and `holds_units` and `holds_missing` after `invalid_selector`;
+/// - each of the twelve reasons of 4.6 is among them;
+/// - `why`, `reach` and `dependents` each name in `errors` those twenty-two but `holds_units` and `holds_missing`, twenty, in that order; `query` names them but `invalid_point`, twenty-one, in that order;
+/// - each question meets those twelve where the current folder is, and states no line for them.
 #[test]
 fn each_question_lists_every_reason_that_the_page_names_in_its_order() {
     let mut order: Vec<&str> = reasons(item(OUTPUT, 5, 3))
@@ -87,7 +87,7 @@ fn each_question_lists_every_reason_that_the_page_names_in_its_order() {
         })
         .collect();
 
-    assert_eq!(order.len(), 20);
+    assert_eq!(order.len(), 22);
     assert_eq!(order.first(), Some(&"invalid_word"));
     assert_eq!(order.last(), Some(&"names_nothing"));
     assert!(
@@ -100,7 +100,7 @@ fn each_question_lists_every_reason_that_the_page_names_in_its_order() {
         (selector, selector.map(|at| at + 1)),
         "{order:?}"
     );
-    assert_eq!(here.len(), 10);
+    assert_eq!(here.len(), 12);
     assert!(here.iter().all(|name| order.contains(name)), "{here:?}");
     assert_eq!(questions.len(), 4);
     for command in questions {
@@ -128,7 +128,7 @@ fn each_question_lists_every_reason_that_the_page_names_in_its_order() {
         assert_eq!(listed, of(path), "{path}");
         assert_eq!(
             listed.len(),
-            if path == "query" { 19 } else { 18 },
+            if path == "query" { 21 } else { 20 },
             "{path}"
         );
         assert_eq!(met, folder, "{path}");
@@ -139,10 +139,14 @@ fn each_question_lists_every_reason_that_the_page_names_in_its_order() {
 /// The revision that a refusal of a current folder's history is given for, which the example that names one asks at.
 const REVISION: &str = "--at HEAD";
 
-/// Returns the ten refusals of a current folder that an engine gives, each with the reason that it is spelled as: the six of the folder, and the four of a revision that its history gives for `HEAD`.
-fn of_the_folder() -> [(Unanswered, Reason); 10] {
+/// Returns the twelve refusals of a current folder that an engine gives, each with the reason that it is spelled as: the eight of the folder, the configuration's two among them, and the four of a revision that its history gives for `HEAD`.
+fn of_the_folder() -> impl Iterator<Item = (Unanswered, Reason)> {
+    of_the_tree().into_iter().chain(of_the_history())
+}
+
+/// Returns the eight refusals of a current folder's tree that an engine gives, each with the reason that it is spelled as, the configuration's two among them.
+fn of_the_tree() -> [(Unanswered, Reason); 8] {
     let folder = |folder: &str| folder.to_owned();
-    let id = || folder("0123456789abcdef0123456789abcdef01234567");
     [
         (
             Unanswered::NoRepository {
@@ -180,12 +184,35 @@ fn of_the_folder() -> [(Unanswered, Reason); 10] {
             Reason::NotATree,
         ),
         (
+            Unanswered::TwoConfigurations {
+                folder: folder("."),
+            },
+            Reason::TwoConfigurations,
+        ),
+        (
+            Unanswered::InvalidConfiguration {
+                folder: folder("."),
+                file: folder("ordy.toml"),
+                line: Some(2),
+                why: Because::words("`roots` holds `/opt/src`, a path from the system's top."),
+            },
+            Reason::InvalidConfiguration,
+        ),
+        (
             Unanswered::Unbuilt {
                 folder: folder("/work/odd"),
                 why: folder("no graph"),
             },
             Reason::UnbuiltGraph,
         ),
+    ]
+}
+
+/// Returns the four refusals of a revision that a current folder's history gives for `HEAD`, each with the reason that it is spelled as.
+fn of_the_history() -> [(Unanswered, Reason); 4] {
+    let folder = |folder: &str| folder.to_owned();
+    let id = || folder("0123456789abcdef0123456789abcdef01234567");
+    [
         (
             Unanswered::NoSuchRevision {
                 folder: folder("."),
@@ -231,12 +258,12 @@ const fn of_a_revision(reason: Reason) -> bool {
     )
 }
 
-/// Each question is refused for its current folder as the engine refuses that folder, for each of the ten reasons that the folder alone meets.
+/// Each question is refused for its current folder as the engine refuses that folder, for each of the twelve reasons that the folder alone meets.
 ///
-/// Scenario: for each of the six refusals of a current folder, the program's tree is made over a stand-in that refuses the current folder so and was given no answer to any question, and the first example of `why`, `reach`, `dependents` and `query` is run as written; for each of the four refusals of a revision, the tree is made over a stand-in that refuses the revision `HEAD` of the current folder's history so, and the first example of each leaf that names `--at HEAD` is run as written.
+/// Scenario: for each of the eight refusals of a current folder, the configuration's two among them, the program's tree is made over a stand-in that refuses the current folder so and was given no answer to any question, and the first example of `why`, `reach`, `dependents` and `query` is run as written; for each of the four refusals of a revision, the tree is made over a stand-in that refuses the revision `HEAD` of the current folder's history so, and the first example of each leaf that names `--at HEAD` is run as written.
 ///
 /// Expected behavior:
-/// - each of the forty lines is refused with the reason of its folder's or its revision's refusal, under its own leaf's command;
+/// - each of the forty-eight lines is refused with the reason of its folder's or its revision's refusal, under its own leaf's command;
 /// - each exits with that reason's class.
 #[test]
 fn each_question_is_refused_for_its_current_folder_as_the_engine_refuses_it() {
@@ -288,6 +315,6 @@ fn each_question_is_refused_for_its_current_folder_as_the_engine_refuses_it() {
         }
     }
 
-    assert_eq!(ran, 40);
+    assert_eq!(ran, 48);
     assert_eq!(wrong, Vec::<String>::new());
 }

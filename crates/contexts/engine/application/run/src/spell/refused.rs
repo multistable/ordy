@@ -146,6 +146,13 @@ impl Refused {
                 let refusal = Refusal::invalid_path(&folder, &revision, &path, &why, option);
                 (refusal, None)
             }
+            Unanswered::TwoConfigurations { .. } => (Refusal::two_configurations(&folder), None),
+            Unanswered::InvalidConfiguration {
+                file, line, why, ..
+            } => (
+                Refusal::invalid_configuration(&echo(&file), quoting(&why), line),
+                None,
+            ),
             Unanswered::Unbuilt { why, .. } => (Refusal::unbuilt_graph(&folder, &echo(&why)), None),
         };
         Self {

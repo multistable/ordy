@@ -21,6 +21,22 @@ pub(super) fn writable(part: &str) -> bool {
     facts::identifier(part) && !KEYWORDS.contains(&part)
 }
 
+/// Returns whether a root could give the file at `path`, a path from the
+/// top, a name (1.8, 1.9): its own folder, or, for an `__init__.py`, the
+/// folder above it, where an import statement can write the file's own
+/// name, or its folder's.
+#[must_use]
+pub fn nameable(path: &str) -> bool {
+    let mut parts = path.rsplit('/');
+    let own = parts.next().unwrap_or_default();
+    let named = if own == "__init__.py" {
+        parts.next().map(|folder| format!("{folder}/{own}"))
+    } else {
+        Some(own.to_owned())
+    };
+    named.is_some_and(|named| Named::at(&named).is_some())
+}
+
 /// Returns the path of `file` from `root`; none where the root does not
 /// hold it: a root holds the files under its folder, and no file of a
 /// folder whose name its own name only opens.

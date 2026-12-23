@@ -29,18 +29,18 @@ fn stating(root: &str, more: &[&str], dropped: &[&str]) -> Rooted {
     }
 }
 
-/// Returns a project rooted at `root`, inferred, with `dropped` dropped.
-fn inferring(root: &str, dropped: &[&str]) -> Rooted {
+/// Returns a project rooted at `roots`, inferred, with `dropped` dropped.
+fn inferring(roots: &[&str], dropped: &[&str]) -> Rooted {
     Rooted::Inferred {
-        root: root.to_owned(),
+        roots: owned(roots),
         dropped: itself(dropped),
     }
 }
 
-/// Returns a project passed over for `why`, rooted at `root`, inferred.
-fn passing(root: &str, why: Why) -> Rooted {
+/// Returns a project passed over for `why`, rooted at `roots`, inferred.
+fn passing(roots: &[&str], why: Why) -> Rooted {
     Rooted::PassedOver {
-        root: root.to_owned(),
+        roots: owned(roots),
         why,
     }
 }
@@ -73,7 +73,7 @@ fn roots_that_are_given_are_kept_in_the_order_given_each_once_and_no_project_is_
     assert_eq!((found.dropped(), found.passed()), (Vec::new(), Vec::new()));
 }
 
-/// Where no root is given, each project is kept, the top first and then in the order of their paths, with how it is rooted: at the roots that it states, in the order stated, at the one inferred, or passed over (1.17 to 1.19, 1.32).
+/// Where no root is given, each project is kept, the top first and then in the order of their paths, with how it is rooted: at the roots that it states, in the order stated, at those inferred, or passed over (1.17 to 1.19, 1.32).
 ///
 /// Scenario: the codebase holds `-old/a.py`, `main.py`, `packages/alpha/app/m.py`, `packages/alpha/lib/x.py`, `packages/alpha/src/alpha/__init__.py`, `packages/beta/b.py` and `tools/src/gen.py`. Its projects are given in an order that is neither that of their paths nor its reverse: `packages/beta`, whose file is invalid; `-old`, which states nothing; `tools`, whose file is of a form not read; and `packages/alpha`, which states `packages/alpha/src`, `packages/alpha/gone`, `packages/alpha/src` again, `packages/alpha/lib` and `packages/alpha/app`. The top is given as no project.
 ///
@@ -82,7 +82,7 @@ fn roots_that_are_given_are_kept_in_the_order_given_each_once_and_no_project_is_
 /// - the top and `-old` are each rooted at their own folder, inferred, and drop nothing;
 /// - `packages/alpha` is rooted at `packages/alpha/src`, `packages/alpha/lib` and then `packages/alpha/app`, in the order stated and `src` once, and drops `packages/alpha/gone`;
 /// - `packages/beta` is passed over for an invalid file, rooted at its own folder;
-/// - `tools` is passed over for a form not read, rooted at `tools/src`.
+/// - `tools` is passed over for a form not read, rooted at its own folder and then `tools/src`, inferred.
 #[test]
 fn each_project_is_kept_in_the_order_of_its_path_with_how_it_is_rooted() {
     let files = owned(&[
@@ -116,11 +116,11 @@ fn each_project_is_kept_in_the_order_of_its_path_with_how_it_is_rooted() {
         &["packages/alpha/gone"],
     );
     let expected = vec![
-        at(TOP, inferring(TOP, &[])),
-        at("-old", inferring("-old", &[])),
+        at(TOP, inferring(&[TOP], &[])),
+        at("-old", inferring(&["-old"], &[])),
         at("packages/alpha", stated),
-        at("packages/beta", passing("packages/beta", Why::Invalid)),
-        at("tools", passing("tools/src", Why::NotRead)),
+        at("packages/beta", passing(&["packages/beta"], Why::Invalid)),
+        at("tools", passing(&["tools", "tools/src"], Why::NotRead)),
     ];
     assert_eq!(found, Ok(Found::Projects(expected)));
 }
@@ -130,7 +130,7 @@ fn each_project_is_kept_in_the_order_of_its_path_with_how_it_is_rooted() {
 /// Scenario: the codebase holds `web/app.py` and `core/src/base.py`. The project `web` states `gen` judged by `gen/stubs`, `web`, `gen` judged by `gen/stubs` again, `gen` judged by `gen/proto`, `past` and `past` again; the project `core` states `vendor` twice.
 ///
 /// Expected behavior:
-/// - `core` is rooted at `core/src`, inferred, and drops `vendor` once;
+/// - `core` is rooted at its own folder and then `core/src`, inferred, and drops `vendor` once;
 /// - `web` is rooted at `web`, stated, and drops `gen` for `gen/stubs`, `gen` for `gen/proto` and `past`, each once;
 /// - the stated roots dropped, read from it, are those four, `core`'s and then `web`'s, each with its project and its path judged.
 #[test]
@@ -159,8 +159,8 @@ fn a_root_stated_more_than_once_with_one_path_judged_is_dropped_once_for_it() {
         dropped: vec![by("gen", "gen/stubs"), by("gen", "gen/proto"), own("past")],
     };
     let expected = vec![
-        at(TOP, inferring(TOP, &[])),
-        at("core", inferring("core/src", &["vendor"])),
+        at(TOP, inferring(&[TOP], &[])),
+        at("core", inferring(&["core", "core/src"], &["vendor"])),
         at("web", once),
     ];
     assert_eq!(found, Found::Projects(expected));
@@ -198,7 +198,7 @@ fn a_project_is_rooted_at_a_root_that_an_earlier_project_gives_and_the_codebase_
 
     let expected = vec![
         at(TOP, stating("common", &[], &[])),
-        at("common", inferring("common", &[])),
+        at("common", inferring(&["common"], &[])),
         at("svc", stating("common", &["svc"], &[])),
     ];
     assert_eq!(found, Found::Projects(expected));
@@ -211,19 +211,19 @@ fn a_project_is_rooted_at_a_root_that_an_earlier_project_gives_and_the_codebase_
 
 /// The stated roots dropped and the projects passed over are read by project, in the order of the projects, each root dropped in the order stated, and each root with the source that its project gives it (1.16, 1.19, 1.32).
 ///
-/// Scenario: what is found is written out: the top, rooted at itself, inferred, which drops `gone` and then `none`; `a`, passed over for an invalid file, rooted at itself; `b`, rooted at `b/src`, stated, which drops `lost`; and `c`, passed over for a form not read, rooted at `c/src`.
+/// Scenario: what is found is written out: the top, rooted at itself, inferred, which drops `gone` and then `none`; `a`, passed over for an invalid file, rooted at itself; `b`, rooted at `b/src`, stated, which drops `lost`; and `c`, passed over for a form not read, rooted at itself and then `c/src`.
 ///
 /// Expected behavior:
 /// - the stated roots dropped are `gone` and then `none`, of the top, and then `lost`, of `b`;
 /// - the projects passed over are `a`, for an invalid file, and then `c`, for a form not read;
-/// - the roots are the top and `a`, inferred; `b/src`, stated by `b/pyproject.toml`; and `c/src`, inferred.
+/// - the roots are the top and `a`, inferred; `b/src`, stated by `b/pyproject.toml`; and `c` and then `c/src`, inferred.
 #[test]
 fn the_roots_dropped_and_the_projects_passed_over_are_read_in_the_order_of_the_projects() {
     let found = Found::Projects(vec![
-        at(TOP, inferring(TOP, &["gone", "none"])),
-        at("a", passing("a", Why::Invalid)),
+        at(TOP, inferring(&[TOP], &["gone", "none"])),
+        at("a", passing(&["a"], Why::Invalid)),
         at("b", stating("b/src", &[], &["lost"])),
-        at("c", passing("c/src", Why::NotRead)),
+        at("c", passing(&["c", "c/src"], Why::NotRead)),
     ]);
 
     let (dropped, passed, roots) = (found.dropped(), found.passed(), found.roots());
@@ -243,6 +243,7 @@ fn the_roots_dropped_and_the_projects_passed_over_are_read_in_the_order_of_the_p
         root(TOP, Source::Inferred),
         root("a", Source::Inferred),
         stated("b/src", "b/pyproject.toml"),
+        root("c", Source::Inferred),
         root("c/src", Source::Inferred),
     ];
     assert_eq!(roots, expected);
@@ -260,8 +261,8 @@ fn a_folder_written_twice_is_read_as_one_root_at_its_first_place() {
     let given = Found::Given(owned(&["a", "b", "a", "c"]));
     let projects = Found::Projects(vec![
         at(TOP, stating("x", &["y", "x"], &[])),
-        at("p", inferring("y", &[])),
-        at("q", inferring("z", &[])),
+        at("p", inferring(&["y"], &[])),
+        at("q", inferring(&["z"], &[])),
     ]);
 
     let (first, second) = (given.roots(), projects.roots());

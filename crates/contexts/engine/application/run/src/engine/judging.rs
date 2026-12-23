@@ -7,7 +7,7 @@ use std::path::Path;
 use declarations::{
     Attached, Declarations, Found, Grants, Resolved, RuleFiles, Says, Why, resolve,
 };
-use graph::{Alignment, Atoms, Base, Builder, FileId, Forest, Graph, Head};
+use graph::{Alignment, Atoms, Base, Builder, FileId, Forest, Graph, Head, Snapshot};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
 use super::asked::Asked;
@@ -18,7 +18,7 @@ use crate::Because;
 use crate::build;
 use crate::check::{self, Judged, LocalFile, Misdeclared, Named, Unjudged, Wrong};
 use crate::impact;
-use crate::resolve::{self, Side, refused, unbuilt};
+use crate::resolve::{self, Side, Unresolved, refused, unbuilt};
 use based::{rule_changes, standing};
 
 mod based;
@@ -93,15 +93,16 @@ where
         let (configuration, files, policy, beneath) =
             self.configured_on((tree, &listed), folder)?;
         let declarations = &files.declarations;
+        let roots = self.roots_of((tree, &listed), folder, asked.roots())?;
         let resolved = resolve::resolved(history, folder, asked.revision(), base)?;
         let (snapshot, said, linked) = self
-            .built_through(folder, tree, (&entries, &listed), asked.roots())
+            .built_through(folder, tree, (&entries, &listed), &roots)
             .map_err(unbuilt(Side::Head))?;
         let (mut bases, mut snapshots, mut moved) = (Vec::new(), Vec::new(), Vec::new());
         for commit in &resolved.base.commits {
             let at_base = history.tree(commit).map_err(refused(folder, Side::Base))?;
             let (snapshot, said, _) = self
-                .built(folder, &at_base, asked.roots())
+                .base_built(folder, &at_base, (&roots, asked.roots()))
                 .map_err(unbuilt(Side::Base))?;
             moved.push(moves(tree, &at_base).map_err(refused(folder, Side::Head))?);
             bases.push((at_base, said));
@@ -266,15 +267,26 @@ pub(super) fn policed(
     let Some((configured, Some((table, paths)), _, _)) = read else {
         return Ok(None);
     };
-    let empty = Builder::default()
+    let empty = empty(folder)?;
+    let policy = impact::policy(&configured.file, (table, paths), &Graph::of(&empty))?;
+    Ok(Some((policy, configured.file.clone())))
+}
+
+/// Returns the graph of no file, which a check and an impact read a policy
+/// on.
+///
+/// # Errors
+///
+/// [`Unanswered::Unbuilt`](crate::question::Unanswered::Unbuilt), of the
+/// head, where it cannot be built: a fault of the engine's own.
+pub(super) fn empty(folder: &str) -> Result<Snapshot, Unresolved> {
+    Builder::default()
         .freeze()
         .map_err(|refused| crate::question::Unanswered::Unbuilt {
             folder: folder.to_owned(),
             why: refused.to_string(),
         })
-        .map_err(unbuilt(Side::Head))?;
-    let policy = impact::policy(&configured.file, (table, paths), &Graph::of(&empty))?;
-    Ok(Some((policy, configured.file.clone())))
+        .map_err(unbuilt(Side::Head))
 }
 
 /// Returns `attached`, a local file as the head places it, as the check

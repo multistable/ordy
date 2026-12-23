@@ -21,7 +21,8 @@ fn of(givers: &Givers, root: u32) -> &[(u32, u32)] {
 /// asks what no order gives. A root stands where the order first has a
 /// project that gives it, at that project's place for it. So a pair, one
 /// root before another, says of each project that gives the second: it
-/// gives the first at an earlier place, or another project that gives
+/// gives the first at an earlier place, or at the same place, its
+/// inferred roots standing in either order, or another project that gives
 /// the first stands before it, which is a wait for the first root.
 fn waits(givers: &Givers, pairs: &[Before]) -> Option<BTreeMap<u32, BTreeSet<u32>>> {
     let mut waits: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
@@ -34,7 +35,7 @@ fn waits(givers: &Givers, pairs: &[Before]) -> Option<BTreeMap<u32, BTreeSet<u32
             #[cfg(test)]
             counted::step();
             let own = first.iter().find(|(giver, _)| giver == project);
-            if own.is_some_and(|(_, at)| at < place) {
+            if own.is_some_and(|(_, at)| at <= place) {
                 continue;
             }
             if first.iter().all(|(giver, _)| giver == project) {

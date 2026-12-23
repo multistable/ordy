@@ -37,7 +37,8 @@ pub(super) enum Holds {
     /// A text, or a list, one item at least, of texts and of tables whose
     /// keys are those of `units.publishes`: what a unit publishes.
     Published,
-    /// A table that another page reads: the policy of `docs/spec/impact.md`.
+    /// A value that another reading reads: the policy of
+    /// `docs/spec/impact.md`, and the roots of 1.16 of `docs/spec/graph.md`.
     Elsewhere,
     /// A key that is a fault whatever it holds: an exception's `mark`, as
     /// an exception is design by being one (16.2 of `docs/spec/rules.md`).
@@ -83,7 +84,7 @@ const WORDS: [&str; 5] = ["reads", "publishes", "layers", "levels", "exhaustive"
 pub(super) const DEFAULTS: &[&str] = &["ordy/no-cycle-at-import", "ordy/no-missing-import"];
 
 /// Every key of every table.
-pub(super) const KEYS: [Key; 164] = [
+pub(super) const KEYS: [Key; 165] = [
     (TOP, "format_version", false, Holds::Version),
     (TOP, "decline", false, Holds::EachOf(DEFAULTS, true)),
     (TOP, "forbid", false, Holds::Tables),
@@ -93,6 +94,7 @@ pub(super) const KEYS: [Key; 164] = [
     (TOP, "impact", false, Holds::Elsewhere),
     (TOP, "exceptions", false, Holds::Tables),
     (TOP, "accept", false, Holds::Tables),
+    (TOP, "roots", false, Holds::Elsewhere),
     ("exceptions", "rule", true, Holds::Words),
     ("exceptions", "from", true, Holds::Relative),
     ("exceptions", "to", true, Holds::Relative),
@@ -336,4 +338,4 @@ pub(super) const LOCAL: &str = "local";
 
 /// The keys of the configuration's top that stand in the root alone, which
 /// a local file is refused for.
-pub(super) const ROOT_ALONE: &[&str] = &["decline", "units", "templates", "impact"];
+pub(super) const ROOT_ALONE: &[&str] = &["roots", "decline", "units", "templates", "impact"];

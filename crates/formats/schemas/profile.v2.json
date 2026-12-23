@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "profile.v1",
+  "$id": "profile.v2",
   "title": "Profile",
-  "description": "What `profile` returns: what wrote it, which state of the files it read, the graph's digest, how many files of each kind a codebase's graph holds, the roots it was read under with the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import with the largest of them and those that only possible edges close, what of the tree was not read whole, and the calls whose names their files do not work out. Version 1.",
+  "description": "What `profile` returns: what wrote it, which state of the files it read, the graph's digest, how many files of each kind a codebase's graph holds, the roots it was read under with the projects passed over and each project with its own roots, what its import statements name outside it, its cycles at import with the largest of them and those that only possible edges close, what of the tree was not read whole, and the calls whose names their files do not work out. Version 2.",
   "type": "object",
   "properties": {
     "format_version": {
-      "const": 1
+      "const": 2
     },
     "producer": {
       "type": "string",
@@ -389,7 +389,7 @@
                     "minLength": 1
                   },
                   "used": {
-                    "description": "The project's own roots, those that its file states and that are not dropped, or the one inferred for it: how many are named, how many there are, and the first of them in its order.",
+                    "description": "The project's own roots, those that its file states and that are not dropped, or those inferred for it, its folder and then its `src` where a file of it stands there: how many are named, how many there are, and the first of them in its order.",
                     "type": "object",
                     "properties": {
                       "count": {

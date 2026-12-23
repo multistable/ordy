@@ -73,6 +73,7 @@ pub(super) fn normal(value: &Value, holds: Option<Holds>, home: &str) -> Normal 
                 Holds::Version
                 | Holds::Flag
                 | Holds::Words
+                | Holds::Folders
                 | Holds::Id
                 | Holds::OneOf(_)
                 | Holds::Limit

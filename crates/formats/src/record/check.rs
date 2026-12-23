@@ -117,6 +117,10 @@ pub struct DeclarationFinding {
 /// The word of a finding of the declarations where a pattern of a rule, or the rule, matches nothing on the head.
 pub const MATCHES_NOTHING: &str = "matches_nothing";
 
+/// The word of a finding of the declarations where a forbid's second set
+/// names files of no module name alone on the head.
+pub const UNIMPORTABLE: &str = "unimportable";
+
 /// What a finding of the declarations says where a child of an exhaustive
 /// unit is on no layer, or a unit of an exhaustive match on no level.
 pub const NOT_EXHAUSTIVE: &str = "not_exhaustive";

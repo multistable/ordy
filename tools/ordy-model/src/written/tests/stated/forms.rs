@@ -7,23 +7,23 @@ use super::{
     each_held, file, found, hatch, lib_dir, list, st, table, text,
 };
 
-/// Returns what a file of a form that is not read gives: the reading, `inferred` as the root, the project passed over for its form, and no root dropped.
-fn not_read(inferred: &str) -> Held {
+/// Returns what a file of a form that is not read gives: the reading, `inferred` as the roots, the project passed over for its form, and no root dropped.
+fn not_read(inferred: &[&str]) -> Held {
     (
         Reading::NotRead,
-        Ok(found(&[inferred])),
+        Ok(found(inferred)),
         Some(Why::NotRead),
         Vec::new(),
     )
 }
 
-/// A project of setuptools whose file is of a form that this version does not read is not read, and its root is inferred, whatever its other keys give.
+/// A project of setuptools whose file is of a form that this version does not read is not read, and its roots are inferred, whatever its other keys give.
 ///
 /// Scenario: projects of `setuptools.build_meta` at the tree's top, each with its package in its folder unless said: with a `setup.py` beside the file, and with a `setup.cfg`; whose `package-dir` gives `demo_pkg` the folder `code/inner`; whose `where` is empty, its package under `src`; whose `packages` is an empty list, and an empty table; whose `py-modules` is empty; whose `package-dir` gives the empty name `lib` beside a `find` with no `where`, its package under `lib`; whose `where` is `src`, its package there, beside a `setup.py`; whose `packages` lists the package beside an empty `py-modules`; and whose `package-dir` gives the empty name `lib`, its package there, beside an empty `packages`.
 ///
 /// Expected behavior:
 /// - each of the eleven is read as not read;
-/// - the roots of the fourth and of the ninth are `src`, inferred, and those of the others the top, inferred.
+/// - the roots of the fourth and of the ninth are the top and then `src`, inferred, and those of the others the top alone, inferred.
 #[test]
 fn a_form_of_setuptools_that_this_version_does_not_read_leaves_the_root_inferred() {
     let find = || table(vec![("find", table(Vec::new()))]);
@@ -58,9 +58,9 @@ fn a_form_of_setuptools_that_this_version_does_not_read_leaves_the_root_inferred
 
     let got = each_held(&cases);
 
-    let mut inferred = vec![not_read(TOP); 11];
-    inferred[3] = not_read("src");
-    inferred[8] = not_read("src");
+    let mut inferred = vec![not_read(&[TOP]); 11];
+    inferred[3] = not_read(&[TOP, "src"]);
+    inferred[8] = not_read(&[TOP, "src"]);
     assert_eq!(got, inferred);
 }
 
@@ -81,13 +81,13 @@ const HATCH_FORMS: [&[&str]; 6] = [
     ],
 ];
 
-/// A project of another backend whose file is of a form that this version does not read is not read, and its root is inferred.
+/// A project of another backend whose file is of a form that this version does not read is not read, and its roots are inferred.
 ///
 /// Scenario: projects at the tree's top, each with its package under `lib` unless said: of the backend `maturin`, its package in its folder; of hatchling, giving each of the build's `sources`, `only-include` and `dev-mode-exact` and the wheel's `sources`, `only-include` and `dev-mode-dirs`; giving the wheel's `dev-mode-dirs` of `src` beside the build's of `lib`, which a build in place passes over for the wheel's; and of flit-core, whose module `nowhere` stands in no folder, its package in its folder, and whose module `demo_pkg` stands both under `src` and in its folder.
 ///
 /// Expected behavior:
 /// - each of the ten is read as not read;
-/// - each is rooted at the top, inferred, as no file of it stands under `src`, but the eighth and the last, rooted at `src`, inferred.
+/// - each is rooted at the top alone, inferred, as no file of it stands under `src`, but the eighth and the last, rooted at the top and then `src`, inferred.
 #[test]
 fn a_form_of_another_backend_that_this_version_does_not_read_leaves_the_root_inferred() {
     let flit = |name: &str| file(Some("flit_core.buildapi"), vec![(MODULE, text(name))]);
@@ -113,9 +113,9 @@ fn a_form_of_another_backend_that_this_version_does_not_read_leaves_the_root_inf
 
     let got = each_held(&cases);
 
-    let mut inferred = vec![not_read(TOP); 10];
-    inferred[7] = not_read("src");
-    inferred[9] = not_read("src");
+    let mut inferred = vec![not_read(&[TOP]); 10];
+    inferred[7] = not_read(&[TOP, "src"]);
+    inferred[9] = not_read(&[TOP, "src"]);
     assert_eq!(got, inferred);
 }
 

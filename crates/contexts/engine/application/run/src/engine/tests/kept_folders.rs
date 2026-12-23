@@ -122,15 +122,16 @@ impl Caches for Keeping {
     }
 }
 
-/// A warm profile, `why`, `reach` and `dependents` read through the cache: each gives the tree the memory kept, asks each needed file's stamp once and no file's bytes, and keeps no memory anew.
+/// A warm profile, `why`, `reach` and `dependents` read through the cache: each gives the tree the memory kept, asks each needed file's stamp once and no file's bytes but those of the configuration, which may give the roots, and keeps no memory anew.
 ///
 /// Scenario: the tree `shop`, at a place, counting the stamps and the bytes that it is asked for and keeping a memory of its folders where it was given none, is profiled once with counting caches in memory; then a profile, `why` from `src/shop/cart.py` to `src/shop/price.py`, `reach` of `src/shop/cart.py` and `dependents` of `src/shop/price.py` are each answered with the same caches, the counts set to naught before each.
 ///
 /// Expected behavior:
 /// - the first run keeps one memory of folders;
-/// - each warm run answers, is given the memory kept, asks four stamps, one for each file that linking reads, `pyproject.toml`, `__init__.py`, `cart.py` and `price.py`, reads no file's bytes, and keeps no memory.
+/// - each warm run answers, is given the memory kept, asks four stamps, one for each file that linking reads, `pyproject.toml`, `__init__.py`, `cart.py` and `price.py`, asks for the bytes of the two files of the top that may hold the configuration alone, `ordy.toml`, which does not stand, and `pyproject.toml`, for the roots that it may give, and keeps no memory.
 #[test]
-fn a_warm_run_reads_through_the_cache_asking_each_stamp_once_and_no_bytes() {
+fn a_warm_run_reads_through_the_cache_asking_each_stamp_once_and_no_bytes_but_the_configuration_s()
+{
     let tree = Remembering {
         tree: shop(),
         stamps: Arc::default(),
@@ -182,5 +183,5 @@ fn a_warm_run_reads_through_the_cache_asking_each_stamp_once_and_no_bytes() {
     );
 
     assert_eq!(first_kept, 1);
-    assert_eq!(counted, vec![(true, 4, 0, 0); 4]);
+    assert_eq!(counted, vec![(true, 4, 2, 0); 4]);
 }

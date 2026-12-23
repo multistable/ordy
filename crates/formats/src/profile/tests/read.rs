@@ -52,34 +52,34 @@ fn a_reader_reads_back_the_profile_that_was_written_and_ignores_a_field_it_does_
 
 /// A reader refuses a format version that it does not know, before it reads any other field.
 ///
-/// Scenario: the example's profile is read with the version `0`, the one before; with `2`; with none; with the text `"1"`; with `1.0`; and with the version `0` while `files` is also no object. A value that is no object is read too.
+/// Scenario: the example's profile is read with the version `1`, the one before; with `3`; with none; with the text `"2"`; with `2.0`; and with the version `1` while `files` is also no object. A value that is no object is read too.
 ///
 /// Expected behavior:
-/// - each of the six is refused for its version, with what the profile gave: `0`, `2`, `nothing`, `"1"`, `1.0` and `0`;
+/// - each of the six is refused for its version, with what the profile gave: `1`, `3`, `nothing`, `"2"`, `2.0` and `1`;
 /// - the text of the first says both versions and which reader to use;
 /// - the value that is no object is refused as no object.
 #[test]
 fn a_reader_refuses_a_format_version_that_it_does_not_know_before_any_other_field() {
     let unknown = |plant: Plant| Profile::read(&planted(plant)).unwrap_err();
     let refused = [
-        unknown(|profile| profile["format_version"] = json!(0)),
-        unknown(|profile| profile["format_version"] = json!(2)),
+        unknown(|profile| profile["format_version"] = json!(1)),
+        unknown(|profile| profile["format_version"] = json!(3)),
         unknown(|profile| {
             profile.as_object_mut().unwrap().remove("format_version");
         }),
-        unknown(|profile| profile["format_version"] = json!("1")),
-        unknown(|profile| profile["format_version"] = json!(1.0)),
+        unknown(|profile| profile["format_version"] = json!("2")),
+        unknown(|profile| profile["format_version"] = json!(2.0)),
         unknown(|profile| {
-            profile["format_version"] = json!(0);
+            profile["format_version"] = json!(1);
             profile["files"] = json!(7);
         }),
     ];
 
-    let found = ["0", "2", "nothing", "\"1\"", "1.0", "0"].map(str::to_owned);
+    let found = ["1", "3", "nothing", "\"2\"", "2.0", "1"].map(str::to_owned);
     assert_eq!(refused, found.map(ProfileError::UnknownVersion));
     assert_eq!(
         refused[0].to_string(),
-        "The profile states `format_version` 0, and this reader reads version 1. Read the profile with a reader of its own version."
+        "The profile states `format_version` 1, and this reader reads version 2. Read the profile with a reader of its own version."
     );
     assert_eq!(Profile::read(&json!([1])), Err(ProfileError::NotAnObject));
 }
@@ -209,7 +209,7 @@ fn a_reader_refuses_a_profile_at_the_first_field_that_does_not_hold_what_the_pag
         .to_string();
     assert_eq!(
         text,
-        "The profile's `files` is not an object. Give the reader a profile of version 1."
+        "The profile's `files` is not an object. Give the reader a profile of version 2."
     );
 }
 

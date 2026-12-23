@@ -81,6 +81,7 @@ fn value(holds: Holds, template: Option<&str>) -> Option<RuleValue> {
         Holds::EachOf(texts) => RuleValue::List(Box::new(RuleValue::OneOf(texts.to_vec()))),
         Holds::SomeOf(texts) => some(RuleValue::OneOf(texts.to_vec())),
         Holds::Texts => texts(),
+        Holds::Folders => some(RuleValue::Text),
         Holds::Limit => RuleValue::From(0),
         Holds::Table(keyed) => table(keyed),
         Holds::Tables(keyed) => RuleValue::List(Box::new(table(keyed))),

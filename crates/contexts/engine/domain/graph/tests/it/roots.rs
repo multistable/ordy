@@ -246,12 +246,12 @@ fn as_here(found: Result<written::Found, written::Unfound>) -> Result<Found, Unf
                 more,
                 dropped: lost(dropped),
             },
-            written::Rooted::Inferred { root, dropped } => Rooted::Inferred {
-                root,
+            written::Rooted::Inferred { roots, dropped } => Rooted::Inferred {
+                roots,
                 dropped: lost(dropped),
             },
-            written::Rooted::PassedOver { root, why } => Rooted::PassedOver {
-                root,
+            written::Rooted::PassedOver { roots, why } => Rooted::PassedOver {
+                roots,
                 why: why_here(&why),
             },
         };
@@ -273,7 +273,7 @@ fn given_by_projects(found: &Found) -> usize {
     };
     let count = |(_, rooted): &(String, Rooted)| match rooted {
         Rooted::Stated { more, .. } => 1 + more.len(),
-        Rooted::Inferred { .. } | Rooted::PassedOver { .. } => 1,
+        Rooted::Inferred { roots, .. } | Rooted::PassedOver { roots, .. } => roots.len(),
     };
     projects.iter().map(count).sum()
 }

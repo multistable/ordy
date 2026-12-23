@@ -91,7 +91,7 @@ fn a_path_judged_that_is_one_file_holds_a_file_where_the_codebase_holds_it() {
         dropped: Vec::new(),
     };
     let inferred = |lost: StatedRoot| Rooted::Inferred {
-        root: TOP.to_owned(),
+        roots: vec![TOP.to_owned()],
         dropped: vec![lost],
     };
     let by_the_file = vec![stated("lib", "pyproject.toml")];
@@ -146,13 +146,13 @@ fn a_root_with_several_paths_judged_is_a_root_where_any_of_them_holds_a_file() {
     assert_eq!(listed, [stated("lib", "pyproject.toml")]);
 }
 
-/// A project each of whose stated roots is dropped by the path judged for it is rooted where its root is inferred, which may be the folder dropped, and is not passed over.
+/// A project each of whose stated roots is dropped by the path judged for it is rooted where its roots are inferred, among them the folder dropped, and is not passed over.
 ///
 /// Scenario: the codebase holds `src/app.py`. The top's file states `src`, judged by `src/gone`, under which no file stands.
 ///
 /// Expected behavior:
-/// - the project is rooted at `src`, inferred and not passed over, and drops `src`, judged by `src/gone`;
-/// - the one root is `src`, inferred.
+/// - the project is rooted at the top and then `src`, inferred and not passed over, and drops `src`, judged by `src/gone`;
+/// - the roots are the top and then `src`, inferred.
 #[test]
 fn a_project_whose_one_root_is_dropped_by_its_path_judged_is_rooted_where_inferred() {
     let files = ["src/app.py"];
@@ -163,16 +163,16 @@ fn a_project_whose_one_root_is_dropped_by_its_path_judged_is_rooted_where_inferr
     assert_eq!(
         rooted,
         Rooted::Inferred {
-            root: "src".to_owned(),
+            roots: vec![TOP.to_owned(), "src".to_owned()],
             dropped: vec![by("src", "src/gone")],
         }
     );
     assert_eq!(lost, [dropped("src", "src/gone")]);
-    let inferred = Root {
-        folder: "src".to_owned(),
+    let inferred = |folder: &str| Root {
+        folder: folder.to_owned(),
         source: Source::Inferred,
     };
-    assert_eq!(listed, [inferred]);
+    assert_eq!(listed, [inferred(TOP), inferred("src")]);
 }
 
 /// A stated root is made only with a path judged that is the root itself or a path under it (1.32).

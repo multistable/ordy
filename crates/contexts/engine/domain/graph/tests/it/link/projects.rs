@@ -42,7 +42,7 @@ fn the_head_of_each_change_that_a_wider_draw_found_is_the_head_linked_whole() {
 /// Returns a project rooted at `root`, inferred.
 fn inferred(root: &str) -> Rooted {
     Rooted::Inferred {
-        root: root.to_owned(),
+        roots: vec![root.to_owned()],
         dropped: Vec::new(),
     }
 }

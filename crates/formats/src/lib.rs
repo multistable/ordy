@@ -126,7 +126,7 @@ pub use record::{
     IgnoredPath, Lines, LocalFile, MATCHES_NOTHING, Mode, NOT_A_UNIT, NOT_EXHAUSTIVE, OUTSIDE,
     OVER_LIMIT, OVERRIDDEN, Paid, Place, RECORD_SCHEMA, RECORD_VERSION, Record, RecordError,
     Related, RuleChange, RuleChanges, RuleRecord, SAME_NAME, SHOWN, Shown, Span, Split, State,
-    UNITS_NEST, UNUSED, Undecided, Verdict, record_schema,
+    UNIMPORTABLE, UNITS_NEST, UNUSED, Undecided, Verdict, record_schema,
 };
 pub use recording::{
     Actor, DEPRECATED_RECORDING_REMOVED_IN, DEPRECATED_RECORDING_SCHEMA,

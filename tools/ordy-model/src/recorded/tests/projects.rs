@@ -110,7 +110,7 @@ fn where_no_root_is_given_a_tree_is_a_codebase_of_its_projects() {
     let plain = tree(&["a"], &["d"], &[]);
     let inferred = |root: &str| {
         let rooted = Rooted::Inferred {
-            root: root.to_owned(),
+            roots: vec![root.to_owned()],
             dropped: Vec::new(),
         };
         (root.to_owned(), rooted)
