@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use declarations::{
-    Attached, Declarations, Found, Grants, Placed, Resolved, RuleFiles, Says, Taken, Why, resolve,
+    Attached, Declarations, Found, Grants, Resolved, RuleFiles, Says, Why, resolve,
 };
 use graph::{Alignment, Atoms, Base, Builder, FileId, Forest, Graph, Head};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
@@ -16,9 +16,12 @@ use super::contracts::contracts;
 use super::scoped::scoped;
 use crate::Because;
 use crate::build;
-use crate::check::{self, Judged, LocalFile, Misdeclared, Named, RuleChanges, Unjudged, Wrong};
+use crate::check::{self, Judged, LocalFile, Misdeclared, Named, Unjudged, Wrong};
 use crate::impact;
 use crate::resolve::{self, Side, refused, unbuilt};
+use based::{rule_changes, standing};
+
+mod based;
 
 /// Returns the moves from the base's tree `base` to the head's tree `head`,
 /// as the trees tell them, each from a path of the base to a path of the
@@ -169,54 +172,6 @@ where
             contracts: contracts(tree, projects, folder, None).is_ok(),
         })
     }
-
-    /// Returns the rule files of each tree of `bases`, the base's trees of
-    /// the folder at `folder`, read as the head's are: none of one whose
-    /// configuration or a local file does not read or is refused, which
-    /// refuses nothing of the check (3.11 of `docs/spec/check.md`).
-    fn based<T: Tree, S>(&self, folder: &str, bases: &[(T, S)]) -> Vec<Option<RuleFiles>> {
-        let read = |tree: &T| {
-            let entries = self.entries_of(folder, tree).ok()?;
-            let listed = through(folder, &entries).ok()?;
-            let (_, files, _, _) = self.configured_on((tree, &listed), folder).ok()?;
-            Some(files)
-        };
-        bases.iter().map(|(tree, _)| read(tree)).collect()
-    }
-}
-
-/// Returns, of each of `asides`, the head's exceptions and accepts, whether
-/// a tree of the base, whose rule files `based` holds, declares it too: a
-/// standing one, which the change does not add (16.6 of
-/// `docs/spec/rules.md`). Where a tree's rule files do not read, every
-/// accept of the head is standing, so that it takes on only what the base
-/// owes and growth is new: a check that cannot read the base loosens
-/// nothing (3.11 of `docs/spec/check.md`). Where the head holds no accept,
-/// the one aside that standing changes, none is.
-fn standing(based: &[Option<RuleFiles>], asides: &[Placed]) -> Vec<bool> {
-    let accept = |placed: &Placed| matches!(placed.aside.taken, Taken::Accept { .. });
-    if !asides.iter().any(accept) {
-        return vec![false; asides.len()];
-    }
-    let Some(read) = based.iter().map(Option::as_ref).collect::<Option<Vec<_>>>() else {
-        return asides.iter().map(accept).collect();
-    };
-    let standing = |placed: &Placed| {
-        read.iter()
-            .any(|base| base.declarations.declares(&placed.aside))
-    };
-    asides.iter().map(standing).collect()
-}
-
-/// Returns what the change did to what the rule files of the base, as
-/// `based` holds each tree's, declare, against `head`, the head's: each
-/// rule change, or that a tree's rule files do not read (3.12 of
-/// `docs/spec/check.md`).
-fn rule_changes(based: &[Option<RuleFiles>], head: &RuleFiles) -> RuleChanges {
-    let Some(read) = based.iter().map(Option::as_ref).collect::<Option<Vec<_>>>() else {
-        return RuleChanges::Unread;
-    };
-    RuleChanges::Listed(declarations::rule_changes(&read, head))
 }
 
 /// What a check's tree declares: the configuration at the top, where one
