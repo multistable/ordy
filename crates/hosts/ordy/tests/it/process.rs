@@ -52,13 +52,13 @@ fn the_program_prints_its_one_line_and_exits_with_the_line_s_class() {
 /// Expected behavior:
 /// - the result's rendering is on standard output, and standard error is empty, with status `0`;
 /// - the refusal's rendering is on standard error, and standard output is empty, with status `3`;
-/// - the result's rendering opens with the format's version and `ok`, the refusal's with what happened, and neither is a JSON line.
+/// - the result's rendering opens with what ordy is, the refusal's with what happened, and neither is a JSON line.
 #[test]
 fn with_human_a_result_is_rendered_on_standard_output_and_a_refusal_on_standard_error() {
     let result = ordy(&["describe", "--human"], &[]).unwrap();
     let refusal = ordy(&["describe", "nope", "--human"], &[]).unwrap();
 
-    assert!(result.stdout.starts_with(b"format_version: 1\nok: true\n"));
+    assert!(result.stdout.starts_with(b"ordy checks each change "));
     assert_eq!(String::from_utf8_lossy(&result.stderr), "");
     assert_eq!(result.status.code(), Some(0));
     assert!(refusal.stderr.starts_with(b"refused: No leaf of the tree "));
@@ -79,7 +79,7 @@ fn the_variable_asks_for_the_rendering_and_a_value_not_understood_is_refused() {
     let json = ordy(&["describe"], &[("ORDY_OUTPUT", "json")]).unwrap();
     let loud = ordy(&["describe"], &[("ORDY_OUTPUT", "loud")]).unwrap();
 
-    assert!(human.stdout.starts_with(b"format_version: 1\nok: true\n"));
+    assert!(human.stdout.starts_with(b"ordy checks each change "));
     assert!(
         json.stdout
             .starts_with(br#"{"format_version":1,"ok":true,"#)

@@ -1,7 +1,9 @@
-Check a change: hold the default rules, and the rules that the repository
-declares, on the graph of its head and of its base, and exit 4 where a held rule
-has a new certain breach; or, with `--compat`, check import-linter's contracts
-as import-linter judges them.
+Check a change against the rules that the repository declares, and the default
+ones, on the graph of its head and of its base, and exit 4 where a held rule has
+a new certain breach; or, with `--compat`, check import-linter's contracts as
+import-linter judges them. The default rules, `ordy/no-cycle-at-import` and
+`ordy/no-missing-import`, hold with no configuration too, and `decline` in the
+configuration turns one off.
 usage  ordy check [<folder>] [--base <revision>] [--at <revision>] [--exit-zero]
        [--compat] [--config <file>]
   <folder>           The top of the repository whose change is checked; the
@@ -21,6 +23,6 @@ usage  ordy check [<folder>] [--base <revision>] [--at <revision>] [--exit-zero]
 examples
   ordy check --base HEAD~1
   ordy check --compat --config .importlinter
-exits  1 failed, 2 usage, 3 not found, 6 invalid input; a refusal says what
-       happened and what to do
+exits  of a refused command: 1 failed, 2 usage, 3 not found, 6 invalid input; it
+       says what happened and what to do
 more   ordy describe check, for each refusal and the JSON Schema of the result

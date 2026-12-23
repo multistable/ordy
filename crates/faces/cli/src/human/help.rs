@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering of a leaf's help: what the leaf does, how to call it, what each part of the call is, its examples and its exits, on a page that a person reads, made from the output alone.
+//! The rendering of help, on a page that a person reads: of a leaf, what it does, how to call it, what each part of the call is, its examples and the exits of its refusals, made from the output alone; and of the tree, what ordy is, a line for each command, and the options that every command takes.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -12,6 +12,9 @@ const WIDTH: usize = 80;
 
 /// Where the text after the word that opens a line begins.
 const LEAD: usize = 7;
+
+/// What ordy is, the first sentence that a person who asks nothing reads.
+const ORDY: &str = "ordy checks each change of a Python codebase against rules about what may import what, and says what loads what and which tests a change owes.";
 
 /// Returns whether `schema` is given by its name, or is one of several that each are.
 fn by_name(schema: &Value) -> bool {
@@ -123,7 +126,7 @@ fn page(leaf: &Value, whole: &str) -> Option<String> {
         code => format!("{class} {}", plain(code).replace('_', " ")),
     });
     let exits = format!(
-        "{}; a refusal says what happened and what to do",
+        "of a refused command: {}; it says what happened and what to do",
         exits.collect::<Vec<_>>().join(", ")
     );
     let exits: Vec<String> = exits.split(' ').map(str::to_owned).collect();
@@ -134,11 +137,60 @@ fn page(leaf: &Value, whole: &str) -> Option<String> {
     Some(page)
 }
 
-/// Returns the rendering of a leaf's help, or nothing for any other output, a leaf described whole among them: that one is laid out field by field, since it is asked for by whoever reads each schema and each refusal.
+/// Returns the first clause of `sentence`: its words up to the first that a mark ends.
+fn clause(sentence: Vec<String>) -> Vec<String> {
+    let mut clause = Vec::new();
+    for word in sentence {
+        let bare = word.trim_end_matches([',', ':', ';', '.']);
+        let ends = bare.len() < word.len();
+        clause.push(bare.to_owned());
+        if ends {
+            break;
+        }
+    }
+    clause
+}
+
+/// Returns the page of `tree`: what ordy is, how a command is called, each command with the first clause of its description, the options that every command takes, and how to ask for one command's page.
+fn listing(tree: &Value) -> Option<String> {
+    let listed = |of: &str, name: &str| -> Option<Vec<(String, Vec<String>)>> {
+        let items = tree.get(of)?.as_array()?.iter();
+        items
+            .map(|item| {
+                let name = plain(item.get(name)?.as_str()?);
+                Some((name, words(item.get("description")?)?))
+            })
+            .collect()
+    };
+    let (leaves, options) = (listed("leaves", "path")?, listed("options", "name")?);
+    let both = leaves.iter().chain(&options);
+    let widest = both.map(|(name, _)| name.chars().count()).max();
+    let margin = widest.unwrap_or_default() + 4;
+    let split = |text: &str| text.split(' ').map(str::to_owned).collect::<Vec<_>>();
+
+    let mut page = String::new();
+    wrap(&mut page, "", &split(ORDY), 0);
+    wrap(&mut page, "usage", &split("ordy <command>"), LEAD);
+    for (path, described) in leaves {
+        wrap(&mut page, &format!("  {path}"), &clause(described), margin);
+    }
+    page.push_str("options of every command\n");
+    for (option, described) in options {
+        wrap(&mut page, &format!("  {option}"), &described, margin);
+    }
+    let more = "ordy <command> --help --human, for how to call one command";
+    wrap(&mut page, "more", &split(more), LEAD);
+    Some(page)
+}
+
+/// Returns the rendering of the tree or of a leaf's help, or nothing for any other output, a leaf described whole among them: that one is laid out field by field, since it is asked for by whoever reads each schema and each refusal.
 pub(crate) fn rendering(output: &Output) -> Option<String> {
     let Outcome::Result { result, .. } = output.outcome() else {
         return None;
     };
+    if let Some(tree) = result.get(Description::TREE) {
+        return listing(tree);
+    }
     let leaf = result.get(Description::LEAF)?;
     if !by_name(leaf.get("result")?) {
         return None;

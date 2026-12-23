@@ -4,6 +4,7 @@ usage  ordy describe [<name>]
 examples
   ordy describe
   ordy describe describe
-exits  2 usage, 3 not found; a refusal says what happened and what to do
+exits  of a refused command: 2 usage, 3 not found; it says what happened and
+       what to do
 more   ordy describe describe, for each refusal and the JSON Schema of the
        result

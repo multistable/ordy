@@ -94,7 +94,7 @@ fn the_rendering_of_a_refusal_goes_to_standard_error_and_the_exit_is_the_line_s(
 
     assert_eq!((result.stream(), result.exit()), (Stream::Output, 0));
     assert_eq!((refusal.stream(), refusal.exit()), (Stream::Error, 3));
-    assert!(result.text().starts_with("format_version: 1\nok: true\n"));
+    assert!(result.text().starts_with("ordy checks each change "));
     assert!(refusal.text().starts_with("refused: "));
 }
 
