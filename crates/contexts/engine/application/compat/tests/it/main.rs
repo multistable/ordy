@@ -8,6 +8,7 @@ mod exhaustive;
 mod frozen;
 mod migrated;
 mod queries;
+mod renamed;
 mod toml;
 mod translated;
 mod upstream;
