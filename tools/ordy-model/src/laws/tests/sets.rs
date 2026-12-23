@@ -312,7 +312,7 @@ pub(super) fn nodes(
             };
             (
                 edges(graph, reading.0, &followed, reading.3),
-                leaving(graph, &followed, reading.3),
+                leaving(graph, reading.0, &followed, reading.3),
             )
         }
         Selector::Imports(_, own) | Selector::Importers(_, own) => {

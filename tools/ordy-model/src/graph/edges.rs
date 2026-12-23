@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! An edge, its certainty, its hop word and its mechanism, a point and the edges that a rule or a question follows, a graph read as one set of edges, and an edge into an external package (2.1 to 2.4, 2.6 to 2.11 and 2.26 of `docs/spec/graph.md`).
+//! An edge, its certainty, its hop word and its mechanism, a point and the edges that a rule or a question follows, a graph read as one set of edges, and an edge into an external package (2.1 to 2.4, 2.6 to 2.11, 2.26, 2.74 and 2.85 of `docs/spec/graph.md`).
 
 use std::collections::BTreeSet;
 
@@ -118,15 +118,17 @@ impl Followed {
                 .is_none_or(|named| named.is_empty() || named.contains(&edge.mechanism))
     }
 
-    /// Returns whether `edge`, into an external package, is followed, as an
-    /// edge by an import statement is (2.26).
+    /// Returns whether `edge`, into an external package, is followed on the
+    /// graph read at `certainty`: an edge of that graph, its hop word
+    /// included by the point, and its mechanism named, or none named (2.9).
     #[must_use]
-    pub fn follows_out(&self, edge: &External) -> bool {
-        self.up_to.includes(edge.loads)
+    pub fn follows_out(&self, edge: &External, certainty: Certainty) -> bool {
+        edge.means.certainty() <= certainty
+            && self.up_to.includes(edge.loads)
             && self
                 .mechanisms
                 .as_ref()
-                .is_none_or(|named| named.is_empty() || named.contains(IMPORT_STATEMENT))
+                .is_none_or(|named| named.is_empty() || named.contains(edge.means.mechanism()))
     }
 }
 
@@ -184,15 +186,51 @@ impl Edge {
 /// (2.11).
 pub type Edges = BTreeSet<(File, File)>;
 
-/// An edge into an external package, a node that is no file: certain, by an
-/// import statement (2.26).
+/// What of a file names an external package, in the order in which a chain
+/// shows one before another (3.17).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Means {
+    /// An import statement (2.26).
+    Statement,
+    /// A declaration of what a call loads (2.74).
+    Declaration,
+    /// A call that loads a module by its name (2.85).
+    Call,
+}
+
+impl Means {
+    /// Returns how sure the graph is of the edge: only one by a call's name
+    /// is possible.
+    #[must_use]
+    pub const fn certainty(self) -> Certainty {
+        match self {
+            Self::Statement | Self::Declaration => Certainty::Certain,
+            Self::Call => Certainty::Possible,
+        }
+    }
+
+    /// Returns the label of the edge's mechanism (2.7).
+    #[must_use]
+    pub const fn mechanism(self) -> &'static str {
+        match self {
+            Self::Statement => IMPORT_STATEMENT,
+            Self::Declaration => "declared",
+            Self::Call => "string",
+        }
+    }
+}
+
+/// An edge into an external package, a node that is no file (2.26, 2.74,
+/// 2.85).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct External {
-    /// The file whose statement names the package.
+    /// The file that names the package.
     pub file: File,
     /// The package's name: one part, its import root, or the dotted name
     /// down to the part that a namespace package lacks.
     pub package: String,
-    /// The hop word of where the statement stands.
+    /// The hop word of where the file names it.
     pub loads: Loads,
+    /// What of the file names it.
+    pub means: Means,
 }

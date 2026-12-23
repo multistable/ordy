@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The tests of the witness and of what a question reaches, each against a statement of `docs/spec/graph.md` or `docs/spec/questions.md`, and the witness against a search of every route.
 
-use crate::graph::{Certainty, Edge, External, Followed, Graph, Loads, Point};
+use crate::graph::{Certainty, Edge, External, Followed, Graph, Loads, Means, Point};
 use crate::laws::{Hand, Mix, Model, Random, followed, grown, set, tree};
 use crate::selector::{Node, Nodes};
 use crate::{Implementation, Selector};
@@ -39,6 +39,7 @@ fn given(
                     file: file.to_owned(),
                     package: package.to_owned(),
                     loads: AtImport,
+                    means: Means::Statement,
                 })
                 .collect(),
         )

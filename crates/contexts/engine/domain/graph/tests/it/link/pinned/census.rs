@@ -9,12 +9,12 @@ use facts::{
     Values, Within,
 };
 use ordy_graph::{
-    Builder, Certainty, Codebase, Found, Given, Graph, Head, Kind, LazyMode, Loads, Rooted, Way,
-    Why,
+    Builder, Certainty, Codebase, Found, Given, Graph, Head, Kind, LazyMode, Loads, Means, Rooted,
+    Way, Why,
 };
 
 /// Every line of the census: what linking reads, then what it gives.
-pub(crate) const CENSUS: [&str; 101] = [
+pub(crate) const CENSUS: [&str; 103] = [
     "a package's file",
     "a module",
     "a source file",
@@ -105,6 +105,8 @@ pub(crate) const CENSUS: [&str; 101] = [
     "a declaration of another verb",
     "an unresolved call",
     "an edge into an external package",
+    "an edge into an external package by a declaration",
+    "an edge into an external package by a call",
     "a missing import",
     "a missing import caught",
     "a missing import looked up in a module",
@@ -431,6 +433,13 @@ fn given(builder: &Builder, graph: &Graph<'_, Head>, lines: &mut BTreeSet<&'stat
         if counted > 0 {
             lines.insert(line);
         }
+    }
+    for edge in graph.files().flat_map(|file| graph.externals_from(file)) {
+        lines.extend(match edge.means {
+            Means::Statement => None,
+            Means::Declaration => Some("an edge into an external package by a declaration"),
+            Means::Call => Some("an edge into an external package by a call"),
+        });
     }
     for file in graph.files() {
         for missing in graph.missing_from(file) {

@@ -11,7 +11,7 @@ use super::read::{IMPORT_STATEMENT, PARENT_PACKAGE};
 use super::statement::{Asked, Statement};
 use super::walk::Way;
 use crate::build::Takes;
-use crate::edge::{Certainty, Loads};
+use crate::edge::{Certainty, Loads, Means};
 use crate::graph::{Declared, Fails};
 use crate::name::first_part;
 use facts::Raised;
@@ -368,7 +368,7 @@ impl Folded {
         let (path, place) = from;
         let line = NonZeroU32::new(statement.at.0);
         for package in &self.external {
-            builder.external(path, package, statement.loads, line);
+            builder.external(path, package, (statement.loads, Means::Statement), line);
             builder.statement_entering(path, package, statement.at);
         }
         let [not_found, plain] = statement.caught;

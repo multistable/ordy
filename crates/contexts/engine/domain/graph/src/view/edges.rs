@@ -6,11 +6,10 @@ use std::sync::Arc;
 use super::cut::Cut;
 use super::followed::Followed;
 use super::point::Point;
-use crate::edge::{Certainty, Edge, Loads, Manner};
+use crate::edge::{Certainty, Edge, Loads, Manner, Means};
 use crate::graph::{External, Graph};
 use crate::id::{FileId, MechanismId, Role};
 use crate::kind::Kind;
-use crate::link::IMPORT_STATEMENT;
 use crate::row::Row;
 use crate::select::Set;
 
@@ -36,10 +35,9 @@ pub struct View<'bytes, R: Role> {
     /// The mechanisms named that the graph holds, in their order; none
     /// where every mechanism is followed.
     named: Option<Vec<MechanismId<R>>>,
-    /// Whether the edges into external packages up to the point are
-    /// followed: where no mechanism is named, or the import statement is,
-    /// the mechanism of every such edge.
-    outward: bool,
+    /// The means of the edges into external packages whose mechanism is
+    /// named, or every means where none is.
+    means: [Option<Means>; Means::ALL.len()],
     /// Which files an edge is followed between.
     among: Among<R>,
     /// The edges that the view does not follow, where it has a cut.
@@ -64,7 +62,10 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
     #[must_use]
     pub fn view(&self, certainty: Certainty, followed: &Followed) -> View<'bytes, R> {
         let labels = followed.labels();
-        let outward = labels.len() == 0 || followed.labels().any(|label| label == IMPORT_STATEMENT);
+        let named_out = |means: &Means| {
+            labels.len() == 0 || followed.labels().any(|label| label == means.mechanism())
+        };
+        let means = Means::ALL.map(|means| Some(means).filter(named_out));
         let named =
             (labels.len() > 0).then(|| labels.filter_map(|label| self.mechanism(label)).collect());
         View {
@@ -72,7 +73,7 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
             certainty,
             point: followed.point(),
             named,
-            outward,
+            means,
             among: Among::Files,
             cut: None,
         }
@@ -164,10 +165,10 @@ impl<'bytes, R: Role> View<'bytes, R> {
 
     /// Returns the point up to which an edge into an external package is
     /// followed, from a file that the view holds; none where the view
-    /// names mechanisms and not the import statement, the mechanism of
-    /// every such edge (3.17 of `docs/spec/selector.md`).
-    pub(crate) const fn outward(&self) -> Option<Point> {
-        if self.outward { Some(self.point) } else { None }
+    /// names mechanisms and that of no such edge (3.17 of
+    /// `docs/spec/selector.md`).
+    pub(crate) fn outward(&self) -> Option<Point> {
+        self.means.iter().any(Option::is_some).then_some(self.point)
     }
 
     /// Returns the graph that the view reads.
@@ -213,11 +214,17 @@ impl<'bytes, R: Role> View<'bytes, R> {
     /// Returns whether the view follows an edge of `certainty`, `loads` and
     /// `mechanism` between two files that it holds.
     fn reads(&self, certainty: Certainty, loads: Loads, mechanism: MechanismId<R>) -> bool {
-        let read = match self.certainty {
-            Certainty::Certain => certainty == Certainty::Certain,
-            Certainty::Possible => true,
-        };
-        read && self.admits(loads, mechanism)
+        self.reads_certainty(certainty) && self.admits(loads, mechanism)
+    }
+
+    /// Returns whether an edge of `certainty` is of the graph that the view
+    /// reads: a certain one of either graph, a possible one of the possible.
+    pub(crate) const fn reads_certainty(&self, certainty: Certainty) -> bool {
+        match (self.certainty, certainty) {
+            (Certainty::Certain, Certainty::Possible) => false,
+            (Certainty::Certain | Certainty::Possible, Certainty::Certain)
+            | (Certainty::Possible, Certainty::Possible) => true,
+        }
     }
 
     /// Returns whether the point includes `loads` and `mechanism` is named,
@@ -259,9 +266,10 @@ impl<'bytes, R: Role> View<'bytes, R> {
     }
 
     /// Returns the edges from `file` into external packages that the view
-    /// follows, by their package and then their hop word: up to its point,
-    /// where it names no mechanism or names the import statement, and none
-    /// from a file that it does not hold (3.17 of `docs/spec/selector.md`).
+    /// follows, by their package, then their hop word and then their means:
+    /// up to its point, of the mechanisms that it names or of every one, on
+    /// the certain graph the certain ones alone, and none from a file that
+    /// it does not hold (3.17 of `docs/spec/selector.md`).
     pub fn externals_from(
         &self,
         file: FileId<R>,
@@ -273,17 +281,35 @@ impl<'bytes, R: Role> View<'bytes, R> {
     /// Returns whether a walk on the view that follows the edges into
     /// external packages up to `outward` follows such an edge from `file`:
     /// none where `outward` is none, none from a file that the view does not
-    /// hold, and otherwise each whose hop word the point includes. The one
-    /// place that says which of those edges a view follows.
+    /// hold, and otherwise each whose hop word the point includes, whose
+    /// mechanism is named, or none is, and that is of the graph read. The
+    /// one place that says which of those edges a view follows.
     pub(crate) fn follows_out(
+        &self,
+        outward: Option<Point>,
+        file: FileId<R>,
+    ) -> impl Fn(&External<R>) -> bool + use<R> {
+        let admits = self.admits_out(outward, file);
+        let possible = self.reads_certainty(Certainty::Possible);
+        move |edge| admits(edge) && (possible || edge.means.certainty() == Certainty::Certain)
+    }
+
+    /// Returns whether a walk on the view that follows the edges into
+    /// external packages up to `outward`, as [`View::follows_out`] says,
+    /// follows such an edge from `file` on the possible graph: where the
+    /// view is of the certain graph, one so admitted and not followed is
+    /// left for its certainty alone.
+    pub(crate) fn admits_out(
         &self,
         outward: Option<Point>,
         file: FileId<R>,
     ) -> impl Fn(&External<R>) -> bool + use<R> {
         let outward = outward.filter(|_| self.holds(file));
         let cut = self.cut.clone().filter(|cut| cut.leaves(file));
+        let named = self.means;
         move |edge| {
             outward.is_some_and(|point| point.includes(edge.loads))
+                && named.contains(&Some(edge.means))
                 && cut
                     .as_ref()
                     .is_none_or(|cut| !cut.cuts_out(edge.from, edge.package))

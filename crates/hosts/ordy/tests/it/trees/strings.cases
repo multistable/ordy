@@ -43,3 +43,77 @@ ignored 0
 contract declared kept
 ignored 0
 end
+
+case a-library-loaded-by-a-call-and-by-a-declaration
+path .
+file pkg/__init__.py
+file pkg/a.py
+| import importlib
+|
+| httpx = importlib.import_module("httpx")
+| yaml = importlib.import_module("yaml")
+file pkg/b.py
+| import importlib
+|
+|
+| def load(name):
+|     return importlib.import_module(name)  # ordy: loads(httpx)
+file pkg/c.py
+| import httpx
+file .importlinter
+| [importlinter]
+| root_package = pkg
+| include_external_packages = True
+|
+| [importlinter:contract:called]
+| name = a not httpx
+| type = forbidden
+| source_modules =
+|     pkg.a
+| forbidden_modules =
+|     httpx
+|
+| [importlinter:contract:declared]
+| name = b not httpx
+| type = forbidden
+| source_modules =
+|     pkg.b
+| forbidden_modules =
+|     httpx
+|
+| [importlinter:contract:stated]
+| name = c not httpx
+| type = forbidden
+| source_modules =
+|     pkg.c
+| forbidden_modules =
+|     httpx
+|
+| [importlinter:contract:ignored]
+| name = c not httpx, ignored
+| type = forbidden
+| source_modules =
+|     pkg.c
+| forbidden_modules =
+|     httpx
+| ignore_imports =
+|     pkg.* -> httpx
+|
+| [importlinter:contract:unstated]
+| name = c and yaml apart
+| type = independence
+| modules =
+|     pkg.c
+|     yaml
+contract called kept
+ignored 0
+contract declared kept
+ignored 0
+contract stated broken
+pair pkg.c httpx 1
+ignored 0
+contract ignored kept
+ignored 1
+contract unstated not_judged
+why Module 'yaml' does not exist.
+end

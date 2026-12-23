@@ -5,8 +5,8 @@ use super::{PACKAGE, STATEMENT};
 use crate::Fails;
 use crate::line::numbered as line;
 use crate::{
-    Builder, Certainty, Edge, External, ExternalId, FileId, Graph, Head, Kind, Loads, MechanismId,
-    Missing, Snapshot,
+    Builder, Certainty, Edge, External, ExternalId, FileId, Graph, Head, Kind, Loads, Means,
+    MechanismId, Missing, Snapshot,
 };
 
 /// Returns a graph of `app.py`, `lib.py` and `util.py`, frozen, whose
@@ -133,12 +133,12 @@ fn an_edge_that_the_graph_does_not_hold_has_no_line() {
 
 /// An edge into an external package and a missing import are each asked their line by their file, their name and their hop word, and what the graph does not hold has none.
 ///
-/// Scenario: in the graph of `app.py`, `lib.py` and `util.py`, the two edges from `app.py` into `httpx` and its two missing imports of `pkg.gone` are asked their lines as the graph gives them. Then each is asked with one thing changed: the edge into `httpx` for types only, from `lib.py`, from a fourth file and into a second package; and the missing import later, of `lib.py`, of a fourth file and by the name `pkg.lost`.
+/// Scenario: in the graph of `app.py`, `lib.py` and `util.py`, the two edges from `app.py` into `httpx` and its two missing imports of `pkg.gone` are asked their lines as the graph gives them. Then each is asked with one thing changed: the edge into `httpx` for types only, by a call, from `lib.py`, from a fourth file and into a second package; and the missing import later, of `lib.py`, of a fourth file and by the name `pkg.lost`.
 ///
 /// Expected behavior:
 /// - the edges into `httpx` keep line 2 at import and line 21 later;
 /// - the missing imports of `pkg.gone` keep line 5 at import and line 9 for types only;
-/// - each of the four changed edges, and each of the four changed missing imports, has no line.
+/// - each of the five changed edges, and each of the four changed missing imports, has no line.
 #[test]
 fn an_external_edge_and_a_missing_import_are_asked_their_lines_and_what_is_not_held_has_none() {
     let snapshot = graph(0);
@@ -149,6 +149,7 @@ fn an_external_edge_and_a_missing_import_are_asked_their_lines_and_what_is_not_h
         from: app,
         package: graph.external("httpx").unwrap(),
         loads: Loads::AtImport,
+        means: Means::Statement,
     };
     let written = Missing {
         from: app,
@@ -167,6 +168,10 @@ fn an_external_edge_and_a_missing_import_are_asked_their_lines_and_what_is_not_h
     let no_edge = [
         External {
             loads: Loads::ForTypes,
+            ..entering
+        },
+        External {
+            means: Means::Call,
             ..entering
         },
         External {
@@ -205,7 +210,7 @@ fn an_external_edge_and_a_missing_import_are_asked_their_lines_and_what_is_not_h
 
     assert_eq!(entered, [line(2), line(21)]);
     assert_eq!(missing, [line(5), line(9)]);
-    assert_eq!(no_edge, [None; 4]);
+    assert_eq!(no_edge, [None; 5]);
     assert_eq!(no_import, [None; 4]);
 }
 
@@ -277,6 +282,7 @@ fn a_package_before_the_one_held_and_a_name_that_only_opens_the_one_held_have_no
         from: web,
         package: graph.external(root).unwrap(),
         loads: at_import,
+        means: Means::Statement,
     };
     let named = |name| Missing {
         from: web,

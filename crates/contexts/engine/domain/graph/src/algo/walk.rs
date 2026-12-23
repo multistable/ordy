@@ -42,13 +42,14 @@ pub(super) fn counted() {
 /// The target sets that a walk has read, one bit each, the list grown as
 /// the walk meets a target set further on: a walk that meets few target
 /// sets allocates little, whatever the graph holds; and whether it passed
-/// over an edge row for its certainty alone.
+/// over an edge for its certainty alone.
 #[derive(Default)]
 pub(super) struct Walked {
     /// The bits of the target sets read.
     sets: Vec<u64>,
-    /// Whether the walk met an edge row from a file that it walked from
-    /// and did not follow it for its certainty alone.
+    /// Whether the walk met an edge row or an edge into an external package
+    /// from a file that it walked from and did not follow it for its
+    /// certainty alone.
     pub(super) passed: bool,
 }
 
@@ -72,8 +73,8 @@ impl Walked {
 pub(crate) type Nodes<R> = (Row<FileId<R>>, Row<ExternalId<R>>);
 
 /// The edges that a walk follows: those between files that a view follows,
-/// and, up to a point where one is given, those into external packages,
-/// each certain, from which no edge leaves.
+/// and, up to a point where one is given, those into external packages of
+/// the view's graph and mechanisms, from which no edge leaves.
 #[derive(Clone, Debug)]
 pub(crate) struct Ways<'bytes, R: Role> {
     /// The view whose edges between files are followed.
@@ -97,9 +98,8 @@ impl<'bytes, R: Role> Ways<'bytes, R> {
 
     /// Returns what a reach or a dependents follows on `graph` read at
     /// `certainty` where it is given nothing of its own: the edges that
-    /// `followed` follows, and the edges into external packages up to its
-    /// point where it names no mechanism or names the import statement
-    /// (3.7 and 3.17 of `docs/spec/selector.md`).
+    /// `followed` follows, between files and into external packages (3.7
+    /// and 3.17 of `docs/spec/selector.md`).
     pub(crate) fn following(
         graph: &Graph<'bytes, R>,
         certainty: Certainty,
@@ -134,6 +134,25 @@ impl<'bytes, R: Role> Ways<'bytes, R> {
         self.graph()
             .externals_between(file, package)
             .filter(follows)
+    }
+
+    /// Gives `each` the external packages that `file` has a followed edge
+    /// into, and marks in `walked` whether it passed over one for its
+    /// certainty alone.
+    pub(super) fn outward(
+        &self,
+        file: FileId<R>,
+        walked: &mut Walked,
+        mut each: impl FnMut(ExternalId<R>),
+    ) {
+        let admits = self.view.admits_out(self.outward, file);
+        for edge in self.graph().externals_from(file).filter(admits) {
+            if self.view.reads_certainty(edge.means.certainty()) {
+                each(edge.package);
+            } else {
+                walked.passed = true;
+            }
+        }
     }
 
     /// Returns the external packages that `file` has a followed edge into.

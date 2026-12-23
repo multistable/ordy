@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::graph::{Certainty, Edges, File, Files, Followed, Graph, Point, chain_avoiding};
+use crate::graph::{Certainty, Edges, File, Files, Followed, Graph, Means, Point, chain_avoiding};
 use crate::selector::{Binding, Node, Reading, Selector, Unbound, evaluate, names, set};
 
 use super::breach::{Identity, Member, Proof};
@@ -193,9 +193,13 @@ pub(super) fn proved(
         }
         (Node::File(file), Forbids::Naming) => hop(files, file, named),
         (Node::External(_), _) if skips_packages() => None,
-        (Node::External(package), Forbids::Reaching) => {
-            into((graph, cut), files, package, (routes, avoided), followed)
-        }
+        (Node::External(package), Forbids::Reaching) => into(
+            (graph, cut, positive),
+            files,
+            package,
+            (routes, avoided),
+            followed,
+        ),
         (Node::External(package), Forbids::Naming) => {
             naming_package((graph, cut), files, package, followed.up_to)
         }
@@ -254,7 +258,7 @@ fn skips_packages() -> bool {
 /// `files` reaches it. The file that enters the package is a step of the
 /// route, and so is in `avoided` only where the route starts there (1.32).
 fn into(
-    (graph, cut): (&Graph, &Cut),
+    (graph, cut, positive): (&Graph, &Cut, Certainty),
     files: &Files,
     package: &str,
     (routes, avoided): (&Edges, &Files),
@@ -263,7 +267,7 @@ fn into(
     let entering: Files = graph
         .externals()
         .iter()
-        .filter(|edge| edge.package == package && followed.follows_out(edge))
+        .filter(|edge| edge.package == package && followed.follows_out(edge, positive))
         .filter(|edge| !cut.cuts_out(&edge.file, &edge.package))
         .map(|edge| edge.file.clone())
         .filter(|file| !avoided.contains(file) || files.contains(file))
@@ -273,9 +277,10 @@ fn into(
     Some(route)
 }
 
-/// Returns the edge by which a file of `files` names the external package
-/// `package` up to `point`, of those files the first by its path, as a
-/// chain of one hop into it (1.13, 1.30); `None` where none names it.
+/// Returns the edge by which a statement of a file of `files` names the
+/// external package `package` up to `point`, of those files the first by
+/// its path, as a chain of one hop into it (1.13, 1.30); `None` where none
+/// names it.
 fn naming_package(
     (graph, cut): (&Graph, &Cut),
     files: &Files,
@@ -288,6 +293,7 @@ fn naming_package(
             graph.externals().iter().any(|edge| {
                 edge.file == **file
                     && edge.package == package
+                    && edge.means == Means::Statement
                     && point.includes(edge.loads)
                     && !cut.cuts_out(&edge.file, &edge.package)
             })
