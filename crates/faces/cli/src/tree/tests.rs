@@ -21,6 +21,35 @@ fn the_nearest_leaves_are_at_most_three_nearest_first_and_ties_keep_the_tree_s_o
     assert_eq!(tree.nearest("chec"), ["check", "chek", "why"]);
 }
 
+/// The first words of a path, asked alone, give the leaves beneath them and no other, however near another is by spelling.
+///
+/// Scenario: a tree of the leaves `rule`, `rules migrate`, `ruler`, `rules freeze`, `rules list` and `rules show` is asked for the leaves nearest to `rules`; one of `reach`, `rules migrate` and `rules freeze`, for those nearest to `rules`, `rule` and `rules freez`.
+///
+/// Expected behavior:
+/// - the first gives `rules migrate`, `rules freeze` and `rules list`, the first three beneath `rules` in the order of the tree, and neither `rule` nor `ruler`, each one character away;
+/// - the second gives `rules migrate` and `rules freeze` alone for `rules`;
+/// - `rule` is no whole word of a path, and `rules freez` opens none, so each is measured by spelling: `reach` is the nearest to the first and `rules freeze` to the second.
+#[test]
+fn the_first_words_of_a_path_give_the_leaves_beneath_them_and_no_other() {
+    let many = [
+        "rule",
+        "rules migrate",
+        "ruler",
+        "rules freeze",
+        "rules list",
+        "rules show",
+    ];
+    let two = stand_in(&["reach", "rules migrate", "rules freeze"]);
+
+    assert_eq!(
+        stand_in(&many).nearest("rules"),
+        ["rules migrate", "rules freeze", "rules list"]
+    );
+    assert_eq!(two.nearest("rules"), ["rules migrate", "rules freeze"]);
+    assert_eq!(two.nearest("rule")[0], "reach");
+    assert_eq!(two.nearest("rules freez")[0], "rules freeze");
+}
+
 /// A tree of one leaf gives that leaf as the nearest to any name.
 ///
 /// Scenario: a tree whose one leaf is `describe` is asked for the leaves nearest to `nope`, and a tree with no leaf for the same.

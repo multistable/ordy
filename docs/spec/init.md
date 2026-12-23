@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # The draft
 
-What `ordy init` writes for a repository that declares no rule: the units that it finds in the code as it stands, what each may read and what it publishes, the file that holds them, and what it answers. What is written is the configuration of [`documents.md`](documents.md), which declares the units of section 13 of [`rules.md`](rules.md); the line that carries the answer is that of [`output.md`](output.md). The result is a `draft.v0`. Section 7 names what holds each statement.
+What `ordy init` writes for a repository that declares nothing, as 4.2 reads it: the units that it finds in the code as it stands, what each may read and what it publishes, the file that holds them, and what it answers. What is written is the configuration of [`documents.md`](documents.md), which declares the units of section 13 of [`rules.md`](rules.md); the line that carries the answer is that of [`output.md`](output.md). The result is a `draft.v0`. Section 7 names what holds each statement.
 
 ## 1. What it is for
 

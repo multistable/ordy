@@ -101,6 +101,28 @@ fn a_rename_and_an_importer_that_the_change_adds_are_possible_breaches_too() {
     assert_eq!(told(&third, "ordy/no-missing-import"), three);
 }
 
+/// A stub left where the base gives a file only below its name is the same: `fast._fast` is a folder of the base, no file, and the change takes away the file beneath it.
+///
+/// Scenario: the base holds the stub `fast/_fast.pyi` beside the folder `fast/_fast`, which holds `sub.py` alone and no `__init__.py`, and `fast/user.py`, which imports `fast._fast.sub`; the change removes `fast/_fast/sub.py`.
+///
+/// Expected behavior:
+/// - the missing rule's new breach is that of `fast/user.py`, possible, with the fix said of a stub left, and the check refuses nothing.
+#[test]
+fn a_stub_left_over_a_folder_whose_file_the_change_removes_is_a_possible_breach() {
+    let base = [
+        ("fast/__init__.py", ""),
+        ("fast/_fast.pyi", "def go() -> None: ...\n"),
+        ("fast/_fast/sub.py", SOURCE),
+        ("fast/user.py", "import fast._fast.sub\n"),
+    ];
+
+    let judged = checked(&base, &changed(&base, &["fast/_fast/sub.py"], &[]));
+
+    let missing = told(&judged, "ordy/no-missing-import");
+    assert_eq!(missing, [left_by("fast/user.py")]);
+    assert!(!judged.refuses);
+}
+
 /// A change that removes the module and its stub breaks its importers surely, and refuses.
 ///
 /// Scenario: from `BASE`, the change removes `fast/legacy.py` and `fast/legacy.pyi`.
