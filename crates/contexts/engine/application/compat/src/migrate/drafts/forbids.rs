@@ -10,7 +10,7 @@ use crate::fields::Expression;
 use crate::migrate::Cause;
 use crate::migrate::sets::{Side, Written, except, named, naming, patterned, spelled, written};
 use crate::modules::Scope;
-use crate::translate::overlap;
+use crate::translate::{overlap, within};
 
 use super::pairs::{Pair, covered, pair};
 use super::{Drafted, Drafting, Form, Rule};
@@ -36,33 +36,109 @@ type Sides<'e> = (
     Option<String>,
 );
 
+/// Why a contract is not migrated where a pattern of it can name a pair
+/// of which one module stands inside the other.
+const INNER: &str = "No rule says it: import-linter 2.18 judges a pair of which one module stands inside the other less the inner one, and a pattern of it can name such pairs, of which no one rule says each.";
+
+/// What a forbid writes of a source expression and a forbidden one, as
+/// import-linter 2.18 checks their pairs.
+enum Kept {
+    /// Every pair, in one rule with the source's other targets.
+    Apart,
+    /// No pair: the two are one module, which import-linter skips.
+    Same,
+    /// Each pair less what is within this module, left out of the sources
+    /// of a rule to the target alone.
+    Sources(String),
+    /// The same, left out of the targets of a rule from the source alone.
+    Targets(String),
+    /// Pairs that overlap in no one module, which only the modules of the
+    /// tree tell.
+    Tangled,
+    /// Pairs of which one module stands inside a package that the tree
+    /// holds, each judged less the inner module, which no one rule says for
+    /// each module that a pattern names.
+    Inner,
+}
+
+/// How a contract's forbids are drafted.
+enum Shape<'e> {
+    /// Each forbid, its sides told by the texts.
+    Told(Vec<Sides<'e>>),
+    /// One for each group of modules, as the tree holds them.
+    Tangled,
+    /// None: the contract is not migrated, as [`INNER`] says.
+    Inner,
+}
+
+/// Returns whether `pattern`, of which `fixed` can hold a module, can name
+/// one deeper than `fixed`.
+fn deeper(pattern: &Expression, fixed: &Expression) -> bool {
+    pattern.parts().count() > fixed.parts().count() || pattern.parts().any(|part| part == "**")
+}
+
+/// Returns what a forbid writes of `source` and `target`, read in `scope`,
+/// where `package` tells the modules that the tree holds as packages: where
+/// one module holds the other, the pair less the inner module, as 2.18
+/// checks it, and the same module skipped, as every version skips it.
+fn kept(
+    (source, target): (&Expression, &Expression),
+    scope: Scope,
+    package: &impl Fn(&str) -> bool,
+) -> Kept {
+    let inside = |pattern: &Expression, fixed: &Expression| {
+        scope == Scope::Package && pattern.is_wild() && package(&fixed.0) && deeper(pattern, fixed)
+    };
+    match pair(source, target, scope) {
+        Pair::Apart => Kept::Apart,
+        Pair::Skipped if inside(source, target) || inside(target, source) => Kept::Inner,
+        Pair::Skipped if source.is_wild() || target.is_wild() || source.0 == target.0 => Kept::Same,
+        Pair::Skipped if within(&source.0, &target.0) => Kept::Targets(source.0.clone()),
+        Pair::Skipped => Kept::Sources(target.0.clone()),
+        Pair::Sources(name) if name != target.0 => Kept::Sources(target.0.clone()),
+        Pair::Sources(_) if inside(source, target) => Kept::Inner,
+        Pair::Sources(name) => Kept::Sources(name),
+        Pair::Targets(name) if name != source.0 => Kept::Targets(source.0.clone()),
+        Pair::Targets(_) if inside(target, source) => Kept::Inner,
+        Pair::Targets(name) => Kept::Targets(name),
+        Pair::Tangled => Kept::Tangled,
+    }
+}
+
 /// Returns the forbids of each of `sources` to each of `targets`, read in
 /// `scope`: first one for each group of sources that can overlap none of
 /// the same targets; then, for each target that a source can overlap, one
-/// that leaves out by its text what import-linter skips; none where a pair
-/// overlaps in no one module, which only the modules of the tree can tell.
+/// that leaves out by its text what import-linter 2.18 does not judge; none
+/// where a pair overlaps in no one module, which only the modules of the
+/// tree can tell, or where a pattern can name a module inside a package
+/// that `package` tells, as [`kept`] reads them.
 fn sides<'e>(
-    sources: &[&'e Expression],
-    targets: &[&'e Expression],
+    (sources, targets): (&[&'e Expression], &[&'e Expression]),
     scope: Scope,
-) -> Option<Vec<Sides<'e>>> {
+    package: &impl Fn(&str) -> bool,
+) -> Shape<'e> {
     let mut groups: BTreeMap<Vec<usize>, Vec<&Expression>> = BTreeMap::new();
     let mut within: BTreeMap<(usize, String), Vec<&Expression>> = BTreeMap::new();
     let mut beside: BTreeMap<(usize, String), Vec<&Expression>> = BTreeMap::new();
+    let mut tangled = false;
     for (at, source) in sources.iter().enumerate() {
         let mut apart = Vec::new();
         for (of, target) in targets.iter().enumerate() {
-            match pair(source, target, scope) {
-                Pair::Apart => apart.push(of),
-                Pair::Skipped => {}
-                Pair::Sources(name) => within.entry((of, name)).or_default().push(source),
-                Pair::Targets(name) => beside.entry((at, name)).or_default().push(target),
-                Pair::Tangled => return None,
+            match kept((source, target), scope, package) {
+                Kept::Apart => apart.push(of),
+                Kept::Same => {}
+                Kept::Sources(name) => within.entry((of, name)).or_default().push(source),
+                Kept::Targets(name) => beside.entry((at, name)).or_default().push(target),
+                Kept::Tangled => tangled = true,
+                Kept::Inner => return Shape::Inner,
             }
         }
         if !apart.is_empty() {
             groups.entry(apart).or_default().push(source);
         }
+    }
+    if tangled {
+        return Shape::Tangled;
     }
     let at = |held: &[&'e Expression], place: usize| held.get(place).copied();
     let groups = groups.into_iter().map(|(apart, sources)| {
@@ -77,7 +153,7 @@ fn sides<'e>(
         let source = at(sources, of).into_iter().collect();
         (source, None, targets, Some(name))
     });
-    Some(groups.chain(within).chain(beside).collect())
+    Shape::Told(groups.chain(within).chain(beside).collect())
 }
 
 /// Returns the patterns among `held`, one side of a contract read in
@@ -101,17 +177,19 @@ fn grouped<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     (sources, targets): (&[Expression], &[Expression]),
     scope: Scope,
-) -> Vec<(BTreeSet<String>, BTreeSet<String>)> {
+) -> Option<Vec<(BTreeSet<String>, BTreeSet<String>)>> {
     let targets = named(drafting, targets);
     let mut groups: BTreeMap<BTreeSet<String>, BTreeSet<String>> = BTreeMap::new();
     let mut sources = named(drafting, sources);
     sources.retain(|source| Side::Importing.takes(drafting, source));
     for source in sources {
-        let apart: BTreeSet<String> = targets
+        let (apart, overlapping): (BTreeSet<String>, BTreeSet<String>) = targets
             .iter()
-            .filter(|target| !overlap(&source, target, scope))
             .cloned()
-            .collect();
+            .partition(|target| !overlap(&source, target, scope));
+        if overlapping.iter().any(|target| *target != source) {
+            return None;
+        }
         if !apart.is_empty() {
             groups.entry(apart).or_default().insert(source);
         }
@@ -119,7 +197,7 @@ fn grouped<R: Role>(
     let sides = groups
         .into_iter()
         .map(|(targets, sources)| (sources, targets));
-    sides.collect()
+    Some(sides.collect())
 }
 
 /// Lists each expression of `less`, the values of `key`, as one that does
@@ -134,12 +212,84 @@ fn listed<'e>(
     }
 }
 
+/// Returns the two sets of each of `sides`, read in `scope`, each pattern
+/// written as its glob where one names alike, and each module that a side
+/// leaves out taken from its set.
+fn told<R: Role>(
+    drafting: &Drafting<'_, '_, '_, R>,
+    sides: Vec<Sides<'_>>,
+    scope: Scope,
+    drafted: &mut Drafted,
+) -> Vec<(Written, Written)> {
+    let mut rules = Vec::new();
+    for (sources, outside, targets, beside) in sides {
+        let mut side = |(key, side): (&str, Side), held: Vec<&Expression>, left: Option<String>| {
+            let (mut set, less) =
+                patterned(drafting, held, scope, &|name| side.takes(drafting, name));
+            listed(drafted, key, less);
+            if let Some(left) = left.and_then(|name| written(drafting, &name, scope)) {
+                set.texts = vec![except(&set.texts, &left.texts)];
+            }
+            set
+        };
+        let from = side((SOURCES, Side::Importing), sources, outside);
+        rules.push((from, side((TARGETS, Side::Imported), targets, beside)));
+    }
+    rules
+}
+
+/// Returns the two sets of each of `groups`, the modules of `form` grouped
+/// as the tree holds them, each pattern of `sources` and `targets` that can
+/// overlap the other side written module by module and listed.
+fn tangled<R: Role>(
+    drafting: &Drafting<'_, '_, '_, R>,
+    form: &Forbidden,
+    (sources, targets): (&[&Expression], &[&Expression]),
+    groups: Vec<(BTreeSet<String>, BTreeSet<String>)>,
+    drafted: &mut Drafted,
+) -> Vec<(Written, Written)> {
+    let scope = form.scope;
+    let split = [
+        (SOURCES, tied(sources, targets, scope)),
+        (TARGETS, tied(targets, sources, scope)),
+    ];
+    for (key, split) in &split {
+        let split = split.iter().copied();
+        listed(drafted, key, split.map(|one| (Cause::Expanded, one)));
+    }
+    let [(_, split_from), (_, split_to)] = &split;
+    let mut rules = Vec::new();
+    for (sources, targets) in groups {
+        let mut side = |key: &str,
+                        (held, split): (&[Expression], &[&Expression]),
+                        kept: &BTreeSet<String>| {
+            let (split, whole): (Vec<&Expression>, Vec<&Expression>) =
+                held.iter().partition(|one| split.contains(one));
+            let (mut set, less) = patterned(drafting, whole, scope, &|name| kept.contains(name));
+            listed(drafted, key, less);
+            let names = split.iter().flat_map(|one| drafting.modules.expand(one));
+            let names: BTreeSet<String> = names.filter(|name| kept.contains(name)).collect();
+            for one in names
+                .iter()
+                .filter_map(|name| written(drafting, name, scope))
+            {
+                set.extend(&one);
+            }
+            set
+        };
+        let from = side(SOURCES, (&form.sources, split_from), &sources);
+        rules.push((from, side(TARGETS, (&form.targets, split_to), &targets)));
+    }
+    rules
+}
+
 /// Drafts `form`: one forbid for each of its [`sides`], on reaching, or on
-/// naming where indirect imports are allowed, each pattern written as its
-/// glob where one names alike; and where a pair of patterns overlaps in no
-/// one module, the modules grouped as the tree holds them, and each pattern
-/// that can overlap the other side written module by module and listed. A forbidden module inside the root packages that the
-/// tree does not hold cannot be written, and is left.
+/// naming where indirect imports are allowed, as [`told`] writes them; and
+/// where a pair of patterns overlaps in no one module, the modules grouped
+/// as the tree holds them, as [`tangled`] writes them. A forbidden module
+/// inside the root packages that the tree does not hold cannot be written,
+/// and is left; and a contract whose pairs of a module inside another no
+/// one rule writes is not migrated, as [`INNER`] says.
 pub(super) fn forbidden<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     form: &Forbidden,
@@ -158,55 +308,17 @@ pub(super) fn forbidden<R: Role>(
             drafted.leave(Cause::ForbidsNothing, (TARGETS, &target.0), None);
         }
     }
-    let mut rules: Vec<(Written, Written)> = Vec::new();
-    if let Some(sides) = sides(&sources, &targets, scope) {
-        for (sources, outside, targets, beside) in sides {
-            let mut side =
-                |(key, side): (&str, Side), held: Vec<&Expression>, left: Option<String>| {
-                    let (mut set, less) =
-                        patterned(drafting, held, scope, &|name| side.takes(drafting, name));
-                    listed(drafted, key, less);
-                    if let Some(left) = left.and_then(|name| written(drafting, &name, scope)) {
-                        set.texts = vec![except(&set.texts, &left.texts)];
-                    }
-                    set
-                };
-            let from = side((SOURCES, Side::Importing), sources, outside);
-            rules.push((from, side((TARGETS, Side::Imported), targets, beside)));
-        }
-    } else {
-        let split = [
-            (SOURCES, tied(&sources, &targets, scope)),
-            (TARGETS, tied(&targets, &sources, scope)),
-        ];
-        for (key, split) in &split {
-            let split = split.iter().copied();
-            listed(drafted, key, split.map(|one| (Cause::Expanded, one)));
-        }
-        let [(_, split_from), (_, split_to)] = &split;
-        for (sources, targets) in grouped(drafting, (&form.sources, &form.targets), scope) {
-            let mut side = |key: &str,
-                            (held, split): (&[Expression], &[&Expression]),
-                            kept: &BTreeSet<String>| {
-                let (split, whole): (Vec<&Expression>, Vec<&Expression>) =
-                    held.iter().partition(|one| split.contains(one));
-                let (mut set, less) =
-                    patterned(drafting, whole, scope, &|name| kept.contains(name));
-                listed(drafted, key, less);
-                let names = split.iter().flat_map(|one| drafting.modules.expand(one));
-                let names: BTreeSet<String> = names.filter(|name| kept.contains(name)).collect();
-                for one in names
-                    .iter()
-                    .filter_map(|name| written(drafting, name, scope))
-                {
-                    set.extend(&one);
-                }
-                set
-            };
-            let from = side(SOURCES, (&form.sources, split_from), &sources);
-            rules.push((from, side(TARGETS, (&form.targets, split_to), &targets)));
-        }
-    }
+    let package = |name: &str| drafting.modules.package(name);
+    let rules = match sides((&sources, &targets), scope, &package) {
+        Shape::Told(sides) => Some(told(drafting, sides, scope, drafted)),
+        Shape::Tangled => grouped(drafting, (&form.sources, &form.targets), scope)
+            .map(|groups| tangled(drafting, form, (&sources, &targets), groups, drafted)),
+        Shape::Inner => None,
+    };
+    let Some(mut rules) = rules else {
+        drafted.not = Some(INNER.to_owned());
+        return;
+    };
     rules.retain(|(from, to)| !from.is_empty() && !to.is_empty());
     let many = rules.len() > 1;
     for (at, (from, to)) in rules.into_iter().enumerate() {

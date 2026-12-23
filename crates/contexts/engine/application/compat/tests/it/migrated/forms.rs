@@ -59,7 +59,7 @@ const FORMS: [(&str, Breaking); 10] = [
         },
     ),
     (
-        "type = forbidden\nsource_modules =\n    shop.*.core\n    shop.*.web\nforbidden_modules =\n    shop.a\n",
+        "type = forbidden\nsource_modules =\n    shop.*\nforbidden_modules =\n    shop.a.core\n",
         Breaking {
             module: &[("shop/b/web.py", "shop/a/core.py")],
             package: &[("shop/c/web.py", "shop/a/core.py")],

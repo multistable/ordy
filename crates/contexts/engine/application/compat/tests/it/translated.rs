@@ -109,13 +109,13 @@ const SIDES: (&[&str], &[&str]) = (
     &["shop.db", "shop.web.views", "requests"],
 );
 
-/// A `forbidden` contract's pairs are each what a contract of that pair alone gives, its overlapping pairs skipped, on reaching and on naming alike.
+/// A `forbidden` contract's pairs are each what a contract of that pair alone gives, a pair of one module twice skipped, on reaching and on naming alike.
 ///
 /// Scenario: a contract from `shop.web`, `shop.web.views` and `shop.core` to `shop.db`, `shop.web.views` and `requests`, on reaching; then on direct imports alone; and, of each, a contract of its own for each source module and forbidden module that do not overlap.
 ///
 /// Expected behavior:
 /// - on reaching, the pairs are `shop.core` to `requests` and to `shop.db`, `shop.web` to `requests` and to `shop.db`, by the forms and then by the views through the core, and `shop.web.views` to `requests` and to `shop.db`, each with the chains that 5.1 lists;
-/// - no pair joins `shop.web` or `shop.web.views` to `shop.web.views`, which they overlap;
+/// - no pair joins `shop.web.views` to itself, and none `shop.web` to `shop.web.views`, which it holds, since nothing else of `shop.web` reaches them;
 /// - on direct imports alone, the pairs are `shop.core` to `shop.db` and `shop.web` to `shop.db`, each by its one import;
 /// - each reading's pairs are those of the contracts of one pair each, all together.
 #[test]

@@ -14,12 +14,12 @@ usage  ordy check [<folder>] [--base <revision>] [--at <revision>] [--exit-zero]
   --at <revision>    The revision whose files are the head, read from the
                      history; the working tree as it stands when none is given.
   --exit-zero        Exit 0 after a result, whatever it holds.
-  --compat           Check in the compatible reading, as import-linter 2.15
-                     judges the contracts.
+  --compat           Check in the compatible reading, as import-linter 2.15 and
+                     2.18 judge the contracts.
   --config <file>    In the compatible reading, the file of import-linter's
                      contracts, by its path from the top; else the first of
-                     `setup.cfg`, `.importlinter` and `pyproject.toml` that
-                     holds them.
+                     `setup.cfg`, `.importlinter`, `pyproject.toml` and
+                     `importlinter.toml` that holds them.
 examples
   ordy check --base HEAD~1
   ordy check --compat --config .importlinter

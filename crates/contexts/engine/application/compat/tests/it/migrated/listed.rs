@@ -55,20 +55,20 @@ fn two_patterns_that_can_name_one_module_are_listed_expanded() {
 
 /// A pattern each of whose modules import-linter skips today, and that another pattern of the contract can name apart from one added later, is listed `expanded` though no rule is written for it.
 ///
-/// Scenario: a contract that the library and the shop's children never reach any module of the shop, on a shop of one package, whose only child overlaps each module that the contract forbids; then a module added in the shop, which imports the package.
+/// Scenario: a contract that the library and the shop's children never reach any module of the shop, on a shop of one module, which is each module that the contract forbids; then a module added in the shop, which imports that one.
 ///
 /// Expected behavior:
 /// - both patterns are listed `expanded`;
 /// - the module added breaks the contract in compat and no native rule, which is what the entry says.
 #[test]
 fn a_pattern_that_is_skipped_whole_today_is_listed_expanded() {
-    let beside = ["shop/b/__init__.py", "shop/b/web.py", "shop/db.py"];
-    let one = SHOP.into_iter().filter(|(path, _)| !beside.contains(path));
-    let one: Vec<File> = one.collect();
+    let alone = ["shop/__init__.py", "lib/__init__.py", "lib/y.py"];
+    let one = SHOP.into_iter().filter(|(path, _)| alone.contains(path));
+    let one: Vec<File> = one.chain([("shop/a.py", Some("shop.a"))]).collect();
     let mut more = one.clone();
     more.push(("shop/c.py", Some("shop.c")));
     let before = tree(&one, &[]);
-    let after = tree(&more, &[("shop/c.py", "shop/a/web.py", Loads::AtImport)]);
+    let after = tree(&more, &[("shop/c.py", "shop/a.py", Loads::AtImport)]);
     let file = format!(
         "{HEAD}[importlinter:contract:never]\nname = Never\ntype = forbidden\nsource_modules =\n    lib.y\n    shop.*\nforbidden_modules =\n    shop.**\n"
     );

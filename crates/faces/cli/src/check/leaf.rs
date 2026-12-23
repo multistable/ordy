@@ -75,11 +75,11 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
                 "type": "boolean"
             },
             "compat": {
-                "description": "Check in the compatible reading, as import-linter 2.15 judges the contracts.",
+                "description": "Check in the compatible reading, as import-linter 2.15 and 2.18 judge the contracts.",
                 "type": "boolean"
             },
             "config": {
-                "description": "In the compatible reading, the file of import-linter's contracts, by its path from the top; else the first of `setup.cfg`, `.importlinter` and `pyproject.toml` that holds them.",
+                "description": "In the compatible reading, the file of import-linter's contracts, by its path from the top; else the first of `setup.cfg`, `.importlinter`, `pyproject.toml` and `importlinter.toml` that holds them.",
                 "type": "string",
                 "maxLength": ECHO + 1
             }

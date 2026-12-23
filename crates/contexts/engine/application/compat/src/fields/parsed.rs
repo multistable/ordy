@@ -218,11 +218,13 @@ pub(crate) fn expression(text: &str) -> Result<Expression, Refused> {
 ///
 /// # Errors
 ///
-/// Where it is not of that form, or either side is no module expression.
+/// Where it is not of that form, as one with an empty side or with a
+/// second `->`, which 2.15 refuses through grimp and 2.18 in these words,
+/// or where either side is no module expression.
 pub(crate) fn import(text: &str) -> Result<Import, Refused> {
     let (from, to) = text.split_once("->").unwrap_or((text, ""));
     let (from, to) = (strip(from), strip(to));
-    if from.is_empty() || to.is_empty() {
+    if from.is_empty() || to.is_empty() || to.contains("->") {
         return Err("Must be in the form \"package.importer -> package.imported\".".to_owned());
     }
     Ok(Import {
