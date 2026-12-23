@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use graph::{Atoms, Certainty, Followed, Graph, Role, Selector, Set, Signs};
+use graph::{Atoms, Certainty, FileId, Followed, Graph, Role, Selector, Set, Signs};
 use rules::{Declaration, Form, Grain, Place, Rule, Subject, universe_set};
 
 use crate::findings::Emptied;
@@ -156,13 +156,18 @@ const fn widest(followed: &Followed) -> Signs<'_> {
     }
 }
 
+/// The name of each unit of a graph and the ids of its files, in their
+/// order: a list of what the unit holds, so that the lists hold what the
+/// units hold, and not the units times the graph's files.
+type Every<'g, R> = Vec<(&'g str, Vec<FileId<R>>)>;
+
 /// What the rules held to their units read of the graph's units, each
 /// once: the name and files of each unit of the graph, in the order of the
 /// graph's units, once a rule of units asks them; and, by the name of each
 /// unit that a rule of units speaks for, the units whose files it holds.
 struct Insides<'g, R: Role> {
-    /// The name and files of each unit of the graph.
-    every: Option<Vec<(&'g str, Set<R>)>>,
+    /// The name of each unit of the graph and the ids of its files.
+    every: Option<Every<'g, R>>,
     /// The selector of the units inside each unit, by its name.
     of: BTreeMap<String, Selector>,
 }
@@ -253,18 +258,18 @@ fn narrow<'g, R: Role>(
 fn inside<'g, R: Role>(
     graph: &Graph<'g, R>,
     (name, unit): (&str, &Set<R>),
-    every: &mut Option<Vec<(&'g str, Set<R>)>>,
+    every: &mut Option<Every<'g, R>>,
 ) -> Selector {
     let every = every.get_or_insert_with(|| {
         let named = graph.units().filter_map(|held| graph.unit_name(held));
-        named.map(|named| (named, files_of(graph, named))).collect()
+        let files = |named| files_of(graph, named).files(graph).collect();
+        named.map(|named| (named, files(named))).collect()
     });
     let inside = every.iter().filter_map(|(named, files)| {
         #[cfg(test)]
         UNITS_READ.with(|read| read.set(read.get() + 1));
-        let mut each = files.files(graph).peekable();
-        let some = each.peek().is_some();
-        (some && each.all(|file| unit.holds_file(graph, file))).then_some(*named)
+        let some = !files.is_empty();
+        (some && files.iter().all(|file| unit.holds_file(graph, *file))).then_some(*named)
     });
     inside
         .map(Selector::unit)

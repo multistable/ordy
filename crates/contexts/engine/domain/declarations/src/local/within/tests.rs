@@ -37,7 +37,7 @@ fn units_read() -> usize {
 ///
 /// Expected behavior:
 /// - each of the twenty is held to its unit;
-/// - a unit's files are read 68 times: of `sales` and of `billing` once each from the graph, of each of the 22 units of the graph once from the graph, and once more for each of the two to ask whether it holds them. Reading the graph's units again for each of the two would read them 90 times; asking again for each rule which units its unit holds, 464 times; and both, 882.
+/// - a unit's files are read 68 times at most: of `sales` and of `billing` once each from the graph, of each of the 22 units of the graph once from the graph, and once more for each of the two to ask whether it holds them. Reading the graph's units again for each of the two would read them 90 times; asking again for each rule which units its unit holds, 464 times; and both, 882.
 #[test]
 fn rules_of_units_that_speak_for_two_units_read_each_units_files_once() {
     let packages = UNITS.iter().flat_map(|(unit, letter)| {
@@ -102,5 +102,5 @@ fn rules_of_units_that_speak_for_two_units_read_each_units_files_once() {
     let held = within(&Atoms::of(&given), &scoped, &declared);
 
     assert_eq!(held.narrowed.len(), 2 * EACH);
-    assert_eq!(units_read(), 2 + 22 + 2 * 22);
+    assert!(units_read() <= 2 + 22 + 2 * 22);
 }

@@ -4,7 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use declarations::Placed;
-use graph::{Alignment, Atoms, Base, Certainty, Graph, Head, Selector, Signs, UnitId, nameable};
+use graph::{
+    Alignment, Atoms, Base, Certainty, Graph, Head, Selector, Set, Signs, UnitId, nameable,
+};
 use rules::{
     Changes, Declaration, Grain, Handle, Mode, Rule, Split, Standing, Verdict as Judged, declared,
     undecided, unimportable,
@@ -22,17 +24,30 @@ const UNBOUND: &str = "The rule holds `self` or `siblings(self)` where no member
 
 #[cfg(test)]
 thread_local! {
-    /// How many units this thread's rules compared, asking whether a unit
-    /// above one of their members is a member too.
-    static COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many members this thread's rules read, each time that they
+    /// collected one or compared one, asking whether a unit above one of
+    /// their members is a member too.
+    static MEMBERS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Returns how many units this thread's rules compared, asking whether a
-/// unit above one of their members is a member too, and starts the count
-/// again.
+/// Returns how many members this thread's rules read, collecting them or
+/// comparing them, asking whether a unit above one of their members is a
+/// member too, and starts the count again.
 #[cfg(test)]
-pub(crate) fn compared() -> usize {
-    COMPARED.with(std::cell::Cell::take)
+pub(crate) fn members_read() -> usize {
+    MEMBERS_READ.with(std::cell::Cell::take)
+}
+
+/// Counts one member read, collected or compared.
+fn member_read() {
+    #[cfg(test)]
+    MEMBERS_READ.with(|read| read.set(read.get() + 1));
+}
+
+/// Returns the units of `set` on `head`, in the order of their ids, each
+/// counted as read.
+fn members(set: &Set<Head>, head: &Graph<'_, Head>) -> Vec<UnitId<Head>> {
+    set.units(head).inspect(|_| member_read()).collect()
 }
 
 /// What [`ruled_with`] judges: the declared rules and those that units
@@ -297,12 +312,11 @@ fn nesting(head: &Graph<'_, Head>, rule: &Rule) -> Option<(String, String)> {
         negative: Certainty::Certain,
         followed: &rule.followed,
     };
-    let set = subject.set.set(head, signs, None).ok()?;
-    let units: Vec<UnitId<Head>> = set.units(head).collect();
+    // The set is read once, here, and kept by no name.
+    let units = members(&subject.set.set(head, signs, None).ok()?, head);
     let member = |outer: UnitId<Head>| {
         let compared = units.binary_search_by(|unit| {
-            #[cfg(test)]
-            COMPARED.with(|compared| compared.set(compared.get() + 1));
+            member_read();
             unit.cmp(&outer)
         });
         compared.is_ok()
